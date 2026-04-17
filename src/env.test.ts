@@ -1,11 +1,16 @@
 import env, {
   generateDomainsFromBaseDomain,
   getEnvironmentNameFromEnv,
+  normalizeApiSubdomainOverride,
   processEnv,
+  readBrowserApiSubdomain,
+  saveBrowserApiSubdomain,
+  updateEnvironment,
+  updateEnvironmentApiSubdomain,
   viteEnv,
   windowElectronProcessEnv,
 } from '@src/env'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 describe('@src/env', () => {
   describe('default export', () => {
@@ -158,6 +163,150 @@ describe('@src/env', () => {
           VITE_ZOO_API_BASE_URL: undefined,
         })
       ).toBeUndefined()
+    })
+  })
+
+  describe('runtime API overrides', () => {
+    beforeEach(() => {
+      vi.stubGlobal('electron', {})
+      updateEnvironment('dev.zoo.dev')
+    })
+
+    afterEach(() => {
+      updateEnvironment(null)
+      vi.unstubAllGlobals()
+    })
+
+    it('should override the API URL while keeping the selected base domain', () => {
+      updateEnvironmentApiSubdomain('dev.zoo.dev', 'api-pr-3072')
+
+      const actual = env()
+
+      expect(actual.VITE_ZOO_BASE_DOMAIN).toBe('dev.zoo.dev')
+      expect(actual.VITE_ZOO_API_BASE_URL).toBe(
+        'https://api-pr-3072.dev.zoo.dev'
+      )
+      expect(actual.VITE_ZOO_SITE_BASE_URL).toBe('https://dev.zoo.dev')
+      expect(actual.VITE_ZOO_SITE_APP_URL).toBe('https://app.dev.zoo.dev')
+      expect(actual.VITE_KITTYCAD_WEBSOCKET_URL).toBe(
+        'wss://api.dev.zoo.dev/ws/modeling/commands'
+      )
+      expect(actual.VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
+        'wss://api.dev.zoo.dev/ws/ml/copilot'
+      )
+    })
+
+    it('restores the configured API URL when the override is cleared', () => {
+      const defaultApiUrl = env().VITE_ZOO_API_BASE_URL
+      updateEnvironmentApiSubdomain('dev.zoo.dev', 'api-pr-3072')
+      updateEnvironmentApiSubdomain('dev.zoo.dev', '')
+
+      expect(env().VITE_ZOO_API_BASE_URL).toBe(defaultApiUrl)
+    })
+
+    it('keeps the override for the same environment and clears it when switching', () => {
+      updateEnvironmentApiSubdomain('dev.zoo.dev', 'api-pr-3072')
+      updateEnvironment('dev.zoo.dev')
+      expect(env().VITE_ZOO_API_BASE_URL).toBe(
+        'https://api-pr-3072.dev.zoo.dev'
+      )
+
+      updateEnvironment('zoo.dev')
+
+      expect(env().VITE_ZOO_BASE_DOMAIN).toBe('zoo.dev')
+      expect(env().VITE_ZOO_API_BASE_URL).not.toContain('api-pr-3072')
+
+      updateEnvironmentApiSubdomain('dev.zoo.dev', 'api-pr-3072')
+      expect(env().VITE_ZOO_API_BASE_URL).not.toContain('api-pr-3072')
+    })
+  })
+
+  describe('browser API overrides', () => {
+    beforeEach(() => {
+      vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'zoo.dev')
+      vi.stubEnv('VITE_ZOO_API_BASE_URL', 'https://api.zoo.dev')
+      vi.stubGlobal('window', {
+        location: new URL('https://test.vercel.dev.zoo.dev'),
+        localStorage: window.localStorage,
+      })
+    })
+
+    afterEach(() => {
+      saveBrowserApiSubdomain('')
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+
+    it('uses the dev environment and the saved API on a preview with a production build default', () => {
+      expect(
+        saveBrowserApiSubdomain('https://api-review.dev.zoo.dev')
+      ).toBeUndefined()
+      expect(env()).toMatchObject({
+        VITE_ZOO_BASE_DOMAIN: 'dev.zoo.dev',
+        VITE_ZOO_API_BASE_URL: 'https://api-review.dev.zoo.dev',
+        VITE_ZOO_SITE_BASE_URL: 'https://dev.zoo.dev',
+        VITE_KITTYCAD_WEBSOCKET_URL:
+          'wss://api.dev.zoo.dev/ws/modeling/commands',
+      })
+
+      expect(saveBrowserApiSubdomain('')).toBeUndefined()
+      expect(env()).toMatchObject({
+        VITE_ZOO_BASE_DOMAIN: 'zoo.dev',
+        VITE_ZOO_API_BASE_URL: 'https://api.zoo.dev',
+      })
+    })
+
+    it('ignores browser overrides on the production site', () => {
+      expect(saveBrowserApiSubdomain('api-review')).toBeUndefined()
+      vi.stubGlobal('window', {
+        location: new URL('https://app.zoo.dev'),
+        localStorage: window.localStorage,
+      })
+      expect(readBrowserApiSubdomain()).toBe('')
+      expect(saveBrowserApiSubdomain('api-other')).toBeInstanceOf(Error)
+      expect(env().VITE_ZOO_API_BASE_URL).toBe('https://api.zoo.dev')
+      vi.stubGlobal('window', {
+        location: new URL('https://test.vercel.dev.zoo.dev'),
+        localStorage: window.localStorage,
+      })
+      expect(readBrowserApiSubdomain()).toBe('api-review')
+    })
+
+    it('rejects a host outside the review-lab domain', () => {
+      expect(
+        saveBrowserApiSubdomain('https://api.external.example')
+      ).toBeInstanceOf(Error)
+      expect(readBrowserApiSubdomain()).toBe('')
+    })
+  })
+
+  describe('normalizeApiSubdomainOverride', () => {
+    it.each([
+      'api-pr-3072',
+      'api-pr-3072.dev.zoo.dev',
+      ' https://API-PR-3072.dev.zoo.dev/ ',
+    ])('accepts a preview subdomain or URL: %s', (requestedValue) => {
+      expect(normalizeApiSubdomainOverride(requestedValue, 'dev.zoo.dev')).toBe(
+        'api-pr-3072'
+      )
+    })
+
+    it.each([
+      'api/path',
+      'api?query',
+      'api#fragment',
+      'user@api',
+      '-api',
+      'api-',
+      'a'.repeat(64),
+    ])('rejects invalid DNS labels: %s', (requestedValue) => {
+      expect(
+        normalizeApiSubdomainOverride(requestedValue, 'dev.zoo.dev')
+      ).toBeInstanceOf(Error)
+    })
+
+    it('accepts an empty value to clear the override', () => {
+      expect(normalizeApiSubdomainOverride('  ', 'dev.zoo.dev')).toBe('')
     })
   })
 })
