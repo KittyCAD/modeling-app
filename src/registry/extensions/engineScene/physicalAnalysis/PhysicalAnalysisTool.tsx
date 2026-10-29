@@ -1,3 +1,4 @@
+import { activeViewSignal } from '@src/lib/kclNamedViewActivation'
 import { useLegacySceneToolsHost } from '../useLegacySceneToolsHost'
 import {
   PhysicalAnalysisToolView,
@@ -5,16 +6,16 @@ import {
   PhysicalAnalysisDraggablePanelView,
 } from './PhysicalAnalysisToolView'
 export function PhysicalAnalysisTool() {
-  const host = useLegacySceneToolsHost()
+  const host = useLegacySceneToolsHost(activeViewSignal)
   return <PhysicalAnalysisToolView host={host} />
 }
 export function PhysicalAnalysisStatusBarItem() {
-  const host = useLegacySceneToolsHost()
+  const host = useLegacySceneToolsHost(activeViewSignal)
   return <PhysicalAnalysisStatusBarItemView host={host} />
 }
 export function PhysicalAnalysisDraggablePanel(
   props: Omit<Parameters<typeof PhysicalAnalysisDraggablePanelView>[0], 'host'>
 ) {
-  const host = useLegacySceneToolsHost()
+  const host = useLegacySceneToolsHost(activeViewSignal)
   return <PhysicalAnalysisDraggablePanelView {...props} host={host} />
 }
