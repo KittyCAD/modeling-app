@@ -499,6 +499,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
 
   useEffect(() => {
     if (isEndOfStream) return
+    // zds-performance-exception: activity-indicator -- Refresh the displayed stream timestamp while content arrives, without delaying any received content.
     const id = setInterval(() => {
       setUpdatedAt(new Date())
     }, 1000)
