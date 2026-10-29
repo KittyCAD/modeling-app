@@ -25,7 +25,7 @@ export function createProjectPoller({
   let generation = 0
   let due = Infinity
   let timer: ReturnType<typeof setTimeout> | undefined
-  const delay = () => {
+  const pollInterval = () => {
     if (streamReady && failureInterval === 0)
       return STREAM_POLL_INTERVAL_MS + random() * STREAM_POLL_JITTER_MS
     const base = Math.max(
@@ -48,6 +48,7 @@ export function createProjectPoller({
     if (timer !== undefined && due <= Date.now() + milliseconds) return
     clear()
     due = Date.now() + milliseconds
+    // zds-performance-exception: background-polling -- Schedule non-overlapping cloud revision probes with outage backoff; editor updates remain immediate.
     timer = setTimeout(() => {
       clear()
       void run()
@@ -92,7 +93,7 @@ export function createProjectPoller({
         schedule(
           !failed && checkRequested
             ? 0
-            : Math.max(0, retryAfter, delay() - elapsed)
+            : Math.max(0, retryAfter, pollInterval() - elapsed)
         )
       }
     }
@@ -113,7 +114,7 @@ export function createProjectPoller({
     activity() {
       step = 0
       generation += 1
-      if (!inFlight) schedule(delay())
+      if (!inFlight) schedule(pollInterval())
     },
     setStreamReady(value: boolean) {
       if (streamReady === value || disposed) return

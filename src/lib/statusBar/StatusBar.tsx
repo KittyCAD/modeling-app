@@ -119,6 +119,7 @@ function StatusBarItem(
             'icon' in props
               ? props.icon && {
                   icon: props.icon,
+                  // zds-performance-exception: activity-indicator -- Keep an explicitly loading status icon active while its owner performs asynchronous work.
                   iconClassName: props.icon === 'loading' ? 'animate-spin' : '',
                   bgClassName: 'bg-transparent dark:bg-transparent',
                 }
@@ -149,6 +150,7 @@ function StatusBarItem(
                 ? props.icon && {
                     icon: props.icon,
                     iconClassName:
+                      // zds-performance-exception: activity-indicator -- Animate only the loading status marker, not popover opening or any completed result.
                       props.icon === 'loading' ? 'animate-spin' : '',
                     bgClassName: 'bg-transparent dark:bg-transparent',
                   }
@@ -229,6 +231,7 @@ export function StatusBarTextItem({
       {icon && (
         <ActionIcon
           icon={icon}
+          // zds-performance-exception: activity-indicator -- Rotate only the loading icon while the status owner is busy.
           iconClassName={icon === 'loading' ? 'animate-spin' : ''}
           bgClassName="bg-transparent dark:bg-transparent"
         />

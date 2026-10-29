@@ -121,6 +121,7 @@ export function OperationRow({
                 )
                 if (row) {
                   row.classList.add('bg-primary/25')
+                  // zds-performance-exception: feedback-lifetime -- Clear the highlight after scrolling to the module.
                   setTimeout(() => {
                     row.classList.remove('bg-primary/25')
                   }, 1500)
