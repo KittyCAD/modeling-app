@@ -21,6 +21,7 @@ pub use path::NodePath;
 pub use path::NodePathExt;
 pub(crate) use path::NodePathFormat;
 pub use path::Step;
+pub(crate) use path::fill_function_node_paths;
 pub(crate) use path::fill_node_paths;
 pub(crate) use path::fill_node_paths_in_format;
 use serde::Deserialize;
