@@ -88,7 +88,7 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
     "img-src * blob: data: 'unsafe-inline'",
     "media-src 'self' https://zoo.dev",
     // Allow WebSocket connections and fetches to our API.
-    "connect-src 'self' https://plausible.corp.zoo.dev https://api.zoo.dev wss://api.zoo.dev https://api.dev.zoo.dev wss://api.dev.zoo.dev https://api.zoogov.dev wss://api.zoogov.dev",
+    "connect-src 'self' https://plausible.corp.zoo.dev https://api.zoo.dev wss://api.zoo.dev https://api.dev.zoo.dev wss://api.dev.zoo.dev https://api.zoogov.dev wss://api.zoogov.dev https://127.51.68.120:* wss://127.51.68.120:*",
     // Disallow legacy stuff
     "object-src 'none'",
   ]
