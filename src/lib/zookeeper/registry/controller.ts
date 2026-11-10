@@ -1,3 +1,4 @@
+import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   computed,
   effect,
@@ -93,6 +94,7 @@ export interface QueuedMessage {
   text: string
   mode?: MlCopilotModeId
   attachments: File[]
+  migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
 interface QueuedPrompt extends QueuedMessage {
@@ -151,6 +153,7 @@ export interface ZookeeperSessionController {
   dispose(): Promise<void>
   reconnect(): void
   rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void>
+  migrateKcl(): void
   removeQueued(id: string): void
   resumeInterruptedTurn(): void
   runConversationAction(
@@ -594,6 +597,44 @@ class SessionController implements ZookeeperSessionController {
     this.flushQueue(snapshot)
   }
 
+  migrateKcl() {
+    const snapshot = this.actor.getSnapshot()
+    if (
+      !this.active ||
+      this.isClearingChatSignal.peek() ||
+      this.activeSubmission !== undefined ||
+      this.queueSignal.peek().length > 0 ||
+      !this.isReadyForPrompt(snapshot)
+    ) {
+      return
+    }
+    const project = this.getReadyZdsProject()?.projectIORefSignal.value
+    if (!project) return
+
+    const projectId = project.cloudProjectId
+      ? `cloud:${project.cloudProjectId}`
+      : this.projectId
+        ? `local:${this.projectId}`
+        : undefined
+    if (!projectId) {
+      toast.error('Save the project before migrating to KCL 3.0.')
+      return
+    }
+    const requestId = crypto.randomUUID()
+    this.queueSignal.value = [
+      {
+        id: requestId,
+        text: 'Migrate this project to KCL 3.0.',
+        attachments: [],
+        migration: {
+          request_id: requestId,
+          project_snapshot: { project_id: projectId, snapshot_id: requestId },
+        },
+      },
+    ]
+    this.flushQueue(snapshot)
+  }
+
   removeQueued(id: string) {
     if (this.pendingTurn.peek()?.messageId === id)
       this.pendingTurn.value = undefined
@@ -871,7 +912,8 @@ class SessionController implements ZookeeperSessionController {
 
   private collectFiles(
     { project, path, fileNames }: QueuedProjectContext,
-    contents: string
+    contents: string,
+    skipUnreadableFiles?: boolean
   ) {
     return collectProjectFiles({
       fileOperations: this.deps.fileOperations,
@@ -879,6 +921,7 @@ class SessionController implements ZookeeperSessionController {
       selectedFilePath: path,
       fileNames,
       projectContext: project,
+      ...(skipUnreadableFiles === false ? { skipUnreadableFiles: false } : {}),
     })
   }
 
@@ -888,7 +931,8 @@ class SessionController implements ZookeeperSessionController {
   ): Promise<boolean> {
     const context = this.projectInputs(message.context)
     if (!context) return false
-    const { text: prompt, mode, attachments, quickConversationId } = message
+    const { text: prompt, mode, attachments, quickConversationId, migration } =
+      message
     const {
       live: zdsProject,
       project,
@@ -917,7 +961,7 @@ class SessionController implements ZookeeperSessionController {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
-        this.collectFiles(context, editorCode),
+        this.collectFiles(context, editorCode, migration ? false : undefined),
         kclManager.wasmInstancePromise,
       ])
       projectFiles = promptInputs[0]
@@ -966,6 +1010,7 @@ class SessionController implements ZookeeperSessionController {
       wasmInstance,
       mode,
       additionalFiles: attachments,
+      ...(migration ? { migration } : {}),
     })
     return true
   }
