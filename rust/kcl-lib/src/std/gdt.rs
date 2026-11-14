@@ -1715,6 +1715,7 @@ async fn create_feature_control_annotations(
         )));
     }
 
+    validate_tolerance(&tolerance, args, kind.label())?;
     let precision = resolve_precision(precision, args)?;
     let datums = resolve_datums(datums, args, kind.label())?;
     if kind.requires_datums() && datums.is_empty() {
@@ -1989,6 +1990,16 @@ async fn create_annotation(
     Ok(())
 }
 
+fn validate_tolerance(tolerance: &TyF64, args: &Args, annotation_name: &str) -> Result<(), KclError> {
+    if tolerance.n <= 0.0 {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("{annotation_name} requires a tolerance greater than 0."),
+            vec![args.source_range],
+        )));
+    }
+    Ok(())
+}
+
 fn resolve_datums(datums: Option<Vec<String>>, args: &Args, annotation_name: &str) -> Result<Vec<char>, KclError> {
     let datums = datums.unwrap_or_default();
     if datums.len() > 3 {
@@ -2010,6 +2021,12 @@ fn resolve_datums(datums: Option<Vec<String>>, args: &Args, annotation_name: &st
         if chars.next().is_some() {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 format!("{annotation_name} datum names must be a single character."),
+                vec![args.source_range],
+            )));
+        }
+        if resolved.contains(&name) {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!("{annotation_name} requires distinct datums."),
                 vec![args.source_range],
             )));
         }
@@ -2345,6 +2362,28 @@ gdt::flatness(
             expected_scaled_dot_size,
         );
         Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn gdt_rejects_non_positive_tolerance() {
+        for tolerance in ["0mm", "-0.1mm"] {
+            let code = gdt_flatness_kcl("mm", tolerance, "[10, 10]").replace("kclVersion = 2", "kclVersion = 3");
+            assert_eq!(
+                parse_execute(&code).await.unwrap_err().message(),
+                "Flatness requires a tolerance greater than 0.",
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn gdt_rejects_repeated_datums() {
+        let code = gdt_flatness_kcl("mm", "0.2mm", "[10, 10]")
+            .replace("kclVersion = 2", "kclVersion = 3")
+            .replace("gdt::flatness(", "gdt::position(datums = [\"A\", \"A\"],");
+        assert_eq!(
+            parse_execute(&code).await.unwrap_err().message(),
+            "Position requires distinct datums.",
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
