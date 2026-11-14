@@ -1849,7 +1849,7 @@ description: Operations executed hex-nut.kcl
     },
     {
       "type": "StdLibCall",
-      "name": "horizontalDistance",
+      "name": "verticalDistance",
       "unlabeledArg": {
         "value": {
           "type": "Array",

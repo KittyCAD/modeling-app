@@ -111,19 +111,19 @@ description: Variables in memory after executing torus.kcl
                           "units": "Mm"
                         },
                         "y": {
-                          "type": "Var",
+                          "type": "Number",
                           "value": 0.0,
                           "units": "Mm"
                         }
                       },
                       "center": {
                         "x": {
-                          "type": "Var",
+                          "type": "Number",
                           "value": 15.0,
-                          "units": "Mm"
+                          "units": "None"
                         },
                         "y": {
-                          "type": "Var",
+                          "type": "Number",
                           "value": 0.0,
                           "units": "Mm"
                         }
@@ -131,8 +131,8 @@ description: Variables in memory after executing torus.kcl
                     },
                     "start_object_id": 2,
                     "center_object_id": 3,
-                    "start_freedom": "Free",
-                    "center_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "center_freedom": "Fixed",
                     "construction": false
                   }
                 },

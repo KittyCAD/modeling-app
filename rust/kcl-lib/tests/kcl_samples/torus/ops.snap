@@ -98,18 +98,18 @@ description: Operations executed torus.kcl
             "type": "Array",
             "value": [
               {
-                "type": "SketchVar",
+                "type": "Number",
                 "value": 15.0,
                 "ty": {
-                  "type": "Known",
+                  "type": "Default",
                   "value": {
-                    "type": "Length",
-                    "value": "mm"
+                    "len": "mm",
+                    "angle": "degrees"
                   }
                 }
               },
               {
-                "type": "SketchVar",
+                "type": "Number",
                 "value": 0.0,
                 "ty": {
                   "type": "Known",
@@ -139,7 +139,7 @@ description: Operations executed torus.kcl
                 }
               },
               {
-                "type": "SketchVar",
+                "type": "Number",
                 "value": 0.0,
                 "ty": {
                   "type": "Known",
@@ -178,6 +178,45 @@ description: Operations executed torus.kcl
           },
           {
             "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "radius",
+      "unlabeledArg": {
+        "value": {
+          "type": "KclNone"
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 2
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "CallKwBlock"
+          },
+          {
+            "type": "BlockItem",
+            "index": 1
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "BinaryLeft"
           }
         ]
       },
