@@ -58,6 +58,8 @@ export interface ProjectSessionService {
     session: OpenProjectSession,
     project: Project
   ) => Error | undefined
+  /** Refresh file membership for this opening without replacing its current metadata. */
+  refreshContents: (session: OpenProjectSession) => Promise<Error | undefined>
   /** Update the current opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
   updateMetadata: (
     session: OpenProjectSession,
