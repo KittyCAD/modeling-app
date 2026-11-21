@@ -1,7 +1,16 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
+import {
+  defaultGlobalStatusBarItems,
+  defaultLocalStatusBarItems,
+} from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import {
+  autoUpdateDownloadProgressSignal,
+  autoUpdateReadySignal,
+} from '@src/lib/autoUpdate'
 import { useApp } from '@src/lib/boot'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
@@ -39,6 +48,7 @@ export function ProjectView({
 }) {
   useSignals()
   const { registry, commands } = useApp()
+  const networkHealthStatus = useNetworkHealthStatus()
   useEffect(() => {
     void window.electron?.createEditorPageMenu?.().catch(reportRejection)
   }, [])
@@ -88,6 +98,14 @@ export function ProjectView({
       </main>
       <StatusBar
         globalItems={[
+          networkHealthStatus,
+          ...defaultGlobalStatusBarItems({
+            autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
+            autoUpdateReady: autoUpdateReadySignal.value,
+            onRestartToUpdate: () => {
+              window.electron?.appRestart()
+            },
+          }),
           {
             id: 'project-path',
             element: 'text',
@@ -110,6 +128,7 @@ export function ProjectView({
                 } satisfies StatusBarItemType,
               ]
             : []),
+          ...defaultLocalStatusBarItems,
         ]}
       />
     </div>
