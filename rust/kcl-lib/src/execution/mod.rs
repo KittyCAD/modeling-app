@@ -4908,11 +4908,32 @@ sketch(on = XY) {
             ("log(1.38, base = 10)", 0x3fc1e78ed2be6bf0),
         ];
         for (expr, bits) in cases {
-            let result = parse_execute(&format!("myVar = {expr}")).await.unwrap();
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nmyVar = {expr}");
+            let result = parse_execute(&code).await.unwrap();
             let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
                 .as_f64()
                 .unwrap();
             assert_eq!(actual.to_bits(), bits, "{expr} gave {actual}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[expect(clippy::disallowed_methods, reason = "checks the pre-4.0 results are unchanged")]
+    async fn test_math_logarithms_unchanged_before_kcl_4() {
+        let cases: [(&str, f64); 4] = [
+            ("ln(46.07)", 46.07_f64.ln()),
+            ("log2(6.33)", 6.33_f64.log2()),
+            ("log10(21.92)", 21.92_f64.log10()),
+            ("log(127.17, base = 10)", 127.17_f64.log(10.0)),
+        ];
+        for header in ["", "@settings(kclVersion = 3.0)\n"] {
+            for (expr, expected) in cases {
+                let result = parse_execute(&format!("{header}myVar = {expr}")).await.unwrap();
+                let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
+                    .as_f64()
+                    .unwrap();
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{header}{expr} gave {actual}");
+            }
         }
     }
 
