@@ -557,14 +557,10 @@ class RustContext {
     planes: DefaultPlanes | null,
     generation: number | null | undefined
   ) {
-    await this.withContext(async (context) => {
-      this.hasOpenedProject = true
-      this.setDefaultPlanes(
-        planes,
-        generation,
-        this.#capturePlaneOwner(context)
-      )
-    })
+    const context = await this.#_checkContextInstance()
+    if (this.destroyed) return
+    this.hasOpenedProject = true
+    this.setDefaultPlanes(planes, generation, this.#capturePlaneOwner(context))
   }
 
   #capturePlaneOwner(context: Context): PlanePublicationOwner {
