@@ -13,6 +13,7 @@ describe('constraint badge tooltip content', () => {
       'Horizontal',
       'LinesEqualLength',
       'Midpoint',
+      'Mirror',
       'Parallel',
       'Perpendicular',
       'Symmetric',

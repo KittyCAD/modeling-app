@@ -40,6 +40,7 @@ export type InvisibleConstraint = Extract<
       | 'Perpendicular'
       | 'Tangent'
       | 'Symmetric'
+      | 'Mirror'
   }
 >
 
@@ -80,6 +81,7 @@ export function isInvisibleConstraintObject(
     case 'Perpendicular':
     case 'Tangent':
     case 'Symmetric':
+    case 'Mirror':
       return true
     case 'Distance':
     case 'Angle':
@@ -138,6 +140,12 @@ export function getInvisibleConstraintAnchor(
     case 'Symmetric':
       return averageVectors(
         [...constraint.input, constraint.axis]
+          .map((objectId) => getObjectAnchor(objectId, objects))
+          .filter(isVector3)
+      )
+    case 'Mirror':
+      return averageVectors(
+        [...constraint.input.flat(), constraint.axis]
           .map((objectId) => getObjectAnchor(objectId, objects))
           .filter(isVector3)
       )
@@ -245,6 +253,11 @@ export function findSegmentsForInvisibleConstraint(
           ...constraint.kind.constraint.input,
           constraint.kind.constraint.axis,
         ]
+      case 'Mirror':
+        return [
+          ...constraint.kind.constraint.input.flat(),
+          constraint.kind.constraint.axis,
+        ]
     }
   })()
 
@@ -258,7 +271,8 @@ export function getInvisibleConstraintSegmentHoverColor(
   constraint: InvisibleConstraintObject | null
 ): number | undefined {
   if (
-    constraint?.kind.constraint.type === 'Symmetric' &&
+    (constraint?.kind.constraint.type === 'Symmetric' ||
+      constraint?.kind.constraint.type === 'Mirror') &&
     constraint.kind.constraint.axis === segmentId
   ) {
     return SKETCH_HIGHLIGHT_SECONDARY_COLOR
@@ -272,7 +286,8 @@ export function isInvisibleConstraintSegmentSecondaryHovered(
   constraint: InvisibleConstraintObject | null
 ): boolean {
   return (
-    constraint?.kind.constraint.type === 'Symmetric' &&
+    (constraint?.kind.constraint.type === 'Symmetric' ||
+      constraint?.kind.constraint.type === 'Mirror') &&
     constraint.kind.constraint.axis === segmentId
   )
 }
@@ -388,6 +403,11 @@ export function isConstrainingSegment(
         (isLineSegment(segment) &&
           constraint.kind.constraint.axis === segment.id)
       )
+    case 'Mirror':
+      return (
+        constraint.kind.constraint.input.flat().includes(segment.id) ||
+        constraint.kind.constraint.axis === segment.id
+      )
     case 'Tangent':
       return (
         (isLineSegment(segment) || isArcLikeSegment(segment)) &&
@@ -414,6 +434,10 @@ function isConstrainingPointCluster(
       return constraint.kind.constraint.input.some((id) =>
         pointIds.includes(id)
       )
+    case 'Mirror':
+      return constraint.kind.constraint.input
+        .flat()
+        .some((id) => pointIds.includes(id))
     case 'Midpoint':
       return (
         isConstraintSegmentId(constraint.kind.constraint.point) &&
@@ -441,6 +465,15 @@ function getObjectAnchor(
 
   if (isLineSegment(object)) {
     return getLineAnchor(objectId, objects)
+  }
+
+  if (isControlPointSplineSegment(object)) {
+    return averageVectors(
+      object.kind.segment.controls
+        .map((id) => objects[id])
+        .filter(isPointSegment)
+        .map(pointToVec3)
+    )
   }
 
   if (isArcLikeSegment(object)) {

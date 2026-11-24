@@ -843,6 +843,42 @@ export default class RustContext {
     }
   }
 
+  async mirrorSegments(
+    version: ApiVersion,
+    sketch: ApiObjectId,
+    segments: ApiObjectId[],
+    axis: ApiObjectId,
+    settings: DeepPartial<Configuration>,
+    createCheckpoint = false
+  ): Promise<SketchMutationResult> {
+    const instance = await this._checkContextInstance()
+    try {
+      const result: {
+        sourceDelta: SourceDelta
+        sceneGraphDelta: SceneGraphDelta
+        checkpointId?: number | null
+      } = await instance.mirror_segments(
+        JSON.stringify(version),
+        JSON.stringify(sketch),
+        JSON.stringify(segments),
+        JSON.stringify(axis),
+        JSON.stringify(settings),
+        createCheckpoint
+      )
+      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+      if (checkpointId instanceof Error) {
+        return Promise.reject(checkpointId)
+      }
+      return {
+        kclSource: result.sourceDelta,
+        sceneGraphDelta: result.sceneGraphDelta,
+        checkpointId,
+      }
+    } catch (error) {
+      return Promise.reject(errFromErrWithOutputs(error))
+    }
+  }
+
   /** Edit a constraint value in a sketch. */
   async editConstraintValue(
     version: ApiVersion,
