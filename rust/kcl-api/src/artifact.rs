@@ -456,6 +456,7 @@ pub enum SketchBlockConstraintType {
     Horizontal,
     LinesEqualLength,
     Midpoint,
+    Mirror,
     Parallel,
     Perpendicular,
     Radius,

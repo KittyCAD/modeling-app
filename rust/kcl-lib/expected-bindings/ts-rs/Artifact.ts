@@ -355,7 +355,7 @@ sketchId: ApiObjectId,
  */
 constraintId: ApiObjectId, constraintType: SketchBlockConstraintType, codeRef: CodeRef, };
 
-export type SketchBlockConstraintType = "angle" | "coincident" | "distance" | "diameter" | "equalRadius" | "fixed" | "horizontalDistance" | "verticalDistance" | "horizontal" | "linesEqualLength" | "midpoint" | "parallel" | "perpendicular" | "radius" | "symmetric" | "tangent" | "vertical";
+export type SketchBlockConstraintType = "angle" | "coincident" | "distance" | "diameter" | "equalRadius" | "fixed" | "horizontalDistance" | "verticalDistance" | "horizontal" | "linesEqualLength" | "midpoint" | "mirror" | "parallel" | "perpendicular" | "radius" | "symmetric" | "tangent" | "vertical";
 
 export type Solid2d = { id: ArtifactId, pathId: ArtifactId, };
 

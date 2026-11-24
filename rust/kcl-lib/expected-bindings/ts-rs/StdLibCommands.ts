@@ -9455,6 +9455,45 @@ export default {
       }
     ]
   },
+  "solver::mirror": {
+    "name": "mirror",
+    "preferredName": "solver::mirror",
+    "qualName": "std::solver::mirror",
+    "moduleName": "solver",
+    "returnType": null,
+    "addedIn": null,
+    "summary": "Constrain pairs of sketch elements to be complete reflections across a line.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "input",
+        "ty": "[[Segment; 2]; 1+]",
+        "docs": "Original and mirrored element pairs. Each pair must contain the same kind.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "axis",
+        "ty": "Segment",
+        "docs": "A nonzero line in this sketch to reflect across.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "solver::parallel": {
     "name": "parallel",
     "preferredName": "solver::parallel",
