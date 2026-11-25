@@ -49,7 +49,7 @@ vi.mocked(createNativeContext).mockImplementation((module, ...args) => {
 
 // Only the source-owned Wasm boundary is mocked. The real JS owner allocates,
 // snapshots, replays, replaces, and disposes these native handles.
-function runtime(
+function createNativeModule(
   label: string,
   open = vi.fn<ContextOpen>().mockResolvedValue(undefined)
 ) {
@@ -80,7 +80,7 @@ function runtime(
     export = vi.fn<NativeContextContract['export']>()
     parseForExecution = vi
       .fn<NativeContextContract['parseForExecution']>()
-      .mockResolvedValue(parsedPlanes(1))
+      .mockResolvedValue(parsedSourceWithPlanes(1))
     new_sketch = vi
       .fn<NativeContextContract['new_sketch']>()
       .mockRejectedValue(new Error('Native sketch boundary reached'))
@@ -107,14 +107,18 @@ function runtime(
 }
 
 type ContextOpen = NativeContextContract['open_project']
-const main: ApiFile = { id: 0, path: '/project/main.kcl', text: 'initial code' }
-const imported: ApiFile = {
+const mainFile: ApiFile = {
+  id: 0,
+  path: '/project/main.kcl',
+  text: 'initial code',
+}
+const importedFile: ApiFile = {
   id: 1,
   path: '/project/import.kcl',
   text: 'imported code',
 }
 
-function owner(module: Promise<ModuleType>) {
+function createTestRustContext(module: Promise<ModuleType>) {
   const settingsActor = new Actor(settingsMachine)
   const manager = new ConnectionManager({ settingsActor })
   return createRustContext(module, manager, settingsActor)
@@ -122,8 +126,8 @@ function owner(module: Promise<ModuleType>) {
 
 describe('RustContext export', () => {
   it('rejects when the context is unavailable and there is no export toast', async () => {
-    const native = runtime('export')
-    const context = owner(Promise.resolve(native.module))
+    const native = createNativeModule('export')
+    const context = createTestRustContext(Promise.resolve(native.module))
     await vi.waitFor(() => expect(native.instances).toHaveLength(1))
     context.destroy()
 
@@ -146,8 +150,8 @@ describe('RustContext export', () => {
       message: 'The modeling connection closed.',
     },
   ])('replaces export progress with $message', async ({ cause, message }) => {
-    const native = runtime('export')
-    const context = owner(Promise.resolve(native.module))
+    const native = createNativeModule('export')
+    const context = createTestRustContext(Promise.resolve(native.module))
     await vi.waitFor(() => expect(native.instances).toHaveLength(1))
     native.instances[0].export.mockRejectedValueOnce(cause)
 
@@ -182,7 +186,7 @@ const planes: DefaultPlanes = {
   negYz: '-yz',
 }
 
-function parsedPlanes(
+function parsedSourceWithPlanes(
   generation: number,
   value: DefaultPlanes | null = planes
 ): ParsedExecutionSource {
@@ -195,7 +199,7 @@ function parsedPlanes(
 }
 
 function planeOwner() {
-  const first = runtime('planes')
+  const first = createNativeModule('planes')
   const settingsActor = new Actor(settingsMachine)
   const manager = new ConnectionManager({ settingsActor })
   const context = createRustContext(
@@ -215,7 +219,9 @@ describe('RustContext plane notifications', () => {
     await parse()
     await parse()
     expect(notification).toHaveBeenCalledTimes(1)
-    first.instances[0].parseForExecution.mockResolvedValue(parsedPlanes(2))
+    first.instances[0].parseForExecution.mockResolvedValue(
+      parsedSourceWithPlanes(2)
+    )
     await parse()
     expect(notification).toHaveBeenCalledTimes(2)
     expect(context.defaultPlanes).toEqual(planes)
@@ -227,7 +233,7 @@ describe('RustContext plane notifications', () => {
     await parse()
     const changed = { ...planes, xy: 'new-xy' }
     first.instances[0].parseForExecution.mockResolvedValue(
-      parsedPlanes(1, changed)
+      parsedSourceWithPlanes(1, changed)
     )
     await parse()
     expect(notification).toHaveBeenCalledTimes(2)
@@ -240,10 +246,12 @@ describe('RustContext plane notifications', () => {
     await parse()
     const changed = { ...planes, xy: 'new-xy' }
     first.instances[0].parseForExecution.mockResolvedValue(
-      parsedPlanes(2, changed)
+      parsedSourceWithPlanes(2, changed)
     )
     await parse()
-    first.instances[0].parseForExecution.mockResolvedValue(parsedPlanes(1))
+    first.instances[0].parseForExecution.mockResolvedValue(
+      parsedSourceWithPlanes(1)
+    )
     await parse()
     expect(notification).toHaveBeenCalledTimes(2)
     expect(context.defaultPlanes).toEqual(changed)
@@ -254,7 +262,7 @@ describe('RustContext plane notifications', () => {
     'does not publish an old result after its %s owner retires',
     async (retired) => {
       const { first, manager, context, notification, parse } = planeOwner()
-      await context.sendOpenProject(main.path, [main])
+      await context.sendOpenProject(mainFile.path, [mainFile])
       const pending = Promise.withResolvers<ParsedExecutionSource>()
       first.instances[0].parseForExecution.mockReturnValueOnce(pending.promise)
       const oldResult = parse()
@@ -274,19 +282,21 @@ describe('RustContext plane notifications', () => {
         })
       } else if (retired === 'project' || retired === 'reopened project') {
         await context.sendOpenProject('/replacement/main.kcl', [
-          { ...main, path: '/replacement/main.kcl' },
+          { ...mainFile, path: '/replacement/main.kcl' },
         ])
         if (retired === 'reopened project')
-          await context.sendOpenProject(main.path, [main])
+          await context.sendOpenProject(mainFile.path, [mainFile])
       } else if (retired === 'runtime') {
         await recoverRustContext(
           context,
-          Promise.resolve(runtime('replacement').module)
+          Promise.resolve(createNativeModule('replacement').module)
         )
       } else context.destroy()
       if (retired !== 'destroy') await parse()
       const before = notification.mock.calls.length
-      pending.resolve(parsedPlanes(1, { ...planes, xy: 'retired-xy' }))
+      pending.resolve(
+        parsedSourceWithPlanes(1, { ...planes, xy: 'retired-xy' })
+      )
       await oldResult
       expect(notification).toHaveBeenCalledTimes(before)
       expect(context.defaultPlanes).toEqual(
@@ -304,7 +314,7 @@ describe('RustContext plane notifications', () => {
     const { first, context, notification, parse } = planeOwner()
     await parse()
     first.instances[0].parseForExecution.mockResolvedValueOnce(
-      parsedPlanes(1, null)
+      parsedSourceWithPlanes(1, null)
     )
     await parse()
     expect(context.defaultPlanes).toBeNull()
@@ -335,7 +345,7 @@ describe('RustContext module lifecycle', () => {
     'checks once before a logical %s insertion without interrupting its native mutations',
     async (operation) => {
       vi.useFakeTimers()
-      const native = runtime('insertion')
+      const native = createNativeModule('insertion')
       const settings = new Actor(settingsMachine)
       const gate = Promise.withResolvers<undefined>()
       const before = vi.fn(() => gate.promise)
@@ -395,9 +405,9 @@ describe('RustContext module lifecycle', () => {
   )
 
   it('does not expose a native handle, recovery method, or reusable owner constructor', async () => {
-    const first = runtime('private')
-    const context = owner(Promise.resolve(first.module))
-    await context.sendOpenProject(main.path, [main])
+    const first = createNativeModule('private')
+    const context = createTestRustContext(Promise.resolve(first.module))
+    await context.sendOpenProject(mainFile.path, [mainFile])
     for (const capability of [
       'ctxInstance',
       'initialization',
@@ -422,8 +432,8 @@ describe('RustContext module lifecycle', () => {
   it.each(['newSketch', 'editSketch', 'exitSketch'])(
     '%s inherits current complete settings',
     async (operation) => {
-      const native = runtime('settings')
-      const context = owner(Promise.resolve(native.module))
+      const native = createNativeModule('settings')
+      const context = createTestRustContext(Promise.resolve(native.module))
       const { modeling } = context.settingsActor.getSnapshot().context
       modeling.defaultUnit.user = 'in'
       modeling.enableSSAO.user = false
@@ -481,15 +491,15 @@ describe('RustContext module lifecycle', () => {
 
   it('registers a project arriving before initialization once, including file zero', async () => {
     const module = Promise.withResolvers<ModuleType>()
-    const first = runtime('first')
-    const context = owner(module.promise)
-    const open = context.sendOpenProject(main.path, [main])
+    const first = createNativeModule('first')
+    const context = createTestRustContext(module.promise)
+    const open = context.sendOpenProject(mainFile.path, [mainFile])
     module.resolve(first.module)
     await open
     expect(first.instances).toHaveLength(1)
     expect(first.instances[0].open_project).toHaveBeenCalledExactlyOnceWith(
       0,
-      JSON.stringify([main]),
+      JSON.stringify([mainFile]),
       0
     )
     expect(context.hasOpenedProject).toBe(true)
@@ -497,20 +507,20 @@ describe('RustContext module lifecycle', () => {
   })
 
   it('replays current unsaved files into a fresh context', async () => {
-    const first = runtime('first')
-    const replacement = runtime('replacement')
-    const context = owner(Promise.resolve(first.module))
-    await context.sendOpenProject(main.path, [main, imported])
-    await context.sendUpdateFile(main.id, 'unsaved edit')
-    await context.sendRemoveFile(imported.id)
-    const added = { ...imported, id: 2, text: 'new file' }
+    const first = createNativeModule('first')
+    const replacement = createNativeModule('replacement')
+    const context = createTestRustContext(Promise.resolve(first.module))
+    await context.sendOpenProject(mainFile.path, [mainFile, importedFile])
+    await context.sendUpdateFile(mainFile.id, 'unsaved edit')
+    await context.sendRemoveFile(importedFile.id)
+    const added = { ...importedFile, id: 2, text: 'new file' }
     await context.sendAddFile(added)
     await recoverRustContext(context, Promise.resolve(replacement.module))
     expect(
       replacement.instances[0].open_project
     ).toHaveBeenCalledExactlyOnceWith(
       0,
-      JSON.stringify([{ ...main, text: 'unsaved edit' }, added]),
+      JSON.stringify([{ ...mainFile, text: 'unsaved edit' }, added]),
       0
     )
     await expect(context.getProjectState()).resolves.toEqual({
@@ -522,19 +532,22 @@ describe('RustContext module lifecycle', () => {
   })
 
   it('retains edits received while a replacement module is loading', async () => {
-    const first = runtime('first')
-    const next = runtime('next')
+    const first = createNativeModule('first')
+    const next = createNativeModule('next')
     const module = Promise.withResolvers<ModuleType>()
-    const context = owner(Promise.resolve(first.module))
-    await context.sendOpenProject(main.path, [main])
+    const context = createTestRustContext(Promise.resolve(first.module))
+    await context.sendOpenProject(mainFile.path, [mainFile])
     const replacement = recoverRustContext(context, module.promise)
-    const edit = context.sendUpdateFile(main.id, 'edit during recovery')
-    const addition = context.sendAddFile(imported)
+    const edit = context.sendUpdateFile(mainFile.id, 'edit during recovery')
+    const addition = context.sendAddFile(importedFile)
     module.resolve(next.module)
     await Promise.all([replacement, edit, addition])
     expect(next.instances[0].open_project).toHaveBeenCalledExactlyOnceWith(
       0,
-      JSON.stringify([{ ...main, text: 'edit during recovery' }, imported]),
+      JSON.stringify([
+        { ...mainFile, text: 'edit during recovery' },
+        importedFile,
+      ]),
       0
     )
     expect(next.instances[0].update_file).not.toHaveBeenCalled()
@@ -543,26 +556,26 @@ describe('RustContext module lifecycle', () => {
   })
 
   it('replays again when unsaved edits arrive during native registration', async () => {
-    const first = runtime('first')
+    const first = createNativeModule('first')
     const registration = Promise.withResolvers<undefined>()
     const open = vi
       .fn<ContextOpen>()
       .mockReturnValueOnce(registration.promise)
       .mockResolvedValue(undefined)
-    const next = runtime('next', open)
-    const context = owner(Promise.resolve(first.module))
-    await context.sendOpenProject(main.path, [main])
+    const next = createNativeModule('next', open)
+    const context = createTestRustContext(Promise.resolve(first.module))
+    await context.sendOpenProject(mainFile.path, [mainFile])
     const replacement = recoverRustContext(
       context,
       Promise.resolve(next.module)
     )
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce())
-    const edit = context.sendUpdateFile(main.id, 'newest edit')
+    const edit = context.sendUpdateFile(mainFile.id, 'newest edit')
     registration.resolve(undefined)
     await Promise.all([replacement, edit])
     expect(open).toHaveBeenLastCalledWith(
       0,
-      JSON.stringify([{ ...main, text: 'newest edit' }]),
+      JSON.stringify([{ ...mainFile, text: 'newest edit' }]),
       0
     )
     expect(open).toHaveBeenCalledTimes(2)
@@ -572,9 +585,9 @@ describe('RustContext module lifecycle', () => {
 
   it('moves pending callers to the latest replacement without awaiting the obsolete module', async () => {
     const pending = Promise.withResolvers<ModuleType>()
-    const obsolete = runtime('obsolete')
-    const latest = runtime('latest')
-    const context = owner(pending.promise)
+    const obsolete = createNativeModule('obsolete')
+    const latest = createNativeModule('latest')
+    const context = createTestRustContext(pending.promise)
     const waiting = context.getProjectState()
     await recoverRustContext(context, Promise.resolve(latest.module))
     await expect(waiting).resolves.toEqual({ module: 'latest' })
@@ -588,13 +601,13 @@ describe('RustContext module lifecycle', () => {
   })
 
   it('frees a superseded unpublished native handle only after its replay returns', async () => {
-    const first = runtime('first')
+    const first = createNativeModule('first')
     const registration = Promise.withResolvers<undefined>()
     const open = vi.fn<ContextOpen>().mockReturnValue(registration.promise)
-    const obsolete = runtime('obsolete', open)
-    const latest = runtime('latest')
-    const context = owner(Promise.resolve(first.module))
-    await context.sendOpenProject(main.path, [main])
+    const obsolete = createNativeModule('obsolete', open)
+    const latest = createNativeModule('latest')
+    const context = createTestRustContext(Promise.resolve(first.module))
+    await context.sendOpenProject(mainFile.path, [mainFile])
     const olderReplacement = recoverRustContext(
       context,
       Promise.resolve(obsolete.module)
@@ -616,8 +629,8 @@ describe('RustContext module lifecycle', () => {
 
   it('does not resurrect an owner destroyed before initialization finishes', async () => {
     const pending = Promise.withResolvers<ModuleType>()
-    const first = runtime('first')
-    const context = owner(pending.promise)
+    const first = createNativeModule('first')
+    const context = createTestRustContext(pending.promise)
     const waiting = context.getProjectState()
     const rejected = expect(waiting).rejects.toThrow('destroyed')
     context.destroy()
@@ -633,7 +646,7 @@ describe('RustContext module lifecycle', () => {
 
 describe('borrowed native context hosts', () => {
   function borrowed(label: string, pendingOpen?: Promise<void>) {
-    const native = runtime(
+    const native = createNativeModule(
       label,
       vi.fn<ContextOpen>(() => pendingOpen ?? Promise.resolve())
     )
@@ -686,7 +699,7 @@ describe('borrowed native context hosts', () => {
     const pending = Promise.withResolvers<undefined>(),
       first = borrowed('first', pending.promise),
       second = borrowed('second')
-    const opening = first.adapter.sendOpenProject(main.path, [main])
+    const opening = first.adapter.sendOpenProject(mainFile.path, [mainFile])
     try {
       await vi.waitFor(() =>
         expect(first.context.open_project).toHaveBeenCalledOnce()
@@ -712,18 +725,18 @@ describe('borrowed native context hosts', () => {
   it('applies an update submitted while project opening is pending', async () => {
     const pending = Promise.withResolvers<undefined>()
     const current = borrowed('updates', pending.promise)
-    const opening = current.adapter.sendOpenProject(main.path, [main])
+    const opening = current.adapter.sendOpenProject(mainFile.path, [mainFile])
     try {
       await vi.waitFor(() =>
         expect(current.context.open_project).toHaveBeenCalledOnce()
       )
-      const update = current.adapter.sendUpdateFile(main.id, 'changed code')
+      const update = current.adapter.sendUpdateFile(mainFile.id, 'changed code')
       expect(current.context.update_file).not.toHaveBeenCalled()
       pending.resolve(undefined)
       await Promise.all([opening, update])
       expect(current.context.update_file).toHaveBeenCalledWith(
         0,
-        main.id,
+        mainFile.id,
         'changed code'
       )
     } finally {
@@ -735,7 +748,7 @@ describe('borrowed native context hosts', () => {
   it('serializes angle and distance edits with the other borrowed operations', async () => {
     const pending = Promise.withResolvers<undefined>()
     const current = borrowed('constraints', pending.promise)
-    const opening = current.adapter.sendOpenProject(main.path, [main])
+    const opening = current.adapter.sendOpenProject(mainFile.path, [mainFile])
     try {
       await vi.waitFor(() =>
         expect(current.context.open_project).toHaveBeenCalledOnce()
@@ -786,7 +799,7 @@ describe('borrowed native context hosts', () => {
   it('delivers engine replies while an operation is occupying the native queue', async () => {
     const pending = Promise.withResolvers<undefined>(),
       current = borrowed('current', pending.promise)
-    const opening = current.adapter.sendOpenProject(main.path, [main])
+    const opening = current.adapter.sendOpenProject(mainFile.path, [mainFile])
     try {
       await vi.waitFor(() =>
         expect(current.context.open_project).toHaveBeenCalledOnce()
