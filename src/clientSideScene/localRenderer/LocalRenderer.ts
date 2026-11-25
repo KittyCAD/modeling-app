@@ -39,7 +39,7 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import { type EngineCommand, previewFormat } from '@src/lang/std/artifactGraph'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -1437,18 +1437,14 @@ export class LocalRenderer {
       const [response] = await this.host.commands.sendCommand(
         id,
         {
+          isPreview: true,
           command: {
             type: 'modeling_cmd_req',
             cmd_id: id,
             cmd: {
               type: 'export3d',
               entity_ids: [],
-              format: {
-                type: 'gltf',
-                storage: 'binary',
-                presentation: 'compact',
-                brep_only: true,
-              },
+              format: previewFormat,
             },
           },
           range: [0, 0, 0],
@@ -1463,12 +1459,12 @@ export class LocalRenderer {
       )
         return
       const file = response.resp.data.files.find((file) =>
-        file.name.endsWith('.glb')
+        file.name.endsWith('.3dm')
       )
       if (!file) {
         this.nativePreviewUnavailable = true
         console.warn(
-          '[Native B-rep preview] Engine did not return a preview GLB.'
+          '[Native B-rep preview] Engine did not return a preview 3DM.'
         )
         return
       }
@@ -1895,18 +1891,14 @@ export class LocalRenderer {
       const responsePromise = this.host.commands.sendCommand(
         id,
         {
+          isPreview: true,
           command: {
             type: 'modeling_cmd_req',
             cmd_id: id,
             cmd: {
               type: 'export3d',
               entity_ids: [],
-              format: {
-                type: 'gltf',
-                storage: 'binary',
-                presentation: 'compact',
-                brep_only: true,
-              },
+              format: previewFormat,
             },
           },
           range: [0, 0, 0],
@@ -1922,7 +1914,7 @@ export class LocalRenderer {
       if (!isCurrent()) return
       const file =
         'resp' in response && response.resp.type === 'export'
-          ? response.resp.data.files.find((file) => file.name.endsWith('.glb'))
+          ? response.resp.data.files.find((file) => file.name.endsWith('.3dm'))
           : undefined
       if (!file) {
         console.warn('[Native B-rep preview] Final preview unavailable')
