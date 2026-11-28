@@ -1,6 +1,5 @@
 import type { MlCopilotServerMessage } from '@kittycad/lib'
 
-export const ZOOKEEPER_ACTIVITY_PREFIX = 'zk_activity_v1:'
 const LEGACY_ATTACHMENT_WARNING =
   '⚠️ Some files were not supported and will be ignored:'
 
@@ -36,53 +35,40 @@ export const legacyAttachmentWarningText = (
 export const parseZookeeperActivity = (
   message: MlCopilotServerMessage
 ): ZookeeperActivity | undefined => {
-  try {
-    let value: unknown
-    if ('activity' in message) {
-      value = message.activity
-    } else {
-      if (!('reasoning' in message) || message.reasoning.type !== 'markdown')
-        return undefined
-      const content = message.reasoning.content
-      if (!content.startsWith(ZOOKEEPER_ACTIVITY_PREFIX)) return undefined
-      value = JSON.parse(content.slice(ZOOKEEPER_ACTIVITY_PREFIX.length))
-    }
-    if (typeof value !== 'object' || value === null) return undefined
-    if ('kind' in value && value.kind === 'commentary') {
-      return 'text' in value && typeof value.text === 'string'
-        ? { kind: 'commentary', text: value.text }
-        : undefined
-    }
-    if ('kind' in value && value.kind === 'warning') {
-      return 'text' in value && typeof value.text === 'string'
-        ? { kind: 'warning', text: value.text }
-        : undefined
-    }
-    if (
-      !('kind' in value && value.kind === 'tool') ||
-      !('call_id' in value && typeof value.call_id === 'string') ||
-      !('name' in value && typeof value.name === 'string') ||
-      !(
-        'status' in value &&
-        (value.status === 'started' || value.status === 'completed')
-      )
-    )
-      return undefined
+  if (!('activity' in message)) return undefined
 
-    return {
-      kind: 'tool',
-      call_id: value.call_id,
-      name: value.name,
-      status: value.status,
-      ...('label' in value && typeof value.label === 'string'
-        ? { label: value.label }
-        : {}),
-      ...('ok' in value && typeof value.ok === 'boolean'
-        ? { ok: value.ok }
-        : {}),
-    }
-  } catch {
+  const value = message.activity
+  if (typeof value !== 'object' || value === null) return undefined
+  if ('kind' in value && value.kind === 'commentary') {
+    return 'text' in value && typeof value.text === 'string'
+      ? { kind: 'commentary', text: value.text }
+      : undefined
+  }
+  if ('kind' in value && value.kind === 'warning') {
+    return 'text' in value && typeof value.text === 'string'
+      ? { kind: 'warning', text: value.text }
+      : undefined
+  }
+  if (
+    !('kind' in value && value.kind === 'tool') ||
+    !('call_id' in value && typeof value.call_id === 'string') ||
+    !('name' in value && typeof value.name === 'string') ||
+    !(
+      'status' in value &&
+      (value.status === 'started' || value.status === 'completed')
+    )
+  )
     return undefined
+
+  return {
+    kind: 'tool',
+    call_id: value.call_id,
+    name: value.name,
+    status: value.status,
+    ...('label' in value && typeof value.label === 'string'
+      ? { label: value.label }
+      : {}),
+    ...('ok' in value && typeof value.ok === 'boolean' ? { ok: value.ok } : {}),
   }
 }
 

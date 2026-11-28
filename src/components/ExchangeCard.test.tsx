@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { ExchangeCard } from '@src/components/ExchangeCard'
-import { ZOOKEEPER_ACTIVITY_PREFIX } from '@src/lib/zookeeper/activityMessages'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 describe('ExchangeCard replay attachments', () => {
@@ -153,7 +153,7 @@ describe('ExchangeCard replay attachments', () => {
             activity: {
               kind: 'commentary',
               text: 'Checking the project.',
-            },
+            } satisfies ZookeeperActivity,
           },
           {
             activity: {
@@ -162,7 +162,7 @@ describe('ExchangeCard replay attachments', () => {
               name: 'read_project_file',
               status: 'completed',
               label: 'Read main.kcl',
-            },
+            } satisfies ZookeeperActivity,
           },
           { activity: { kind: 'unknown' } },
           {
@@ -224,15 +224,10 @@ describe('ExchangeCard replay attachments', () => {
         request={{ type: 'user', content: 'Inspect the project' }}
         responses={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'commentary',
-                  text: 'Checking the project.',
-                }),
-            },
+            activity: {
+              kind: 'commentary',
+              text: 'Checking the project.',
+            } satisfies ZookeeperActivity,
           },
           { reasoning: { type: 'text', content: 'Reading main.kcl' } },
           {
@@ -242,18 +237,13 @@ describe('ExchangeCard replay attachments', () => {
             },
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'started',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
         ]}
       />
@@ -298,43 +288,28 @@ describe('ExchangeCard replay attachments', () => {
         request={{ type: 'user', content: 'Inspect the project' }}
         responses={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'commentary',
-                  text: 'Checking the project.',
-                }),
-            },
+            activity: {
+              kind: 'commentary',
+              text: 'Checking the project.',
+            } satisfies ZookeeperActivity,
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'completed',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'completed',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-2',
-                  name: 'write_project_file',
-                  status: 'completed',
-                  label: 'Edited main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-2',
+              name: 'write_project_file',
+              status: 'completed',
+              label: 'Edited main.kcl',
+            } satisfies ZookeeperActivity,
           },
         ]}
       />
@@ -362,29 +337,19 @@ describe('ExchangeCard replay attachments', () => {
             },
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'commentary',
-                  text: 'Checking the project.',
-                }),
-            },
+            activity: {
+              kind: 'commentary',
+              text: 'Checking the project.',
+            } satisfies ZookeeperActivity,
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'completed',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'completed',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
         ]}
       />
@@ -433,55 +398,19 @@ describe('ExchangeCard replay attachments', () => {
     expect(screen.getByRole('button', { name: /Clear chat/ })).toBeVisible()
   })
 
-  test('updates the same collapsed card when the first commentary arrives', () => {
-    render(
-      <ExchangeCard
-        {...exchangeProps}
-        request={{ type: 'user', content: 'Inspect the project' }}
-        responses={[
-          {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'commentary',
-                  text: 'Checking the project.',
-                }),
-            },
-          },
-        ]}
-      />
-    )
-
-    expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
-      'Checking the project.'
-    )
-    expect(screen.queryByTestId('ml-response-chat-bubble-thinking')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /View activity/ }))
-    expect(screen.getByTestId('ml-response-thinking-view')).toHaveTextContent(
-      'Checking the project.'
-    )
-  })
-
   test('shows a tool label beneath the placeholder without exposing legacy reasoning', () => {
     render(
       <ExchangeCard
         {...exchangeProps}
         responses={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'started',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
           { reasoning: { type: 'text', content: 'Internal model text' } },
         ]}
@@ -499,29 +428,19 @@ describe('ExchangeCard replay attachments', () => {
         {...exchangeProps}
         responses={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'warning',
-                  text: 'Some files were not supported and will be ignored: bad.xyz',
-                }),
-            },
+            activity: {
+              kind: 'warning',
+              text: 'Some files were not supported and will be ignored: bad.xyz',
+            } satisfies ZookeeperActivity,
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'started',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
           { reasoning: { type: 'text', content: 'Reading project files...' } },
         ]}
@@ -555,17 +474,12 @@ describe('ExchangeCard replay attachments', () => {
             },
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'started',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'started',
+            } satisfies ZookeeperActivity,
           },
         ]}
       />
@@ -587,29 +501,19 @@ describe('ExchangeCard replay attachments', () => {
         {...exchangeProps}
         responses={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-1',
-                  name: 'read_project_file',
-                  status: 'started',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-1',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'commentary',
-                  text: 'Checking the project.',
-                }),
-            },
+            activity: {
+              kind: 'commentary',
+              text: 'Checking the project.',
+            } satisfies ZookeeperActivity,
           },
         ]}
       />
@@ -628,12 +532,7 @@ describe('ExchangeCard replay attachments', () => {
   })
 
   test('updates one card through multiple statuses and collapses it on completion', () => {
-    const activity = (payload: object) => ({
-      reasoning: {
-        type: 'markdown' as const,
-        content: ZOOKEEPER_ACTIVITY_PREFIX + JSON.stringify(payload),
-      },
-    })
+    const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const first = activity({
       kind: 'commentary',
       text: 'Inspecting the project.',
@@ -668,6 +567,7 @@ describe('ExchangeCard replay attachments', () => {
     expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
       'Inspecting the project.'
     )
+    expect(screen.queryByTestId('ml-response-chat-bubble-thinking')).toBeNull()
     rerender(
       <ExchangeCard
         {...exchangeProps}

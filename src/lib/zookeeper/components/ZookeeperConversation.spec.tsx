@@ -57,7 +57,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { ZOOKEEPER_ACTIVITY_PREFIX } from '@src/lib/zookeeper/activityMessages'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
@@ -190,15 +190,10 @@ describe('ZookeeperConversation', () => {
       ...latest,
       responses: [
         {
-          reasoning: {
-            type: 'markdown',
-            content:
-              ZOOKEEPER_ACTIVITY_PREFIX +
-              JSON.stringify({
-                kind: 'commentary',
-                text: 'Checking the model.',
-              }),
-          },
+          activity: {
+            kind: 'commentary',
+            text: 'Checking the model.',
+          } satisfies ZookeeperActivity,
         },
       ],
     }
@@ -1391,9 +1386,7 @@ describe('ZookeeperConversation', () => {
   })
 
   test('follows new activity rows until the reader scrolls away', () => {
-    const activity = (payload: object) => ({
-      activity: payload,
-    })
+    const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
     ]

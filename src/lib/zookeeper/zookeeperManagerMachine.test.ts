@@ -1,5 +1,5 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { ZOOKEEPER_ACTIVITY_PREFIX } from '@src/lib/zookeeper/activityMessages'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { parse as uuidParse } from 'uuid'
 import {
   ControllableSetupWebSocket,
@@ -95,7 +95,10 @@ describe('appendReplayMessages', () => {
     reasoning: { type: 'text', content: 'Checking constraints' },
   }
   const activity = {
-    activity: { kind: 'commentary', text: 'Checking the model.' },
+    activity: {
+      kind: 'commentary',
+      text: 'Checking the model.',
+    } satisfies ZookeeperActivity,
   }
   const answer = { end_of_stream: { whole_response: 'Bracket created.' } }
   const nextRequest = { type: 'user', content: 'Add a hole' }
@@ -2562,8 +2565,9 @@ describe('zookeeperManagerMachine', () => {
   })
 
   describe('ZookeeperConversationToMarkdown', () => {
-    it('exports native and legacy activity together and redacts code', () => {
+    it('exports activity and legacy reasoning with code redacted', () => {
       const activities = [
+        { kind: 'commentary', text: 'Checking the project.' },
         { kind: 'warning', text: 'One attachment was ignored.' },
         {
           kind: 'tool',
@@ -2579,23 +2583,12 @@ describe('zookeeperManagerMachine', () => {
           status: 'started',
         },
         { kind: 'commentary', text: 'Checked:\n```kcl\nsecret_code = 1\n```' },
-      ]
+      ] satisfies ZookeeperActivity[]
       const output = ZookeeperConversationToMarkdown({
         exchanges: [
           {
             deltasAggregated: 'Done.',
             responses: [
-              {
-                reasoning: {
-                  type: 'markdown',
-                  content:
-                    ZOOKEEPER_ACTIVITY_PREFIX +
-                    JSON.stringify({
-                      kind: 'commentary',
-                      text: 'Checking the project.',
-                    }),
-                },
-              },
               ...activities.map((activity) => ({ activity })),
               { reasoning: { type: 'text', content: 'Legacy reasoning.' } },
               { end_of_stream: { whole_response: 'Done.' } },
@@ -2615,7 +2608,6 @@ describe('zookeeperManagerMachine', () => {
       ]) {
         expect(output).toContain(text)
       }
-      expect(output).not.toContain(ZOOKEEPER_ACTIVITY_PREFIX)
       expect(output).not.toContain('secret_code')
     })
 
@@ -2751,7 +2743,10 @@ describe('mirrored conversation messages', () => {
     reasoning: { type: 'markdown', content: 'Checking the model.' },
   }
   const activity = {
-    activity: { kind: 'commentary', text: 'Reading the project.' },
+    activity: {
+      kind: 'commentary',
+      text: 'Reading the project.',
+    } satisfies ZookeeperActivity,
   }
   const final = { end_of_stream: { whole_response: 'Finished.' } }
   const toolOutput = {

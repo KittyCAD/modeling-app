@@ -7,7 +7,7 @@ import {
   FilesSnapshot,
   Thinking,
 } from '@src/components/Thinking'
-import { ZOOKEEPER_ACTIVITY_PREFIX } from '@src/lib/zookeeper/activityMessages'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 
 // Mock a small valid PNG image (1x1 transparent pixel)
 const MOCK_PNG_DATA = [
@@ -447,9 +447,9 @@ describe('FilesSnapshot', () => {
 })
 
 describe('Thinking', () => {
-  const activity = (payload: object): MlCopilotServerMessage => ({
-    activity: payload,
-  })
+  const activity = (
+    payload: ZookeeperActivity & { arguments?: string; output?: string }
+  ): MlCopilotServerMessage => ({ activity: payload })
 
   test('shows a single tool without an empty disclosure', () => {
     const thoughts: MlCopilotServerMessage[] = [
@@ -651,18 +651,13 @@ describe('Thinking', () => {
       <Thinking
         thoughts={[
           {
-            reasoning: {
-              type: 'markdown',
-              content:
-                ZOOKEEPER_ACTIVITY_PREFIX +
-                JSON.stringify({
-                  kind: 'tool',
-                  call_id: 'call-interrupted',
-                  name: 'read_project_file',
-                  status: 'started',
-                  label: 'Read main.kcl',
-                }),
-            },
+            activity: {
+              kind: 'tool',
+              call_id: 'call-interrupted',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
           },
         ]}
         isDone={true}
