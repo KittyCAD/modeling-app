@@ -1,14 +1,17 @@
+import type { Locator, Page } from '@playwright/test'
+import { expect } from '@playwright/test'
+import {
+  checkIfPaneIsOpen,
+  closePane,
+  openPane,
+} from '@e2e/playwright/lib/paneSupport'
+import { sansWhitespace } from '@e2e/playwright/lib/textAssertions'
 import {
   editorSelector,
   openKclCodePanel,
   toNormalizedCode,
 } from '@e2e/playwright/lib/editorSupport'
-import { openPane } from '@e2e/playwright/lib/paneSupport'
-import type { Locator, Page } from '@playwright/test'
-import { expect, test } from '@playwright/test'
-
-import { checkIfPaneIsOpen, closePane } from '@e2e/playwright/lib/paneSupport'
-import { sansWhitespace } from '@e2e/playwright/lib/textAssertions'
+import { test } from '@playwright/test'
 
 interface EditorState {
   activeLines: Array<string>

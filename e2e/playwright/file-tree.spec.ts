@@ -1,6 +1,6 @@
-import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -733,8 +733,6 @@ test.describe(
         await expect(renameInput).toBeVisible()
         await renameInput.fill(newFileName)
         await page.keyboard.press('Enter')
-        // Inline rename uses async systemIO + readingFolders; wait until the row
-        // exits rename mode before asserting on tree contents.
         await expect(page.getByTestId('file-rename-field')).not.toBeAttached()
       })
 
@@ -751,7 +749,6 @@ test.describe(
             message: 'Old path should disappear from disk after rename',
           })
           .toBeTruthy()
-        // Prefer the new row appearing first: tree can lag briefly after disk rename.
         await expect(
           renamedFile,
           'File tree should list the new filename after reading folders'
@@ -1228,7 +1225,6 @@ test.describe(
 
       await test.step('Delete folderToDelete', async () => {
         await folderToDelete.click({ button: 'right' })
-
         await expect(deleteMenuItem).toBeVisible()
         await deleteMenuItem.click()
 

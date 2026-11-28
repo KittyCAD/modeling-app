@@ -1,26 +1,25 @@
-import {
-  closeDebugPanel,
-  openAndClearDebugPanel,
-  sendCustomCmd,
-} from '@e2e/playwright/lib/debugSupport'
-import {
-  convertPagePositionToStream,
-  doAndWaitForImageDiff,
-  getPixelRGBs,
-} from '@e2e/playwright/lib/imageAssertions'
-import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
 import type { Locator, Page } from '@playwright/test'
-import { expect } from '@playwright/test'
 import type {
   LocalRenderer,
   ProjectedEntity,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { isArray, uuidv4 } from '@src/lib/utils'
+import {
+  closeDebugPanel,
+  openAndClearDebugPanel,
+  sendCustomCmd,
+} from '@e2e/playwright/lib/debugSupport'
+import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
+import {
+  doAndWaitForImageDiff,
+  getPixelRGBs,
+} from '@e2e/playwright/lib/imageAssertions'
+import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
+import { expect } from '@playwright/test'
+import { convertPagePositionToStream } from '@e2e/playwright/lib/imageAssertions'
+import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
 import type { Protocol } from 'playwright-core/types/protocol'
 import { PNG } from 'pngjs'
-
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
-import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
 
@@ -174,12 +173,7 @@ export class SceneFixture {
     kind: EntityQueryKind
     index?: number
     id?: string
-    stream: {
-      x: number
-      y: number
-      format: 'pixels' | 'ratio'
-      steps?: number
-    }
+    stream: { x: number; y: number; format: 'pixels' | 'ratio'; steps?: number }
     timeout?: number
     visible?: boolean
   }) => {

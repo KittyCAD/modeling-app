@@ -1,11 +1,10 @@
+import { join } from 'path'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import * as fsp from 'fs/promises'
-import { join } from 'path'
 
-import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import type { Page } from '@playwright/test'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-
+import type { Page } from '@playwright/test'
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   perProjectSettingsToToml,

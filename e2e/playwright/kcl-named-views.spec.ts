@@ -1,8 +1,7 @@
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { uuidv4 } from '@src/lib/utils'
+import { DefaultLayoutPaneID } from '@src/lib/layout'
 
 /** Declared apart from `MAIN_KCL` so a test can remove exactly this view. */
 const TOP_VIEW_KCL = `topDown = view::named(

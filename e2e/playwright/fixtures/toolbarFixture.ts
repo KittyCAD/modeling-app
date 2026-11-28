@@ -1,17 +1,19 @@
-import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
-import {
-  openLogsPane,
-  openPane,
-  openVariablesPane,
-} from '@e2e/playwright/lib/paneSupport'
-import type { Locator, Page } from '@playwright/test'
-import { expect, test } from '@playwright/test'
+import { type Locator, type Page, test } from '@playwright/test'
 import { SIDEBAR_BUTTON_SUFFIX } from '@src/lib/constants'
 import type { ToolbarModeName } from '@src/lib/toolbar'
-
-import { checkIfPaneIsOpen, closePane } from '@e2e/playwright/lib/paneSupport'
+import {
+  checkIfPaneIsOpen,
+  closePane,
+  openPane,
+} from '@e2e/playwright/lib/paneSupport'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
+import { expect } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { type baseUnitLabels } from '@src/lib/settings/settingsTypes'
+import {
+  openLogsPane,
+  openVariablesPane,
+} from '@e2e/playwright/lib/paneSupport'
 
 type LengthUnitLabel = (typeof baseUnitLabels)[keyof typeof baseUnitLabels]
 

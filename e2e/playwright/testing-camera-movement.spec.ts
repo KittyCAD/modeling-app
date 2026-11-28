@@ -1,5 +1,4 @@
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 

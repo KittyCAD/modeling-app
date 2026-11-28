@@ -1,28 +1,28 @@
-import { test as browserTest } from '@e2e/playwright/base-test'
-import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
-import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
-import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
-import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
-  installPausedClock,
-  openLayoutPanes,
-  pauseAppClock,
-} from '@e2e/playwright/lib/appTestUtils'
-import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
-import {
+  readEditorCode,
   expandFileTreeFolder,
-  holdEditorWrites,
   holdFileRead,
   holdModelingOpen,
-  readEditorCode,
+  holdEditorWrites,
 } from '@e2e/playwright/lib/editorTestUtils'
+import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
+import { expect, test as appTest } from '@e2e/playwright/zoo-test'
+import { test as browserTest } from '@e2e/playwright/base-test'
+import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
-import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
-import { test as appTest, expect } from '@e2e/playwright/zoo-test'
+import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
+import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
+import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { Page } from '@playwright/test'
+import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
+import {
+  openLayoutPanes,
+  installPausedClock,
+  pauseAppClock,
+} from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { setTimeout as delay } from 'node:timers/promises'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
 
@@ -665,9 +665,7 @@ for (const kind of storageKinds) {
         )
         const before = await storage.read(root)
         const code = () => readEditorCode(page)
-        const [center] = scene.makeMouseHelpers(0.35, 0.35, {
-          format: 'ratio',
-        })
+        const [center] = scene.makeMouseHelpers(0.35, 0.35, { format: 'ratio' })
         const [radius, moveRadius] = scene.makeMouseHelpers(0.6, 0.6, {
           format: 'ratio',
         })
@@ -701,8 +699,12 @@ for (const kind of storageKinds) {
               (await storage.read(root))?.match(/circle\(/g)?.length ?? 0
           )
           .toBe(1)
-        const undo = page.getByRole('button', { name: /^arrow turn left\b/ })
-        const redo = page.getByRole('button', { name: /^arrow turn right\b/ })
+        const undo = page.getByRole('button', {
+          name: /^arrow turn left\b/,
+        })
+        const redo = page.getByRole('button', {
+          name: /^arrow turn right\b/,
+        })
         await undo.click()
         await expect.poll(code).not.toContain('circle(')
         await expect.poll(() => storage.read(root)).not.toContain('circle(')

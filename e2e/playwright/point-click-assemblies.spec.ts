@@ -1,6 +1,6 @@
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-import * as fsp from 'fs/promises'
 import path from 'path'
+import * as fsp from 'fs/promises'
 
 import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'

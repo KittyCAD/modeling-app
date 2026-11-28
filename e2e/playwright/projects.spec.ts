@@ -1,11 +1,8 @@
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
+import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
+import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
-import {
-  expectKeybindingsSettingsVisible,
-  tomlToPerProjectSettings,
-} from '@e2e/playwright/lib/settingsSupport'
 import {
   executorInputPath,
   runningOnWindows,
@@ -14,6 +11,10 @@ import {
   expectRenderedDiagnosticText,
   isOutOfViewInScrollContainer,
 } from '@e2e/playwright/lib/textAssertions'
+import {
+  expectKeybindingsSettingsVisible,
+  tomlToPerProjectSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import {
@@ -21,7 +22,6 @@ import {
   PROJECT_IMAGE_NAME,
   REGEXP_UUIDV4,
 } from '@src/lib/constants'
-import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import nodeFsSync from 'fs'

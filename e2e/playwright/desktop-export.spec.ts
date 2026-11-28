@@ -1,9 +1,9 @@
-import fsp from 'fs/promises'
 import path from 'path'
+import fsp from 'fs/promises'
 
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { getPlaywrightDownloadDir } from '@e2e/playwright/lib/exportSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import { getPlaywrightDownloadDir } from '@e2e/playwright/lib/exportSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(

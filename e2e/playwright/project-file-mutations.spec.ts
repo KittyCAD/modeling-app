@@ -1,8 +1,8 @@
-import { test as browserTest, expect } from '@e2e/playwright/base-test'
+import { expect, test as browserTest } from '@e2e/playwright/base-test'
+import { test as appTest } from '@e2e/playwright/zoo-test'
+import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
 import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
-import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
-import { test as appTest } from '@e2e/playwright/zoo-test'
 
 const web = process.env.TARGET === 'web'
 const storageBrowserTest = browserTest.extend<{
