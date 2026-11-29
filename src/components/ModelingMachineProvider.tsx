@@ -330,16 +330,22 @@ export const ModelingMachineProvider = ({
     onCancel: () => modelingSend({ type: 'Cancel' }),
   })
 
+  // Reuse the context value to avoid unnecessary re-renders.
+  // In case of large models, this would re-render FeatureTree rows
+  // and body panes on every network ping.
+  const modelingContext = useMemo(
+    () => ({
+      state: modelingState,
+      context: modelingState.context,
+      send: modelingSend,
+      actor: modelingActor,
+      theProject,
+    }),
+    [modelingState, modelingSend, modelingActor]
+  )
+
   return (
-    <ModelingMachineContext.Provider
-      value={{
-        state: modelingState,
-        context: modelingState.context,
-        send: modelingSend,
-        actor: modelingActor,
-        theProject,
-      }}
-    >
+    <ModelingMachineContext.Provider value={modelingContext}>
       {/* TODO #818: maybe pass reff down to children/app.ts or render app.tsx directly?
         since realistically it won't ever have generic children that isn't app.tsx */}
       <div className="h-screen overflow-hidden select-none" ref={streamRef}>
