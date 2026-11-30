@@ -158,7 +158,11 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
     return
   }
 
-  if (!cameraState && !restoredNamedViewCamera) {
+  if (
+    !cameraState &&
+    !restoredNamedViewCamera &&
+    kclManager.artifactGraph.size > 0
+  ) {
     await resetCameraPosition({
       sceneInfra,
       settingsActor,

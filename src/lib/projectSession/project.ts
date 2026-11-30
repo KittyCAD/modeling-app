@@ -293,10 +293,11 @@ export class ZDSProject {
       ) {
         await newEditor.executeCode(newEditor.code)
         assertModelingCurrent()
-        await resetCameraAfterExecution({
-          sceneInfra: newEditor.sceneInfra,
-          settingsActor: this.app.settings.actor,
-        })
+        if (newEditor.artifactGraph.size > 0)
+          await resetCameraAfterExecution({
+            sceneInfra: newEditor.sceneInfra,
+            settingsActor: this.app.settings.actor,
+          })
       }
     }
     const reportPreparationFailure = (error: unknown) => {
