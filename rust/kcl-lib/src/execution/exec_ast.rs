@@ -1718,7 +1718,7 @@ impl ExecutorContext {
                 let (_, parsed, never_type_ranges) = crate::parsing::parse_str_syntax(&source.source, id)?;
                 // Defer validation until module execution or the mock import site.
                 exec_state.global.never_type_ranges.insert(id, never_type_ranges);
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
 
                 Ok(id)
             }
@@ -1775,7 +1775,7 @@ impl ExecutorContext {
                         vec![source_range],
                     )));
                 }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
                 Ok(id)
             }
         }
@@ -1799,7 +1799,7 @@ impl ExecutorContext {
                 .await
                 .map(|outcome| {
                     let items = outcome.items();
-                    *cache = Some(outcome);
+                    *cache = Some(Arc::new(outcome));
                     items
                 }),
             ModuleRepr::Foreign(geom, _) => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1833,7 +1833,7 @@ impl ExecutorContext {
                 match result {
                     Ok(outcome) => {
                         let value = outcome.last_expr.clone();
-                        *cached_items = Some(outcome);
+                        *cached_items = Some(Arc::new(outcome));
                         Ok(value)
                     }
                     Err(e) => Err(e),
