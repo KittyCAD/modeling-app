@@ -5,7 +5,7 @@ import { isArray } from '@src/lib/utils'
 
 // The nose from the snowman sample. Standard tessellation emits primitives for
 // B-rep faces 1 through 4. Faces 0 and 5 have no triangles.
-const nose = `@settings(defaultLengthUnit = mm, kclVersion = "3.0-preview")
+const nose = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 noseSketch = sketch(on = XZ) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 18mm, var 0mm])
   line2 = line(start = [var 18mm, var 0mm], end = [var 18mm, var -0.01mm])
