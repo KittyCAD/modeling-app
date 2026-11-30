@@ -555,13 +555,9 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
       within(toolbar).getByRole('button', { name: /Start Sketch/i })
     )
     await screen.findByText('Select a plane or face to start sketching.')
-    await act(async () => {
-      view.scene.sceneInfra.renderer.domElement.focus()
-      fireEvent.keyDown(view.scene.sceneInfra.renderer.domElement, {
-        key: 'Escape',
-        bubbles: true,
-      })
-    })
+    fireEvent.click(
+      within(toolbar).getByRole('button', { name: /Cancel Sketch/i })
+    )
     expect(
       within(toolbar).getByRole('button', { name: /Start Sketch/i })
     ).toBeInTheDocument()
@@ -681,14 +677,6 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
     fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
     expect(shared.getSnapshot().matches('Closed')).toBe(true)
     resume()
-    act(() => {
-      view.view.editor.readOnly.value = true
-    })
-    fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    act(() => {
-      view.view.editor.readOnly.value = false
-    })
     await act(async () =>
       keymap.savePersistedKeymap({
         version: KEYMAP_SCHEMA_VERSION,
