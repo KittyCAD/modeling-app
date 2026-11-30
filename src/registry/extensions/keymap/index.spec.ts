@@ -269,36 +269,44 @@ describe('keymap extension', () => {
     document.body.append(editor)
     try {
       editor.focus()
-      const click = new MouseEvent('mouseup')
       expect(keymap.getCurrentScopes()).toContain(
         CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
       )
-      expect(
-        resolveSelectionClick(keymap, click, MODE_MODELING_KEYMAP_SCOPE)
-      ).toEqual({
-        additive: false,
-        clearOnMiss: true,
-      })
-      expect(
-        resolveSelectionClick(keymap, click, MODE_SKETCH_SOLVE_KEYMAP_SCOPE)
-      ).toEqual({
-        additive: true,
-        clearOnMiss: true,
-      })
+      for (const scope of [
+        MODE_MODELING_KEYMAP_SCOPE,
+        MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+      ] as const) {
+        expect(
+          resolveSelectionClick(keymap, new MouseEvent('mouseup'), scope)
+        ).toEqual({
+          additive: true,
+          clearOnMiss: true,
+        })
+        expect(
+          resolveSelectionClick(
+            keymap,
+            new MouseEvent('mouseup', { ctrlKey: true }),
+            scope
+          )
+        ).toEqual({
+          additive: false,
+          clearOnMiss: true,
+        })
+      }
     } finally {
       editor.remove()
       await registry.dispose()
     }
   })
 
-  it('replaces the default toggle gesture with the saved Control-click binding', async () => {
+  it('applies one saved toggle gesture in both modeling and Sketch Solve', async () => {
     const registry = await createRegistryWithKeymapItems([])
     const keymap = registry.required(keymapService)
     try {
       await keymap.addUserBinding({
         command: 'zds.selection.toggle',
-        keystrokes: ['ctrl+click'],
-        when: [MODE_MODELING_KEYMAP_SCOPE],
+        keystrokes: ['shift+click'],
+        when: [MODE_MODELING_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
       })
       const resolve = (init: MouseEventInit) =>
         resolveSelectionClick(
@@ -306,15 +314,28 @@ describe('keymap extension', () => {
           new MouseEvent('mouseup', init),
           MODE_MODELING_KEYMAP_SCOPE
         )
-      expect(resolve({ ctrlKey: true })).toEqual({
-        additive: true,
-        clearOnMiss: false,
-      })
-      expect(resolve({ shiftKey: true })).toBeUndefined()
+      for (const scope of [
+        MODE_MODELING_KEYMAP_SCOPE,
+        MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+      ] as const) {
+        expect(
+          resolveSelectionClick(
+            keymap,
+            new MouseEvent('mouseup', { shiftKey: true }),
+            scope
+          )
+        ).toEqual({
+          additive: true,
+          clearOnMiss: false,
+        })
+        expect(
+          resolveSelectionClick(keymap, new MouseEvent('mouseup'), scope)
+        ).toBeUndefined()
+      }
       const resume = keymap.suspendListening()
-      expect(resolve({ ctrlKey: true })).toBeUndefined()
+      expect(resolve({ shiftKey: true })).toBeUndefined()
       resume()
-      expect(resolve({ ctrlKey: true })?.additive).toBe(true)
+      expect(resolve({ shiftKey: true })?.additive).toBe(true)
     } finally {
       await registry.dispose()
     }

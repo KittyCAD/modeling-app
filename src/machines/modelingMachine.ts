@@ -182,6 +182,7 @@ import {
   getPlaneDataFromSketchBlock,
   handleSelectionBatch,
   getEngineTopologyFallbackNormalized,
+  isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
@@ -1899,7 +1900,20 @@ export const modelingMachine = setup({
           setSelections.selectionType === 'axisSelection' ||
           setSelections.selectionType === 'defaultPlaneSelection'
         ) {
-          if (additive) {
+          if (click?.additive) {
+            const target = setSelections.selection
+            const matches = (other: Selections['otherSelections'][number]) =>
+              typeof target === 'string'
+                ? other === target
+                : isDefaultPlaneSelection(other) && other.id === target.id
+            const current = selectionRanges.otherSelections
+            selections = {
+              graphSelections: selectionRanges.graphSelections,
+              otherSelections: current.some(matches)
+                ? current.filter((other) => !matches(other))
+                : [...current, target],
+            }
+          } else if (additive) {
             selections = {
               graphSelections: selectionRanges.graphSelections || [],
               otherSelections: [setSelections.selection],

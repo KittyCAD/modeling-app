@@ -1639,6 +1639,31 @@ p3 = [342.51, 216.38],
           otherSelections: [],
         })
 
+        const clickPlane = (
+          selection: { name: 'XY' | 'XZ'; id: string },
+          additive = true
+        ) =>
+          actor.send({
+            type: 'Set selection',
+            data: { selectionType: 'defaultPlaneSelection', selection },
+            click: { additive, clearOnMiss: true },
+          })
+        const xy = { name: 'XY', id: 'xy-plane-id' } as const
+        const xz = { name: 'XZ', id: 'xz-plane-id' } as const
+        clickPlane(xy)
+        clickPlane(xz)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xy, xz])
+        clickPlane(xy)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xz])
+        clickPlane(xy, false)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xy])
+
         actor.stop()
       })
     })

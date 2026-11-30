@@ -32,8 +32,8 @@ sketch001 = sketch(on = XZ) {
         'Select in the scene'
       )
       await expect(modelingDialog.submitButton).toBeDisabled()
-      // Reproduce the reported sticky-Shift flow: clicking a region can retain
-      // the editor's sketch selection, which Extrude Profiles must reject.
+      // Adding a region can retain the editor's sketch selection, which
+      // Extrude Profiles must reject.
       await editor.selectText('sketch(on = XZ)')
       // The Extrude tooltip can cover the upper part of this region in WebKit.
       const [selectProfile] = await scene.makeSelectionHelpers({
@@ -41,15 +41,8 @@ sketch001 = sketch(on = XZ) {
         index: 0,
         stream: { x: 0.38, y: 0.6, format: 'ratio' },
       })
-      await page.keyboard.down('Shift')
-      try {
-        await selectProfile()
-        await expect(modelingDialog.selection('Profiles')).toHaveText(
-          '1 region'
-        )
-      } finally {
-        await page.keyboard.up('Shift')
-      }
+      await selectProfile()
+      await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
       await expect(modelingDialog.submitButton).toBeEnabled()
       await expect(modelingDialog.selection('Profiles')).not.toBeFocused()
       await scene.waitForExecutionDoneAfter(async () => {

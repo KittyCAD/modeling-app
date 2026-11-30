@@ -294,7 +294,7 @@ openSketch = sketch(on = XY) {
   }
 
   for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Shift-click to select and deselect faces ${rendererTag}`, async ({
+    test(`Click to toggle faces and Ctrl-click to replace selection ${rendererTag}`, async ({
       editor,
       toolbar,
       page,
@@ -329,29 +329,34 @@ sketch001 = extrude(region001, length = -12)`
         await toolbar.closePane(DefaultLayoutPaneID.Code)
       })
 
-      // Click helpers
-
-      await test.step('Select the face (Shift-click)', async () => {
-        await page.keyboard.down('Shift')
-        const [clickOnFace] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 1,
-          stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
-        })
+      const [clickOnFace] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 1,
+        stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
+      })
+      await test.step('Toggle the face with plain clicks', async () => {
         await clickOnFace()
         await expect(toolbar.selectionStatus).toContainText('1 face')
-        await page.keyboard.up('Shift')
-      })
-      await test.step('Deselect the face (Shift-click)', async () => {
-        await page.keyboard.down('Shift')
-        const [clickOnFace] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 1,
-          stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
-        })
         await clickOnFace()
         await expect(toolbar.selectionStatus).not.toContainText('1 face')
-        await page.keyboard.up('Shift')
+      })
+
+      await test.step('Select the face with Ctrl-click', async () => {
+        await page.keyboard.down('Control')
+        try {
+          await clickOnFace()
+          await expect(toolbar.selectionStatus).toContainText('1 face')
+        } finally {
+          await page.keyboard.up('Control')
+        }
+      })
+
+      await test.step('Clear selection with a plain click on empty space', async () => {
+        const [clickBackground] = scene.makeMouseHelpers(0.1, 0.8, {
+          format: 'ratio',
+        })
+        await clickBackground()
+        await expect(toolbar.selectionStatus).not.toContainText('1 face')
       })
     })
   }

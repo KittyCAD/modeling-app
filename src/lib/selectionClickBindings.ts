@@ -9,41 +9,25 @@ import {
 const selectionClickActions = [
   {
     command: 'zds.selection.replace',
-    title: 'Replace selection in 3D',
-    scope: MODE_MODELING_KEYMAP_SCOPE,
-    chord: 'click',
+    title: 'Replace selection',
+    chord: 'ctrl+click',
     additive: false,
   },
   {
     command: 'zds.selection.toggle',
-    title: 'Toggle selection in 3D',
-    scope: MODE_MODELING_KEYMAP_SCOPE,
-    chord: 'shift+click',
-    additive: true,
-  },
-  {
-    command: 'zds.sketchSelection.replace',
-    title: 'Replace selection in a sketch',
-    scope: MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-    chord: undefined,
-    additive: false,
-  },
-  {
-    command: 'zds.sketchSelection.toggle',
-    title: 'Toggle selection in a sketch',
-    scope: MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+    title: 'Toggle selection',
     chord: 'click',
     additive: true,
   },
 ]
 
 export const selectionClickBindings: readonly KeymapDocumentBinding[] =
-  selectionClickActions.map(({ command, title, scope, chord }) => ({
+  selectionClickActions.map(({ command, title, chord }) => ({
     id: command,
     command,
     title,
-    when: [scope],
-    keystrokes: chord ? [chord] : [],
+    when: [MODE_MODELING_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
+    keystrokes: [chord],
   }))
 
 export function isSelectionClickCommand(command: string) {
@@ -62,15 +46,14 @@ export function resolveSelectionClick(
   const chord = clickEventToKeymapChord(event)
   if (!chord || event.defaultPrevented) return undefined
 
-  const actions = selectionClickActions.filter(
-    (action) => action.scope === scope
-  )
   const binding = keymap?.matchClick(event, [scope], (item) =>
-    actions.some((action) => action.command === item.command)
+    isSelectionClickCommand(item.command)
   )
   const action = keymap
-    ? actions.find((action) => action.command === binding?.command)
-    : actions.find((action) => action.chord === chord)
+    ? selectionClickActions.find(
+        (action) => action.command === binding?.command
+      )
+    : selectionClickActions.find((action) => action.chord === chord)
   if (!action) return undefined
 
   return {

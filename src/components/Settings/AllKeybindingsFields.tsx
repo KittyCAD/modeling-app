@@ -364,7 +364,7 @@ function KeybindingTableRow({
                 onClick={restore}
               />
             )}
-            {row.state !== 'unbound' && row.keystrokes.length > 0 && (
+            {row.state !== 'unbound' && (
               <IconButton
                 label={
                   row.state === 'user'
@@ -465,8 +465,6 @@ function NewKeybindingRow({
             if (Boolean(clickBinding) !== clickOnly) {
               setKeystrokes([])
               setWhen(clickBinding?.when ?? [BASE_KEYMAP_SCOPE])
-            } else if (clickBinding?.when) {
-              setWhen(clickBinding.when)
             }
             setCommand(next)
           }}

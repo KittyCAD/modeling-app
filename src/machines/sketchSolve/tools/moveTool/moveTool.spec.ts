@@ -5553,9 +5553,9 @@ describe('setUpOnDragAndSelectionClickCallbacks onClick', () => {
         matchClick: (event) =>
           event.ctrlKey
             ? {
-                id: 'zds.sketchSelection.replace',
-                command: 'zds.sketchSelection.replace',
-                title: 'Replace sketch selection',
+                id: 'zds.selection.replace',
+                command: 'zds.selection.replace',
+                title: 'Replace selection',
                 keystrokes: ['ctrl+click'],
                 source: 'User',
               }
