@@ -116,6 +116,9 @@ describe('tryConnecting', () => {
         expect(manager.start).toHaveBeenLastCalledWith(
           expect.objectContaining({ geometryOnly, kclVersion: '2.0' })
         )
+        expect(kclManager.executeCode).toHaveBeenLastCalledWith(undefined, {
+          initializeEmptyCamera: true,
+        })
         expect(resetCameraPosition).toHaveBeenCalledTimes(
           geometryOnly || !hasArtifacts ? 0 : 1
         )
@@ -337,7 +340,9 @@ describe('reconnect camera restoration', () => {
             : ['camera', 'execute', 'named view']
       )
       if (retired === 'none' || retired === 'named')
-        expect(executeCode).toHaveBeenCalledWith()
+        expect(executeCode).toHaveBeenCalledWith(undefined, {
+          initializeEmptyCamera: false,
+        })
       expect(camControls.reconnectCameraState).toBeUndefined()
       expect(
         camControls.overrideOldCameraStateToPreventDesync
