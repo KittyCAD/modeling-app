@@ -2349,7 +2349,7 @@ impl ExecutorContext {
             .map_err(|err| exec_state.error_with_outputs(err, None, default_planes.clone()))?
             .into_iter()
         {
-            // Each pending import owns a clone of the accumulated execution state.
+            // Imports own mutable state while sharing parsed modules and completed results.
             const MAX_CONCURRENT_IMPORTS: usize = 8;
             #[cfg(not(target_arch = "wasm32"))]
             let mut set = tokio::task::JoinSet::new();
@@ -2393,7 +2393,7 @@ impl ExecutorContext {
                                 )
                                 .await;
 
-                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(val)))
+                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(Arc::new(val))))
                         }
                         ModuleRepr::Foreign(geom, _) => {
                             // The concurrent executor starts from a clone of the root module state.
@@ -2578,7 +2578,7 @@ impl ExecutorContext {
         let root_imports = import_graph::import_universe(
             self,
             &ModulePath::Main,
-            &ModuleRepr::Kcl(program.ast.clone(), None),
+            &ModuleRepr::Kcl(Arc::new(program.ast.clone()), None),
             &mut universe,
             exec_state,
         )
@@ -2758,7 +2758,7 @@ impl ExecutorContext {
         }
         for module in exec_state.global.module_infos.values_mut() {
             if let ModuleRepr::Kcl(_, Some(outcome)) = &mut module.repr {
-                for op in &mut outcome.artifacts.operations {
+                for op in &mut Arc::make_mut(outcome).artifacts.operations {
                     op.fill_node_paths(programs, cached_body_items);
                 }
             }
@@ -3052,7 +3052,7 @@ impl ProgramLookup {
         let mut programs = IndexMap::with_capacity(module_infos.len());
         for (id, info) in module_infos {
             if let ModuleRepr::Kcl(program, _) = info.repr {
-                programs.insert(id, program);
+                programs.insert(id, (*program).clone());
             }
         }
         programs.insert(ModuleId::default(), current);
@@ -8922,8 +8922,14 @@ type Color { | Red | Green | Red }
             "import outer from \"outer.kcl\"\nanswer = outer\n",
             &[
                 ("base.kcl", "export value = 7\n"),
-                ("inner.kcl", "import value from \"base.kcl\"\nexport result = value + 1\n"),
-                ("outer.kcl", "import result from \"inner.kcl\"\nexport outer = result + 1\n"),
+                (
+                    "inner.kcl",
+                    "import value from \"base.kcl\"\nexport result = value + 1\n",
+                ),
+                (
+                    "outer.kcl",
+                    "import result from \"inner.kcl\"\nexport outer = result + 1\n",
+                ),
             ],
         )
         .await

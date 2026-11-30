@@ -4,6 +4,7 @@ pub use kcl_api::modules::ModulePath;
 pub use kcl_error::ModuleId;
 use serde::Deserialize;
 use serde::Serialize;
+use std::sync::Arc;
 
 use crate::SourceRange;
 use crate::errors::KclError;
@@ -135,11 +136,11 @@ impl ModuleInfo {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum ModuleRepr {
     Root,
-    // AST, memory, exported names
+    // Shared across the execution states of concurrently imported modules.
     Kcl(
-        Node<Program>,
+        Arc<Node<Program>>,
         /// Cached execution outcome.
-        Option<ModuleExecutionOutcome>,
+        Option<Arc<ModuleExecutionOutcome>>,
     ),
     Foreign(PreImportedGeometry, Option<(Option<KclValue>, ModuleArtifactState)>),
     Dummy,
