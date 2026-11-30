@@ -42,6 +42,8 @@ import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
+import { keymapService } from '@src/registry/contracts/keymap'
+import { observeService } from '@src/registry/inputs'
 import {
   readKclFileExtensions,
   readKclVersion,
@@ -66,6 +68,7 @@ const extension = factory({
     wasmInput: wasmInputs,
     executorsInput: executorInputs,
     editorsInput: editorInputs,
+    keymap: observeService(keymapService),
   },
   create: ({
     camera,
@@ -77,6 +80,7 @@ const extension = factory({
     wasmInput,
     executorsInput,
     editorsInput,
+    keymap,
   }) => {
     const freshness = createStaleModelIndicator(
       (instance) =>
@@ -147,6 +151,7 @@ const extension = factory({
             settings,
             nativeSettings,
             preferences,
+            keymap: keymap.current.value,
             token: auth.authService.current.value?.token.peek(),
             presentation: renderer,
             kclVersion: isErr(version) ? undefined : version,

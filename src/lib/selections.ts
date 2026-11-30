@@ -139,6 +139,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { SceneCommandOptions } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
@@ -3052,16 +3053,18 @@ export function codeToIdSelections(
 }
 
 export async function sendQueryEntityTypeWithPoint(
-  e: React.MouseEvent<HTMLDivElement, MouseEvent>,
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
   videoRef: HTMLVideoElement,
   systemDeps: {
     engineCommandManager: ConnectionManager
-  }
+  },
+  options?: SceneCommandOptions
 ) {
   return sendQueryEntityTypeWithPointFromSceneClick(
     e,
     videoRef,
-    systemDeps.engineCommandManager
+    systemDeps.engineCommandManager,
+    options
   )
 }
 

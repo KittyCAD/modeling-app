@@ -5,6 +5,7 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { kclCommands } from '@src/lib/kclCommands'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
   commandScopeService,
@@ -26,6 +27,7 @@ import {
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
   EDITABLE_FOCUSED_KEYMAP_SCOPE,
   KEYMAP_SCHEMA_VERSION,
+  MODE_MODELING_KEYMAP_SCOPE,
   keymapContract,
   keymapEventOwnersFacet,
   keymapScopesFacet,
@@ -257,6 +259,90 @@ describe('keymap extension', () => {
     keymap.removeScope('test.command-scope')
     expect(commandScopes.getCurrentScopes()).not.toContain('test.command-scope')
     await registry.dispose()
+  })
+  it('resolves viewport clicks while the code editor has keyboard focus', async () => {
+    const registry = await createRegistryWithKeymapItems([])
+    const keymap = registry.required(keymapService)
+    const editor = document.createElement('div')
+    editor.className = 'cm-editor'
+    editor.tabIndex = 0
+    document.body.append(editor)
+    try {
+      editor.focus()
+      const click = new MouseEvent('mouseup')
+      expect(keymap.getCurrentScopes()).toContain(
+        CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+      )
+      expect(
+        resolveSelectionClick(keymap, click, MODE_MODELING_KEYMAP_SCOPE)
+      ).toEqual({
+        additive: false,
+        clearOnMiss: true,
+      })
+      expect(
+        resolveSelectionClick(keymap, click, MODE_SKETCH_SOLVE_KEYMAP_SCOPE)
+      ).toEqual({
+        additive: true,
+        clearOnMiss: true,
+      })
+    } finally {
+      editor.remove()
+      await registry.dispose()
+    }
+  })
+
+  it('replaces the default toggle gesture with the saved Control-click binding', async () => {
+    const registry = await createRegistryWithKeymapItems([])
+    const keymap = registry.required(keymapService)
+    try {
+      await keymap.addUserBinding({
+        command: 'zds.selection.toggle',
+        keystrokes: ['ctrl+click'],
+        when: [MODE_MODELING_KEYMAP_SCOPE],
+      })
+      const resolve = (init: MouseEventInit) =>
+        resolveSelectionClick(
+          keymap,
+          new MouseEvent('mouseup', init),
+          MODE_MODELING_KEYMAP_SCOPE
+        )
+      expect(resolve({ ctrlKey: true })).toEqual({
+        additive: true,
+        clearOnMiss: false,
+      })
+      expect(resolve({ shiftKey: true })).toBeUndefined()
+      const resume = keymap.suspendListening()
+      expect(resolve({ ctrlKey: true })).toBeUndefined()
+      resume()
+      expect(resolve({ ctrlKey: true })?.additive).toBe(true)
+    } finally {
+      await registry.dispose()
+    }
+  })
+
+  it('leaves keyboard input alone when a binding mixes keys and a click', async () => {
+    const registry = await createRegistryWithKeymapItems([
+      {
+        id: 'mixed-input',
+        title: 'Mixed input',
+        source: 'test',
+        command: 'mixed-input',
+        keystrokes: ['f9', 'click'],
+      },
+    ])
+    try {
+      const keymap = registry.required(keymapService)
+      expect(
+        keymap.handleKeyDown(new KeyboardEvent('keydown', { key: 'F9' }), {
+          source: 'global',
+        })
+      ).toBe(false)
+      expect(
+        keymap.matchClick(new MouseEvent('mouseup'), [], () => true)
+      ).toBeUndefined()
+    } finally {
+      await registry.dispose()
+    }
   })
   it('keeps the keymap scope ValueSpec as a command scope alias', () => {
     expect(keymapScopesFacet).toBe(commandScopesFacet)

@@ -9,6 +9,7 @@ import type { SourceRange } from '@src/lang/wasm'
 import type { Connection } from '@src/lib/engineConnection/connection'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { isArray } from '@src/lib/utils'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 
 // Ping/Pong every 1 second
 export const PING_INTERVAL_MS = 1_000
@@ -83,7 +84,19 @@ export function getModelingData(
 // as it manages events in a more familiar way to other developers.
 export interface Subscription<T extends ModelTypes> {
   event: T
-  callback: (data: Extract<OkModelingCmdResponse, { type: T }>) => void
+  callback: (
+    data: Extract<OkModelingCmdResponse, { type: T }>,
+    options?: SceneCommandOptions
+  ) => void
+}
+
+export interface SceneCommandOptions {
+  selectionClick?:
+    | {
+        intent: SelectionClickIntent
+        isCurrent: () => boolean
+      }
+    | 'inspect'
 }
 
 export interface NewTrackArgs {
@@ -379,6 +392,7 @@ export interface PendingMessage {
   reject: (reason: [WebSocketResponse]) => void
   promise: Promise<[WebSocketResponse]>
   isSceneCommand: boolean
+  sceneOptions?: SceneCommandOptions
 }
 export type EventSource =
   | 'window'

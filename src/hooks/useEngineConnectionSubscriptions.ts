@@ -214,7 +214,9 @@ export function useEngineConnectionSubscriptions() {
     })
     const unSubClick = engineCommandManager.subscribeTo({
       event: 'query_entity_type_with_point',
-      callback: (engineEvent) => {
+      callback: (engineEvent, options) => {
+        const click = options?.selectionClick
+        if (click === 'inspect' || (click && !click.isCurrent())) return
         const selectingSketchPlane = stateRef.current.matches('Sketch no face')
         const isSketchSolveMode = stateRef.current.matches('sketchSolveMode')
 
@@ -273,6 +275,8 @@ export function useEngineConnectionSubscriptions() {
         }
         // Normal flow for other states
         ;(async () => {
+          const graph = kclManager.artifactGraph
+          const connection = engineCommandManager.connection
           const event = await getEventForQueryEntityTypeWithPoint(engineEvent, {
             engineCommandManager,
             kclManager,
@@ -283,11 +287,17 @@ export function useEngineConnectionSubscriptions() {
           // getEventForQueryEntityTypeWithPoint returned.
           if (
             stateRef.current.matches('sketchSolveMode') ||
-            selectingSketchPlane !== stateRef.current.matches('Sketch no face')
+            selectingSketchPlane !==
+              stateRef.current.matches('Sketch no face') ||
+            graph !== kclManager.artifactGraph ||
+            connection !== engineCommandManager.connection ||
+            (click && !click.isCurrent())
           ) {
             return
           }
-          if (event) send(event)
+          if (event?.type === 'Set selection' && click) {
+            send({ ...event, click: click.intent })
+          } else if (event) send(event)
           if (selectingSketchPlane) {
             const entityId = (
               engineEvent.data as typeof engineEvent.data & {

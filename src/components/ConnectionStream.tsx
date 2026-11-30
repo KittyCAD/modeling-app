@@ -35,6 +35,8 @@ import {
 } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
 import { prepareEditCommand } from '@src/lib/featureTree'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
+import { MODE_MODELING_KEYMAP_SCOPE } from '@src/registry/contracts/keymap'
 import {
   getEngineRegionSelectionFromPoint,
   normalizeEntityReference,
@@ -47,7 +49,7 @@ import type {
   EngineSceneExtensionContext,
   EngineSceneStreamLayer,
 } from '@src/registry/contracts/engineScene'
-import type { MouseEventHandler } from 'react'
+import type { MouseEventHandler, PointerEventHandler } from 'react'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -86,8 +88,21 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const theme = getResolvedTheme(settingsValues.app.theme.current)
   const { setAppState } = useAppState()
   const { overallState } = useNetworkContext()
-  const { state: modelingMachineState, send: modelingSend } =
-    useModelingContext()
+  const {
+    state: modelingMachineState,
+    send: modelingSend,
+    actor: modelingActor,
+  } = useModelingContext()
+  const selectingSketchPlane = modelingMachineState.matches('Sketch no face')
+  const canPick3D =
+    !modelingMachineState.matches('Sketch') &&
+    !modelingMachineState.matches('sketchSolveMode')
+  const selectionPress = useRef<{
+    pointerId: number
+    selectingSketchPlane: boolean
+    graph: typeof kclManager.artifactGraph
+    connection: typeof engineCommandManager.connection
+  } | null>(null)
   const projectIORef = project?.projectIORefSignal.value
   const id = 'engine-stream'
   // These will be passed to the engineStreamActor to handle.
@@ -150,29 +165,78 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     ]
   )
 
-  const handleMouseUp: MouseEventHandler<HTMLDivElement> = useCallback(
-    (e) => {
-      if (!isNetworkOkay) return
-      if (!videoRef.current) return
-      // If we're in sketch mode, don't send a engine-side select event
-      if (modelingMachineState.matches('Sketch')) return
+  const handlePointerDown: PointerEventHandler<HTMLDivElement> = (event) => {
+    if (
+      event.button !== 0 ||
+      (event.pointerType === 'touch' && !event.isPrimary)
+    )
+      return
+    selectionPress.current = null
+    if (event.defaultPrevented || !canPick3D || !isNetworkOkay) return
+    const target = event.target
+    if (
+      target !== event.currentTarget &&
+      target !== videoRef.current &&
+      target !== canvasRef.current &&
+      target !== sceneInfra.renderer.domElement
+    )
+      return
+    selectionPress.current = {
+      pointerId: event.pointerId,
+      selectingSketchPlane,
+      graph: kclManager.artifactGraph,
+      connection: engineCommandManager.connection,
+    }
+  }
 
-      // If we're mousing up from a camera drag, don't send a select event
-      if (sceneInfra.camControls.wasDragging === true) return
+  const cancelSelectionPress: PointerEventHandler<HTMLDivElement> = (event) => {
+    if (selectionPress.current?.pointerId === event.pointerId)
+      selectionPress.current = null
+  }
 
-      if (btnName(e.nativeEvent).left) {
-        sendQueryEntityTypeWithPoint(e, videoRef.current, {
-          engineCommandManager,
-        }).catch(reportRejection)
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      isNetworkOkay,
-      modelingMachineState.value,
-      sceneInfra.camControls.wasDragging,
-    ]
-  )
+  const handlePointerUp: PointerEventHandler<HTMLDivElement> = (event) => {
+    const press = selectionPress.current
+    if (event.button !== 0 || press?.pointerId !== event.pointerId) return
+    selectionPress.current = null
+    if (
+      !canPick3D ||
+      !isNetworkOkay ||
+      !videoRef.current ||
+      event.defaultPrevented ||
+      press.selectingSketchPlane !== selectingSketchPlane ||
+      press.graph !== kclManager.artifactGraph ||
+      press.connection !== engineCommandManager.connection ||
+      sceneInfra.camControls.wasDragging
+    )
+      return
+
+    const intent = selectingSketchPlane
+      ? undefined
+      : resolveSelectionClick(
+          kclManager.systemDeps.keymap,
+          event.nativeEvent,
+          MODE_MODELING_KEYMAP_SCOPE
+        )
+    if (!selectingSketchPlane && !intent) return
+    const isCurrent = () => {
+      const current = modelingActor.getSnapshot()
+      return (
+        current.status === 'active' &&
+        !current.matches('Sketch no face') &&
+        !current.matches('Sketch') &&
+        !current.matches('sketchSolveMode') &&
+        current.context.kclManager === kclManager &&
+        press.graph === kclManager.artifactGraph &&
+        press.connection === engineCommandManager.connection
+      )
+    }
+    void sendQueryEntityTypeWithPoint(
+      event,
+      videoRef.current,
+      { engineCommandManager },
+      intent ? { selectionClick: { intent, isCurrent } } : undefined
+    ).catch(reportRejection)
+  }
 
   /**
    * On double-click of sketch entities we automatically enter sketch mode with the selected sketch,
@@ -190,9 +254,14 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         ) {
           return
         }
-        sendQueryEntityTypeWithPoint(e, videoRef.current, {
-          engineCommandManager,
-        })
+        sendQueryEntityTypeWithPoint(
+          e,
+          videoRef.current,
+          {
+            engineCommandManager,
+          },
+          { selectionClick: 'inspect' }
+        )
           .then(async (result) => {
             if (!result?.reference) {
               return
@@ -550,7 +619,10 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       style={style}
       id="stream"
       data-testid="stream"
-      onMouseUp={handleMouseUp}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={cancelSelectionPress}
+      onLostPointerCapture={cancelSelectionPress}
       onDoubleClick={enterSketchModeIfSelectingSketch}
       onContextMenu={(e) => e.preventDefault()}
       onContextMenuCapture={(e) => e.preventDefault()}

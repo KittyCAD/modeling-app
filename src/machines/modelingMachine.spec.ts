@@ -1605,6 +1605,40 @@ p3 = [342.51, 216.38],
           ]
         )
 
+        const edge = {
+          type: 'enginePrimitive' as const,
+          entityId: 'edge-id',
+          parentEntityId: 'body-id',
+          primitiveIndex: 1,
+          primitiveType: 'edge' as const,
+        }
+        const additiveClick = { additive: true, clearOnMiss: false }
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'enginePrimitiveSelection', selection: edge },
+          click: additiveClick,
+        })
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+          click: additiveClick,
+        })
+        expect(actor.getSnapshot().context.selectionRanges).toMatchObject({
+          graphSelections: [
+            { entityRef: { type: 'solid3d', solid3d_id: 'body-id' } },
+          ],
+          otherSelections: [edge],
+        })
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+          click: { additive: true, clearOnMiss: true },
+        })
+        expect(actor.getSnapshot().context.selectionRanges).toEqual({
+          graphSelections: [],
+          otherSelections: [],
+        })
+
         actor.stop()
       })
     })

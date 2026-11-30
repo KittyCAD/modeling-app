@@ -171,6 +171,11 @@ export type KeymapService = {
       source: KeymapSource
     }
   ) => boolean
+  matchClick: (
+    event: MouseEvent,
+    scopes: readonly string[],
+    isItemAvailable: KeymapItemAvailability
+  ) => KeymapItem | undefined
   focusScope: (scopeName: string) => {
     onFocus: () => void
     onBlur: () => void
@@ -238,6 +243,21 @@ export function normalizeKeymapChord(chord: string) {
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean)
     .join('+')
+}
+
+export function clickEventToKeymapChord(event: MouseEvent) {
+  if (event.button !== 0) return undefined
+  const modifiers = [
+    event.ctrlKey && 'ctrl',
+    event.metaKey && 'meta',
+    event.altKey && 'alt',
+    event.shiftKey && 'shift',
+  ].filter(Boolean)
+  return [...modifiers, 'click'].join('+')
+}
+
+export function isClickChord(chord: string) {
+  return normalizeKeymapChord(chord).split('+').at(-1) === 'click'
 }
 
 type KeyboardEventKeyInput = Pick<

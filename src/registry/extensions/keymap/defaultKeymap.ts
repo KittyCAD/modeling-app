@@ -5,6 +5,7 @@ import {
 } from '@src/lib/constants'
 import { createCameraKeymapItems } from '@src/lib/cameraViewCommands'
 import { isDesktop } from '@src/lib/isDesktop'
+import { selectionClickBindings } from '@src/lib/selectionClickBindings'
 import { getDeleteKeys } from '@src/lib/utils'
 import {
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
@@ -72,6 +73,7 @@ function createExitSketchBindings({
 export const defaultKeymap: KeymapDocument = {
   source: BASE_KEYMAP_SOURCE,
   bindings: [
+    ...selectionClickBindings,
     {
       id: 'command-palette.open',
       title: 'Open command palette',

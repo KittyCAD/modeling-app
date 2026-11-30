@@ -39,6 +39,7 @@ import type {
   ManagerTearDown,
   ModelTypes,
   PendingMessage,
+  SceneCommandOptions,
   Subscription,
   UnreliableResponses,
   UnreliableSubscription,
@@ -239,7 +240,10 @@ export class ConnectionManager extends EventTarget {
 
   subscriptions: {
     [event: string]: {
-      [localUnsubscribeId: string]: (a: any) => void
+      [localUnsubscribeId: string]: (
+        a: any,
+        options?: SceneCommandOptions
+      ) => void
     }
   } = {}
   unreliableSubscriptions: {
@@ -670,12 +674,12 @@ export class ConnectionManager extends EventTarget {
     )
   }
 
-  private dispatchReliableSubscribers(result: {
-    type: string
-    data: Record<string, unknown>
-  }) {
+  private dispatchReliableSubscribers(
+    result: { type: string; data: Record<string, unknown> },
+    options?: SceneCommandOptions
+  ) {
     Object.values(this.subscriptions[result.type] || {}).forEach((callback) => {
-      callback(result)
+      callback(result, options)
     })
   }
 
@@ -1006,7 +1010,8 @@ export class ConnectionManager extends EventTarget {
 
   async sendSceneCommand(
     command: EngineCommand,
-    forceWebsocket = false
+    forceWebsocket = false,
+    options?: SceneCommandOptions
   ): Promise<WebSocketResponse | [WebSocketResponse] | null> {
     // The handler declines without a promise, so a command it does not want
     // (or any command when there is no handler) is still sent in this step.
@@ -1023,7 +1028,8 @@ export class ConnectionManager extends EventTarget {
         }
         if (localSelectionResult.modelingResponse) {
           this.dispatchReliableSubscribers(
-            localSelectionResult.modelingResponse
+            localSelectionResult.modelingResponse,
+            options
           )
         }
         return Promise.resolve(localSelectionResult.websocketResponse ?? null)
@@ -1133,6 +1139,7 @@ export class ConnectionManager extends EventTarget {
         command,
         idToRangeMap: {},
         range: defaultSourceRange(),
+        sceneOptions: options,
       },
       true // isSceneCommand
     )
@@ -1159,6 +1166,7 @@ export class ConnectionManager extends EventTarget {
       command: PendingMessage['command']
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
+      sceneOptions?: SceneCommandOptions
     },
     isSceneCommand = false
   ): Promise<[WebSocketResponse]> {
@@ -1214,6 +1222,7 @@ export class ConnectionManager extends EventTarget {
       range: message.range,
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
+      sceneOptions: message.sceneOptions,
     }
 
     // For exports do not time out the command
@@ -1353,7 +1362,7 @@ export class ConnectionManager extends EventTarget {
         const modelingResponse = message.resp.data.modeling_response
 
         Object.values(this.subscriptions[modelingResponse.type] || {}).forEach(
-          (callback) => callback(modelingResponse)
+          (callback) => callback(modelingResponse, pending.sceneOptions)
         )
 
         this.responseMap[message.request_id] = message.resp
