@@ -5,6 +5,7 @@ import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   createKclRuntime,
+  evaluateVariables,
   type KclRuntime,
 } from '@src/lib/kcl/execution/runtime'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -385,16 +386,17 @@ it('captures native settings before waiting behind an earlier execution', async 
   settings.modeling.defaultUnit.user = 'mm'
   const pending = Promise.withResolvers<undefined>()
   const configurations: object[] = []
-  class Context extends wasm.Context {
-    async execute(
-      ...args: Parameters<InstanceType<ModuleType['Context']>['execute']>
-    ) {
+  class Context extends NativeContext {
+    async execute(...args: Parameters<NativeContext['execute']>) {
       configurations.push(JSON.parse(args[2]))
       if (configurations.length === 1) await pending.promise
       return super.execute(...args)
     }
   }
-  const model = await runtime({ ...wasm, Context }, settings)
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (_module, ...args) => new Context(...args)
+  )
+  const model = await runtime(wasm, settings)
   const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
   const first = model.execute(source)
   await vi.waitFor(() => expect(configurations).toHaveLength(1))
@@ -407,4 +409,32 @@ it('captures native settings before waiting behind an earlier execution', async 
     { settings: { modeling: { base_unit: 'mm' } } },
     { settings: { modeling: { base_unit: 'in' } } },
   ])
+})
+
+it('evaluates Variables from captured imports without exposing a native context', async () => {
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const input = snapshot(
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = width * 2',
+    {
+      '/model/dimensions.kcl': '@settings(kclVersion = 3.0)\nexport width = 21',
+    }
+  )
+  expect(Reflect.has(wasm, 'Context')).toBe(false)
+  const evaluate = () =>
+    evaluateVariables(
+      input,
+      Promise.resolve(wasm),
+      settings.configuration.peek(),
+      new AbortController().signal
+    )
+  const first = await evaluate()
+  if (first instanceof Error) return expect.fail(first.message)
+  expect(first.variables.answer).toMatchObject({ type: 'Number', value: 42 })
+  input.files.set(
+    '/model/dimensions.kcl',
+    new TextEncoder().encode('@settings(kclVersion = 3.0)\nexport width = 22')
+  )
+  const second = await evaluate()
+  if (second instanceof Error) return expect.fail(second.message)
+  expect(second.variables.answer).toMatchObject({ type: 'Number', value: 44 })
 })
