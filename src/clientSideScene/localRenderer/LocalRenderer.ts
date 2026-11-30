@@ -70,6 +70,7 @@ import {
 import {
   GLTFLoader,
   type GLTFLoaderPlugin,
+  type GLTFParser,
   type GLTFReference,
 } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type DenoiseNode from 'three/examples/jsm/tsl/display/DenoiseNode.js'
@@ -310,6 +311,7 @@ export class LocalRenderer {
     this.backfaceColor.value.set(props.backfaceColor)
     const backfacePlugin = backfaceColorPlugin(this.backfaceColor)
     this.gltfLoader.register(() => backfacePlugin)
+    this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
     host.executionEvents.addEventListener(
@@ -1663,6 +1665,24 @@ function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
       params.side = DoubleSide
       params.backfaceColor = backfaceColor
       return null
+    },
+  }
+}
+
+// The engine exports a material for each solid, even if they are all the same.
+// This makes GLTFLoader create only one material for each distinct definition.
+function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
+  const firstIndexByDefinition = new Map<string, number>()
+  return {
+    name: 'zoo_shared_materials',
+    loadMaterial: (materialIndex) => {
+      const definition = JSON.stringify(parser.json.materials[materialIndex])
+      const firstIndex = firstIndexByDefinition.get(definition) ?? materialIndex
+      firstIndexByDefinition.set(definition, firstIndex)
+      // Returning null makes GLTFLoader load the material as usual.
+      return firstIndex === materialIndex
+        ? null
+        : parser.getDependency('material', firstIndex)
     },
   }
 }
