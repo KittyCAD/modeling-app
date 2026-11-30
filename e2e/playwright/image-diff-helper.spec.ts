@@ -1,5 +1,5 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { doAndWaitForImageDiff } from '@e2e/playwright/test-utils'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 
 test(
   'image diff rejects when its action closes the real page',
