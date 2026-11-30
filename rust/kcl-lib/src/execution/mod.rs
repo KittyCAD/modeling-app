@@ -8880,6 +8880,29 @@ type Color { | Red | Green | Red }
         parse_execute_with_project_dir(main, Some(crate::TypedPath(tmpdir.path().into()))).await
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn many_independent_imports_keep_all_exports_available() {
+        let modules: Vec<_> = (0..17)
+            .map(|index| (format!("module{index}.kcl"), format!("export value{index} = {index}\n")))
+            .collect();
+        let module_refs: Vec<_> = modules
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_str()))
+            .collect();
+        let imports = (0..17)
+            .map(|index| format!("import value{index} from \"module{index}.kcl\""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let sum = (0..17)
+            .map(|index| format!("value{index}"))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        let main = format!("{imports}\nanswer = {sum}\n");
+
+        let result = execute_with_modules(&main, &module_refs).await.unwrap();
+        assert_eq!(variable_f64(&result, "answer"), 136.0);
+    }
+
     /// Like [`execute_with_modules`], with hints enabled for user declarations;
     /// see [`parse_execute_hinting_all`].
     async fn execute_with_modules_hinting_all(
