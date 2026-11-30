@@ -1,5 +1,5 @@
 use std::{
-    any::{Any, TypeId},
+    any::Any,
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
     error::Error,
@@ -14,7 +14,7 @@ use crate::{
     Binding, ContributionInfo, Extension, Facet, Factory, HookError, ItemKind, Resolution, Scope,
     ScopedSlot, Service, ServiceDebug, ServiceHandle, ServiceResolutionError, Snapshot,
     Subscription,
-    contract::{FacetEvaluation, Providers},
+    contract::{FacetEvaluation, FacetId, Providers},
     factory::{Cleanup, ExtensionKind, FactoryItem, FactoryKey, Start},
     planner::{Planned, PlannedItem, cycle, plan_selected},
     signal::Notifier,
@@ -107,7 +107,7 @@ pub enum RegistryError {
     RetainedFactoryChanged(Origin),
     DependencyCycle(Vec<ItemPath>),
     /// A closed path of Facet names, in input-to-dependent order.
-    FacetDependencyCycle(Vec<&'static str>),
+    FacetDependencyCycle(Vec<String>),
     LifetimeCycle(Vec<Origin>),
     Create {
         origin: Origin,
@@ -209,8 +209,8 @@ impl Error for ObservationError {}
 /// Graph changes invalidate both reads. Signal writes only invalidate values.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum ObservationKey {
-    Value(TypeId),
-    Debug(TypeId),
+    Value(FacetId),
+    Debug(FacetId),
 }
 
 struct QueuedReplacement {
@@ -337,10 +337,18 @@ impl<T> Clone for Observation<T> {
 
 impl<T> Observation<T> {
     pub(crate) fn for_facet<F: Facet<Output = T>>(published: Weak<Published>) -> Self {
+        Self::for_value(published, FacetId::of::<F>(), Snapshot::get::<F>)
+    }
+
+    pub(crate) fn for_value(
+        published: Weak<Published>,
+        id: FacetId,
+        read: impl Fn(&Snapshot) -> T + 'static,
+    ) -> Self {
         Self {
             published,
-            key: ObservationKey::Value(TypeId::of::<F>()),
-            read: Rc::new(Snapshot::get::<F>),
+            key: ObservationKey::Value(id),
+            read: Rc::new(read),
         }
     }
 
@@ -585,6 +593,14 @@ impl Registry {
         self.snapshot().optional::<S>()
     }
 
+    pub(crate) fn observe_facet<T>(
+        &self,
+        id: FacetId,
+        read: impl Fn(&Snapshot) -> T + 'static,
+    ) -> Observation<T> {
+        Observation::for_value(Rc::downgrade(&self.published), id, read)
+    }
+
     pub fn observe<F: Facet>(&self) -> Observation<F::Output> {
         Observation::for_facet::<F>(Rc::downgrade(&self.published))
     }
@@ -592,21 +608,24 @@ impl Registry {
     /// Observe the effective contributions for a Facet in precedence order.
     /// Graph changes can notify this observation without evaluating sources.
     pub fn debug<F: Facet>(&self) -> Observation<Vec<ContributionInfo>> {
+        self.debug_facet::<F::Input>(FacetId::of::<F>())
+    }
+
+    pub(crate) fn debug_facet<I: 'static>(
+        &self,
+        id: FacetId,
+    ) -> Observation<Vec<ContributionInfo>> {
         Observation {
             published: Rc::downgrade(&self.published),
-            key: ObservationKey::Debug(TypeId::of::<F>()),
-            read: Rc::new(|snapshot| snapshot.debug::<F>().cloned().collect()),
+            key: ObservationKey::Debug(id),
+            read: Rc::new(move |snapshot| snapshot.debug_by::<I>(id).cloned().collect()),
         }
     }
 
     /// Observe provider origins and conflicts without resolving or calling the service.
     pub fn debug_service<S: Service>(&self) -> Observation<ServiceDebug> {
         self.debug::<Providers<S>>()
-            .map(|mut providers| match providers.len() {
-                0 => ServiceDebug::Missing,
-                1 => ServiceDebug::Ready(providers.swap_remove(0)),
-                _ => ServiceDebug::Conflict(providers),
-            })
+            .map(ServiceDebug::from_contributions)
     }
 
     pub fn observe_service<S: Service>(&self) -> Observation<Resolution<S::Capability>> {

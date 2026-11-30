@@ -40,6 +40,27 @@ an explicit key, so two Factories can export the same type and still have
 independent lifetimes. [Bevy TypeRegistry](https://docs.rs/bevy_reflect/latest/bevy_reflect/struct.TypeRegistry.html)
 · [Rust std::any](https://doc.rust-lang.org/std/any/)
 
+## Runtime tokens
+
+Use `FacetToken::new` or `ServiceToken::new` when the application creates a
+contract at runtime. A clone refers to the same contract. Each new token
+gets its own identity, even when its name and Rust types match another token.
+
+```rust
+let left = FacetToken::new("panels", |values: Vec<String>| values);
+let right = FacetToken::new("panels", |values: Vec<String>| values);
+registry.configure(vec![left.bind(|| "outline".into()).into()]).await?;
+
+assert_eq!(left.get(&registry.snapshot()), ["outline"]);
+assert!(right.get(&registry.snapshot()).is_empty());
+```
+
+Tokens can be observed and inspected through `observe` and `debug`.
+Use `token.input()` to declare a Facet dependency and
+`token.bind_from_facets(inputs, source)` to contribute to a runtime Facet.
+A runtime service uses `provide`, `resolve`, `required`, and `optional` with the
+same provider selection and call guards as a marker-based service.
+
 ## Service calls
 
 A service lookup returns an owned `ServiceHandle<T>`. Use `call` for synchronous

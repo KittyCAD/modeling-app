@@ -9,8 +9,8 @@ use std::{
 };
 
 use crate::{
-    Binding, Facet, Observation, Origin, Registry, RegistryError, Resolution, Service,
-    contract::Providers, registry::Published,
+    Binding, Facet, FacetToken, Observation, Origin, Registry, RegistryError, Resolution, Service,
+    ServiceToken, contract::Providers, registry::Published,
 };
 
 pub type HookError = Box<dyn Error>;
@@ -116,6 +116,20 @@ impl Scope {
 
     pub fn observe<F: Facet>(&self) -> Observation<F::Output> {
         Observation::for_facet::<F>(self.published.clone())
+    }
+
+    pub fn observe_token<I: 'static, O: 'static>(
+        &self,
+        token: &FacetToken<I, O>,
+    ) -> Observation<O> {
+        token.observe_published(self.published.clone())
+    }
+
+    pub fn observe_service_token<T: ?Sized + 'static>(
+        &self,
+        token: &ServiceToken<T>,
+    ) -> Observation<Resolution<T>> {
+        token.observe_published(self.published.clone())
     }
 
     pub fn observe_service<S: Service>(&self) -> Observation<Resolution<S::Capability>> {

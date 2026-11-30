@@ -7,6 +7,7 @@ mod plugins;
 mod registry;
 mod service;
 mod signal;
+mod token;
 
 pub use contract::{
     Binding, BindingOptions, ContributionInfo, Facet, FacetInputs, Precedence, Resolution, Service,
@@ -25,3 +26,4 @@ pub use registry::{
 };
 pub use service::{ServiceCallError, ServiceHandle};
 pub use signal::{ReadSignal, Signal, Subscription};
+pub use token::{FacetToken, ServiceToken};
