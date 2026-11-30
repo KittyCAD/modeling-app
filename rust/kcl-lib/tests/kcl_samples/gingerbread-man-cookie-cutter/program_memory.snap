@@ -37,21 +37,17 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
   },
   "arc10": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "arc10"
   },
   "arc2": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "arc2"
   },
   "arc6": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "arc6"
   },
   "arc8": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "arc8"
   },
@@ -70,55 +66,67 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "arc": {
                     "start": [
                       {
-                        "n": 0.0000026382426200026826,
+                        "n": 0.000002660896662901046,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 548.9994896299802,
+                        "n": 548.9994886639428,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -59.00001558628023,
+                        "n": -59.000015141044926,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 334.99978567546725,
+                        "n": 334.9997811364389,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": 0.6002542570635133,
+                        "n": 0.6002616609015986,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 433.700953594384,
+                        "n": 433.7009490632447,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -222,55 +230,67 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "arc": {
                     "start": [
                       {
-                        "n": -169.99928669232347,
+                        "n": -169.99928821253525,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -53.00046711952287,
+                        "n": -53.00046784210689,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -87.99932870719708,
+                        "n": -87.99933021779096,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -112.0005283126162,
+                        "n": -112.00052622224077,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": -127.75276137595901,
+                        "n": -127.75276314235624,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -80.7680122895937,
+                        "n": -80.7680118717353,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -374,55 +394,67 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "arc": {
                     "start": [
                       {
-                        "n": -232.00006769104291,
+                        "n": -232.00006772237364,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 195.00010694967148,
+                        "n": 195.00010690988384,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -187.00007631383218,
+                        "n": -187.00007622924323,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 130.0001009847176,
+                        "n": 130.00010102057345,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": -210.82971203084693,
+                        "n": -210.82971209674997,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 161.579584208389,
+                        "n": 161.5795841389201,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -526,55 +558,67 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "arc": {
                     "start": [
                       {
-                        "n": -59.00001558628023,
+                        "n": -59.00001514104422,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 311.9994719764006,
+                        "n": 311.9994709300523,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -108.00032698694014,
+                        "n": -108.00032766575106,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 290.00042884692436,
+                        "n": 290.0004277025982,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": -36.88954649391801,
+                        "n": -36.88954842629934,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 197.18020170809174,
+                        "n": 197.18020273476037,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -680,35 +724,43 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -87.99932870719708,
+                        "n": -87.99933021779162,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -112.0005283126162,
+                        "n": -112.00052622224024,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -798,19 +850,23 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "line": {
                     "start": [
                       {
-                        "n": -169.99928669232347,
+                        "n": -169.99928821253596,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -53.00046711952287,
+                        "n": -53.000467842106424,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -818,17 +874,21 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                       {
                         "n": -77.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 57.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -920,17 +980,21 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                       {
                         "n": -77.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 57.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -938,17 +1002,21 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                       {
                         "n": -77.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 213.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1040,35 +1108,43 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                       {
                         "n": -77.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 213.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -187.00007631383218,
+                        "n": -187.00007622924315,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 130.0001009847176,
+                        "n": 130.00010102057337,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1158,37 +1234,45 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "line": {
                     "start": [
                       {
-                        "n": -232.00006769104291,
+                        "n": -232.0000677223736,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 195.00010694967148,
+                        "n": 195.00010690988375,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -108.00032698694014,
+                        "n": -108.00032766575073,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 290.00042884692436,
+                        "n": 290.00042770259773,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1278,37 +1362,45 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   "line": {
                     "start": [
                       {
-                        "n": -59.00001558628023,
+                        "n": -59.00001514104444,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 311.9994719764006,
+                        "n": 311.9994709300529,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -59.00001558628023,
+                        "n": -59.00001514104468,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 334.99978567546725,
+                        "n": 334.99978113643914,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1405,16 +1497,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 702,
-                    "end": 707,
+                    "commentStart": 752,
+                    "end": 757,
                     "moduleId": 0,
-                    "start": 702,
+                    "start": 752,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    -87.99932870719708,
-                    -112.0005283126162
+                    -87.99933021779162,
+                    -112.00052622224024
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -1426,25 +1518,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   },
                   "ccw": false,
                   "center": [
-                    -127.75276137595901,
-                    -80.7680122895937
+                    -127.75276314235691,
+                    -80.76801187173477
                   ],
                   "from": [
-                    -87.99932870719708,
-                    -112.0005283126162
+                    -87.99933021779162,
+                    -112.00052622224024
                   ],
-                  "radius": 50.55497469169721,
+                  "radius": 50.554973859576286,
                   "tag": {
-                    "commentStart": 776,
-                    "end": 780,
+                    "commentStart": 826,
+                    "end": 830,
                     "moduleId": 0,
-                    "start": 776,
+                    "start": 826,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
                   "to": [
-                    -169.99928669232347,
-                    -53.000467119522895
+                    -169.99928821253448,
+                    -53.00046784210731
                   ],
                   "type": "Arc",
                   "units": "mm"
@@ -1455,14 +1547,14 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     "sourceRange": []
                   },
                   "from": [
-                    -169.99928669232347,
-                    -53.000467119522895
+                    -169.99928821253448,
+                    -53.00046784210731
                   ],
                   "tag": {
-                    "commentStart": 929,
-                    "end": 934,
+                    "commentStart": 979,
+                    "end": 984,
                     "moduleId": 0,
-                    "start": 929,
+                    "start": 979,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -1483,10 +1575,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     57.0
                   ],
                   "tag": {
-                    "commentStart": 1046,
-                    "end": 1051,
+                    "commentStart": 1096,
+                    "end": 1101,
                     "moduleId": 0,
-                    "start": 1046,
+                    "start": 1096,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -1507,16 +1599,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     213.0
                   ],
                   "tag": {
-                    "commentStart": 1161,
-                    "end": 1166,
+                    "commentStart": 1211,
+                    "end": 1216,
                     "moduleId": 0,
-                    "start": 1161,
+                    "start": 1211,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
                   "to": [
-                    -187.00007631383218,
-                    130.0001009847176
+                    -187.00007622924315,
+                    130.00010102057337
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -1528,25 +1620,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   },
                   "ccw": false,
                   "center": [
-                    -210.82971203084693,
-                    161.579584208389
+                    -210.8297120967499,
+                    161.57958413892
                   ],
                   "from": [
-                    -187.00007631383218,
-                    130.0001009847176
+                    -187.00007622924315,
+                    130.00010102057337
                   ],
-                  "radius": 39.561538128335826,
+                  "radius": 39.561538134909576,
                   "tag": {
-                    "commentStart": 1278,
-                    "end": 1282,
+                    "commentStart": 1328,
+                    "end": 1332,
                     "moduleId": 0,
-                    "start": 1278,
+                    "start": 1328,
                     "type": "TagDeclarator",
                     "value": "arc6"
                   },
                   "to": [
-                    -232.00006769104291,
-                    195.00010694967145
+                    -232.00006772237373,
+                    195.00010690988398
                   ],
                   "type": "Arc",
                   "units": "mm"
@@ -1557,20 +1649,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     "sourceRange": []
                   },
                   "from": [
-                    -232.00006769104291,
-                    195.00010694967145
+                    -232.00006772237373,
+                    195.00010690988398
                   ],
                   "tag": {
-                    "commentStart": 1431,
-                    "end": 1436,
+                    "commentStart": 1481,
+                    "end": 1486,
                     "moduleId": 0,
-                    "start": 1431,
+                    "start": 1481,
                     "type": "TagDeclarator",
                     "value": "line7"
                   },
                   "to": [
-                    -108.00032698694014,
-                    290.00042884692436
+                    -108.00032766575073,
+                    290.00042770259773
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -1582,25 +1674,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   },
                   "ccw": false,
                   "center": [
-                    -36.88954649391802,
-                    197.18020170809174
+                    -36.88954842629903,
+                    197.18020273475992
                   ],
                   "from": [
-                    -108.00032698694014,
-                    290.00042884692436
+                    -108.00032766575073,
+                    290.00042770259773
                   ],
-                  "radius": 116.92877177338029,
+                  "radius": 116.92876928763964,
                   "tag": {
-                    "commentStart": 1550,
-                    "end": 1554,
+                    "commentStart": 1600,
+                    "end": 1604,
                     "moduleId": 0,
-                    "start": 1550,
+                    "start": 1600,
                     "type": "TagDeclarator",
                     "value": "arc8"
                   },
                   "to": [
-                    -59.00001558628024,
-                    311.99947197640057
+                    -59.0000151409435,
+                    311.9994709295305
                   ],
                   "type": "Arc",
                   "units": "mm"
@@ -1611,20 +1703,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                     "sourceRange": []
                   },
                   "from": [
-                    -59.00001558628024,
-                    311.99947197640057
+                    -59.0000151409435,
+                    311.9994709295305
                   ],
                   "tag": {
-                    "commentStart": 1701,
-                    "end": 1706,
+                    "commentStart": 1751,
+                    "end": 1756,
                     "moduleId": 0,
-                    "start": 1701,
+                    "start": 1751,
                     "type": "TagDeclarator",
                     "value": "line9"
                   },
                   "to": [
-                    -59.00001558628023,
-                    334.99978567546725
+                    -59.00001514104468,
+                    334.99978113643914
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -1636,42 +1728,42 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
                   },
                   "ccw": false,
                   "center": [
-                    0.6002542570635043,
-                    433.700953594384
+                    0.6002616609018716,
+                    433.70094906324493
                   ],
                   "from": [
-                    -59.00001558628023,
-                    334.99978567546725
+                    -59.00001514104468,
+                    334.99978113643914
                   ],
-                  "radius": 115.30009849934034,
+                  "radius": 115.30010210309514,
                   "tag": {
-                    "commentStart": 1818,
-                    "end": 1823,
+                    "commentStart": 1868,
+                    "end": 1873,
                     "moduleId": 0,
-                    "start": 1818,
+                    "start": 1868,
                     "type": "TagDeclarator",
                     "value": "arc10"
                   },
                   "to": [
-                    0.000002638242600383478,
-                    548.9994896299802
+                    0.0000026608956041895837,
+                    548.9994886642177
                   ],
                   "type": "Arc",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -1777,16 +1869,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             0.0
           ],
           "tag": {
-            "commentStart": 702,
-            "end": 707,
+            "commentStart": 752,
+            "end": 757,
             "moduleId": 0,
-            "start": 702,
+            "start": 752,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            -87.99932870719708,
-            -112.0005283126162
+            -87.99933021779162,
+            -112.00052622224024
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1798,25 +1890,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -127.75276137595901,
-            -80.7680122895937
+            -127.75276314235691,
+            -80.76801187173477
           ],
           "from": [
-            -87.99932870719708,
-            -112.0005283126162
+            -87.99933021779162,
+            -112.00052622224024
           ],
-          "radius": 50.55497469169721,
+          "radius": 50.554973859576286,
           "tag": {
-            "commentStart": 776,
-            "end": 780,
+            "commentStart": 826,
+            "end": 830,
             "moduleId": 0,
-            "start": 776,
+            "start": 826,
             "type": "TagDeclarator",
             "value": "arc2"
           },
           "to": [
-            -169.99928669232347,
-            -53.000467119522895
+            -169.99928821253448,
+            -53.00046784210731
           ],
           "type": "Arc",
           "units": "mm"
@@ -1827,14 +1919,14 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -169.99928669232347,
-            -53.000467119522895
+            -169.99928821253448,
+            -53.00046784210731
           ],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 979,
+            "end": 984,
             "moduleId": 0,
-            "start": 929,
+            "start": 979,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1855,10 +1947,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             57.0
           ],
           "tag": {
-            "commentStart": 1046,
-            "end": 1051,
+            "commentStart": 1096,
+            "end": 1101,
             "moduleId": 0,
-            "start": 1046,
+            "start": 1096,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1879,16 +1971,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             213.0
           ],
           "tag": {
-            "commentStart": 1161,
-            "end": 1166,
+            "commentStart": 1211,
+            "end": 1216,
             "moduleId": 0,
-            "start": 1161,
+            "start": 1211,
             "type": "TagDeclarator",
             "value": "line5"
           },
           "to": [
-            -187.00007631383218,
-            130.0001009847176
+            -187.00007622924315,
+            130.00010102057337
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1900,25 +1992,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -210.82971203084693,
-            161.579584208389
+            -210.8297120967499,
+            161.57958413892
           ],
           "from": [
-            -187.00007631383218,
-            130.0001009847176
+            -187.00007622924315,
+            130.00010102057337
           ],
-          "radius": 39.561538128335826,
+          "radius": 39.561538134909576,
           "tag": {
-            "commentStart": 1278,
-            "end": 1282,
+            "commentStart": 1328,
+            "end": 1332,
             "moduleId": 0,
-            "start": 1278,
+            "start": 1328,
             "type": "TagDeclarator",
             "value": "arc6"
           },
           "to": [
-            -232.00006769104291,
-            195.00010694967145
+            -232.00006772237373,
+            195.00010690988398
           ],
           "type": "Arc",
           "units": "mm"
@@ -1929,20 +2021,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -232.00006769104291,
-            195.00010694967145
+            -232.00006772237373,
+            195.00010690988398
           ],
           "tag": {
-            "commentStart": 1431,
-            "end": 1436,
+            "commentStart": 1481,
+            "end": 1486,
             "moduleId": 0,
-            "start": 1431,
+            "start": 1481,
             "type": "TagDeclarator",
             "value": "line7"
           },
           "to": [
-            -108.00032698694014,
-            290.00042884692436
+            -108.00032766575073,
+            290.00042770259773
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1954,25 +2046,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -36.88954649391802,
-            197.18020170809174
+            -36.88954842629903,
+            197.18020273475992
           ],
           "from": [
-            -108.00032698694014,
-            290.00042884692436
+            -108.00032766575073,
+            290.00042770259773
           ],
-          "radius": 116.92877177338029,
+          "radius": 116.92876928763964,
           "tag": {
-            "commentStart": 1550,
-            "end": 1554,
+            "commentStart": 1600,
+            "end": 1604,
             "moduleId": 0,
-            "start": 1550,
+            "start": 1600,
             "type": "TagDeclarator",
             "value": "arc8"
           },
           "to": [
-            -59.00001558628024,
-            311.99947197640057
+            -59.0000151409435,
+            311.9994709295305
           ],
           "type": "Arc",
           "units": "mm"
@@ -1983,20 +2075,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -59.00001558628024,
-            311.99947197640057
+            -59.0000151409435,
+            311.9994709295305
           ],
           "tag": {
-            "commentStart": 1701,
-            "end": 1706,
+            "commentStart": 1751,
+            "end": 1756,
             "moduleId": 0,
-            "start": 1701,
+            "start": 1751,
             "type": "TagDeclarator",
             "value": "line9"
           },
           "to": [
-            -59.00001558628023,
-            334.99978567546725
+            -59.00001514104468,
+            334.99978113643914
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -2008,42 +2100,42 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            0.6002542570635043,
-            433.700953594384
+            0.6002616609018716,
+            433.70094906324493
           ],
           "from": [
-            -59.00001558628023,
-            334.99978567546725
+            -59.00001514104468,
+            334.99978113643914
           ],
-          "radius": 115.30009849934034,
+          "radius": 115.30010210309514,
           "tag": {
-            "commentStart": 1818,
-            "end": 1823,
+            "commentStart": 1868,
+            "end": 1873,
             "moduleId": 0,
-            "start": 1818,
+            "start": 1868,
             "type": "TagDeclarator",
             "value": "arc10"
           },
           "to": [
-            0.000002638242600383478,
-            548.9994896299802
+            0.0000026608956041895837,
+            548.9994886642177
           ],
           "type": "Arc",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -2143,16 +2235,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             0.0
           ],
           "tag": {
-            "commentStart": 702,
-            "end": 707,
+            "commentStart": 752,
+            "end": 757,
             "moduleId": 0,
-            "start": 702,
+            "start": 752,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            -87.99932870719708,
-            -112.0005283126162
+            -87.99933021779162,
+            -112.00052622224024
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -2164,25 +2256,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -127.75276137595901,
-            -80.7680122895937
+            -127.75276314235691,
+            -80.76801187173477
           ],
           "from": [
-            -87.99932870719708,
-            -112.0005283126162
+            -87.99933021779162,
+            -112.00052622224024
           ],
-          "radius": 50.55497469169721,
+          "radius": 50.554973859576286,
           "tag": {
-            "commentStart": 776,
-            "end": 780,
+            "commentStart": 826,
+            "end": 830,
             "moduleId": 0,
-            "start": 776,
+            "start": 826,
             "type": "TagDeclarator",
             "value": "arc2"
           },
           "to": [
-            -169.99928669232347,
-            -53.000467119522895
+            -169.99928821253448,
+            -53.00046784210731
           ],
           "type": "Arc",
           "units": "mm"
@@ -2193,14 +2285,14 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -169.99928669232347,
-            -53.000467119522895
+            -169.99928821253448,
+            -53.00046784210731
           ],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 979,
+            "end": 984,
             "moduleId": 0,
-            "start": 929,
+            "start": 979,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2221,10 +2313,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             57.0
           ],
           "tag": {
-            "commentStart": 1046,
-            "end": 1051,
+            "commentStart": 1096,
+            "end": 1101,
             "moduleId": 0,
-            "start": 1046,
+            "start": 1096,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2245,16 +2337,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             213.0
           ],
           "tag": {
-            "commentStart": 1161,
-            "end": 1166,
+            "commentStart": 1211,
+            "end": 1216,
             "moduleId": 0,
-            "start": 1161,
+            "start": 1211,
             "type": "TagDeclarator",
             "value": "line5"
           },
           "to": [
-            -187.00007631383218,
-            130.0001009847176
+            -187.00007622924315,
+            130.00010102057337
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -2266,25 +2358,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -210.82971203084693,
-            161.579584208389
+            -210.8297120967499,
+            161.57958413892
           ],
           "from": [
-            -187.00007631383218,
-            130.0001009847176
+            -187.00007622924315,
+            130.00010102057337
           ],
-          "radius": 39.561538128335826,
+          "radius": 39.561538134909576,
           "tag": {
-            "commentStart": 1278,
-            "end": 1282,
+            "commentStart": 1328,
+            "end": 1332,
             "moduleId": 0,
-            "start": 1278,
+            "start": 1328,
             "type": "TagDeclarator",
             "value": "arc6"
           },
           "to": [
-            -232.00006769104291,
-            195.00010694967145
+            -232.00006772237373,
+            195.00010690988398
           ],
           "type": "Arc",
           "units": "mm"
@@ -2295,20 +2387,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -232.00006769104291,
-            195.00010694967145
+            -232.00006772237373,
+            195.00010690988398
           ],
           "tag": {
-            "commentStart": 1431,
-            "end": 1436,
+            "commentStart": 1481,
+            "end": 1486,
             "moduleId": 0,
-            "start": 1431,
+            "start": 1481,
             "type": "TagDeclarator",
             "value": "line7"
           },
           "to": [
-            -108.00032698694014,
-            290.00042884692436
+            -108.00032766575073,
+            290.00042770259773
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -2320,25 +2412,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            -36.88954649391802,
-            197.18020170809174
+            -36.88954842629903,
+            197.18020273475992
           ],
           "from": [
-            -108.00032698694014,
-            290.00042884692436
+            -108.00032766575073,
+            290.00042770259773
           ],
-          "radius": 116.92877177338029,
+          "radius": 116.92876928763964,
           "tag": {
-            "commentStart": 1550,
-            "end": 1554,
+            "commentStart": 1600,
+            "end": 1604,
             "moduleId": 0,
-            "start": 1550,
+            "start": 1600,
             "type": "TagDeclarator",
             "value": "arc8"
           },
           "to": [
-            -59.00001558628024,
-            311.99947197640057
+            -59.0000151409435,
+            311.9994709295305
           ],
           "type": "Arc",
           "units": "mm"
@@ -2349,20 +2441,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             "sourceRange": []
           },
           "from": [
-            -59.00001558628024,
-            311.99947197640057
+            -59.0000151409435,
+            311.9994709295305
           ],
           "tag": {
-            "commentStart": 1701,
-            "end": 1706,
+            "commentStart": 1751,
+            "end": 1756,
             "moduleId": 0,
-            "start": 1701,
+            "start": 1751,
             "type": "TagDeclarator",
             "value": "line9"
           },
           "to": [
-            -59.00001558628023,
-            334.99978567546725
+            -59.00001514104468,
+            334.99978113643914
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -2374,42 +2466,42 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           },
           "ccw": false,
           "center": [
-            0.6002542570635043,
-            433.700953594384
+            0.6002616609018716,
+            433.70094906324493
           ],
           "from": [
-            -59.00001558628023,
-            334.99978567546725
+            -59.00001514104468,
+            334.99978113643914
           ],
-          "radius": 115.30009849934034,
+          "radius": 115.30010210309514,
           "tag": {
-            "commentStart": 1818,
-            "end": 1823,
+            "commentStart": 1868,
+            "end": 1873,
             "moduleId": 0,
-            "start": 1818,
+            "start": 1868,
             "type": "TagDeclarator",
             "value": "arc10"
           },
           "to": [
-            0.000002638242600383478,
-            548.9994896299802
+            0.0000026608956041895837,
+            548.9994886642177
           ],
           "type": "Arc",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -2489,8 +2581,8 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "cutter": {
@@ -2498,6 +2590,8 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -2505,10 +2599,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 702,
-            "end": 707,
+            "commentStart": 752,
+            "end": 757,
             "moduleId": 0,
-            "start": 702,
+            "start": 752,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2519,10 +2613,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 776,
-            "end": 780,
+            "commentStart": 826,
+            "end": 830,
             "moduleId": 0,
-            "start": 776,
+            "start": 826,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -2533,10 +2627,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 979,
+            "end": 984,
             "moduleId": 0,
-            "start": 929,
+            "start": 979,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2547,10 +2641,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1046,
-            "end": 1051,
+            "commentStart": 1096,
+            "end": 1101,
             "moduleId": 0,
-            "start": 1046,
+            "start": 1096,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2561,10 +2655,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1161,
-            "end": 1166,
+            "commentStart": 1211,
+            "end": 1216,
             "moduleId": 0,
-            "start": 1161,
+            "start": 1211,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -2575,10 +2669,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1278,
-            "end": 1282,
+            "commentStart": 1328,
+            "end": 1332,
             "moduleId": 0,
-            "start": 1278,
+            "start": 1328,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -2589,10 +2683,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1431,
-            "end": 1436,
+            "commentStart": 1481,
+            "end": 1486,
             "moduleId": 0,
-            "start": 1431,
+            "start": 1481,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -2603,10 +2697,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1550,
-            "end": 1554,
+            "commentStart": 1600,
+            "end": 1604,
             "moduleId": 0,
-            "start": 1550,
+            "start": 1600,
             "type": "TagDeclarator",
             "value": "arc8"
           },
@@ -2617,10 +2711,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1701,
-            "end": 1706,
+            "commentStart": 1751,
+            "end": 1756,
             "moduleId": 0,
-            "start": 1701,
+            "start": 1751,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -2631,10 +2725,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1818,
-            "end": 1823,
+            "commentStart": 1868,
+            "end": 1873,
             "moduleId": 0,
-            "start": 1818,
+            "start": 1868,
             "type": "TagDeclarator",
             "value": "arc10"
           },
@@ -2656,16 +2750,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               0.0
             ],
             "tag": {
-              "commentStart": 702,
-              "end": 707,
+              "commentStart": 752,
+              "end": 757,
               "moduleId": 0,
-              "start": 702,
+              "start": 752,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -87.99932870719708,
-              -112.0005283126162
+              -87.99933021779162,
+              -112.00052622224024
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2677,25 +2771,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             },
             "ccw": false,
             "center": [
-              -127.75276137595901,
-              -80.7680122895937
+              -127.75276314235691,
+              -80.76801187173477
             ],
             "from": [
-              -87.99932870719708,
-              -112.0005283126162
+              -87.99933021779162,
+              -112.00052622224024
             ],
-            "radius": 50.55497469169721,
+            "radius": 50.554973859576286,
             "tag": {
-              "commentStart": 776,
-              "end": 780,
+              "commentStart": 826,
+              "end": 830,
               "moduleId": 0,
-              "start": 776,
+              "start": 826,
               "type": "TagDeclarator",
               "value": "arc2"
             },
             "to": [
-              -169.99928669232347,
-              -53.000467119522895
+              -169.99928821253448,
+              -53.00046784210731
             ],
             "type": "Arc",
             "units": "mm"
@@ -2706,14 +2800,14 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               "sourceRange": []
             },
             "from": [
-              -169.99928669232347,
-              -53.000467119522895
+              -169.99928821253448,
+              -53.00046784210731
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 979,
+              "end": 984,
               "moduleId": 0,
-              "start": 929,
+              "start": 979,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2734,10 +2828,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               57.0
             ],
             "tag": {
-              "commentStart": 1046,
-              "end": 1051,
+              "commentStart": 1096,
+              "end": 1101,
               "moduleId": 0,
-              "start": 1046,
+              "start": 1096,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2758,16 +2852,16 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               213.0
             ],
             "tag": {
-              "commentStart": 1161,
-              "end": 1166,
+              "commentStart": 1211,
+              "end": 1216,
               "moduleId": 0,
-              "start": 1161,
+              "start": 1211,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
-              -187.00007631383218,
-              130.0001009847176
+              -187.00007622924315,
+              130.00010102057337
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2779,25 +2873,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             },
             "ccw": false,
             "center": [
-              -210.82971203084693,
-              161.579584208389
+              -210.8297120967499,
+              161.57958413892
             ],
             "from": [
-              -187.00007631383218,
-              130.0001009847176
+              -187.00007622924315,
+              130.00010102057337
             ],
-            "radius": 39.561538128335826,
+            "radius": 39.561538134909576,
             "tag": {
-              "commentStart": 1278,
-              "end": 1282,
+              "commentStart": 1328,
+              "end": 1332,
               "moduleId": 0,
-              "start": 1278,
+              "start": 1328,
               "type": "TagDeclarator",
               "value": "arc6"
             },
             "to": [
-              -232.00006769104291,
-              195.00010694967145
+              -232.00006772237373,
+              195.00010690988398
             ],
             "type": "Arc",
             "units": "mm"
@@ -2808,20 +2902,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               "sourceRange": []
             },
             "from": [
-              -232.00006769104291,
-              195.00010694967145
+              -232.00006772237373,
+              195.00010690988398
             ],
             "tag": {
-              "commentStart": 1431,
-              "end": 1436,
+              "commentStart": 1481,
+              "end": 1486,
               "moduleId": 0,
-              "start": 1431,
+              "start": 1481,
               "type": "TagDeclarator",
               "value": "line7"
             },
             "to": [
-              -108.00032698694014,
-              290.00042884692436
+              -108.00032766575073,
+              290.00042770259773
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2833,25 +2927,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             },
             "ccw": false,
             "center": [
-              -36.88954649391802,
-              197.18020170809174
+              -36.88954842629903,
+              197.18020273475992
             ],
             "from": [
-              -108.00032698694014,
-              290.00042884692436
+              -108.00032766575073,
+              290.00042770259773
             ],
-            "radius": 116.92877177338029,
+            "radius": 116.92876928763964,
             "tag": {
-              "commentStart": 1550,
-              "end": 1554,
+              "commentStart": 1600,
+              "end": 1604,
               "moduleId": 0,
-              "start": 1550,
+              "start": 1600,
               "type": "TagDeclarator",
               "value": "arc8"
             },
             "to": [
-              -59.00001558628024,
-              311.99947197640057
+              -59.0000151409435,
+              311.9994709295305
             ],
             "type": "Arc",
             "units": "mm"
@@ -2862,20 +2956,20 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
               "sourceRange": []
             },
             "from": [
-              -59.00001558628024,
-              311.99947197640057
+              -59.0000151409435,
+              311.9994709295305
             ],
             "tag": {
-              "commentStart": 1701,
-              "end": 1706,
+              "commentStart": 1751,
+              "end": 1756,
               "moduleId": 0,
-              "start": 1701,
+              "start": 1751,
               "type": "TagDeclarator",
               "value": "line9"
             },
             "to": [
-              -59.00001558628023,
-              334.99978567546725
+              -59.00001514104468,
+              334.99978113643914
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2887,42 +2981,42 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
             },
             "ccw": false,
             "center": [
-              0.6002542570635043,
-              433.700953594384
+              0.6002616609018716,
+              433.70094906324493
             ],
             "from": [
-              -59.00001558628023,
-              334.99978567546725
+              -59.00001514104468,
+              334.99978113643914
             ],
-            "radius": 115.30009849934034,
+            "radius": 115.30010210309514,
             "tag": {
-              "commentStart": 1818,
-              "end": 1823,
+              "commentStart": 1868,
+              "end": 1873,
               "moduleId": 0,
-              "start": 1818,
+              "start": 1868,
               "type": "TagDeclarator",
               "value": "arc10"
             },
             "to": [
-              0.000002638242600383478,
-              548.9994896299802
+              0.0000026608956041895837,
+              548.9994886642177
             ],
             "type": "Arc",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -3002,8 +3096,8 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -3013,31 +3107,25 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
   },
   "line1": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line1"
   },
   "line3": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line3"
   },
   "line4": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line4"
   },
   "line5": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line5"
   },
   "line7": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line7"
   },
   "line9": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line9"
   },
@@ -3046,8 +3134,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
     "value": 1.2,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "thickness": {
@@ -3055,8 +3145,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
     "value": 100.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "wallThickness": {
@@ -3064,8 +3156,10 @@ description: Variables in memory after executing gingerbread-man-cookie-cutter.k
     "value": 10.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

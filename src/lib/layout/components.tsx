@@ -1,4 +1,5 @@
 import { Switch } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   ContextMenu,
   ContextMenuDivider,
@@ -24,6 +25,7 @@ import type {
   PaneLayout as PaneLayoutType,
   Side,
   SplitLayout as SplitLayoutType,
+  PaneOpenBehavior,
 } from '@src/lib/layout/types'
 import {
   defaultLayout,
@@ -109,6 +111,7 @@ interface LayoutRootNodeProps {
   getLayout: () => Layout | undefined
   setLayout: (layout: Layout) => void
   // Values that affect the layout (pane buttons, menus, etc).
+  paneOpenBehavior?: PaneOpenBehavior
   showDebugPanel: SettingsType['debug']['showPanel']['current']
   notifications: boolean[]
   artifactGraph: ArtifactGraph
@@ -125,6 +128,7 @@ export const LayoutRootNode = memo(
     getLayout,
     setLayout,
     showDebugPanel,
+    paneOpenBehavior = 'multiple',
     enableContextMenus = false,
   }: LayoutRootNodeProps) {
     const getLayoutWithFallback = () => getLayout() || defaultLayout
@@ -156,6 +160,7 @@ export const LayoutRootNode = memo(
       setLayout(
         togglePaneLayoutNode({
           rootLayout: structuredClone(rootLayout),
+          paneOpenBehavior,
           ...props,
         })
       )
@@ -179,6 +184,7 @@ export const LayoutRootNode = memo(
         actionLibrary,
         togglePane,
         showDebugPanel,
+        paneOpenBehavior,
       ]
     )
 
@@ -218,6 +224,7 @@ function LayoutNode({
       )
     case LayoutType.Panes:
       return <PaneLayout layout={layout} key={`node-${layout.id}`} />
+    case LayoutType.Simple:
     default: {
       const { Component, ...props } =
         areaLibrary[layout.areaType] ?? missingAreaDefinition
@@ -398,7 +405,7 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
 
   return (
     <div
-      className={`flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
+      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
     >
       <ul
         ref={paneBarRef}
@@ -503,6 +510,7 @@ function PaneButton({
   const isActiveIndex = parentActiveIndices.indexOf(childIndex) >= 0
   const resolvedAreaType =
     pane.type === LayoutType.Simple ? areaLibrary[pane.areaType] : undefined
+  const icon = resolvedAreaType?.icon ?? pane.icon
   useHotkeys(
     resolvedAreaType?.shortcut || '',
     () => {
@@ -530,7 +538,11 @@ function PaneButton({
         style={{ [buttonBorderWidthProp]: '2px' }}
         data-testid={`${pane.id}-pane-button`}
       >
-        <CustomIcon name={pane.icon} className="w-5 h-5" aria-hidden />
+        <CustomIcon
+          name={icon}
+          className={`w-5 h-5 ${icon === 'loading' ? 'animate-spin' : ''}`}
+          aria-hidden
+        />
         <span className="sr-only">{pane.label}</span>
       </Switch>
       <Tooltip
@@ -568,7 +580,7 @@ function NotificationBadge({ pane }: { pane: PaneChild }) {
     <p
       id={`${pane.id}-badge`}
       className={
-        'absolute m-0 p-0 top-0 right-0 min-w-3 h-3 flex items-center justify-center text-[10px] font-semibold text-white bg-primary hue-rotate-90 rounded-bl border border-chalkboard-10 dark:border-chalkboard-80 z-50 hover:cursor-pointer hover:scale-[2] transition-transform duration-200'
+        'absolute m-0 p-0 top-0 right-0 min-w-3 h-3 flex items-center justify-center text-[10px] font-semibold text-white bg-primary hue-rotate-90 rounded-bl border border-chalkboard-10 dark:border-chalkboard-80 z-50 hover:cursor-pointer hover:scale-[2]'
       }
       onClick={onClick}
       title={
@@ -618,9 +630,15 @@ function ResolvedActionButton({
   side: Side
   resolvedAction: ActionTypeDefinition
 }) {
+  useSignals()
   const platform = usePlatform()
   const disabledReason = resolvedAction.useDisabled?.()
   const hidden = resolvedAction.useHidden?.()
+  const label = resolvedAction.label ?? action.label
+  const shortcutLabel = hotkeyDisplay(
+    resolvedAction.shortcutKeystrokes ?? resolvedAction.shortcut,
+    platform
+  )
   useHotkeys(resolvedAction.shortcut || '', () => resolvedAction.execute(), {
     scopes: ['modeling'],
     enabled: !!resolvedAction.shortcut?.length,
@@ -643,8 +661,12 @@ function ResolvedActionButton({
           onClick={() => resolvedAction.execute()}
           data-testid={`${action.id}-pane-button`}
         >
-          <CustomIcon name={action.icon} className="w-5 h-5" aria-hidden />
-          <span className="sr-only">{action.label}</span>
+          <CustomIcon
+            name={resolvedAction.icon ?? action.icon}
+            className="w-5 h-5"
+            aria-hidden
+          />
+          <span className="sr-only">{label}</span>
         </button>
         <Tooltip
           id={`tooltip-${action.id}`}
@@ -659,11 +681,9 @@ function ResolvedActionButton({
           hoverOnly
         >
           <div className="flex items-center gap-4">
-            <span className="flex-1">{action.label}</span>
-            {resolvedAction?.shortcut ? (
-              <kbd className="hotkey text-xs capitalize">
-                {hotkeyDisplay(resolvedAction.shortcut, platform)}
-              </kbd>
+            <span className="flex-1">{label}</span>
+            {shortcutLabel ? (
+              <kbd className="hotkey text-xs capitalize">{shortcutLabel}</kbd>
             ) : null}
           </div>
           {disabledReason !== undefined && (

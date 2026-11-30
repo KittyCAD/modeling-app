@@ -1,11 +1,11 @@
-import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
-import { OPFS_CLOUD_FEATURE_FLAG } from '@src/lib/constants'
 import {
   isProjectLibrarySettings,
+  projectLibrarySettingsFromSerialized,
+  projectLibrarySettingsToSerialized,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import type { ExtensionSettingsContribution } from '@src/lib/settings/extensionSettings'
-import { Setting } from '@src/lib/settings/initialSettings'
+import { Setting } from '@src/lib/settings/Setting'
 import { Suspense, lazy } from 'react'
 
 const ProjectLibrariesSetting = lazy(() =>
@@ -25,9 +25,6 @@ export const projectLibrariesSettingsContribution: ExtensionSettingsContribution
             defaultValue: [],
             description: 'Project libraries shown on the home page.',
             hideOnLevel: 'project',
-            hideWithoutFeatureOnPlatform: {
-              web: OPFS_CLOUD_FEATURE_FLAG,
-            },
             validate: isProjectLibrarySettings,
             Component: (props) => (
               <Suspense fallback={null}>
@@ -38,11 +35,10 @@ export const projectLibrariesSettingsContribution: ExtensionSettingsContribution
         userToml: {
           sectionKey: 'app',
           tomlKey: 'libraries',
-          fromToml: (value) =>
-            isProjectLibrarySettings(value) ? value : undefined,
+          fromToml: projectLibrarySettingsFromSerialized,
           toToml: (value) =>
             isProjectLibrarySettings(value)
-              ? (value as unknown as JsonValue)
+              ? projectLibrarySettingsToSerialized(value)
               : undefined,
         },
       },

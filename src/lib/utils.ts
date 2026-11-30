@@ -148,42 +148,6 @@ export function normaliseAngle(angle: number): number {
   return result > 180 ? result - 360 : result
 }
 
-/**
- * Computes the directed angular distance from startAngle to endAngle
- * in radians, going either CCW or CW.
- *
- * Notes:
- * - If startAngle === endAngle, the result is 0 for both directions (not 2π).
- * - Inputs are typically within [-π, π], but any value work,
- *
- * @param startAngle - Start angle in radians.
- * @param endAngle - End angle in radians.
- * @param ccw - If true, measure the CCW distance from start to end. If false, measure CW.
- * @returns Angular distance in radians in the range [0, 2π).
- *
- * @example
- * getAngleDiff(0, Math.PI / 2, true)  => Math.PI / 2
- * getAngleDiff(0, Math.PI / 2, false) => 3 * Math.PI / 2
- * getAngleDiff(0.1, -0.1, true)       => 2 * Math.PI - 0.2
- * getAngleDiff(0.1, -0.1, false)      => 0.2
- * getAngleDiff(-0.1, 0.1, true)       => 0.2
- */
-export function getAngleDiff(
-  startAngle: number,
-  endAngle: number,
-  ccw: boolean
-) {
-  const TWO_PI = Math.PI * 2
-
-  let d = endAngle - startAngle
-
-  // Wrap into [0, 2π)
-  d = ((d % TWO_PI) + TWO_PI) % TWO_PI
-
-  // If going CW, take the other way around (but still wrap into [0, 2π))
-  return ccw ? d : (TWO_PI - d) % TWO_PI
-}
-
 export function throttle<T>(
   func: (args: T) => any,
   wait: number
@@ -202,6 +166,14 @@ export function throttle<T>(
     latestArgs = args
 
     if (!latestTimestamp || currentTimestamp - latestTimestamp >= wait) {
+      // The wait is over
+
+      if (timeout) {
+        // The wait is over but a delayed call is still pending. That would
+        // send these same args a second time, so cancel it.
+        clearTimeout(timeout)
+        timeout = null
+      }
       latestTimestamp = currentTimestamp
       func(latestArgs)
     } else if (!timeout) {
@@ -216,10 +188,25 @@ export function throttle<T>(
 export function deferredCallback<T>(func: (args: T) => any, wait: number) {
   let timeout: ReturnType<typeof setTimeout> | null
   let latestArgs: T
+  let running: Promise<void> | null = null
+
+  function invoke() {
+    timeout = null
+    const invocation = Promise.resolve(func(latestArgs)).then(() => undefined)
+    running = invocation
+    void invocation.then(
+      () => {
+        if (running === invocation) running = null
+      },
+      () => {
+        if (running === invocation) running = null
+      }
+    )
+    return invocation
+  }
 
   function later() {
-    timeout = null
-    func(latestArgs)
+    void invoke()
   }
 
   function deferred(args: T) {
@@ -228,6 +215,18 @@ export function deferredCallback<T>(func: (args: T) => any, wait: number) {
       clearTimeout(timeout)
     }
     timeout = setTimeout(later, wait)
+  }
+
+  deferred.flush = async () => {
+    while (running || timeout) {
+      if (running) {
+        await running
+        continue
+      }
+
+      clearTimeout(timeout as ReturnType<typeof setTimeout>)
+      await invoke()
+    }
   }
 
   return deferred
@@ -257,8 +256,8 @@ export function toSync<F extends AsyncFn<F>>(
 }
 
 export function getNormalisedCoordinates(
-  e: PointerEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
-  elVideo: HTMLVideoElement,
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
+  elVideo: Pick<HTMLElement, 'getBoundingClientRect'>,
   streamDimensions: {
     width: number
     height: number
@@ -345,15 +344,6 @@ export function platform(): Platform {
   return ''
 }
 
-export function isReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    // TODO/Note I (Kurt) think '(prefers-reduced-motion: reduce)' and '(prefers-reduced-motion)' are equivalent, but not 100% sure
-    window.matchMedia('(prefers-reduced-motion)').matches
-  )
-}
-
 /**
  * Get the list of delete key names for the current platform.
  * Backspace only on macOS as Windows and Linux have dedicated Delete key.
@@ -402,8 +392,7 @@ export function baseUnitToMm(baseUnit: BaseUnit): number {
       return 914.4
   }
 
-  const _exhaustiveCheck: never = baseUnit
-  console.error(`Unsupported base unit: ${String(_exhaustiveCheck)}`)
+  console.error(`Unsupported base unit: ${String(baseUnit)}`)
   return Number.NaN
 }
 
@@ -807,4 +796,15 @@ export function hexToRgba(hex: string): RgbaColor | null {
     b: b / 255,
     a: 1,
   }
+}
+
+/** Increment a per-key counter, starting missing keys at zero. */
+export function incrementMapCounter<Key>(counts: Map<Key, number>, key: Key) {
+  return counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+/** Register a listener and return its disposer. */
+export function subscribeToSet<T>(listeners: Set<T>, listener: T) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }

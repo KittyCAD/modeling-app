@@ -4,17 +4,42 @@ use ezpz::Constraint as SolverConstraint;
 use ezpz::LineSide;
 use ezpz::datatypes::AngleKind;
 use ezpz::datatypes::inputs::DatumCircle;
-use ezpz::datatypes::inputs::DatumCircularArc;
 use ezpz::datatypes::inputs::DatumDistance;
 use ezpz::datatypes::inputs::DatumLineSegment;
 use ezpz::datatypes::inputs::DatumPoint;
+use kcl_api::ArcCtor;
+use kcl_api::ArcDirection;
+use kcl_api::CircleCtor;
+use kcl_api::Coincident;
+use kcl_api::Constraint;
+use kcl_api::ConstraintSegment;
+use kcl_api::ControlPointSplineCtor;
+use kcl_api::EqualRadius;
+use kcl_api::Horizontal;
+use kcl_api::LineCtor;
+use kcl_api::LinesEqualLength;
+use kcl_api::Midpoint;
+use kcl_api::Number;
+use kcl_api::Object;
+use kcl_api::ObjectId;
+use kcl_api::ObjectKind;
+use kcl_api::Parallel;
+use kcl_api::Perpendicular;
+use kcl_api::Point2d;
+use kcl_api::PointCtor;
+use kcl_api::SourceRef;
+use kcl_api::Symmetric;
+use kcl_api::Tangent;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
+use kcl_api::Vertical;
 use kittycad_modeling_cmds as kcmc;
 
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::AbstractSegment;
+use crate::execution::AngleConstraintMode;
+use crate::execution::AngleSector;
 use crate::execution::Artifact;
 use crate::execution::CodeRef;
 use crate::execution::ConstrainableLine2d;
@@ -29,6 +54,7 @@ use crate::execution::SketchBlockConstraint;
 use crate::execution::SketchConstraint;
 use crate::execution::SketchConstraintKind;
 use crate::execution::SketchVarId;
+use crate::execution::SolverArc;
 use crate::execution::TangencyMode;
 use crate::execution::UnsolvedExpr;
 use crate::execution::UnsolvedSegment;
@@ -41,29 +67,6 @@ use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::execution::types::UnitType;
-use crate::front::ArcCtor;
-use crate::front::CircleCtor;
-use crate::front::Coincident;
-use crate::front::Constraint;
-use crate::front::ControlPointSplineCtor;
-use crate::front::EqualRadius;
-use crate::front::Horizontal;
-use crate::front::LineCtor;
-use crate::front::LinesEqualLength;
-use crate::front::Midpoint;
-use crate::front::Number;
-use crate::front::Object;
-use crate::front::ObjectId;
-use crate::front::ObjectKind;
-use crate::front::Parallel;
-use crate::front::Perpendicular;
-use crate::front::Point2d;
-use crate::front::PointCtor;
-use crate::front::SourceRef;
-use crate::front::Symmetric;
-use crate::front::Tangent;
-use crate::front::Vertical;
-use crate::frontend::sketch::ConstraintSegment;
 use crate::std::Args;
 use crate::std::args::FromKclValue;
 use crate::std::args::TyF64;
@@ -82,24 +85,24 @@ fn point2d_is_origin(point2d: &KclValue) -> bool {
     x.n == 0.0 && y.n == 0.0
 }
 
-fn numeric_suffix_to_type(suffix: crate::pretty::NumericSuffix, exec_state: &ExecState) -> NumericType {
+fn numeric_suffix_to_type(suffix: kcl_api::NumericSuffix, exec_state: &ExecState) -> NumericType {
     match suffix {
-        crate::pretty::NumericSuffix::None => NumericType::Default {
+        kcl_api::NumericSuffix::None => NumericType::Default {
             len: exec_state.length_unit(),
             angle: exec_state.angle_unit(),
         },
-        crate::pretty::NumericSuffix::Count => NumericType::Known(UnitType::Count),
-        crate::pretty::NumericSuffix::Length => NumericType::Known(UnitType::GenericLength),
-        crate::pretty::NumericSuffix::Angle => NumericType::Known(UnitType::GenericAngle),
-        crate::pretty::NumericSuffix::Mm => NumericType::Known(UnitType::Length(UnitLength::Millimeters)),
-        crate::pretty::NumericSuffix::Cm => NumericType::Known(UnitType::Length(UnitLength::Centimeters)),
-        crate::pretty::NumericSuffix::M => NumericType::Known(UnitType::Length(UnitLength::Meters)),
-        crate::pretty::NumericSuffix::Inch => NumericType::Known(UnitType::Length(UnitLength::Inches)),
-        crate::pretty::NumericSuffix::Ft => NumericType::Known(UnitType::Length(UnitLength::Feet)),
-        crate::pretty::NumericSuffix::Yd => NumericType::Known(UnitType::Length(UnitLength::Yards)),
-        crate::pretty::NumericSuffix::Deg => NumericType::Known(UnitType::Angle(UnitAngle::Degrees)),
-        crate::pretty::NumericSuffix::Rad => NumericType::Known(UnitType::Angle(UnitAngle::Radians)),
-        crate::pretty::NumericSuffix::Unknown => NumericType::Unknown,
+        kcl_api::NumericSuffix::Count => NumericType::Known(UnitType::Count),
+        kcl_api::NumericSuffix::Length => NumericType::Known(UnitType::GenericLength),
+        kcl_api::NumericSuffix::Angle => NumericType::Known(UnitType::GenericAngle),
+        kcl_api::NumericSuffix::Mm => NumericType::Known(UnitType::Length(UnitLength::Millimeters)),
+        kcl_api::NumericSuffix::Cm => NumericType::Known(UnitType::Length(UnitLength::Centimeters)),
+        kcl_api::NumericSuffix::M => NumericType::Known(UnitType::Length(UnitLength::Meters)),
+        kcl_api::NumericSuffix::Inch => NumericType::Known(UnitType::Length(UnitLength::Inches)),
+        kcl_api::NumericSuffix::Ft => NumericType::Known(UnitType::Length(UnitLength::Feet)),
+        kcl_api::NumericSuffix::Yd => NumericType::Known(UnitType::Length(UnitLength::Yards)),
+        kcl_api::NumericSuffix::Deg => NumericType::Known(UnitType::Angle(UnitAngle::Degrees)),
+        kcl_api::NumericSuffix::Rad => NumericType::Known(UnitType::Angle(UnitAngle::Radians)),
+        kcl_api::NumericSuffix::Unknown => NumericType::Unknown,
     }
 }
 
@@ -377,7 +380,7 @@ fn constrainable_point_from_unsolved_segment(
 
     match (&position[0], &position[1]) {
         (UnsolvedExpr::Unknown(x), UnsolvedExpr::Unknown(y)) => Ok(ConstrainablePoint2d {
-            vars: crate::front::Point2d { x: *x, y: *y },
+            vars: kcl_api::Point2d { x: *x, y: *y },
             object_id: segment.object_id,
         }),
         _ => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -407,16 +410,50 @@ fn constrainable_line_from_unsolved_segment(
             UnsolvedExpr::Unknown(end_y),
         ) => Ok(ConstrainableLine2d {
             vars: [
-                crate::front::Point2d {
+                kcl_api::Point2d {
                     x: *start_x,
                     y: *start_y,
                 },
-                crate::front::Point2d { x: *end_x, y: *end_y },
+                kcl_api::Point2d { x: *end_x, y: *end_y },
             ],
             object_id: segment.object_id,
         }),
         _ => Err(KclError::new_semantic(KclErrorDetails::new(
             format!("unimplemented: {function_name}() line arguments must be sketch vars in all coordinates"),
+            vec![range],
+        ))),
+    }
+}
+
+fn constrainable_line_from_kcl_value(
+    value: &KclValue,
+    function_name: &str,
+    range: crate::SourceRange,
+) -> Result<ConstrainableLine2d, KclError> {
+    let KclValue::Segment { value } = value else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("{function_name}() expected a line segment"),
+            vec![range],
+        )));
+    };
+    let SegmentRepr::Unsolved { segment } = &value.repr else {
+        return Err(KclError::new_internal(KclErrorDetails::new(
+            format!("{function_name}() expected an unsolved segment"),
+            vec![range],
+        )));
+    };
+
+    constrainable_line_from_unsolved_segment(segment, function_name, range)
+}
+
+fn angle_sector(sector: TyF64, function_name: &str, range: crate::SourceRange) -> Result<AngleSector, KclError> {
+    match sector.n {
+        1.0 => Ok(AngleSector::One),
+        2.0 => Ok(AngleSector::Two),
+        3.0 => Ok(AngleSector::Three),
+        4.0 => Ok(AngleSector::Four),
+        _ => Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("{function_name}() sector must be 1, 2, 3, or 4"),
             vec![range],
         ))),
     }
@@ -431,7 +468,7 @@ fn constrainable_point_from_exprs(
 ) -> Result<ConstrainablePoint2d, KclError> {
     match (&position[0], &position[1]) {
         (UnsolvedExpr::Unknown(x), UnsolvedExpr::Unknown(y)) => Ok(ConstrainablePoint2d {
-            vars: crate::front::Point2d { x: *x, y: *y },
+            vars: kcl_api::Point2d { x: *x, y: *y },
             object_id,
         }),
         _ => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -538,6 +575,70 @@ fn extract_point_component(
             ))
         }
     }
+}
+
+/// Convert a point solved by an earlier sketch into a point backed by fixed
+/// variables in the current sketch's solver. Constraint implementations can
+/// then handle it through the same paths they use for local sketch points.
+fn solved_point_segment_as_fixed_unsolved(
+    value: KclValue,
+    exec_state: &mut ExecState,
+    range: crate::SourceRange,
+    function_name: &str,
+) -> Result<KclValue, KclError> {
+    let KclValue::Segment {
+        value: abstract_segment,
+    } = value
+    else {
+        return Ok(value);
+    };
+
+    let SegmentRepr::Solved { segment } = &abstract_segment.repr else {
+        return Ok(KclValue::Segment {
+            value: abstract_segment,
+        });
+    };
+    let crate::execution::SegmentKind::Point { position, ctor, .. } = &segment.kind else {
+        return Ok(KclValue::Segment {
+            value: abstract_segment,
+        });
+    };
+
+    let x_value = ty_f64_to_kcl_value(position[0].clone(), range);
+    let y_value = ty_f64_to_kcl_value(position[1].clone(), range);
+    let (x, x_fixed) =
+        extract_point_component(&x_value, exec_state, range, function_name, "solved point x coordinate")?;
+    let (y, y_fixed) =
+        extract_point_component(&y_value, exec_state, range, function_name, "solved point y coordinate")?;
+
+    let Some(sketch_state) = exec_state.sketch_block_mut() else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("{function_name}() can only be used inside a sketch block"),
+            vec![range],
+        )));
+    };
+    sketch_state
+        .solver_constraints
+        .extend([x_fixed, y_fixed].into_iter().flatten());
+
+    Ok(KclValue::Segment {
+        value: Box::new(AbstractSegment {
+            repr: SegmentRepr::Unsolved {
+                segment: Box::new(UnsolvedSegment {
+                    id: segment.id,
+                    object_id: segment.object_id,
+                    kind: UnsolvedSegmentKind::Point {
+                        position: [UnsolvedExpr::Unknown(x), UnsolvedExpr::Unknown(y)],
+                        ctor: ctor.clone(),
+                    },
+                    tag: segment.tag.clone(),
+                    node_path: segment.node_path.clone(),
+                    meta: segment.meta.clone(),
+                }),
+            },
+            meta: abstract_segment.meta,
+        }),
+    })
 }
 
 fn coincident_segments_for_segment_and_point2d(
@@ -858,11 +959,48 @@ pub async fn line(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kc
     })
 }
 
+/// Parse arc()'s optional `direction` keyword argument. The builtin constants
+/// `CCW` and `CW` are lowercase strings, so only their exact values are
+/// accepted. Anything else, like the string "CW", gets an error steering the
+/// user toward the constants instead of the generic coercion error.
+fn arc_direction_arg(args: &Args) -> Result<Option<ArcDirection>, KclError> {
+    let Some(arg) = args.labeled.get("direction") else {
+        return Ok(None);
+    };
+    if matches!(arg.value, KclValue::KclNone { .. }) {
+        return Ok(None);
+    }
+    match arg.value.as_str() {
+        Some("ccw") => Ok(Some(ArcDirection::Ccw)),
+        Some("cw") => Ok(Some(ArcDirection::Cw)),
+        Some(other) => {
+            // If they wrote something like "CW", suggest the constant they
+            // most likely meant.
+            let example = if other.eq_ignore_ascii_case("ccw") { "CCW" } else { "CW" };
+            Err(KclError::new_semantic(KclErrorDetails::new(
+                format!(
+                    "\"{other}\" is not a valid arc direction. Use one of the builtin constants `CCW` or `CW`, not a string. For example: `direction = {example}`"
+                ),
+                arg.source_ranges(),
+            )))
+        }
+        None => Err(KclError::new_semantic(KclErrorDetails::new(
+            format!(
+                "The arc direction must be one of the builtin constants `CCW` or `CW`, but found {}. For example: `direction = CW`",
+                arg.value.human_friendly_type()
+            ),
+            arg.source_ranges(),
+        ))),
+    }
+}
+
 pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let start: Vec<KclValue> = args.get_kw_arg("start", &RuntimeType::point2d(), exec_state)?;
     let end: Vec<KclValue> = args.get_kw_arg("end", &RuntimeType::point2d(), exec_state)?;
     // TODO: make this optional and add interior.
     let center: Vec<KclValue> = args.get_kw_arg("center", &RuntimeType::point2d(), exec_state)?;
+    let direction_opt = arc_direction_arg(&args)?;
+    let direction = direction_opt.unwrap_or_default();
     let construction_opt = args.get_kw_arg_opt("construction", &RuntimeType::bool(), exec_state)?;
     let construction: bool = construction_opt.unwrap_or(false);
     let construction_ctor = construction_opt;
@@ -952,6 +1090,7 @@ pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
                 ))
             })?,
         },
+        direction: direction_opt,
         construction: construction_ctor,
     };
 
@@ -971,6 +1110,7 @@ pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
             start_object_id,
             end_object_id,
             center_object_id,
+            direction,
             construction,
         },
         tag: None,
@@ -1070,22 +1210,16 @@ pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
     };
     // Build the implicit arc constraint.
     let range = args.source_range;
+    let solver_arc = SolverArc::new(
+        [center_x, center_y],
+        [start_x, start_y],
+        [end_x, end_y],
+        direction,
+        range,
+    )?;
     let mut required_constraints = Vec::with_capacity(7);
     required_constraints.extend(arc_fixed_constraints);
-    required_constraints.push(ezpz::Constraint::Arc(ezpz::datatypes::inputs::DatumCircularArc {
-        center: ezpz::datatypes::inputs::DatumPoint::new_xy(
-            center_x.to_constraint_id(range)?,
-            center_y.to_constraint_id(range)?,
-        ),
-        start: ezpz::datatypes::inputs::DatumPoint::new_xy(
-            start_x.to_constraint_id(range)?,
-            start_y.to_constraint_id(range)?,
-        ),
-        end: ezpz::datatypes::inputs::DatumPoint::new_xy(
-            end_x.to_constraint_id(range)?,
-            end_y.to_constraint_id(range)?,
-        ),
-    }));
+    required_constraints.push(solver_arc.arc_constraint());
     let drag_anchor = exec_state
         .drag_anchor_target(&arc_object_id)
         .cloned()
@@ -1099,14 +1233,7 @@ pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
         )));
     };
     if let Some(anchor) = drag_anchor {
-        required_constraints.push(ezpz::Constraint::PointArcCoincident(
-            DatumCircularArc {
-                center: DatumPoint::new_xy(center_x.to_constraint_id(range)?, center_y.to_constraint_id(range)?),
-                start: DatumPoint::new_xy(start_x.to_constraint_id(range)?, start_y.to_constraint_id(range)?),
-                end: DatumPoint::new_xy(end_x.to_constraint_id(range)?, end_y.to_constraint_id(range)?),
-            },
-            anchor.point,
-        ));
+        required_constraints.push(solver_arc.point_coincident_constraint(anchor.point));
         sketch_state
             .solver_optional_constraints
             .extend(anchor.fixed_constraints);
@@ -1499,6 +1626,10 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
         ),
         exec_state,
     )?;
+    let points = points
+        .into_iter()
+        .map(|point| solved_point_segment_as_fixed_unsolved(point, exec_state, args.source_range, "coincident"))
+        .collect::<Result<Vec<_>, _>>()?;
     if points.len() > 2 {
         return coincident_points(points, exec_state, args);
     }
@@ -1508,7 +1639,6 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
             vec![args.source_range],
         ))
     })?;
-
     let range = args.source_range;
     match (&point0, &point1) {
         (KclValue::Segment { value: seg0 }, KclValue::Segment { value: seg1 }) => {
@@ -1556,7 +1686,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                         )));
                                     };
                                     sketch_state.solver_constraints.push(constraint);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1587,7 +1717,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                     };
                                     sketch_state.solver_constraints.push(constraint_x);
                                     sketch_state.solver_constraints.push(constraint_y);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1632,7 +1762,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                     };
                                     sketch_state.solver_constraints.push(constraint_x);
                                     sketch_state.solver_constraints.push(constraint_y);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1722,7 +1852,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                         )));
                                     };
                                     sketch_state.solver_constraints.push(constraint);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1751,6 +1881,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                         start: arc_start,
                         end: arc_end,
                         center: arc_center,
+                        direction: arc_direction,
                         ..
                     },
                 )
@@ -1759,6 +1890,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                         start: arc_start,
                         end: arc_end,
                         center: arc_center,
+                        direction: arc_direction,
                         ..
                     },
                     UnsolvedSegmentKind::Point {
@@ -1769,7 +1901,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                     let point_y = &point_pos[1];
                     match (point_x, point_y) {
                         (UnsolvedExpr::Unknown(point_x), UnsolvedExpr::Unknown(point_y)) => {
-                            // Extract arc center, start, and end coordinates
+                            // Extract arc center, start, and end coordinates.
                             let (center_x, center_y) = (&arc_center[0], &arc_center[1]);
                             let (start_x, start_y) = (&arc_start[0], &arc_start[1]);
                             let (end_x, end_y) = (&arc_end[0], &arc_end[1]);
@@ -1784,21 +1916,14 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                         point_x.to_constraint_id(range)?,
                                         point_y.to_constraint_id(range)?,
                                     );
-                                    let circular_arc = DatumCircularArc {
-                                        center: DatumPoint::new_xy(
-                                            cx.to_constraint_id(range)?,
-                                            cy.to_constraint_id(range)?,
-                                        ),
-                                        start: DatumPoint::new_xy(
-                                            sx.to_constraint_id(range)?,
-                                            sy.to_constraint_id(range)?,
-                                        ),
-                                        end: DatumPoint::new_xy(
-                                            ex.to_constraint_id(range)?,
-                                            ey.to_constraint_id(range)?,
-                                        ),
-                                    };
-                                    let constraint = SolverConstraint::PointArcCoincident(circular_arc, point);
+                                    let solver_arc = SolverArc::new(
+                                        [*cx, *cy],
+                                        [*sx, *sy],
+                                        [*ex, *ey],
+                                        *arc_direction,
+                                        range,
+                                    )?;
+                                    let constraint = solver_arc.point_coincident_constraint(point);
 
                                     let constraint_id = exec_state.next_object_id();
 
@@ -1809,7 +1934,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                         )));
                                     };
                                     sketch_state.solver_constraints.push(constraint);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1897,7 +2022,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                         )));
                                     };
                                     sketch_state.solver_constraints.push(constraint);
-                                    let constraint = crate::front::Constraint::Coincident(Coincident {
+                                    let constraint = kcl_api::Constraint::Coincident(Coincident {
                                         segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                                     });
                                     sketch_state.sketch_constraints.push(constraint_id);
@@ -1987,7 +2112,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                             // Push both constraints to achieve collinearity
                             sketch_state.solver_constraints.push(parallel_constraint);
                             sketch_state.solver_constraints.push(distance_constraint);
-                            let constraint = crate::front::Constraint::Coincident(Coincident {
+                            let constraint = kcl_api::Constraint::Coincident(Coincident {
                                 segments: vec![unsolved0.object_id.into(), unsolved1.object_id.into()],
                             });
                             sketch_state.sketch_constraints.push(constraint_id);
@@ -2058,7 +2183,7 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                             };
                             sketch_state.solver_constraints.push(constraint_x);
                             sketch_state.solver_constraints.push(constraint_y);
-                            let constraint = crate::front::Constraint::Coincident(Coincident {
+                            let constraint = kcl_api::Constraint::Coincident(Coincident {
                                 segments: coincident_segments,
                             });
                             sketch_state.sketch_constraints.push(constraint_id);
@@ -2379,7 +2504,7 @@ struct CoincidentPointInput {
 }
 
 fn fixed_points_match(a: &[TyF64; 2], b: &[TyF64; 2]) -> bool {
-    a[0].to_mm() == b[0].to_mm() && a[1].to_mm() == b[1].to_mm()
+    a[0].unwrap_to_mm() == b[0].unwrap_to_mm() && a[1].unwrap_to_mm() == b[1].unwrap_to_mm()
 }
 
 fn ty_f64_to_kcl_value(value: TyF64, source_range: crate::SourceRange) -> KclValue {
@@ -2476,6 +2601,8 @@ pub async fn distance(exec_state: &mut ExecState, args: Args) -> Result<KclValue
             vec![args.source_range],
         ))
     })?;
+    let point0 = solved_point_segment_as_fixed_unsolved(point0, exec_state, args.source_range, "distance")?;
+    let point1 = solved_point_segment_as_fixed_unsolved(point1, exec_state, args.source_range, "distance")?;
 
     match (&point0, &point1) {
         (KclValue::Segment { value: seg0 }, KclValue::Segment { value: seg1 }) => {
@@ -2510,11 +2637,11 @@ pub async fn distance(exec_state: &mut ExecState, args: Args) -> Result<KclValue
                                 kind: SketchConstraintKind::Distance {
                                     points: [
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p0_x, y: *p0_y },
+                                            vars: kcl_api::Point2d { x: *p0_x, y: *p0_y },
                                             object_id: unsolved0.object_id,
                                         }),
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p1_x, y: *p1_y },
+                                            vars: kcl_api::Point2d { x: *p1_x, y: *p1_y },
                                             object_id: unsolved1.object_id,
                                         }),
                                     ],
@@ -2712,7 +2839,7 @@ pub async fn distance(exec_state: &mut ExecState, args: Args) -> Result<KclValue
                 UnsolvedSegmentKind::Point { position, .. } => match (&position[0], &position[1]) {
                     (UnsolvedExpr::Unknown(point_x), UnsolvedExpr::Unknown(point_y)) => {
                         let point = ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                            vars: crate::front::Point2d {
+                            vars: kcl_api::Point2d {
                                 x: *point_x,
                                 y: *point_y,
                             },
@@ -2808,14 +2935,14 @@ fn create_circular_radius_constraint(
     // Create a dummy constraint to get its name for error messages
     let dummy_constraint = constraint_kind([
         ConstrainablePoint2d {
-            vars: crate::front::Point2d {
+            vars: kcl_api::Point2d {
                 x: SketchVarId(0),
                 y: SketchVarId(0),
             },
             object_id: ObjectId(0),
         },
         ConstrainablePoint2d {
-            vars: crate::front::Point2d {
+            vars: kcl_api::Point2d {
                 x: SketchVarId(0),
                 y: SketchVarId(0),
             },
@@ -2863,14 +2990,14 @@ fn create_circular_radius_constraint(
                     let sketch_constraint = SketchConstraint {
                         kind: constraint_kind([
                             ConstrainablePoint2d {
-                                vars: crate::front::Point2d {
+                                vars: kcl_api::Point2d {
                                     x: *center_x,
                                     y: *center_y,
                                 },
                                 object_id: *center_object_id,
                             },
                             ConstrainablePoint2d {
-                                vars: crate::front::Point2d {
+                                vars: kcl_api::Point2d {
                                     x: *start_x,
                                     y: *start_y,
                                 },
@@ -2939,6 +3066,10 @@ pub async fn horizontal_distance(exec_state: &mut ExecState, args: Args) -> Resu
         &RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Any)), ArrayLen::Known(2)),
         exec_state,
     )?;
+    let points = points
+        .into_iter()
+        .map(|point| solved_point_segment_as_fixed_unsolved(point, exec_state, args.source_range, "horizontalDistance"))
+        .collect::<Result<Vec<_>, _>>()?;
     let label_position = get_constraint_label_position(exec_state, &args, "horizontalDistance")?;
     let [p1, p2] = points.as_slice() else {
         return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -2979,11 +3110,11 @@ pub async fn horizontal_distance(exec_state: &mut ExecState, args: Args) -> Resu
                                 kind: SketchConstraintKind::HorizontalDistance {
                                     points: [
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p0_x, y: *p0_y },
+                                            vars: kcl_api::Point2d { x: *p0_x, y: *p0_y },
                                             object_id: unsolved0.object_id,
                                         }),
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p1_x, y: *p1_y },
+                                            vars: kcl_api::Point2d { x: *p1_x, y: *p1_y },
                                             object_id: unsolved1.object_id,
                                         }),
                                     ],
@@ -3043,7 +3174,7 @@ pub async fn horizontal_distance(exec_state: &mut ExecState, args: Args) -> Resu
             match (&position[0], &position[1]) {
                 (UnsolvedExpr::Unknown(point_x), UnsolvedExpr::Unknown(point_y)) => {
                     let point = ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                        vars: crate::front::Point2d {
+                        vars: kcl_api::Point2d {
                             x: *point_x,
                             y: *point_y,
                         },
@@ -3081,6 +3212,10 @@ pub async fn vertical_distance(exec_state: &mut ExecState, args: Args) -> Result
         &RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Any)), ArrayLen::Known(2)),
         exec_state,
     )?;
+    let points = points
+        .into_iter()
+        .map(|point| solved_point_segment_as_fixed_unsolved(point, exec_state, args.source_range, "verticalDistance"))
+        .collect::<Result<Vec<_>, _>>()?;
     let label_position = get_constraint_label_position(exec_state, &args, "verticalDistance")?;
     let [p1, p2] = points.as_slice() else {
         return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -3121,11 +3256,11 @@ pub async fn vertical_distance(exec_state: &mut ExecState, args: Args) -> Result
                                 kind: SketchConstraintKind::VerticalDistance {
                                     points: [
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p0_x, y: *p0_y },
+                                            vars: kcl_api::Point2d { x: *p0_x, y: *p0_y },
                                             object_id: unsolved0.object_id,
                                         }),
                                         ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                                            vars: crate::front::Point2d { x: *p1_x, y: *p1_y },
+                                            vars: kcl_api::Point2d { x: *p1_x, y: *p1_y },
                                             object_id: unsolved1.object_id,
                                         }),
                                     ],
@@ -3184,7 +3319,7 @@ pub async fn vertical_distance(exec_state: &mut ExecState, args: Args) -> Result
             match (&position[0], &position[1]) {
                 (UnsolvedExpr::Unknown(point_x), UnsolvedExpr::Unknown(point_y)) => {
                     let point = ConstrainablePoint2dOrOrigin::Point(ConstrainablePoint2d {
-                        vars: crate::front::Point2d {
+                        vars: kcl_api::Point2d {
                             x: *point_x,
                             y: *point_y,
                         },
@@ -3245,6 +3380,7 @@ enum MidpointTargetVars {
         center: [SketchVarId; 2],
         start: [SketchVarId; 2],
         end: [SketchVarId; 2],
+        direction: ArcDirection,
         object_id: ObjectId,
     },
 }
@@ -3336,7 +3472,13 @@ fn extract_midpoint_target(
                 object_id: unsolved.object_id,
             })
         }
-        UnsolvedSegmentKind::Arc { center, start, end, .. } => {
+        UnsolvedSegmentKind::Arc {
+            center,
+            start,
+            end,
+            direction,
+            ..
+        } => {
             let (
                 UnsolvedExpr::Unknown(center_x),
                 UnsolvedExpr::Unknown(center_y),
@@ -3356,6 +3498,7 @@ fn extract_midpoint_target(
                 center: [*center_x, *center_y],
                 start: [*start_x, *start_y],
                 end: [*end_x, *end_y],
+                direction: *direction,
                 object_id: unsolved.object_id,
             })
         }
@@ -3374,6 +3517,7 @@ pub async fn midpoint(exec_state: &mut ExecState, args: Args) -> Result<KclValue
         &RuntimeType::Union(vec![RuntimeType::segment(), RuntimeType::point2d()]),
         exec_state,
     )?;
+    let point = solved_point_segment_as_fixed_unsolved(point, exec_state, args.source_range, "midpoint")?;
     let range = args.source_range;
 
     let point = extract_midpoint_point(&point, range)?;
@@ -3406,17 +3550,17 @@ pub async fn midpoint(exec_state: &mut ExecState, args: Args) -> Result<KclValue
                 solver_point,
             ));
         }
-        MidpointTargetVars::Arc { center, start, end, .. } => {
+        MidpointTargetVars::Arc {
+            center,
+            start,
+            end,
+            direction,
+            ..
+        } => {
+            let solver_arc = SolverArc::new(center, start, end, direction, range)?;
             sketch_state
                 .solver_constraints
-                .extend(SolverConstraint::point_bisects_arc(
-                    DatumCircularArc {
-                        center: datum_point(center, range)?,
-                        start: datum_point(start, range)?,
-                        end: datum_point(end, range)?,
-                    },
-                    solver_point,
-                ));
+                .extend(solver_arc.point_bisects_constraints(solver_point));
         }
     }
 
@@ -3519,7 +3663,7 @@ pub async fn equal_length(exec_state: &mut ExecState, args: Args) -> Result<KclV
             line.solver_line,
         ));
     }
-    let constraint = crate::front::Constraint::LinesEqualLength(LinesEqualLength {
+    let constraint = kcl_api::Constraint::LinesEqualLength(LinesEqualLength {
         lines: constrainable_lines.iter().map(|line| line.object_id).collect(),
     });
     sketch_state.sketch_constraints.push(constraint_id);
@@ -3819,7 +3963,7 @@ pub async fn equal_radius(exec_state: &mut ExecState, args: Args) -> Result<KclV
         }
     }
 
-    let constraint = crate::front::Constraint::EqualRadius(EqualRadius {
+    let constraint = kcl_api::Constraint::EqualRadius(EqualRadius {
         input: input_object_ids,
     });
     sketch_state.sketch_constraints.push(constraint_id);
@@ -4129,7 +4273,7 @@ pub async fn tangent(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         }
     }
 
-    let constraint = crate::front::Constraint::Tangent(Tangent {
+    let constraint = kcl_api::Constraint::Tangent(Tangent {
         input: vec![input0_object_id, input1_object_id],
     });
     let Some(sketch_state) = exec_state.sketch_block_mut() else {
@@ -4523,7 +4667,7 @@ pub async fn symmetric(exec_state: &mut ExecState, args: Args) -> Result<KclValu
     };
     sketch_state.solver_constraints.extend(solver_constraints);
 
-    let constraint = crate::front::Constraint::Symmetric(Symmetric {
+    let constraint = kcl_api::Constraint::Symmetric(Symmetric {
         input: vec![input0.object_id(), input1.object_id()],
         axis: axis_line.object_id,
     });
@@ -5001,6 +5145,11 @@ fn axis_constraint_points(
         )));
     }
 
+    let point_values = point_values
+        .into_iter()
+        .map(|point| solved_point_segment_as_fixed_unsolved(point, exec_state, args.source_range, kind.function_name()))
+        .collect::<Result<Vec<_>, _>>()?;
+
     let trackable_point_ids = point_values
         .iter()
         .map(|point| match point {
@@ -5061,7 +5210,7 @@ fn axis_constraint_points(
         // (or y, whatever is appropriate)
         for point in var_points {
             let solver_point = datum_point([point.0, point.1], args.source_range)?;
-            let fix_point_mm = (fix_point.0.to_mm(), fix_point.1.to_mm());
+            let fix_point_mm = (fix_point.0.unwrap_to_mm(), fix_point.1.unwrap_to_mm());
             solver_constraints.push(kind.constraint_aligning_point_to_constant(solver_point, fix_point_mm));
         }
     } else {
@@ -5100,148 +5249,62 @@ fn axis_constraint_points(
     Ok(KclValue::none())
 }
 
-pub async fn angle(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let lines: Vec<KclValue> = args.get_unlabeled_kw_arg(
-        "lines",
-        &RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Any)), ArrayLen::Known(2)),
-        exec_state,
-    )?;
+fn angle_constraint_from_lines(
+    lines: Vec<KclValue>,
+    mode: AngleConstraintMode,
+    label_position: Option<Point2d<Number>>,
+    function_name: &str,
+    args: &Args,
+) -> Result<KclValue, KclError> {
     let [line0, line1]: [KclValue; 2] = lines.try_into().map_err(|_| {
         KclError::new_semantic(KclErrorDetails::new(
             "must have two input lines".to_owned(),
             vec![args.source_range],
         ))
     })?;
-    let KclValue::Segment { value: segment0 } = &line0 else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line argument must be a Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let SegmentRepr::Unsolved { segment: unsolved0 } = &segment0.repr else {
-        return Err(KclError::new_internal(KclErrorDetails::new(
-            "line must be an unsolved Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedSegmentKind::Line {
-        start: start0,
-        end: end0,
-        ..
-    } = &unsolved0.kind
-    else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line argument must be a line, no other type of Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line0_p0_x) = &start0[0] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's start x coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line0_p0_y) = &start0[1] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's start y coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line0_p1_x) = &end0[0] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's end x coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line0_p1_y) = &end0[1] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's end y coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let KclValue::Segment { value: segment1 } = &line1 else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line argument must be a Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let SegmentRepr::Unsolved { segment: unsolved1 } = &segment1.repr else {
-        return Err(KclError::new_internal(KclErrorDetails::new(
-            "line must be an unsolved Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedSegmentKind::Line {
-        start: start1,
-        end: end1,
-        ..
-    } = &unsolved1.kind
-    else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line argument must be a line, no other type of Segment".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line1_p0_x) = &start1[0] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's start x coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line1_p0_y) = &start1[1] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's start y coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line1_p1_x) = &end1[0] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's end x coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let UnsolvedExpr::Unknown(line1_p1_y) = &end1[1] else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "line's end y coordinate must be a var".to_owned(),
-            vec![args.source_range],
-        )));
-    };
+    let line0 = constrainable_line_from_kcl_value(&line0, function_name, args.source_range)?;
+    let line1 = constrainable_line_from_kcl_value(&line1, function_name, args.source_range)?;
 
-    // All coordinates are sketch vars. Proceed.
     let sketch_constraint = SketchConstraint {
         kind: SketchConstraintKind::Angle {
-            line0: crate::execution::ConstrainableLine2d {
-                object_id: unsolved0.object_id,
-                vars: [
-                    crate::front::Point2d {
-                        x: *line0_p0_x,
-                        y: *line0_p0_y,
-                    },
-                    crate::front::Point2d {
-                        x: *line0_p1_x,
-                        y: *line0_p1_y,
-                    },
-                ],
-            },
-            line1: crate::execution::ConstrainableLine2d {
-                object_id: unsolved1.object_id,
-                vars: [
-                    crate::front::Point2d {
-                        x: *line1_p0_x,
-                        y: *line1_p0_y,
-                    },
-                    crate::front::Point2d {
-                        x: *line1_p1_x,
-                        y: *line1_p1_y,
-                    },
-                ],
-            },
+            line0,
+            line1,
+            mode,
+            label_position,
         },
         meta: vec![args.source_range.into()],
     };
     Ok(KclValue::SketchConstraint {
         value: Box::new(sketch_constraint),
     })
+}
+
+pub async fn angle(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let line_array_ty = RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Any)), ArrayLen::Known(2));
+    let label_position = get_constraint_label_position(exec_state, &args, "angle")?;
+    let lines = args.get_unlabeled_kw_arg("lines", &line_array_ty, exec_state)?;
+    angle_constraint_from_lines(lines, AngleConstraintMode::LinesAtAngle, label_position, "angle", &args)
+}
+
+pub async fn angle_dimension(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let line_array_ty = RuntimeType::Array(Box::new(RuntimeType::Primitive(PrimitiveType::Any)), ArrayLen::Known(2));
+    let sector_ty = RuntimeType::count();
+    let label_position = get_constraint_label_position(exec_state, &args, "angleDimension")?;
+    let lines = args.get_kw_arg("lines", &line_array_ty, exec_state)?;
+    let sector = args.get_kw_arg::<TyF64>("sector", &sector_ty, exec_state)?;
+    let inverse = args
+        .get_kw_arg_opt::<bool>("inverse", &RuntimeType::bool(), exec_state)?
+        .unwrap_or(false);
+    angle_constraint_from_lines(
+        lines,
+        AngleConstraintMode::PointsAtAngle {
+            sector: angle_sector(sector, "angleDimension", args.source_range)?,
+            inverse,
+        },
+        label_position,
+        "angleDimension",
+        &args,
+    )
 }
 
 async fn lines_at_angle(

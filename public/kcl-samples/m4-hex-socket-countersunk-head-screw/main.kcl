@@ -1,8 +1,8 @@
 // M4 Hex Socket Countersunk Head Screw
 // Simplified M4 countersunk screw with a conical flush-mount head and internal hex socket drive for fast layout and fit checks.
-// Categories: Fasteners
+// Categories: Mechanical Components
 
-@settings(defaultLengthUnit = mm)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 boltShankLength = 20
 boltShankDiameter = 3.87
@@ -38,9 +38,9 @@ boltProfileSketch = sketch(on = XY) {
   horizontalDistance([shankTopEdge.end, shankTopEdge.start]) == boltShankDiameter / 2
   horizontalDistance([headTopEdge.start, headTopEdge.end]) == boltHeadDiameter / 2
   verticalDistance([
-  headTransitionEdge.start,
-  headTransitionEdge.end
-]) == boltHeadTransitionHeight
+    headTransitionEdge.start,
+    headTransitionEdge.end
+  ]) == boltHeadTransitionHeight
 }
 
 hexSocketSketch = sketch(on = XZ) {
@@ -97,9 +97,9 @@ hexSocketSketch = sketch(on = XZ) {
   ])
   horizontal(socketRadiusGuide)
   horizontalDistance([
-  socketRadiusGuide.start,
-  socketRadiusGuide.end
-]) == socketRadius
+    socketRadiusGuide.start,
+    socketRadiusGuide.end
+  ]) == socketRadius
   coincident([topFacet.end, upperLeftFacet.start])
   coincident([
     socketRadiusGuide.end,
@@ -107,9 +107,12 @@ hexSocketSketch = sketch(on = XZ) {
   ])
 }
 
-boltProfileRegion = region(point = [-0.9675mm, -19.9975mm], sketch = boltProfileSketch)
+boltProfileRegion = region(segments = [
+  boltProfileSketch.shankTopEdge,
+  boltProfileSketch.shankSideWall
+])
 boltBlank = revolve(boltProfileRegion, angle = 360deg, axis = Y)
-hexSocketRegion = region(point = [1.0853349mm, 0.6266184mm], sketch = hexSocketSketch)
+hexSocketRegion = region(segments = [hexSocketSketch.upperRightFacet])
 hexSocketCut = extrude(hexSocketRegion, length = socketDepth)
 bolt = subtract([boltBlank], tools = [hexSocketCut])
   |> appearance(color = "#acb1b9", metalness = 100, roughness = 50)

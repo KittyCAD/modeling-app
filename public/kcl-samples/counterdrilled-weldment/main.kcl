@@ -1,9 +1,9 @@
 // Counterdrilled Weldment
 // A metal weldment consisting of a counterdrilled plate, a centrally mounted housing tube, and four structural support fins.
-// Categories: Manufacturing, Construction
+// Categories: Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in)
+@settings(defaultLengthUnit = in, kclVersion = 2.0)
 
 // Define parameters
 boltSpacingX = 5
@@ -63,13 +63,16 @@ plateSketch = sketch(on = XY) {
   ])
   horizontal(innerHoleRadiusGuide)
   horizontalDistance([
-  innerHoleRadiusGuide.start,
-  innerHoleRadiusGuide.end
-]) == tubeInnerDiameter / 2
+    innerHoleRadiusGuide.start,
+    innerHoleRadiusGuide.end
+  ]) == tubeInnerDiameter / 2
   radius(innerHole) == tubeInnerDiameter / 2
 }
 
-plateRegion = region(point = [blockLength / 2 - 0.1in, 0in], sketch = plateSketch)
+plateRegion = region(segments = [
+  plateSketch.bottomEdge,
+  plateSketch.rightEdge
+])
 plateTopExtrude = extrude(plateRegion, length = stockThickness, tagEnd = $plateTop)
 hide(plateSketch)
 
@@ -77,11 +80,31 @@ hide(plateSketch)
 plateChamfered = chamfer(
   plateTopExtrude,
   length = boltDiameter * 2,
-  tags = [
-    getNextAdjacentEdge(plateTopExtrude.sketch.tags.rightEdge),
-    getNextAdjacentEdge(plateTopExtrude.sketch.tags.bottomEdge),
-    getNextAdjacentEdge(plateTopExtrude.sketch.tags.topEdge),
-    getNextAdjacentEdge(plateTopExtrude.sketch.tags.leftEdge)
+  edges = [
+    {
+      sideFaces = [
+        plateTopExtrude.sketch.tags.rightEdge,
+        plateTopExtrude.sketch.tags.bottomEdge
+      ]
+    },
+    {
+      sideFaces = [
+        plateTopExtrude.sketch.tags.leftEdge,
+        plateTopExtrude.sketch.tags.bottomEdge
+      ]
+    },
+    {
+      sideFaces = [
+        plateTopExtrude.sketch.tags.rightEdge,
+        plateTopExtrude.sketch.tags.topEdge
+      ]
+    },
+    {
+      sideFaces = [
+        plateTopExtrude.sketch.tags.leftEdge,
+        plateTopExtrude.sketch.tags.topEdge
+      ]
+    }
   ],
 )
 
@@ -107,9 +130,9 @@ holeSeedSketch = sketch(on = holeSeedPlane) {
   horizontalDistance([holeOffsetX.start, holeOffsetX.end]) == -boltSpacingX / 2
   verticalDistance([holeOffsetY.start, holeOffsetY.end]) == -boltSpacingY / 2
   horizontalDistance([
-  holeRadiusGuide.start,
-  holeRadiusGuide.end
-]) == boltDiameter / 2
+    holeRadiusGuide.start,
+    holeRadiusGuide.end
+  ]) == boltDiameter / 2
   radius(holeCircle) == boltDiameter / 2
 }
 
@@ -158,9 +181,9 @@ counterdrillSeedSketch = sketch(on = holeSeedPlane) {
   horizontalDistance([holeOffsetX.start, holeOffsetX.end]) == -boltSpacingX / 2
   verticalDistance([holeOffsetY.start, holeOffsetY.end]) == -boltSpacingY / 2
   horizontalDistance([
-  counterdrillRadiusGuide.start,
-  counterdrillRadiusGuide.end
-]) == counterdrillDiameter / 2
+    counterdrillRadiusGuide.start,
+    counterdrillRadiusGuide.end
+  ]) == counterdrillDiameter / 2
   radius(counterdrillCircle) == counterdrillDiameter / 2
 }
 
@@ -183,8 +206,8 @@ counterdrillCutters = patternLinear3d(
   axis = [0, 1, 0],
 )
 
-plateWithThroughHoles = subtract(plateChamfered, tools = throughHoleCutters, legacyMethod = true)
-plate = subtract(plateWithThroughHoles, tools = counterdrillCutters, legacyMethod = true)
+plateWithThroughHoles = subtract(plateChamfered, tools = throughHoleCutters)
+plate = subtract(plateWithThroughHoles, tools = counterdrillCutters)
 
 tubeOuterRadius = tubeInnerDiameter / 2 + tubeThickness
 finBaseReach = sqrt((boltSpacingX / 2) ^ 2 + (boltSpacingY / 2) ^ 2) - counterdrillDiameter
@@ -214,13 +237,13 @@ pinholeSketch = sketch(on = YZ) {
   vertical(pinholeCenterGuide)
   horizontal(pinholeRadiusGuide)
   verticalDistance([
-  pinholeCenterGuide.start,
-  pinholeCenterGuide.end
-]) == pinholeHeight
+    pinholeCenterGuide.start,
+    pinholeCenterGuide.end
+  ]) == pinholeHeight
   horizontalDistance([
-  pinholeRadiusGuide.start,
-  pinholeRadiusGuide.end
-]) == boltDiameter / 2
+    pinholeRadiusGuide.start,
+    pinholeRadiusGuide.end
+  ]) == boltDiameter / 2
   radius(pinholeCircle) == boltDiameter / 2
 }
 
@@ -250,24 +273,18 @@ centralTubeSketch = sketch(on = offsetPlane(XY, offset = stockThickness)) {
   horizontal(outerRadiusGuide)
   horizontal(innerRadiusGuide)
   horizontalDistance([
-  outerRadiusGuide.start,
-  outerRadiusGuide.end
-]) == tubeOuterRadius
+    outerRadiusGuide.start,
+    outerRadiusGuide.end
+  ]) == tubeOuterRadius
   horizontalDistance([
-  innerRadiusGuide.start,
-  innerRadiusGuide.end
-]) == tubeInnerDiameter / 2
+    innerRadiusGuide.start,
+    innerRadiusGuide.end
+  ]) == tubeInnerDiameter / 2
   radius(outerCircle) == tubeOuterRadius
   radius(innerCircle) == tubeInnerDiameter / 2
 }
 
-centralTubeRegion = region(
-  point = [
-    tubeInnerDiameter / 2 + tubeThickness / 2,
-    0in
-  ],
-  sketch = centralTubeSketch,
-)
+centralTubeRegion = region(segments = [centralTubeSketch.outerCircle])
 centralTubeSolid = extrude(centralTubeRegion, length = tubeHeight)
 hide(centralTubeSketch)
 centralTube = subtract([centralTubeSolid], tools = [pinhole])

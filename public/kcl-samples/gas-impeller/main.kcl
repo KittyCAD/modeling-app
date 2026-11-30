@@ -1,9 +1,9 @@
 // Gas Impeller
 // The rotating component in a turbomachine (compressor, blower, or turbocharger) that adds energy to a gas by spinning it at speed
-// Categories: Aerospace, Manufacturing
+// Categories: Industrial & Manufacturing; Mechanical Components
 
 // Project settings
-@settings(defaultLengthUnit = mm, kclVersion = 1.0)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Key parameters
 impellerHeight = 60
@@ -45,9 +45,9 @@ hubAndBladeEnvelopeSketch = sketch(on = YZ) {
   coincident([shaftRadiusGuide.end, baseFloor.end])
   horizontal(shaftRadiusGuide)
   horizontalDistance([
-  shaftRadiusGuide.start,
-  shaftRadiusGuide.end
-]) == shaftBoreDiameter / 2
+    shaftRadiusGuide.start,
+    shaftRadiusGuide.end
+  ]) == shaftBoreDiameter / 2
   verticalDistance([shaftWall.start, shaftWall.end]) == impellerHeight
   horizontalDistance([hubTopLand.start, hubTopLand.end]) == shaftBoreDiameter / 3
 
@@ -157,9 +157,9 @@ hubAndBladeEnvelopeSketch = sketch(on = YZ) {
   vertical(bladeEnvelopeTipCenterlineGuide)
   horizontal(bladeEnvelopeTipRadiusGuide)
   horizontalDistance([
-  shaftRadiusGuide.start,
-  baseFloor.start
-]) == impellerDiameter / 2
+    shaftRadiusGuide.start,
+    baseFloor.start
+  ]) == impellerDiameter / 2
 
   hubShoulderRadiusGuide = line(start = [var 7.33mm, var 59mm], end = [var 7.33mm, var 60mm])
   coincident([
@@ -171,16 +171,28 @@ hubAndBladeEnvelopeSketch = sketch(on = YZ) {
     hubShoulderBlendArc.end
   ])
   verticalDistance([
-  hubShoulderRadiusGuide.end,
-  hubShoulderRadiusGuide.start
-]) == -1
+    hubShoulderRadiusGuide.end,
+    hubShoulderRadiusGuide.start
+  ]) == -1
 }
 
 // Revolved bodies from the shared sketch
-hubRegion = region(point = [5mm, 30mm], sketch = hubAndBladeEnvelopeSketch)
+hubRegion = region(
+  segments = [
+    hubAndBladeEnvelopeSketch.shaftWall,
+    hubAndBladeEnvelopeSketch.hubTopLand
+  ],
+  direction = CW,
+)
 impellerHub = revolve(hubRegion, axis = Y)
 
-bladeEnvelopeRegion = region(point = [30mm, 55mm], sketch = hubAndBladeEnvelopeSketch)
+bladeEnvelopeRegion = region(
+  segments = [
+    hubAndBladeEnvelopeSketch.bladeEnvelopeTopEdge,
+    hubAndBladeEnvelopeSketch.bladeEnvelopeTipArc
+  ],
+  direction = CW,
+)
 bladeEnvelope = revolve(bladeEnvelopeRegion, axis = Y)
 
 // Sketch: blade cutter profile
@@ -225,17 +237,17 @@ bladeCutterSketch = sketch(on = XY) {
   vertical(bladeCutterOuterEdge)
   vertical(bladeCutterInnerEdge)
   horizontalDistance([
-  bladeCutterInnerRadiusGuide.start,
-  bladeCutterInnerRadiusGuide.end
-]) == shaftBoreDiameter / 2
+    bladeCutterInnerRadiusGuide.start,
+    bladeCutterInnerRadiusGuide.end
+  ]) == shaftBoreDiameter / 2
   horizontalDistance([
-  bladeCutterBottomEdge.start,
-  bladeCutterBottomEdge.end
-]) == impellerDiameter / 2
+    bladeCutterBottomEdge.start,
+    bladeCutterBottomEdge.end
+  ]) == impellerDiameter / 2
   verticalDistance([
-  bladeCutterOuterEdge.start,
-  bladeCutterOuterEdge.end
-]) == bladeSectionThickness
+    bladeCutterOuterEdge.start,
+    bladeCutterOuterEdge.end
+  ]) == bladeSectionThickness
 }
 
 // Blade cutter solid

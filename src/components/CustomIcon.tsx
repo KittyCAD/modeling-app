@@ -1,4 +1,11 @@
 import {
+  arrowShortLeftIcon,
+  arrowShortRightIcon,
+  linkIcon,
+  checkmarkIcon,
+  closeIcon,
+} from '@src/components/commonIcons'
+import {
   type ConstraintIconName,
   constraintIconPaths,
 } from '@src/components/constraintIconPaths'
@@ -178,36 +185,8 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
-  arrowShortLeft: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="arrow short left"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M10.8535 4.85349L6.20697 9.49997H14.9999V10.5H6.20697L10.8535 15.1465L10.1464 15.8535L4.29291 9.99997L10.1464 4.14645L10.8535 4.85349Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
-  arrowShortRight: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="arrow short right"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M15.707 9.99997L9.85352 15.8535L9.14648 15.1465L13.793 10.5H5V9.49997H13.793L9.14648 4.85349L9.85352 4.14645L15.707 9.99997Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
+  arrowShortLeft: arrowShortLeftIcon,
+  arrowShortRight: arrowShortRightIcon,
   arrowShortUp: (
     <svg
       viewBox="0 0 20 20"
@@ -425,17 +404,19 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
-  checkmark: (
+  checkmark: checkmarkIcon,
+  caretLeft: (
     <svg
       viewBox="0 0 20 20"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="checkmark"
+      aria-label="caret left"
     >
+      <title>caret left</title>
       <path
         fillRule="evenodd"
         clipRule="evenodd"
-        d="M8.29956 13.5388L13.9537 6L14.7537 6.6L8.75367 14.6L8.00012 14.6536L5 11.6536L5.70709 10.9465L8.29956 13.5388Z"
+        d="M8.70709 10.0001L12.3536 6.35352L11.6465 5.64642L7.64642 9.64655L7.64643 10.3537L11.6465 14.3535L12.3536 13.6464L8.70709 10.0001Z"
         fill="currentColor"
       />
     </svg>
@@ -547,21 +528,7 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
-  close: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="close"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M9.2929 10L6.46448 7.17158L7.17158 6.46448L10 9.2929L12.8284 6.46448L13.5355 7.17158L10.7071 10L13.5355 12.8284L12.8284 13.5355L10 10.7071L7.17158 13.5355L6.46448 12.8284L9.2929 10Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
+  close: closeIcon,
   code: (
     <svg
       viewBox="0 0 20 20"
@@ -741,6 +708,32 @@ const CustomIconMap = Object.freeze({
         clipRule="evenodd"
         d="M4 3H4.5H11H11.2071L11.3536 3.14645L15.8536 7.64646L16 7.7929V8.00001V11.3773C15.6992 11.1362 15.3628 10.9376 15 10.7908V8.50001H11H10.5V8.00001V4H5V16H9.79076C9.93763 16.3628 10.1362 16.6992 10.3773 17H4.5H4V16.5V3.5V3ZM11.5 4.70711L14.2929 7.50001H11.5V4.70711ZM16.3904 14.1877L14.3904 11.6877L13.6096 12.3124L14.9597 14H11V15H14.9597L13.6096 16.6877L14.3904 17.3124L16.3904 14.8124L16.6403 14.5L16.3904 14.1877Z"
         fill="currentColor"
+      />
+    </svg>
+  ),
+  exportFolder: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="export folder"
+    >
+      <path
+        d="M15.5 9V6.5H9L7 4.5H3.5V15.5H9M3.5 8.5H15.5M11 13.5H17M14.5 11L17 13.5L14.5 16"
+        stroke="currentColor"
+      />
+    </svg>
+  ),
+  exportModel: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="export model"
+    >
+      <path
+        d="M13.5 9V6.5L8.5 3.5L3.5 6.5V12.5L8.5 15.5L10 14.6M3.5 6.5L8.5 9.5L13.5 6.5M8.5 9.5V15.5M11 13.5H17M14.5 11L17 13.5L14.5 16"
+        stroke="currentColor"
       />
     </svg>
   ),
@@ -1336,21 +1329,7 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
-  link: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="link"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M10.5864 4.46513C11.9532 3.09829 14.1693 3.09829 15.5361 4.46513C16.903 5.83196 16.903 8.04804 15.5361 9.41488L13.5364 11.4147C13.5839 10.9639 13.5635 10.5074 13.4752 10.0616L14.829 8.70777C15.8053 7.73146 15.8053 6.14855 14.829 5.17224C13.8527 4.19592 12.2698 4.19592 11.2935 5.17224L9.17217 7.29356C8.19586 8.26987 8.19586 9.85278 9.17217 10.8291C9.53458 11.1915 9.98056 11.4194 10.4481 11.5127C10.3749 11.6902 10.2662 11.8565 10.122 12.0007L9.76392 12.3587C9.28973 12.1899 8.84465 11.9158 8.46507 11.5362C7.09823 10.1694 7.09823 7.95328 8.46507 6.58645L10.5864 4.46513ZM4.46507 10.5864L6.46488 8.58663C6.41734 9.03738 6.43772 9.49394 6.52601 9.93972L5.17217 11.2935C4.19586 12.2699 4.19586 13.8528 5.17217 14.8291C6.14849 15.8054 7.7314 15.8054 8.70771 14.8291L10.829 12.7078C11.8053 11.7315 11.8053 10.1485 10.829 9.17223C10.4666 8.80983 10.0207 8.58195 9.55314 8.48859C9.62635 8.31113 9.73506 8.14487 9.87926 8.00066L10.2373 7.64262C10.7115 7.81138 11.1566 8.08555 11.5361 8.46512C12.903 9.83196 12.903 12.048 11.5361 13.4149L9.41481 15.5362C8.04798 16.903 5.8319 16.903 4.46507 15.5362C3.09823 14.1694 3.09823 11.9533 4.46507 10.5864Z"
-        fill="currentColor"
-      />
-    </svg>
-  ),
+  link: linkIcon,
   loading: (
     <svg
       viewBox="0 0 20 20"
@@ -1515,6 +1494,24 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  namedView: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="named view"
+    >
+      <path
+        d="M9 7L13.5 9.25V13.75L9 16L4.5 13.75V9.25L9 7Z"
+        stroke="currentColor"
+      />
+      <path
+        d="M9 11.5L4.5 9.25M9 11.5L13.5 9.25M9 11.5V16"
+        stroke="currentColor"
+      />
+      <path d="M13.5 3H17.5V9.5L15.5 8L13.5 9.5V3Z" fill="currentColor" />
+    </svg>
+  ),
   normal: (
     <svg
       viewBox="0 0 20 20"
@@ -1597,6 +1594,21 @@ const CustomIconMap = Object.freeze({
         fillRule="evenodd"
         clipRule="evenodd"
         d="M17 17H6V6H17V17ZM7 16H16V7H7V16ZM12 11H14V12H12V14H11V12H9V11H11V9H12V11ZM13 5H12V4H4V12H5V13H3V3H13V5Z"
+        fill="currentColor"
+      />
+    </svg>
+  ),
+  cloud: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="cloud"
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M10.25 4C12.9151 4 15.1422 5.89666 15.6504 8.41504C17.5432 8.72257 19 10.3746 19 12.3555C19 14.5546 17.205 16.3496 15.0059 16.3496H5.25C2.90279 16.3496 1 14.4468 1 12.0996C1 9.89411 2.68035 8.07981 4.83008 7.86523C5.68051 5.59669 7.81515 4 10.25 4ZM10.25 5C8.13564 5 6.29621 6.44544 5.68066 8.50684L5.58008 8.8418H5.23047C3.44473 8.85218 2 10.304 2 12.0996C2 13.8945 3.45507 15.3496 5.25 15.3496H15.0059C16.6527 15.3496 18 14.0023 18 12.3555C18 10.7087 16.6527 9.36133 15.0059 9.36133H14.7861L14.6992 8.86133C14.3349 6.65701 12.4593 5 10.25 5Z"
         fill="currentColor"
       />
     </svg>
@@ -1873,6 +1885,31 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  // Balance scales, for physical/mass properties. Distinct from `scale`,
+  // which is the scale transform operation.
+  scales: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="scales"
+    >
+      <path
+        d="M10 4.5V16.5M6.5 16.5H13.5M3.5 6.5H16.5M10 4.5C10.5523 4.5 11 4.94772 11 5.5C11 6.05228 10.5523 6.5 10 6.5C9.44772 6.5 9 6.05228 9 5.5C9 4.94772 9.44772 4.5 10 4.5Z"
+        stroke="currentColor"
+      />
+      <path
+        d="M1.5 11.5C1.5 11.5 2.5 13 4 13C5.5 13 6.5 11.5 6.5 11.5L4 6.5L1.5 11.5Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M13.5 11.5C13.5 11.5 14.5 13 16 13C17.5 13 18.5 11.5 18.5 11.5L16 6.5L13.5 11.5Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      />
+    </svg>
+  ),
   scale: (
     <svg
       viewBox="0 0 20 20"
@@ -2112,6 +2149,19 @@ const CustomIconMap = Object.freeze({
   verticalDimension: createConstraintIcon(
     'VerticalDistance',
     'vertical dimension'
+  ),
+  viewFrame: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="view frame"
+    >
+      <path
+        d="M6.5 2.5H2.5V6.5M13.5 2.5H17.5V6.5M17.5 13.5V17.5H13.5M6.5 17.5H2.5V13.5"
+        stroke="currentColor"
+      />
+    </svg>
   ),
   xAbsolute: (
     <svg

@@ -27,6 +27,12 @@ extern "C" {
     #[wasm_bindgen(constructor)]
     pub fn new() -> EngineCommandManager;
 
+    #[wasm_bindgen(method, getter, js_name = geometryOnly)]
+    pub fn geometry_only(this: &EngineCommandManager) -> bool;
+
+    #[wasm_bindgen(method, getter, js_name = engineSessionId)]
+    fn engine_session_id(this: &EngineCommandManager) -> Option<String>;
+
     #[wasm_bindgen(method, js_name = fireModelingCommandFromWasm, catch)]
     fn fire_modeling_cmd_from_wasm(
         this: &EngineCommandManager,
@@ -71,7 +77,7 @@ impl ResponseContext {
     }
 
     pub async fn send_response(&self, data: js_sys::Uint8Array) {
-        let ws_result: WebSocketResponse = match rmp_serde::from_slice(&data.to_vec()) {
+        let ws_result: WebSocketResponse = match kcl_engine_codec::deserialize_response_msgpack(&data.to_vec()) {
             Ok(res) => res,
             Err(_) => return,
         };
@@ -118,7 +124,7 @@ impl WasmTransport {
                 vec![source_range],
             ))
         })?;
-        let cmd_str = serde_json::to_string(cmd).map_err(|e| {
+        let cmd_str = kcl_engine_codec::serialize_request_json(cmd).map_err(|e| {
             KclError::new_engine(KclErrorDetails::new(
                 format!("Failed to serialize modeling command: {:?}", e),
                 vec![source_range],
@@ -174,6 +180,10 @@ unsafe impl Sync for WasmTransport {}
 
 #[async_trait::async_trait]
 impl EngineTransport for WasmTransport {
+    fn session_id(&self) -> Option<String> {
+        self.manager.engine_session_id()
+    }
+
     async fn inner_fire_modeling_cmd(
         &self,
         cmd_id: Uuid,
@@ -218,12 +228,13 @@ impl EngineTransport for WasmTransport {
         }
 
         let data = js_sys::Uint8Array::from(value);
-        let ws_result: WebSocketResponse = rmp_serde::from_slice(&data.to_vec()).map_err(|e| {
-            KclError::new_engine(KclErrorDetails::new(
-                format!("Failed to deserialize msgpack response from engine: {:?}", e),
-                vec![source_range],
-            ))
-        })?;
+        let ws_result: WebSocketResponse =
+            kcl_engine_codec::deserialize_response_msgpack(&data.to_vec()).map_err(|e| {
+                KclError::new_engine(KclErrorDetails::new(
+                    format!("Failed to deserialize msgpack response from engine: {:?}", e),
+                    vec![source_range],
+                ))
+            })?;
 
         Ok(ws_result)
     }

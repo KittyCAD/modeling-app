@@ -63,16 +63,16 @@ Settings that affect the behavior while modeling.
 
 This setting has the following nested options:
 
-##### base_unit
+##### backface_color
 
-The default unit to use in modeling dimensions. If not given, defaults to millimeters.
+The default color to use for surface backfaces.
 
 
 **Default:** None
 
-##### camera_projection
+##### base_unit
 
-The projection mode the camera should use while modeling.
+The default unit to use in modeling dimensions. If not given, defaults to millimeters.
 
 
 **Default:** None
@@ -84,30 +84,16 @@ The methodology the camera should use to orbit around the model.
 
 **Default:** None
 
-##### highlight_edges
+##### camera_projection
 
-Highlight edges of 3D objects?
+The projection mode the camera should use while modeling.
 
 
 **Default:** None
 
 ##### enable_ssao
 
-Whether or not Screen Space Ambient Occlusion (SSAO) is enabled.
-
-
-**Default:** None
-
-##### backface_color
-
-The default color to use for surface backfaces.
-
-
-**Default:** None
-
-##### show_scale_grid
-
-Whether or not to show a scale grid in the 3D modeling view
+Whether or not Screen Space Ambient Occlusion (SSAO) is enabled. In Zoo Design Studio this is a user-only preference, shared by local and cloud rendering. Retro CAD and Phosphor temporarily disable cloud SSAO without changing this preference.
 
 
 **Default:** None
@@ -115,6 +101,20 @@ Whether or not to show a scale grid in the 3D modeling view
 ##### fixed_size_grid
 
 When enabled, the grid will use a fixed size based on your selected units rather than automatically scaling with zoom level. If true, the grid cells will be fixed-size, where the width is your default length unit. If false, the grid will get larger as you zoom out, and smaller as you zoom in.
+
+
+**Default:** None
+
+##### highlight_edges
+
+Highlight edges of 3D objects?
+
+
+**Default:** None
+
+##### show_scale_grid
+
+Whether or not to show a scale grid in the 3D modeling view
 
 
 **Default:** None

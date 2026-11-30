@@ -10,6 +10,9 @@ use crate::parsing::ast::types::ImportSelector;
 
 /// Find all defined names in the given code block. This ignores names defined
 /// by glob imports.
+// TODO: Should we include function parameter names when the block is a
+// function body? They are not among the block's body items, so names
+// generated from this set can collide with parameters.
 pub(crate) fn find_defined_names<B: CodeBlock>(block: &B) -> HashSet<String> {
     let mut defined_names = HashSet::new();
     for item in block.body() {
@@ -237,7 +240,7 @@ mod tests {
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line01");
 
         for i in 2..10 {
-            taken.insert(format!("sketch00{i}").to_owned());
+            taken.insert(format!("sketch00{i}"));
         }
         taken.insert("line01".to_owned());
 
@@ -245,7 +248,7 @@ mod tests {
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line02");
 
         for i in 2..10 {
-            taken.insert(format!("line0{i}").to_owned());
+            taken.insert(format!("line0{i}"));
         }
 
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line10");

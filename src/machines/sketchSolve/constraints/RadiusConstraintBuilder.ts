@@ -1,8 +1,7 @@
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { DISTANCE_CONSTRAINT_BODY } from '@src/clientSideScene/sceneConstants'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { getAngleDiff } from '@src/lib/utils'
-import { getPolarAngle2d } from '@src/lib/utils2d'
+import { getAngleDiff, getPolarAngle2d } from '@src/lib/utils2d'
 import { createArcPositions } from '@src/machines/sketchSolve/arcPositions'
 import type { ConstraintResources } from '@src/machines/sketchSolve/constraints/ConstraintResources'
 import {
@@ -12,6 +11,7 @@ import {
 import {
   type DiameterConstraint,
   type RadiusConstraint,
+  exprToNumber,
   isArcLikeSegment,
   isArcSegment,
   isDiameterConstraint,
@@ -49,12 +49,23 @@ export class RadiusConstraintBuilder {
   ) {
     const arc = objects[obj.kind.constraint.arc]
     if (isArcLikeSegment(arc)) {
-      const centerObject = objects[arc.kind.segment.center]
       const startObject = objects[arc.kind.segment.start]
+      // Both circles and arcs must follow the solved center, not the constructor guess.
+      const centerObject = objects[arc.kind.segment.center]
+      const center = isPointSegment(centerObject)
+        ? pointToVec3(centerObject)
+        : arc.kind.segment.ctor.type === 'Circle'
+          ? (() => {
+              const centerX = exprToNumber(arc.kind.segment.ctor.center.x)
+              const centerY = exprToNumber(arc.kind.segment.ctor.center.y)
+              return centerX !== null && centerY !== null
+                ? new Vector3(centerX, centerY, 0)
+                : null
+            })()
+          : null
 
-      if (isPointSegment(centerObject) && isPointSegment(startObject)) {
+      if (center && isPointSegment(startObject)) {
         const arcStart = pointToVec3(startObject)
-        const center = pointToVec3(centerObject)
         const constraintLabelPosition = obj.kind.constraint.labelPosition
         const labelPosition = constraintLabelPosition
           ? new Vector3(
@@ -133,8 +144,13 @@ function updateExtensionArcs(
     return
   }
 
-  const arcStartObject = objects[arc.kind.segment.start]
-  const arcEndObject = objects[arc.kind.segment.end]
+  // Sweep math below assumes the arc goes CCW from arcStart to arcEnd, so
+  // swap the declared endpoints for a clockwise arc.
+  const isClockwise = arc.kind.segment.direction === 'cw'
+  const arcStartObject =
+    objects[isClockwise ? arc.kind.segment.end : arc.kind.segment.start]
+  const arcEndObject =
+    objects[isClockwise ? arc.kind.segment.start : arc.kind.segment.end]
   if (!isPointSegment(arcStartObject) || !isPointSegment(arcEndObject)) {
     hideExtensionArcs(extensionArcs)
     return

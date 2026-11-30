@@ -16,7 +16,10 @@ import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
-import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
+import type {
+  ProjectExplorerRowContextMenuItem,
+  ProjectExplorerRowContextMenuItemContext,
+} from '@src/registry/contracts/projectExplorer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const StatusDot = () => {
@@ -74,6 +77,7 @@ export const FileExplorer = ({
   isExternalDragOver,
   highlightedEntry,
   rowContextMenuItems = [],
+  rowContextMenuContext,
   onDeleteEnd,
   onExternalDragOverRow,
 }: {
@@ -87,6 +91,7 @@ export const FileExplorer = ({
   isExternalDragOver?: boolean
   highlightedEntry?: FileExplorerEntry | null
   rowContextMenuItems?: readonly ProjectExplorerRowContextMenuItem[]
+  rowContextMenuContext?: Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
@@ -118,6 +123,7 @@ export const FileExplorer = ({
             isExternalDragHighlighted={isHighlighted}
             isExternalDragOver={isExternalDragOver}
             rowContextMenuItems={rowContextMenuItems}
+            rowContextMenuContext={rowContextMenuContext}
             onDeleteEnd={onDeleteEnd}
             onExternalDragOverRow={onExternalDragOverRow}
           />
@@ -141,9 +147,10 @@ function FileExplorerRowContextMenu({
   onPaste,
   isCopying,
   rowContextMenuItems,
+  rowContextMenuContext,
 }: FileExplorerRowContextMenuProps) {
   const extensionItems = rowContextMenuItems.flatMap((item) => {
-    const context = { row }
+    const context = { ...rowContextMenuContext, row }
     if (item.isVisible && !item.isVisible(context)) {
       return []
     }
@@ -170,6 +177,17 @@ function FileExplorerRowContextMenu({
       menuTargetElement={itemRef}
       callback={callback}
       items={[
+        ...(row.isFolder && !row.isFake
+          ? [
+              <ContextMenuItem
+                key="create-file"
+                data-testid="context-menu-create-file"
+                onClick={row.onCreateFile}
+              >
+                Create new file
+              </ContextMenuItem>,
+            ]
+          : []),
         <ContextMenuItem data-testid="context-menu-rename" onClick={onRename}>
           Rename
         </ContextMenuItem>,
@@ -207,6 +225,22 @@ function RenameForm({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || !inputRef.current) {
+        return
+      }
+
+      inputRef.current.focus()
+      inputRef.current.select()
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   function handleRenameSubmit(e: NonNullable<MaybePressOrBlur>) {
     if ('key' in e && e.key !== 'Enter') {
       return
@@ -241,9 +275,11 @@ function RenameForm({
           data-testid="file-rename-field"
           ref={inputRef}
           type="text"
-          autoFocus
+          defaultValue={formattedPlaceHolder}
           placeholder={formattedPlaceHolder}
           className="p-1 overflow-hidden whitespace-nowrap text-ellipsis py-1 bg-transparent outline outline-primary -outline-offset-4 text-chalkboard-100 placeholder:text-chalkboard-70 dark:text-chalkboard-10 dark:placeholder:text-chalkboard-50 focus:ring-0"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={handleKeyDown}
           onBlur={onSubmit}
         />
@@ -272,12 +308,12 @@ function DeleteFileTreeItemDialog({
       }}
     >
       <p className="my-4">
-        This will permanently delete "{row.name || 'this file'}"
+        This will delete "{row.name || 'this file'}"
         {row.children !== null ? ' and all of its contents. ' : '. '}
       </p>
       <p className="my-4">
         Are you sure you want to delete "{row.name || 'this file'}
-        "? This action cannot be undone.
+        "? You can undo this deletion.
       </p>
     </DeleteConfirmationDialog>
   )
@@ -298,6 +334,7 @@ export const FileExplorerRowElement = ({
   isExternalDragHighlighted,
   isExternalDragOver,
   rowContextMenuItems,
+  rowContextMenuContext,
   onDeleteEnd,
   onExternalDragOverRow,
 }: {
@@ -311,6 +348,7 @@ export const FileExplorerRowElement = ({
   isExternalDragHighlighted?: boolean
   isExternalDragOver?: boolean
   rowContextMenuItems: readonly ProjectExplorerRowContextMenuItem[]
+  rowContextMenuContext?: Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
@@ -321,22 +359,13 @@ export const FileExplorerRowElement = ({
     removeDragPreviewElement(dragPreviewId)
   }, [dragPreviewId])
 
-  const delayRef = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const delayedRowOpen = useCallback(
-    (timeout: number) => {
-      const handler = () => row.onOpen()
-      delayRef.current = setTimeout(handler, timeout)
-    },
-    [row]
-  )
+  const openingRowRef = useRef<string | null>(null)
 
   // Clean up any missed drag preview elements
   useEffect(() => {
     return () => {
       removeDragPreviewElem()
-      if (delayRef.current) {
-        clearTimeout(delayRef.current)
-      }
+      openingRowRef.current = null
     }
   }, [removeDragPreviewElem])
 
@@ -366,14 +395,13 @@ export const FileExplorerRowElement = ({
     onDeleteEnd()
   }, [onDeleteEnd])
 
-  // Complaining about role="treeitem" focus but it is reimplemented aria labels
-  /* eslint-disable */
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- The tree owner implements keyboard focus with its active row index.
     <div
       ref={rowElementRef}
       role="treeitem"
       data-testid="file-tree-item"
-      className={`h-5 flex flex-row items-center text-xs -outline-offset-1 ${outlineCSS} ${interactionCSS} ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS} transition-all duration-100`}
+      className={`h-5 flex flex-row items-center text-xs -outline-offset-1 ${outlineCSS} ${interactionCSS} ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS}`}
       data-index={row.domIndex}
       data-last-element={row.domIndex === row.domLength - 1}
       data-parity={row.domIndex % 2 === 0}
@@ -417,8 +445,15 @@ export const FileExplorerRowElement = ({
           }
         } else {
           // Handle internal drag (reordering files)
-          if (!row.isOpen && row.isFolder && !delayRef.current) {
-            delayedRowOpen(400)
+          if (
+            !row.isOpen &&
+            row.isFolder &&
+            openingRowRef.current !== row.key
+          ) {
+            // Native dragover repeats before React publishes the opened row.
+            // Opening is a toggle, so the current gesture must issue it once.
+            openingRowRef.current = row.key
+            row.onOpen()
           }
           event.dataTransfer.dropEffect = 'move'
           event.currentTarget.classList.add('bg-primary/10')
@@ -430,16 +465,20 @@ export const FileExplorerRowElement = ({
         }
         event.preventDefault()
 
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        ) {
+          return
+        }
+
         if (isExternalFileDrag(event)) {
           return
         }
 
         // Handle internal drag (existing behavior)
         event.currentTarget.classList.remove('bg-primary/10')
-        if (delayRef.current) {
-          clearTimeout(delayRef.current)
-          delayRef.current = undefined
-        }
+        openingRowRef.current = null
       }}
       onDragStart={(event) => {
         if (isInteractionDisabled) {
@@ -462,9 +501,11 @@ export const FileExplorerRowElement = ({
         })
       }}
       onDragEnd={() => {
+        openingRowRef.current = null
         removeDragPreviewElem()
       }}
       onDrop={(event) => {
+        openingRowRef.current = null
         if (isInteractionDisabled) {
           return
         }
@@ -480,9 +521,8 @@ export const FileExplorerRowElement = ({
         try {
           droppedData = JSON.parse(event.dataTransfer.getData('json'))
           if (!('name' in droppedData) || !('path' in droppedData)) {
-            throw new Error(
-              'malformed drop data: ' + JSON.stringify(droppedData)
-            )
+            console.error('malformed drop data: ' + JSON.stringify(droppedData))
+            return
           }
         } catch (e) {
           console.error('invalid JSON in drop event', e)
@@ -544,6 +584,7 @@ export const FileExplorerRowElement = ({
           }}
           isCopying={isCopying}
           rowContextMenuItems={rowContextMenuItems}
+          rowContextMenuContext={rowContextMenuContext}
         />
       )}
     </div>

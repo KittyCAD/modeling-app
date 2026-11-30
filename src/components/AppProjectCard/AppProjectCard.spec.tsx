@@ -1,26 +1,87 @@
+import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
-import fsZds from '@src/lib/fs-zds'
+import { PATHS } from '@src/lib/paths'
+import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  ProjectCardList,
+  ProjectLibraryPreviewRow,
+} from '@src/routes/HomeProjectCards'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import toast from 'react-hot-toast'
-import { BrowserRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  BrowserRouter,
+  createMemoryRouter,
+  RouterProvider,
+  Routes,
+  Route,
+} from 'react-router-dom'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+  type Mock,
+} from 'vitest'
 
-vi.mock('@src/lib/fs-zds', () => ({
-  default: {
-    join: (...parts: string[]) =>
-      parts.reduce((left, right) => (left ? `${left}/${right}` : right), ''),
-    stat: vi.fn().mockResolvedValue({}),
-    readFile: vi.fn().mockResolvedValue(new Uint8Array()),
-  },
-}))
+const environment = vi.hoisted(() => ({ projectShellEnabled: true }))
 
+const fileOperations = {
+  stat: vi.fn().mockResolvedValue({}),
+  readFile: vi.fn().mockResolvedValue(new Uint8Array()),
+}
+
+const NativeURL = URL
 const now = Date.now()
-let createObjectURLMock: ReturnType<typeof vi.fn>
-let revokeObjectURLMock: ReturnType<typeof vi.fn>
+let createObjectURLMock: Mock<typeof URL.createObjectURL>
+let revokeObjectURLMock: Mock<typeof URL.revokeObjectURL>
+const intersectionObservers = new Map<
+  Element,
+  {
+    callback: IntersectionObserverCallback
+    observer: IntersectionObserver
+    disconnect: ReturnType<typeof vi.fn>
+  }
+>()
+
+function setCardInView(card: Element, isIntersecting: boolean) {
+  const observation = intersectionObservers.get(card)
+  expect(observation).toBeDefined()
+  if (!observation) {
+    return
+  }
+  const rect = card.getBoundingClientRect()
+  act(() => {
+    observation.callback(
+      [
+        {
+          target: card,
+          isIntersecting,
+          intersectionRatio: isIntersecting ? 1 : 0,
+          boundingClientRect: rect,
+          intersectionRect: rect,
+          rootBounds: null,
+          time: 0,
+        },
+      ],
+      observation.observer
+    )
+  })
+}
+
 const cloudProject = {
   id: 'remote:project-123',
   name: 'old-cloud-title',
@@ -41,44 +102,92 @@ const cloudProject = {
   defaultFile: '/projects/old-cloud-title/main.kcl',
 } satisfies HomeProjectEntry
 
+function cardProject(kind: 'local' | 'cloud'): HomeProjectEntry {
+  return kind === 'local'
+    ? {
+        ...cloudProject,
+        id: 'local:/projects/old-cloud-title',
+        status: 'local',
+        remoteProjectId: undefined,
+      }
+    : {
+        ...cloudProject,
+        source: 'remote',
+        status: 'cloud-only',
+        localProjectPath: undefined,
+        localProjectName: undefined,
+        thumbnail: undefined,
+      }
+}
+
 function createProjectActions({
   canOpen = vi.fn(() => true),
   rename = vi.fn().mockResolvedValue(undefined),
+  delete: deleteProject = vi.fn().mockResolvedValue(undefined),
 }: {
   canOpen?: HomeProjectActionsService['canOpen']
   rename?: HomeProjectActionsService['rename']
+  delete?: HomeProjectActionsService['delete']
 } = {}): HomeProjectActionsService {
-  return {
+  const actions = withHomeProjectActionStatus({
+    watchRemoteThumbnail: vi.fn(() => vi.fn()),
     canDuplicate: () => true,
     canOpen,
     canRename: () => true,
     canDelete: () => true,
-    canMoveToLibrary: () => true,
+    canDuplicateToLibrary: () => true,
+    canReviewDuplicateRealizations: (project) =>
+      Boolean(project.duplicateRealizations?.length),
+    canSeparateProjectCopies: (project) =>
+      Boolean(
+        project.localProjectPath && project.duplicateProjectIdPaths?.length
+      ),
     open: vi.fn().mockResolvedValue({
       defaultFile: '/projects/old-cloud-title/main.kcl',
     }),
     duplicate: vi.fn().mockResolvedValue(undefined),
     rename,
-    delete: vi.fn().mockResolvedValue(undefined),
-    getMoveToLibraryTargets: vi.fn(() => []),
-    moveToLibrary: vi.fn().mockResolvedValue(undefined),
-  }
+    delete: deleteProject,
+    getDuplicateToLibraryTargets: vi.fn(() => []),
+    duplicateToLibrary: vi.fn().mockResolvedValue(undefined),
+    deleteDuplicateRealizations: vi.fn().mockResolvedValue(undefined),
+    separateProjectCopies: vi.fn().mockResolvedValue(undefined),
+  })
+  for (const method of [
+    'open',
+    'duplicate',
+    'rename',
+    'delete',
+    'duplicateToLibrary',
+    'deleteDuplicateRealizations',
+    'separateProjectCopies',
+  ] as const)
+    vi.spyOn(actions, method)
+  return actions
 }
 
 function renderProjectCard({
+  density,
   project = cloudProject,
   projectActions = createProjectActions(),
+  projectStatus,
   showCloudSyncUi,
 }: {
+  density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
+  projectStatus?: ProjectStatus
   showCloudSyncUi?: boolean
 } = {}) {
   render(
     <BrowserRouter>
       <AppProjectCard
+        projectShellEnabled={environment.projectShellEnabled}
+        density={density}
         project={project}
         projectActions={projectActions}
+        fileOperations={fileOperations}
+        projectStatus={projectStatus}
         showCloudSyncUi={showCloudSyncUi}
       />
     </BrowserRouter>
@@ -104,8 +213,9 @@ function submitRenameProject() {
 
 describe('ProjectCard', () => {
   beforeEach(() => {
+    environment.projectShellEnabled = true
     vi.clearAllMocks()
-    vi.mocked(fsZds.readFile).mockResolvedValue(new Uint8Array())
+    fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
     revokeObjectURLMock = vi.fn()
     vi.stubGlobal('URL', {
@@ -113,39 +223,354 @@ describe('ProjectCard', () => {
       createObjectURL: createObjectURLMock,
       revokeObjectURL: revokeObjectURLMock,
     })
-  })
-
-  test('duplicates a local project from its card action', async () => {
-    const { projectActions } = renderProjectCard()
-
-    fireEvent.contextMenu(screen.getByTestId('project-link'))
-    fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
-
-    await waitFor(() =>
-      expect(projectActions.duplicate).toHaveBeenCalledWith(cloudProject)
+    intersectionObservers.clear()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      vi.fn(function (callback: IntersectionObserverCallback) {
+        const disconnect = vi.fn()
+        const observer: IntersectionObserver = {
+          root: null,
+          rootMargin: '0px',
+          scrollMargin: '0px',
+          thresholds: [0],
+          observe: vi.fn((target: Element) => {
+            intersectionObservers.set(target, {
+              callback,
+              observer,
+              disconnect,
+            })
+          }),
+          unobserve: vi.fn(),
+          disconnect,
+          takeRecords: () => [],
+        }
+        return observer
+      })
     )
   })
 
-  test('shows duplicate failures to the user', async () => {
-    const error = new Error('Unable to duplicate project')
-    const duplicate = vi.fn().mockRejectedValue(error)
-    const projectActions = {
-      ...createProjectActions(),
-      duplicate,
+  afterEach(() => vi.unstubAllGlobals())
+
+  test.each(['local', 'cloud'] as const)(
+    'keeps the %s card busy through project opening and navigation',
+    async (kind) => {
+      vi.useFakeTimers()
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const opening =
+        Promise.withResolvers<
+          Awaited<ReturnType<HomeProjectActionsService['open']>>
+        >()
+      const navigation = Promise.withResolvers<undefined>()
+      const projectActions = createProjectActions()
+      vi.mocked(projectActions.open).mockReturnValue(opening.promise)
+      const project = cardProject(kind)
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppProjectCard
+                project={project}
+                projectActions={projectActions}
+                fileOperations={fileOperations}
+              />
+            ),
+          },
+          {
+            path: '*',
+            loader: () => navigation.promise,
+            element: <p>Editor ready</p>,
+          },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      render(<RouterProvider router={router} />)
+      try {
+        const link = screen.getByTestId('project-link')
+        fireEvent.click(link)
+        expect(
+          screen.getByRole('status', {
+            name: 'Opening project Old cloud title',
+          })
+        ).toBeInTheDocument()
+        expect(link.closest('li')).toHaveAttribute('aria-busy', 'true')
+        fireEvent.click(link)
+        expect(projectActions.open).toHaveBeenCalledOnce()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7_000)
+        })
+        expect(screen.getByRole('status')).toBeInTheDocument()
+        await act(async () => {
+          opening.resolve({ defaultFile: '/project/main.kcl' })
+          await opening.promise
+        })
+        expect(screen.getByRole('status')).toBeInTheDocument()
+        await act(async () => {
+          navigation.resolve(undefined)
+          await navigation.promise
+        })
+        expect(screen.getByText('Editor ready')).toBeInTheDocument()
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      } finally {
+        opening.resolve(undefined)
+        navigation.resolve(undefined)
+        router.dispose()
+        vi.useRealTimers()
+      }
     }
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
-    renderProjectCard({ projectActions })
+  )
 
-    fireEvent.contextMenu(screen.getByTestId('project-link'))
-    fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
+  test.each(['local', 'cloud'] as const)(
+    'keeps the %s card busy until the next view commits',
+    async (kind) => {
+      vi.useFakeTimers()
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const previousUrl = window.location.href
+      const nextView = Promise.withResolvers<{ default: () => ReactElement }>()
+      const Editor = lazy(() => nextView.promise)
+      const projectActions = createProjectActions()
+      vi.mocked(projectActions.open).mockResolvedValue({
+        defaultFile: '/project/main.kcl',
+      })
+      const project = cardProject(kind)
+      window.history.replaceState(null, '', '/home')
+      const view = render(
+        <BrowserRouter>
+          <Suspense fallback={<p>Loading view</p>}>
+            <Routes>
+              <Route
+                path="/home"
+                element={
+                  <AppProjectCard
+                    project={project}
+                    projectActions={projectActions}
+                    fileOperations={fileOperations}
+                  />
+                }
+              />
+              <Route path="*" element={<Editor />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      )
+      try {
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('project-link'))
+          await vi.advanceTimersByTimeAsync(7_000)
+        })
+        expect(
+          screen.getByRole('status', {
+            name: 'Opening project Old cloud title',
+          })
+        ).toBeVisible()
+        expect(screen.queryByText('Editor ready')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId('project-link'))
+        expect(projectActions.open).toHaveBeenCalledOnce()
+        await act(async () => {
+          nextView.resolve({ default: () => <p>Editor ready</p> })
+          await nextView.promise
+        })
+        expect(screen.getByText('Editor ready')).toBeVisible()
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      } finally {
+        nextView.resolve({ default: () => <p>Editor ready</p> })
+        view.unmount()
+        window.history.replaceState(null, '', previousUrl)
+        vi.useRealTimers()
+      }
+    }
+  )
 
-    await waitFor(() => expect(toastError).toHaveBeenCalled())
-    expect(toastError.mock.calls[0]?.[0]).toContain(
-      'Unable to duplicate project'
+  test.each(['empty', 'rejected'] as const)(
+    'allows retry after an %s project open',
+    async (outcome) => {
+      const projectActions = createProjectActions()
+      const opening =
+        Promise.withResolvers<
+          Awaited<ReturnType<HomeProjectActionsService['open']>>
+        >()
+      vi.mocked(projectActions.open)
+        .mockReturnValueOnce(opening.promise)
+        .mockResolvedValue(undefined)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        renderProjectCard({ projectActions })
+        fireEvent.click(screen.getByTestId('project-link'))
+        expect(screen.getByRole('status')).toBeInTheDocument()
+        await act(async () => {
+          if (outcome === 'rejected')
+            opening.reject(new Error('Opening failed'))
+          else opening.resolve(undefined)
+          await opening.promise.catch(() => undefined)
+        })
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId('project-link'))
+        expect(projectActions.open).toHaveBeenCalledTimes(2)
+      } finally {
+        log.mockRestore()
+      }
+    }
+  )
+
+  test.each(['grid', 'library preview'])(
+    'only loads thumbnails for in-view cards in the %s',
+    (view) => {
+      const stopWatching = vi.fn()
+      const projectActions = createProjectActions()
+      vi.mocked(projectActions.watchRemoteThumbnail).mockReturnValue(
+        stopWatching
+      )
+      const projects: HomeProjectEntry[] = ['first', 'second'].map((id) => ({
+        ...cloudProject,
+        id,
+        remoteProjectId: id,
+        source: 'remote',
+        thumbnail: { type: 'remote', url: `https://example.test/${id}.png` },
+      }))
+      const props = {
+        projects,
+        projectActions,
+        fileOperations,
+        projectStatuses: new Map<string, ProjectStatus>(),
+        showCloudSyncUi: true,
+        onDuplicateToLibrary: vi.fn(),
+      }
+      const { unmount } = render(
+        <BrowserRouter>
+          {view === 'grid' ? (
+            <ProjectCardList {...props} />
+          ) : (
+            <ProjectLibraryPreviewRow
+              {...props}
+              query=""
+              library={{
+                id: 'cloud-personal',
+                title: 'Cloud',
+                type: 'cloud',
+                path: '/cloud',
+              }}
+            />
+          )}
+        </BrowserRouter>
+      )
+      const [firstCard, secondCard] = screen.getAllByRole('listitem')
+
+      expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+      expect(screen.queryAllByRole('presentation')).toHaveLength(0)
+      setCardInView(firstCard, false)
+      expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+
+      setCardInView(firstCard, true)
+      expect(
+        projectActions.watchRemoteThumbnail
+      ).toHaveBeenCalledExactlyOnceWith('first')
+      expect(within(firstCard).getByRole('presentation')).toHaveAttribute(
+        'src',
+        'https://example.test/first.png'
+      )
+      expect(
+        within(secondCard).queryByRole('presentation')
+      ).not.toBeInTheDocument()
+
+      setCardInView(firstCard, false)
+      expect(stopWatching).toHaveBeenCalledTimes(1)
+      expect(
+        within(firstCard).queryByRole('presentation')
+      ).not.toBeInTheDocument()
+      setCardInView(secondCard, true)
+      expect(projectActions.watchRemoteThumbnail).toHaveBeenLastCalledWith(
+        'second'
+      )
+      expect(within(secondCard).getByRole('presentation')).toHaveAttribute(
+        'src',
+        'https://example.test/second.png'
+      )
+
+      unmount()
+      expect(stopWatching).toHaveBeenCalledTimes(2)
+      for (const { disconnect } of intersectionObservers.values()) {
+        expect(disconnect).toHaveBeenCalledTimes(1)
+      }
+    }
+  )
+
+  test('loads local thumbnails without requesting their remote copy', async () => {
+    fileOperations.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
+    const { projectActions } = renderProjectCard()
+    await waitFor(() =>
+      expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     )
-    consoleError.mockRestore()
-    toastError.mockRestore()
+
+    const card = screen.getByRole('listitem')
+    setCardInView(card, true)
+    setCardInView(card, false)
+    expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+    expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
+    expect(createObjectURLMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('requests a cold remote thumbnail and displays it when it arrives', () => {
+    const projectActions = createProjectActions()
+    const project = {
+      ...cloudProject,
+      source: 'remote',
+      thumbnail: undefined,
+    } satisfies HomeProjectEntry
+    const renderCard = (project: HomeProjectEntry) => (
+      <BrowserRouter>
+        <AppProjectCard
+          project={project}
+          projectActions={projectActions}
+          fileOperations={fileOperations}
+        />
+      </BrowserRouter>
+    )
+    const { rerender } = render(renderCard(project))
+    const card = screen.getByRole('listitem')
+    expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+    setCardInView(card, true)
+    expect(projectActions.watchRemoteThumbnail).toHaveBeenCalledExactlyOnceWith(
+      'project-123'
+    )
+    expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
+
+    rerender(
+      renderCard({
+        ...project,
+        thumbnail: { type: 'remote', url: 'https://example.test/loaded.png' },
+      })
+    )
+    expect(screen.getByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://example.test/loaded.png'
+    )
+    expect(projectActions.watchRemoteThumbnail).toHaveBeenCalledTimes(1)
+
+    setCardInView(card, false)
+    rerender(
+      renderCard({
+        ...project,
+        thumbnail: { type: 'remote', url: 'https://example.test/updated.png' },
+      })
+    )
+    expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
+    setCardInView(card, true)
+    expect(screen.getByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://example.test/updated.png'
+    )
   })
 
   test('eagerly shows cloud project renames while sync continues', async () => {
@@ -214,6 +639,40 @@ describe('ProjectCard', () => {
     )
   })
 
+  test.each(['local', 'cloud'] as const)(
+    'returns a %s project to its original title before refreshed metadata arrives',
+    async (kind) => {
+      const project = {
+        ...cardProject(kind),
+        title: 'Original',
+      } satisfies HomeProjectEntry
+      const rename = vi.fn().mockResolvedValue(undefined)
+      renderProjectCard({
+        project,
+        projectActions: createProjectActions({ rename }),
+      })
+
+      // Keep the original props while the library's metadata refresh is pending.
+      for (const title of ['Renamed clone', 'Original']) {
+        clickRenameProject()
+        fireEvent.change(screen.getByTestId('project-rename-input'), {
+          target: { value: title },
+        })
+        submitRenameProject()
+        await waitFor(() =>
+          expect(
+            screen.queryByTestId('project-rename-input')
+          ).not.toBeInTheDocument()
+        )
+        expect(screen.getByTestId('project-title')).toHaveTextContent(title)
+      }
+      expect(rename.mock.calls.map(([, title]) => title)).toEqual([
+        'Renamed clone',
+        'Original',
+      ])
+    }
+  )
+
   test('shows status badges for project cards with one source', () => {
     renderProjectCard({
       project: {
@@ -250,15 +709,178 @@ describe('ProjectCard', () => {
     )
   })
 
-  test('does not show status badges for cards with both local and remote sources', () => {
+  test('shows duplicate copies badge and review action', async () => {
+    const deleteDuplicateRealizations = vi.fn().mockResolvedValue(undefined)
+    const projectActions = createProjectActions()
+    projectActions.deleteDuplicateRealizations = deleteDuplicateRealizations
     renderProjectCard({
+      projectActions,
       project: {
         ...cloudProject,
-        source: 'both',
+        duplicateRealizations: [
+          {
+            remoteProjectId: 'project-123',
+            canonicalProjectPath: '/projects/old-cloud-title',
+            localProjectPath: '/cloud/old-cloud-title-copy',
+            localProjectName: 'old-cloud-title-copy',
+            title: 'Old cloud title copy',
+            libraryIds: ['cloud-personal'],
+            libraryTitles: ['Personal Cloud'],
+            duplicateRisk: 'exact',
+            autoCleanupEligible: true,
+          },
+          {
+            remoteProjectId: 'project-123',
+            canonicalProjectPath: '/projects/old-cloud-title',
+            localProjectPath: '/files/old-cloud-title-copy',
+            localProjectName: 'old-cloud-title-copy',
+            title: 'Old cloud title directory copy',
+            libraryIds: ['directory-projects'],
+            libraryTitles: ['Projects'],
+            duplicateRisk: 'unknown',
+            autoCleanupEligible: false,
+          },
+        ],
       },
     })
 
+    expect(
+      screen.getByTestId('project-duplicate-copies-badge')
+    ).toHaveTextContent('Duplicate copies')
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    expect(
+      within(
+        screen.getByTestId('project-card-context-review-duplicate-copies')
+      ).getByLabelText('glasses')
+    ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByTestId('project-card-context-review-duplicate-copies')
+    )
+    expect(screen.getByText('/cloud/old-cloud-title-copy')).toBeInTheDocument()
+    expect(screen.getByText('/files/old-cloud-title-copy')).toBeInTheDocument()
+
+    const checkboxes = screen.getAllByRole('checkbox')
+    expect(checkboxes).toHaveLength(2)
+    fireEvent.click(checkboxes[0])
+
+    fireEvent.click(screen.getByTestId('delete-confirmation'))
+
+    await waitFor(() =>
+      expect(deleteDuplicateRealizations).toHaveBeenCalledWith(
+        expect.objectContaining({ id: cloudProject.id }),
+        ['/files/old-cloud-title-copy']
+      )
+    )
+  })
+
+  test('offers to separate local project folders with the same project id', async () => {
+    const projectActions = createProjectActions()
+    renderProjectCard({
+      projectActions,
+      showCloudSyncUi: false,
+      project: {
+        ...cloudProject,
+        status: 'local',
+        remoteProjectId: undefined,
+        duplicateProjectIdPaths: ['/projects/copied-project'],
+      },
+    })
+
+    const badge = screen.getByTestId('project-duplicate-id-badge')
+    const tooltip = screen.getByRole('tooltip', { hidden: true })
+    expect(badge).toHaveTextContent('Shared history')
+    expect(badge).toHaveClass('pointer-events-auto')
+    expect(tooltip).toHaveTextContent('Project copies share Zookeeper history.')
+    const showTooltip = vi.fn()
+    Object.defineProperty(tooltip, 'showPopover', { value: showTooltip })
+    fireEvent.mouseEnter(badge)
+    expect(showTooltip).toHaveBeenCalledOnce()
+    expect(screen.getByTestId('project-link')).toHaveAccessibleName(
+      /Project copies share Zookeeper history/
+    )
+    expect(screen.queryByTestId('project-copy-warning')).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(
+      screen.getByTestId('project-card-context-separate-project-copies')
+    )
+    expect(screen.getByText('Separate Project Copies')).toBeInTheDocument()
+    expect(screen.getByLabelText('/projects/old-cloud-title')).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('py-2')
+    const separateButton = screen.getByTestId(
+      'separate-project-copies-confirmation'
+    )
+    expect(separateButton).toHaveClass('py-2', 'bg-primary')
+    expect(within(separateButton).getByLabelText('split')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('/projects/copied-project'))
+    fireEvent.click(separateButton)
+
+    await waitFor(() =>
+      expect(projectActions.separateProjectCopies).toHaveBeenCalledWith(
+        expect.objectContaining({
+          localProjectPath: '/projects/old-cloud-title',
+        }),
+        '/projects/copied-project'
+      )
+    )
+  })
+
+  test.each([
+    ['pending_review', 'Pending Review', 'pending-review-badge'],
+    ['published', 'Published', 'published-badge'],
+    ['changes_requested', 'Changes requested', 'changes-requested-badge'],
+    ['rejected', 'Rejected', 'rejected-badge'],
+  ] as const)(
+    'shows the %s Aquarium publication status',
+    (publicationStatus, label, testId) => {
+      renderProjectCard({ projectStatus: { publicationStatus } })
+
+      expect(screen.getByTestId(testId)).toHaveTextContent(label)
+    }
+  )
+
+  test.each([
+    ['private', 'Private'],
+    ['draft', 'Draft'],
+    ['deleted', 'Deleted'],
+  ] as const)(
+    'does not show the %s non-publication status',
+    (publicationStatus, label) => {
+      renderProjectCard({ projectStatus: { publicationStatus } })
+
+      expect(screen.queryByText(label)).not.toBeInTheDocument()
+    }
+  )
+
+  test('shows Aquarium status independently of cloud sync UI', () => {
+    renderProjectCard({
+      projectStatus: { publicationStatus: 'published' },
+      showCloudSyncUi: false,
+    })
+
+    expect(screen.getByTestId('published-badge')).toHaveTextContent('Published')
     expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
+  })
+
+  test('stacks Aquarium and conflict badges on a compact card', () => {
+    renderProjectCard({
+      density: 'compact',
+      project: {
+        ...cloudProject,
+        status: 'conflicted',
+        conflict: {
+          conflictProjectPath: '/projects/old-cloud-title conflict',
+          createdAt: new Date(now).toISOString(),
+          remoteRevision: 'revision-123',
+        },
+      },
+      projectStatus: { publicationStatus: 'pending_review' },
+    })
+
+    expect(screen.getByTestId('pending-review-badge')).toBeInTheDocument()
+    expect(screen.getByTestId('cloud-conflict-badge')).toBeInTheDocument()
   })
 
   test('hides cloud sync project chips when cloud sync UI is disabled', () => {
@@ -293,24 +915,182 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
+    expect(
+      screen.queryByTestId('project-card-context-review-duplicate-copies')
+    ).not.toBeInTheDocument()
   })
 
-  test('opens move to library from the card context menu', () => {
-    const onMoveToLibrary = vi.fn()
+  test('offers one Duplicate action that opens the destination picker', () => {
+    const onDuplicateToLibrary = vi.fn()
+    const projectActions = createProjectActions()
     render(
       <BrowserRouter>
         <AppProjectCard
           project={cloudProject}
-          projectActions={createProjectActions()}
-          onMoveToLibrary={onMoveToLibrary}
+          projectActions={projectActions}
+          fileOperations={fileOperations}
+          onDuplicateToLibrary={onDuplicateToLibrary}
         />
       </BrowserRouter>
     )
 
     fireEvent.contextMenu(screen.getByTestId('project-link'))
-    fireEvent.click(screen.getByTestId('project-card-context-move-to-library'))
+    expect(
+      screen.getAllByRole('button', { name: /Duplicate project/ })
+    ).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
 
-    expect(onMoveToLibrary).toHaveBeenCalledWith(cloudProject)
+    expect(onDuplicateToLibrary).toHaveBeenCalledWith(cloudProject)
+    expect(projectActions.duplicate).not.toHaveBeenCalled()
+  })
+
+  test('clarifies that deleting a cloud-backed non-cloud library project keeps the cloud version', () => {
+    renderProjectCard({
+      project: {
+        ...cloudProject,
+        deleteRemoteOnDelete: false,
+      },
+    })
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByTestId('project-card-context-delete'))
+
+    expect(
+      screen.getByText(
+        'This will delete the local copy of "Old cloud title". The cloud version will not be deleted.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  test('does not dispatch duplicate deletes while confirmation is pending', async () => {
+    let resolveDelete: () => void = () => undefined
+    const pendingDelete = new Promise<void>((resolve) => {
+      resolveDelete = resolve
+    })
+    const projectActions = createProjectActions({
+      delete: vi.fn(() => pendingDelete),
+    })
+    renderProjectCard({ projectActions })
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByTestId('project-card-context-delete'))
+    fireEvent.click(screen.getByTestId('delete-confirmation'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('status', { name: 'Deleting project Old cloud title' })
+    ).toBeVisible()
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByTestId('project-card-context-delete'))
+
+    expect(projectActions.delete).toHaveBeenCalledTimes(1)
+
+    resolveDelete()
+    await waitFor(() =>
+      expect(screen.queryByText('Delete Project')).not.toBeInTheDocument()
+    )
+  })
+
+  test.each(['local', 'cloud'] as const)(
+    'closes rename immediately and keeps the %s card busy until failure permits retry',
+    async (kind) => {
+      vi.useFakeTimers()
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const gate = Promise.withResolvers<undefined>()
+      const rename = vi.fn(() => gate.promise)
+      const projectActions = createProjectActions({ rename })
+      const project = cardProject(kind)
+      const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
+      renderProjectCard({ project, projectActions })
+      try {
+        clickRenameProject()
+        fireEvent.change(screen.getByTestId('project-rename-input'), {
+          target: { value: 'New title' },
+        })
+        submitRenameProject()
+        expect(
+          screen.queryByTestId('project-rename-input')
+        ).not.toBeInTheDocument()
+        expect(
+          screen.getByRole('status', { name: 'Renaming project New title' })
+        ).toBeVisible()
+        expect(screen.getByTestId('project-link')).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        )
+        fireEvent.click(screen.getByTestId('project-link'))
+        expect(projectActions.open).not.toHaveBeenCalled()
+        fireEvent.contextMenu(screen.getByTestId('project-link'))
+        fireEvent.click(screen.getByTestId('project-card-context-rename'))
+        expect(
+          screen.queryByTestId('project-rename-input')
+        ).not.toBeInTheDocument()
+        fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7_000)
+        })
+        expect(screen.getByRole('status')).toBeVisible()
+        await act(async () => {
+          gate.reject(new Error('Rename failed'))
+          await gate.promise.catch(() => undefined)
+        })
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByTestId('project-link')).toHaveAttribute(
+          'aria-disabled',
+          'false'
+        )
+        expect(screen.getByTestId('project-title')).toHaveTextContent(
+          'Old cloud title'
+        )
+        expect(errorToast).toHaveBeenCalledOnce()
+        clickRenameProject()
+        expect(screen.getByTestId('project-rename-input')).toBeVisible()
+      } finally {
+        gate.resolve(undefined)
+        errorLog.mockRestore()
+        errorToast.mockRestore()
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  test('shows duplication progress when the action starts outside the card', async () => {
+    const gate = Promise.withResolvers<undefined>()
+    const actions = createProjectActions()
+    // Drive the same action service used by the command palette.
+    const service = withHomeProjectActionStatus({
+      ...actions,
+      duplicateToLibrary: () => gate.promise,
+    })
+    renderProjectCard({ projectActions: service })
+    let pending:
+      | ReturnType<HomeProjectActionsService['duplicateToLibrary']>
+      | undefined
+    try {
+      act(() => {
+        pending = service.duplicateToLibrary(cloudProject, 'another-library')
+      })
+      expect(
+        screen.getByRole('status', {
+          name: 'Duplicating project Old cloud title',
+        })
+      ).toBeVisible()
+      expect(screen.getByRole('listitem')).toHaveAttribute('aria-busy', 'true')
+      await act(async () => {
+        gate.resolve(undefined)
+        await pending
+      })
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    } finally {
+      gate.resolve(undefined)
+      await pending
+    }
   })
 
   test('selects the project title when opening rename from the context menu', async () => {
@@ -334,7 +1114,6 @@ describe('ProjectCard', () => {
     renderProjectCard({
       project: {
         ...cloudProject,
-        source: 'both',
         syncFailure: {
           kind: 'remote-upload-forbidden',
           message: 'Cloud sync cannot upload local changes.',
@@ -346,14 +1125,15 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
       'Cloud sync blocked'
     )
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
+      'Synced'
+    )
   })
 
   test('shows cloud sync blocked badge for upload permission failures', () => {
     renderProjectCard({
       project: {
         ...cloudProject,
-        source: 'both',
         syncFailure: {
           kind: 'remote-upload-forbidden',
           message: 'Cloud sync cannot upload local changes.',
@@ -365,22 +1145,27 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
       'Cloud sync blocked'
     )
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
+      'Synced'
+    )
   })
 
   test('keeps local thumbnail object URLs stable when the project object changes', async () => {
-    vi.mocked(fsZds.readFile).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    fileOperations.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
     const projectActions = createProjectActions()
     const { rerender } = render(
       <BrowserRouter>
         <AppProjectCard
           project={cloudProject}
           projectActions={projectActions}
+          fileOperations={fileOperations}
         />
       </BrowserRouter>
     )
 
-    await waitFor(() => expect(fsZds.readFile).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
+    )
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
 
     rerender(
@@ -395,11 +1180,12 @@ describe('ProjectCard', () => {
             },
           }}
           projectActions={projectActions}
+          fileOperations={fileOperations}
         />
       </BrowserRouter>
     )
 
-    expect(fsZds.readFile).toHaveBeenCalledTimes(1)
+    expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
     expect(revokeObjectURLMock).not.toHaveBeenCalled()
   })
@@ -429,6 +1215,84 @@ describe('ProjectCard', () => {
         previousEditedTime ?? ''
       )
     )
+  })
+
+  test.each([
+    {
+      name: 'flag-enabled Shift-click',
+      enabled: true,
+      shiftKey: true,
+      local: true,
+      standalone: true,
+    },
+    {
+      name: 'flag-enabled normal click',
+      enabled: true,
+      shiftKey: false,
+      local: true,
+      standalone: false,
+    },
+    {
+      name: 'flag-disabled Shift-click',
+      enabled: false,
+      shiftKey: true,
+      local: true,
+      standalone: false,
+    },
+    {
+      name: 'cloud-only Shift-click',
+      enabled: true,
+      shiftKey: true,
+      local: false,
+      standalone: true,
+    },
+  ])(
+    '$name uses the expected project route',
+    async ({ enabled, shiftKey, local, standalone }) => {
+      environment.projectShellEnabled = enabled
+      window.history.replaceState({}, '', PATHS.HOME)
+      const project = {
+        ...cloudProject,
+        source: local ? 'local' : 'remote',
+        status: local ? 'synced' : 'cloud-only',
+        localProjectPath: local ? '/projects/Bracket demo' : undefined,
+        defaultFile: local ? cloudProject.defaultFile : undefined,
+      } satisfies HomeProjectEntry
+      const { projectActions } = renderProjectCard({ project })
+      const link = screen.getByTestId('project-link')
+      if (enabled) {
+        expect(link).toHaveAttribute(
+          'title',
+          'Shift-click to open in the new project shell'
+        )
+      } else {
+        expect(link).not.toHaveAttribute('title')
+      }
+      fireEvent.click(link, { shiftKey })
+      await waitFor(() =>
+        expect(window.location.pathname).toBe(
+          standalone
+            ? local
+              ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
+              : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
+            : `${PATHS.FILE}/${encodeURIComponent(cloudProject.defaultFile)}`
+        )
+      )
+      if (standalone) {
+        expect(projectActions.open).not.toHaveBeenCalled()
+      } else {
+        expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
+      }
+    }
+  )
+
+  test('Shift-click preserves disabled project cards', () => {
+    window.history.replaceState({}, '', PATHS.HOME)
+    const projectActions = createProjectActions({ canOpen: () => false })
+    renderProjectCard({ projectActions })
+    fireEvent.click(screen.getByTestId('project-link'), { shiftKey: true })
+    expect(window.location.pathname).toBe(PATHS.HOME)
+    expect(projectActions.open).not.toHaveBeenCalled()
   })
 
   test('opens conflicted project cards without resolving cloud conflicts on Home', async () => {

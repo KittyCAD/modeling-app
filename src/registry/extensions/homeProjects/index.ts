@@ -1,899 +1,465 @@
+import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { collectProjectFilesForClone } from '@src/lib/projectSession/projectFiles'
+import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
+import { factory as defineFactory, provide, contribute } from 'plankton'
+import { computed } from '@preact/signals-core'
 import {
-  defineRegistryItem,
-  defineRegistryItemFactory,
-  defineRuntimeRegistryItem,
-  provide,
-  provideService,
-} from '@kittycad/registry'
-import { effect, signal } from '@preact/signals-core'
-import { getDefaultCloudProjectDirectoryPath } from '@src/lib/cloudSync/paths'
-import {
-  getProjectInfo,
-  writeProjectTitleToProjectToml,
-} from '@src/lib/desktop'
-import fsZds from '@src/lib/fs-zds'
-import {
+  findHomeProjectByPath,
   getHomeProjectDisplayName,
-  homeProjectEntryFromProject,
+  homeProjectDisplayNameExists,
 } from '@src/lib/homeProjects'
-import type { Project } from '@src/lib/project'
-import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
+import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
-  DEFAULT_PROJECT_LIBRARY_ID,
-  DEFAULT_PROJECT_LIBRARY_TITLE,
-  DIRECTORY_PROJECT_LIBRARY_TYPE,
-  getDefaultProjectLibrarySettings,
-  NEW_PROJECT_LIBRARY_TITLE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
+import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
+import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
-  readProjectsFromProjectDirectory,
-  scheduleProjectDirectoryNameSyncFromTitles,
-} from '@src/lib/projectLibraries/directoryScanner'
-import {
-  createProjectInLocalDirectory,
-  moveProjectIntoLocalDirectory,
-} from '@src/lib/projectLibraries/operations'
-import { DirectoryProjectLibrarySettingsDetails } from '@src/lib/projectLibraries/settings/ProjectLibrariesSettingInput'
-import { reportRejection } from '@src/lib/trap'
-import {
-  NO_PROJECT_DIRECTORY,
-  SystemIOMachineEvents,
-  SystemIOMachineStates,
-} from '@src/machines/systemIO/utils'
-import { cloudSyncService } from '@src/registry/contracts/cloudSync'
-import { commandSystemService } from '@src/registry/contracts/commands'
-import {
+  observations as homeProjectsObservations,
   type HomeProjectActionsService,
   type HomeProjectEntry,
   type HomeProjectEntryContribution,
-  type HomeProjectMoveToLibraryTarget,
+  type HomeProjectDuplicateToLibraryTarget,
   homeProjectActionsService,
-  homeProjectEntriesValueSpec,
+  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
-import { projectExplorerProjectMenuItemsValueSpec } from '@src/registry/contracts/projectExplorer'
 import {
+  observations as projectLibrariesObservations,
   getProjectLibraryOperation,
+  type ProjectLibraryRealization,
   type ProjectLibraryTypeOperations,
-  projectLibrarySettingDefaultPoliciesValueSpec,
-  projectLibraryTypesValueSpec,
 } from '@src/registry/contracts/projectLibraries'
-import { settingsService } from '@src/registry/contracts/settings'
-import { systemIOService } from '@src/registry/contracts/systemIO'
-import { wasmPromiseValueSpec } from '@src/registry/contracts/wasm'
+import { observations as settingsObservations } from '@src/registry/contracts/settings'
 import toast from 'react-hot-toast'
-
-const configuredProjectLibraryEntriesInvalidation = signal(0)
-
-export function invalidateConfiguredProjectLibraryEntries() {
-  configuredProjectLibraryEntriesInvalidation.value += 1
+import { NIL as uuidNIL } from 'uuid'
+function duplicateProjectIdPathsByLocalPath(
+  realizations: readonly ProjectLibraryRealization[]
+) {
+  const projectPathsById = new Map<string, Set<string>>()
+  for (const realization of realizations) {
+    if (!realization.projectId || realization.projectId === uuidNIL) {
+      continue
+    }
+    const projectPaths =
+      projectPathsById.get(realization.projectId) ?? new Set()
+    projectPaths.add(realization.localProjectPath)
+    projectPathsById.set(realization.projectId, projectPaths)
+  }
+  const duplicatePathsByLocalPath = new Map<string, string[]>()
+  for (const projectPathSet of projectPathsById.values()) {
+    if (projectPathSet.size < 2) {
+      continue
+    }
+    const projectPaths = Array.from(projectPathSet)
+    for (const projectPath of projectPaths) {
+      duplicatePathsByLocalPath.set(
+        projectPath,
+        projectPaths.filter((candidatePath) => candidatePath !== projectPath)
+      )
+    }
+  }
+  return duplicatePathsByLocalPath
 }
-
-function readConfiguredProjectLibraryEntriesInvalidation() {
-  return configuredProjectLibraryEntriesInvalidation.value
-}
-
-function localHomeProjectEntriesFromProjects(
-  projects: readonly Project[] | undefined,
-  libraryId?: string
-): HomeProjectEntryContribution[] {
-  return (
-    projects?.map((project) => ({
-      ...homeProjectEntryFromProject(project),
-      libraryId,
-    })) ?? []
-  )
-}
-
-function homeProjectDisplayNameExists({
-  entries,
-  requestedName,
-  projectId,
+export function deriveHomeProjectEntryContributions({
+  realizations,
 }: {
-  entries: readonly HomeProjectEntry[] | undefined
-  requestedName: string
-  projectId: string
-}) {
-  return Boolean(
-    entries?.some(
-      (project) =>
-        project.id !== projectId &&
-        getHomeProjectDisplayName(project) === requestedName
-    )
-  )
-}
-
-function getProjectMoveSource({ project }: { project: HomeProjectEntry }) {
-  if (!project.localProjectPath || !project.readWriteAccess) {
-    return undefined
-  }
-
-  return {
+  realizations: readonly ProjectLibraryRealization[]
+}): HomeProjectEntryContribution[] {
+  const duplicatePaths = duplicateProjectIdPathsByLocalPath(realizations)
+  return realizations.map((project) => ({
+    duplicateProjectIdPaths: duplicatePaths.get(project.localProjectPath),
+    id: `local:${project.localProjectPath}`,
+    source: 'local',
+    status: 'local',
+    libraryIds: project.libraryIds,
+    name: project.name,
+    title: project.title,
     localProjectPath: project.localProjectPath,
-    localProjectName:
-      project.localProjectName ?? fsZds.basename(project.localProjectPath),
+    localProjectName: project.localProjectName,
     defaultFile: project.defaultFile,
-  }
+    modified: project.modified,
+    kclFileCount: project.kclFileCount,
+    directoryCount: project.directoryCount,
+    readWriteAccess: project.readWriteAccess,
+    thumbnail: project.thumbnail,
+    deleteRemoteOnDelete: false,
+  }))
 }
-
-const homeProjectActions = defineRegistryItemFactory((ctx) => {
-  const settings = ctx.services.signal(settingsService)
-  const cloudSync = ctx.services.signal(cloudSyncService)
-
-  const getWasmPromise = () =>
-    ctx.valueSpecs.get(wasmPromiseValueSpec) ??
-    Promise.reject(new Error('Missing WASM promise registry value.'))
-
-  const getProjectOperation = <
-    OperationName extends keyof ProjectLibraryTypeOperations,
-  >(
-    project: HomeProjectEntry,
-    operationName: OperationName
-  ):
-    | {
-        library: ProjectLibrary
-        operation: NonNullable<ProjectLibraryTypeOperations[OperationName]>
-      }
-    | undefined => {
-    const projectLibraryIds = new Set(project.libraryIds ?? [])
-    if (projectLibraryIds.size === 0) {
-      return undefined
-    }
-
-    const libraryTypes = ctx.valueSpecs.get(projectLibraryTypesValueSpec)
-    for (const library of getConfiguredProjectLibraries()) {
-      if (!projectLibraryIds.has(library.id)) {
-        continue
-      }
-
-      const operation = getProjectLibraryOperation(
-        libraryTypes.get(library.type),
-        library,
-        operationName
-      )
-      if (!operation) {
-        continue
-      }
-
-      return {
-        library,
-        operation,
-      }
-    }
-
-    return undefined
-  }
-
-  const getProjectLibraries = (project: HomeProjectEntry) => {
-    const projectLibraryIds = new Set(project.libraryIds ?? [])
-    if (projectLibraryIds.size === 0) {
-      return []
-    }
-
-    return getConfiguredProjectLibraries().filter((library) =>
-      projectLibraryIds.has(library.id)
+const homeProjectActions = defineFactory({
+  dependencies: {
+    settings: settingsObservations,
+    projectLibraries: projectLibrariesObservations,
+    homeProjects: homeProjectsObservations,
+    projectSession: projectSessionObservations,
+    fileOperations: fileOperationsObservations,
+  },
+  key: 'home-projects.actions',
+  create: ({
+    settings: settingsInputs,
+    projectLibraries: projectLibrariesInputs,
+    homeProjects: homeProjectsInputs,
+    projectSession: projectSessionInputs,
+    fileOperations: fileOperationsInputs,
+  }) => {
+    const settings = computed(
+      () => settingsInputs.settingsService.current.value
     )
-  }
 
-  const getConfiguredProjectLibraries = () => {
-    const currentSettings = settings.value?.current.value
-    return currentSettings
-      ? projectLibrariesFromSettings(currentSettings.app.libraries.current)
-      : []
-  }
-
-  const getMoveToLibraryTargets = (
-    project: HomeProjectEntry
-  ): HomeProjectMoveToLibraryTarget[] => {
-    const projectLibraryIds = new Set(project.libraryIds ?? [])
-    const libraryTypes = ctx.valueSpecs.get(projectLibraryTypesValueSpec)
-    const libraries = getConfiguredProjectLibraries()
-    const targets: HomeProjectMoveToLibraryTarget[] = []
-    const targetLibraryIds = new Set<string>()
-
-    for (const sourceLibrary of getProjectLibraries(project)) {
-      const moveFrom = getProjectLibraryOperation(
-        libraryTypes.get(sourceLibrary.type),
-        sourceLibrary,
-        'moveProjectFrom'
-      )
-      if (
-        !moveFrom ||
-        moveFrom.canMoveProject?.({ library: sourceLibrary, project }) === false
-      ) {
-        continue
+    /**
+     * Selects the first configured library containing the Home card that supports
+     * the requested operation. Multi-library membership is explicit on the card.
+     */
+    const getProjectOperation = <
+      OperationName extends keyof ProjectLibraryTypeOperations,
+    >(
+      project: HomeProjectEntry,
+      operationName: OperationName
+    ):
+      | {
+          library: ProjectLibrary
+          operation: NonNullable<ProjectLibraryTypeOperations[OperationName]>
+        }
+      | undefined => {
+      const projectLibraryIds = new Set(project.libraryIds ?? [])
+      if (projectLibraryIds.size === 0) {
+        return undefined
       }
-
-      for (const library of libraries) {
-        if (
-          projectLibraryIds.has(library.id) ||
-          targetLibraryIds.has(library.id)
-        ) {
+      const libraryTypes = projectLibrariesInputs.projectLibraryTypesFacet.value
+      for (const library of getConfiguredProjectLibraries()) {
+        if (!projectLibraryIds.has(library.id)) {
           continue
         }
-
-        const moveTo = getProjectLibraryOperation(
+        const operation = getProjectLibraryOperation(
           libraryTypes.get(library.type),
           library,
-          'moveProjectTo'
+          operationName
+        )
+        if (!operation) {
+          continue
+        }
+        return {
+          library,
+          operation,
+        }
+      }
+      return undefined
+    }
+    const getProjectLibraries = (project: HomeProjectEntry) => {
+      const projectLibraryIds = new Set(project.libraryIds ?? [])
+      if (projectLibraryIds.size === 0) {
+        return []
+      }
+      return getConfiguredProjectLibraries().filter((library) =>
+        projectLibraryIds.has(library.id)
+      )
+    }
+    const getConfiguredProjectLibraries = () => {
+      const currentSettings = settings.value?.current.value
+      return currentSettings
+        ? projectLibrariesFromSettings(
+            currentSettings.app.libraries.current,
+            projectLibrariesInputs.projectLibraryTypesFacet.value
+          )
+        : []
+    }
+    const getDuplicateToLibraryTargets = (
+      project: HomeProjectEntry
+    ): HomeProjectDuplicateToLibraryTarget[] => {
+      const libraryTypes = projectLibrariesInputs.projectLibraryTypesFacet.value
+      const libraries = getConfiguredProjectLibraries()
+      const targets: HomeProjectDuplicateToLibraryTarget[] = []
+      const targetLibraryIds = new Set<string>()
+      for (const sourceLibrary of getProjectLibraries(project)) {
+        const cloneFrom = getProjectLibraryOperation(
+          libraryTypes.get(sourceLibrary.type),
+          sourceLibrary,
+          'cloneProjectFrom'
         )
         if (
-          !moveTo ||
-          moveTo.canReceiveProject?.({
-            library,
-            sourceLibrary,
+          !cloneFrom ||
+          cloneFrom.canCloneProject?.({
+            library: sourceLibrary,
             project,
           }) === false
         ) {
           continue
         }
-
-        targets.push({
-          library,
-          sourceLibrary,
-        })
-        targetLibraryIds.add(library.id)
+        for (const library of libraries) {
+          if (targetLibraryIds.has(library.id)) {
+            continue
+          }
+          const cloneTo = getProjectLibraryOperation(
+            libraryTypes.get(library.type),
+            library,
+            'cloneProjectTo'
+          )
+          if (
+            !cloneTo ||
+            cloneTo.canReceiveProject?.({
+              library,
+              sourceLibrary,
+              project,
+            }) === false
+          ) {
+            continue
+          }
+          targets.push({
+            library,
+            sourceLibrary,
+          })
+          targetLibraryIds.add(library.id)
+        }
       }
+      return targets
     }
-
-    return targets
-  }
-
-  const getMoveToLibraryTarget = (
-    project: HomeProjectEntry,
-    targetLibraryId: string
-  ) =>
-    getMoveToLibraryTargets(project).find(
-      (target) => target.library.id === targetLibraryId
-    )
-
-  const serviceImpl: HomeProjectActionsService = {
-    canOpen: (project) =>
-      Boolean(
-        (project.readWriteAccess &&
-          project.defaultFile &&
-          getProjectOperation(project, 'openProject')) ||
-          project.remoteProjectId
-      ),
-    canDuplicate: (project) =>
-      Boolean(
-        ((project.localProjectName && project.localProjectPath) ||
-          project.remoteProjectId) &&
-          getProjectOperation(project, 'duplicateProject')
-      ),
-    // A local materialization is not required: cloud library operations can act
-    // on a remote-only project directly. Each library type's operation guards
-    // its own local-vs-remote handling, so the shared capability check only
-    // needs write access plus a registered operation.
-    canRename: (project) =>
-      Boolean(
-        project.readWriteAccess && getProjectOperation(project, 'renameProject')
-      ),
-    canDelete: (project) =>
-      Boolean(
-        project.readWriteAccess && getProjectOperation(project, 'deleteProject')
-      ),
-    canMoveToLibrary: (project) => getMoveToLibraryTargets(project).length > 0,
-    open: async (project) => {
-      const openProject = getProjectOperation(project, 'openProject')
-      if (openProject && project.readWriteAccess && project.defaultFile) {
-        return openProject.operation.run({
-          library: openProject.library,
+    const getDuplicateToLibraryTarget = (
+      project: HomeProjectEntry,
+      targetLibraryId: string
+    ) =>
+      getDuplicateToLibraryTargets(project).find(
+        (target) => target.library.id === targetLibraryId
+      )
+    const serviceImpl: Omit<HomeProjectActionsService, 'pendingActions'> = {
+      watchRemoteThumbnail: (id) =>
+        homeProjectsInputs.homeProjectEntriesFacet.value
+          .find((entry) => entry.remoteProjectId === id)
+          ?.watchThumbnail?.(),
+      canOpen: (project) =>
+        Boolean(
+          (project.readWriteAccess &&
+            project.defaultFile &&
+            getProjectOperation(project, 'openProject')) ||
+            project.remoteProjectId
+        ),
+      canDuplicate: (project) =>
+        Boolean(
+          ((project.localProjectName && project.localProjectPath) ||
+            project.remoteProjectId) &&
+            getProjectOperation(project, 'duplicateProject')
+        ),
+      // A local materialization is not required: cloud library operations can act
+      // on a remote-only project directly. Each library type's operation guards
+      // its own local-vs-remote handling, so the shared capability check only
+      // needs write access plus a registered operation.
+      canRename: (project) =>
+        Boolean(
+          project.readWriteAccess &&
+            getProjectOperation(project, 'renameProject')
+        ),
+      canDelete: (project) =>
+        Boolean(
+          project.readWriteAccess &&
+            getProjectOperation(project, 'deleteProject')
+        ),
+      canDuplicateToLibrary: (project) =>
+        getDuplicateToLibraryTargets(project).length > 0,
+      canReviewDuplicateRealizations: (project) => false,
+      canSeparateProjectCopies: (project) =>
+        Boolean(
+          project.readWriteAccess &&
+            project.localProjectPath &&
+            project.duplicateProjectIdPaths?.length
+        ),
+      open: async (project) => {
+        const target = getProjectOperation(project, 'openProject')
+        return target?.operation.run({
+          library: target.library,
           project,
         })
-      }
-
-      if (!project.remoteProjectId) {
-        return undefined
-      }
-
-      const syncedProject = await cloudSync.value?.ensureProjectLocallySynced(
-        project.remoteProjectId,
-        await getDefaultCloudProjectDirectoryPath()
-      )
-      if (!syncedProject) {
-        return undefined
-      }
-
-      const projectInfo = await getProjectInfo(
-        syncedProject.projectPath,
-        await getWasmPromise()
-      )
-      return { defaultFile: projectInfo.default_file }
-    },
-    duplicate: async (project) => {
-      const duplicateProject = getProjectOperation(project, 'duplicateProject')
-      if (!serviceImpl.canDuplicate(project) || !duplicateProject) {
-        return
-      }
-
-      const result = await duplicateProject.operation.run({
-        library: duplicateProject.library,
-        project,
-      })
-      if (result) {
-        toast.success(result.message)
-      }
-    },
-    rename: async (project, requestedName) => {
-      const renameProject = getProjectOperation(project, 'renameProject')
-      if (!serviceImpl.canRename(project) || !renameProject) {
-        return
-      }
-
-      if (
-        homeProjectDisplayNameExists({
-          entries: ctx.valueSpecs.get(homeProjectEntriesValueSpec),
-          requestedName,
-          projectId: project.id,
+      },
+      duplicate: async (project) => {
+        const duplicateProject = getProjectOperation(
+          project,
+          'duplicateProject'
+        )
+        if (!serviceImpl.canDuplicate(project) || !duplicateProject) {
+          return
+        }
+        const result = await duplicateProject.operation.run({
+          library: duplicateProject.library,
+          project,
         })
-      ) {
-        const message = `Project with title "${requestedName}" already exists`
-        toast.error(message)
-        return Promise.reject(new Error(message))
-      }
-
-      await renameProject.operation.run({
-        library: renameProject.library,
-        project,
-        requestedName,
-      })
-      toast.success(
-        `Successfully renamed "${getHomeProjectDisplayName(project)}" to "${requestedName}"`
-      )
-    },
-    delete: async (project) => {
-      const deleteProject = getProjectOperation(project, 'deleteProject')
-      if (!serviceImpl.canDelete(project) || !deleteProject) {
-        return
-      }
-
-      await deleteProject.operation.run({
-        library: deleteProject.library,
-        project,
-      })
-      toast.success(
-        `Successfully deleted "${getHomeProjectDisplayName(project)}"`
-      )
-    },
-    getMoveToLibraryTargets,
-    moveToLibrary: async (project, targetLibraryId) => {
-      const target = getMoveToLibraryTarget(project, targetLibraryId)
-      if (!target) {
-        return undefined
-      }
-
-      const libraryTypes = ctx.valueSpecs.get(projectLibraryTypesValueSpec)
-      const moveFrom = getProjectLibraryOperation(
-        libraryTypes.get(target.sourceLibrary.type),
-        target.sourceLibrary,
-        'moveProjectFrom'
-      )
-      const moveTo = getProjectLibraryOperation(
-        libraryTypes.get(target.library.type),
-        target.library,
-        'moveProjectTo'
-      )
-      if (!moveFrom || !moveTo) {
-        return undefined
-      }
-
-      const source = await moveFrom.run({
-        library: target.sourceLibrary,
-        project,
-        targetLibrary: target.library,
-      })
-      if (!source) {
-        return undefined
-      }
-
-      const result = await moveTo.run({
-        library: target.library,
-        sourceLibrary: target.sourceLibrary,
-        project,
-        source,
-      })
-      toast.success(
-        `Moved "${getHomeProjectDisplayName(project)}" to "${target.library.title}".`
-      )
-
-      return result?.defaultFile
-        ? {
-            defaultFile: result.defaultFile,
-          }
-        : undefined
-    },
-  }
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'home-projects.actions',
-      providesServices: [
-        provideService(homeProjectActionsService, serviceImpl),
-      ],
-    }),
-  }
-}, 'home-projects.actions')
-
-const systemIOLocalHomeProjectEntries = defineRegistryItemFactory((ctx) => {
-  const entries = signal<HomeProjectEntryContribution[]>([])
-  const systemIO = ctx.services.signal(systemIOService)
-  let systemIOSubscription: { unsubscribe: () => void } | undefined
-  let disposeSystemIOEffect: (() => void) | undefined
-  let disposed = false
-
-  queueMicrotask(() => {
-    if (disposed) {
-      return
-    }
-
-    disposeSystemIOEffect = effect(() => {
-      const service = systemIO.value
-      systemIOSubscription?.unsubscribe()
-      systemIOSubscription = undefined
-      entries.value = []
-
-      if (!service) {
-        return
-      }
-
-      const updateEntries = () => {
-        const snapshot = service.actor.getSnapshot()
-        const context = snapshot.context
-        const projects = context.folders
-        if (projects !== undefined) {
-          entries.value = localHomeProjectEntriesFromProjects(
-            projects,
-            DEFAULT_PROJECT_LIBRARY_ID
+        if (result) {
+          toast.success(result.message)
+        }
+      },
+      rename: async (project, requestedName, options) => {
+        const renameProject = getProjectOperation(project, 'renameProject')
+        if (!serviceImpl.canRename(project) || !renameProject) {
+          return
+        }
+        if (
+          homeProjectDisplayNameExists({
+            entries: homeProjectsInputs.homeProjectEntriesFacet.value,
+            requestedName,
+            projectId: project.id,
+          })
+        ) {
+          const message = `Project with title "${requestedName}" already exists`
+          return Promise.reject(new Error(message))
+        }
+        await renameProject.operation.run({
+          library: renameProject.library,
+          project,
+          requestedName,
+        })
+        const session = projectSessionInputs.projectSession.current.value
+        if (
+          session &&
+          project.localProjectPath &&
+          session.project.peek()?.path === project.localProjectPath
+        )
+          await session.refreshProject()
+        if (options?.notify !== false) {
+          toast.success(
+            `Successfully renamed "${getHomeProjectDisplayName(project)}" to "${requestedName}"`
           )
         }
-
-        if (
-          projects &&
-          snapshot.matches(SystemIOMachineStates.idle) &&
-          context.requestedProjectName.name === NO_PROJECT_DIRECTORY
-        ) {
-          scheduleProjectDirectoryNameSyncFromTitles({
-            projects,
-            onProjectDirectoriesRenamed: () => {
-              service.actor.send({
-                type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-              })
-            },
-          })
-        }
-      }
-
-      updateEntries()
-      systemIOSubscription = service.actor.subscribe(updateEntries)
-    })
-  })
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'home-projects.system-io-local-projects',
-      provides: [
-        provide(homeProjectEntriesValueSpec, entries, {
-          key: 'home-projects.system-io-local-projects',
-        }),
-      ],
-      dispose: () => {
-        disposed = true
-        disposeSystemIOEffect?.()
-        systemIOSubscription?.unsubscribe()
       },
-    }),
-  }
-}, 'home-projects.system-io-local-projects')
-
-function areProjectLibrariesEqual(
-  left: readonly ProjectLibrary[],
-  right: readonly ProjectLibrary[]
-) {
-  return (
-    left.length === right.length &&
-    left.every((library, index) => {
-      const otherLibrary = right[index]
-      return (
-        otherLibrary !== undefined &&
-        library.id === otherLibrary.id &&
-        library.title === otherLibrary.title &&
-        library.path === otherLibrary.path &&
-        library.type === otherLibrary.type &&
-        library.order === otherLibrary.order
-      )
-    })
-  )
-}
-
-const directoryProjectLibraryType = defineRegistryItemFactory((ctx) => {
-  const systemIO = ctx.services.signal(systemIOService)
-  const cloudSync = ctx.services.signal(cloudSyncService)
-  const getWasmPromise = () =>
-    ctx.valueSpecs.get(wasmPromiseValueSpec) ??
-    Promise.reject(new Error('Missing WASM promise registry value.'))
-  const refreshLocalProjectEntries = () => {
-    systemIO.value?.actor.send({
-      type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-    })
-    invalidateConfiguredProjectLibraryEntries()
-  }
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'home-projects.directory-library-type',
-      provides: [
-        provide(projectLibraryTypesValueSpec, {
-          type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-          title: 'Directory',
-          icon: 'folder',
-          order: 0,
-          defaultSetting: {
-            title: DEFAULT_PROJECT_LIBRARY_TITLE,
-            path: 'projects',
-            type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-          },
-          newLibrarySetting: {
-            title: NEW_PROJECT_LIBRARY_TITLE,
-            path: 'projects',
-            type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-          },
-          settingsDetails: DirectoryProjectLibrarySettingsDetails,
-          hideInSettingsOnPlatform: 'web',
-          readEntries: async ({ library, signal }) => {
-            const projects = await readProjectsFromProjectDirectory({
-              projectDirectoryPath: library.path,
-              wasmInstancePromise: getWasmPromise(),
-              signal,
-            })
-            if (!signal.aborted) {
-              scheduleProjectDirectoryNameSyncFromTitles({
-                projects,
-                onProjectDirectoriesRenamed:
-                  invalidateConfiguredProjectLibraryEntries,
-              })
-            }
-
-            return localHomeProjectEntriesFromProjects(projects, library.id)
-          },
-          operations: {
-            createProject: {
-              run: async ({
-                library,
-                requestedProjectName,
-                requestedProjectTitle,
-              }) => {
-                const project = await createProjectInLocalDirectory({
-                  projectDirectoryPath: library.path,
-                  requestedProjectName,
-                  requestedProjectTitle,
-                  wasmInstancePromise: getWasmPromise(),
-                })
-                systemIO.value?.actor.send({
-                  type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-                })
-                invalidateConfiguredProjectLibraryEntries()
-
-                return project
-              },
-            },
-            openProject: {
-              run: ({ project }) => {
-                if (!project.readWriteAccess || !project.defaultFile) {
-                  return undefined
-                }
-
-                return { defaultFile: project.defaultFile }
-              },
-            },
-            duplicateProject: {
-              run: async ({ library, project }) => {
-                if (!project.localProjectName || !project.localProjectPath) {
-                  return undefined
-                }
-
-                const result = await duplicateProjectInDirectory({
-                  source: {
-                    directoryName: project.localProjectName,
-                    displayName: getHomeProjectDisplayName(project),
-                    path: project.localProjectPath,
-                  },
-                  projectDirectoryPath: library.path,
-                  requestedProjectTitle: getHomeProjectDisplayName(project),
-                  wasmInstance: await getWasmPromise(),
-                })
-                systemIO.value?.actor.send({
-                  type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-                })
-                invalidateConfiguredProjectLibraryEntries()
-
-                return result
-              },
-            },
-            renameProject: {
-              run: async ({ project, requestedName }) => {
-                if (!project.localProjectPath || !project.readWriteAccess) {
-                  return
-                }
-
-                await writeProjectTitleToProjectToml(
-                  project.localProjectPath,
-                  requestedName
-                )
-                refreshLocalProjectEntries()
-              },
-            },
-            deleteProject: {
-              run: async ({ project }) => {
-                if (!project.localProjectPath || !project.readWriteAccess) {
-                  return
-                }
-
-                const cloudSyncActions = project.remoteProjectId
-                  ? cloudSync.value
-                  : undefined
-                if (
-                  project.remoteProjectId &&
-                  cloudSyncActions?.status.value.enabled !== true
-                ) {
-                  return Promise.reject(new Error('Cloud sync is not enabled.'))
-                }
-
-                await fsZds.rm(project.localProjectPath, {
-                  recursive: true,
-                })
-                // Individually synced directory projects follow the same
-                // delete-everywhere policy as cloud-library projects.
-                if (project.remoteProjectId) {
-                  await cloudSyncActions?.deleteRemoteProject(
-                    project.remoteProjectId
-                  )
-                }
-                refreshLocalProjectEntries()
-              },
-            },
-            moveProjectFrom: {
-              canMoveProject: ({ project }) =>
-                Boolean(project.localProjectPath && project.readWriteAccess),
-              run: ({ project }) => getProjectMoveSource({ project }),
-            },
-            moveProjectTo: {
-              run: async ({ library, source }) => {
-                const result = await moveProjectIntoLocalDirectory({
-                  projectDirectoryPath: library.path,
-                  sourceProjectPath: source.localProjectPath,
-                  sourceProjectName: source.localProjectName,
-                  defaultFile: source.defaultFile,
-                })
-                refreshLocalProjectEntries()
-
-                return result
-              },
-            },
-          },
-        }),
-      ],
-    }),
-  }
-}, 'home-projects.directory-library-type')
-
-const directoryProjectLibraryDefaultPolicy = defineRegistryItem({
-  id: 'home-projects.directory-library-default-policy',
-  provides: [
-    provide(projectLibrarySettingDefaultPoliciesValueSpec, {
-      id: 'home-projects.directory-library-default-policy',
-      priority: 0,
-      /**
-       * Product policy: the directory library owns the legacy default project
-       * directory fallback. Other library systems can contribute
-       * higher-priority policies without `loadAndValidateSettings()` knowing
-       * about their storage type.
-       */
-      getDefaultLibraries: ({ legacyProjectDirectory, initialDefaultDir }) =>
-        getDefaultProjectLibrarySettings(
-          legacyProjectDirectory ?? initialDefaultDir
-        ),
-    }),
-  ],
-})
-
-const configuredProjectLibraryEntries = defineRegistryItemFactory((ctx) => {
-  const settings = ctx.services.signal(settingsService)
-  const libraryTypes = ctx.valueSpecs.signal(projectLibraryTypesValueSpec)
-  const entries = signal<HomeProjectEntryContribution[]>([])
-  const entriesByLibraryId = new Map<string, HomeProjectEntryContribution[]>()
-  // Diagnostic dedupe: a configured library whose type has no registered
-  // handler cannot be listed and would silently vanish from Home. This should
-  // not happen (the cloud and directory types are always-on), so warn once per
-  // library rather than swallowing it.
-  const warnedMissingTypeLibraryIds = new Set<string>()
-  let abortController: AbortController | undefined
-  let disposeConfiguredProjectLibraryEntriesEffect: (() => void) | undefined
-  let disposed = false
-  let loadId = 0
-  let lastScannedConfiguredLibraries: ProjectLibrary[] | undefined
-  let lastScannedLibraryTypes: typeof libraryTypes.value | undefined
-  let lastScannedInvalidation = -1
-
-  const updateEntries = () => {
-    entries.value = Array.from(entriesByLibraryId.values()).flat()
-  }
-
-  // Defer because `effect` runs immediately, and service reads are blocked
-  // while the registry graph is still being built.
-  queueMicrotask(() => {
-    if (disposed) {
-      return
-    }
-
-    disposeConfiguredProjectLibraryEntriesEffect = effect(() => {
-      const currentSettings = settings.value?.current.value
-      const typeById = libraryTypes.value
-      // Directory library operations mutate the filesystem without changing
-      // settings or library type registrations. Read this signal so known
-      // mutations can invalidate and rescan configured library entries.
-      const invalidation = readConfiguredProjectLibraryEntriesInvalidation()
-
-      const configuredLibraries =
-        currentSettings !== undefined
-          ? projectLibrariesFromSettings(
-              currentSettings.app.libraries.current
-            ).filter((library) => library.id !== DEFAULT_PROJECT_LIBRARY_ID)
-          : []
-
-      if (
-        lastScannedLibraryTypes === typeById &&
-        lastScannedInvalidation === invalidation &&
-        lastScannedConfiguredLibraries &&
-        areProjectLibrariesEqual(
-          lastScannedConfiguredLibraries,
-          configuredLibraries
+      delete: async (project) => {
+        const deleteProject = getProjectOperation(project, 'deleteProject')
+        if (!serviceImpl.canDelete(project) || !deleteProject) {
+          return
+        }
+        await deleteProject.operation.run({
+          library: deleteProject.library,
+          project,
+        })
+        toast.success(
+          `Successfully deleted "${getHomeProjectDisplayName(project)}"`
         )
-      ) {
-        return
-      }
-
-      lastScannedLibraryTypes = typeById
-      lastScannedInvalidation = invalidation
-      lastScannedConfiguredLibraries = configuredLibraries
-      const nextLoadId = ++loadId
-
-      abortController?.abort()
-      const loadController = new AbortController()
-      abortController = loadController
-      entriesByLibraryId.clear()
-      entries.value = []
-
-      for (const library of configuredLibraries) {
-        const readEntries = typeById.get(library.type)?.readEntries
-        if (!readEntries) {
-          if (!warnedMissingTypeLibraryIds.has(library.id)) {
-            warnedMissingTypeLibraryIds.add(library.id)
-            console.warn(
-              `Configured project library "${library.title}" (${library.id}) has no registered "${library.type}" type handler; its projects cannot be listed.`
+      },
+      getDuplicateToLibraryTargets,
+      duplicateToLibrary: async (project, targetLibraryId, options) => {
+        const target = getDuplicateToLibraryTarget(project, targetLibraryId)
+        if (!target) {
+          return undefined
+        }
+        const openProject =
+          projectSessionInputs.projectSession.current.value?.project.peek()
+        if (openProject && findHomeProjectByPath([project], openProject.path)) {
+          const editor = openProject.executingEditor.peek()
+          if (editor && !(await editor.flushWriteToFile())) {
+            return Promise.reject(
+              new Error('Save the project before duplicating it.')
             )
           }
-          continue
         }
-
-        readEntries({
-          library,
-          signal: loadController.signal,
+        const libraryTypes =
+          projectLibrariesInputs.projectLibraryTypesFacet.value
+        const cloneFrom = getProjectLibraryOperation(
+          libraryTypes.get(target.sourceLibrary.type),
+          target.sourceLibrary,
+          'cloneProjectFrom'
+        )
+        const cloneTo = getProjectLibraryOperation(
+          libraryTypes.get(target.library.type),
+          target.library,
+          'cloneProjectTo'
+        )
+        if (!cloneFrom || !cloneTo) {
+          return undefined
+        }
+        const source = await cloneFrom.run({
+          library: target.sourceLibrary,
+          project,
+          targetLibrary: target.library,
         })
-          .then((libraryEntries) => {
-            if (
-              disposed ||
-              loadController.signal.aborted ||
-              nextLoadId !== loadId
-            ) {
-              return
+        if (!source) {
+          return undefined
+        }
+        const current =
+          projectSessionInputs.projectSession.current.value?.getProject()
+        const files = await collectProjectFilesForClone({
+          fileOperations: fileOperationsInputs.fileOperationsService.required(),
+          projectRoot: source.localProjectPath,
+          editorFiles:
+            current?.path === source.localProjectPath
+              ? [...current.editors].map(([path, editor]) => ({
+                  path: path.value,
+                  contents: editor.codeSignal.value,
+                }))
+              : [],
+        })
+        const result = await cloneTo.run({
+          library: target.library,
+          sourceLibrary: target.sourceLibrary,
+          project,
+          source: { ...source, files },
+          requestedProjectTitle: options?.title,
+        })
+        toast.success(
+          `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
+        )
+        return result?.defaultFile
+          ? {
+              defaultFile: result.defaultFile,
+              localProjectPath: result.localProjectPath,
             }
-
-            entriesByLibraryId.set(library.id, libraryEntries)
-            updateEntries()
-          })
-          .catch((error: unknown) => {
-            if (
-              disposed ||
-              loadController.signal.aborted ||
-              nextLoadId !== loadId
-            ) {
-              return
-            }
-
-            entriesByLibraryId.delete(library.id)
-            updateEntries()
-            reportRejection(error)
-          })
-      }
-    })
-  })
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'home-projects.configured-project-library-entries',
-      provides: [
-        provide(homeProjectEntriesValueSpec, entries, {
-          key: 'home-projects.configured-project-library-entries',
-        }),
-      ],
-      dispose: () => {
-        disposed = true
-        abortController?.abort()
-        disposeConfiguredProjectLibraryEntriesEffect?.()
+          : undefined
       },
-    }),
-  }
-}, 'home-projects.configured-project-library-entries')
-
-function findHomeProjectEntryByProjectPath(
-  entries: readonly HomeProjectEntry[],
-  projectPath: string
-) {
-  return entries.find((entry) => entry.localProjectPath === projectPath)
-}
-
-const moveProjectToLibraryProjectMenuItem = defineRegistryItemFactory((ctx) => {
-  const findProject = (projectPath: string) =>
-    findHomeProjectEntryByProjectPath(
-      ctx.valueSpecs.get(homeProjectEntriesValueSpec),
-      projectPath
-    )
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'home-projects.move-to-library-project-menu-item',
-      provides: [
+      deleteDuplicateRealizations: async () =>
+        Promise.reject(
+          new Error('Historical cloud mirrors cannot be modified.')
+        ),
+      separateProjectCopies: async (project, keepProjectPath) => {
+        if (!serviceImpl.canSeparateProjectCopies(project)) {
+          return
+        }
+        const projectPaths = [
+          project.localProjectPath,
+          ...(project.duplicateProjectIdPaths ?? []),
+        ].filter((projectPath): projectPath is string => Boolean(projectPath))
+        await separateProjectsSharingProjectId({
+          fileOperations: fileOperationsInputs.fileOperationsService.required(),
+          projectPaths,
+          keepProjectPath,
+        })
+        invalidateProjectLibraryRealizations()
+        toast.success(
+          keepProjectPath
+            ? 'Separated project copies. The selected project kept its Zookeeper history.'
+            : 'Separated project copies and cleared their Zookeeper history.'
+        )
+      },
+    }
+    return {
+      items: [
         provide(
-          projectExplorerProjectMenuItemsValueSpec,
-          {
-            id: 'home-projects.move-to-library-project-menu-item',
-            order: 10,
-            label: 'Move to library',
-            dataTestId: 'project-sidebar-move-to-library',
-            isVisible: ({ projectPath }) => {
-              const project = findProject(projectPath)
-              const actions = ctx.services.optional(homeProjectActionsService)
-
-              return Boolean(project && actions?.canMoveToLibrary(project))
-            },
-            onSelect: ({ projectPath }) => {
-              const project = findProject(projectPath)
-              const commandSystem = ctx.services.optional(commandSystemService)
-              if (!project || !commandSystem) {
-                return
-              }
-
-              commandSystem.send({
-                type: 'Find and select command',
-                data: {
-                  groupId: 'projects',
-                  name: 'Move to library',
-                  argDefaultValues: {
-                    project: project.id,
-                  },
-                },
-              })
-            },
-          },
-          { key: 'home-projects.move-to-library-project-menu-item' }
+          homeProjectActionsService,
+          withHomeProjectActionStatus(serviceImpl)
         ),
       ],
-    }),
-  }
-}, 'home-projects.move-to-library-project-menu-item')
-
-const homeProjectsExtension = defineRegistryItem({
-  id: 'home-projects',
-  uses: [
-    configuredProjectLibraryEntries,
-    directoryProjectLibraryDefaultPolicy,
-    directoryProjectLibraryType,
-    homeProjectActions,
-    moveProjectToLibraryProjectMenuItem,
-    systemIOLocalHomeProjectEntries,
-  ],
+    }
+  },
 })
 
+/**
+ * Sole Home entry producer for project cards. External extensions contribute
+ * local realizations, and cloudSync publishes explicit relationships through
+ * its singleton service. Home derives view models from those domain models.
+ */
+const homeProjectEntryViewModels = defineFactory({
+  dependencies: {
+    projectLibraries: projectLibrariesObservations,
+  },
+  key: 'home-projects.view-models',
+  create: ({ projectLibraries: projectLibrariesInputs }) => {
+    const realizations = projectLibrariesInputs.projectLibraryRealizationsFacet
+    const entries = computed(() =>
+      deriveHomeProjectEntryContributions({
+        realizations: realizations.value,
+      })
+    )
+    return {
+      items: [
+        contribute(homeProjectEntriesFacet, () => entries.value, {
+          key: 'home-projects.view-models',
+        }),
+      ],
+    }
+  },
+})
+const homeProjectsExtension = [homeProjectActions, homeProjectEntryViewModels]
 export default homeProjectsExtension

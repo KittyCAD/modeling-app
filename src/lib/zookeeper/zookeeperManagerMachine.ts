@@ -1,0 +1,2765 @@
+import {
+  parseCloudProjectToolChange,
+  type CloudProjectToolChange,
+} from '@src/lib/zookeeper/cloudProjectTools'
+import type {
+  AttachmentRef,
+  MlCopilotAccessDeniedCode,
+  MlCopilotClientMessage,
+  MlCopilotFile,
+  MlCopilotServerMessage,
+} from '@kittycad/lib'
+import {
+  decode as msgpackDecode,
+  encode as msgpackEncode,
+} from '@msgpack/msgpack'
+import {
+  type CustomIconName,
+  isCustomIconName,
+} from '@src/components/CustomIcon'
+import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
+import { getKclVersion } from '@src/lib/kclVersion'
+import { Socket, SocketConnectionError } from '@src/lib/socket'
+import { cleanErrs, isErr } from '@src/lib/trap'
+import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
+import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
+import { S, transitions, xstateEventError } from '@src/machines/utils'
+import ms from 'ms'
+import type { ActorRefFrom } from 'xstate'
+import {
+  assertEvent,
+  assign,
+  cancel,
+  createActor,
+  enqueueActions,
+  fromPromise,
+  setup,
+} from 'xstate'
+
+// Uncomment and switch WebSocket below with this MockSocket for development.
+// import { MockSocket } from '@src/mocks/copilot'
+
+import type { KclManager } from '@src/lang/KclManager'
+import type { ArtifactGraph } from '@src/lang/wasm'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { FileEntry, Project } from '@src/lib/project'
+import type { FileMeta } from '@src/lib/types'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  encodeLegacyCurrentFiles,
+  encodeLegacyProjectFiles,
+} from '@src/lib/zookeeper/registry/legacy/currentFiles'
+import { usesCloudProjectTools } from '@src/lib/zookeeper/projectFileTransport'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+
+import toast from 'react-hot-toast'
+
+export enum ZookeeperSetupErrors {
+  ConversationNotFound = 'conversation not found',
+  InvalidConversationId = 'Invalid conversation_id',
+  NoRefParentSend = 'no ref parent send',
+}
+
+type TypeVariant<T, U = T> = U extends T ? keyof U : never
+type MlCopilotAccessDeniedMessage = Extract<
+  MlCopilotServerMessage,
+  { access_denied: unknown }
+>
+
+// Keep the runtime guard exhaustive with the generated union. A new access
+// denial code in @kittycad/lib must be handled here before TypeScript passes.
+const ML_COPILOT_ACCESS_DENIED_CODES = {
+  missing_payment_method: true,
+  payment_method_failed: true,
+  billing_threshold_reached: true,
+  pay_as_you_go_disabled: true,
+  upgrade_downgrade_abuse: true,
+  admin: true,
+} as const satisfies Record<MlCopilotAccessDeniedCode, true>
+
+function isMlCopilotAccessDeniedCode(
+  value: unknown
+): value is MlCopilotAccessDeniedCode {
+  return (
+    typeof value === 'string' &&
+    Object.hasOwn(ML_COPILOT_ACCESS_DENIED_CODES, value)
+  )
+}
+
+function isMlCopilotAccessDeniedMessage(
+  response: unknown
+): response is MlCopilotAccessDeniedMessage {
+  if (!isRecord(response) || !isRecord(response.access_denied)) return false
+
+  const { access_denied: accessDenied } = response
+  return (
+    isMlCopilotAccessDeniedCode(accessDenied.code) &&
+    typeof accessDenied.detail === 'string' &&
+    typeof accessDenied.retryable === 'boolean'
+  )
+}
+
+type MlCopilotListModesRequest = { type: 'list_modes' }
+export type MlCopilotModeId = string
+
+type MlCopilotUserRequest = Omit<
+  Extract<MlCopilotClientMessage, { type: 'user' }>,
+  'mode'
+> & {
+  // The generated client still narrows this to the initially-known mode ids,
+  // but mode discovery intentionally treats the backend-provided id as opaque.
+  mode?: MlCopilotModeId
+  project_id?: string
+  active_file?: string
+  correlation_id?: string
+  engine_api_call_id?: string
+}
+
+export const createZookeeperCorrelation = (
+  engineApiCallId: string | undefined
+) => ({
+  correlation_id: uuidv4(),
+  ...(engineApiCallId ? { engine_api_call_id: engineApiCallId } : {}),
+})
+
+type MlCopilotProjectContextRequest = Extract<
+  MlCopilotClientMessage,
+  { type: 'project_context' }
+> & {
+  project_id?: string
+  active_file?: string
+  correlation_id?: string
+  engine_api_call_id?: string
+}
+
+type MlCopilotClientMessageWithDiscoveredMode =
+  | Exclude<MlCopilotClientMessage, { type: 'user' }>
+  | MlCopilotUserRequest
+
+type MlCopilotClientMessageUser<T = MlCopilotClientMessageWithDiscoveredMode> =
+  T extends {
+    type: 'user'
+  }
+    ? T
+    : never
+
+export interface MlCopilotModeOption {
+  id: MlCopilotModeId
+  label: string
+  description: string
+  icon: CustomIconName
+  disabled: boolean
+}
+
+type MlCopilotModesResult = {
+  defaultMode?: MlCopilotModeId
+  modeOptions: MlCopilotModeOption[]
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+function toMlCopilotModeOption(value: unknown): MlCopilotModeOption | null {
+  if (typeof value !== 'object' || value === null) return null
+
+  const candidate = value as {
+    id?: unknown
+    label?: unknown
+    description?: unknown
+    icon?: unknown
+    disabled?: unknown
+  }
+
+  if (
+    !isNonEmptyString(candidate.id) ||
+    typeof candidate.label !== 'string' ||
+    typeof candidate.description !== 'string'
+  )
+    return null
+
+  if (!isCustomIconName(candidate.icon)) {
+    console.warn(
+      `Discarding ml copilot mode option with unrecognized icon: ${String(candidate.icon)}`
+    )
+    return null
+  }
+
+  return {
+    id: candidate.id,
+    label: candidate.label,
+    description: candidate.description,
+    icon: candidate.icon,
+    disabled: candidate.disabled === true,
+  }
+}
+
+export function parseMlCopilotModesResult(
+  response: unknown
+): MlCopilotModesResult | null {
+  if (typeof response !== 'object' || response === null) return null
+
+  const envelope = response as { modes_response?: unknown }
+  const modesResponse = envelope.modes_response
+  if (typeof modesResponse !== 'object' || modesResponse === null) return null
+
+  const candidate = modesResponse as {
+    default_mode?: unknown
+    modes?: unknown
+  }
+  if (!isArray(candidate.modes)) return null
+
+  const modeOptions = candidate.modes
+    .map(toMlCopilotModeOption)
+    .filter((option): option is MlCopilotModeOption => option !== null)
+
+  if (modeOptions.length === 0) {
+    console.warn(
+      'modes_response contained no usable mode options; no mode selector will be shown'
+    )
+  }
+
+  return {
+    defaultMode: isNonEmptyString(candidate.default_mode)
+      ? candidate.default_mode
+      : undefined,
+    modeOptions,
+  }
+}
+
+export function isMlCopilotUserRequest(
+  x: unknown
+): x is MlCopilotClientMessageUser {
+  return isRecord(x) && x.type === 'user' && typeof x.content === 'string'
+}
+
+export enum ZookeeperManagerStates {
+  Setup = 'setup',
+  WaitForContinueCheck = 'wait-for-continue-check',
+  ContinueCheck = 'continue-check',
+  Ready = 'ready',
+  Response = 'response',
+  Request = 'request',
+}
+
+export enum ZookeeperManagerTransitions {
+  AuthTokenChanged = 'auth-token-changed',
+  MessageSend = 'message-send',
+  UserReceive = 'user-receive',
+  ResponseReceive = 'response-receive',
+  EditApplied = 'edit-applied',
+  CloudProjectChanged = 'cloud-project-changed',
+  ModesReceive = 'modes-receive',
+  ConversationClose = 'conversation-close',
+  Cancel = 'cancel',
+  Interrupt = 'interrupt',
+  AbruptClose = 'abrupt-close',
+  ResumeSuperseded = 'resume-superseded',
+  NetworkOffline = 'network-offline',
+  CacheSetupAndConnect = 'cache-setup-and-connect',
+  BackendShutdown = 'backend-shutdown',
+  SetupProgress = 'setup-progress',
+  AttachmentFetch = 'attachment-fetch',
+  ReplayPageFetch = 'replay-page-fetch',
+  ReplayPageTimeout = 'replay-page-timeout',
+  ReplayPageReceive = 'replay-page-receive',
+  ReplayPageError = 'replay-page-error',
+}
+
+export const NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS = 3
+export const ZOOKEEPER_SETUP_INACTIVITY_TIMEOUT_MS = 60_000
+export const ZOOKEEPER_SETUP_ATTEMPT_TIMEOUT_MS = 120_000
+export const ZOOKEEPER_HEARTBEAT_INTERVAL_MS = 4_000
+export const ZOOKEEPER_HEARTBEAT_TIMEOUT_MS = 30_000
+export const ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS = 30_000
+export const ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE = 4409
+const ZOOKEEPER_HEARTBEAT_TIMER_DRIFT_GRACE_MS = 5_000
+// Matches text-to-cad's --ws-max-size.
+export const ZOOKEEPER_MAX_MESSAGE_BYTES = 128 * 1024 * 1024
+
+const ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON =
+  'Unable to load conversation history.'
+
+const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
+  'Your project files are too large to send to Zookeeper. Try removing large STL/STEP files or splitting your project.'
+
+class ZookeeperProjectTooLargeError extends Error {
+  constructor() {
+    super(ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON)
+  }
+}
+
+class ZookeeperSetupConnectionError extends Error {
+  closeReason?: string
+  accessDeniedCode?: MlCopilotAccessDeniedCode
+  retryable: boolean
+
+  constructor(
+    message: string,
+    closeReason?: string,
+    accessDeniedCode?: MlCopilotAccessDeniedCode,
+    retryable = true
+  ) {
+    super(message)
+    this.name = 'ZookeeperSetupConnectionError'
+    this.closeReason = closeReason
+    this.accessDeniedCode = accessDeniedCode
+    this.retryable = retryable
+  }
+}
+
+class ZookeeperReplayPaginationUnavailableError extends Error {}
+
+function getSetupFailureReason(event: unknown): string | undefined {
+  if (typeof event !== 'object' || event === null) {
+    return undefined
+  }
+  if ('closeReason' in event && typeof event.closeReason === 'string') {
+    return event.closeReason
+  }
+  if (
+    'error' in event &&
+    event.error instanceof ZookeeperSetupConnectionError
+  ) {
+    return event.error.closeReason
+  }
+  if (
+    'error' in event &&
+    event.error instanceof SocketConnectionError &&
+    event.error.code === 1009
+  ) {
+    return ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
+  }
+  return undefined
+}
+
+function getSetupAccessDeniedCode(
+  event: unknown
+): MlCopilotAccessDeniedCode | undefined {
+  if (typeof event !== 'object' || event === null) {
+    return undefined
+  }
+  if (
+    'accessDeniedCode' in event &&
+    isMlCopilotAccessDeniedCode(event.accessDeniedCode)
+  ) {
+    return event.accessDeniedCode
+  }
+  if (
+    'error' in event &&
+    event.error instanceof ZookeeperSetupConnectionError
+  ) {
+    return event.error.accessDeniedCode
+  }
+  return undefined
+}
+
+function isNonRetryableSetupFailure(event: unknown): boolean {
+  return (
+    typeof event === 'object' &&
+    event !== null &&
+    'error' in event &&
+    event.error instanceof ZookeeperSetupConnectionError &&
+    !event.error.retryable
+  )
+}
+
+export type ZookeeperManagerEvents =
+  | {
+      type: ZookeeperManagerTransitions.AuthTokenChanged
+      apiToken: string
+    }
+  | {
+      type: 'xstate.done.state.(machine).ready'
+      conversationId: undefined
+    }
+  | {
+      type: 'xstate.error.actor.0.(machine).setup'
+      conversationId: undefined
+    }
+  | {
+      type: ZookeeperManagerTransitions.CacheSetupAndConnect
+      refParentSend: (event: ZookeeperManagerEvents) => void
+      // If not present, a new conversation is created.
+      conversationId?: string
+    }
+  | {
+      type: ZookeeperManagerStates.Setup
+      refParentSend: (event: ZookeeperManagerEvents) => void
+      // If not present, a new conversation is created.
+      conversationId?: string
+    }
+  | {
+      type: ZookeeperManagerTransitions.MessageSend
+      projectForPromptOutput: Project
+      prompt: string
+      applicationProjectDirectory: string
+      fileSelectedDuringPrompting: { entry: FileEntry; content: string }
+      projectFiles: FileMeta[]
+      selections: Selections | null
+      artifactGraph: ArtifactGraph
+      kclManager: KclManager
+      engineCommandManager: ConnectionManager
+      wasmInstance: ModuleType
+      mode?: MlCopilotModeId
+      additionalFiles?: File[]
+    }
+  | {
+      type: ZookeeperManagerStates.ContinueCheck
+      projectId?: string
+      projectName: string
+      projectFiles: FileMeta[]
+      activeFile?: string
+      engineApiCallId?: string
+    }
+  | {
+      type: ZookeeperManagerTransitions.UserReceive
+      request: MlCopilotUserRequest
+    }
+  | {
+      type: ZookeeperManagerTransitions.ResponseReceive
+      response: MlCopilotServerMessage
+    }
+  | {
+      type: ZookeeperManagerTransitions.CloudProjectChanged
+      change: CloudProjectToolChange
+    }
+  | {
+      type: ZookeeperManagerTransitions.EditApplied
+      response: MlCopilotServerMessage
+    }
+  | {
+      type: ZookeeperManagerTransitions.ModesReceive
+      defaultMode?: MlCopilotModeId
+      modeOptions: MlCopilotModeOption[]
+    }
+  | {
+      type: ZookeeperManagerTransitions.ConversationClose
+    }
+  | {
+      type: ZookeeperManagerTransitions.Cancel
+    }
+  | {
+      type: ZookeeperManagerTransitions.Interrupt
+    }
+  | {
+      type: ZookeeperManagerTransitions.AbruptClose
+      closeReason?: string
+      accessDeniedCode?: MlCopilotAccessDeniedCode
+    }
+  | {
+      type: ZookeeperManagerTransitions.ResumeSuperseded
+      webSocket: WebSocket
+    }
+  | {
+      type: ZookeeperManagerTransitions.NetworkOffline
+    }
+  | {
+      type: ZookeeperManagerTransitions.BackendShutdown
+    }
+  | {
+      type: ZookeeperManagerTransitions.SetupProgress
+    }
+  | {
+      type: ZookeeperManagerTransitions.AttachmentFetch
+      attachmentRef: AttachmentRef
+    }
+  | { type: ZookeeperManagerTransitions.ReplayPageFetch }
+  | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
+  | {
+      type: ZookeeperManagerTransitions.ReplayPageReceive
+      webSocket: WebSocket
+      page: Extract<
+        MlCopilotServerMessage,
+        { replay_page: unknown }
+      >['replay_page']
+    }
+  | {
+      type: ZookeeperManagerTransitions.ReplayPageError
+      webSocket: WebSocket
+      pageError: Extract<
+        MlCopilotServerMessage,
+        { replay_page_error: unknown }
+      >['replay_page_error']
+    }
+
+export interface Exchange {
+  // Technically the WebSocket could send us a response at any time, without
+  // ever having requested anything - such as on WebSocket 'open'.
+  request?: MlCopilotClientMessageWithDiscoveredMode
+
+  // A response may not necessarily ever come back! (Thus list remains empty.)
+  // It's possible a request triggers multiple responses, such as reasoning,
+  // deltas, tool_outputs.
+  // The end of a response is signaled by 'end_of_stream'.
+  // NOTE: THIS WILL *NOT* INCLUDE `delta` RESPONSES! SEE BELOW.
+  responses: MlCopilotServerMessage[]
+
+  // Local acknowledgements only; replayed edits must never be applied again.
+  // Keep these references only until a later final answer allows cleanup.
+  appliedEditResponses?: MlCopilotServerMessage[]
+
+  // BELOW:
+  // An optimization. `delta` messages will be appended here.
+  deltasAggregated: string
+
+  // Client-side start time for an in-progress response.
+  startedAt?: Date
+}
+
+export type Conversation = {
+  exchanges: Exchange[]
+}
+
+function isSuccessfulEdit(response: MlCopilotServerMessage) {
+  return (
+    'tool_output' in response &&
+    response.tool_output.result.type === 'edit_kcl_code' &&
+    response.tool_output.result.error == null &&
+    response.tool_output.result.status_code >= 200 &&
+    response.tool_output.result.status_code < 300
+  )
+}
+
+function compactAppliedEdits(exchange: Exchange): Exchange {
+  if (!exchange.appliedEditResponses?.length) {
+    return exchange
+  }
+
+  const applied = new Set(exchange.appliedEditResponses)
+  const finalAnswerIndex = exchange.responses.findLastIndex(
+    (response) =>
+      'end_of_stream' in response &&
+      Boolean(response.end_of_stream.whole_response?.trim())
+  )
+  const responses = exchange.responses.filter((response, index) => {
+    if (index < finalAnswerIndex && applied.delete(response)) {
+      return false
+    }
+    return true
+  })
+  if (responses.length === exchange.responses.length) {
+    return exchange
+  }
+  return {
+    ...exchange,
+    responses,
+    appliedEditResponses: applied.size ? Array.from(applied) : undefined,
+  }
+}
+
+export type ZookeeperAttachmentFetchState =
+  | { status: 'loading' }
+  | { status: 'loaded'; file: MlCopilotFile }
+  | { status: 'error'; message: string }
+
+export const getZookeeperAttachmentKey = (
+  attachmentRef: Pick<AttachmentRef, 'prompt_id' | 'seq' | 'index'>
+): string =>
+  `${attachmentRef.prompt_id}:${attachmentRef.seq}:${attachmentRef.index}`
+
+export interface ZookeeperManagerContext {
+  apiToken: string
+  ws?: WebSocket
+  abruptlyClosed: boolean
+  setupFailed: boolean
+  setupAttempt: number
+  setupFailureReason?: string
+  accessDeniedCode?: MlCopilotAccessDeniedCode
+  closeReason?: string
+  conversation?: Conversation
+  conversationId?: string
+  useLegacyReplay: boolean
+  replayNextCursor?: string
+  replayPageRequestId?: string
+  replayPageError?: string
+  lastMessageId?: number
+  cloudProjectChange?: CloudProjectToolChange
+  lastMessageType?: TypeVariant<MlCopilotServerMessage>
+  fileFocusedOnInEditor?: FileEntry
+  projectNameCurrentlyOpened?: string
+  awaitingResponse: boolean
+  attachmentsLoadedForCurrentPrompt: boolean
+  attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
+  pendingBackendShutdown: boolean
+  defaultMode?: MlCopilotModeId
+  modeOptions?: MlCopilotModeOption[]
+  cachedSetup?: {
+    refParentSend?: (event: ZookeeperManagerEvents) => void
+    conversationId?: string
+    activeExchangeStartedAt?: Date
+  }
+}
+
+export const zookeeperDefaultContext = (args: {
+  input?: {
+    apiToken?: string
+  } | null
+}): ZookeeperManagerContext => ({
+  apiToken: args.input?.apiToken ?? '',
+  ws: undefined,
+  abruptlyClosed: false,
+  setupFailed: false,
+  setupAttempt: 0,
+  setupFailureReason: undefined,
+  accessDeniedCode: undefined,
+  closeReason: undefined,
+  conversation: undefined,
+  useLegacyReplay: false,
+  replayNextCursor: undefined,
+  replayPageRequestId: undefined,
+  replayPageError: undefined,
+  cachedSetup: undefined,
+  lastMessageId: undefined,
+  lastMessageType: undefined,
+  fileFocusedOnInEditor: undefined,
+  projectNameCurrentlyOpened: undefined,
+  awaitingResponse: false,
+  attachmentsLoadedForCurrentPrompt: true,
+  attachmentFetches: {},
+  pendingBackendShutdown: false,
+  defaultMode: undefined,
+  modeOptions: undefined,
+})
+
+const ZOOKEEPER_DISCONNECT_LOG_PREFIX = '[zookeeper-disconnect]'
+
+function logZookeeperDisconnect(message: string, metadata?: unknown) {
+  console.warn(ZOOKEEPER_DISCONNECT_LOG_PREFIX, message, metadata)
+}
+
+type ZookeeperErrorContext = Pick<
+  ZookeeperManagerContext,
+  | 'conversationId'
+  | 'awaitingResponse'
+  | 'pendingBackendShutdown'
+  | 'lastMessageId'
+  | 'lastMessageType'
+> & {
+  exchangeCount: Conversation['exchanges']['length'] | undefined
+  readyState: ReturnType<typeof getWebSocketReadyStateLabel>
+}
+
+function zookeeperErrorContext(
+  context: ZookeeperManagerContext
+): ZookeeperErrorContext {
+  return {
+    conversationId: context.conversationId,
+    awaitingResponse: context.awaitingResponse,
+    pendingBackendShutdown: context.pendingBackendShutdown,
+    lastMessageId: context.lastMessageId,
+    lastMessageType: context.lastMessageType,
+    exchangeCount: context.conversation?.exchanges.length,
+    readyState: getWebSocketReadyStateLabel(context.ws?.readyState),
+  }
+}
+
+function terminalSetupFailureMessage(
+  context: ZookeeperManagerContext,
+  event: unknown
+): string {
+  return (
+    getSetupFailureReason(event) ??
+    context.setupFailureReason ??
+    (context.conversationId === undefined
+      ? `Zookeeper couldn't connect after ${NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS} attempts.`
+      : `Zookeeper couldn't load this conversation after ${NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS} attempts.`)
+  )
+}
+
+function reportZookeeperClientError(args: {
+  code: ClientErrorCode
+  error: Error
+  dedupeKey?: string
+  extra?: Record<string, unknown>
+}) {
+  // Transient backend and websocket lifecycle events are not reported
+  // individually. Setup failures are reported once only after retries are
+  // exhausted and the recovery UI becomes visible.
+  void reportClientError({
+    code: args.code,
+    message: args.error.message,
+    error: args.error,
+    dedupeKey: args.dedupeKey,
+    extra: {
+      source: 'ZookeeperManagerMachine',
+      ...args.extra,
+    },
+  })
+}
+
+function getWebSocketReadyStateLabel(
+  readyState: number | undefined
+): string | undefined {
+  switch (readyState) {
+    case WebSocket.CONNECTING:
+      return 'CONNECTING'
+    case WebSocket.OPEN:
+      return 'OPEN'
+    case WebSocket.CLOSING:
+      return 'CLOSING'
+    case WebSocket.CLOSED:
+      return 'CLOSED'
+    case undefined:
+    default:
+      return undefined
+  }
+}
+
+function isString(x: unknown): x is string {
+  return typeof x === 'string'
+}
+
+function isPresent<T>(x: undefined | T): x is T {
+  return x !== null && x !== undefined
+}
+
+const intentionalZookeeperCloses = new WeakSet<WebSocket>()
+
+function closeZookeeperWebSocket(ws: WebSocket | undefined) {
+  if (ws?.readyState !== WebSocket.OPEN) return
+  intentionalZookeeperCloses.add(ws)
+  ws.close()
+}
+
+type BackendShutdownMessage = Extract<
+  MlCopilotServerMessage,
+  { backend_shutdown: { reason?: string } }
+>
+
+function isBackendShutdownMessage(
+  response: unknown
+): response is BackendShutdownMessage {
+  if (typeof response !== 'object' || response === null) return false
+  const candidate = response as { backend_shutdown?: { reason?: string } }
+  return typeof candidate.backend_shutdown === 'object'
+}
+
+export function isResponseComplete(response: MlCopilotServerMessage): boolean {
+  return 'end_of_stream' in response || 'error' in response
+}
+
+function isAttachmentsLoadedMessage(
+  response: unknown
+): response is { attachments_loaded: object } {
+  return (
+    typeof response === 'object' &&
+    response !== null &&
+    'attachments_loaded' in response
+  )
+}
+
+const ZOOKEEPER_ATTACHMENT_READ_ERROR_MESSAGE =
+  "We couldn't read the attachment. It may have been moved, deleted, or become unavailable. Reattach it and try again."
+
+class ZookeeperAttachmentReadError extends Error {
+  constructor(cause: unknown) {
+    super(ZOOKEEPER_ATTACHMENT_READ_ERROR_MESSAGE, { cause })
+    this.name = 'ZookeeperAttachmentReadError'
+  }
+}
+
+export async function toMlCopilotFile(
+  file: File
+): Promise<MlCopilotFile | Error> {
+  let data: ArrayBuffer
+  try {
+    data = await file.arrayBuffer()
+  } catch (error) {
+    if (isErr(error) && error.name === 'NotFoundError') {
+      return new ZookeeperAttachmentReadError(error)
+    }
+    return isErr(error)
+      ? error
+      : new Error('Unknown attachment read error', { cause: error })
+  }
+
+  return {
+    name: file.name,
+    mimetype: file.type || 'application/octet-stream',
+    data: Array.from(new Uint8Array(data)),
+  }
+}
+
+export const ZookeeperConversationToMarkdown = (
+  conversation?: Conversation
+): string => {
+  if (conversation === undefined) return ''
+
+  let agg = ''
+  let meta = ''
+
+  for (const exchange of conversation.exchanges) {
+    let entry = ''
+    let reason = ''
+    if (exchange.request) {
+      if ('content' in exchange.request) {
+        entry += '## You:\n\n'
+        entry += exchange.request.content + '\n\n'
+      }
+    }
+    for (const response of exchange.responses) {
+      if ('reasoning' in response) {
+        if ('content' in response.reasoning) {
+          if (
+            [
+              'created_kcl_file',
+              'updated_kcl_file',
+              'deleted_kcl_file',
+              'created_project_file',
+              'updated_project_file',
+              'deleted_project_file',
+            ].includes(response.reasoning.type) === false
+          ) {
+            const contentWithoutCode = response.reasoning.content.replace(
+              /```[\s\S]*?```/gm,
+              '~~Code redacted~~'
+            )
+            reason += `${contentWithoutCode}\n\n`
+          }
+        } else if ('error' in response.reasoning) {
+          reason += `**${response.reasoning.error}**\n\n`
+
+          // We will ignore code. It adds a lot of noise. We can look at honeycomb
+          // with the api call id if we really want it.
+        } else if ('code' in response.reasoning) {
+          reason += '~~Code redacted~~\n\n'
+        } else if ('steps' in response.reasoning) {
+          for (const step of response.reasoning.steps) {
+            reason += `* ${step.filepath_to_edit}: ${step.edit_instructions}\n\n`
+          }
+        }
+      }
+      if ('error' in response) {
+        reason += `**${response.error.detail}**\n\n`
+      }
+
+      // An error signals end of stream as well.
+      if ('error' in response || 'end_of_stream' in response) {
+        let time = 0
+        if ('end_of_stream' in response) {
+          time =
+            new Date(response.end_of_stream.completed_at ?? 0).getTime() -
+            new Date(response.end_of_stream.started_at ?? 0).getTime()
+        }
+
+        entry += `## Zookeeper (${time === 0 ? 'unknown' : ms(time, { long: true })}):\n\n`
+        entry += reason + '\n'
+        entry += new Array(80).fill('-').join('') + '\n\n'
+
+        if ('end_of_stream' in response) {
+          entry += response.end_of_stream.whole_response ?? '' + '\n'
+          meta = `#### Conversation Id: ${response.end_of_stream.conversation_id}\n`
+        }
+      }
+    }
+    agg += entry + '\n\n'
+  }
+
+  return meta + '\n' + agg + '\n\n'
+}
+
+function xor(a: boolean, b: boolean): boolean {
+  return (a && !b) || (!a && b)
+}
+
+function isMlCopilotServerMessage(
+  response: unknown
+): response is MlCopilotServerMessage {
+  if (
+    typeof response === 'object' &&
+    response !== null &&
+    'body' in response &&
+    typeof response.body === 'object' &&
+    response.body !== null &&
+    xor(
+      'error' in response.body,
+      xor(
+        'info' in response.body,
+        xor(
+          'conversation_id' in response.body,
+          xor(
+            'delta' in response.body,
+            xor(
+              'tool_output' in response.body,
+              xor(
+                'reasoning' in response.body,
+                'end_of_stream' in response.body
+              )
+            )
+          )
+        )
+      )
+    )
+  ) {
+    return false
+  }
+  return true
+}
+
+function isCurrentReplayRequest(
+  context: ZookeeperManagerContext,
+  webSocket: WebSocket,
+  requestId: string | undefined
+): boolean {
+  return (
+    context.ws === webSocket &&
+    Boolean(context.replayPageRequestId) &&
+    context.replayPageRequestId === requestId
+  )
+}
+
+export function appendReplayMessages(
+  exchanges: Exchange[],
+  messages: number[][]
+): void {
+  for (const byteMessage of messages) {
+    const data: Uint8Array = Uint8Array.from(Object.values(byteMessage))
+    const responseReplay: unknown = Object.freeze(
+      JSON.parse(new TextDecoder().decode(data))
+    )
+    if (!isMlCopilotServerMessage(responseReplay)) continue
+
+    // Don't show deltas because they are aggregated in the end_of_stream
+    if ('delta' in responseReplay) continue
+
+    if ('type' in responseReplay && responseReplay.type === 'user') {
+      if (isMlCopilotUserRequest(responseReplay)) {
+        exchanges.push({
+          request: responseReplay,
+          responses: [],
+          deltasAggregated: '',
+        })
+      }
+      continue
+    }
+
+    // Find the last exchange or create an empty one and add it
+    let lastExchange = exchanges.at(-1)
+    if (lastExchange === undefined) {
+      lastExchange = {
+        responses: [],
+        deltasAggregated: '',
+      }
+      exchanges.push(lastExchange)
+    }
+
+    // The UI reads answer text from deltasAggregated. Replay skips
+    // individual deltas, so restore that field from the full answer.
+    if ('end_of_stream' in responseReplay) {
+      lastExchange.deltasAggregated =
+        responseReplay.end_of_stream.whole_response ?? ''
+    }
+
+    lastExchange.responses.push(responseReplay)
+  }
+}
+
+export function prependReplayMessages(
+  exchanges: Exchange[],
+  messages: number[][]
+): Exchange[] {
+  const older: Exchange[] = []
+  appendReplayMessages(older, messages)
+  const first = exchanges[0]
+  const last = older.at(-1)
+  if (!first || first.request || !last) return [...older, ...exchanges]
+
+  older[older.length - 1] = {
+    ...last,
+    ...first,
+    request: last.request,
+    responses: [...last.responses, ...first.responses],
+    deltasAggregated:
+      first.responses.some((response) => 'end_of_stream' in response) ||
+      first.deltasAggregated
+        ? first.deltasAggregated
+        : last.deltasAggregated,
+  }
+  return [...older, ...exchanges.slice(1)]
+}
+
+function appendReceivedUser(
+  exchanges: Exchange[],
+  request: MlCopilotUserRequest
+): Exchange[] {
+  if (
+    request.correlation_id &&
+    exchanges.some(
+      (exchange) =>
+        isMlCopilotUserRequest(exchange.request) &&
+        exchange.request.correlation_id === request.correlation_id
+    )
+  )
+    return exchanges
+  return [
+    ...exchanges,
+    { request, responses: [], deltasAggregated: '', startedAt: new Date() },
+  ]
+}
+
+export const hasBeenInterruptedOnLast = (exchanges: Exchange[]) => {
+  const lastExchange = exchanges.at(-1)
+  if (lastExchange === undefined) {
+    return false
+  }
+
+  const lastResponse = lastExchange.responses.at(-1)
+  return lastResponse === undefined || !isResponseComplete(lastResponse)
+}
+
+type XSInput<T> = {
+  input: { event: Extract<ZookeeperManagerEvents, { type: T }> } & {
+    context: ZookeeperManagerContext
+  }
+  signal: AbortSignal
+}
+
+export const zookeeperManagerMachine = setup({
+  types: {
+    context: {} as ZookeeperManagerContext,
+    input: {} as Pick<ZookeeperManagerContext, 'apiToken'>,
+    events: {} as ZookeeperManagerEvents,
+  },
+  guards: {
+    canRetrySetup: ({ context, event }) =>
+      !isNonRetryableSetupFailure(event) &&
+      context.setupAttempt < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS,
+    hasApiToken: ({ context }) => context.apiToken.trim().length > 0,
+    canResumeSetupWithApiToken: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      return (
+        context.cachedSetup !== undefined && event.apiToken.trim().length > 0
+      )
+    },
+    apiTokenChanged: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      return event.apiToken !== context.apiToken
+    },
+    apiTokenCleared: ({ event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      return event.apiToken.trim().length === 0
+    },
+    isCurrentZookeeperWebSocket: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.ResumeSuperseded)
+      return context.ws === event.webSocket
+    },
+    canFetchAttachment: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AttachmentFetch)
+
+      const key = getZookeeperAttachmentKey(event.attachmentRef)
+      const found = context.attachmentFetches[key]
+
+      // prevent duplicate requests
+      return (
+        context.ws?.readyState === WebSocket.OPEN &&
+        found?.status !== 'loading' &&
+        found?.status !== 'loaded'
+      )
+    },
+  },
+  actions: {
+    receiveResponse: assign(({ event, context }) => {
+      assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
+
+      if ('attachments_error' in event.response) {
+        const { prompt_id, seq, indices, detail } =
+          event.response.attachments_error
+
+        const attachmentFetches = { ...context.attachmentFetches }
+
+        for (const index of indices) {
+          const key = getZookeeperAttachmentKey({
+            prompt_id,
+            seq,
+            index,
+          })
+
+          if (attachmentFetches[key]?.status !== 'loading') {
+            continue
+          }
+
+          attachmentFetches[key] = {
+            status: 'error',
+            message: detail,
+          }
+        }
+
+        // Attachment failures must not change conversation or generation state.
+        return { attachmentFetches }
+      }
+
+      if ('attachments' in event.response) {
+        const attachmentFetches: Record<string, ZookeeperAttachmentFetchState> =
+          {
+            ...context.attachmentFetches,
+          }
+
+        for (const file of event.response.attachments.files) {
+          if (file.attachment_ref === undefined) {
+            continue
+          }
+
+          const key = getZookeeperAttachmentKey(file.attachment_ref)
+
+          attachmentFetches[key] = {
+            status: 'loaded',
+            file,
+          }
+        }
+        // This early return is needed because attachment response
+        // is just a bookkeeping, not a message.
+        // It should not create a conversation exchange, increment lastMessageId,
+        // change awaitingResponse, or affect active Zookeeper generation.
+        return { attachmentFetches }
+      }
+
+      const lastMessageId = (context.lastMessageId ?? -1) + 1
+      const responseComplete = isResponseComplete(event.response)
+
+      const conversation: Conversation = {
+        exchanges: Array.from(context.conversation?.exchanges ?? []),
+      }
+
+      // Errors are considered their own
+      // exchanges because they have no end_of_stream signal.
+      // It is assumed `info` messages are followed up
+      // with an end_of_stream signal.
+      if ('error' in event.response) {
+        conversation.exchanges.push({
+          responses: [event.response],
+          deltasAggregated: '',
+        })
+        return {
+          conversation,
+          lastMessageId,
+          awaitingResponse: false,
+          attachmentsLoadedForCurrentPrompt: true,
+          pendingBackendShutdown: responseComplete
+            ? false
+            : context.pendingBackendShutdown,
+        }
+      }
+
+      if (isAttachmentsLoadedMessage(event.response)) {
+        return {
+          lastMessageId,
+          attachmentsLoadedForCurrentPrompt: true,
+          awaitingResponse: context.awaitingResponse,
+          pendingBackendShutdown: responseComplete
+            ? false
+            : context.pendingBackendShutdown,
+        }
+      }
+
+      let lastExchange: Exchange | undefined =
+        conversation.exchanges[conversation.exchanges.length - 1]
+
+      if (lastExchange === undefined) {
+        lastExchange = {
+          responses: [event.response],
+          deltasAggregated: '',
+        }
+        conversation.exchanges.push(lastExchange)
+
+        // OPTIMIZATION: `delta` responses are aggregated instead
+        // of being included in the responses list.
+      } else if ('delta' in event.response) {
+        lastExchange.deltasAggregated += event.response.delta.delta
+      } else {
+        lastExchange.responses.push(event.response)
+      }
+
+      if ('end_of_stream' in event.response) {
+        conversation.exchanges[conversation.exchanges.length - 1] =
+          compactAppliedEdits(lastExchange)
+      }
+
+      // This sucks but must be done because we can't
+      // enumerate the message types.
+      const r = event.response
+      const ts: TypeVariant<MlCopilotServerMessage>[] = [
+        'info',
+        'error',
+        'end_of_stream',
+        'session_data',
+        'conversation_id',
+        'delta',
+        'tool_output',
+        'reasoning',
+        'files',
+        'replay',
+      ]
+      const lastMessageType: TypeVariant<MlCopilotServerMessage> | undefined =
+        ts.find((t) => t in r)
+
+      // Defensive: possible we hit messages we don't handle -
+      // don't add to context!
+      if (lastMessageType === undefined) {
+        return context
+      }
+
+      return {
+        conversation,
+        lastMessageId,
+        lastMessageType,
+        awaitingResponse: responseComplete ? false : context.awaitingResponse,
+        pendingBackendShutdown: responseComplete
+          ? false
+          : context.pendingBackendShutdown,
+      }
+    }),
+    assignApiToken: assign(({ event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      return { apiToken: event.apiToken }
+    }),
+    toastError: ({ event, context }) => {
+      console.error(event)
+      const error = xstateEventError(event)
+      if (!isErr(error)) return
+
+      reportZookeeperClientError({
+        code: ClientErrorCode.ZookeeperActorError,
+        error,
+        dedupeKey: `ZookeeperManagerMachine:actor-error:${event.type}:${error.message}`,
+        extra: {
+          eventType: event.type,
+          ...zookeeperErrorContext(context),
+        },
+      })
+      toast.error(error.message)
+    },
+    reportTerminalSetupFailure: ({ event, context }) => {
+      const rejectedValue = 'error' in event ? event.error : undefined
+      const error = isErr(rejectedValue)
+        ? rejectedValue
+        : new Error(
+            typeof rejectedValue === 'string' && rejectedValue.length > 0
+              ? rejectedValue
+              : terminalSetupFailureMessage(context, event)
+          )
+      reportZookeeperClientError({
+        code: ClientErrorCode.ZookeeperSetupError,
+        error,
+        extra: {
+          eventType: event.type,
+          terminal: true,
+          setupAttempt: context.setupAttempt,
+          setupFailureReason:
+            getSetupFailureReason(event) ?? context.setupFailureReason,
+          accessDeniedCode:
+            getSetupAccessDeniedCode(event) ?? context.accessDeniedCode,
+          rejectedValue:
+            rejectedValue !== undefined && !isErr(rejectedValue)
+              ? String(rejectedValue)
+              : undefined,
+          ...zookeeperErrorContext(context),
+        },
+      })
+    },
+    handleAbruptClose: assign(({ event, context }) => {
+      assertEvent(event, [
+        ZookeeperManagerTransitions.AbruptClose,
+        ZookeeperManagerTransitions.ResumeSuperseded,
+      ])
+      const closeReason =
+        event.type === ZookeeperManagerTransitions.AbruptClose
+          ? event.closeReason
+          : undefined
+      const accessDeniedCode =
+        event.type === ZookeeperManagerTransitions.AbruptClose
+          ? event.accessDeniedCode
+          : undefined
+      logZookeeperDisconnect('machine handling abrupt websocket close', {
+        closeReason,
+        resumeSuperseded:
+          event.type === ZookeeperManagerTransitions.ResumeSuperseded,
+        ...zookeeperErrorContext(context),
+      })
+      if (closeReason && accessDeniedCode === undefined) {
+        toast.error(closeReason)
+      }
+      return {
+        abruptlyClosed: true,
+        replayNextCursor: undefined,
+        replayPageRequestId: undefined,
+        replayPageError: undefined,
+        setupFailed: accessDeniedCode !== undefined,
+        setupFailureReason: undefined,
+        accessDeniedCode,
+        closeReason,
+      }
+    }),
+    handleNetworkOffline: assign(({ context }) => {
+      logZookeeperDisconnect('browser reported network offline', {
+        ...zookeeperErrorContext(context),
+      })
+      return {
+        abruptlyClosed: true,
+        replayNextCursor: undefined,
+        replayPageRequestId: undefined,
+        replayPageError: undefined,
+        setupFailed: false,
+        setupFailureReason: undefined,
+        accessDeniedCode: undefined,
+        closeReason: 'No internet connection.',
+      }
+    }),
+    prepareSetupRetry: assign(({ event, context }) => {
+      return {
+        setupAttempt: context.setupAttempt + 1,
+        useLegacyReplay:
+          context.useLegacyReplay ||
+          ('error' in event &&
+            event.error instanceof ZookeeperReplayPaginationUnavailableError),
+        setupFailureReason:
+          getSetupFailureReason(event) ?? context.setupFailureReason,
+        accessDeniedCode:
+          getSetupAccessDeniedCode(event) ?? context.accessDeniedCode,
+        cachedSetup: {
+          refParentSend: context.cachedSetup?.refParentSend,
+          conversationId: context.cachedSetup?.conversationId,
+          activeExchangeStartedAt: context.cachedSetup?.activeExchangeStartedAt,
+        },
+      }
+    }),
+    markSetupFailed: assign(({ context, event }) => {
+      const setupFailureReason =
+        getSetupFailureReason(event) ?? context.setupFailureReason
+      const accessDeniedCode =
+        getSetupAccessDeniedCode(event) ?? context.accessDeniedCode
+      const closeReason = terminalSetupFailureMessage(context, event)
+      logZookeeperDisconnect('conversation setup attempts exhausted', {
+        ...zookeeperErrorContext(context),
+        setupAttempt: context.setupAttempt,
+        setupFailureReason,
+        accessDeniedCode,
+      })
+      return {
+        abruptlyClosed: true,
+        setupFailed: true,
+        setupFailureReason,
+        accessDeniedCode,
+        closeReason,
+      }
+    }),
+    handleBackendShutdown: assign(({ context }) => {
+      logZookeeperDisconnect('received backend shutdown message', {
+        awaitingResponse: context.awaitingResponse,
+        pendingBackendShutdown: context.pendingBackendShutdown,
+        conversationId: context.conversationId,
+        lastMessageType: context.lastMessageType,
+      })
+      if (context.awaitingResponse) {
+        return { pendingBackendShutdown: true }
+      }
+      return {}
+    }),
+    assignModeOptions: assign(({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.ModesReceive)
+      return {
+        defaultMode: event.defaultMode ?? context.defaultMode,
+        modeOptions: event.modeOptions,
+      }
+    }),
+    disconnectIfIdle: ({ context }) => {
+      if (!context.awaitingResponse) {
+        logZookeeperDisconnect(
+          'closing websocket because backend shutdown arrived while idle',
+          {
+            conversationId: context.conversationId,
+            lastMessageType: context.lastMessageType,
+            readyState: getWebSocketReadyStateLabel(context.ws?.readyState),
+          }
+        )
+        context.ws?.close()
+      }
+    },
+    disconnectIfPendingBackendShutdown: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.ResponseReceive)
+      if (
+        context.pendingBackendShutdown &&
+        isResponseComplete(event.response)
+      ) {
+        logZookeeperDisconnect(
+          'closing websocket because backend shutdown was pending and response stream completed',
+          {
+            conversationId: context.conversationId,
+            lastMessageType: context.lastMessageType,
+            responseType: Object.keys(event.response),
+            readyState: getWebSocketReadyStateLabel(context.ws?.readyState),
+          }
+        )
+        context.ws?.close()
+      }
+    },
+    prepareSetup: assign(({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      closeZookeeperWebSocket(context.ws)
+
+      return {
+        ws: undefined,
+        abruptlyClosed: false,
+        setupFailed: false,
+        setupAttempt: 1,
+        setupFailureReason: undefined,
+        accessDeniedCode: undefined,
+        closeReason: undefined,
+        lastMessageId: undefined,
+        lastMessageType: undefined,
+        conversation: undefined,
+        useLegacyReplay: false,
+        replayNextCursor: undefined,
+        replayPageRequestId: undefined,
+        replayPageError: undefined,
+        conversationId: event.conversationId || undefined,
+        defaultMode: undefined,
+        modeOptions: undefined,
+        awaitingResponse: false,
+        attachmentsLoadedForCurrentPrompt: true,
+        attachmentFetches: {},
+        pendingBackendShutdown: false,
+        cachedSetup: {
+          refParentSend: event.refParentSend,
+          conversationId: event.conversationId,
+          activeExchangeStartedAt:
+            context.conversation?.exchanges.findLast((exchange) =>
+              isMlCopilotUserRequest(exchange.request)
+            )?.startedAt ?? context.cachedSetup?.activeExchangeStartedAt,
+        },
+      }
+    }),
+    markAttachmentLoading: assign(({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AttachmentFetch)
+
+      const key = getZookeeperAttachmentKey(event.attachmentRef)
+
+      return {
+        attachmentFetches: {
+          ...context.attachmentFetches,
+          [key]: { status: 'loading' as const },
+        },
+      }
+    }),
+
+    sendAttachmentFetch: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AttachmentFetch)
+
+      if (context.ws?.readyState !== WebSocket.OPEN) {
+        return
+      }
+
+      const { prompt_id, seq, index } = event.attachmentRef
+
+      const request: Extract<
+        MlCopilotClientMessage,
+        { type: 'fetch_attachments' }
+      > = {
+        type: 'fetch_attachments',
+        prompt_id,
+        seq,
+        indices: [index],
+        supports_attachments_error: true,
+      }
+
+      context.ws.send(JSON.stringify(request))
+    },
+    clearCacheSetup: assign({
+      cachedSetup: undefined,
+    }),
+  },
+  actors: {
+    [ZookeeperManagerStates.Setup]: fromPromise(async function (
+      args: XSInput<ZookeeperManagerStates.Setup>
+    ): Promise<Partial<ZookeeperManagerContext>> {
+      assertEvent(args.input.event, ZookeeperManagerStates.Setup)
+
+      // On future reenters of this actor it will not have args.input.event
+      // You must read from the context for the cached conversationId
+      const maybeConversationId =
+        args.input.context?.cachedSetup?.conversationId ??
+        args.input.context?.conversationId
+      // Always read refParentSend from the input event — the parent's invoke
+      // input function sets it to `args.self.send` on every (re)entry, so it
+      // is reliable. cachedSetup.refParentSend is cleared after the first
+      // successful setup (clearCacheSetup), which would otherwise leave the
+      // message handler unable to dispatch on reconnects.
+      const theRefParentSend = args.input.event.refParentSend
+
+      const queryParams = new URLSearchParams()
+      if (maybeConversationId) {
+        queryParams.set('conversation_id', maybeConversationId)
+        queryParams.set('replay', 'true')
+        queryParams.set('replay_attachment_mode', 'metadata_only')
+        if (!args.input.context.useLegacyReplay) {
+          queryParams.set('replay_pagination', 'true')
+        }
+      }
+      const querystring = queryParams.toString()
+        ? `?${queryParams.toString()}`
+        : ''
+      const url = withZookeeperWebSocketURL(querystring)
+      const conversationId =
+        args.input.context.conversationId ?? args.input.event.conversationId
+
+      // Defensive: if there's already an open connection, close it.
+      closeZookeeperWebSocket(args.input.context.ws)
+
+      const ws = await Socket(
+        WebSocket,
+        url,
+        args.input.context.apiToken,
+        args.signal
+      )
+      ws.binaryType = 'arraybuffer'
+
+      logZookeeperDisconnect('websocket opened and authenticated', {
+        conversationId,
+        url,
+        readyState: getWebSocketReadyStateLabel(ws.readyState),
+      })
+
+      let maybeReplayedExchanges: Exchange[] = []
+      let replayNextCursor: string | undefined
+      let maybeModeOptions: MlCopilotModeOption[] | undefined
+      let maybeDefaultMode: MlCopilotModeId | undefined
+      let setupResolved = false
+
+      return await new Promise<Partial<ZookeeperManagerContext>>(
+        (onFulfilled, onRejected) => {
+          let devCalledClose = false
+          let attemptCanceled = false
+
+          // Any WS protocol messages will trigger the `api` heartbeat update.
+          let timeoutStartedAt: number | undefined
+          let previousBufferedAmount = 0
+          const pingIntervalId = setInterval(() => {
+            if (ws.readyState !== WebSocket.OPEN) {
+              return
+            }
+            const now = Date.now()
+            const bufferedAmount = ws.bufferedAmount
+            const uploadStarted =
+              bufferedAmount > 0 && previousBufferedAmount === 0
+            const uploadProgressed = bufferedAmount < previousBufferedAmount
+
+            // Reset on upload progress, including when the queue empties.
+            if (uploadStarted || uploadProgressed) {
+              timeoutStartedAt = undefined
+            }
+            previousBufferedAmount = bufferedAmount
+            // While bytes are queued, start the timeout if it isn't already running.
+            if (bufferedAmount > 0) {
+              timeoutStartedAt ??= now
+            }
+            if (timeoutStartedAt !== undefined) {
+              const timeoutElapsed = now - timeoutStartedAt
+              if (timeoutElapsed >= ZOOKEEPER_HEARTBEAT_TIMEOUT_MS) {
+                if (
+                  timeoutElapsed - ZOOKEEPER_HEARTBEAT_TIMEOUT_MS <=
+                  ZOOKEEPER_HEARTBEAT_TIMER_DRIFT_GRACE_MS
+                ) {
+                  clearInterval(pingIntervalId)
+                  logZookeeperDisconnect('websocket heartbeat timed out', {
+                    conversationId,
+                    readyState: getWebSocketReadyStateLabel(ws.readyState),
+                  })
+                  theRefParentSend({
+                    type: ZookeeperManagerTransitions.AbruptClose,
+                    closeReason: 'Zookeeper connection timed out.',
+                  })
+                  return
+                }
+                timeoutStartedAt = undefined
+              }
+            }
+            if (bufferedAmount > 0) {
+              return
+            }
+            ws.send(JSON.stringify({ type: 'ping' }))
+            timeoutStartedAt ??= now
+          }, ZOOKEEPER_HEARTBEAT_INTERVAL_MS)
+          const cancelSetupAttempt = () => {
+            if (attemptCanceled) {
+              return
+            }
+            attemptCanceled = true
+            devCalledClose = true
+            clearInterval(pingIntervalId)
+            ws.close()
+          }
+          args.signal.addEventListener('abort', cancelSetupAttempt, {
+            once: true,
+          })
+          if (args.signal.aborted) {
+            cancelSetupAttempt()
+            onRejected(new Error('Zookeeper conversation setup was canceled'))
+            return
+          }
+
+          ws.addEventListener('error', function (event: Event) {
+            if (attemptCanceled) {
+              return
+            }
+            logZookeeperDisconnect('websocket error event received', {
+              conversationId,
+              readyState: getWebSocketReadyStateLabel(ws.readyState),
+              eventType: event.type,
+            })
+          })
+
+          ws.addEventListener('message', function (event: MessageEvent<any>) {
+            if (attemptCanceled) {
+              return
+            }
+            timeoutStartedAt = undefined
+
+            let response: unknown
+            if (!isString(event.data)) {
+              const binaryData = new Uint8Array(event.data)
+              try {
+                response = msgpackDecode(binaryData)
+              } catch (msgpackError) {
+                console.error(
+                  'failed to deserialize binary websocket message',
+                  {
+                    msgpackError,
+                  }
+                )
+                if (!isErr(msgpackError)) return
+
+                reportZookeeperClientError({
+                  code: ClientErrorCode.ZookeeperWebsocketBinaryDecodeError,
+                  error: msgpackError,
+                  dedupeKey: `ZookeeperManagerMachine:binary-decode:${String(conversationId)}:${msgpackError.message}`,
+                  extra: {
+                    ...zookeeperErrorContext(args.input.context),
+                    conversationId,
+                    byteLength: binaryData.byteLength,
+                    readyState: getWebSocketReadyStateLabel(ws.readyState),
+                  },
+                })
+                return
+              }
+            } else {
+              try {
+                response = JSON.parse(event.data)
+              } catch (e: unknown) {
+                console.error(e)
+                if (!isErr(e)) return
+
+                reportZookeeperClientError({
+                  code: ClientErrorCode.ZookeeperWebsocketJsonParseError,
+                  error: e,
+                  dedupeKey: `ZookeeperManagerMachine:json-parse:${String(conversationId)}:${e.message}`,
+                  extra: {
+                    ...zookeeperErrorContext(args.input.context),
+                    conversationId,
+                    dataLength: event.data.length,
+                    readyState: getWebSocketReadyStateLabel(ws.readyState),
+                  },
+                })
+                return
+              }
+            }
+
+            if (!setupResolved) {
+              theRefParentSend({
+                type: ZookeeperManagerTransitions.SetupProgress,
+              })
+            }
+
+            // Other sockets' accepted prompts are client frames, not replies.
+            if (isRecord(response) && 'type' in response) {
+              if (!isMlCopilotUserRequest(response)) return
+              if (!setupResolved) {
+                maybeReplayedExchanges = appendReceivedUser(
+                  maybeReplayedExchanges,
+                  response
+                )
+              } else {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.UserReceive,
+                  request: response,
+                })
+              }
+              return
+            }
+
+            const modesResult = parseMlCopilotModesResult(response)
+            if (modesResult !== null) {
+              maybeModeOptions = modesResult.modeOptions
+              maybeDefaultMode = modesResult.defaultMode
+              if (setupResolved && theRefParentSend) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.ModesReceive,
+                  defaultMode: maybeDefaultMode,
+                  modeOptions: maybeModeOptions,
+                })
+              }
+              return
+            }
+
+            if (isBackendShutdownMessage(response)) {
+              logZookeeperDisconnect('server sent backend_shutdown', {
+                backendShutdownReason: response.backend_shutdown.reason,
+                conversationId,
+                lastMessageType: args.input.context.lastMessageType,
+                readyState: getWebSocketReadyStateLabel(ws.readyState),
+              })
+              if (theRefParentSend) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.BackendShutdown,
+                })
+              }
+              return
+            }
+
+            if (isMlCopilotAccessDeniedMessage(response)) {
+              const { access_denied: accessDenied } = response
+              if (setupResolved) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.AbruptClose,
+                  closeReason: accessDenied.detail,
+                  accessDeniedCode: accessDenied.code,
+                })
+              } else {
+                cancelSetupAttempt()
+                onRejected(
+                  new ZookeeperSetupConnectionError(
+                    accessDenied.detail,
+                    accessDenied.detail,
+                    accessDenied.code,
+                    accessDenied.retryable
+                  )
+                )
+              }
+              return
+            }
+
+            const cloudChange = parseCloudProjectToolChange(response)
+            if (cloudChange) {
+              theRefParentSend({
+                type: ZookeeperManagerTransitions.CloudProjectChanged,
+                change: cloudChange,
+              })
+            }
+            if (
+              isRecord(response) &&
+              'zookeeper_recovery_tool_output' in response
+            )
+              return
+            if (!isMlCopilotServerMessage(response)) return
+
+            if ('replay_page' in response) {
+              const page = {
+                ...response.replay_page,
+                conversation_id: binaryToUuid(
+                  response.replay_page.conversation_id
+                ),
+                next_cursor:
+                  response.replay_page.next_cursor == null
+                    ? undefined
+                    : binaryToUuid(response.replay_page.next_cursor),
+              }
+              if (setupResolved) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.ReplayPageReceive,
+                  webSocket: ws,
+                  page,
+                })
+                return
+              }
+              if (page.request_id != null) return
+              if (page.conversation_id !== maybeConversationId) {
+                cancelSetupAttempt()
+                onRejected(
+                  new ZookeeperSetupConnectionError(
+                    'Replay page belongs to another conversation',
+                    ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON
+                  )
+                )
+                return
+              }
+              try {
+                appendReplayMessages(maybeReplayedExchanges, page.messages)
+              } catch (error) {
+                cancelSetupAttempt()
+                onRejected(
+                  new ZookeeperSetupConnectionError(
+                    isErr(error)
+                      ? error.message
+                      : 'Failed to decode replay page',
+                    ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON
+                  )
+                )
+                return
+              }
+              replayNextCursor = page.next_cursor ?? undefined
+              return
+            }
+
+            if ('replay_page_error' in response) {
+              if (setupResolved) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.ReplayPageError,
+                  webSocket: ws,
+                  pageError: response.replay_page_error,
+                })
+                return
+              }
+              if (response.replay_page_error.request_id == null) {
+                cancelSetupAttempt()
+                if (response.replay_page_error.code === 'unavailable') {
+                  onRejected(
+                    new ZookeeperReplayPaginationUnavailableError(
+                      response.replay_page_error.detail
+                    )
+                  )
+                  return
+                }
+                onRejected(
+                  new ZookeeperSetupConnectionError(
+                    response.replay_page_error.detail,
+                    ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON
+                  )
+                )
+              }
+              return
+            }
+
+            // Ignore the authorization bug
+            if (
+              'error' in response &&
+              response.error.detail ===
+                'Please send `{ headers: { Authorization: "Bearer <token>" } }` over this websocket.'
+            )
+              return
+
+            // Ignore the session data
+            if ('session_data' in response) {
+              return
+            }
+
+            // Ignore pong
+            if ('pong' in response) {
+              return
+            }
+
+            if (
+              'error' in response &&
+              (response.error.detail.includes(
+                ZookeeperSetupErrors.ConversationNotFound
+              ) ||
+                response.error.detail.includes(
+                  ZookeeperSetupErrors.InvalidConversationId
+                ))
+            ) {
+              logZookeeperDisconnect(
+                'closing websocket because conversation replay/setup is invalid',
+                {
+                  errorDetail: response.error.detail,
+                  conversationId,
+                  readyState: getWebSocketReadyStateLabel(ws.readyState),
+                }
+              )
+              cancelSetupAttempt()
+              onRejected(ZookeeperSetupErrors.ConversationNotFound)
+              return
+            }
+
+            // If it's a replay, we'll unravel it and process as if they are real
+            // messages being sent from the server.
+            if ('replay' in response) {
+              appendReplayMessages(
+                maybeReplayedExchanges,
+                response.replay.messages
+              )
+            }
+
+            // Fanout may arrive while replay/setup is still completing.
+            if (
+              !setupResolved &&
+              !('conversation_id' in response) &&
+              !('replay' in response)
+            ) {
+              let exchange = maybeReplayedExchanges.at(-1)
+              if (!exchange) {
+                exchange = { responses: [], deltasAggregated: '' }
+                maybeReplayedExchanges.push(exchange)
+              }
+              if ('delta' in response) {
+                exchange.deltasAggregated += response.delta.delta
+              } else {
+                exchange.responses.push(response)
+                if ('end_of_stream' in response) {
+                  exchange.deltasAggregated =
+                    response.end_of_stream.whole_response ??
+                    exchange.deltasAggregated
+                }
+              }
+              return
+            }
+
+            // We're only considered setup when a conversation_id is assigned
+            // to us. That means data is being stored and the system is ready.
+            if ('conversation_id' in response) {
+              const activeExchange = maybeReplayedExchanges.findLast(
+                (exchange) => isMlCopilotUserRequest(exchange.request)
+              )
+              if (activeExchange) {
+                activeExchange.startedAt =
+                  args.input.context.cachedSetup?.activeExchangeStartedAt
+              }
+
+              setupResolved = true
+              args.signal.removeEventListener('abort', cancelSetupAttempt)
+              onFulfilled({
+                abruptlyClosed: false,
+                lastMessageId: undefined,
+                lastMessageType: undefined,
+                cachedSetup: undefined,
+                conversation: {
+                  exchanges: maybeReplayedExchanges,
+                },
+                conversationId: response.conversation_id.conversation_id,
+                replayNextCursor,
+                defaultMode: maybeDefaultMode,
+                modeOptions: maybeModeOptions,
+                ws,
+              })
+
+              return
+            }
+
+            if (theRefParentSend) {
+              theRefParentSend({
+                type: ZookeeperManagerTransitions.ResponseReceive,
+                response,
+              })
+            } else {
+              cancelSetupAttempt()
+              onRejected(ZookeeperSetupErrors.NoRefParentSend)
+            }
+          })
+
+          const listModesRequest: MlCopilotListModesRequest = {
+            type: 'list_modes',
+          }
+          ws.send(JSON.stringify(listModesRequest))
+
+          ws.addEventListener('close', function (event: CloseEvent) {
+            clearInterval(pingIntervalId)
+            attemptCanceled = true
+            const intentionallyClosed = intentionalZookeeperCloses.has(ws)
+            if (intentionallyClosed) {
+              intentionalZookeeperCloses.delete(ws)
+            }
+
+            logZookeeperDisconnect('websocket close event received', {
+              code: event.code,
+              reason: event.reason,
+              wasClean: event.wasClean,
+              devCalledClose,
+              intentionallyClosed,
+              conversationId,
+              lastMessageType: args.input.context.lastMessageType,
+              readyState: getWebSocketReadyStateLabel(ws.readyState),
+            })
+
+            if (intentionallyClosed) {
+              return
+            }
+
+            if (devCalledClose) {
+              return
+            }
+
+            if (!setupResolved) {
+              onRejected(
+                new ZookeeperSetupConnectionError(
+                  `WebSocket closed while loading the Zookeeper conversation (code ${event.code})`,
+                  event.code === 1009
+                    ? ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
+                    : undefined
+                )
+              )
+              return
+            }
+
+            if (theRefParentSend !== undefined) {
+              if (event.code === ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.ResumeSuperseded,
+                  webSocket: ws,
+                })
+                return
+              }
+
+              const closeReason =
+                event.code === 1009
+                  ? ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
+                  : undefined
+              theRefParentSend({
+                type: ZookeeperManagerTransitions.AbruptClose,
+                closeReason,
+              })
+            }
+          })
+        }
+      )
+    }),
+    [ZookeeperManagerTransitions.MessageSend]: fromPromise(async function (
+      args: XSInput<ZookeeperManagerTransitions.MessageSend>
+    ) {
+      const { context, event } = args.input
+      if (!isPresent<WebSocket>(context.ws))
+        return Promise.reject(new Error('WebSocket not present'))
+      if (!isPresent<Conversation>(context.conversation))
+        return Promise.reject(new Error('Conversation not present'))
+
+      const projectId = event.projectForPromptOutput.cloudProjectId
+        ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
+        : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
+      const cloudProjectTools = usesCloudProjectTools(projectId)
+      const requestData = await constructZookeeperUserPromptRequest({
+        conversationId: context.conversationId ?? '',
+        prompt: event.prompt,
+        selections: event.selections,
+        applicationProjectDirectory: event.applicationProjectDirectory,
+        projectFiles: event.projectFiles,
+        includeProjectFiles: !cloudProjectTools,
+        artifactGraph: event.artifactGraph,
+        projectName: event.projectForPromptOutput.name,
+        currentFile: event.fileSelectedDuringPrompting,
+        kclVersion: getKclVersion(),
+        kclManager: event.kclManager,
+        engineCommandManager: event.engineCommandManager,
+        wasmInstance: event.wasmInstance,
+      })
+      if (isErr(requestData)) return Promise.reject(requestData)
+
+      const filesAsByteArrays = cloudProjectTools
+        ? {}
+        : await encodeLegacyCurrentFiles(requestData.files)
+
+      let additionalFiles: MlCopilotFile[] | undefined
+      if (event.additionalFiles && event.additionalFiles.length > 0) {
+        const [, convertedFiles, conversionErrors] = cleanErrs(
+          await Promise.all(event.additionalFiles.map(toMlCopilotFile))
+        )
+        const conversionError = conversionErrors[0]
+        if (conversionError) return Promise.reject(conversionError)
+        additionalFiles = convertedFiles
+      }
+
+      const request: MlCopilotUserRequest = {
+        type: 'user',
+        project_id: projectId,
+        ...createZookeeperCorrelation(event.engineCommandManager.apiCallId),
+        content: requestData.body.prompt ?? '',
+        project_name: requestData.body.project_name,
+        ...(requestData.body.source_ranges !== undefined
+          ? { source_ranges: requestData.body.source_ranges }
+          : {}),
+        current_files: filesAsByteArrays,
+        ...(requestData.activeFile
+          ? { active_file: requestData.activeFile }
+          : {}),
+        ...(event.mode ? { mode: event.mode } : {}),
+        ...(additionalFiles ? { additional_files: additionalFiles } : {}),
+      }
+
+      const encodedRequest = msgpackEncode(request, { ignoreUndefined: true })
+      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
+        return Promise.reject(new ZookeeperProjectTooLargeError())
+      }
+      context.ws.send(encodedRequest)
+
+      const exchange: Exchange = {
+        request,
+        responses: [],
+        deltasAggregated: '',
+        startedAt: new Date(),
+      }
+
+      return {
+        exchange,
+        fileFocusedOnInEditor: event.fileSelectedDuringPrompting.entry,
+        projectNameCurrentlyOpened: requestData.body.project_name,
+        attachmentsLoadedForCurrentPrompt:
+          !event.additionalFiles || event.additionalFiles.length === 0,
+      }
+    }),
+    [ZookeeperManagerStates.ContinueCheck]: fromPromise(async function (
+      args: XSInput<ZookeeperManagerStates.ContinueCheck>
+    ): Promise<Partial<ZookeeperManagerContext>> {
+      const { context, event } = args.input
+      if (!isPresent<WebSocket>(context.ws))
+        return Promise.reject(new Error('WebSocket not present'))
+      if (!isPresent<Conversation>(context.conversation))
+        return Promise.reject(new Error('Conversation not present'))
+
+      // If nothing was interrupted move onto the next phase
+      if (!hasBeenInterruptedOnLast(context.conversation?.exchanges)) {
+        return {
+          awaitingResponse: false,
+        }
+      }
+
+      const filesAsByteArrays = usesCloudProjectTools(event.projectId)
+        ? {}
+        : await encodeLegacyProjectFiles(event.projectFiles)
+
+      const requestProjectContext: MlCopilotProjectContextRequest = {
+        type: 'project_context',
+        ...(event.projectId ? { project_id: event.projectId } : {}),
+        ...createZookeeperCorrelation(event.engineApiCallId),
+        project_name: event.projectName,
+        current_files: filesAsByteArrays,
+        ...(event.activeFile ? { active_file: event.activeFile } : {}),
+      }
+
+      const requestContinue: Extract<
+        MlCopilotClientMessage,
+        { type: 'system' }
+      > = {
+        type: 'system',
+        command: 'continue',
+      }
+
+      const encodedRequest = msgpackEncode(requestProjectContext, {
+        ignoreUndefined: true,
+      })
+      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
+        return Promise.reject(new ZookeeperProjectTooLargeError())
+      }
+      context.ws.send(JSON.stringify(requestContinue))
+      context.ws.send(encodedRequest)
+
+      return {
+        awaitingResponse: true,
+        projectNameCurrentlyOpened: event.projectName,
+      }
+    }),
+    [ZookeeperManagerTransitions.Cancel]: fromPromise(async function (
+      args: XSInput<ZookeeperManagerTransitions.Cancel>
+    ): Promise<Partial<ZookeeperManagerContext>> {
+      const { context } = args.input
+      if (!isPresent<WebSocket>(context.ws))
+        return Promise.reject(new Error('WebSocket not present'))
+      if (!isPresent<Conversation>(context.conversation))
+        return Promise.reject(new Error('Conversation not present'))
+
+      const request: Extract<MlCopilotClientMessage, { type: 'system' }> = {
+        type: 'system',
+        command: 'cancel',
+      }
+      context.ws.send(JSON.stringify(request))
+
+      return {}
+    }),
+    [ZookeeperManagerTransitions.Interrupt]: fromPromise(async function (
+      args: XSInput<ZookeeperManagerTransitions.Interrupt>
+    ): Promise<Partial<ZookeeperManagerContext>> {
+      const { context } = args.input
+      if (!isPresent<WebSocket>(context.ws))
+        return Promise.reject(new Error('WebSocket not present'))
+      if (!isPresent<Conversation>(context.conversation))
+        return Promise.reject(new Error('Conversation not present'))
+
+      const request: Extract<MlCopilotClientMessage, { type: 'system' }> = {
+        type: 'system',
+        command: 'interrupt',
+      }
+      context.ws.send(JSON.stringify(request))
+
+      return {}
+    }),
+  },
+}).createMachine({
+  initial: S.Await,
+  context: zookeeperDefaultContext,
+  exit: (args) => {
+    // Make sure the connection is closed.
+    closeZookeeperWebSocket(args.context?.ws)
+  },
+  on: {
+    [ZookeeperManagerTransitions.ReplayPageFetch]: {
+      actions: enqueueActions(({ context, self, enqueue }) => {
+        if (
+          !context.replayNextCursor ||
+          context.replayPageRequestId ||
+          !context.conversation ||
+          context.ws?.readyState !== WebSocket.OPEN
+        )
+          return
+        const request: Extract<
+          MlCopilotClientMessage,
+          { type: 'fetch_replay_page' }
+        > = {
+          type: 'fetch_replay_page',
+          request_id: uuidv4(),
+          cursor: context.replayNextCursor,
+        }
+        try {
+          context.ws.send(JSON.stringify(request))
+        } catch {
+          enqueue.assign({
+            replayNextCursor: undefined,
+            replayPageError: 'Unable to load older messages. Please reconnect.',
+          })
+          return
+        }
+        enqueue.assign({
+          replayPageRequestId: request.request_id,
+          replayPageError: undefined,
+        })
+        enqueue.cancel('replay-page-timeout')
+        enqueue.sendTo(
+          self,
+          {
+            type: ZookeeperManagerTransitions.ReplayPageTimeout,
+            requestId: request.request_id,
+          },
+          { id: 'replay-page-timeout', delay: ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS }
+        )
+      }),
+    },
+    [ZookeeperManagerTransitions.ReplayPageReceive]: {
+      actions: enqueueActions(({ context, event, enqueue }) => {
+        if (
+          !isCurrentReplayRequest(
+            context,
+            event.webSocket,
+            event.page.request_id
+          ) ||
+          event.page.conversation_id !== context.conversationId ||
+          !context.conversation
+        )
+          return
+        enqueue.cancel('replay-page-timeout')
+        try {
+          enqueue.assign({
+            conversation: {
+              ...context.conversation,
+              exchanges: prependReplayMessages(
+                context.conversation.exchanges,
+                event.page.messages
+              ),
+            },
+            replayNextCursor: event.page.next_cursor ?? undefined,
+            replayPageRequestId: undefined,
+            replayPageError: undefined,
+          })
+        } catch {
+          enqueue.assign({
+            replayNextCursor: undefined,
+            replayPageRequestId: undefined,
+            replayPageError: 'Unable to read older messages. Please reconnect.',
+          })
+        }
+      }),
+    },
+    [ZookeeperManagerTransitions.ReplayPageError]: {
+      actions: enqueueActions(({ context, event, enqueue }) => {
+        if (
+          !isCurrentReplayRequest(
+            context,
+            event.webSocket,
+            event.pageError.request_id
+          )
+        )
+          return
+        enqueue.cancel('replay-page-timeout')
+        enqueue.assign({
+          replayNextCursor:
+            event.pageError.code === 'load_failed'
+              ? context.replayNextCursor
+              : undefined,
+          replayPageRequestId: undefined,
+          replayPageError: event.pageError.detail,
+        })
+      }),
+    },
+    [ZookeeperManagerTransitions.ReplayPageTimeout]: {
+      actions: assign(({ context, event }) => {
+        if (event.requestId !== context.replayPageRequestId) return {}
+        return {
+          replayNextCursor: undefined,
+          replayPageRequestId: undefined,
+          replayPageError:
+            'Loading older messages timed out. Please reconnect.',
+        }
+      }),
+    },
+    [ZookeeperManagerTransitions.ResponseReceive]: {
+      actions: ['disconnectIfPendingBackendShutdown', 'receiveResponse'],
+    },
+    [ZookeeperManagerTransitions.UserReceive]: {
+      actions: assign(({ context, event }) => {
+        const previous = context.conversation?.exchanges ?? []
+        const exchanges = appendReceivedUser(previous, event.request)
+        if (exchanges === previous) return {}
+        return {
+          conversation: { ...context.conversation, exchanges },
+          awaitingResponse: true,
+          attachmentsLoadedForCurrentPrompt: true,
+          lastMessageId: (context.lastMessageId ?? -1) + 1,
+          lastMessageType: undefined,
+        }
+      }),
+    },
+    [ZookeeperManagerTransitions.EditApplied]: {
+      actions: assign(({ context, event }) => {
+        // Identity fences late acknowledgements after clear/reconnect. An
+        // exchange index or message counter can be reused by a new transcript.
+        if (!isSuccessfulEdit(event.response) || !context.conversation) {
+          return {}
+        }
+        const exchangeIndex = context.conversation.exchanges.findIndex(
+          (exchange) => exchange.responses.includes(event.response)
+        )
+        const exchange = context.conversation.exchanges[exchangeIndex]
+        if (
+          !exchange ||
+          exchange.appliedEditResponses?.includes(event.response)
+        ) {
+          return {}
+        }
+        const exchanges = Array.from(context.conversation.exchanges)
+        exchanges[exchangeIndex] = compactAppliedEdits({
+          ...exchange,
+          appliedEditResponses: [
+            ...(exchange.appliedEditResponses ?? []),
+            event.response,
+          ],
+        })
+        // This is bookkeeping, not a new server message or a completed turn.
+        return { conversation: { ...context.conversation, exchanges } }
+      }),
+    },
+    [ZookeeperManagerTransitions.CloudProjectChanged]: {
+      actions: assign(({ event }) => ({ cloudProjectChange: event.change })),
+    },
+    [ZookeeperManagerTransitions.AuthTokenChanged]: {
+      actions: ['assignApiToken'],
+    },
+    [ZookeeperManagerTransitions.ModesReceive]: {
+      actions: ['assignModeOptions'],
+    },
+    [ZookeeperManagerTransitions.AbruptClose]: {
+      target: '#zookeeper-abrupt-close',
+      actions: [cancel('replay-page-timeout'), 'handleAbruptClose'],
+    },
+    [ZookeeperManagerTransitions.ResumeSuperseded]: {
+      guard: 'isCurrentZookeeperWebSocket',
+      target: '#zookeeper-abrupt-close',
+      actions: [cancel('replay-page-timeout'), 'handleAbruptClose'],
+    },
+    [ZookeeperManagerTransitions.NetworkOffline]: {
+      target: '#zookeeper-abrupt-close',
+      actions: [cancel('replay-page-timeout'), 'handleNetworkOffline'],
+    },
+  },
+  states: {
+    [S.Await]: {
+      on: {
+        [ZookeeperManagerTransitions.CacheSetupAndConnect]: [
+          {
+            guard: 'hasApiToken',
+            target: ZookeeperManagerStates.Setup,
+            actions: ['prepareSetup'],
+          },
+          {
+            actions: ['prepareSetup'],
+          },
+        ],
+        [ZookeeperManagerTransitions.AuthTokenChanged]: [
+          {
+            guard: 'canResumeSetupWithApiToken',
+            target: ZookeeperManagerStates.Setup,
+            actions: ['assignApiToken'],
+          },
+          {
+            actions: ['assignApiToken'],
+          },
+        ],
+        ...transitions([ZookeeperManagerStates.Setup]),
+      },
+    },
+    [ZookeeperManagerStates.Setup]: {
+      id: 'zookeeper-setup',
+      initial: 'waiting-for-progress',
+      states: {
+        'waiting-for-progress': {
+          after: {
+            [ZOOKEEPER_SETUP_INACTIVITY_TIMEOUT_MS]: [
+              {
+                guard: 'canRetrySetup',
+                target: '#zookeeper-setup',
+                actions: ['prepareSetupRetry'],
+                reenter: true,
+              },
+              {
+                target: '#zookeeper-conversation-close',
+                actions: ['reportTerminalSetupFailure', 'markSetupFailed'],
+              },
+            ],
+          },
+          on: {
+            [ZookeeperManagerTransitions.SetupProgress]: {
+              target: 'waiting-for-progress',
+              reenter: true,
+            },
+          },
+        },
+      },
+      invoke: {
+        input: (args) => {
+          return {
+            event: {
+              type: ZookeeperManagerStates.Setup,
+              conversationId:
+                'conversationId' in args.event
+                  ? args.event.conversationId
+                  : undefined,
+              refParentSend: args.self.send,
+            },
+            context: args.context,
+          }
+        },
+        src: ZookeeperManagerStates.Setup,
+        onDone: {
+          target: ZookeeperManagerStates.WaitForContinueCheck,
+          actions: [
+            assign(({ event, context }) => ({
+              ...event.output,
+              defaultMode: event.output.defaultMode ?? context.defaultMode,
+              modeOptions: event.output.modeOptions ?? context.modeOptions,
+              setupFailed: false,
+              setupAttempt: 0,
+              setupFailureReason: undefined,
+              accessDeniedCode: undefined,
+              awaitingResponse: false,
+              attachmentsLoadedForCurrentPrompt: true,
+              pendingBackendShutdown: false,
+            })),
+            'clearCacheSetup',
+          ],
+        },
+        onError: [
+          {
+            guard: 'canRetrySetup',
+            target: ZookeeperManagerStates.Setup,
+            actions: ['prepareSetupRetry'],
+            reenter: true,
+          },
+          {
+            target: ZookeeperManagerTransitions.ConversationClose,
+            actions: ['reportTerminalSetupFailure', 'markSetupFailed'],
+          },
+        ],
+      },
+      after: {
+        [ZOOKEEPER_SETUP_ATTEMPT_TIMEOUT_MS]: [
+          {
+            guard: 'canRetrySetup',
+            target: '#zookeeper-setup',
+            actions: ['prepareSetupRetry'],
+            reenter: true,
+          },
+          {
+            target: '#zookeeper-conversation-close',
+            actions: ['reportTerminalSetupFailure', 'markSetupFailed'],
+          },
+        ],
+      },
+      on: {
+        [ZookeeperManagerTransitions.AuthTokenChanged]: [
+          {
+            guard: 'apiTokenCleared',
+            target: S.Await,
+            actions: ['assignApiToken'],
+          },
+          {
+            guard: 'apiTokenChanged',
+            target: ZookeeperManagerStates.Setup,
+            actions: ['assignApiToken'],
+            reenter: true,
+          },
+        ],
+        ...transitions([ZookeeperManagerTransitions.ConversationClose]),
+        [ZookeeperManagerTransitions.AbruptClose]: [
+          {
+            guard: 'canRetrySetup',
+            target: ZookeeperManagerStates.Setup,
+            actions: ['prepareSetupRetry'],
+            reenter: true,
+          },
+          {
+            target: ZookeeperManagerTransitions.ConversationClose,
+            actions: ['reportTerminalSetupFailure', 'markSetupFailed'],
+          },
+        ],
+        [ZookeeperManagerTransitions.BackendShutdown]: {
+          actions: ['handleBackendShutdown', 'disconnectIfIdle'],
+        },
+      },
+    },
+    // Must wait because other systems have the data we need for the check.
+    [ZookeeperManagerStates.WaitForContinueCheck]: {
+      on: {
+        ...transitions([ZookeeperManagerStates.ContinueCheck]),
+      },
+    },
+    [ZookeeperManagerStates.ContinueCheck]: {
+      invoke: {
+        input: (args) => {
+          assertEvent(args.event, [ZookeeperManagerStates.ContinueCheck])
+
+          return {
+            event: args.event,
+            context: args.context,
+          }
+        },
+        src: ZookeeperManagerStates.ContinueCheck,
+        onDone: {
+          target: ZookeeperManagerStates.Ready,
+          actions: [
+            assign({
+              awaitingResponse({ event }) {
+                return event.output.awaitingResponse ?? false
+              },
+              projectNameCurrentlyOpened({ context, event }) {
+                return (
+                  event.output.projectNameCurrentlyOpened ??
+                  context.projectNameCurrentlyOpened
+                )
+              },
+            }),
+          ],
+        },
+        onError: [
+          {
+            guard: ({ event }) =>
+              event.error instanceof ZookeeperProjectTooLargeError,
+            target: ZookeeperManagerStates.WaitForContinueCheck,
+            actions: ['toastError'],
+          },
+          { target: S.Await, actions: ['toastError'] },
+        ],
+      },
+    },
+    [ZookeeperManagerStates.Ready]: {
+      type: 'parallel',
+      on: {
+        [ZookeeperManagerTransitions.BackendShutdown]: {
+          actions: ['handleBackendShutdown', 'disconnectIfIdle'],
+        },
+        [ZookeeperManagerTransitions.AttachmentFetch]: {
+          guard: 'canFetchAttachment',
+          actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
+        },
+      },
+      states: {
+        [ZookeeperManagerStates.Response]: {
+          initial: S.Await,
+          states: {
+            [S.Await]: {
+              on: {
+                ...transitions([
+                  ZookeeperManagerTransitions.ResponseReceive,
+                  ZookeeperManagerTransitions.ConversationClose,
+                ]),
+                [ZookeeperManagerTransitions.AbruptClose]: {
+                  target: ZookeeperManagerTransitions.AbruptClose,
+                  actions: [cancel('replay-page-timeout'), 'handleAbruptClose'],
+                },
+              },
+            },
+            [ZookeeperManagerTransitions.ConversationClose]: {
+              type: 'final',
+            },
+            [ZookeeperManagerTransitions.AbruptClose]: {
+              type: 'final',
+            },
+            // Triggered by the WebSocket 'message' event.
+            [ZookeeperManagerTransitions.ResponseReceive]: {
+              always: {
+                target: S.Await,
+                actions: [
+                  'disconnectIfPendingBackendShutdown',
+                  'receiveResponse',
+                ],
+              },
+            },
+          },
+        },
+        [ZookeeperManagerStates.Request]: {
+          initial: S.Await,
+          states: {
+            [S.Await]: {
+              on: transitions([
+                ZookeeperManagerTransitions.MessageSend,
+                ZookeeperManagerTransitions.Cancel,
+                ZookeeperManagerTransitions.Interrupt,
+                ZookeeperManagerTransitions.ConversationClose,
+                ZookeeperManagerTransitions.AbruptClose,
+              ]),
+            },
+            [ZookeeperManagerTransitions.ConversationClose]: {
+              type: 'final',
+            },
+            [ZookeeperManagerTransitions.AbruptClose]: {
+              type: 'final',
+            },
+            [ZookeeperManagerTransitions.MessageSend]: {
+              invoke: {
+                input: (args) => {
+                  assertEvent(args.event, [
+                    ZookeeperManagerTransitions.MessageSend,
+                  ])
+                  return {
+                    event: args.event,
+                    context: args.context,
+                  }
+                },
+                src: ZookeeperManagerTransitions.MessageSend,
+                onDone: {
+                  target: S.Await,
+                  actions: [
+                    assign(({ event, context }) => {
+                      const { exchange, ...updates } = event.output
+                      return {
+                        ...updates,
+                        // Edit acknowledgements can compact earlier exchanges
+                        // while this prompt is being prepared.
+                        conversation: {
+                          ...context.conversation,
+                          exchanges: [
+                            ...(context.conversation?.exchanges ?? []),
+                            exchange,
+                          ],
+                        },
+                        awaitingResponse: true,
+                      }
+                    }),
+                  ],
+                },
+                onError: { target: S.Await, actions: ['toastError'] },
+              },
+            },
+            [ZookeeperManagerTransitions.Cancel]: {
+              invoke: {
+                input: (args) => {
+                  assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])
+                  return {
+                    event: args.event,
+                    context: args.context,
+                  }
+                },
+                src: ZookeeperManagerTransitions.Cancel,
+                onDone: {
+                  target: S.Await,
+                  actions: [],
+                },
+                onError: { target: S.Await, actions: ['toastError'] },
+              },
+            },
+            [ZookeeperManagerTransitions.Interrupt]: {
+              invoke: {
+                input: (args) => {
+                  assertEvent(args.event, [
+                    ZookeeperManagerTransitions.Interrupt,
+                  ])
+                  return {
+                    event: args.event,
+                    context: args.context,
+                  }
+                },
+                src: ZookeeperManagerTransitions.Interrupt,
+                onDone: {
+                  target: S.Await,
+                  actions: [],
+                },
+                onError: { target: S.Await, actions: ['toastError'] },
+              },
+            },
+          },
+        },
+      },
+      onDone: {
+        target: ZookeeperManagerTransitions.ConversationClose,
+      },
+    },
+    [ZookeeperManagerTransitions.AbruptClose]: {
+      id: 'zookeeper-abrupt-close',
+      always: {
+        target: ZookeeperManagerTransitions.ConversationClose,
+      },
+    },
+    [ZookeeperManagerTransitions.ConversationClose]: {
+      id: 'zookeeper-conversation-close',
+      always: {
+        target: S.Await,
+        actions: [
+          cancel('replay-page-timeout'),
+          ({ context }) => {
+            // Close before clearing context so the live socket is still reachable.
+            closeZookeeperWebSocket(context.ws)
+          },
+          assign(({ context }) => {
+            if (context.abruptlyClosed) return {}
+            // A clean close should not leak connection state into the next chat.
+            return {
+              abruptlyClosed: false,
+              setupFailed: false,
+              setupAttempt: 0,
+              setupFailureReason: undefined,
+              accessDeniedCode: undefined,
+              conversation: undefined,
+              conversationId: undefined,
+              useLegacyReplay: false,
+              replayNextCursor: undefined,
+              replayPageRequestId: undefined,
+              replayPageError: undefined,
+              cachedSetup: undefined,
+              lastMessageId: undefined,
+              lastMessageType: undefined,
+              awaitingResponse: false,
+              attachmentsLoadedForCurrentPrompt: true,
+              attachmentFetches: {},
+              pendingBackendShutdown: false,
+              closeReason: undefined,
+              ws: undefined,
+            }
+          }),
+        ],
+      },
+    },
+  },
+})
+
+export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
+
+export function createZookeeperManagerActor(
+  apiToken: string
+): ZookeeperManagerActor {
+  return createActor(zookeeperManagerMachine, {
+    input: { apiToken },
+  }).start()
+}
+
+/**
+ * Stop a project-owned Zookeeper session and close its live transport.
+ *
+ * XState does not run root exit actions when an actor is stopped directly, so
+ * runtime owners must close the resolved socket before stopping the actor.
+ * Connecting sockets are still closed by the setup actor's abort handler.
+ */
+export function stopZookeeperManagerActor(actor: ZookeeperManagerActor) {
+  closeZookeeperWebSocket(actor.getSnapshot().context.ws)
+  actor.stop()
+}

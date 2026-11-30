@@ -1,57 +1,33 @@
-import {
-  defineRegistryItem,
-  pluginsValueSpec,
-  provideService,
-  Registry,
-  type RegistryItem,
-  Slot,
-} from '@kittycad/registry'
-import { effect, type Signal, signal } from '@preact/signals-core'
+import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
+import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
-import { KclManager, ZDSProject } from '@src/lang/KclManager'
+import { KclManager } from '@src/lang/KclManager'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
-import { createProjectCommands } from '@src/lib/commandBarConfigs/projectsCommandConfig'
-import { OPFS_CLOUD_FEATURE_FLAG } from '@src/lib/constants'
-import type { Debugger } from '@src/lib/debugger'
-import { EngineDebugger } from '@src/lib/debugger'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
 import type { LayoutService } from '@src/lib/layout/types'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { Project } from '@src/lib/project'
+import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
+import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
+import { ZDSProject } from '@src/lib/projectSession'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type RustContext from '@src/lib/rustContext'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
-import {
-  areProjectLibrarySettingsEqual,
-  DIRECTORY_PROJECT_LIBRARY_TYPE,
-  getDefaultCloudProjectLibrarySetting,
-  mergeProjectLibrarySettings,
-  projectLibrariesFromSettings,
-  type ProjectLibrarySetting,
-} from '@src/lib/projectLibraries'
-import type { SaveSettingsPayload } from '@src/lib/settings/settingsTypes'
-import {
-  getAllCurrentSettings,
-  jsAppSettings,
-} from '@src/lib/settings/settingsUtils'
+import { takeViewportScreenshot } from '@src/lib/screenshot'
 import { reportRejection } from '@src/lib/trap'
-import { uuidv4 } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import {
   buildZookeeperHistoryExtension,
   type PreparedZookeeperPatchFileReplay,
 } from '@src/lib/zookeeper/editorPlugin'
-import type { MlEphantManagerActor } from '@src/lib/zookeeper/mlEphantManagerMachine'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
-import { systemIOMachineImpl } from '@src/machines/systemIO/systemIOMachineImpl'
-import {
-  type SystemIOActor,
-  SystemIOMachineEvents,
-} from '@src/machines/systemIO/utils'
 import {
   UserFeaturesTransition,
   userFeaturesContextHas,
@@ -60,7 +36,6 @@ import {
   type AuthRegistryService,
   authService,
 } from '@src/registry/contracts/auth'
-import { cloudSyncService } from '@src/registry/contracts/cloudSync'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -68,43 +43,63 @@ import {
 } from '@src/registry/contracts/commands'
 import { engineConnectionService } from '@src/registry/contracts/engineConnection'
 import { engineSceneRuntimeExtensionsSlot } from '@src/registry/contracts/engineScene'
-import { executingEditorService } from '@src/registry/contracts/executingEditor'
+import {
+  type FileOperationsRegistryService,
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
 import {
   homeProjectActionsService,
-  homeProjectEntriesValueSpec,
+  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
+import {
+  type InteractionPerformanceService,
+  interactionPerformanceService,
+} from '@src/registry/contracts/interactionPerformance'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import {
   getProjectLibraryCreateProjectOperation,
-  projectLibraryTypesValueSpec,
+  projectLibrariesService,
+  projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
+import {
+  type ProjectSessionService,
+  projectSession,
+} from '@src/registry/contracts/projectSession'
 import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import { systemIOService } from '@src/registry/contracts/systemIO'
 import {
   type UserFeaturesRegistryService,
   userFeaturesService,
 } from '@src/registry/contracts/userFeatures'
-import { wasmPromiseValueSpec } from '@src/registry/contracts/wasm'
-import { zdsPluginActivationSettingsValueSpec } from '@src/registry/createZdsPlugin'
+import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import {
+  type ZdsPluginActivationSetting,
+  zdsPluginActivationSettingsFacet,
+} from '@src/registry/createZdsPlugin'
 import {
   appRegistryOverridesSlot,
-  appRegistryServicesSlot,
   coreRegistryItems,
 } from '@src/registry/registry'
-import type { SnapshotFrom, Subscription } from 'xstate'
-import { createActor } from 'xstate'
+import {
+  factory as defineFactory,
+  slot as createSlot,
+  type Extension,
+  plugins,
+  provide,
+  Registry,
+} from 'plankton'
+import type { SnapshotFrom } from 'xstate'
 
-const CLOUD_SYNC_PLUGIN_ID = 'cloud-sync'
-const appCommandsSlot = new Slot()
-
+const appCommandsSlot = createSlot([], Symbol())
+const appViewportScreenshotSlot = createSlot([], Symbol())
 type AppRegistryOptions = {
-  registryOverrides?: readonly RegistryItem[]
+  registryOverrides?: readonly Extension[]
 }
-
 function zookeeperReplayChangesProjectFileSet(
   replayFiles: readonly PreparedZookeeperPatchFileReplay[]
 ) {
@@ -113,7 +108,6 @@ function zookeeperReplayChangesProjectFileSet(
       replayFile.previousContent === null || replayFile.nextContent === null
   )
 }
-
 function getZookeeperReplayFallbackFilePath(
   project: ZDSProject,
   deletedPaths: Set<string>
@@ -123,47 +117,22 @@ function getZookeeperReplayFallbackFilePath(
     defaultFile,
     ...project.files.map((file) => file.path),
   ].filter((path, index, paths) => paths.indexOf(path) === index)
-
   return candidates.find((path) => path && !deletedPaths.has(path))
 }
 
-function normalizeProjectLibrarySettingPath(path: string) {
-  return path.trim().replaceAll('\\', '/').replace(/\/+$/g, '')
-}
-
-// We set some of our singletons on the window for debugging and E2E tests
+// The boot layer exposes the app for debugging and E2E tests.
 declare global {
   interface Window {
     app: App
-    engineCommandManager: ConnectionManager
-    rustContext: RustContext
-    engineDebugger: Debugger
-    /** Dev helper: on each click, logs two `makeMouseHelpers` lines (see buildSingletons). */
-    enableMousePositionLogs?: () => void
-    enableFillet?: () => void
-    zoomToFit?: () => void
-    /** Dev flag read by fillet debugging paths */
-    _enableFillet?: boolean
   }
 }
-
 export type AppAuthSystem = AuthRegistryService
-
 export type AppCommandSystem = CommandSystemService
-
 export type AppSettingsSystem = SettingsRegistryService
-
 export type AppBillingSystem = BillingRegistryService
-
 export type AppUserFeaturesSystem = UserFeaturesRegistryService
-
 export type AppLayoutSystem = LayoutService
-
 export type AppRegistrySystem = Registry
-
-export type AppDebug = {
-  mlEphantManagerActor?: MlEphantManagerActor
-}
 
 /** All of the subsystems needed to run the ZDS app */
 export interface AppSubsystems {
@@ -178,18 +147,27 @@ export interface AppSubsystems {
   userFeatures: AppUserFeaturesSystem
   layout: AppLayoutSystem
   registry: AppRegistrySystem
+  registryReady?: Promise<void>
 }
-
 export class App implements AppSubsystems {
-  public projectSignal: Signal<ZDSProject | undefined> = signal(undefined)
-  public currentProjectLibraryIdSignal: Signal<string | undefined> =
-    signal(undefined)
-  public debug: AppDebug = {}
+  public get fileOperations(): FileOperationsRegistryService {
+    return this.registry.required(fileOperationsService)
+  }
+  declare readonly interactionPerformance?: InteractionPerformanceService
+  public get projectSession(): ProjectSessionService {
+    return this.registry.required(projectSession)
+  }
+  public get projectSignal(): Signal<ZDSProject | undefined> {
+    return this.projectSession.project
+  }
+  public get currentProjectLibraryIdSignal(): Signal<string | undefined> {
+    return this.projectSession.currentProjectLibraryId
+  }
   get project() {
-    return this.projectSignal.value
+    return this.projectSession.getProject()
   }
   set project(newProject: ZDSProject | undefined) {
-    this.projectSignal.value = newProject
+    this.projectSession.setProject(newProject)
   }
   singletons: ReturnType<typeof this.buildSingletons>
   /**
@@ -220,17 +198,14 @@ export class App implements AppSubsystems {
   layout: AppLayoutSystem
   /** The registry system for the application */
   registry: AppRegistrySystem
-  /**
-   * The interface to reading/writing to IO.
-   * TODO: We have agreed to move away from this XState approach, towards a class + signals approach.
-   */
-  systemIOActor: SystemIOActor
-
-  // TODO: refactor this to not require keeping around the last settings to compare to
-  private lastSettings: SaveSettingsPayload
+  get projectOperations() {
+    return this.registry.required(projectOperationsService)
+  }
+  get projectLibraries() {
+    return this.registry.required(projectLibrariesService)
+  }
   private activeWasmInstance: ModuleType | undefined
   private unsubscribeFromActiveWasmInstance: (() => void) | undefined
-
   constructor(subsystems: AppSubsystems) {
     this.wasmPromise = subsystems.wasmPromise
     this.auth = subsystems.auth
@@ -242,22 +217,19 @@ export class App implements AppSubsystems {
     this.settings = subsystems.settings
     this.layout = subsystems.layout
     this.registry = subsystems.registry
+    this.registryWork = subsystems.registryReady ?? Promise.resolve()
+    if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1') {
+      this.interactionPerformance = this.registry.required(
+        interactionPerformanceService
+      )
+    }
     this.userFeatures = subsystems.userFeatures
-    this.systemIOActor = createActor(systemIOMachineImpl, {
-      input: {
-        wasmInstancePromise: this.wasmPromise,
-        app: this,
-      },
-    }).start()
-
     this.syncAppCommands()
     this.commands.actor.send({
       type: 'Set userFeatures',
       data: this.userFeatures,
     })
     this.auth.actor.subscribe(this.syncUserFeaturesFromAuth)
-    this.auth.actor.subscribe(this.syncCloudSyncRuntimePolicy)
-    this.userFeatures.actor.subscribe(this.syncCloudSyncRuntimePolicy)
     this.userFeatures.actor.subscribe(this.syncAppCommands)
     this.userFeatures.actor.subscribe(this.syncKclRuntimeFlags)
     this.userFeatures.actor.subscribe(this.syncPluginSettingsFromCurrent)
@@ -268,13 +240,7 @@ export class App implements AppSubsystems {
       .then(this.setActiveWasmInstance)
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
-    this.syncCloudSyncRuntimePolicy()
-
     this.singletons = this.buildSingletons()
-    this.lastSettings = getAllCurrentSettings(
-      getOnlySettingsFromContext(this.settings.actor.getSnapshot().context)
-    )
-    this.settings.actor.subscribe(this.syncCloudSyncRuntimePolicy)
     this.settings.actor.subscribe(this.syncPluginSettings)
     this.syncPluginSettingsFromCurrent()
   }
@@ -287,29 +253,39 @@ export class App implements AppSubsystems {
     registryOverrides = [],
   }: AppRegistryOptions = {}) {
     const appRegistry = new Registry()
-    appRegistry.configure([
-      appRegistryOverridesSlot.of(...registryOverrides),
-      appCommandsSlot.of(),
-      appRegistryServicesSlot.of(),
-      engineSceneRuntimeExtensionsSlot.of(),
+    const registryReady = appRegistry.configure([
+      createSlot([...registryOverrides], appRegistryOverridesSlot.key),
+      defineFactory({
+        ...appCommandsSlot,
+        create: () => ({
+          items: [],
+        }),
+      }),
+      defineFactory({
+        ...appViewportScreenshotSlot,
+        create: () => ({
+          items: [],
+        }),
+      }),
+      createSlot([], engineSceneRuntimeExtensionsSlot.key),
       ...coreRegistryItems,
     ])
+    void registryReady.catch(reportRejection)
     const wasmPromise =
-      appRegistry.get(wasmPromiseValueSpec) ??
+      appRegistry.get(wasmPromiseFacet) ??
       Promise.reject(new Error('Missing WASM promise registry value.'))
-    const auth = appRegistry.get(authService)
-    const machineManager = appRegistry.get(machineManagerService).manager
-    const userFeatures = appRegistry.get(userFeaturesService)
-    const commands = appRegistry.get(commandSystemService)
-    const settings = appRegistry.get(settingsService)
-    const billing = appRegistry.get(billingService)
-    const layout = appRegistry.get(layoutService)
+    const auth = appRegistry.required(authService)
+    const machineManager = appRegistry.required(machineManagerService).manager
+    const userFeatures = appRegistry.required(userFeaturesService)
+    const commands = appRegistry.required(commandSystemService)
+    const settings = appRegistry.required(settingsService)
+    const billing = appRegistry.required(billingService)
+    const layout = appRegistry.required(layoutService)
     layout.get()
-    const engineCommandManager = appRegistry.get(
+    const engineCommandManager = appRegistry.required(
       engineConnectionService
     ).manager
-    const rustContext = appRegistry.get(rustContextService).context
-
+    const rustContext = appRegistry.required(rustContextService).context
     return {
       wasmPromise,
       auth,
@@ -322,6 +298,7 @@ export class App implements AppSubsystems {
       userFeatures,
       layout,
       registry: appRegistry,
+      registryReady,
     }
   }
 
@@ -340,15 +317,40 @@ export class App implements AppSubsystems {
       AppRegistryOptions = {}
   ) {
     const { registryOverrides, ...subsystems } = provided
-    const defaults = App.getDefaultSystems({ registryOverrides })
+    const defaults = App.getDefaultSystems({
+      registryOverrides,
+    })
     const combined = Object.assign(defaults, subsystems)
     return new App(combined)
   }
-
-  async openProject(projectIORef: Project) {
+  private fileRouteLoadGeneration = 0
+  beginFileRouteLoad(signal: AbortSignal) {
+    const generation = ++this.fileRouteLoadGeneration
+    return () => {
+      if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
+        // React Router models cancelled loaders as rejected AbortErrors.
+        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+        throw new DOMException('Superseded file route load', 'AbortError')
+      }
+    }
+  }
+  async openProject(
+    projectIORef: Project,
+    assertCurrent: () => void = () => {}
+  ) {
+    const ownedProject = await projectWithLibraryOwnership(
+      projectIORef,
+      this.settings.get().app.libraries.current
+    )
+    assertCurrent()
+    const projectIORefSignal = signal(ownedProject)
+    const nextProject = await ZDSProject.open(projectIORefSignal, this)
+    assertCurrent()
     this.disposeProjectHistoryExtensions?.()
-    const projectIORefSignal = signal(projectIORef)
-    this.project = await ZDSProject.open(projectIORefSignal, this)
+    // We only ever allow one project to be open at a time in the app,
+    // so we gotta clean up after ourselves and close any open project.
+    this.project?.close()
+    this.project = nextProject
 
     // These extensions make global project operations un/redoable.
     this.disposeProjectHistoryExtensions = effect(() => {
@@ -357,12 +359,16 @@ export class App implements AppSubsystems {
       if (!project || !executingEditor) {
         return
       }
-
       const disposeFSHistory = buildFSHistoryExtension(
-        this.systemIOActor,
+        {
+          fileOperations: this.fileOperations,
+          projectSession: this.projectSession,
+          projectLibraries: this.projectLibraries,
+        },
         executingEditor
       )
       const disposeZookeeperHistory = buildZookeeperHistoryExtension({
+        fileOperations: this.fileOperations,
         kclManager: executingEditor,
         onCurrentFileDelete: async (deletedPaths) => {
           const fallbackPath = getZookeeperReplayFallbackFilePath(
@@ -376,7 +382,6 @@ export class App implements AppSubsystems {
               )
             )
           }
-
           await project.openEditor(fallbackPath, executingEditor)
         },
         onActiveFileRestore: async (restoredPath, restoredContents) => {
@@ -389,62 +394,34 @@ export class App implements AppSubsystems {
         onProjectFilesReplay: async (replayFiles) => {
           await project.syncReplayedFilesToRust(replayFiles)
           if (zookeeperReplayChangesProjectFileSet(replayFiles)) {
-            this.systemIOActor.send({
-              type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-            })
+            this.projectLibraries.refreshProjects().catch(reportRejection)
           }
         },
       })
-
       return () => {
         disposeFSHistory()
         disposeZookeeperHistory()
       }
     })
-
-    // TODO: Rework the systemIOActor to fit into the system better,
-    // so that the project doesn't need to subscribe to it.
-    this.systemIOActor.subscribe(({ context }) => {
-      const foundProject = (context.folders ?? []).find(
-        (p) =>
-          p.name === projectIORefSignal.value.name &&
-          p.path === projectIORefSignal.value.path
-      )
-      if (foundProject && projectIORefSignal.value !== foundProject) {
-        projectIORefSignal.value = foundProject
-      }
-    })
-
-    this.unsubscribeFromSettings = this.settings.actor.subscribe(
-      this.onSettingsUpdate
-    )
-
     return this.project
   }
-  private unsubscribeFromSettings: Subscription | undefined = undefined
   private disposeProjectHistoryExtensions: (() => void) | undefined = undefined
-  dispose() {
+  private hasStoppedSubsystems = false
+  private stopSubsystems() {
+    if (this.hasStoppedSubsystems) return
+    this.hasStoppedSubsystems = true
     this.closeProject()
+    this.singletons.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
-    this.systemIOActor.stop()
-    this.settings.actor.stop()
-    this.commands.actor.stop()
-    this.auth.actor.stop()
-    this.billing.actor.stop()
-    this.userFeatures.actor.stop()
-    this.registry[Symbol.dispose]()
   }
-
   closeProject() {
+    this.registry.optional(projectSessionService)?.closeProject()
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
-    this.unsubscribeFromSettings?.unsubscribe()
-    this.unsubscribeFromSettings = undefined
     this.project?.close()
     this.project = undefined
   }
-
   syncUserFeaturesFromAuth = (
     snapshot: SnapshotFrom<typeof this.auth.actor>
   ) => {
@@ -455,76 +432,44 @@ export class App implements AppSubsystems {
       })
       return
     }
-
     if (snapshot.matches('loggedOut')) {
-      this.userFeatures.send({ type: UserFeaturesTransition.Clear })
+      this.userFeatures.send({
+        type: UserFeaturesTransition.Clear,
+      })
     }
   }
-
-  syncCloudSyncRuntimePolicy = () => {
-    if (typeof window === 'undefined') {
-      return
-    }
-
-    const authSnapshot = this.auth.actor.getSnapshot()
-    const token = authSnapshot.matches('loggedIn')
-      ? authSnapshot.context.token
-      : undefined
-    const enabled =
-      Boolean(token) &&
-      this.cloudSyncPluginSettingEnabled() &&
-      userFeaturesContextHas(
-        this.userFeatures.actor.getSnapshot().context,
-        OPFS_CLOUD_FEATURE_FLAG,
-        false
-      )
-
-    this.registry.get(cloudSyncService).configure({
-      enabled,
-      token,
-      syncExistingLocalProjects: !window.electron,
-    })
-  }
-
-  private cloudSyncPluginSettingEnabled = () => {
-    const cloudSyncSetting = (
-      this.settings.actor.getSnapshot().context as unknown as Record<
-        string,
-        Record<string, { current?: unknown } | undefined> | undefined
-      >
-    ).plugins?.[CLOUD_SYNC_PLUGIN_ID]
-
-    return cloudSyncSetting?.current === true
-  }
-
   setActiveWasmInstance = (wasmInstance: ModuleType) => {
     this.activeWasmInstance = wasmInstance
     this.syncKclRuntimeFlags()
   }
-
   syncKclRuntimeFlags = () => {
     if (!this.activeWasmInstance) {
       return
     }
-
     setKclRuntimeFlagsOnWasm(this.activeWasmInstance, this.userFeatures)
   }
-
   getCreateProjectLibraryTargets = () => {
-    const libraryTypes = this.registry.get(projectLibraryTypesValueSpec)
+    const libraryTypes = this.registry.get(projectLibraryTypesFacet)
     const settings = getOnlySettingsFromContext(
       this.settings.actor.getSnapshot().context
     )
     const libraries = projectLibrariesFromSettings(
-      settings.app.libraries.current
+      settings.app.libraries.current,
+      libraryTypes
     )
     const targets = libraries.flatMap((library) => {
       const createProject = getProjectLibraryCreateProjectOperation(
         libraryTypes.get(library.type),
         library
       )
-
-      return createProject ? [{ library, createProject }] : []
+      return createProject
+        ? [
+            {
+              library,
+              createProject,
+            },
+          ]
+        : []
     })
 
     // Configured libraries exist but none can create a project — the user would
@@ -535,49 +480,47 @@ export class App implements AppSubsystems {
         'No project library can create projects; the configured libraries have no available createProject handler.'
       )
     }
-
     return targets
   }
-
   syncAppCommands = () => {
-    const enableProjectDirectoryCommands =
-      typeof window !== 'undefined' &&
-      (Boolean(window.electron) ||
-        userFeaturesContextHas(
-          this.userFeatures.actor.getSnapshot().context,
-          OPFS_CLOUD_FEATURE_FLAG,
-          false
-        ))
-
-    this.registry.reconfigure(appCommandsSlot, [
-      defineRegistryItem({
-        id: 'app.global-commands',
-        provides: [
-          ...createAuthCommands({ authActor: this.auth.actor }).map(
-            provideCommand
-          ),
+    this.queueRegistry(() =>
+      this.registry.replace(appCommandsSlot, [
+        [
+          ...createAuthCommands({
+            authActor: this.auth.actor,
+          }).map(provideCommand),
           ...createProjectCommands({
-            systemIOActor: this.systemIOActor,
-            enableProjectDirectoryCommands,
+            projectOperations: this.projectOperations,
+            projectSession: this.projectSession,
+            projectLibraries: this.projectLibraries,
             getCurrentProjectDirectoryName: () =>
               this.settings.actor.getSnapshot().context.currentProject?.name,
+            getCurrentProjectPath: () =>
+              this.settings.actor.getSnapshot().context.currentProject?.path,
             getCurrentProjectLibraryId: () =>
               this.currentProjectLibraryIdSignal.value,
+            getDefaultProjectUnits: () =>
+              this.settings.actor
+                .getSnapshot()
+                .context.modeling.defaultUnit.getFallback('project'),
+            getProjectLibraries: () =>
+              projectLibrariesFromSettings(
+                this.settings.actor.getSnapshot().context.app.libraries.current,
+                this.registry.get(projectLibraryTypesFacet)
+              ),
             getCreateProjectLibraryTargets: this.getCreateProjectLibraryTargets,
             getHomeProjectActions: () =>
-              this.registry.get(homeProjectActionsService),
+              this.registry.required(homeProjectActionsService),
             getHomeProjectEntries: () =>
-              this.registry.get(homeProjectEntriesValueSpec),
+              this.registry.get(homeProjectEntriesFacet),
           }).map(provideCommand),
         ],
-      }),
-    ])
+      ])
+    )
   }
-
   syncPluginSettingsFromCurrent = () => {
     this.syncPluginSettings(this.settings.actor.getSnapshot())
   }
-
   private getPluginActivationSettingValue = (
     snapshot: SnapshotFrom<typeof this.settings.actor>,
     activationSetting: {
@@ -588,243 +531,98 @@ export class App implements AppSubsystems {
     return (
       snapshot.context as unknown as Record<
         string,
-        | Record<string, { current?: unknown; user?: unknown } | undefined>
+        | Record<
+            string,
+            | {
+                current?: unknown
+                user?: unknown
+              }
+            | undefined
+          >
         | undefined
       >
     )[activationSetting.category]?.[activationSetting.settingName]
   }
-
-  /**
-   * Product policy: Cloud sync is feature-gated, but feature-flagged users
-   * should get the plugin enabled by default.
-   *
-   * Keep the plugin's static default off so registry startup stays
-   * deterministic. Once settings and user features are both settled in the app
-   * runtime, this writes the user-level enablement.
-   *
-   * Desktop is opt-in: only write when there is no existing user preference, so
-   * an explicit opt-out is respected. Web treats cloud sync as the project
-   * storage layer rather than an optional feature, so it is mandatory for
-   * eligible users regardless of any prior opt-out (the toggle is also hidden
-   * on web via the plugin activation setting). This makes the setting the
-   * single source of truth that everything downstream follows.
-   */
-  private maybeEnableCloudSyncPluginForFeature = (
-    snapshot: SnapshotFrom<typeof this.settings.actor>,
-    pluginActivationSettings: Map<
-      string,
-      {
-        category: string
-        settingName: string
-      }
-    >
+  private getPluginActivationPlatform = () => {
+    if (typeof window === 'undefined') {
+      return undefined
+    }
+    return window.electron ? 'desktop' : 'web'
+  }
+  private hasPluginActivationFeature = (
+    activationSetting: ZdsPluginActivationSetting | undefined
   ) => {
-    if (!snapshot.matches('idle')) {
-      return false
+    const feature = activationSetting?.featurePolicy?.feature
+    if (!feature) {
+      return true
     }
-
-    const activationSetting = pluginActivationSettings.get(CLOUD_SYNC_PLUGIN_ID)
-    if (!activationSetting) {
-      return false
-    }
-
-    const settingValue = this.getPluginActivationSettingValue(
-      snapshot,
-      activationSetting
+    return userFeaturesContextHas(
+      this.userFeatures.actor.getSnapshot().context,
+      feature,
+      false
     )
-    if (!settingValue || settingValue.current === true) {
-      return false
-    }
-
-    const isWeb = typeof window !== 'undefined' && !window.electron
-    if (!isWeb && settingValue.user !== undefined) {
-      return false
-    }
-
-    if (
-      !userFeaturesContextHas(
-        this.userFeatures.actor.getSnapshot().context,
-        OPFS_CLOUD_FEATURE_FLAG,
-        false
-      )
-    ) {
-      return false
-    }
-
-    this.settings.actor.send({
-      type: `set.${activationSetting.category}.${activationSetting.settingName}`,
-      data: {
-        level: 'user',
-        value: true,
-      },
-    } as never)
-    return true
   }
 
   /**
-   * Product policy: enabling Cloud sync materializes the explicit Personal
-   * Cloud library row in user settings.
+   * Apply declarative plugin activation policy after settings have settled.
    *
-   * This is intentionally tied to the plugin activation lifecycle instead of a
-   * plugin-side startup reconciliation pass. Desktop keeps directory and cloud
-   * libraries side by side; web treats Personal Cloud as the canonical project
-   * library and replaces only the recognized default directory row.
+   * Static plugin defaults stay deterministic during registry startup. Runtime
+   * policy can then opt feature-flagged users into plugins at the user setting
+   * level, while preserving explicit opt-outs unless a plugin declares that it is
+   * required infrastructure on the current platform.
    */
-  private materializePersonalCloudLibraryOnEnable = (
-    snapshot: SnapshotFrom<typeof this.settings.actor>
+  private maybeApplyPluginActivationPolicy = (
+    snapshot: SnapshotFrom<typeof this.settings.actor>,
+    pluginActivationSettings: Map<string, ZdsPluginActivationSetting>
   ) => {
     if (!snapshot.matches('idle')) {
       return false
     }
-
-    const currentLibraries = snapshot.context.app.libraries?.current ?? []
-    const defaultDirectoryLibraryPaths = new Set(
-      [
-        snapshot.context.app.projectDirectory?.current,
-        snapshot.context.app.projectDirectory?.default,
-        ...(snapshot.context.app.libraries?.default ?? [])
-          .filter((library) => library.type === DIRECTORY_PROJECT_LIBRARY_TYPE)
-          .map((library) => library.path),
-      ]
-        .filter((path): path is string => Boolean(path?.trim()))
-        .map(normalizeProjectLibrarySettingPath)
-    )
-    const defaultCloudLibrary = getDefaultCloudProjectLibrarySetting()
-    const isDefaultCloudLibrary = (library: ProjectLibrarySetting) =>
-      library.type === defaultCloudLibrary.type &&
-      library.path === defaultCloudLibrary.path
-    const shouldReplaceDirectoryLibraryOnWeb = (
-      library: ProjectLibrarySetting
-    ) =>
-      typeof window !== 'undefined' &&
-      !window.electron &&
-      library.type === DIRECTORY_PROJECT_LIBRARY_TYPE &&
-      defaultDirectoryLibraryPaths.has(
-        normalizeProjectLibrarySettingPath(library.path)
+    const platform = this.getPluginActivationPlatform()
+    for (const activationSetting of pluginActivationSettings.values()) {
+      const featurePolicy = activationSetting.featurePolicy
+      if (!featurePolicy?.defaultEnabled) {
+        continue
+      }
+      const settingValue = this.getPluginActivationSettingValue(
+        snapshot,
+        activationSetting
       )
-
-    let hasPersonalCloudLibrary = false
-    const nextLibraries = mergeProjectLibrarySettings(
-      currentLibraries.flatMap((library) => {
-        if (isDefaultCloudLibrary(library)) {
-          hasPersonalCloudLibrary = true
-          return [library]
-        }
-
-        if (shouldReplaceDirectoryLibraryOnWeb(library)) {
-          if (hasPersonalCloudLibrary) {
-            return []
-          }
-
-          hasPersonalCloudLibrary = true
-          return [defaultCloudLibrary]
-        }
-
-        return [library]
-      }),
-      hasPersonalCloudLibrary ? [] : [defaultCloudLibrary]
-    )
-
-    if (areProjectLibrarySettingsEqual(nextLibraries, currentLibraries)) {
-      return false
+      if (!settingValue || settingValue.current === true) {
+        continue
+      }
+      if (!this.hasPluginActivationFeature(activationSetting)) {
+        continue
+      }
+      const forceEnabled =
+        platform !== undefined &&
+        featurePolicy.forceEnabledOnPlatform === platform &&
+        !isPlaywright()
+      if (isPlaywright() && !forceEnabled) {
+        continue
+      }
+      if (!forceEnabled && settingValue.user !== undefined) {
+        continue
+      }
+      this.settings.actor.send({
+        type: `set.${activationSetting.category}.${activationSetting.settingName}`,
+        data: {
+          level: 'user',
+          value: true,
+        },
+      } as never)
+      return true
     }
-
-    this.settings.actor.send({
-      type: 'set.app.libraries',
-      data: {
-        level: 'user',
-        value: nextLibraries,
-      },
-    })
-    return true
+    return false
   }
 
   /**
    * Keep plugin runtime state aligned with the persisted settings model.
    *
    * Settings stay the source of truth. Plugin toggle services are an imperative
-   * projection of settled settings, and cloud-sync's feature-flag auto-enable
-   * policy is applied here so plugins do not mutate settings while the registry
-   * graph is being built.
+   * projection of settled settings, and activation policy is applied here so
+   * plugins do not mutate settings while the registry graph is being built.
    */
-  syncPluginSettings = (snapshot: SnapshotFrom<typeof this.settings.actor>) => {
-    const pluginActivationSettings = new Map(
-      this.registry
-        .get(zdsPluginActivationSettingsValueSpec)
-        .map((setting) => [setting.pluginId, setting])
-    )
-
-    if (!snapshot.matches('idle')) {
-      return
-    }
-
-    if (
-      this.maybeEnableCloudSyncPluginForFeature(
-        snapshot,
-        pluginActivationSettings
-      )
-    ) {
-      return
-    }
-
-    const activePluginIds: string[] = []
-    let shouldMaterializePersonalCloudLibrary = false
-
-    for (const plugin of this.registry.get(pluginsValueSpec)) {
-      const activationSetting = pluginActivationSettings.get(plugin.id)
-      if (!activationSetting) {
-        continue
-      }
-
-      const settingValue = this.getPluginActivationSettingValue(
-        snapshot,
-        activationSetting
-      )
-      const settingDesiredActive = settingValue?.current
-      if (typeof settingDesiredActive !== 'boolean') {
-        continue
-      }
-      const featureAllowsCloudSyncPlugin =
-        plugin.id !== CLOUD_SYNC_PLUGIN_ID ||
-        userFeaturesContextHas(
-          this.userFeatures.actor.getSnapshot().context,
-          OPFS_CLOUD_FEATURE_FLAG,
-          false
-        )
-      const desiredActive = settingDesiredActive && featureAllowsCloudSyncPlugin
-      if (desiredActive) {
-        activePluginIds.push(plugin.id)
-      }
-
-      const toggle = this.registry.get(plugin.service)
-      const wasActive = toggle.active.value
-      if (toggle.active.value === desiredActive) {
-        continue
-      }
-
-      if (desiredActive) {
-        toggle.enable()
-        if (plugin.id === CLOUD_SYNC_PLUGIN_ID && !wasActive) {
-          shouldMaterializePersonalCloudLibrary = true
-        }
-        continue
-      }
-
-      toggle.disable()
-    }
-
-    const syncActivePlugins =
-      typeof window !== 'undefined'
-        ? window.electron?.pluginIpc.syncActivePlugins
-        : undefined
-    if (syncActivePlugins) {
-      void syncActivePlugins(activePluginIds).catch(reportRejection)
-    }
-
-    if (shouldMaterializePersonalCloudLibrary) {
-      this.materializePersonalCloudLibraryOnEnable(snapshot)
-    }
-  }
 
   /**
    * Build the world!
@@ -833,190 +631,137 @@ export class App implements AppSubsystems {
     // TODO: Remove this and make the app handle no executing editor,
     // so we don't need to stub with empty strings
     const kclManager = new KclManager('', '', {
+      project: computed(() => this.project?.projectIORefSignal.value),
+      fileOperations: this.fileOperations,
+      textFileIO: this.projectSession.textFileIO,
+      modelingReady: () => this.project?.modelingReady ?? Promise.resolve(),
+      projectSession: this.projectSession,
       settings: this.settings.actor,
+      kclExecutionSettings: this.registry.required(kclExecutionSettingsService),
       wasmInstancePromise: this.wasmPromise,
       commandBar: this.commands.actor,
       projectPath: signal(''),
       engineCommandManager: this.engineCommandManager,
       rustContext: this.rustContext,
-      keymap: this.registry.get(keymapService),
+      userFeatures: this.userFeatures,
+      keymap: this.registry.required(keymapService),
     })
-
-    this.registry.reconfigure(appRegistryServicesSlot, [
-      defineRegistryItem({
-        id: 'app.runtime-services',
-        providesServices: [
-          provideService(
-            executingEditorService,
-            kclManager.executingEditorService
-          ),
-          provideService(systemIOService, {
-            actor: this.systemIOActor,
+    this.queueRegistry(() =>
+      this.registry.replace(appViewportScreenshotSlot, [
+        [
+          provide(viewportScreenshotService, {
+            capture: () =>
+              takeViewportScreenshot(kclManager.sceneInfra.localRenderer),
           }),
         ],
-      }),
-    ])
-    this.registry.get(lspService).attachKclManager(kclManager)
-
-    if (typeof window !== 'undefined') {
-      window.engineCommandManager = kclManager.engineCommandManager
-      window.rustContext = kclManager.rustContext
-      window.engineDebugger = EngineDebugger
-
-      /**
-       * On each click, logs two lines for `SceneFixture.makeMouseHelpers` /
-       * `convertPagePositionToStream` (e2e/playwright/fixtures/sceneFixture.ts).
-       * Adds a document listener per call.
-       */
-      window.enableMousePositionLogs = () => {
-        const onClick = (e: MouseEvent) => {
-          const streamEl = document.querySelector('[data-testid="stream"]')
-          const vw = document.documentElement.clientWidth
-          const vh = document.documentElement.clientHeight
-          if (!streamEl || vw <= 0 || vh <= 0) {
-            return
-          }
-          const r = streamEl.getBoundingClientRect()
-          if (r.width <= 0 || r.height <= 0) {
-            return
-          }
-          const cx = e.clientX
-          const cy = e.clientY
-          const ratioX = (cx - r.left) / r.width
-          const ratioY = (cy - r.top) / r.height
-          const pixelX = ratioX * vw
-          const pixelY = ratioY * vh
-          console.log(
-            `[mouse→e2e] makeMouseHelpers(${ratioX.toFixed(4)}, ${ratioY.toFixed(4)}, { format: 'ratio' })`
-          )
-          console.log(
-            `[mouse→e2e] makeMouseHelpers(${Math.round(pixelX)}, ${Math.round(pixelY)}, { steps: 20, format: 'pixels' })`
-          )
-        }
-        document.addEventListener('click', onClick, true)
-      }
-
-      window.enableFillet = () => {
-        window._enableFillet = true
-      }
-      window.zoomToFit = () => {
-        void kclManager.engineCommandManager.sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'zoom_to_fit',
-            object_ids: [],
-            padding: 0.2,
-            animated: false,
-          },
-        })
-      }
-    }
-
-    this.commands.actor.send({ type: 'Set kclManager', data: kclManager })
-
+      ])
+    )
+    this.registry.required(lspService).attachKclManager(kclManager)
     return {
       kclManager,
     }
   }
+  private registryWork: Promise<void> = Promise.resolve()
 
+  /** Wait until graph changes triggered by earlier graph changes also finish. */
+  get registryReady(): Promise<void> {
+    const current = this.registryWork
+    return current.then(() =>
+      current === this.registryWork ? undefined : this.registryReady
+    )
+  }
+  private queueRegistry(update: () => Promise<void>): void {
+    const next = this.registryWork.then(async () => {
+      if (!this.hasStoppedSubsystems) await update()
+    })
+    this.registryWork = next.catch(reportRejection)
+  }
+  private shutdown?: Promise<void>
+
+  /** Stop producers, finish queued graph changes, then await owned resource cleanup. */
+  dispose(): Promise<void> {
+    if (this.shutdown) return this.shutdown
+    this.stopSubsystems()
+    this.shutdown = Promise.all([
+      this.registryReady,
+      this.singletons.kclManager.waitForFileSaves(),
+    ])
+      .then(() => this.registry.dispose())
+      .finally(() => {
+        // Registry-owned consumers release their command subscriptions before the
+        // actors stop. The final stop also covers explicitly supplied subsystems.
+        this.settings.actor.stop()
+        this.commands.actor.stop()
+        this.auth.actor.stop()
+        this.billing.actor.stop()
+        this.userFeatures.actor.stop()
+      })
+    return this.shutdown
+  }
   /**
-   * Until we update these dependents of the settings to take settings
-   * as a dependency input, we must subscribe to updates from the outside.
+   * Keep plugin runtime state aligned with the persisted settings model.
+   *
+   * Settings stay the source of truth. Plugin toggle services are an imperative
+   * projection of settled settings, and activation policy is applied here so
+   * plugins do not mutate settings while the registry graph is being built.
    */
-  onSettingsUpdate = (snapshot: SnapshotFrom<typeof this.settings.actor>) => {
-    if (!this.project) {
-      return // Everything in here only matters inside a project.
-    }
-    const { context } = snapshot
-
-    // Update line wrapping
-    this.singletons.kclManager.setEditorLineWrapping(
-      context.textEditor.textWrapping.current
+  syncPluginSettings = (snapshot: SnapshotFrom<typeof this.settings.actor>) => {
+    const pluginActivationSettings = new Map(
+      this.registry
+        .get(zdsPluginActivationSettingsFacet)
+        .map((setting) => [setting.pluginId, setting])
     )
-
-    // Update engine highlighting
-    const newHighlighting = context.modeling.highlightEdges.current
+    if (!snapshot.matches('idle')) {
+      return
+    }
     if (
-      newHighlighting !== this.lastSettings.modeling.highlightEdges &&
-      this.singletons.kclManager.engineCommandManager.connection
+      this.maybeApplyPluginActivationPolicy(snapshot, pluginActivationSettings)
     ) {
-      this.singletons.kclManager.engineCommandManager
-        .setHighlightEdges(newHighlighting)
-        .catch(reportRejection)
+      return
     }
-
-    // Update cursor blinking
-    const newBlinking = context.textEditor.blinkingCursor.current
-    document.documentElement.style.setProperty(
-      '--cursor-color',
-      newBlinking ? 'auto' : 'transparent'
-    )
-    this.singletons.kclManager.setCursorBlinking(newBlinking)
-
-    // Update theme
-    const newTheme = context.app.theme.current
-    const newBackfaceColor = context.modeling.backfaceColor.current
-    Promise.all([
-      this.singletons.kclManager.updateTheme(newTheme),
-      ...(this.singletons.kclManager.engineCommandManager.connection?.connected
-        ? [
-            this.singletons.kclManager.engineCommandManager.setDefaultSystemProperties(
-              newBackfaceColor
-            ),
-          ]
-        : []),
-    ]).catch(reportRejection)
-
-    // Execute AST
-    try {
-      const relevantSetting = (s: SaveSettingsPayload) => {
-        const hasScaleGrid =
-          s.modeling.showScaleGrid !== context.modeling.showScaleGrid.current
-        const hasHighlightEdges =
-          s.modeling.highlightEdges !== context.modeling.highlightEdges.current
-        const hasBackfaceColor =
-          s.modeling.backfaceColor !== context.modeling.backfaceColor.current
-        return hasScaleGrid || hasHighlightEdges || hasBackfaceColor
+    return this.queueRegistry(async () => {
+      const activePluginIds: string[] = []
+      for (const plugin of this.registry.get(plugins)) {
+        const activationSetting = pluginActivationSettings.get(plugin.id)
+        if (!activationSetting) {
+          continue
+        }
+        const settingValue = this.getPluginActivationSettingValue(
+          snapshot,
+          activationSetting
+        )
+        const settingDesiredActive = settingValue?.current
+        if (typeof settingDesiredActive !== 'boolean') {
+          continue
+        }
+        const desiredActive =
+          settingDesiredActive &&
+          (!activationSetting.featurePolicy?.disableWithoutFeature ||
+            this.hasPluginActivationFeature(activationSetting))
+        if (desiredActive) {
+          activePluginIds.push(plugin.id)
+        }
+        const toggle = this.registry.required(plugin.service)
+        if (toggle.active.value === desiredActive) {
+          continue
+        }
+        if (desiredActive) {
+          await toggle.enable().catch(reportRejection)
+          continue
+        }
+        await toggle.disable().catch(reportRejection)
       }
-
-      const settingsIncludeNewRelevantValues = relevantSetting(
-        this.lastSettings
-      )
-
-      // Relevant settings requiring a cleared scene and re-exec
-      if (
-        settingsIncludeNewRelevantValues &&
-        this.singletons.kclManager.engineCommandManager.connection
-      ) {
-        this.singletons.kclManager.rustContext
-          .clearSceneAndBustCache(
-            jsAppSettings(this.settings.actor),
-            this.singletons.kclManager.path
-          )
-          .then(() => this.singletons.kclManager.executeCode())
-          .catch(reportRejection)
+      const syncActivePlugins =
+        typeof window !== 'undefined'
+          ? window.electron?.pluginIpc.syncActivePlugins
+          : undefined
+      if (syncActivePlugins) {
+        await syncActivePlugins(activePluginIds).catch(reportRejection)
       }
-    } catch (e) {
-      console.error('Error executing AST after settings change', e)
-    }
+    })
+  }
 
-    this.singletons.kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode =
-      context.app.allowOrbitInSketchMode.current
-
-    const newCurrentProjection = context.modeling.cameraProjection.current
-    if (
-      this.singletons.kclManager.sceneInfra.camControls &&
-      !this.singletons.kclManager.modelingState?.matches('Sketch')
-    ) {
-      this.singletons.kclManager.sceneInfra.camControls.engineCameraProjection =
-        newCurrentProjection
-    }
-
-    // TODO: Migrate settings to not be an XState actor so we don't need to save a snapshot
-    // of the last settings to know if they've changed.
-    this.lastSettings = getAllCurrentSettings(
-      getOnlySettingsFromContext(context)
-    )
+  disposeAsync() {
+    return this.dispose()
   }
 }

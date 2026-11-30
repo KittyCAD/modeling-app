@@ -1,9 +1,9 @@
 // Tube manifold
 // A manifold is a type of fitting that can be used to split or merge fluid flow in a system. Clamped tubes are typically referred to by their inner diameters, so the fittings are parameterized by their outer diameters
-// Categories: Automotive, Aerospace
+// Categories: Mechanical Components; Industrial & Manufacturing; Parametric
 
 // Set units
-@settings(defaultLengthUnit = in)
+@settings(defaultLengthUnit = in, kclVersion = 2.0)
 
 // Define parameters
 bodyDiameter = 5.8
@@ -26,9 +26,9 @@ portBoreSketch = sketch(on = XY) {
 
   horizontal(portRadiusGuide)
   distance([
-  portRadiusGuide.start,
-  portRadiusGuide.end
-]) == portDiameter / 2 - wallThickness
+    portRadiusGuide.start,
+    portRadiusGuide.end
+  ]) == portDiameter / 2 - wallThickness
 }
 
 portBoreRegion = region(segments = [portBoreSketch.portBore])
@@ -130,46 +130,43 @@ bodyProfile = sketch(on = XY) {
   horizontal(mainInnerRun)
 
   distance([
-  frontAxisGuide.start,
-  frontAxisGuide.end
-]) == portHeight
+    frontAxisGuide.start,
+    frontAxisGuide.end
+  ]) == portHeight
   distance([endCapGuide.start, endCapGuide.end]) == portCount * portSpacing
   distance([
-  frontInnerRadiusGuide.start,
-  frontInnerRadiusGuide.end
-]) == bodyDiameter / 2 - wallThickness
+    frontInnerRadiusGuide.start,
+    frontInnerRadiusGuide.end
+  ]) == bodyDiameter / 2 - wallThickness
   distance([frontWall.start, frontWall.end]) == wallThickness
   distance([frontOuterRun.start, frontOuterRun.end]) == beadDepth
   distance([beadSpanGuide.start, beadSpanGuide.end]) == beadRadius * 2
   distance([
-  beadRadiusGuide.start,
-  beadRadiusGuide.end
-]) == beadRadius
+    beadRadiusGuide.start,
+    beadRadiusGuide.end
+  ]) == beadRadius
   distance([
-  outerTopRadiusGuide.start,
-  outerTopRadiusGuide.end
-]) == bodyDiameter / 2
+    outerTopRadiusGuide.start,
+    outerTopRadiusGuide.end
+  ]) == bodyDiameter / 2
   distance([
-  outerSideRadiusGuide.start,
-  outerSideRadiusGuide.end
-]) == bodyDiameter / 2
+    outerSideRadiusGuide.start,
+    outerSideRadiusGuide.end
+  ]) == bodyDiameter / 2
   distance([
-  innerTopRadiusGuide.start,
-  innerTopRadiusGuide.end
-]) == bodyDiameter / 2 - wallThickness
+    innerTopRadiusGuide.start,
+    innerTopRadiusGuide.end
+  ]) == bodyDiameter / 2 - wallThickness
   distance([
-  innerSideRadiusGuide.start,
-  innerSideRadiusGuide.end
-]) == bodyDiameter / 2 - wallThickness
+    innerSideRadiusGuide.start,
+    innerSideRadiusGuide.end
+  ]) == bodyDiameter / 2 - wallThickness
 }
 
-bodyRegion = region(
-  point = [
-    0in,
-    bodyDiameter / 2 - (wallThickness / 2)
-  ],
-  sketch = bodyProfile,
-)
+bodyRegion = region(segments = [
+  bodyProfile.frontWall,
+  bodyProfile.frontOuterRun
+])
 bodyBlank = revolve(bodyRegion, axis = X)
 hide(bodyProfile)
 
@@ -195,9 +192,9 @@ bodyCutSketch = sketch(on = YZ) {
 
   horizontal(bodyCutRadiusGuide)
   distance([
-  bodyCutRadiusGuide.start,
-  bodyCutRadiusGuide.end
-]) == bodyDiameter / 2
+    bodyCutRadiusGuide.start,
+    bodyCutRadiusGuide.end
+  ]) == bodyDiameter / 2
 }
 
 bodyCutRegion = region(segments = [bodyCutSketch.bodyCutCircle])
@@ -243,9 +240,9 @@ portProfile = sketch(on = YZ) {
   distance([upperWall.start, upperWall.end]) == beadDepth
   distance([beadSpanGuide.start, beadSpanGuide.end]) == beadRadius * 2
   distance([
-  beadRadiusGuide.start,
-  beadRadiusGuide.end
-]) == beadRadius
+    beadRadiusGuide.start,
+    beadRadiusGuide.end
+  ]) == beadRadius
 }
 
 portRegion = region(point = [portDiameter / 4, portHeight / 2], sketch = portProfile)

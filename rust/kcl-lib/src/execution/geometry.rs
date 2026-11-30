@@ -8,6 +8,16 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use indexmap::IndexMap;
+use kcl_api::ArcCtor;
+use kcl_api::ArcDirection;
+use kcl_api::CircleCtor;
+use kcl_api::ControlPointSplineCtor;
+use kcl_api::Freedom;
+use kcl_api::LineCtor;
+use kcl_api::Number;
+use kcl_api::ObjectId;
+use kcl_api::Point2d as ApiPoint2d;
+use kcl_api::PointCtor;
 use kcl_api::UnitLength;
 use kcl_error::SourceRange;
 use kittycad_modeling_cmds::ModelingCmd;
@@ -37,15 +47,6 @@ use crate::execution::normalize_to_solver_distance_unit;
 use crate::execution::types::NumericType;
 use crate::execution::types::NumericTypeExt;
 use crate::execution::types::adjust_length;
-use crate::front::ArcCtor;
-use crate::front::CircleCtor;
-use crate::front::ControlPointSplineCtor;
-use crate::front::Freedom;
-use crate::front::LineCtor;
-use crate::front::Number;
-use crate::front::ObjectId;
-use crate::front::Point2d as ApiPoint2d;
-use crate::front::PointCtor;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::NodeRef;
 use crate::parsing::ast::types::TagDeclarator;
@@ -88,13 +89,12 @@ impl Geometry {
         }
     }
 
-    /// If this geometry is the result of a pattern, then return the ID of
-    /// the original sketch which was patterned.
-    /// Equivalent to the `id()` method if this isn't a pattern.
-    pub fn original_id(&self) -> uuid::Uuid {
+    /// Return the topology root to target when a pattern requests its
+    /// original geometry.
+    pub fn pattern_source_id(&self) -> uuid::Uuid {
         match self {
             Geometry::Sketch(s) => s.original_id,
-            Geometry::Solid(e) => e.original_id(),
+            Geometry::Solid(e) => e.topology_id(),
         }
     }
 }
@@ -182,7 +182,7 @@ impl ImportedGeometry {
         }
 
         ctx.engine
-            .ensure_async_command_completed(self.id, self.meta.first().map(|m| m.source_range))
+            .ensure_async_command_completed(&ctx.engine_batch, self.id, self.meta.first().map(|m| m.source_range))
             .await?;
 
         self.completed = true;
@@ -753,12 +753,9 @@ impl TryFrom<PlaneData> for PlaneInfo {
 impl From<&PlaneData> for PlaneKind {
     fn from(value: &PlaneData) -> Self {
         match value {
-            PlaneData::XY => PlaneKind::XY,
-            PlaneData::NegXY => PlaneKind::XY,
-            PlaneData::XZ => PlaneKind::XZ,
-            PlaneData::NegXZ => PlaneKind::XZ,
-            PlaneData::YZ => PlaneKind::YZ,
-            PlaneData::NegYZ => PlaneKind::YZ,
+            PlaneData::XY | PlaneData::NegXY => PlaneKind::XY,
+            PlaneData::XZ | PlaneData::NegXZ => PlaneKind::XZ,
+            PlaneData::YZ | PlaneData::NegYZ => PlaneKind::YZ,
             PlaneData::Plane(_) => PlaneKind::Custom,
         }
     }
@@ -766,15 +763,13 @@ impl From<&PlaneData> for PlaneKind {
 
 impl From<&PlaneInfo> for PlaneKind {
     fn from(value: &PlaneInfo) -> Self {
-        let data = PlaneData::Plane(value.clone());
-        PlaneKind::from(&data)
+        PlaneKind::from(&PlaneData::Plane(value.clone()))
     }
 }
 
 impl From<PlaneInfo> for PlaneKind {
     fn from(value: PlaneInfo) -> Self {
-        let data = PlaneData::Plane(value);
-        PlaneKind::from(&data)
+        PlaneKind::from(&PlaneData::Plane(value))
     }
 }
 
@@ -920,7 +915,9 @@ pub struct Sketch {
     /// The paths in the sketch.
     /// Only paths on the "outside" i.e. the perimeter.
     /// Does not include paths "inside" the profile (for example, edges made by subtracting a profile)
-    pub paths: Vec<Path>,
+    // Share accumulated paths when cloning a sketch; appending copies only the affected chunks.
+    #[ts(as = "Vec<Path>")]
+    pub paths: imbl::Vector<Path>,
     /// Inner paths, resulting from subtract2d to carve profiles out of the sketch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inner_paths: Vec<Path>,
@@ -1286,6 +1283,33 @@ pub struct Solid {
     #[serde(skip)]
     #[ts(skip)]
     pub value_id: uuid::Uuid,
+    /// The engine entity whose children correspond to the topology references
+    /// stored on this solid. Pattern copies retain their source topology,
+    /// while consuming operations and clones replace it with their output.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) topology_id: uuid::Uuid,
+    /// Source sketch or region whose tags receive this body's face information
+    /// in caller memory. Match this against the source's artifact ID, independently
+    /// of the body's topology. Modifications preserve it; independent copies clear it.
+    /// When unset, tag updates use the retained sketch's original topology ID.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) tag_update_source_artifact_id: Option<ArtifactId>,
+    /// The semantic body artifact from which a pattern copy was created.
+    /// Pattern commands replace `artifact_id` with the copy's engine entity
+    /// ID, so retain this to distinguish Sweep-backed bodies from composites.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) pattern_source_artifact_id: Option<ArtifactId>,
+    /// Body type known from the KCL operation that created this value.
+    ///
+    /// Mock execution cannot query the engine for this, so retain it when it
+    /// is known locally. Procedural operations whose result depends on engine
+    /// topology may leave it unset.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) best_guess_body_type: Option<kcmc::shared::BodyType>,
     /// The artifact ID of the solid.  Unlike `id`, this doesn't change.
     pub artifact_id: ArtifactId,
     /// The extrude surfaces.
@@ -1352,6 +1376,16 @@ pub enum SolidCreator {
     Procedural,
 }
 
+/// Whether a new body replaces its source or is an independent copy.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NewBodyKind {
+    /// Preserve the source region's tag updates through a replacement operation.
+    Replacement,
+    /// Fork from the source region. Don't update the source region's tags when
+    /// the new body is updated.
+    IndependentCopy,
+}
+
 impl Solid {
     pub fn sketch(&self) -> Option<&Sketch> {
         match &self.creator {
@@ -1377,6 +1411,33 @@ impl Solid {
 
     pub fn original_id(&self) -> uuid::Uuid {
         self.sketch().map(|sketch| sketch.original_id).unwrap_or(self.id)
+    }
+
+    pub(crate) fn topology_id(&self) -> uuid::Uuid {
+        self.topology_id
+    }
+
+    /// Make this solid a brand-new body produced by an operation. It now owns
+    /// the topology of `engine_id`, and any retained pattern provenance no
+    /// longer applies. Independent copies also stop updating their source
+    /// region's tags, including when mock execution does not remap child IDs.
+    pub(crate) fn become_new_body(&mut self, engine_id: uuid::Uuid, artifact_id: ArtifactId, kind: NewBodyKind) {
+        self.topology_id = engine_id;
+        self.pattern_source_artifact_id = None;
+        self.artifact_id = artifact_id;
+        match kind {
+            NewBodyKind::Replacement => {}
+            NewBodyKind::IndependentCopy => self.tag_update_source_artifact_id = None,
+        }
+    }
+
+    /// Make this solid a pattern copy. It gets a new top-level entity artifact
+    /// while retaining the source body's topology and semantic artifact
+    /// provenance.
+    pub(crate) fn become_pattern_copy(&mut self, copy_engine_id: uuid::Uuid) {
+        self.pattern_source_artifact_id.get_or_insert(self.artifact_id);
+        self.artifact_id = ArtifactId::new(copy_engine_id);
+        self.tag_update_source_artifact_id = None;
     }
 
     pub(crate) fn get_all_edge_cut_ids(&self) -> impl Iterator<Item = uuid::Uuid> + '_ {
@@ -2184,6 +2245,15 @@ impl ExtrudeSurface {
         }
     }
 
+    pub fn set_id(&mut self, id: uuid::Uuid) {
+        match self {
+            ExtrudeSurface::ExtrudePlane(ep) => ep.geo_meta.id = id,
+            ExtrudeSurface::ExtrudeArc(ea) => ea.geo_meta.id = id,
+            ExtrudeSurface::Fillet(f) => f.geo_meta.id = id,
+            ExtrudeSurface::Chamfer(c) => c.geo_meta.id = id,
+        }
+    }
+
     pub fn face_id(&self) -> uuid::Uuid {
         match self {
             ExtrudeSurface::ExtrudePlane(ep) => ep.face_id,
@@ -2298,7 +2368,7 @@ pub type UnsolvedPoint2dExpr = [UnsolvedExpr; 2];
 #[ts(export_to = "Geometry.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct ConstrainablePoint2d {
-    pub vars: crate::front::Point2d<SketchVarId>,
+    pub vars: kcl_api::Point2d<SketchVarId>,
     pub object_id: ObjectId,
 }
 
@@ -2313,7 +2383,7 @@ pub enum ConstrainablePoint2dOrOrigin {
 #[ts(export_to = "Geometry.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct ConstrainableLine2d {
-    pub vars: [crate::front::Point2d<SketchVarId>; 2],
+    pub vars: [kcl_api::Point2d<SketchVarId>; 2],
     pub object_id: ObjectId,
 }
 
@@ -2357,6 +2427,15 @@ pub enum UnsolvedSegmentKind {
         start_object_id: ObjectId,
         end_object_id: ObjectId,
         center_object_id: ObjectId,
+        /// The direction that the arc sweeps from its declared start to its
+        /// declared end. The solver and engine only understand
+        /// counterclockwise arcs, so code sending them the arc must use
+        /// [`ArcDirection::ccw_order`] to resolve which points to treat as the
+        /// sweep's start and end.
+        #[serde(default, skip_serializing_if = "ArcDirection::is_ccw")]
+        #[ts(as = "Option<ArcDirection>")]
+        #[ts(optional)]
+        direction: ArcDirection,
         construction: bool,
     },
     Circle {
@@ -2461,6 +2540,12 @@ pub enum SegmentKind {
         end_freedom: Option<Freedom>,
         #[serde(skip_serializing_if = "Option::is_none")]
         center_freedom: Option<Freedom>,
+        /// The direction that the arc sweeps from its declared start to its
+        /// declared end.
+        #[serde(default, skip_serializing_if = "ArcDirection::is_ccw")]
+        #[ts(as = "Option<ArcDirection>")]
+        #[ts(optional)]
+        direction: ArcDirection,
         construction: bool,
     },
     Circle {
@@ -2511,6 +2596,26 @@ pub struct SketchConstraint {
     pub meta: Vec<Metadata>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AngleRayDirection {
+    Forward,
+    Reverse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AngleSector {
+    One,
+    Two,
+    Three,
+    Four,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AngleConstraintMode {
+    LinesAtAngle,
+    PointsAtAngle { sector: AngleSector, inverse: bool },
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export_to = "Geometry.ts")]
 #[serde(rename_all = "camelCase")]
@@ -2518,6 +2623,14 @@ pub enum SketchConstraintKind {
     Angle {
         line0: ConstrainableLine2d,
         line1: ConstrainableLine2d,
+        #[serde(skip)]
+        #[ts(skip)]
+        mode: AngleConstraintMode,
+        #[serde(rename = "labelPosition")]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(rename = "labelPosition")]
+        #[ts(optional)]
+        label_position: Option<ApiPoint2d<Number>>,
     },
     Distance {
         points: [ConstrainablePoint2dOrOrigin; 2],

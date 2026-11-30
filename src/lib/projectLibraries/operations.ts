@@ -1,21 +1,41 @@
+import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import {
   createNewProjectDirectory,
+  getProjectInfo,
   isPathNotFoundError,
 } from '@src/lib/desktop'
-import { getUniqueProjectName } from '@src/lib/desktopFS'
+import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
+import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
-import type { FileEntry, Project } from '@src/lib/project'
-import { getProjectTitleFromUniqueDirectoryName } from '@src/lib/projectName'
+import type { Project } from '@src/lib/project'
+import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
+import {
+  getUniqueProjectNameFromNames,
+  getProjectDirectoryNameFromTitle,
+  getProjectTitleFromUniqueDirectoryName,
+} from '@src/lib/projectName'
+import {
+  prepareProjectTomlForDuplication,
+  setProjectDefaultFileInProjectTomlContents,
+} from '@src/lib/projectTomlMetadata'
+import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { v4 } from 'uuid'
 
-export interface MoveProjectIntoLocalDirectoryResult {
+export interface CloneProjectIntoLocalDirectoryResult {
   localProjectPath: string
   defaultFile?: string
 }
 
-async function getProjectDirectoryEntryNames(projectDirectoryPath: string) {
+async function getProjectDirectoryEntryNames(
+  fileOperations: FileOperationsRegistryService,
+  projectDirectoryPath: string
+) {
   try {
-    return await fsZds.readdir(projectDirectoryPath)
+    return await fileOperations.readDirectory(projectDirectoryPath)
   } catch (error) {
     if (isPathNotFoundError(error)) {
       return []
@@ -24,33 +44,33 @@ async function getProjectDirectoryEntryNames(projectDirectoryPath: string) {
   }
 }
 
-function projectEntriesFromNames(
-  projectDirectoryPath: string,
-  names: readonly string[]
-): FileEntry[] {
-  return names.map((name) => ({
-    name,
-    path: fsZds.join(projectDirectoryPath, name),
-    children: [],
-  }))
-}
-
 export async function createProjectInLocalDirectory({
+  fileOperations,
   projectDirectoryPath,
   requestedProjectName,
   requestedProjectTitle,
   wasmInstancePromise,
+  initialKclFile,
+  initialProject,
 }: {
+  fileOperations: FileOperationsRegistryService
   projectDirectoryPath: string
   requestedProjectName: string
   requestedProjectTitle: string
   wasmInstancePromise: Promise<ModuleType> | ModuleType
+  initialKclFile?: {
+    fileName: string
+    code: string
+  }
+  initialProject?: ProjectLibraryInitialProject
 }): Promise<Project> {
-  const existingProjectNames =
-    await getProjectDirectoryEntryNames(projectDirectoryPath)
-  const uniqueProjectName = getUniqueProjectName(
+  const existingProjectNames = await getProjectDirectoryEntryNames(
+    fileOperations,
+    projectDirectoryPath
+  )
+  const uniqueProjectName = getUniqueProjectNameFromNames(
     requestedProjectName,
-    projectEntriesFromNames(projectDirectoryPath, existingProjectNames)
+    existingProjectNames
   )
   const uniqueProjectTitle = getProjectTitleFromUniqueDirectoryName({
     requestedProjectTitle,
@@ -58,95 +78,173 @@ export async function createProjectInLocalDirectory({
     uniqueProjectDirectoryName: uniqueProjectName,
   })
 
+  if (initialProject) {
+    return createProjectFromFilesInLocalDirectory({
+      fileOperations,
+      projectDirectoryPath,
+      requestedProjectName,
+      projectName: uniqueProjectName,
+      projectTitle: uniqueProjectTitle,
+      initialProject,
+      wasmInstancePromise,
+    })
+  }
+
   return createNewProjectDirectory(
+    fileOperations,
     uniqueProjectName,
     await wasmInstancePromise,
+    initialKclFile?.code,
     undefined,
-    undefined,
-    undefined,
+    initialKclFile?.fileName,
     projectDirectoryPath,
     uniqueProjectTitle
   )
 }
 
-function getMovedDefaultFile({
-  sourceProjectPath,
-  targetProjectPath,
-  defaultFile,
+async function createProjectFromFilesInLocalDirectory({
+  fileOperations,
+  projectDirectoryPath,
+  requestedProjectName,
+  projectName,
+  projectTitle,
+  initialProject,
+  wasmInstancePromise,
 }: {
-  sourceProjectPath: string
-  targetProjectPath: string
-  defaultFile?: string
-}) {
-  if (!defaultFile) {
-    return undefined
+  fileOperations: FileOperationsRegistryService
+  projectDirectoryPath: string
+  requestedProjectName: string
+  projectName: string
+  projectTitle: string
+  initialProject: ProjectLibraryInitialProject
+  wasmInstancePromise: Promise<ModuleType> | ModuleType
+}): Promise<Project> {
+  const projectPath = fsZds.join(projectDirectoryPath, projectName)
+  const relativeProjectPath = getRelativePathIfContained(
+    projectDirectoryPath,
+    projectPath
+  )
+  if (!relativeProjectPath || relativeProjectPath.includes(fsZds.sep)) {
+    return Promise.reject(
+      new Error(
+        `The shared project contained an invalid project directory name: "${requestedProjectName}".`
+      )
+    )
   }
 
-  const relativeDefaultFile = fsZds.relative(sourceProjectPath, defaultFile)
-  if (
-    !relativeDefaultFile ||
-    relativeDefaultFile.startsWith('..') ||
-    relativeDefaultFile === fsZds.resolve(relativeDefaultFile)
-  ) {
-    return undefined
-  }
+  await createStagedProject(
+    fileOperations,
+    projectPath,
+    async (temporaryProjectPath) => {
+      for (const file of initialProject.files) {
+        if (file.requestedFileName === PROJECT_SETTINGS_FILE_NAME) {
+          continue
+        }
 
-  return fsZds.join(targetProjectPath, relativeDefaultFile)
+        const targetPath = fsZds.resolve(
+          temporaryProjectPath,
+          file.requestedFileName
+        )
+        if (!getRelativePathIfContained(temporaryProjectPath, targetPath)) {
+          return Promise.reject(
+            new Error(
+              `The shared project contained an invalid file path: "${file.requestedFileName}".`
+            )
+          )
+        }
+
+        await ensureDirectory(fileOperations, fsZds.dirname(targetPath))
+        await fileOperations.writeFile(targetPath, file.requestedData)
+      }
+
+      const sourceProjectToml = initialProject.files.find(
+        (file) => file.requestedFileName === PROJECT_SETTINGS_FILE_NAME
+      )
+      const projectTomlWithEntrypoint =
+        setProjectDefaultFileInProjectTomlContents(
+          sourceProjectToml
+            ? new TextDecoder().decode(sourceProjectToml.requestedData)
+            : '',
+          initialProject.entrypointFilePath
+        )
+      const projectToml = prepareProjectTomlForDuplication(
+        projectTomlWithEntrypoint,
+        projectTitle,
+        v4()
+      )
+      if (isErr(projectToml)) {
+        return Promise.reject(projectToml)
+      }
+      await fileOperations.writeFile(
+        fsZds.join(temporaryProjectPath, PROJECT_SETTINGS_FILE_NAME),
+        new TextEncoder().encode(projectToml)
+      )
+    }
+  )
+
+  return getProjectInfo(fileOperations, projectPath, await wasmInstancePromise)
 }
 
-async function moveProjectDirectory({
-  sourceProjectPath,
-  targetProjectPath,
-}: {
-  sourceProjectPath: string
-  targetProjectPath: string
-}) {
-  await fsZds.mkdir(fsZds.dirname(targetProjectPath), { recursive: true })
-
-  try {
-    await fsZds.rename(sourceProjectPath, targetProjectPath)
-    return
-  } catch {
-    // Fall back to copy/remove for cases like cross-device moves.
-  }
-
-  await fsZds.cp(sourceProjectPath, targetProjectPath, {
-    recursive: true,
-    force: false,
-  })
-  await fsZds.rm(sourceProjectPath, { recursive: true })
-}
-
-export async function moveProjectIntoLocalDirectory({
+/** Capture project files before creating an independent destination project. */
+export async function cloneProjectIntoLocalDirectory({
+  fileOperations,
   projectDirectoryPath,
   sourceProjectPath,
   sourceProjectName,
   defaultFile,
+  requestedProjectTitle = sourceProjectName,
+  wasmInstancePromise,
+  files: sourceFiles,
 }: {
+  fileOperations: FileOperationsRegistryService
   projectDirectoryPath: string
   sourceProjectPath: string
   sourceProjectName: string
   defaultFile?: string
-}): Promise<MoveProjectIntoLocalDirectoryResult> {
-  const existingProjectNames =
-    await getProjectDirectoryEntryNames(projectDirectoryPath)
-  const targetProjectName = getUniqueProjectName(
-    sourceProjectName,
-    projectEntriesFromNames(projectDirectoryPath, existingProjectNames)
+  requestedProjectTitle?: string
+  wasmInstancePromise: Promise<ModuleType> | ModuleType
+  files?: readonly { relativePath: string; data: Uint8Array }[]
+}): Promise<CloneProjectIntoLocalDirectoryResult> {
+  if (
+    getRelativePathIfContained(sourceProjectPath, projectDirectoryPath) !==
+    undefined
   )
-  const targetProjectPath = fsZds.join(projectDirectoryPath, targetProjectName)
-
-  await moveProjectDirectory({
-    sourceProjectPath,
-    targetProjectPath,
+    return Promise.reject(
+      new Error('The duplicate destination must be outside the source project.')
+    )
+  const entrypoint = defaultFile
+    ? getRelativePathIfContained(sourceProjectPath, defaultFile)?.replaceAll(
+        '\\',
+        '/'
+      )
+    : 'main.kcl'
+  if (!entrypoint)
+    return Promise.reject(
+      new Error('The project entrypoint must be inside the source project.')
+    )
+  const files =
+    sourceFiles ??
+    (await collectProjectFilesForUpload({
+      fileOperations,
+      projectRoot: sourceProjectPath,
+      includeIgnored: true,
+    }))
+  const project = await createProjectInLocalDirectory({
+    fileOperations,
+    projectDirectoryPath,
+    requestedProjectName: getProjectDirectoryNameFromTitle(
+      sourceProjectName,
+      'untitled'
+    ),
+    requestedProjectTitle,
+    wasmInstancePromise,
+    initialProject: {
+      files: files.map((file) => ({
+        requestedFileName: file.relativePath,
+        requestedData: Uint8Array.from(file.data),
+      })),
+      entrypointFilePath: entrypoint,
+    },
   })
-
-  return {
-    localProjectPath: targetProjectPath,
-    defaultFile: getMovedDefaultFile({
-      sourceProjectPath,
-      targetProjectPath,
-      defaultFile,
-    }),
-  }
+  return { localProjectPath: project.path, defaultFile: project.default_file }
 }

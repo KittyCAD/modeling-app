@@ -1,9 +1,11 @@
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-import type { LayoutsWithMetadata } from '@src/lib/layout/types'
+import type {
+  LayoutsWithMetadata,
+  PaneOpenBehavior,
+} from '@src/lib/layout/types'
 import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-import { useRef } from 'react'
 
 import { NIL as uuidNIL } from 'uuid'
 
@@ -23,7 +25,7 @@ import type {
 } from '@src/lib/settings/extensionSettings'
 import type {
   BaseUnit,
-  SettingProps,
+  SettingComponentProps,
   SettingsLevel,
 } from '@src/lib/settings/settingsTypes'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
@@ -31,113 +33,37 @@ import { Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
 import { capitaliseFC, isArray } from '@src/lib/utils'
 import { hexToRgba } from '@src/lib/utils'
-
-/**
- * A setting that can be set at the user or project level
- * @constructor
- */
-export class Setting<T = unknown> {
-  /**
-   * The current value of the setting, prioritizing project, then user, then default
-   */
-  public current: T
-  public hideOnLevel: SettingProps<T>['hideOnLevel']
-  public hideOnPlatform: SettingProps<T>['hideOnPlatform']
-  public hideWithoutFeature: SettingProps<T>['hideWithoutFeature']
-  public hideWithoutFeatureOnPlatform: SettingProps<T>['hideWithoutFeatureOnPlatform']
-  public commandConfig: SettingProps<T>['commandConfig']
-  public Component: SettingProps<T>['Component']
-  public description?: string
-  private validate: (v: T) => boolean
-  public readonly isEnabled: (c: SettingsType) => boolean
-  private _default: T
-  private _user?: T
-  private _project?: T
-
-  constructor(props: SettingProps<T>) {
-    this._default = props.defaultValue
-    this.current = props.defaultValue
-    this.validate = props.validate
-    this.isEnabled = props.isEnabled || (() => true)
-    this.description = props.description
-    this.hideOnLevel = props.hideOnLevel
-    this.hideOnPlatform = props.hideOnPlatform
-    this.hideWithoutFeature = props.hideWithoutFeature
-    this.hideWithoutFeatureOnPlatform = props.hideWithoutFeatureOnPlatform
-    this.commandConfig = props.commandConfig
-    this.Component = props.Component
-  }
-  /**
-   * The default setting. Overridden by the user and project if set
-   */
-  get default(): T {
-    return this._default
-  }
-  set default(v: T) {
-    this._default = this.validate(v) ? v : this._default
-    this.current = this.resolve()
-  }
-  /**
-   * The user-level setting. Overrides the default, overridden by the project
-   */
-  get user(): T | undefined {
-    return this._user
-  }
-  set user(v: T | undefined) {
-    this._user = v !== undefined ? (this.validate(v) ? v : this._user) : v
-    this.current = this.resolve()
-  }
-  /**
-   * The project-level setting. Overrides the user and default
-   */
-  get project(): T | undefined {
-    return this._project
-  }
-  set project(v: T | undefined) {
-    this._project = v !== undefined ? (this.validate(v) ? v : this._project) : v
-    this.current = this.resolve()
-  }
-  /**
-   * @returns {T} - The value of the setting, prioritizing project, then user, then default
-   * @todo - This may have issues if future settings can have a value that is valid but falsy
-   */
-  private resolve() {
-    return this._project !== undefined
-      ? this._project
-      : this._user !== undefined
-        ? this._user
-        : this._default
-  }
-  /**
-   * @param {SettingsLevel} level - The level to get the fallback for
-   * @returns {T} - The value of the setting above the given level, falling back as needed
-   */
-  public getFallback(level: SettingsLevel | 'default'): T {
-    return level === 'project'
-      ? this._user !== undefined
-        ? this._user
-        : this._default
-      : this._default
-  }
-  /**
-   * For the purposes of showing the `current` label in the command bar,
-   * is this setting at the given level the same as the given value?
-   */
-  public shouldShowCurrentLabel(
-    level: SettingsLevel | 'default',
-    valueToMatch: T
-  ): boolean {
-    return this[`_${level}`] === undefined
-      ? this.getFallback(level) === valueToMatch
-      : this[`_${level}`] === valueToMatch
-  }
-  public getParentLevel(level: SettingsLevel): SettingsLevel | 'default' {
-    return level === 'project' ? 'user' : 'default'
-  }
-}
+import { Setting } from '@src/lib/settings/Setting'
+import {
+  isViewportRendering,
+  viewportRenderingOptions,
+  type ViewportRendering,
+} from '@src/lib/settings/viewportRendering'
 
 const MS_IN_MINUTE = 1000 * 60
-const COLOR_INPUT_DEBOUNCE_MS = 500
+
+// Settings reloads must reuse this component so the native picker stays open.
+function BackfaceColorInput({
+  value,
+  updateValue,
+}: SettingComponentProps<string>) {
+  return (
+    <div className="flex items-center gap-3">
+      <input
+        type="color"
+        value={value.toLowerCase()}
+        onChange={(event) => {
+          const nextValue = event.target.value.toUpperCase()
+          updateValue(nextValue)
+        }}
+        className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
+      />
+      <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
+        {value.toUpperCase()}
+      </span>
+    </div>
+  )
+}
 
 function createCoreSettings() {
   const settings = {
@@ -328,10 +254,55 @@ function createCoreSettings() {
       }),
       enableSSAO: new Setting<boolean>({
         defaultValue: true,
+        hideOnLevel: 'project',
         description:
-          'Whether or not Screen Space Ambient Occlusion (SSAO) is enabled.',
+          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor in cloud rendering.',
         validate: (v) => typeof v === 'boolean',
-        hideOnPlatform: 'both', //for now
+        isEnabled: (context) =>
+          context.modeling.useLocalRenderer.current ||
+          context.modeling.viewportRendering.current === 'default',
+      }),
+      /**
+       * Whether the 3D scene is rendered on this device or streamed as video
+       * from the engine. Read once when the scene mounts, because each renderer
+       * needs its own kind of engine session.
+       */
+      useLocalRenderer: new Setting<boolean>({
+        defaultValue: false,
+        hideOnLevel: 'project',
+        description:
+          'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: {
+          inputType: 'boolean',
+        },
+        // geometryOnly reads as false without a session, so check for one first.
+        restartRequired: (value, engineCommandManager) =>
+          engineCommandManager.connection !== undefined &&
+          engineCommandManager.geometryOnly !== value,
+      }),
+      viewportRendering: new Setting<ViewportRendering>({
+        title: 'Rendering style',
+        hideOnLevel: 'project',
+        defaultValue: 'default',
+        description: 'Choose how streamed models look in the viewport.',
+        validate: isViewportRendering,
+        isEnabled: (context) => !context.modeling.useLocalRenderer.current,
+        hideWhenDisabled: true,
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.modeling.viewportRendering.current,
+          options: (_cmdContext, settingsContext) =>
+            viewportRenderingOptions.map((option) => ({
+              ...option,
+              isCurrent:
+                settingsContext.modeling.viewportRendering.shouldShowCurrentLabel(
+                  'user',
+                  option.value
+                ),
+            })),
+        },
       }),
       backfaceColor: new Setting<string>({
         defaultValue: DEFAULT_BACKFACE_COLOR,
@@ -343,32 +314,7 @@ function createCoreSettings() {
           defaultValueFromContext: (context) =>
             context.modeling.backfaceColor.current,
         },
-        Component: ({ value, updateValue }) => {
-          const colorInputDebounceRef = useRef<
-            ReturnType<typeof setTimeout> | undefined
-          >(undefined)
-
-          return (
-            <div className="flex items-center gap-3">
-              <input
-                type="color"
-                value={value.toLowerCase()}
-                onChange={(event) => {
-                  const nextValue = event.target.value.toUpperCase()
-                  clearTimeout(colorInputDebounceRef.current)
-                  colorInputDebounceRef.current = setTimeout(
-                    () => updateValue(nextValue),
-                    COLOR_INPUT_DEBOUNCE_MS
-                  )
-                }}
-                className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
-              />
-              <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
-                {value.toUpperCase()}
-              </span>
-            </div>
-          )
-        },
+        Component: BackfaceColorInput,
       }),
       /**
        * The controls for how to navigate the 3D view
@@ -438,22 +384,6 @@ function createCoreSettings() {
         hideOnLevel: 'project',
         description:
           'Enable touch events to navigate the 3D scene. When enabled, orbit with one-finger drag, pan with two-finger drag, and zoom with pinch.',
-        validate: (v) => typeof v === 'boolean',
-        commandConfig: {
-          inputType: 'boolean',
-        },
-      }),
-      /**
-       * Determines if new sketches should use the solver-based sketch mode.
-       * This setting is hidden and defaults to true. It now exists only so
-       * Playwright can set it to false for regression testing.
-       */
-      useSketchSolveMode: new Setting<boolean>({
-        hideOnLevel: 'project',
-        hideOnPlatform: 'both',
-        defaultValue: true,
-        description:
-          'Default to the solver-based sketch mode for all new projects.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -560,6 +490,14 @@ function createCoreSettings() {
           inputType: 'boolean',
         },
         hideOnLevel: 'project',
+      }),
+      showSketchGrid: new Setting<boolean>({
+        defaultValue: false,
+        description: 'Whether to show a grid while sketching.',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: {
+          inputType: 'boolean',
+        },
       }),
       fixedSizeGrid: new Setting<boolean>({
         defaultValue: true,
@@ -737,11 +675,26 @@ function createCoreSettings() {
     /**
      * App-owned layout settings.
      *
-     * These settings are intentionally hidden from the generic settings UI and
-     * command bar. They persist layout state that should travel through the same
-     * user settings file as plugin and other TypeScript-only settings.
+     * Layout preferences and hidden saved arrangements share the user settings
+     * file with other TypeScript-only settings.
      */
     layout: {
+      paneOpenBehavior: new Setting<PaneOpenBehavior>({
+        defaultValue: 'multiple',
+        description:
+          'Open multiple tabs together or a single tab at a time in each panel group.',
+        hideOnLevel: 'project',
+        validate: (v) => v === 'multiple' || v === 'single',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.layout.paneOpenBehavior.current,
+          options: [
+            { name: 'Multiple', value: 'multiple' },
+            { name: 'Single', value: 'single' },
+          ],
+        },
+      }),
       configs: new Setting<LayoutsWithMetadata>({
         defaultValue: {},
         hideOnLevel: 'project',
@@ -770,6 +723,7 @@ function createCoreSettings() {
     meta: {
       id: new Setting<string>({
         hideOnLevel: 'user',
+        hideOnPlatform: 'both',
         defaultValue: uuidNIL,
         description: 'The unique project identifier.',
         // Never allow the user to change the id, only view it.
@@ -812,6 +766,7 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>
   }

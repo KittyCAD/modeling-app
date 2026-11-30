@@ -2,7 +2,9 @@
   description = "zoo.dev modeling-app";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # Keep x86_64-darwin support while using a nixpkgs release with the
+    # identifying User-Agent fix for crates.io downloads.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
     rust-overlay.url = "github:oxalica/rust-overlay";
   };
 
@@ -14,14 +16,9 @@
     overlays = [
       (import rust-overlay)
       (self: super: {
-        rustToolchain = super.rust-bin.stable."1.96.0".default.override {
-          targets = ["wasm32-unknown-unknown"];
-          extensions = [
-            "rustfmt"
-            "llvm-tools-preview"
-            "rust-src"
-          ];
-        };
+        rustToolchain = (super.rust-bin.fromRustupToolchainFile ./rust/rust-toolchain.toml).override (args: {
+          extensions = args.extensions ++ ["llvm-tools-preview" "rust-src"];
+        });
 
         # stand-alone nightly formatter so we get the fancy unstable flags
         nightlyRustfmt = super.rust-bin.selectLatestNightlyWith (
@@ -112,7 +109,12 @@
 
           src = ./rust;
 
-          cargoLock.lockFile = ./rust/Cargo.lock;
+          cargoLock = {
+            lockFile = ./rust/Cargo.lock;
+            outputHashes = {
+              "gltf-1.3.0" = "sha256-5S5M2LiWSiHBcVhX83hcsH1+XDry/snN9mRA8kKsqrs=";
+            };
+          };
           cargoBuildFlags = [
             "-p"
             "kcl-language-server"

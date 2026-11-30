@@ -1,10 +1,9 @@
+import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+
 import type {
   KclProjectPublicationStatus,
   ProjectSummaryResponse,
 } from '@kittycad/lib'
-import { projects } from '@kittycad/lib'
-import { createKCClient } from '@src/lib/kcClient'
-import type { Project } from '@src/lib/project'
 import { useEffect, useMemo, useState } from 'react'
 
 export type ProjectStatus = {
@@ -12,10 +11,15 @@ export type ProjectStatus = {
   feedback?: string
 }
 
+type RemoteProjectReference = {
+  remoteProjectId?: string
+}
+
 /**
  * Fetches publication status for a single cloud-linked project by its ID.
  */
 export function useProjectStatus(
+  cloud: Pick<CloudStorageService, 'getProjectStatus'>,
   cloudProjectId: string | undefined,
   token?: string
 ): ProjectStatus | null {
@@ -27,20 +31,14 @@ export function useProjectStatus(
       return
     }
 
+    const projectId = cloudProjectId
     let cancelled = false
 
     async function fetchStatus() {
       try {
-        const client = createKCClient(token)
-        const remote = await projects.get_project({
-          client,
-          id: cloudProjectId!,
-        })
+        const result = await cloud.getProjectStatus(projectId)
         if (!cancelled) {
-          setStatus({
-            publicationStatus: remote.publication_status,
-            feedback: remote.publication?.feedback ?? undefined,
-          })
+          setStatus(result)
         }
       } catch (e) {
         console.error('Failed to fetch project status', e)
@@ -52,30 +50,36 @@ export function useProjectStatus(
     return () => {
       cancelled = true
     }
-  }, [token, cloudProjectId])
+  }, [token, cloudProjectId, cloud])
 
   return status
 }
 
 /**
- * Fetches publication statuses for all cloud-linked projects.
- * Uses a single `list_projects` call rather than N individual calls.
+ * Fetches publication statuses when Home contains a remote-linked project.
+ * Loads the complete project index instead of fetching each project individually.
  */
 export function useProjectStatuses(
-  localProjects: Project[] | undefined,
+  cloud: Pick<CloudStorageService, 'getProjectStatuses'>,
+  homeProjects: readonly RemoteProjectReference[] | undefined,
   token?: string
 ): Map<string, ProjectStatus> {
   const [remoteProjects, setRemoteProjects] = useState<
     ProjectSummaryResponse[]
   >([])
 
-  const hasCloudProjects = useMemo(() => {
-    if (!localProjects) return false
-    return localProjects.some((p) => !!p.cloudProjectId)
-  }, [localProjects])
-
+  const remoteProjectIdsKey = useMemo(
+    () =>
+      homeProjects
+        ?.flatMap((project) =>
+          project.remoteProjectId ? [project.remoteProjectId] : []
+        )
+        .toSorted()
+        .join(',') ?? '',
+    [homeProjects]
+  )
   useEffect(() => {
-    if (!token || !hasCloudProjects) {
+    if (!token || !remoteProjectIdsKey) {
       setRemoteProjects([])
       return
     }
@@ -84,8 +88,7 @@ export function useProjectStatuses(
 
     async function fetchStatuses() {
       try {
-        const client = createKCClient(token)
-        const result = await projects.list_projects({ client })
+        const result = await cloud.getProjectStatuses()
         if (!cancelled) {
           setRemoteProjects(result)
         }
@@ -99,7 +102,7 @@ export function useProjectStatuses(
     return () => {
       cancelled = true
     }
-  }, [token, hasCloudProjects])
+  }, [token, remoteProjectIdsKey, cloud])
 
   return useMemo(() => {
     const map = new Map<string, ProjectStatus>()

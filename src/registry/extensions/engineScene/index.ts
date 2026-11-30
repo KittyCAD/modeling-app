@@ -1,35 +1,38 @@
-import {
-  defineRegistryItemFactory,
-  defineRuntimeRegistryItem,
-  provide,
-} from '@kittycad/registry'
 import { computed } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
-import { provideCommand } from '@src/registry/contracts/commands'
 import {
-  type EngineSceneExtensionContext,
+  FILE_COMMAND_SCOPES,
+  MODE_MODELING_COMMAND_SCOPE,
+  provideCommand,
+} from '@src/registry/contracts/commands'
+import {
   defineEngineSceneStreamClassName,
   defineEngineSceneViewExtension,
-  engineSceneStreamClassNamesValueSpec,
-  engineSceneViewExtensionsValueSpec,
+  type EngineSceneExtensionContext,
+  engineSceneStreamClassNamesFacet,
+  engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
-import { executingEditorService } from '@src/registry/contracts/executingEditor'
+import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type KeymapItem,
-  MODE_MODELING_KEYMAP_SCOPE,
   provideKeymapItem,
 } from '@src/registry/contracts/keymap'
+import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import {
   nullableStatusBarItem,
-  statusBarGlobalItemsValueSpec,
-  statusBarLocalItemsValueSpec,
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
 } from '@src/registry/contracts/statusBar'
-import { Suspense, createElement, lazy } from 'react'
+import { observations as viewportScreenshotObservations } from '@src/registry/contracts/viewportScreenshot'
+import { factory as defineFactory, contribute, type Factory } from 'plankton'
+import { createElement, lazy, Suspense } from 'react'
 import executionIndicator from './executionIndicator'
 import { measurementToolService } from './measurementToolService'
+import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 import { saveViewportScreenshot } from './saveViewportScreenshot'
 import {
   EngineSceneGizmoViewExtension,
+  EngineSceneModelingDialogViewExtension,
   EngineSceneToolbarViewExtension,
   SketchBackgroundOpacityViewExtension,
   SketchConstraintsToggleViewExtension,
@@ -41,9 +44,11 @@ const ENGINE_SCENE_KEYMAP_SOURCE = 'Engine scene'
 export const ENGINE_SCENE_COMMAND_IDS = Object.freeze({
   captureScreenshot: 'zds.engineScene.captureScreenshot',
   openMeasureTool: 'zds.engineScene.openMeasureTool',
+  openPhysicalAnalysisTool: 'zds.engineScene.openPhysicalAnalysisTool',
 } as const)
 
-const captureScreenshotCommand: Command = {
+const captureScreenshotCommand = (onSubmit: Command['onSubmit']): Command => ({
+  scopes: FILE_COMMAND_SCOPES,
   id: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
   name: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
   groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
@@ -51,10 +56,11 @@ const captureScreenshotCommand: Command = {
   description: 'Save the current modeling viewport as a PNG image.',
   icon: 'camera',
   needsReview: false,
-  onSubmit: saveViewportScreenshot,
-}
+  onSubmit,
+})
 
 const openMeasureToolCommand: Command = {
+  scopes: [MODE_MODELING_COMMAND_SCOPE],
   id: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
   name: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
   groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
@@ -68,13 +74,37 @@ const openMeasureToolCommand: Command = {
   },
 }
 
+const openPhysicalAnalysisToolCommand: Command = {
+  scopes: [MODE_MODELING_COMMAND_SCOPE],
+  id: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
+  name: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
+  groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
+  displayName: 'Open physical analysis tool',
+  description: 'Open the physical analysis panel for the whole modeling scene.',
+  icon: 'scales',
+  needsReview: false,
+  onSubmit: () => {
+    physicalAnalysisService.open()
+    return true
+  },
+}
+
 const openMeasureToolKeymapItem: KeymapItem = {
   id: 'engine-scene.measure.open',
   title: 'Open measure tool',
   source: ENGINE_SCENE_KEYMAP_SOURCE,
-  scopes: [MODE_MODELING_KEYMAP_SCOPE],
+  when: [MODE_MODELING_COMMAND_SCOPE],
   keystrokes: ['shift+m'],
   command: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
+}
+
+const openPhysicalAnalysisToolKeymapItem: KeymapItem = {
+  id: 'engine-scene.physical-analysis.open',
+  title: 'Open physical analysis tool',
+  source: ENGINE_SCENE_KEYMAP_SOURCE,
+  when: [MODE_MODELING_COMMAND_SCOPE],
+  keystrokes: ['shift+p'],
+  command: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
 }
 
 // Registry extension entrypoints are imported eagerly while App is still
@@ -114,6 +144,13 @@ const SelectionReferencesPopover = lazy(async () => {
 const MeasurementStatusBarItem = lazy(async () => {
   const { MeasurementStatusBarItem } = await import('./MeasurementTool')
   return { default: MeasurementStatusBarItem }
+})
+
+const PhysicalAnalysisStatusBarItem = lazy(async () => {
+  const { PhysicalAnalysisStatusBarItem } = await import(
+    './physicalAnalysis/PhysicalAnalysisTool'
+  )
+  return { default: PhysicalAnalysisStatusBarItem }
 })
 
 const ScreenshotStatusBarItem = lazy(async () => {
@@ -172,7 +209,7 @@ const toolbarViewExtension = defineEngineSceneViewExtension({
 
 const sketchBackgroundOpacityViewExtension = defineEngineSceneViewExtension({
   id: 'engine-scene.sketch-background-opacity',
-  zone: 'bottom-left',
+  zone: 'bottom',
   order: 0,
   Component: SketchBackgroundOpacityViewExtension,
   shouldRegister: isSketchSolveMode,
@@ -180,17 +217,26 @@ const sketchBackgroundOpacityViewExtension = defineEngineSceneViewExtension({
 
 const sketchConstraintsToggleViewExtension = defineEngineSceneViewExtension({
   id: 'engine-scene.sketch-constraints-toggle',
-  zone: 'bottom-left',
+  zone: 'bottom',
   order: 10,
   Component: SketchConstraintsToggleViewExtension,
   shouldRegister: isSketchSolveMode,
 })
 
+const modelingDialogViewExtension = defineEngineSceneViewExtension({
+  id: 'engine-scene.modeling-dialog',
+  zone: 'overlay',
+  order: 0,
+  Component: EngineSceneModelingDialogViewExtension,
+  wrapperClassName: '!pointer-events-none',
+})
+
 const gizmoViewExtension = defineEngineSceneViewExtension({
   id: 'engine-scene.gizmo',
-  zone: 'bottom-right',
-  order: 0,
+  zone: 'bottom',
+  order: 20,
   Component: EngineSceneGizmoViewExtension,
+  wrapperClassName: 'ml-auto',
 })
 
 const EngineSceneMeasurementStatusBarItem = () =>
@@ -198,6 +244,13 @@ const EngineSceneMeasurementStatusBarItem = () =>
     Suspense,
     { fallback: null },
     createElement(MeasurementStatusBarItem)
+  )
+
+const EngineScenePhysicalAnalysisStatusBarItem = () =>
+  createElement(
+    Suspense,
+    { fallback: null },
+    createElement(PhysicalAnalysisStatusBarItem)
   )
 
 const EngineSceneScreenshotStatusBarItem = () =>
@@ -214,128 +267,190 @@ const EngineSceneScreenshotStatusBarItem = () =>
  * behavior. For now it contributes always-on local status bar items owned by
  * the scene and the default view chrome rendered around the engine stream.
  */
-const engineSceneExtension = defineRegistryItemFactory((ctx) => {
-  const executionService = ctx.services.signal(executingEditorService)
-  const selectionStatusBarItem = computed(() => {
-    const selectionStatusLabel = executionService.value?.selectionStatusLabel
-    return nullableStatusBarItem(
-      selectionStatusLabel
-        ? {
-            id: 'selection',
-            component: () =>
-              createElement(EngineSceneSelectionStatusBarItem, {
-                label: selectionStatusLabel.value,
-              }),
-            order: 10,
-            scopes: ['file'],
-          }
-        : null
+const engineSceneExtension = defineFactory({
+  dependencies: {
+    projectSession: projectSessionObservations,
+    fileOperations: fileOperationsObservations,
+    viewportScreenshot: viewportScreenshotObservations,
+  },
+  key: 'engine-scene-extension',
+  create: ({
+    projectSession: projectSessionInputs,
+    fileOperations: fileOperationsInputs,
+    viewportScreenshot: viewportScreenshotInputs,
+  }) => {
+    const session = computed(
+      () => projectSessionInputs.projectSession.current.value
     )
-  })
-  const measurementStatusBarItem = computed(() =>
-    nullableStatusBarItem(
-      executionService.value
-        ? {
-            id: 'measure',
-            component: EngineSceneMeasurementStatusBarItem,
-            order: 9,
-            scopes: ['file'],
-          }
-        : null
+    const executionService = computed(
+      () => session.value?.executingEditor.value
     )
-  )
-  const screenshotStatusBarItem = computed(() =>
-    nullableStatusBarItem(
-      executionService.value
-        ? {
-            id: 'capture-screenshot',
-            component: EngineSceneScreenshotStatusBarItem,
-            order: 8,
-            scopes: ['file'],
-          }
-        : null
+    const selectionStatusBarItem = computed(() => {
+      const selectionStatusLabel =
+        executionService.value?.selectionStatusLabel.value
+      return nullableStatusBarItem(
+        selectionStatusLabel !== undefined
+          ? {
+              id: 'selection',
+              component: () =>
+                createElement(EngineSceneSelectionStatusBarItem, {
+                  label: selectionStatusLabel,
+                }),
+              order: 10,
+              scopes: ['file'],
+            }
+          : null
+      )
+    })
+    const measurementStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value
+          ? {
+              id: 'measure',
+              component: EngineSceneMeasurementStatusBarItem,
+              order: 9,
+              scopes: ['file'],
+            }
+          : null
+      )
     )
-  )
-  const selectionFilterStatusBarItem = computed(() =>
-    nullableStatusBarItem(
-      executionService.value
-        ? {
-            id: 'selection-filter',
-            component: EngineSceneSelectionFilterControls,
-            order: 11,
-            scopes: ['file'],
-          }
-        : null
+    const physicalAnalysisStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value
+          ? {
+              id: 'physical-analysis',
+              component: EngineScenePhysicalAnalysisStatusBarItem,
+              order: 9.5,
+              scopes: ['file'],
+            }
+          : null
+      )
     )
-  )
-  const experimentalFeaturesStatusBarItem = computed(() =>
-    nullableStatusBarItem(
-      executionService.value?.showExperimentalFeaturesStatusBarItem.value
-        ? {
-            id: 'experimental-features',
-            component: EngineSceneExperimentalFeaturesMenu,
-            order: 30,
-            scopes: ['file'],
-          }
-        : null
+    const screenshotStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value
+          ? {
+              id: 'capture-screenshot',
+              component: EngineSceneScreenshotStatusBarItem,
+              order: 8,
+              scopes: ['file'],
+            }
+          : null
+      )
     )
-  )
-  const unitsStatusBarItem = computed(() =>
-    nullableStatusBarItem(
-      executionService.value
-        ? {
-            id: 'units',
-            component: EngineSceneUnitsMenu,
-            order: 20,
-            scopes: ['file'],
-          }
-        : null
+    const selectionFilterStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value
+          ? {
+              id: 'selection-filter',
+              component: EngineSceneSelectionFilterControls,
+              order: 11,
+              scopes: ['file'],
+            }
+          : null
+      )
     )
-  )
+    const experimentalFeaturesStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value?.showExperimentalFeaturesStatusBarItem.value
+          ? {
+              id: 'experimental-features',
+              component: EngineSceneExperimentalFeaturesMenu,
+              order: 30,
+              scopes: ['file'],
+            }
+          : null
+      )
+    )
+    const unitsStatusBarItem = computed(() =>
+      nullableStatusBarItem(
+        executionService.value
+          ? {
+              id: 'units',
+              component: EngineSceneUnitsMenu,
+              order: 20,
+              scopes: ['file'],
+            }
+          : null
+      )
+    )
 
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'engine-scene-extension',
-      provides: [
-        provideCommand(captureScreenshotCommand),
-        provideCommand(openMeasureToolCommand),
-        provideKeymapItem(openMeasureToolKeymapItem),
-        provide(statusBarGlobalItemsValueSpec, screenshotStatusBarItem),
-        provide(statusBarLocalItemsValueSpec, measurementStatusBarItem),
-        provide(statusBarLocalItemsValueSpec, selectionFilterStatusBarItem),
-        provide(statusBarLocalItemsValueSpec, selectionStatusBarItem),
-        provide(statusBarLocalItemsValueSpec, unitsStatusBarItem),
-        provide(
-          statusBarLocalItemsValueSpec,
-          experimentalFeaturesStatusBarItem
+    return {
+      items: [
+        provideCommand(
+          captureScreenshotCommand(() =>
+            saveViewportScreenshot(
+              fileOperationsInputs.fileOperationsService.required(),
+              viewportScreenshotInputs.viewportScreenshotService.required()
+            )
+          )
         ),
-        provide(engineSceneStreamClassNamesValueSpec, defaultStreamClassName, {
-          key: defaultStreamClassName.id,
-        }),
-        provide(engineSceneViewExtensionsValueSpec, toolbarViewExtension, {
+        provideCommand(openMeasureToolCommand),
+        provideCommand(openPhysicalAnalysisToolCommand),
+        provideKeymapItem(openMeasureToolKeymapItem),
+        provideKeymapItem(openPhysicalAnalysisToolKeymapItem),
+        contribute(
+          statusBarGlobalItemsFacet,
+          () => screenshotStatusBarItem.value
+        ),
+        contribute(
+          statusBarLocalItemsFacet,
+          () => measurementStatusBarItem.value
+        ),
+        contribute(
+          statusBarLocalItemsFacet,
+          () => physicalAnalysisStatusBarItem.value
+        ),
+        contribute(
+          statusBarLocalItemsFacet,
+          () => selectionFilterStatusBarItem.value
+        ),
+        contribute(
+          statusBarLocalItemsFacet,
+          () => selectionStatusBarItem.value
+        ),
+        contribute(statusBarLocalItemsFacet, () => unitsStatusBarItem.value),
+        contribute(
+          statusBarLocalItemsFacet,
+          () => experimentalFeaturesStatusBarItem.value
+        ),
+        contribute(
+          engineSceneStreamClassNamesFacet,
+          () => defaultStreamClassName,
+          {
+            key: defaultStreamClassName.id,
+          }
+        ),
+        contribute(engineSceneViewExtensionsFacet, () => toolbarViewExtension, {
           key: toolbarViewExtension.id,
         }),
-        provide(
-          engineSceneViewExtensionsValueSpec,
-          sketchBackgroundOpacityViewExtension,
+        contribute(
+          engineSceneViewExtensionsFacet,
+          () => sketchBackgroundOpacityViewExtension,
           {
             key: sketchBackgroundOpacityViewExtension.id,
           }
         ),
-        provide(
-          engineSceneViewExtensionsValueSpec,
-          sketchConstraintsToggleViewExtension,
+        contribute(
+          engineSceneViewExtensionsFacet,
+          () => sketchConstraintsToggleViewExtension,
           {
             key: sketchConstraintsToggleViewExtension.id,
           }
         ),
-        provide(engineSceneViewExtensionsValueSpec, gizmoViewExtension, {
+        contribute(engineSceneViewExtensionsFacet, () => gizmoViewExtension, {
           key: gizmoViewExtension.id,
         }),
+        contribute(
+          engineSceneViewExtensionsFacet,
+          () => modelingDialogViewExtension,
+          {
+            key: modelingDialogViewExtension.id,
+          }
+        ),
+        executionIndicator,
       ],
-      uses: [executionIndicator],
-    }),
-  }
-}, 'engine-scene-extension')
-
+    }
+  },
+}) satisfies Factory
 export default engineSceneExtension

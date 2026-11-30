@@ -8,8 +8,7 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": {
       "artifactId": "[uuid]",
       "id": "[uuid]",
-      "kind": "XY",
-      "objectId": 0,
+      "kind": "Custom",
       "origin": {
         "x": 0.0,
         "y": 0.0,
@@ -41,8 +40,8 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": {
       "artifactId": "[uuid]",
       "id": "[uuid]",
-      "kind": "Custom",
       "objectId": 20,
+      "kind": "Custom",
       "origin": {
         "x": 0.0,
         "y": 0.0,
@@ -74,8 +73,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": 40.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "bladeHeight": {
@@ -83,8 +84,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": 60.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "bladeThickness": {
@@ -92,27 +95,25 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": 5.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "line1": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line1"
   },
   "line2": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line2"
   },
   "line3": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line3"
   },
   "line4": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line4"
   },
@@ -165,17 +166,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -183,17 +188,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -233,7 +242,7 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -285,17 +294,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -303,17 +316,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -353,7 +370,7 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -405,17 +422,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -423,17 +444,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -473,7 +498,7 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -525,17 +550,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -543,17 +572,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -593,7 +626,7 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -650,10 +683,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 624,
-                    "end": 629,
+                    "commentStart": 596,
+                    "end": 601,
                     "moduleId": 0,
-                    "start": 624,
+                    "start": 596,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -674,10 +707,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 693,
-                    "end": 698,
+                    "commentStart": 665,
+                    "end": 670,
                     "moduleId": 0,
-                    "start": 693,
+                    "start": 665,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -698,10 +731,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     40.0
                   ],
                   "tag": {
-                    "commentStart": 802,
-                    "end": 807,
+                    "commentStart": 774,
+                    "end": 779,
                     "moduleId": 0,
-                    "start": 802,
+                    "start": 774,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -722,10 +755,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     40.0
                   ],
                   "tag": {
-                    "commentStart": 912,
-                    "end": 917,
+                    "commentStart": 884,
+                    "end": 889,
                     "moduleId": 0,
-                    "start": 912,
+                    "start": 884,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -738,17 +771,17 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "XY",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -814,46 +847,13 @@ description: Variables in memory after executing single-impeller-blade.kcl
     },
     "constrainable": false
   },
-  "rootSketch": {
-    "type": "Plane",
-    "value": {
-      "artifactId": "[uuid]",
-      "id": "[uuid]",
-      "kind": "XY",
-      "objectId": 0,
-      "origin": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": "mm"
-      },
-      "xAxis": {
-        "x": 1.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": null
-      },
-      "yAxis": {
-        "x": 0.0,
-        "y": 1.0,
-        "z": 0.0,
-        "units": null
-      },
-      "zAxis": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
-        "units": null
-      }
-    }
-  },
   "tipPlane": {
     "type": "Plane",
     "value": {
       "artifactId": "[uuid]",
       "id": "[uuid]",
-      "kind": "Custom",
       "objectId": 20,
+      "kind": "Custom",
       "origin": {
         "x": 0.0,
         "y": 0.0,
@@ -897,17 +897,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -915,17 +919,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1017,17 +1025,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1035,17 +1047,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1137,17 +1153,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1155,17 +1175,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1257,17 +1281,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 40.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1275,17 +1303,21 @@ description: Variables in memory after executing single-impeller-blade.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1382,10 +1414,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 1244,
-                    "end": 1249,
+                    "commentStart": 1179,
+                    "end": 1184,
                     "moduleId": 0,
-                    "start": 1244,
+                    "start": 1179,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -1406,10 +1438,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 1313,
-                    "end": 1318,
+                    "commentStart": 1248,
+                    "end": 1253,
                     "moduleId": 0,
-                    "start": 1313,
+                    "start": 1248,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -1430,10 +1462,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     40.0
                   ],
                   "tag": {
-                    "commentStart": 1422,
-                    "end": 1427,
+                    "commentStart": 1357,
+                    "end": 1362,
                     "moduleId": 0,
-                    "start": 1422,
+                    "start": 1357,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -1454,10 +1486,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
                     40.0
                   ],
                   "tag": {
-                    "commentStart": 1532,
-                    "end": 1537,
+                    "commentStart": 1467,
+                    "end": 1472,
                     "moduleId": 0,
-                    "start": 1532,
+                    "start": 1467,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -1470,17 +1502,17 @@ description: Variables in memory after executing single-impeller-blade.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 20,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 60.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -1546,46 +1578,15 @@ description: Variables in memory after executing single-impeller-blade.kcl
     },
     "constrainable": false
   },
-  "tipSketch": {
-    "type": "Plane",
-    "value": {
-      "artifactId": "[uuid]",
-      "id": "[uuid]",
-      "kind": "Custom",
-      "objectId": 20,
-      "origin": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 60.0,
-        "units": "mm"
-      },
-      "xAxis": {
-        "x": 1.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": null
-      },
-      "yAxis": {
-        "x": 0.0,
-        "y": 1.0,
-        "z": 0.0,
-        "units": null
-      },
-      "zAxis": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
-        "units": null
-      }
-    }
-  },
   "twistAngle": {
     "type": "Number",
     "value": 30.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "twistedBlade": {
@@ -1593,6 +1594,8 @@ description: Variables in memory after executing single-impeller-blade.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -1600,10 +1603,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 624,
-            "end": 629,
+            "commentStart": 596,
+            "end": 601,
             "moduleId": 0,
-            "start": 624,
+            "start": 596,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1614,10 +1617,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 693,
-            "end": 698,
+            "commentStart": 665,
+            "end": 670,
             "moduleId": 0,
-            "start": 693,
+            "start": 665,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1628,10 +1631,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 802,
-            "end": 807,
+            "commentStart": 774,
+            "end": 779,
             "moduleId": 0,
-            "start": 802,
+            "start": 774,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1642,10 +1645,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 912,
-            "end": 917,
+            "commentStart": 884,
+            "end": 889,
             "moduleId": 0,
-            "start": 912,
+            "start": 884,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1667,10 +1670,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 624,
-              "end": 629,
+              "commentStart": 596,
+              "end": 601,
               "moduleId": 0,
-              "start": 624,
+              "start": 596,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1691,10 +1694,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 693,
-              "end": 698,
+              "commentStart": 665,
+              "end": 670,
               "moduleId": 0,
-              "start": 693,
+              "start": 665,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -1715,10 +1718,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
               40.0
             ],
             "tag": {
-              "commentStart": 802,
-              "end": 807,
+              "commentStart": 774,
+              "end": 779,
               "moduleId": 0,
-              "start": 802,
+              "start": 774,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -1739,10 +1742,10 @@ description: Variables in memory after executing single-impeller-blade.kcl
               40.0
             ],
             "tag": {
-              "commentStart": 912,
-              "end": 917,
+              "commentStart": 884,
+              "end": 889,
               "moduleId": 0,
-              "start": 912,
+              "start": 884,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -1755,17 +1758,17 @@ description: Variables in memory after executing single-impeller-blade.kcl
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "XY",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -1821,7 +1824,8 @@ description: Variables in memory after executing single-impeller-blade.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",

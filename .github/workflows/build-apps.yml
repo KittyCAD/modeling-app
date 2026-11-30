@@ -12,6 +12,7 @@ env:
   IS_RELEASE: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
   IS_STAGING: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
   FORCE_RELEASE_BUILD: false # Set to true to enable codesign in a PR
+  FORCE_RELEASE_BUILD_ALLOW_DOWNGRADE: false # Set to true to allow the updater to downgrade to the last release
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,19 +24,19 @@ jobs:
 
   prepare-files:
     needs: [build-wasm]
-    runs-on: namespace-profile-ubuntu-8-cores
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
     outputs:
       version: ${{ steps.export_version.outputs.version }}
       notes: ${{ steps.export_notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm install
+      - run: npm ci
 
       - uses: actions/download-artifact@v8
         with:
@@ -52,7 +53,8 @@ jobs:
         run: |
           COMMIT=$(git rev-parse --short HEAD)
           DATE=$(date +'%-y.%-m.%-d')
-          export VERSION=$DATE-main.$COMMIT
+          TIME=$(date +'%H%M')
+          export VERSION=$DATE-$TIME+$COMMIT
           npm run files:set-version
           npm run files:flip-to-staging
           npm run files:set-windows-codesign-config
@@ -63,11 +65,15 @@ jobs:
           export VERSION=${GITHUB_REF_NAME#v}
           npm run files:set-version
 
-      - name: Set dummy release version (forced release build) and disable updater
+      - name: Set dummy release version (forced release build)
         if: ${{ env.FORCE_RELEASE_BUILD == 'true' }}
         run: |
           export VERSION=255.255.0
           npm run files:set-version
+
+      - name: Set dummy updater URL
+        if: ${{ env.FORCE_RELEASE_BUILD == 'true' && env.FORCE_RELEASE_BUILD_ALLOW_DOWNGRADE == 'false' }}
+        run: |
           yq -i '.publish[0].url = "https://dl.zoo.dev/releases/design-studio/no-update"' electron-builder.yml
 
       - name: Set windows codesign config
@@ -113,7 +119,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: build-apps (${{ matrix.platform }})
     env:
-      VERSION_NO_V: ${{ needs.prepare-files.outputs.version }}
+      # The build runs out of memory with Node's default ~2GB heap on
+      # the macOS and Windows runners.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -148,12 +156,12 @@ jobs:
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
       - name: Sync node version and setup cache
-        uses: actions/setup-node@v6.4.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm # Set this to npm, npm or pnpm.
 
-      - run: npm install
+      - run: npm ci
 
       - name: Build the app (debug)
         if: ${{ env.IS_RELEASE == 'false' && env.FORCE_RELEASE_BUILD == 'false' && env.IS_STAGING == 'false' }}
@@ -226,7 +234,6 @@ jobs:
     # Equivalent to IS_RELEASE || IS_STAGING (but we can't access those env vars here)
     if: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     env:
-      VERSION_NO_V: ${{ needs.prepare-files.outputs.version }}
       VERSION: ${{ format('v{0}', needs.prepare-files.outputs.version) }}
     needs: [prepare-files, build-apps]
     steps:
@@ -275,14 +282,16 @@ jobs:
           URL_CODED_NAME: ${{ env.IS_STAGING == 'true' && 'Zoo%20Design%20Studio%20%28Staging%29' || 'Zoo%20Design%20Studio' }}
         run: |
           RELEASE_DIR=https://${WEBSITE_DIR}
+          # CDN serves artifacts without the leading "v" or +<sha> build metadata
+          URL_VERSION="${VERSION#v}"; URL_VERSION="${URL_VERSION%%+*}"
           jq --null-input \
             --arg version "${VERSION}" \
             --arg pub_date "${PUB_DATE}" \
             --arg notes "${NOTES}" \
-            --arg mac_universal_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${VERSION_NO_V}-universal-mac.dmg" \
-            --arg windows_universal_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${VERSION_NO_V}-universal-win.exe" \
-            --arg linux_arm64_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${VERSION_NO_V}-arm64-linux.AppImage" \
-            --arg linux_x64_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${VERSION_NO_V}-x86_64-linux.AppImage" \
+            --arg mac_universal_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${URL_VERSION}-universal-mac.dmg" \
+            --arg windows_universal_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${URL_VERSION}-universal-win.exe" \
+            --arg linux_arm64_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${URL_VERSION}-arm64-linux.AppImage" \
+            --arg linux_x64_url "$RELEASE_DIR/${{ env.URL_CODED_NAME }}-${URL_VERSION}-x86_64-linux.AppImage" \
             '{
               "version": $version,
               "pub_date": $pub_date,

@@ -1,10 +1,15 @@
-use crate::frontend::api::ObjectId;
+use kcl_api::ObjectId;
+
+use crate::front::CoincidentExt;
+use crate::front::DistanceExt;
 use crate::frontend::trim::Coords2d;
 use crate::frontend::trim::execute_trim_flow;
 
 /// Helper function to run a trim test with the common pattern:
 /// - Execute trim flow with base code and trim points
 /// - Snapshot the result after normalizing leading and trailing whitespace
+///
+/// For app smoke testing, see "Trim tool smoke tests" in `rust/AGENTS.md`.
 async fn assert_trim_result(snapshot_name: &str, base_kcl_code: &str, trim_points: &[Coords2d], sketch_id: ObjectId) {
     let result = execute_trim_flow(base_kcl_code, trim_points, sketch_id).await;
 
@@ -62,27 +67,58 @@ async fn assert_trim_does_not_create_degenerate_geometry(base_kcl_code: &str, tr
     assert_no_zero_length_line_or_arc_constructors(&result.kcl_code);
 }
 
+#[tokio::test]
+async fn test_trim_arc_crossed_once_does_not_create_extra_arc() {
+    let base_kcl_code = r#"@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = YZ) {
+  arc1 = arc(start = [var 1.03mm, var -0.6mm], end = [var 1.34mm, var -3.19mm], center = [var -4.83mm, var -2.61mm])
+  line1 = line(start = [var -1.21mm, var 2.31mm], end = [var -1.17mm, var -0.13mm])
+  line(start = [var -2.01mm, var -8.09mm], end = [var -9.3mm, var 2.73mm])
+  line2 = line(start = [var -1.49mm, var -1.06mm], end = [var 0mm, var 3.31mm])
+  vertical([line2.end, ORIGIN])
+  line3 = line(start = [var 0mm, var 3.31mm], end = [var 1.34mm, var -3.19mm])
+  coincident([line2.end, line3.start])
+  vertical([line3.start, ORIGIN])
+  arc2 = arc(start = [var -1.17mm, var -0.13mm], end = [var -8.85mm, var -4.14mm], center = [var -5mm, var -2.15mm])
+  coincident([arc1.end, line3.end])
+  coincident([arc2.start, line2])
+  coincident([line1.end, arc2])
+  point(at = [var -4.81mm, var 5.29mm])
+  point(at = [var -5.43mm, var 2.88mm])
+  point(at = [var -4.78mm, var 0.95mm])
+}"#;
+    let trim_points = [Coords2d { x: -5.43, y: 2.88 }, Coords2d { x: -4.78, y: 0.95 }];
+
+    assert_trim_result_default_sketch(
+        "test_trim_arc_crossed_once_does_not_create_extra_arc",
+        base_kcl_code,
+        &trim_points,
+    )
+    .await;
+}
+
 mod sync {
     use crate::frontend::trim::*;
 
-    fn make_number_mm(v: f64) -> crate::frontend::api::Number {
-        crate::frontend::api::Number {
+    fn make_number_mm(v: f64) -> kcl_api::Number {
+        kcl_api::Number {
             value: v,
-            units: crate::pretty::NumericSuffix::Mm,
+            units: kcl_api::NumericSuffix::Mm,
         }
     }
 
-    fn make_expr_mm(v: f64) -> crate::frontend::api::Expr {
-        crate::frontend::api::Expr::Number(make_number_mm(v))
+    fn make_expr_mm(v: f64) -> kcl_api::Expr {
+        kcl_api::Expr::Number(make_number_mm(v))
     }
 
-    fn make_object(id: usize, kind: crate::frontend::api::ObjectKind) -> crate::frontend::api::Object {
+    fn make_object(id: usize, kind: kcl_api::ObjectKind) -> kcl_api::Object {
+        use kcl_api::SourceRef;
         use kcl_error::SourceRange;
 
         use crate::execution::ArtifactId;
-        use crate::frontend::api::SourceRef;
 
-        crate::frontend::api::Object {
+        kcl_api::Object {
             id: ObjectId(id),
             kind,
             label: Default::default(),
@@ -92,37 +128,31 @@ mod sync {
         }
     }
 
-    fn make_point_segment(id: usize, x: f64, y: f64) -> crate::frontend::api::Object {
+    fn make_point_segment(id: usize, x: f64, y: f64) -> kcl_api::Object {
         make_object(
             id,
-            crate::frontend::api::ObjectKind::Segment {
-                segment: crate::frontend::sketch::Segment::Point(crate::frontend::sketch::Point {
-                    position: crate::frontend::sketch::Point2d {
+            kcl_api::ObjectKind::Segment {
+                segment: kcl_api::Segment::Point(kcl_api::Point {
+                    position: kcl_api::Point2d {
                         x: make_number_mm(x),
                         y: make_number_mm(y),
                     },
                     ctor: None,
                     owner: None,
-                    freedom: crate::frontend::sketch::Freedom::Free,
+                    freedom: kcl_api::Freedom::Free,
                     constraints: Vec::new(),
                 }),
             },
         )
     }
 
-    fn make_line_segment(
-        id: usize,
-        start_id: usize,
-        end_id: usize,
-        start: Coords2d,
-        end: Coords2d,
-    ) -> crate::frontend::api::Object {
-        let ctor = crate::frontend::sketch::SegmentCtor::Line(crate::frontend::sketch::LineCtor {
-            start: crate::frontend::sketch::Point2d {
+    fn make_line_segment(id: usize, start_id: usize, end_id: usize, start: Coords2d, end: Coords2d) -> kcl_api::Object {
+        let ctor = kcl_api::SegmentCtor::Line(kcl_api::LineCtor {
+            start: kcl_api::Point2d {
                 x: make_expr_mm(start.x),
                 y: make_expr_mm(start.y),
             },
-            end: crate::frontend::sketch::Point2d {
+            end: kcl_api::Point2d {
                 x: make_expr_mm(end.x),
                 y: make_expr_mm(end.y),
             },
@@ -131,8 +161,8 @@ mod sync {
 
         make_object(
             id,
-            crate::frontend::api::ObjectKind::Segment {
-                segment: crate::frontend::sketch::Segment::Line(crate::frontend::sketch::Line {
+            kcl_api::ObjectKind::Segment {
+                segment: kcl_api::Segment::Line(kcl_api::Line {
                     start: ObjectId(start_id),
                     end: ObjectId(end_id),
                     owner: None,
@@ -152,33 +182,35 @@ mod sync {
         start: Coords2d,
         end: Coords2d,
         center: Coords2d,
-    ) -> crate::frontend::api::Object {
-        let ctor = crate::frontend::sketch::SegmentCtor::Arc(crate::frontend::sketch::ArcCtor {
-            start: crate::frontend::sketch::Point2d {
+    ) -> kcl_api::Object {
+        let ctor = kcl_api::SegmentCtor::Arc(kcl_api::ArcCtor {
+            start: kcl_api::Point2d {
                 x: make_expr_mm(start.x),
                 y: make_expr_mm(start.y),
             },
-            end: crate::frontend::sketch::Point2d {
+            end: kcl_api::Point2d {
                 x: make_expr_mm(end.x),
                 y: make_expr_mm(end.y),
             },
-            center: crate::frontend::sketch::Point2d {
+            center: kcl_api::Point2d {
                 x: make_expr_mm(center.x),
                 y: make_expr_mm(center.y),
             },
+            direction: None,
             construction: None,
         });
 
         make_object(
             id,
-            crate::frontend::api::ObjectKind::Segment {
-                segment: crate::frontend::sketch::Segment::Arc(crate::frontend::sketch::Arc {
+            kcl_api::ObjectKind::Segment {
+                segment: kcl_api::Segment::Arc(kcl_api::Arc {
                     start: ObjectId(start_id),
                     end: ObjectId(end_id),
                     center: ObjectId(center_id),
                     ctor,
                     ctor_applicable: false,
                     construction: false,
+                    direction: Default::default(),
                 }),
             },
         )
@@ -190,13 +222,13 @@ mod sync {
         center_id: usize,
         start: Coords2d,
         center: Coords2d,
-    ) -> crate::frontend::api::Object {
-        let ctor = crate::frontend::sketch::SegmentCtor::Circle(crate::frontend::sketch::CircleCtor {
-            start: crate::frontend::sketch::Point2d {
+    ) -> kcl_api::Object {
+        let ctor = kcl_api::SegmentCtor::Circle(kcl_api::CircleCtor {
+            start: kcl_api::Point2d {
                 x: make_expr_mm(start.x),
                 y: make_expr_mm(start.y),
             },
-            center: crate::frontend::sketch::Point2d {
+            center: kcl_api::Point2d {
                 x: make_expr_mm(center.x),
                 y: make_expr_mm(center.y),
             },
@@ -205,8 +237,8 @@ mod sync {
 
         make_object(
             id,
-            crate::frontend::api::ObjectKind::Segment {
-                segment: crate::frontend::sketch::Segment::Circle(crate::frontend::sketch::Circle {
+            kcl_api::ObjectKind::Segment {
+                segment: kcl_api::Segment::Circle(kcl_api::Circle {
                     start: ObjectId(start_id),
                     center: ObjectId(center_id),
                     ctor,
@@ -796,6 +828,71 @@ mod sync {
     }
 
     #[test]
+    fn test_project_point_onto_directed_arc_ccw_matches_undirected() {
+        // Quarter arc from (5, 0) to (0, 5) around the origin, counterclockwise.
+        let center = Coords2d { x: 0.0, y: 0.0 };
+        let start = Coords2d { x: 5.0, y: 0.0 };
+        let end = Coords2d { x: 0.0, y: 5.0 };
+        let point = Coords2d {
+            x: 5.0 * libm::cos(45.0_f64.to_radians()),
+            y: 5.0 * libm::sin(45.0_f64.to_radians()),
+        };
+
+        let t = project_point_onto_arc(point, center, start, end, ArcDirection::Ccw);
+
+        assert!((t - project_point_onto_ccw_arc(point, center, start, end)).abs() < 1e-9);
+        assert!((t - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn test_project_point_onto_directed_arc_cw_measures_along_clockwise_sweep() {
+        // Clockwise from (5, 0) to (0, 5) around the origin sweeps 270 degrees
+        // through the bottom of the circle.
+        let center = Coords2d { x: 0.0, y: 0.0 };
+        let start = Coords2d { x: 5.0, y: 0.0 };
+        let end = Coords2d { x: 0.0, y: 5.0 };
+
+        let bottom = Coords2d { x: 0.0, y: -5.0 };
+        let t_bottom = project_point_onto_arc(bottom, center, start, end, ArcDirection::Cw);
+        assert!((t_bottom - 1.0 / 3.0).abs() < 1e-5);
+
+        let left = Coords2d { x: -5.0, y: 0.0 };
+        let t_left = project_point_onto_arc(left, center, start, end, ArcDirection::Cw);
+        assert!((t_left - 2.0 / 3.0).abs() < 1e-5);
+
+        let t_start = project_point_onto_arc(start, center, start, end, ArcDirection::Cw);
+        assert!(t_start.abs() < 1e-5);
+
+        let t_end = project_point_onto_arc(end, center, start, end, ArcDirection::Cw);
+        assert!((t_end - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn test_project_point_onto_directed_arc_cw_clamps_off_arc_to_nearest_endpoint() {
+        // Clockwise from (5, 0) to (0, 5): the counterclockwise quarter between
+        // them is NOT part of the arc.
+        let center = Coords2d { x: 0.0, y: 0.0 };
+        let start = Coords2d { x: 5.0, y: 0.0 };
+        let end = Coords2d { x: 0.0, y: 5.0 };
+
+        // Point at 30 degrees is off the clockwise arc, nearer the start.
+        let near_start = Coords2d {
+            x: 5.0 * libm::cos(30.0_f64.to_radians()),
+            y: 5.0 * libm::sin(30.0_f64.to_radians()),
+        };
+        let t = project_point_onto_arc(near_start, center, start, end, ArcDirection::Cw);
+        assert!(t.abs() < 1e-9);
+
+        // Point at 60 degrees is off the clockwise arc, nearer the end.
+        let near_end = Coords2d {
+            x: 5.0 * libm::cos(60.0_f64.to_radians()),
+            y: 5.0 * libm::sin(60.0_f64.to_radians()),
+        };
+        let t = project_point_onto_arc(near_end, center, start, end, ArcDirection::Cw);
+        assert!((t - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn test_circle_circle_intersections_two_points() {
         let mut intersections = circle_circle_intersections(
             Coords2d { x: 0.0, y: 0.0 },
@@ -855,11 +952,14 @@ mod sync {
     }
 
     #[test]
-    fn test_arc_arc_intersection() {
-        // Test case matching TypeScript test: two arcs that may or may not intersect
-        // arc1: center [0, 0], start [1, 0], end [0, 1] (quarter circle from 0° to 90°)
-        // arc2: center [1, 0], start [2, 0], end [1, 1] (quarter circle from 0° to 90°)
-        let result = arc_arc_intersection(
+    fn test_arc_arc_intersections_spans_do_not_overlap() {
+        // arc1: center [0, 0], start [1, 0], end [0, 1] (quarter circle from 0 to 90 degrees)
+        // arc2: center [1, 0], start [2, 0], end [1, 1] (quarter circle from 0 to 90 degrees)
+        // The underlying unit circles intersect at (0.5, +-sqrt(3)/2), but
+        // neither point is within both arcs' sweeps: (0.5, 0.866) is at 120
+        // degrees from arc2's center, and (0.5, -0.866) is at -60 degrees from
+        // arc1's center.
+        let intersections = arc_arc_intersections(
             Coords2d { x: 0.0, y: 0.0 }, // arc1 center
             Coords2d { x: 1.0, y: 0.0 }, // arc1 start
             Coords2d { x: 0.0, y: 1.0 }, // arc1 end
@@ -868,11 +968,30 @@ mod sync {
             Coords2d { x: 1.0, y: 1.0 }, // arc2 end
             EPSILON_POINT_ON_SEGMENT,
         );
-        // arc_arc_intersection may return None if no intersection, or Some(point)
-        // The test just verifies the function works without panicking
-        // In this case, the arcs may or may not intersect depending on geometry
-        // The important thing is that the function returns Option<Coords2d>
-        assert!(result.is_none() || result.is_some());
+
+        assert!(intersections.is_empty());
+    }
+
+    #[test]
+    fn test_arc_arc_intersections_returns_point_on_both_arcs() {
+        // Same circles as above, but arc2 sweeps half the circle (0 to 180
+        // degrees), so the circle intersection at (0.5, sqrt(3)/2) is on both
+        // arcs: 60 degrees from arc1's center and 120 degrees from arc2's.
+        // The other circle intersection at (0.5, -sqrt(3)/2) is still outside
+        // both sweeps.
+        let intersections = arc_arc_intersections(
+            Coords2d { x: 0.0, y: 0.0 }, // arc1 center
+            Coords2d { x: 1.0, y: 0.0 }, // arc1 start
+            Coords2d { x: 0.0, y: 1.0 }, // arc1 end
+            Coords2d { x: 1.0, y: 0.0 }, // arc2 center
+            Coords2d { x: 2.0, y: 0.0 }, // arc2 start
+            Coords2d { x: 0.0, y: 0.0 }, // arc2 end
+            EPSILON_POINT_ON_SEGMENT,
+        );
+
+        assert_eq!(intersections.len(), 1);
+        assert!((intersections[0].x - 0.5).abs() < 1e-5);
+        assert!((intersections[0].y - 3.0_f64.sqrt() / 2.0).abs() < 1e-5);
     }
 
     #[test]
@@ -1039,30 +1158,30 @@ mod sync {
     fn test_rewrite_constraint_with_map_rewrites_ids_consistently() {
         let rewrite_map = std::collections::HashMap::from([(ObjectId(1), ObjectId(101)), (ObjectId(2), ObjectId(202))]);
 
-        let coincident = Constraint::Coincident(crate::frontend::sketch::Coincident {
+        let coincident = Constraint::Coincident(kcl_api::Coincident {
             segments: vec![
-                crate::frontend::sketch::ConstraintSegment::Segment(ObjectId(1)),
-                crate::frontend::sketch::ConstraintSegment::Segment(ObjectId(99)),
+                kcl_api::ConstraintSegment::Segment(ObjectId(1)),
+                kcl_api::ConstraintSegment::Segment(ObjectId(99)),
             ],
         });
-        let distance = Constraint::Distance(crate::frontend::sketch::Distance {
-            points: vec![
-                crate::frontend::sketch::ConstraintSegment::Segment(ObjectId(2)),
-                crate::frontend::sketch::ConstraintSegment::Origin(crate::frontend::sketch::OriginLiteral::Origin),
+        let distance = Constraint::Distance(kcl_api::Distance {
+            segments: vec![
+                kcl_api::ConstraintSegment::Segment(ObjectId(2)),
+                kcl_api::ConstraintSegment::Origin(kcl_api::OriginLiteral::Origin),
             ],
             distance: make_number_mm(4.0),
             label_position: None,
-            source: crate::frontend::sketch::ConstraintSource::default(),
+            source: kcl_api::ConstraintSource::default(),
         });
-        let tangent = Constraint::Tangent(crate::frontend::sketch::Tangent {
+        let tangent = Constraint::Tangent(kcl_api::Tangent {
             input: vec![ObjectId(1), ObjectId(2), ObjectId(77)],
         });
-        let symmetric = Constraint::Symmetric(crate::frontend::sketch::Symmetric {
+        let symmetric = Constraint::Symmetric(kcl_api::Symmetric {
             input: vec![ObjectId(1), ObjectId(2)],
             axis: ObjectId(77),
         });
-        let midpoint = Constraint::Midpoint(crate::frontend::sketch::Midpoint {
-            point: crate::frontend::sketch::ConstraintSegment::Segment(ObjectId(1)),
+        let midpoint = Constraint::Midpoint(kcl_api::Midpoint {
+            point: kcl_api::ConstraintSegment::Segment(ObjectId(1)),
             segment: ObjectId(2),
         });
 
@@ -1078,7 +1197,7 @@ mod sync {
         else {
             panic!("expected distance rewrite");
         };
-        let rewritten_distance_ids: Vec<ObjectId> = rewritten_distance.point_ids().collect();
+        let rewritten_distance_ids: Vec<ObjectId> = rewritten_distance.segment_ids().collect();
         assert!(rewritten_distance_ids.contains(&ObjectId(202)));
 
         let Some(Constraint::Tangent(rewritten_tangent)) = rewrite_constraint_with_map(&tangent, &rewrite_map) else {
@@ -1102,29 +1221,29 @@ mod sync {
         };
         assert_eq!(
             rewritten_midpoint.point,
-            crate::frontend::sketch::ConstraintSegment::Segment(ObjectId(101))
+            kcl_api::ConstraintSegment::Segment(ObjectId(101))
         );
         assert_eq!(rewritten_midpoint.segment, ObjectId(202));
     }
 
     #[test]
     fn test_get_next_trim_spawn_line_intersection() {
+        use kcl_api::Expr;
+        use kcl_api::Freedom;
+        use kcl_api::Line;
+        use kcl_api::LineCtor;
+        use kcl_api::Number;
+        use kcl_api::NumericSuffix;
+        use kcl_api::Object;
+        use kcl_api::ObjectKind;
+        use kcl_api::Point;
+        use kcl_api::Point2d;
+        use kcl_api::Segment;
+        use kcl_api::SegmentCtor;
+        use kcl_api::SourceRef;
         use kcl_error::SourceRange;
 
         use crate::execution::ArtifactId;
-        use crate::frontend::api::Expr;
-        use crate::frontend::api::Number;
-        use crate::frontend::api::Object;
-        use crate::frontend::api::ObjectKind;
-        use crate::frontend::api::SourceRef;
-        use crate::frontend::sketch::Freedom;
-        use crate::frontend::sketch::Line;
-        use crate::frontend::sketch::LineCtor;
-        use crate::frontend::sketch::Point;
-        use crate::frontend::sketch::Point2d;
-        use crate::frontend::sketch::Segment;
-        use crate::frontend::sketch::SegmentCtor;
-        use crate::pretty::NumericSuffix;
 
         let num = |v: f64| Number {
             value: v,
@@ -1219,22 +1338,22 @@ mod sync {
 
     #[test]
     fn test_get_next_trim_spawn_no_intersection() {
+        use kcl_api::Expr;
+        use kcl_api::Freedom;
+        use kcl_api::Line;
+        use kcl_api::LineCtor;
+        use kcl_api::Number;
+        use kcl_api::NumericSuffix;
+        use kcl_api::Object;
+        use kcl_api::ObjectKind;
+        use kcl_api::Point;
+        use kcl_api::Point2d;
+        use kcl_api::Segment;
+        use kcl_api::SegmentCtor;
+        use kcl_api::SourceRef;
         use kcl_error::SourceRange;
 
         use crate::execution::ArtifactId;
-        use crate::frontend::api::Expr;
-        use crate::frontend::api::Number;
-        use crate::frontend::api::Object;
-        use crate::frontend::api::ObjectKind;
-        use crate::frontend::api::SourceRef;
-        use crate::frontend::sketch::Freedom;
-        use crate::frontend::sketch::Line;
-        use crate::frontend::sketch::LineCtor;
-        use crate::frontend::sketch::Point;
-        use crate::frontend::sketch::Point2d;
-        use crate::frontend::sketch::Segment;
-        use crate::frontend::sketch::SegmentCtor;
-        use crate::pretty::NumericSuffix;
 
         let num = |v: f64| Number {
             value: v,
@@ -1340,7 +1459,7 @@ sketch(on = YZ) {
 
     // This should at least parse and set up the frontend without errors
     // The actual trim might not work yet if operations aren't fully implemented
-    let result = execute_trim_flow(kcl_code, &trim_points, ObjectId(0)).await;
+    let result = execute_trim_flow(kcl_code, &trim_points, ObjectId(1)).await;
 
     // For now, just verify it doesn't panic
     // Once operations are fully implemented, we can add assertions
@@ -1838,6 +1957,75 @@ async fn test_split_lines_with_point_segment_coincident_points() {
 }
 
 #[tokio::test]
+async fn test_split_clockwise_arc_between_two_intersections() {
+    // A clockwise arc covers the opposite side of the circle from a
+    // counterclockwise arc with the same points: this one sweeps over the top
+    // through (0, 5). Trimming the top must split it into two clockwise arcs,
+    // one on each side of the removed span.
+    let base_kcl_code = r#"sketch(on = YZ) {
+  arc1 = arc(start = [var -5mm, var 0mm], end = [var 5mm, var 0mm], center = [var 0mm, var 0mm], direction = CW)
+  line1 = line(start = [var -3mm, var 1mm], end = [var -3mm, var 6mm])
+  line2 = line(start = [var 3mm, var 1mm], end = [var 3mm, var 6mm])
+}
+"#;
+
+    // Crosses the arc at its topmost point (0, 5), between the two lines.
+    let trim_points = vec![Coords2d { x: 0.0, y: 6.0 }, Coords2d { x: 0.0, y: 4.0 }];
+
+    assert_trim_result_default_sketch(
+        "test_split_clockwise_arc_between_two_intersections",
+        base_kcl_code,
+        &trim_points,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_tail_cut_clockwise_arc_at_intersection() {
+    // Trimming a clockwise arc between a crossing line and the arc's declared
+    // end should cut the tail back to the intersection, keeping the piece
+    // between the declared start and the crossing line.
+    let base_kcl_code = r#"sketch(on = YZ) {
+  arc1 = arc(start = [var -5mm, var 0mm], end = [var 5mm, var 0mm], center = [var 0mm, var 0mm], direction = CW)
+  line1 = line(start = [var -3mm, var 1mm], end = [var -3mm, var 6mm])
+}
+"#;
+
+    // Crosses the arc's clockwise sweep at (2, ~4.58), between the line
+    // intersection at (-3, 4) and the declared end at (5, 0).
+    let trim_points = vec![Coords2d { x: 2.0, y: 6.0 }, Coords2d { x: 2.0, y: 3.0 }];
+
+    assert_trim_result_default_sketch(
+        "test_tail_cut_clockwise_arc_at_intersection",
+        base_kcl_code,
+        &trim_points,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_delete_clockwise_arc_with_no_intersections() {
+    // The trim line crosses the clockwise sweep, so the whole arc is deleted.
+    // Before arcs had a direction, this crossing would have missed the arc
+    // entirely because the counterclockwise interpretation sweeps the bottom
+    // of the circle.
+    let base_kcl_code = r#"sketch(on = YZ) {
+  arc1 = arc(start = [var -5mm, var 0mm], end = [var 5mm, var 0mm], center = [var 0mm, var 0mm], direction = CW)
+  line1 = line(start = [var -8mm, var -2mm], end = [var 8mm, var -2mm])
+}
+"#;
+
+    let trim_points = vec![Coords2d { x: 0.0, y: 6.0 }, Coords2d { x: 0.0, y: 4.0 }];
+
+    assert_trim_result_default_sketch(
+        "test_delete_clockwise_arc_with_no_intersections",
+        base_kcl_code,
+        &trim_points,
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn test_split_arc_with_point_segment_coincident_constraints() {
     // Can split arc with point-segment coincident constraints
     let base_kcl_code = r#"sketch(on = YZ) {
@@ -1889,6 +2077,49 @@ async fn test_split_arc_with_point_segment_coincident_on_one_side_and_intersecti
         "test_split_arc_with_point_segment_coincident_on_one_side_and_intersection_on_other",
         base_kcl_code,
         &trim_points,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn test_split_arc_between_two_point_segment_coincident_terminations() {
+    let base_kcl_code = r#"sketch012 = sketch(on = XY) {
+  arc1 = arc(start = [var -20.19mm, var 40.27mm], end = [var 4.32mm, var -10.51mm], center = [var 28.89mm, var 32.66mm])
+  line1 = line(start = [var 4.32mm, var -10.51mm], end = [var 12.07mm, var -10.3mm])
+  coincident([line1.start, arc1.end])
+  arc2 = arc(start = [var -6.97mm, var 42.96mm], end = [var 12.07mm, var -10.3mm], center = [var 40.14mm, var 29.77mm])
+  coincident([arc2.end, line1.end])
+  line2 = line(start = [var -6.97mm, var 42.96mm], end = [var -20.19mm, var 40.27mm])
+  coincident([line2.start, arc2.start])
+  coincident([line2.end, arc1.start])
+  line3 = line(start = [var -10.84mm, var 42.17mm], end = [var -17.05mm, var 13.78mm])
+  coincident([line3.start, line2])
+  coincident([line3.end, arc1])
+  line4 = line(start = [var -8.41mm, var 42.67mm], end = [var -14.8mm, var 9.03mm])
+  coincident([line4.start, line2])
+  coincident([line4.end, arc1])
+  line5 = line(start = [var -3.63mm, var 7.92mm], end = [var -4.91mm, var 0mm])
+  coincident([line5.start, arc2])
+  horizontal([line5.end, ORIGIN])
+  line6 = line(start = [var -4.91mm, var 0mm], end = [var -9.25mm, var 0mm])
+  coincident([line5.end, line6.start])
+  horizontal([line6.end, ORIGIN])
+  line7 = line(start = [var -0.48mm, var -7.4mm], end = [var 7.49mm, var -6.66mm])
+  coincident([line7.start, arc1])
+  coincident([line7.end, arc2])
+  line8 = line(start = [var 9.38mm, var -8.27mm], end = [var 8.68mm, var -10.39mm])
+  coincident([line8.start, arc2])
+  coincident([line8.end, line1])
+}
+"#;
+
+    let trim_points = vec![Coords2d { x: 4.24, y: 0.0 }, Coords2d { x: 1.39, y: -3.16 }];
+
+    assert_trim_result(
+        "test_split_arc_between_two_point_segment_coincident_terminations",
+        base_kcl_code,
+        &trim_points,
+        ObjectId(1),
     )
     .await;
 }
@@ -2568,7 +2799,7 @@ async fn test_trim_through_segment_invalidates_ids() {
 }
 
 // Helper function to get objects from KCL code (similar to getSceneGraphDeltaFromKcl in TypeScript)
-async fn get_objects_from_kcl(kcl_code: &str) -> Vec<crate::frontend::api::Object> {
+async fn get_objects_from_kcl(kcl_code: &str) -> Vec<kcl_api::Object> {
     use crate::ExecutorContext;
     use crate::Program;
     use crate::execution::MockConfig;
@@ -2612,10 +2843,10 @@ async fn get_objects_from_kcl(kcl_code: &str) -> Vec<crate::frontend::api::Objec
     scene_graph.objects
 }
 
-fn find_first_line_id(objects: &[crate::frontend::api::Object]) -> crate::frontend::api::ObjectId {
+fn find_first_line_id(objects: &[kcl_api::Object]) -> kcl_api::ObjectId {
     for obj in objects {
-        if let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind
-            && matches!(segment, crate::frontend::sketch::Segment::Line(_))
+        if let kcl_api::ObjectKind::Segment { segment } = &obj.kind
+            && matches!(segment, kcl_api::Segment::Line(_))
         {
             return obj.id;
         }
@@ -2623,10 +2854,10 @@ fn find_first_line_id(objects: &[crate::frontend::api::Object]) -> crate::fronte
     panic!("No line segment found in {} objects", objects.len());
 }
 
-fn find_first_arc_id(objects: &[crate::frontend::api::Object]) -> crate::frontend::api::ObjectId {
+fn find_first_arc_id(objects: &[kcl_api::Object]) -> kcl_api::ObjectId {
     for obj in objects {
-        if let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind
-            && matches!(segment, crate::frontend::sketch::Segment::Arc(_))
+        if let kcl_api::ObjectKind::Segment { segment } = &obj.kind
+            && matches!(segment, kcl_api::Segment::Arc(_))
         {
             return obj.id;
         }
@@ -2634,10 +2865,10 @@ fn find_first_arc_id(objects: &[crate::frontend::api::Object]) -> crate::fronten
     panic!("No arc segment found in {} objects", objects.len());
 }
 
-fn find_first_circle_id(objects: &[crate::frontend::api::Object]) -> crate::frontend::api::ObjectId {
+fn find_first_circle_id(objects: &[kcl_api::Object]) -> kcl_api::ObjectId {
     for obj in objects {
-        if let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind
-            && matches!(segment, crate::frontend::sketch::Segment::Circle(_))
+        if let kcl_api::ObjectKind::Segment { segment } = &obj.kind
+            && matches!(segment, kcl_api::Segment::Circle(_))
         {
             return obj.id;
         }
@@ -2645,20 +2876,20 @@ fn find_first_circle_id(objects: &[crate::frontend::api::Object]) -> crate::fron
     panic!("No circle segment found in {} objects", objects.len());
 }
 
-fn count_segment_kinds(objects: &[crate::frontend::api::Object]) -> (usize, usize, usize) {
+fn count_segment_kinds(objects: &[kcl_api::Object]) -> (usize, usize, usize) {
     let mut line_count = 0;
     let mut arc_count = 0;
     let mut circle_count = 0;
 
     for obj in objects {
-        let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind else {
+        let kcl_api::ObjectKind::Segment { segment } = &obj.kind else {
             continue;
         };
 
         match segment {
-            crate::frontend::sketch::Segment::Line(_) => line_count += 1,
-            crate::frontend::sketch::Segment::Arc(_) => arc_count += 1,
-            crate::frontend::sketch::Segment::Circle(_) => circle_count += 1,
+            kcl_api::Segment::Line(_) => line_count += 1,
+            kcl_api::Segment::Arc(_) => arc_count += 1,
+            kcl_api::Segment::Circle(_) => circle_count += 1,
             _ => {}
         }
     }
@@ -2666,14 +2897,14 @@ fn count_segment_kinds(objects: &[crate::frontend::api::Object]) -> (usize, usiz
     (line_count, arc_count, circle_count)
 }
 
-fn count_coincident_constraints(objects: &[crate::frontend::api::Object]) -> usize {
+fn count_coincident_constraints(objects: &[kcl_api::Object]) -> usize {
     objects
         .iter()
         .filter(|obj| {
             matches!(
                 &obj.kind,
-                crate::frontend::api::ObjectKind::Constraint {
-                    constraint: crate::frontend::sketch::Constraint::Coincident(_)
+                kcl_api::ObjectKind::Constraint {
+                    constraint: kcl_api::Constraint::Coincident(_)
                 }
             )
         })
@@ -2708,12 +2939,33 @@ const RECT_ARC_LINE5_TRIM_BASE_KCL: &str = r#"sketch001 = sketch(on = YZ) {
 /// Tests for `get_trim_spawn_terminations` function.
 /// These tests mirror the TypeScript tests in `trimToolImpl.spec.ts`.
 mod get_trim_spawn_terminations_tests {
+    use indexmap::IndexSet;
     use kcl_api::UnitLength;
 
     use super::*;
     use crate::frontend::trim::Coords2d;
     use crate::frontend::trim::TrimTermination;
-    use crate::frontend::trim::get_trim_spawn_terminations;
+
+    fn get_terminations_for_all_test_segments(
+        trim_spawn_seg_id: ObjectId,
+        trim_spawn_coords: &[Coords2d],
+        objects: &[kcl_api::Object],
+        default_unit: UnitLength,
+    ) -> Result<crate::frontend::trim::TrimTerminations, String> {
+        let eligible_segment_ids: IndexSet<ObjectId> = objects
+            .iter()
+            .filter(|object| matches!(object.kind, kcl_api::ObjectKind::Segment { .. }))
+            .map(|object| object.id)
+            .collect();
+
+        crate::frontend::trim::get_trim_spawn_terminations(
+            trim_spawn_seg_id,
+            trim_spawn_coords,
+            objects,
+            default_unit,
+            &eligible_segment_ids,
+        )
+    }
 
     #[tokio::test]
     async fn test_line_segment_intersection_terminations() {
@@ -2727,7 +2979,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.3, y: 4.62 }, Coords2d { x: -2.46, y: 0.1 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_line_id(&objects),
             &trim_points,
             &objects,
@@ -2746,7 +2998,7 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-2.3530729879512666)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.4834844847315396).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(7));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(7));
         }
 
         if let TrimTermination::Intersection {
@@ -2754,9 +3006,9 @@ mod get_trim_spawn_terminations_tests {
             intersecting_seg_id,
         } = result.right_side
         {
-            assert!((trim_termination_coords.x - 1.8273063333627224).abs() < 1e-5);
-            assert!((trim_termination_coords.y - 2.7443175958421935).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(11));
+            assert!((trim_termination_coords.x - 1.8109968114535633).abs() < 1e-5);
+            assert!((trim_termination_coords.y - 2.743299969685973).abs() < 1e-5);
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(11));
         }
     }
 
@@ -2774,7 +3026,7 @@ mod get_trim_spawn_terminations_tests {
         let line_id = find_first_line_id(&objects);
         let circle_id = find_first_circle_id(&objects);
 
-        let result = get_trim_spawn_terminations(line_id, &trim_points, &objects, UnitLength::Millimeters)
+        let result = get_terminations_for_all_test_segments(line_id, &trim_points, &objects, UnitLength::Millimeters)
             .expect("get_trim_spawn_terminations failed");
 
         // One side should terminate at line endpoint, the other should terminate by intersecting circle.
@@ -2814,7 +3066,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_line_id(&objects),
             &trim_points,
             &objects,
@@ -2838,8 +3090,8 @@ mod get_trim_spawn_terminations_tests {
             trim_termination_coords,
         } = result.right_side
         {
-            assert!((trim_termination_coords.x - 2.0716435933183504).abs() < 1e-5);
-            assert!((trim_termination_coords.y - 2.7918829774915763).abs() < 1e-5);
+            assert!((trim_termination_coords.x - 2.071671330558468).abs() < 1e-5);
+            assert!((trim_termination_coords.y - 2.791881035862689).abs() < 1e-5);
         }
     }
 
@@ -2857,7 +3109,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_line_id(&objects),
             &trim_points,
             &objects,
@@ -2883,8 +3135,8 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-2.380259288059525)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.5040925592307945).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(7));
-            assert_eq!(other_segment_point_id, crate::frontend::api::ObjectId(5));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(7));
+            assert_eq!(other_segment_point_id, kcl_api::ObjectId(5));
         }
 
         if let TrimTermination::TrimSpawnSegmentCoincidentWithAnotherSegmentPoint {
@@ -2895,8 +3147,8 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - 1.6587744607636377).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.784726710328238).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(11));
-            assert_eq!(other_segment_point_id, crate::frontend::api::ObjectId(9));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(11));
+            assert_eq!(other_segment_point_id, kcl_api::ObjectId(9));
         }
     }
 
@@ -2912,7 +3164,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_line_id(&objects),
             &trim_points,
             &objects,
@@ -2953,7 +3205,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.3, y: 4.62 }, Coords2d { x: -2.46, y: 0.1 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_arc_id(&objects),
             &trim_points,
             &objects,
@@ -2972,7 +3224,7 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-0.44459011806535265)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.8295671172502757).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(9));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(9));
         }
 
         if let TrimTermination::Intersection {
@@ -2982,7 +3234,7 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-4.728585883881671)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.3133661338085765).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(12));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(12));
         }
     }
 
@@ -3000,7 +3252,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_arc_id(&objects),
             &trim_points,
             &objects,
@@ -3016,16 +3268,16 @@ mod get_trim_spawn_terminations_tests {
             trim_termination_coords,
         } = result.left_side
         {
-            assert!((trim_termination_coords.x - 0.008837118620591083).abs() < 1e-5);
-            assert!((trim_termination_coords.y - 2.809080419697051).abs() < 1e-5);
+            assert!((trim_termination_coords.x - 0.008803091254108455).abs() < 1e-5);
+            assert!((trim_termination_coords.y - 2.8099058939065307).abs() < 1e-5);
         }
 
         if let TrimTermination::SegEndPoint {
             trim_termination_coords,
         } = result.right_side
         {
-            assert!((trim_termination_coords.x - (-5.1310115335133135)).abs() < 1e-5);
-            assert!((trim_termination_coords.y - 1.0662359198714615).abs() < 1e-5);
+            assert!((trim_termination_coords.x - (-5.131579678278041)).abs() < 1e-5);
+            assert!((trim_termination_coords.y - 1.0668109413896305).abs() < 1e-5);
         }
     }
 
@@ -3043,7 +3295,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_arc_id(&objects),
             &trim_points,
             &objects,
@@ -3069,8 +3321,8 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-0.36700307305406205)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.9668103031831037).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(9));
-            assert_eq!(other_segment_point_id, crate::frontend::api::ObjectId(6));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(9));
+            assert_eq!(other_segment_point_id, kcl_api::ObjectId(6));
         }
 
         if let TrimTermination::TrimSpawnSegmentCoincidentWithAnotherSegmentPoint {
@@ -3081,8 +3333,8 @@ mod get_trim_spawn_terminations_tests {
         {
             assert!((trim_termination_coords.x - (-4.178914525037132)).abs() < 1e-5);
             assert!((trim_termination_coords.y - 2.4478569077378745).abs() < 1e-5);
-            assert_eq!(intersecting_seg_id, crate::frontend::api::ObjectId(12));
-            assert_eq!(other_segment_point_id, crate::frontend::api::ObjectId(11));
+            assert_eq!(intersecting_seg_id, kcl_api::ObjectId(12));
+            assert_eq!(other_segment_point_id, kcl_api::ObjectId(11));
         }
     }
 
@@ -3098,7 +3350,7 @@ mod get_trim_spawn_terminations_tests {
         let objects = get_objects_from_kcl(kcl_code).await;
         let trim_points = vec![Coords2d { x: -1.9, y: 0.5 }, Coords2d { x: -1.9, y: 4.0 }];
 
-        let result = get_trim_spawn_terminations(
+        let result = get_terminations_for_all_test_segments(
             find_first_arc_id(&objects),
             &trim_points,
             &objects,
@@ -3298,6 +3550,34 @@ async fn test_trim_rect_diagonal_corner_reconnects_line5_endpoints() {
 }
 
 #[tokio::test]
+/// Issue #13165: geometry from another sketch must not terminate a trim in the active sketch.
+async fn test_trim_ignores_intersections_from_other_sketches() {
+    let base_kcl_code = r#"circleSketch = sketch(on = YZ) {
+  circle1 = circle(start = [var 0mm, var 5mm], center = [var 0mm, var 0mm])
+}
+
+rectangleSketch = sketch(on = YZ) {
+  line(start = [var -4mm, var 3mm], end = [var 4mm, var 3mm])
+  line(start = [var 4mm, var 3mm], end = [var 4mm, var -3mm])
+  line(start = [var 4mm, var -3mm], end = [var -4mm, var -3mm])
+  line(start = [var -4mm, var -3mm], end = [var -4mm, var 3mm])
+}
+"#;
+
+    let trim_points = vec![Coords2d { x: 1.0, y: 6.0 }, Coords2d { x: 1.0, y: 4.0 }];
+
+    let result = execute_trim_flow(base_kcl_code, &trim_points, ObjectId(1))
+        .await
+        .expect("trim flow failed");
+    let objects = get_objects_from_kcl(&result.kcl_code).await;
+    let (line_count, arc_count, circle_count) = count_segment_kinds(&objects);
+
+    assert_eq!(line_count, 4, "the rectangle sketch should be unchanged");
+    assert_eq!(arc_count, 0, "the external rectangle must not split the circle");
+    assert_eq!(circle_count, 0, "a standalone circle crossed once should be deleted");
+}
+
+#[tokio::test]
 /// Issue #10732 comment case 3 variant A:
 /// trimming through a standalone circle should delete the circle.
 async fn test_trim_circle_case_3a_delete_standalone_circle() {
@@ -3494,22 +3774,22 @@ async fn test_trim_three_arcs_intersecting_each_other() {
         center_y: f64,
     }
 
-    let expr_to_f64 = |expr: &crate::frontend::api::Expr| -> Option<f64> {
+    let expr_to_f64 = |expr: &kcl_api::Expr| -> Option<f64> {
         match expr {
-            crate::frontend::api::Expr::Var(n) | crate::frontend::api::Expr::Number(n) => Some(n.value),
+            kcl_api::Expr::Var(n) | kcl_api::Expr::Number(n) => Some(n.value),
             _ => None,
         }
     };
 
     let mut arcs: Vec<ArcInfo> = Vec::new();
     for obj in &objects {
-        let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind else {
+        let kcl_api::ObjectKind::Segment { segment } = &obj.kind else {
             continue;
         };
-        let crate::frontend::sketch::Segment::Arc(arc) = segment else {
+        let kcl_api::Segment::Arc(arc) = segment else {
             continue;
         };
-        let crate::frontend::sketch::SegmentCtor::Arc(ctor) = &arc.ctor else {
+        let kcl_api::SegmentCtor::Arc(ctor) = &arc.ctor else {
             continue;
         };
         let center_x = expr_to_f64(&ctor.center.x).expect("arc center.x should be numeric");
@@ -3550,10 +3830,10 @@ async fn test_trim_three_arcs_intersecting_each_other() {
 
     let has_point_point = |a: ObjectId, b: ObjectId| -> bool {
         objects.iter().any(|obj| {
-            let crate::frontend::api::ObjectKind::Constraint { constraint } = &obj.kind else {
+            let kcl_api::ObjectKind::Constraint { constraint } = &obj.kind else {
                 return false;
             };
-            let crate::frontend::sketch::Constraint::Coincident(coincident) = constraint else {
+            let kcl_api::Constraint::Coincident(coincident) = constraint else {
                 return false;
             };
             let ids: Vec<ObjectId> = coincident.segment_ids().collect();
@@ -3563,10 +3843,10 @@ async fn test_trim_three_arcs_intersecting_each_other() {
 
     let has_point_segment = |point: ObjectId, segment: ObjectId| -> bool {
         objects.iter().any(|obj| {
-            let crate::frontend::api::ObjectKind::Constraint { constraint } = &obj.kind else {
+            let kcl_api::ObjectKind::Constraint { constraint } = &obj.kind else {
                 return false;
             };
-            let crate::frontend::sketch::Constraint::Coincident(coincident) = constraint else {
+            let kcl_api::Constraint::Coincident(coincident) = constraint else {
                 return false;
             };
             let ids: Vec<ObjectId> = coincident.segment_ids().collect();
@@ -3628,20 +3908,19 @@ async fn test_trim_arc_arc_intersection_updates_start_and_preserves_constraints(
 
     let mut arcs: Vec<ArcInfo> = Vec::new();
     for obj in &objects {
-        let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind else {
+        let kcl_api::ObjectKind::Segment { segment } = &obj.kind else {
             continue;
         };
-        let crate::frontend::sketch::Segment::Arc(arc) = segment else {
+        let kcl_api::Segment::Arc(arc) = segment else {
             continue;
         };
-        let crate::frontend::sketch::SegmentCtor::Arc(ctor) = &arc.ctor else {
+        let kcl_api::SegmentCtor::Arc(ctor) = &arc.ctor else {
             continue;
         };
         let (center_x, center_y) = match (&ctor.center.x, &ctor.center.y) {
-            (
-                crate::frontend::api::Expr::Var(x) | crate::frontend::api::Expr::Number(x),
-                crate::frontend::api::Expr::Var(y) | crate::frontend::api::Expr::Number(y),
-            ) => (x.value, y.value),
+            (kcl_api::Expr::Var(x) | kcl_api::Expr::Number(x), kcl_api::Expr::Var(y) | kcl_api::Expr::Number(y)) => {
+                (x.value, y.value)
+            }
             _ => panic!("arc centers should be numeric"),
         };
 
@@ -3681,10 +3960,10 @@ async fn test_trim_arc_arc_intersection_updates_start_and_preserves_constraints(
 
     let mut point_positions: std::collections::HashMap<ObjectId, Coords2d> = std::collections::HashMap::new();
     for obj in &objects {
-        let crate::frontend::api::ObjectKind::Segment { segment } = &obj.kind else {
+        let kcl_api::ObjectKind::Segment { segment } = &obj.kind else {
             continue;
         };
-        let crate::frontend::sketch::Segment::Point(point) = segment else {
+        let kcl_api::Segment::Point(point) = segment else {
             continue;
         };
         point_positions.insert(
@@ -3709,10 +3988,10 @@ async fn test_trim_arc_arc_intersection_updates_start_and_preserves_constraints(
 
     let has_point_point = |a: ObjectId, b: ObjectId| -> bool {
         objects.iter().any(|obj| {
-            let crate::frontend::api::ObjectKind::Constraint { constraint } = &obj.kind else {
+            let kcl_api::ObjectKind::Constraint { constraint } = &obj.kind else {
                 return false;
             };
-            let crate::frontend::sketch::Constraint::Coincident(coincident) = constraint else {
+            let kcl_api::Constraint::Coincident(coincident) = constraint else {
                 return false;
             };
             let ids: Vec<ObjectId> = coincident.segment_ids().collect();
@@ -3722,10 +4001,10 @@ async fn test_trim_arc_arc_intersection_updates_start_and_preserves_constraints(
 
     let has_point_segment = |point: ObjectId, segment: ObjectId| -> bool {
         objects.iter().any(|obj| {
-            let crate::frontend::api::ObjectKind::Constraint { constraint } = &obj.kind else {
+            let kcl_api::ObjectKind::Constraint { constraint } = &obj.kind else {
                 return false;
             };
-            let crate::frontend::sketch::Constraint::Coincident(coincident) = constraint else {
+            let kcl_api::Constraint::Coincident(coincident) = constraint else {
                 return false;
             };
             let ids: Vec<ObjectId> = coincident.segment_ids().collect();
@@ -3797,8 +4076,8 @@ sketch001 = sketch(on = YZ) {
     let large_spline = objects
         .iter()
         .find_map(|obj| match &obj.kind {
-            crate::frontend::api::ObjectKind::Segment {
-                segment: crate::frontend::sketch::Segment::ControlPointSpline(spline),
+            kcl_api::ObjectKind::Segment {
+                segment: kcl_api::Segment::ControlPointSpline(spline),
             } if spline.controls.len() == 6 => Some((obj.id, spline)),
             _ => None,
         })
@@ -3813,8 +4092,8 @@ sketch001 = sketch(on = YZ) {
                 .iter()
                 .find(|obj| obj.id == *control_id)
                 .and_then(|obj| match &obj.kind {
-                    crate::frontend::api::ObjectKind::Segment {
-                        segment: crate::frontend::sketch::Segment::Point(point),
+                    kcl_api::ObjectKind::Segment {
+                        segment: kcl_api::Segment::Point(point),
                     } => Some(point),
                     _ => None,
                 })
@@ -3833,25 +4112,24 @@ sketch001 = sketch(on = YZ) {
     assert!((control_positions[5].y - 6.21).abs() < 5e-2);
 
     for obj in &objects {
-        let crate::frontend::api::ObjectKind::Constraint { constraint } = &obj.kind else {
+        let kcl_api::ObjectKind::Constraint { constraint } = &obj.kind else {
             continue;
         };
         match constraint {
-            crate::frontend::sketch::Constraint::Distance(distance)
-            | crate::frontend::sketch::Constraint::HorizontalDistance(distance)
-            | crate::frontend::sketch::Constraint::VerticalDistance(distance) => {
+            kcl_api::Constraint::Distance(distance)
+            | kcl_api::Constraint::HorizontalDistance(distance)
+            | kcl_api::Constraint::VerticalDistance(distance) => {
                 assert!(
-                    !distance.point_ids().any(|id| large_spline.1.controls.contains(&id)),
+                    !distance.segment_ids().any(|id| large_spline.1.controls.contains(&id)),
                     "Tail-trimmed spline should not keep point distance constraints on controls, got KCL:\n{}",
                     result.kcl_code
                 );
             }
-            crate::frontend::sketch::Constraint::Vertical(crate::frontend::sketch::Vertical::Points { points })
-            | crate::frontend::sketch::Constraint::Horizontal(crate::frontend::sketch::Horizontal::Points { points }) =>
-            {
+            kcl_api::Constraint::Vertical(kcl_api::Vertical::Points { points })
+            | kcl_api::Constraint::Horizontal(kcl_api::Horizontal::Points { points }) => {
                 assert!(
                     !points.iter().any(
-                        |point| matches!(point, crate::frontend::sketch::ConstraintSegment::Segment(id) if large_spline.1.controls.contains(id))
+                        |point| matches!(point, kcl_api::ConstraintSegment::Segment(id) if large_spline.1.controls.contains(id))
                     ),
                     "Tail-trimmed spline should not keep point-axis constraints on controls, got KCL:\n{}",
                     result.kcl_code

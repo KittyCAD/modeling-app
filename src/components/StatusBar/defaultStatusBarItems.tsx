@@ -2,7 +2,6 @@ import { Popover } from '@headlessui/react'
 import { HelpMenu } from '@src/components/HelpMenu'
 import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
 import { AutoUpdateReadyStatus } from '@src/components/StatusBar/AutoUpdateReadyStatus'
-import { DownloadDesktopApp } from '@src/components/StatusBar/DownloadDesktopApp'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import {
   EnvironmentChip,
@@ -16,29 +15,29 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
 
 export const defaultGlobalStatusBarItems = ({
+  appVersion = APP_VERSION,
   autoUpdateDownloadProgress,
   autoUpdateReady,
   onRestartToUpdate,
 }: {
+  appVersion?: string
   autoUpdateDownloadProgress?: AutoUpdateDownloadProgress | null
   autoUpdateReady?: AutoUpdateReady | null
   onRestartToUpdate?: () => void
 }): StatusBarItemType[] => [
-  isDesktop()
-    ? {
-        id: 'version',
-        element: 'externalLink',
-        label: `v${APP_VERSION}`,
-        href: getReleaseUrl(),
-        toolTip: {
-          children: 'View the release notes on GitHub',
+  ...(appVersion && isDesktop()
+    ? [
+        {
+          id: 'version',
+          element: 'externalLink' as const,
+          label: `v${appVersion}`,
+          href: getReleaseUrl(appVersion),
+          toolTip: {
+            children: 'View this version on GitHub',
+          },
         },
-      }
-    : {
-        id: 'download-desktop-app',
-        'data-testid': 'download-desktop-app',
-        component: DownloadDesktopApp,
-      },
+      ]
+    : []),
   ...(isDesktop() && autoUpdateDownloadProgress && !autoUpdateReady
     ? [
         {

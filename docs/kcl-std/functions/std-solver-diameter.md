@@ -40,7 +40,7 @@ profile = sketch(on = XY) {
   coincident([edge4.end, edge1.start])
 }
 
-solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.guide, profile.edge1]), length = 2)
 
 ```
 
@@ -48,7 +48,7 @@ solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::diameter function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-diameter0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-diameter0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-diameter0.png"

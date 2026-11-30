@@ -257,6 +257,10 @@ impl Type {
                 hasher.update(b"FnArgType::Primitive");
                 hasher.update(prim.compute_digest())
             }
+            Type::Named { name } => {
+                hasher.update(b"FnArgType::Named");
+                hasher.update(name.compute_digest())
+            }
             Type::Array { ty, len } => {
                 hasher.update(b"FnArgType::Array");
                 hasher.update(ty.compute_digest());
@@ -294,7 +298,6 @@ impl PrimitiveType {
             PrimitiveType::Any => hasher.update(b"any"),
             PrimitiveType::Never => hasher.update(b"never"),
             PrimitiveType::None => hasher.update(b"none"),
-            PrimitiveType::Named { id } => hasher.update(id.compute_digest()),
             PrimitiveType::String => hasher.update(b"string"),
             PrimitiveType::Number(suffix) => hasher.update(suffix.digestable_id()),
             PrimitiveType::Boolean => hasher.update(b"bool"),
@@ -619,6 +622,11 @@ impl Node<CallExpressionKw> {
             }
             hasher.update(argument.arg.compute_digest());
         }
+        // An absent block contributes zero bytes to preserve existing call
+        // digests. An empty trailing block contributes its own digest.
+        if let Some(block) = &mut slf.block {
+            hasher.update(block.compute_digest());
+        }
     });
 }
 
@@ -656,6 +664,9 @@ impl Node<Block> {
     compute_digest!(|slf, hasher| {
         for item in &mut slf.items {
             hasher.update(item.compute_digest());
+        }
+        for attr in &mut slf.inner_attrs {
+            hasher.update(attr.compute_digest());
         }
     });
 }

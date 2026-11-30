@@ -3,8 +3,7 @@ import type {
   ApiObject,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Coords2d } from '@src/lang/util'
-import { getAngleDiff } from '@src/lib/utils'
-import { lerp2d } from '@src/lib/utils2d'
+import { getAngleDiff, lerp2d } from '@src/lib/utils2d'
 import { Vector3 } from 'three'
 
 import { SKETCH_HIGHLIGHT_SECONDARY_COLOR } from '@src/lib/constants'
@@ -82,6 +81,13 @@ export function isInvisibleConstraintObject(
     case 'Tangent':
     case 'Symmetric':
       return true
+    case 'Distance':
+    case 'Angle':
+    case 'Diameter':
+    case 'Fixed':
+    case 'HorizontalDistance':
+    case 'VerticalDistance':
+    case 'Radius':
     default:
       return false
   }
@@ -413,6 +419,11 @@ function isConstrainingPointCluster(
         isConstraintSegmentId(constraint.kind.constraint.point) &&
         pointIds.includes(constraint.kind.constraint.point)
       )
+    case 'EqualRadius':
+    case 'LinesEqualLength':
+    case 'Parallel':
+    case 'Perpendicular':
+    case 'Tangent':
     default:
       return false
   }

@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   addAppearance,
@@ -32,38 +33,57 @@ import type {
   NonCodeSelection,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile?.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('transforms.test.ts', () => {
+  function getPatternFixture() {
+    const code = `extrude001 = 0
+pattern001 = patternLinear3d(extrude001, instances = 3, distance = 10, axis = [0, 0, 1])`
+    const ast = assertParse(code, instanceInThisFile)
+    const patternRange: [number, number, number] = [
+      code.indexOf('patternLinear3d'),
+      code.length,
+      0,
+    ]
+    const patternPathToNode = getNodePathFromSourceRange(ast, patternRange)
+    const pattern: Artifact = {
+      type: 'pattern',
+      id: 'pattern-command-id',
+      subType: 'linear',
+      sourceId: 'source-body-id',
+      copyIds: ['copy-body-1', 'copy-body-2'],
+      copyFaceIds: [],
+      copyEdgeIds: [],
+      codeRef: {
+        range: patternRange,
+        pathToNode: patternPathToNode,
+        nodePath: { steps: [] },
+      },
+    }
+    const artifactGraph: ArtifactGraph = new Map([[pattern.id, pattern]])
+
+    return {
+      artifactGraph,
+      ast,
+      pattern,
+      patternPathToNode,
+      patternRange,
+    }
+  }
+
   describe('Testing addDelete', () => {
     function getSweepFixture() {
       const code = `extrude001 = extrude(profile001, length = 1)`
@@ -98,41 +118,6 @@ describe('transforms.test.ts', () => {
       }
     }
 
-    function getPatternFixture() {
-      const code = `extrude001 = 0
-pattern001 = patternLinear3d(extrude001, instances = 3, distance = 10, axis = [0, 0, 1])`
-      const ast = assertParse(code, instanceInThisFile)
-      const patternRange: [number, number, number] = [
-        code.indexOf('patternLinear3d'),
-        code.length,
-        0,
-      ]
-      const patternPathToNode = getNodePathFromSourceRange(ast, patternRange)
-      const pattern: Artifact = {
-        type: 'pattern',
-        id: 'pattern-command-id',
-        subType: 'linear',
-        sourceId: 'source-body-id',
-        copyIds: ['copy-body-1', 'copy-body-2'],
-        copyFaceIds: [],
-        copyEdgeIds: [],
-        codeRef: {
-          range: patternRange,
-          pathToNode: patternPathToNode,
-          nodePath: { steps: [] },
-        },
-      }
-      const artifactGraph: ArtifactGraph = new Map([[pattern.id, pattern]])
-
-      return {
-        artifactGraph,
-        ast,
-        pattern,
-        patternPathToNode,
-        patternRange,
-      }
-    }
-
     it('adds a delete call for a selected body', async () => {
       const { artifactGraph, ast, code, sourcePathToNode, sourceRange, sweep } =
         getSweepFixture()
@@ -161,7 +146,7 @@ pattern001 = patternLinear3d(extrude001, instances = 3, distance = 10, axis = [0
     })
 
     it('adds an indexed delete call for one body from a multi-output extrude', async () => {
-      const code = `@settings(kclVersion = 2.0, experimentalFeatures = allow)
+      const code = `@settings(kclVersion = 2.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var -0.34mm, var 0.84mm], end = [var 0.26mm, var 0.84mm])
@@ -323,6 +308,40 @@ extrude001 = extrude(profile001, length = 1)`
         rustContextInThisFile
       )
       expect(newCode).toContain(code + '\n' + expectedNewLine)
+    })
+
+    it('should translate only the selected pattern copy', async () => {
+      const { artifactGraph, ast, pattern, patternPathToNode, patternRange } =
+        getPatternFixture()
+      const result = addTranslate({
+        ast,
+        artifactGraph,
+        objects: {
+          graphSelections: [
+            {
+              artifact: pattern,
+              codeRef: {
+                range: patternRange,
+                pathToNode: patternPathToNode,
+              },
+              engineEntityId: 'copy-body-1',
+              patternIndex: 1,
+            },
+          ],
+          otherSelections: [],
+        },
+        x: await getKclCommandValue(
+          '5',
+          instanceInThisFile,
+          rustContextInThisFile
+        ),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        'translate(pattern001[1], x = 5)'
+      )
     })
 
     it('should add a standalone translate call on helix selection', async () => {
@@ -603,6 +622,47 @@ extrude001 = extrude(profile001, length = 1)`
       expect(newCode).toContain(code + '\n' + expectedNewLine)
     })
 
+    it('should add a standalone scale call on helix selection', async () => {
+      const code = `helix001 = helix(
+  axis = Z,
+  radius = 5,
+  length = 10,
+  revolutions = 5,
+  angleStart = 0,
+)`
+      const ast = assertParse(code, instanceInThisFile)
+      const sourceRange: [number, number, number] = [0, code.length, 0]
+      const helix: Artifact = {
+        type: 'helix',
+        id: 'helix-id',
+        axisId: null,
+        codeRef: {
+          range: sourceRange,
+          pathToNode: getNodePathFromSourceRange(ast, sourceRange),
+          nodePath: { steps: [] },
+        },
+        trajectorySweepId: null,
+        consumed: false,
+      }
+      const artifactGraph: ArtifactGraph = new Map([[helix.id, helix]])
+      const result = addScale({
+        ast,
+        artifactGraph,
+        objects: createSelectionFromArtifacts([helix], artifactGraph),
+        factor: await getKclCommandValue(
+          '2',
+          instanceInThisFile,
+          rustContextInThisFile
+        ),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        `${code}\nscale(helix001, factor = 2)`
+      )
+    })
+
     it('should push a call in pipe if selection was in variable-less pipe', async () => {
       const code = `startSketchOn(XY)
   |> circle(center = [0, 0], radius = 1)
@@ -865,6 +925,47 @@ extrude001 = extrude(profile001, length = 1)`
         rustContextInThisFile
       )
       expect(newCode).toContain(code + '\n' + expectedNewLine)
+    })
+
+    it('should add a standalone rotate call on helix selection', async () => {
+      const code = `helix001 = helix(
+  axis = Z,
+  radius = 5,
+  length = 10,
+  revolutions = 5,
+  angleStart = 0,
+)`
+      const ast = assertParse(code, instanceInThisFile)
+      const sourceRange: [number, number, number] = [0, code.length, 0]
+      const helix: Artifact = {
+        type: 'helix',
+        id: 'helix-id',
+        axisId: null,
+        codeRef: {
+          range: sourceRange,
+          pathToNode: getNodePathFromSourceRange(ast, sourceRange),
+          nodePath: { steps: [] },
+        },
+        trajectorySweepId: null,
+        consumed: false,
+      }
+      const artifactGraph: ArtifactGraph = new Map([[helix.id, helix]])
+      const result = addRotate({
+        ast,
+        artifactGraph,
+        objects: createSelectionFromArtifacts([helix], artifactGraph),
+        yaw: await getKclCommandValue(
+          '90deg',
+          instanceInThisFile,
+          rustContextInThisFile
+        ),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        `${code}\nrotate(helix001, yaw = 90deg)`
+      )
     })
 
     it('should add a named axis as a bare identifier', async () => {
@@ -1145,6 +1246,31 @@ appearance(
 )`)
     })
 
+    it('should add a call with backfaceColor', async () => {
+      const {
+        artifactGraph,
+        ast,
+        sketches: objects,
+      } = await getAstAndSketchSelections(
+        box,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const result = addAppearance({
+        ast,
+        artifactGraph,
+        objects,
+        color: '#FF0000',
+        backfaceColor: '#00aa11',
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`${box}
+appearance(extrude001, color = "#FF0000", backfaceColor = "#00aa11")`)
+    })
+
     async function runEditAppearanceTest(
       code: string,
       nodeToEdit: PathToNode,
@@ -1192,8 +1318,7 @@ appearance(extrude001, color = "#00FF00")`
         rustContextInThisFile
       )
       expect(newCode).toContain(expectedNewCode)
-    }, 30_000)
-
+    })
     it('should edit a call in pipe if og selection was in pipe', async () => {
       const code = `startSketchOn(XY)
   |> circle(center = [0, 0], radius = 1)
@@ -1242,12 +1367,10 @@ appearance(extrude001, color = "#00FF00")`
         ast,
         rustContextInThisFile
       )
-      const bodyArtifacts = artifactGraph
-        .values()
-        .filter((artifact) => artifact.type === bodyType)
-        .toArray()
-      const acrossArtifacts = artifactGraph
-        .values()
+      const bodyArtifacts = Array.from(artifactGraph.values()).filter(
+        (artifact) => artifact.type === bodyType
+      )
+      const acrossArtifacts = Array.from(artifactGraph.values())
         .filter((artifact) => artifact.type === acrossType)
         .filter((artifact) => {
           if (artifact.type !== 'plane') {
@@ -1266,7 +1389,6 @@ appearance(extrude001, color = "#00FF00")`
             variable.node.declaration.init.callee.name.name === 'offsetPlane'
           )
         })
-        .toArray()
 
       const bodies: Selections = {
         graphSelections: bodyIds.map((id) => {
@@ -1388,9 +1510,9 @@ extrude001 = extrude(profile001, length = 1)`
         ast,
         rustContextInThisFile
       )
-      const bodyArtifact = artifactGraph
-        .values()
-        .find((artifact) => artifact.type === 'sweep')
+      const bodyArtifact = Array.from(artifactGraph.values()).find(
+        (artifact) => artifact.type === 'sweep'
+      )
       if (!bodyArtifact || !('codeRef' in bodyArtifact)) {
         throw new Error('Body artifact not found')
       }
@@ -1433,9 +1555,9 @@ extrude001 = extrude(profile001, length = 10)`
         ast,
         rustContextInThisFile
       )
-      const bodyArtifact = artifactGraph
-        .values()
-        .find((artifact) => artifact.type === 'sweep')
+      const bodyArtifact = Array.from(artifactGraph.values()).find(
+        (artifact) => artifact.type === 'sweep'
+      )
       if (!bodyArtifact || !('codeRef' in bodyArtifact)) {
         throw new Error('Body artifact not found')
       }
@@ -1501,9 +1623,9 @@ shell001 = shell(extrude001, faces = rectangleSegmentA001, thickness = 1)`
         ast,
         rustContextInThisFile
       )
-      const bodyArtifact = artifactGraph
-        .values()
-        .find((artifact) => artifact.type === 'sweep')
+      const bodyArtifact = Array.from(artifactGraph.values()).find(
+        (artifact) => artifact.type === 'sweep'
+      )
       if (!bodyArtifact || !('codeRef' in bodyArtifact)) {
         throw new Error('Body artifact not found')
       }
@@ -1570,6 +1692,71 @@ extrude001 = extrude(region001, length = 1)`
       })
 
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
+    })
+
+    it('should support an entity-reference edge as the mirror reference', async () => {
+      const code = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 10mm])
+  line3 = line(start = [var 10mm, var 10mm], end = [var 0mm, var 10mm])
+  line4 = line(start = [var 0mm, var 10mm], end = [var 0mm, var 0mm])
+}
+region001 = region(point = [5mm, 5mm], sketch = sketch001)
+extrude001 = extrude(region001, length = 10mm, tagEnd = $capEnd001)`
+      const { ast, artifactGraph, variables } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const bodyArtifact = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      const wallArtifact = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'wall'
+      )
+      const endCapArtifact = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
+      )
+      if (!bodyArtifact || !wallArtifact || !endCapArtifact) {
+        throw new Error('Expected sweep, wall, and end-cap artifacts')
+      }
+
+      const result = addMirror3D({
+        ast,
+        artifactGraph,
+        variables,
+        bodies: {
+          graphSelections: [
+            {
+              artifact: bodyArtifact,
+              codeRef: bodyArtifact.codeRef,
+            },
+          ],
+          otherSelections: [],
+        },
+        across: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: [wallArtifact.id, endCapArtifact.id],
+              },
+              codeRef: wallArtifact.faceCodeRef,
+            },
+          ],
+          otherSelections: [],
+        },
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain('solid001 = mirror3d(')
+      expect(newCode).toContain('across = {')
+      expect(newCode).toContain('sideFaces = [region001.tags.')
+      expect(newCode).toContain('capEnd001')
     })
   })
 })

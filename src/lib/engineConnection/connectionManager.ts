@@ -1,9 +1,16 @@
-import type { WebSocketRequest, WebSocketResponse } from '@kittycad/lib'
+import type {
+  ModelingCmdReq,
+  PostEffectType,
+  WebSocketResponse,
+} from '@kittycad/lib'
 import {
   decode as msgpackDecode,
   encode as msgpackEncode,
 } from '@msgpack/msgpack'
+import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
+import type { UnitLength as RustUnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { EngineCommand, ResponseMap } from '@src/lang/std/artifactGraph'
 import type { CommandLog } from '@src/lang/std/commandLog'
@@ -17,6 +24,7 @@ import {
 } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
 import { Connection } from '@src/lib/engineConnection/connection'
+import { ModelingResponseDecoder } from '@src/lib/engineConnection/compression'
 import {
   createOnDarkThemeMediaQueryChange,
   createOnEngineConnectionClosed,
@@ -26,6 +34,7 @@ import {
   createOnEngineOffline,
 } from '@src/lib/engineConnection/connectionManagerEvents'
 import type {
+  EngineConnectionError,
   IEventListenerTracked,
   ManagerTearDown,
   ModelTypes,
@@ -39,7 +48,11 @@ import {
   EngineConnectionEvents,
   EngineConnectionManagerEvents,
   EngineConnectionStateType,
+  getResponseErrorMessage,
+  isExecutionBoundaryCommand,
   REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE,
+  validateStreamDimensions,
+  type EngineDisconnectEventDetail,
 } from '@src/lib/engineConnection/utils'
 import {
   isExportResponse,
@@ -50,7 +63,13 @@ import type RustContext from '@src/lib/rustContext'
 import type { SettingsViaQueryString } from '@src/lib/settings/settingsTypes'
 import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import {
+  getViewportBackgroundColor,
+  getViewportPostEffect,
+  getViewportTheme,
+} from '@src/lib/settings/viewportRendering'
+import {
   darkModeMatcher,
+  edgeColor,
   getOppositeTheme,
   getThemeColorForEngine,
   type Themes,
@@ -65,12 +84,62 @@ import {
 } from '@src/lib/utils'
 import { withKittycadWebSocketURL } from '@src/lib/withBaseURL'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
+
+// A replacement connection must not request the encoding that triggered recovery.
+let exportDecompressionFailed = false
+
+const RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS = 300
+const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
+const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
+
+/**
+ * Commands the engine can only run in its graphics scene. A geometry-only
+ * session has no graphics, so it fails every one of them with "Graphics have
+ * not been enabled for this geometry context". The local renderer answers
+ * hover and click queries itself, but not while picking is off.
+ * `enable_sketch_mode` needs graphics only to adjust the camera, and
+ * `set_default_system_properties` only for a backface color, so neither is
+ * here.
+ */
+const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
+  new Set([
+    'camera_drag_start',
+    'camera_drag_move',
+    'camera_drag_end',
+    'default_camera_center_to_scene',
+    'default_camera_center_to_selection',
+    'default_camera_focus_on',
+    'default_camera_get_settings',
+    'default_camera_get_view',
+    'default_camera_look_at',
+    'default_camera_perspective_settings',
+    'default_camera_set_orthographic',
+    'default_camera_set_perspective',
+    'default_camera_set_view',
+    'default_camera_zoom',
+    'edge_lines_visible',
+    'highlight_set_entity',
+    'orient_to_face',
+    'plane_intersect_and_project',
+    'query_entity_type_with_point',
+    'reconfigure_stream',
+    'select_with_point',
+    'set_background_color',
+    'set_grid_auto_scale',
+    'set_grid_scale',
+    'set_order_independent_transparency',
+    'take_snapshot',
+    'view_isometric',
+    'zoom_to_fit',
+  ])
 
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
 }
 
 export class ConnectionManager extends EventTarget {
+  private responseDecoder: ModelingResponseDecoder | undefined
   started: boolean
   inSequence = 1
   _camControlsCameraChange = () => {}
@@ -97,6 +166,54 @@ export class ConnectionManager extends EventTarget {
   commandLogs: CommandLog[] = []
 
   connection: Connection | undefined
+
+  /** Read-only identity of the actual engine connection, including reconnects. */
+  get engineSessionId(): string | undefined {
+    return this.connection?.id
+  }
+
+  private reconnectingConnection: Connection | undefined
+  private prepareForReconnect:
+    | ((signal: AbortSignal) => Promise<undefined | Error>)
+    | undefined
+  private reconnectPreparation: AbortController | undefined
+  private reconnectPreparationFinished = false
+  private localSelectionCommandHandler: LocalSelectionCommandHandler | undefined
+  private readonly activeExecutions = new Set<symbol>()
+  private readonly activeRecoveries = new Set<symbol>()
+  private scaleGridUpdateGeneration = 0
+  private themeUpdateGeneration = 0
+  private backfaceUpdateGeneration = 0
+  private edgeUpdateGeneration = 0
+
+  get isReconnectPending(): boolean {
+    return (
+      this.reconnectingConnection !== undefined &&
+      this.reconnectingConnection === this.connection
+    )
+  }
+
+  lastConnectionError: EngineConnectionError | undefined
+  private connectionStartedAt = performance.now()
+  private shutdownReported = false
+
+  get apiCallId(): string | undefined {
+    return this.connection?.apiCallId
+  }
+
+  /** Rendering mode of the active session; reevaluated after every reconnect. */
+  get geometryOnly(): boolean {
+    return this.connection?.geometryOnly ?? false
+  }
+
+  /** True when a scene command sent now reaches the engine. */
+  get isReady(): boolean {
+    return (
+      this.connection !== undefined &&
+      this.started &&
+      this.connection.websocket?.readyState === WebSocket.OPEN
+    )
+  }
   private readonly systemDeps: ConnectionSystemDeps
 
   streamDimensions = {
@@ -109,7 +226,10 @@ export class ConnectionManager extends EventTarget {
     return {
       theme: s.app.theme.current,
       highlightEdges: s.modeling.highlightEdges.current,
-      enableSSAO: s.modeling.enableSSAO.current,
+      viewportRendering: getViewportPostEffect(
+        s.modeling.viewportRendering.current,
+        s.modeling.enableSSAO.current
+      ),
       showScaleGrid: s.modeling.showScaleGrid.current,
       cameraProjection: s.modeling.cameraProjection.current,
       cameraOrbit: s.modeling.cameraOrbit.current,
@@ -143,6 +263,146 @@ export class ConnectionManager extends EventTarget {
     this.allEventListeners = new Map()
     this.id = uuidv4()
     this.callbackOnUnitTestingConnection = null
+    this.lastConnectionError = undefined
+  }
+
+  trackExecution(): () => void {
+    const execution = Symbol('execution')
+    this.activeExecutions.add(execution)
+
+    return () => {
+      if (this.activeExecutions.delete(execution)) {
+        this.tryReconnectWhenIdle()
+      }
+    }
+  }
+
+  // Capture existing execution identifiers and remove only those.
+  // Also capture pending modeling commands at the time of failure
+  // so cleanup cannot accidentally reject newer commands.
+  captureFailedExecutionCleanup(): () => void {
+    const recovery = Symbol('wasm recovery')
+    this.activeRecoveries.add(recovery)
+    const failedExecutions = [...this.activeExecutions]
+    const failedCommands = Object.entries(this.pendingCommands).filter(
+      ([, pending]) => !pending.isSceneCommand
+    )
+
+    return () => {
+      if (!this.activeRecoveries.has(recovery)) {
+        return
+      }
+      for (const [commandId, pending] of failedCommands) {
+        if (this.pendingCommands[commandId] !== pending) {
+          continue
+        }
+
+        pending.reject([
+          {
+            success: false,
+            errors: [
+              {
+                error_code: 'internal_api',
+                message:
+                  'KCL execution failed because the Wasm runtime crashed.',
+              },
+            ],
+          },
+        ])
+        delete this.pendingCommands[commandId]
+      }
+
+      for (const execution of failedExecutions) {
+        this.activeExecutions.delete(execution)
+      }
+      this.activeRecoveries.delete(recovery)
+      this.tryReconnectWhenIdle()
+    }
+  }
+
+  private resetReconnectState(): void {
+    this.reconnectingConnection = undefined
+    this.reconnectPreparationFinished = false
+    this.prepareForReconnect = undefined
+    this.reconnectPreparation?.abort()
+    this.reconnectPreparation = undefined
+    this.activeExecutions.clear()
+    this.activeRecoveries.clear()
+  }
+
+  private tryReconnectWhenIdle() {
+    const connection = this.reconnectingConnection
+    if (
+      !connection ||
+      connection !== this.connection ||
+      this.reconnectPreparation ||
+      this.activeExecutions.size > 0 ||
+      this.activeRecoveries.size > 0 ||
+      Object.keys(this.pendingCommands).length > 0
+    ) {
+      return
+    }
+
+    if (this.prepareForReconnect && !this.reconnectPreparationFinished) {
+      const controller = new AbortController()
+      this.reconnectPreparation = controller
+      this.prepareReconnect(
+        connection,
+        controller,
+        this.prepareForReconnect
+      ).catch(reportRejection)
+      return
+    }
+
+    connection.closeForReconnect()
+  }
+
+  private async prepareReconnect(
+    connection: Connection,
+    controller: AbortController,
+    prepare: (signal: AbortSignal) => Promise<undefined | Error>
+  ): Promise<void> {
+    let stopWaiting!: () => void
+    const cancelled = new Promise<void>((resolve) => {
+      stopWaiting = resolve
+    })
+
+    controller.signal.addEventListener('abort', stopWaiting, { once: true })
+    const timeout = setTimeout(() => {
+      controller.abort()
+    }, RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS)
+
+    try {
+      const result = await Promise.race([prepare(controller.signal), cancelled])
+      if (result instanceof Error && !controller.signal.aborted) {
+        console.warn('Unable to capture camera before reconnect')
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        console.warn('Unable to capture camera before reconnect')
+      }
+    } finally {
+      clearTimeout(timeout)
+      controller.signal.removeEventListener('abort', stopWaiting)
+      controller.abort()
+
+      if (
+        this.connection === connection &&
+        this.reconnectPreparation === controller
+      ) {
+        this.reconnectPreparation = undefined
+        this.reconnectPreparationFinished = true
+        this.tryReconnectWhenIdle()
+      }
+    }
+  }
+
+  private handleReconnectRequested(connection: Connection) {
+    if (this.connection !== connection) {
+      return
+    }
+    this.reconnectingConnection = connection
+    this.tryReconnectWhenIdle()
   }
 
   setInSequence(sequence: number) {
@@ -159,14 +419,28 @@ export class ConnectionManager extends EventTarget {
     token,
     setStreamIsReady,
     callbackOnUnitTestingConnection,
+    unitTestWebrtc,
+    unitTestGeometryOnly,
     rustContext,
+    geometryOnly = false,
+    kclVersion,
+    prepareForReconnect,
+    onConnectionCreated,
   }: {
     width: number
     height: number
     token: string
     setStreamIsReady: (setStreamIsReady: boolean) => void
     callbackOnUnitTestingConnection?: (message: string) => void
+    unitTestWebrtc?: boolean
+    unitTestGeometryOnly?: boolean
     rustContext?: RustContext
+    geometryOnly?: boolean
+    kclVersion?: KclVersion
+    prepareForReconnect?: (signal: AbortSignal) => Promise<undefined | Error>
+    onConnectionCreated?: (
+      connection: Pick<Connection, 'id' | 'mediaStream'>
+    ) => void
   }) {
     EngineDebugger.addLog({
       label: 'connectionManager',
@@ -179,8 +453,6 @@ export class ConnectionManager extends EventTarget {
         )
       )
     }
-    this.started = true
-    this.rejectAllPendingCommands()
 
     if (this.connection) {
       return Promise.reject(
@@ -188,13 +460,18 @@ export class ConnectionManager extends EventTarget {
       )
     }
 
-    if (width <= 0) {
-      return Promise.reject(new Error(`width is <=0, ${width}`))
+    const invalidStreamDimensions =
+      !geometryOnly && validateStreamDimensions({ width, height })
+    if (invalidStreamDimensions) {
+      return Promise.reject(invalidStreamDimensions)
     }
 
-    if (height <= 0) {
-      return Promise.reject(new Error(`height is <=0, ${height}`))
-    }
+    this.lastConnectionError = undefined
+    this.connectionStartedAt = performance.now()
+    this.shutdownReported = false
+    this.prepareForReconnect = prepareForReconnect
+    this.started = true
+    this.rejectAllPendingCommands()
 
     this.streamDimensions = {
       width,
@@ -203,16 +480,33 @@ export class ConnectionManager extends EventTarget {
 
     const handleMessage = this.createMessageHandler(rustContext)
 
-    const url = this.generateWebsocketURL()
-    this.connection = new Connection({
+    const url = this.generateWebsocketURL(geometryOnly, kclVersion)
+    const connection = new Connection({
       url,
       token,
+      geometryOnly,
       handleOnDataChannelMessage: this.handleOnDataChannelMessage.bind(this),
-      tearDownManager: this.tearDown.bind(this),
+      recordShutdownTrigger: this.recordShutdownTrigger.bind(this),
+      tearDownManager: (options) => {
+        if (this.connection === connection) this.tearDown(options)
+      },
+      onReconnectRequested: this.handleReconnectRequested.bind(this),
       rejectPendingCommand: this.rejectPendingCommand.bind(this),
       callbackOnUnitTestingConnection,
+      unitTestWebrtc,
+      unitTestGeometryOnly,
       handleMessage,
+      getCloudProjectId: () =>
+        this.systemDeps.settingsActor.getSnapshot().context.currentProject
+          ?.cloudProjectId,
     })
+
+    this.connection = connection
+    onConnectionCreated?.(connection)
+    if (this.connection !== connection || !this.started)
+      return Promise.reject(
+        new Error('The engine connection closed while starting')
+      )
 
     // Nothing more to do when using a lite engine initialization
     if (callbackOnUnitTestingConnection) {
@@ -223,11 +517,11 @@ export class ConnectionManager extends EventTarget {
     // Only used for useNetworkStatus.tsx listeners, why?!
     this.dispatchEvent(
       new CustomEvent(EngineConnectionManagerEvents.EngineAvailable, {
-        detail: this.connection,
+        detail: connection,
       })
     )
 
-    this.connection.dispatchEvent(
+    connection.dispatchEvent(
       new CustomEvent(EngineConnectionEvents.ConnectionStateChanged, {
         detail: {
           type: EngineConnectionStateType.Connecting,
@@ -238,18 +532,24 @@ export class ConnectionManager extends EventTarget {
       })
     )
 
-    await this.connection.connect()
+    if (this.connection !== connection || !this.started)
+      return Promise.reject(
+        new Error('The engine connection closed while starting')
+      )
+    await connection.connect()
+    if (this.connection !== connection || !this.started)
+      return Promise.reject(
+        new Error('The engine connection closed while starting')
+      )
 
     // Moved from ondatachannelopen in RTCPeerConnection.
     this.inSequence = 1
 
-    if (!this.connection.peerConnection) {
-      return Promise.reject(
-        new Error('this.connection.peerConnection is undefined')
-      )
+    if (!geometryOnly && !connection.peerConnection) {
+      return Promise.reject(new Error('connection.peerConnection is undefined'))
     }
-    if (!this.connection.websocket) {
-      return Promise.reject(new Error('this.connection.websocket is undefined'))
+    if (!connection.websocket) {
+      return Promise.reject(new Error('connection.websocket is undefined'))
     }
 
     const onEngineConnectionRestartRequest =
@@ -262,7 +562,7 @@ export class ConnectionManager extends EventTarget {
 
     const onEngineConnectionClosed = createOnEngineConnectionClosed()
     const onEngineConnectionStarted = createOnEngineConnectionStarted({
-      peerConnection: this.connection.peerConnection,
+      peerConnection: connection.peerConnection,
       getUnreliableSubscriptions: () => {
         return this.unreliableSubscriptions
       },
@@ -270,9 +570,7 @@ export class ConnectionManager extends EventTarget {
       getInSequence: () => {
         return this.inSequence
       },
-      websocket: this.connection.websocket,
-      handleMessage,
-      connection: this.connection,
+      connection: connection,
       trackListener: this.trackListener.bind(this),
     })
 
@@ -281,7 +579,7 @@ export class ConnectionManager extends EventTarget {
       callback: onEngineConnectionRestartRequest,
       type: 'connection',
     })
-    this.connection.addEventListener(
+    connection.addEventListener(
       EngineConnectionEvents.RestartRequest,
       onEngineConnectionRestartRequest
     )
@@ -291,17 +589,14 @@ export class ConnectionManager extends EventTarget {
       callback: onEngineOffline,
       type: 'connection',
     })
-    this.connection.addEventListener(
-      EngineConnectionEvents.Offline,
-      onEngineOffline
-    )
+    connection.addEventListener(EngineConnectionEvents.Offline, onEngineOffline)
 
     this.trackListener(EngineConnectionEvents.Closed, {
       event: EngineConnectionEvents.Closed,
       callback: onEngineConnectionClosed,
       type: 'connection',
     })
-    this.connection.addEventListener(
+    connection.addEventListener(
       EngineConnectionEvents.Closed,
       onEngineConnectionClosed
     )
@@ -311,12 +606,12 @@ export class ConnectionManager extends EventTarget {
       callback: onEngineConnectionStarted,
       type: 'connection',
     })
-    this.connection.addEventListener(
+    connection.addEventListener(
       EngineConnectionEvents.ConnectionStarted,
       onEngineConnectionStarted
     )
 
-    this.connection.dispatchEvent(
+    connection.dispatchEvent(
       new CustomEvent(EngineConnectionEvents.ConnectionStarted, {
         // detail: this,
       })
@@ -330,13 +625,19 @@ export class ConnectionManager extends EventTarget {
       listenToDarkModeMatcher: this.listenToDarkModeMatcher.bind(this),
       // Don't think this needs the bind because it is an external set function for the callback
       camControlsCameraChange: this._camControlsCameraChange,
-      connection: this.connection,
+      connection: connection,
       setStreamIsReady,
+      isCurrent: () => this.started && this.connection === connection,
     })
 
     // Engine is ready to start sending events!
     // Gotcha: The other listenerse above need to be initialized otherwise this will halt forever.
     await onEngineConnectionOpened()
+    if (this.connection !== connection || !this.started)
+      return Promise.reject(
+        new Error('The engine connection closed while starting')
+      )
+    this.setViewportRendering(this.settings.viewportRendering)
   }
 
   /**
@@ -344,39 +645,91 @@ export class ConnectionManager extends EventTarget {
    */
   handleOnDataChannelMessage(event: MessageEvent<any>) {
     const result: UnreliableResponses = JSON.parse(event.data)
+    this.dispatchUnreliableSubscribers(result)
+  }
+
+  private dispatchUnreliableSubscribers(result: UnreliableResponses) {
     Object.values(this.unreliableSubscriptions[result.type] || {}).forEach(
-      // TODO: There is only one response that uses the unreliable channel atm,
-      // highlight_set_entity, if there are more it's likely they will all have the same
-      // sequence logic, but I'm not sure if we use a single global sequence or a sequence
-      // per unreliable subscription.
+      // Hover/highlight responses may arrive out of order on the unreliable
+      // channel. Only apply the newest sequenced result we have seen.
       (callback) => {
+        const sequence = (result.data as { sequence?: number } | undefined)
+          ?.sequence
         if (
           result.type === 'highlight_set_entity' &&
-          result?.data?.sequence &&
-          result?.data.sequence > this.inSequence
+          typeof sequence === 'number'
         ) {
-          this.inSequence = result.data.sequence
-          callback(result)
-        } else if (result.type !== 'highlight_set_entity') {
+          if (sequence > this.inSequence) {
+            this.inSequence = sequence
+            callback(result)
+          }
+        } else {
           callback(result)
         }
       }
     )
   }
 
-  generateWebsocketURL() {
-    let additionalSettings = this.settings.enableSSAO ? '&post_effect=ssao' : ''
+  private dispatchReliableSubscribers(result: {
+    type: string
+    data: Record<string, unknown>
+  }) {
+    Object.values(this.subscriptions[result.type] || {}).forEach((callback) => {
+      callback(result)
+    })
+  }
+
+  generateWebsocketURL(geometryOnly = false, kclVersion?: KclVersion) {
+    const versionQuery =
+      kclVersion === undefined
+        ? ''
+        : `&kcl_version=${encodeURIComponent(kclVersion)}`
+    if (geometryOnly) {
+      // No video either, but the engine frames camera moves such as zoom to
+      // fit for this size.
+      const resolution = validateStreamDimensions(this.streamDimensions)
+        ? ''
+        : `&video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}`
+      return withKittycadWebSocketURL(
+        `?geometry_only=true&webrtc=false${resolution}${versionQuery}`
+      )
+    }
+    let additionalSettings = `&post_effect=${this.settings.viewportRendering}`
     additionalSettings +=
       '&show_grid=' + (this.settings.showScaleGrid ? 'true' : 'false')
+    additionalSettings += versionQuery
     const url = withKittycadWebSocketURL(
       `?video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}${additionalSettings}`
     )
     return url
   }
 
+  setViewportRendering(mode: PostEffectType) {
+    const connection = this.connection
+    const useLocalRenderer =
+      connection?.geometryOnly ??
+      getSettingsFromActorContext(this.systemDeps.settingsActor).modeling
+        .useLocalRenderer.current
+    if (useLocalRenderer) return
+    if (!connection) {
+      return
+    }
+    const connectedMode =
+      new URL(connection.url).searchParams.get('post_effect') ?? 'noeffect'
+    if (connectedMode !== mode) connection.requestReconnect()
+  }
+
   // Set the engine's theme
-  async setTheme(theme: Themes) {
-    if (this.connection?.websocket?.readyState !== WebSocket.OPEN) {
+  async setTheme(theme: Themes, isCurrent: () => boolean = () => true) {
+    if (this.geometryOnly || !isCurrent()) return
+    const generation = ++this.themeUpdateGeneration
+    const connection = this.connection
+    const ownsUpdate = () =>
+      this.started &&
+      isCurrent() &&
+      this.connection === connection &&
+      generation === this.themeUpdateGeneration
+    if (!this.isReady) {
       EngineDebugger.addLog({
         label: 'connectionManager',
         message: 'setTheme, websocket is not ready',
@@ -387,7 +740,11 @@ export class ConnectionManager extends EventTarget {
       return
     }
 
-    await this.connection.deferredConnection?.promise
+    await connection?.deferredConnection?.promise
+    if (!ownsUpdate()) return
+
+    const mode = this.settings.viewportRendering
+    const backgroundColor = getViewportBackgroundColor(theme, mode)
 
     // Set the stream background color
     // This takes RGBA values from 0-1
@@ -398,7 +755,7 @@ export class ConnectionManager extends EventTarget {
       metadata: {
         cmd: {
           type: 'set_background_color',
-          color: getThemeColorForEngine(theme),
+          color: backgroundColor,
         },
       },
     })
@@ -407,7 +764,7 @@ export class ConnectionManager extends EventTarget {
       type: 'modeling_cmd_req',
       cmd: {
         type: 'set_background_color',
-        color: getThemeColorForEngine(theme),
+        color: backgroundColor,
       },
     })
     EngineDebugger.addLog({
@@ -416,19 +773,21 @@ export class ConnectionManager extends EventTarget {
       metadata: {
         cmd: {
           type: 'set_background_color',
-          color: getThemeColorForEngine(theme),
+          color: backgroundColor,
         },
       },
     })
 
+    if (!ownsUpdate()) return
     // Sets the default line colors
-    const opposingTheme = getOppositeTheme(theme)
+    const opposingTheme = getOppositeTheme(getViewportTheme(theme, mode))
     const defaultSystemColor = getThemeColorForEngine(opposingTheme)
     const setDefaultSystemPropertiesCmd = {
       type: 'set_default_system_properties',
       color: defaultSystemColor,
       highlight_color: SYSTEM_HIGHLIGHT_COLOR,
       selection_color: SYSTEM_SELECTION_COLOR,
+      edge_3d_color: edgeColor(),
     } as const
     EngineDebugger.addLog({
       label: 'connectionManager',
@@ -465,7 +824,13 @@ export class ConnectionManager extends EventTarget {
   }
 
   /** Set default system properties in the engine, with debug logging */
-  async setDefaultSystemProperties(backfaceColor: string) {
+  async setDefaultSystemProperties(
+    backfaceColor: string,
+    isCurrent: () => boolean = () => true
+  ) {
+    if (this.geometryOnly || !isCurrent()) return
+    const generation = ++this.backfaceUpdateGeneration
+    const connection = this.connection
     const backfaceRgbaColor = hexToRgba(backfaceColor)
     if (!backfaceRgbaColor) {
       EngineDebugger.addLog({
@@ -491,18 +856,25 @@ export class ConnectionManager extends EventTarget {
         },
       })
 
-    if (this.connection?.websocket?.readyState !== WebSocket.OPEN) {
+    if (connection?.websocket?.readyState !== WebSocket.OPEN) {
       EngineDebugger.addLog({
         label: 'connectionManager',
         message: 'setDefaultSystemProperties, websocket is not ready',
         metadata: {
-          readyState: this.connection?.websocket?.readyState,
+          readyState: connection?.websocket?.readyState,
         },
       })
       return
     }
 
-    await this.connection.deferredConnection?.promise
+    await connection.deferredConnection?.promise
+    if (
+      this.connection !== connection ||
+      !this.started ||
+      generation !== this.backfaceUpdateGeneration ||
+      !isCurrent()
+    )
+      return
 
     debugLog('start')
     await this.sendSceneCommand({
@@ -514,7 +886,13 @@ export class ConnectionManager extends EventTarget {
   }
 
   /** Set the edge highlighting setting in the engine, with debug logging */
-  async setHighlightEdges(shouldHighlight: boolean) {
+  async setHighlightEdges(
+    shouldHighlight: boolean,
+    isCurrent: () => boolean = () => true
+  ) {
+    if (this.geometryOnly || !isCurrent()) return
+    const generation = ++this.edgeUpdateGeneration
+    const connection = this.connection
     const cmd = {
       type: 'edge_lines_visible',
       hidden: !shouldHighlight,
@@ -528,18 +906,25 @@ export class ConnectionManager extends EventTarget {
         },
       })
 
-    if (this.connection?.websocket?.readyState !== WebSocket.OPEN) {
+    if (connection?.websocket?.readyState !== WebSocket.OPEN) {
       EngineDebugger.addLog({
         label: 'connectionManager',
         message: 'setHighlightEdges, websocket is not ready',
         metadata: {
-          readyState: this.connection?.websocket?.readyState,
+          readyState: connection?.websocket?.readyState,
         },
       })
       return
     }
 
-    await this.connection.deferredConnection?.promise
+    await connection.deferredConnection?.promise
+    if (
+      this.connection !== connection ||
+      !this.started ||
+      generation !== this.edgeUpdateGeneration ||
+      !isCurrent()
+    )
+      return
 
     debugLog('start')
     await this.sendSceneCommand({
@@ -551,46 +936,113 @@ export class ConnectionManager extends EventTarget {
   }
 
   /** Set the "show scale grid" setting in the engine, with debug logging */
-  async setShowScaleGrid(shouldShowGrid: boolean) {
-    const cmd = {
-      type: 'edge_lines_visible',
-      hidden: !shouldShowGrid,
-    } as const
-    const debugLog = (event: string) =>
+  async setShowScaleGrid(
+    shouldShowGrid: boolean,
+    fixedSize: boolean,
+    unit: RustUnitLength,
+    isCurrent: () => boolean = () => true
+  ): Promise<void> {
+    if (this.geometryOnly || !isCurrent()) return
+    const generation = ++this.scaleGridUpdateGeneration
+    const connection = this.connection
+    if (connection?.websocket?.readyState !== WebSocket.OPEN) {
       EngineDebugger.addLog({
         label: 'connectionManager',
-        message: `setHighlightEdges - set_highlight_edges - ${event}`,
+        message: 'setShowScaleGrid, websocket is not ready',
         metadata: {
-          cmd,
-        },
-      })
-
-    if (this.connection?.websocket?.readyState !== WebSocket.OPEN) {
-      EngineDebugger.addLog({
-        label: 'connectionManager',
-        message: 'setHighlightEdges, websocket is not ready',
-        metadata: {
-          readyState: this.connection?.websocket?.readyState,
+          readyState: connection?.websocket?.readyState,
         },
       })
       return
     }
 
-    await this.connection.deferredConnection?.promise
+    await connection.deferredConnection?.promise
+    const commands: ModelingCmdReq['cmd'][] = [
+      {
+        type: 'object_visible',
+        object_id: GRID_OBJECT_ID,
+        hidden: !shouldShowGrid,
+      },
+      fixedSize
+        ? { type: 'set_grid_scale', value: 10, units: unit }
+        : { type: 'set_grid_auto_scale' },
+      {
+        type: 'object_visible',
+        object_id: GRID_TEXT_OBJECT_ID,
+        hidden: !shouldShowGrid,
+      },
+    ]
+    for (const cmd of commands) {
+      // A newer toggle owns the complete grid/label state. Do not continue an
+      // older update or send its remaining commands to a replacement engine.
+      if (
+        this.connection !== connection ||
+        !this.started ||
+        this.scaleGridUpdateGeneration !== generation ||
+        !isCurrent()
+      ) {
+        return
+      }
+      await this.sendSceneCommand({
+        cmd_id: uuidv4(),
+        type: 'modeling_cmd_req',
+        cmd,
+      })
+    }
+  }
 
-    debugLog('start')
-    await this.sendSceneCommand({
-      cmd_id: uuidv4(),
-      type: 'modeling_cmd_req',
-      cmd,
-    })
-    debugLog('done')
+  /**
+   * Lets the local renderer answer selection commands in place of the engine.
+   * Returns a function that removes the handler again.
+   */
+  setLocalSelectionCommandHandler(handler: LocalSelectionCommandHandler) {
+    this.localSelectionCommandHandler = handler
+    return () => {
+      if (this.localSelectionCommandHandler === handler) {
+        this.localSelectionCommandHandler = undefined
+      }
+    }
   }
 
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
   ): Promise<WebSocketResponse | [WebSocketResponse] | null> {
+    // The handler declines without a promise, so a command it does not want
+    // (or any command when there is no handler) is still sent in this step.
+    const localSelection = this.localSelectionCommandHandler?.(command, {
+      streamDimensions: this.streamDimensions,
+    })
+    if (localSelection) {
+      const localSelectionResult = await localSelection
+      if (localSelectionResult) {
+        if (localSelectionResult.unreliableModelingResponse) {
+          this.dispatchUnreliableSubscribers(
+            localSelectionResult.unreliableModelingResponse as UnreliableResponses
+          )
+        }
+        if (localSelectionResult.modelingResponse) {
+          this.dispatchReliableSubscribers(
+            localSelectionResult.modelingResponse
+          )
+        }
+        return Promise.resolve(localSelectionResult.websocketResponse ?? null)
+      }
+    }
+
+    if (
+      this.geometryOnly &&
+      command.type === 'modeling_cmd_req' &&
+      GRAPHICS_ONLY_COMMANDS.has(command.cmd.type)
+    ) {
+      EngineDebugger.addLog({
+        label: 'sendSceneCommand',
+        message: 'not sent: a geometry-only engine has no graphics for it',
+        metadata: { type: command.cmd.type },
+      })
+      return Promise.resolve(null)
+    }
+
     if (
       this.connection === undefined ||
       !this.started ||
@@ -623,10 +1075,15 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (command.type === 'modeling_cmd_batch_req') {
-      this.connection.send(command)
-      // TODO - handlePendingCommands does not handle batch commands
-      // return this.handlePendingCommand(command.requests[0].cmd_id, command.cmd)
-      return Promise.resolve(null)
+      if (!command.responses) {
+        this.connection.send(command)
+        return null
+      }
+      return this.sendCommand(
+        command.batch_id,
+        { command, idToRangeMap: {}, range: defaultSourceRange() },
+        true
+      ).then(([response]) => response)
     }
 
     if (command.type !== 'modeling_cmd_req') {
@@ -715,13 +1172,28 @@ export class ConnectionManager extends EventTarget {
 
     const { promise, resolve, reject } = promiseFactory<any>()
     let isSettled = false
+    const commandConnection = this.connection
+
+    const checkReconnectAfterSettlement = () => {
+      // The response handler resolves or rejects the command
+      // before deleting it from pendingCommands.
+      // Deferring the check lets that synchronous cleanup finish first.
+      queueMicrotask(() => {
+        if (this.connection === commandConnection) {
+          this.tryReconnectWhenIdle()
+        }
+      })
+    }
+
     const wrappedResolved = (value: any) => {
       resolve(value)
       isSettled = true
+      checkReconnectAfterSettlement()
     }
     const wrappedReject = (value: any) => {
       reject(value)
       isSettled = true
+      checkReconnectAfterSettlement()
     }
 
     if (this.pendingCommands[id]) {
@@ -749,7 +1221,6 @@ export class ConnectionManager extends EventTarget {
     if (message.command.type === 'modeling_cmd_req') {
       const commandName = message.command.cmd.type
       if (commandName.includes('export')) {
-        // If the command name includes export of any type do not time it out within 60 seconds
         timeoutPendingCommand = false
       }
     }
@@ -760,11 +1231,22 @@ export class ConnectionManager extends EventTarget {
           // TODO: Send this to a logging or error tracking service
           const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
           console.error(errorMessage)
-          reject(errorMessage)
+          wrappedReject(errorMessage)
+          if (this.pendingCommands[id]?.promise === promise) {
+            delete this.pendingCommands[id]
+          }
         }
       }, PENDING_COMMAND_TIMEOUT)
     }
 
+    if (
+      exportDecompressionFailed &&
+      message.command.type === 'modeling_cmd_req' &&
+      message.command.cmd.type === 'export3d' &&
+      'compression' in message.command.cmd
+    ) {
+      delete message.command.cmd.compression
+    }
     this.connection.send(message.command)
 
     return promise
@@ -772,7 +1254,8 @@ export class ConnectionManager extends EventTarget {
 
   // this.connection.websocket.addEventListener('message') handler
   createMessageHandler(rustContext?: RustContext) {
-    return (event: MessageEvent) => {
+    this.responseDecoder?.dispose()
+    const handleMessage = (event: MessageEvent) => {
       let message: WebSocketResponse | null = null
 
       if (event.data instanceof ArrayBuffer) {
@@ -878,44 +1361,51 @@ export class ConnectionManager extends EventTarget {
         message.resp.type === 'modeling_batch' &&
         pending.command.type === 'modeling_cmd_batch_req'
       ) {
-        const individualPendingResponses: {
-          [key: string]: WebSocketRequest
-        } = {}
+        const responses = message.resp.data.responses
+        // Response maps are unordered. Deliver each acknowledged command in
+        // request order, before the resolved promise's continuation runs.
         pending.command.requests.forEach(({ cmd, cmd_id }) => {
-          individualPendingResponses[cmd_id] = {
-            type: 'modeling_cmd_req',
-            cmd,
-            cmd_id,
-          }
-        })
-        Object.entries(message.resp.data.responses).forEach(
-          ([commandId, response]) => {
-            if (!('response' in response)) return
-            const command = individualPendingResponses[commandId]
-            if (!command) return
-            if (command.type === 'modeling_cmd_req')
-              this.addCommandLog({
-                type: CommandLogType.ReceiveReliable,
-                data: {
-                  type: 'modeling',
-                  data: {
-                    modeling_response: response.response,
-                  },
-                },
-                id: commandId,
-                cmd_type: command?.cmd?.type,
-              })
-
-            this.responseMap[commandId] = {
+          const response = responses[cmd_id]
+          if (!response || !('response' in response)) return
+          this.addCommandLog({
+            type: CommandLogType.ReceiveReliable,
+            data: {
               type: 'modeling',
               data: {
                 modeling_response: response.response,
               },
-            }
+            },
+            id: cmd_id,
+            cmd_type: cmd.type,
+          })
+
+          if (response.response.type === cmd.type) {
+            Object.values(
+              this.subscriptions[response.response.type] || {}
+            ).forEach((callback) => callback(response.response))
           }
-        )
+          this.responseMap[cmd_id] = {
+            type: 'modeling',
+            data: {
+              modeling_response: response.response,
+            },
+          }
+        })
       }
     }
+    this.responseDecoder = new ModelingResponseDecoder(
+      handleMessage,
+      (error) => {
+        exportDecompressionFailed = true
+        console.error('Failed to decompress modeling response', error)
+        this.tearDown({
+          route: 'backend-shutdown',
+          initiatedBy: 'api',
+          reason: 'Invalid compressed modeling response',
+        })
+      }
+    )
+    return this.responseDecoder.handleMessage
   }
 
   subscribeTo<T extends ModelTypes>({
@@ -965,9 +1455,6 @@ export class ConnectionManager extends EventTarget {
       setStreamIsReady: () => {
         console.warn('This is a NO OP. Should not be called in web.')
       },
-      callbackOnUnitTestingConnection: () => {
-        console.log('what is happening, why is rust doing this!')
-      },
     })
   }
 
@@ -990,41 +1477,131 @@ export class ConnectionManager extends EventTarget {
   }
 
   async handleResize({ width, height }: { width: number; height: number }) {
-    if (!this.connection) {
+    if (this.geometryOnly) {
+      // There is no video to resize, but the local renderer maps pointer
+      // positions through these dimensions.
+      if (!validateStreamDimensions({ width, height })) {
+        this.streamDimensions = { width, height }
+      }
+      return
+    }
+
+    const connection = this.connection
+    if (!connection) {
       console.warn('unable to resize, connection is not found')
       return
     }
 
-    // Make sure the connection is ready otherwise you are sending the events too early.
-    await this.connection.deferredConnection?.promise
-
-    this.streamDimensions = {
-      width,
-      height,
+    const invalidStreamDimensions = validateStreamDimensions({ width, height })
+    if (invalidStreamDimensions) {
+      return Promise.reject(invalidStreamDimensions)
     }
 
+    // Make sure the connection is ready otherwise you are sending the events too early.
+    await connection.deferredConnection?.promise
+    // A resize belongs to the stream that requested it, not a replacement
+    // connection created while its readiness was pending.
+    if (this.connection !== connection) {
+      return
+    }
+
+    if (
+      this.streamDimensions.width === width &&
+      this.streamDimensions.height === height
+    )
+      return
+
+    const cmdId = uuidv4()
     const resizeCmd: EngineCommand = {
       type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
+      cmd_id: cmdId,
       cmd: {
         type: 'reconfigure_stream',
-        ...this.streamDimensions,
+        width,
+        height,
         fps: 60, // This is required but it does next to nothing
       },
     }
-    this.connection.send(resizeCmd)
+    const previousDimensions = this.streamDimensions
+    const dimensions = { width, height }
+    // The viewport observer serializes resizes. Later reliable pointer commands
+    // must use the viewport of the resize queued ahead of them, before its ACK.
+    this.streamDimensions = dimensions
+    try {
+      await this.sendCommand(
+        cmdId,
+        { command: resizeCmd, idToRangeMap: {}, range: defaultSourceRange() },
+        true
+      )
+    } catch (error) {
+      if (
+        this.connection === connection &&
+        this.streamDimensions === dimensions
+      ) {
+        this.streamDimensions = previousDimensions
+      }
+      return Promise.reject(error)
+    }
   }
 
-  tearDown(options?: ManagerTearDown) {
+  recordShutdownTrigger(options: ManagerTearDown) {
+    if (this.shutdownReported) return false
+
+    this.shutdownReported = true
+    const connection = this.connection
+
+    void reportClientError({
+      code: ClientErrorCode.EngineTeardown,
+      message: `Engine teardown called: ${options.route}.`,
+      extra: {
+        source: 'ConnectionManager',
+        shutdownRoute: options.route,
+        initiatedBy: options.initiatedBy,
+        sourceTime: new Date().toISOString(),
+        monotonicElapsedMs: Math.max(
+          0,
+          performance.now() - this.connectionStartedAt
+        ),
+        pendingCommandCount: Object.keys(this.pendingCommands).length,
+        hasConnection: Boolean(connection),
+        connectionId: connection?.id ?? null,
+        modelingApiCallId: connection?.apiCallId ?? null,
+        websocketCloseCode: options.code ?? null,
+        websocketCloseReason: options.reason ?? null,
+        reconnectRequested: options.reconnectRequested ?? false,
+        connectionConnected: connection?.connected ?? false,
+        websocketReadyState: connection?.websocket?.readyState ?? null,
+        peerConnectionState:
+          connection?.peerConnection?.connectionState ?? null,
+        iceConnectionState:
+          connection?.peerConnection?.iceConnectionState ?? null,
+        dataChannelReadyState:
+          connection?.unreliableDataChannel?.readyState ?? null,
+      },
+    })
+
+    return true
+  }
+
+  tearDown(options: ManagerTearDown) {
+    this.responseDecoder?.dispose()
+    this.responseDecoder = undefined
+    const connection = this.connection
+    const isFirstShutdownTrigger = this.recordShutdownTrigger(options)
+
     EngineDebugger.addLog({
       label: 'connectionManager',
       message: `invoked tearDown()`,
       metadata: {
         options,
+        route: options.route,
+        initiatedBy: options.initiatedBy,
+        isFirstShutdownTrigger,
         started: !!this.started,
-        connection: !!this.connection,
+        connection: !!connection,
       },
     })
+
     if (!this.started) {
       EngineDebugger.addLog({
         label: 'connectionManager',
@@ -1040,29 +1617,43 @@ export class ConnectionManager extends EventTarget {
       })
     }
 
+    if (options.connectionError) {
+      this.lastConnectionError = options.connectionError
+    }
+
     // It was torn down from a websocket close.
-    if (options?.websocketClosed) {
+    if (
+      options.route === 'websocket-closed' ||
+      options.route === 'backend-shutdown'
+    ) {
       this.dispatchEvent(
-        new CustomEvent(EngineConnectionManagerEvents.WebsocketClosed, {
-          detail: { code: options.code },
-        })
+        new CustomEvent<EngineDisconnectEventDetail>(
+          EngineConnectionManagerEvents.WebsocketClosed,
+          {
+            detail: {
+              code: options.code,
+              connectionError: options.connectionError,
+              reconnectRequested: options.reconnectRequested ?? false,
+            },
+          }
+        )
       )
-    } else if (options?.peerConnectionClosed) {
+    } else if (options.route === 'peer-connection-closed') {
       this.dispatchEvent(
         new CustomEvent(EngineConnectionManagerEvents.peerConnectionClosed, {})
       )
-    } else if (options?.peerConnectionDisconnected) {
+    } else if (options.route === 'peer-connection-disconnected') {
       this.dispatchEvent(
         new CustomEvent(
           EngineConnectionManagerEvents.peerConnectionDisconnected,
           {}
         )
       )
-    } else if (options?.peerConnectionFailed) {
+    } else if (options.route === 'peer-connection-failed') {
       this.dispatchEvent(
         new CustomEvent(EngineConnectionManagerEvents.peerConnectionFailed, {})
       )
-    } else if (options?.dataChannelClosed) {
+    } else if (options.route === 'data-channel-closed') {
       this.dispatchEvent(
         new CustomEvent(EngineConnectionManagerEvents.dataChannelClose, {})
       )
@@ -1087,6 +1678,7 @@ export class ConnectionManager extends EventTarget {
     this.removeAllEventListeners()
     this.connection?.disconnectAll()
     this.connection = undefined
+    this.resetReconnectState()
 
     // It is possible all connections never even started, but we still want
     // to signal to the whole application we are "offline".
@@ -1104,7 +1696,13 @@ export class ConnectionManager extends EventTarget {
    * within the engine connection manager. This will reject a specific pendingCommand which will prevent it from
    * hanging forever
    */
-  rejectPendingCommand({ cmdId }: { cmdId: string }) {
+  rejectPendingCommand({
+    cmdId,
+    message = REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE,
+  }: {
+    cmdId: string
+    message?: string
+  }) {
     if (this.pendingCommands[cmdId]) {
       const pendingCommand = this.pendingCommands[cmdId]
       pendingCommand.reject([
@@ -1113,7 +1711,7 @@ export class ConnectionManager extends EventTarget {
           errors: [
             {
               error_code: 'connection_problem',
-              message: REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE,
+              message,
             },
           ],
         },
@@ -1149,17 +1747,16 @@ export class ConnectionManager extends EventTarget {
       label: 'connectionManager',
       message: 'offline, calling tearDown()',
     })
-    this.tearDown()
+    this.tearDown({ route: 'window-offline', initiatedBy: 'client' })
   }
 
-  // VITEST ONLY
   online() {
     this.dispatchEvent(
       new CustomEvent(EngineConnectionManagerEvents.OnlineRequest, {})
     )
     EngineDebugger.addLog({
       label: 'connectionManager',
-      message: 'online - EngineRestartRequest',
+      message: 'online - OnlineRequest',
     })
   }
 
@@ -1302,7 +1899,13 @@ export class ConnectionManager extends EventTarget {
       command,
       range,
       idToRangeMap,
-    }).catch(reportRejection)
+    }).catch((e) => {
+      if (
+        getResponseErrorMessage(e, '') !== EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+      ) {
+        reportRejection(e)
+      }
+    })
   }
 
   /**
@@ -1333,7 +1936,8 @@ export class ConnectionManager extends EventTarget {
       JSON.parse(idToRangeStr)
     // Current execution is stale, going to interrupt, a new execution will trigger
     // Used in conjunction with rejectAllModelingCommands
-    if (this.executionIsStale) {
+    // Preserve execution boundaries so interruption can still restore rendering quality.
+    if (!isExecutionBoundaryCommand(command) && this.executionIsStale) {
       return Promise.reject(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
     }
     try {
@@ -1344,22 +1948,20 @@ export class ConnectionManager extends EventTarget {
       })
       return msgpackEncode(resp[0])
     } catch (e) {
-      console.warn(e)
-      if (isArray(e) && e.length > 0) {
+      const isExecutionInterrupt =
+        getResponseErrorMessage(e, '') === EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+      const error = isArray(e) && e.length > 0 ? e[0] : e
+
+      if (!isExecutionInterrupt) {
+        console.warn(e)
         EngineDebugger.addLog({
           label: 'sendCommand',
           message: 'error',
-          metadata: { e: JSON.stringify(e[0]) },
+          metadata: { e: JSON.stringify(error) },
         })
-        return Promise.reject(JSON.stringify(e[0]))
       }
 
-      EngineDebugger.addLog({
-        label: 'sendCommand',
-        message: 'error',
-        metadata: { e: JSON.stringify(e) },
-      })
-      return Promise.reject(JSON.stringify(e))
+      return Promise.reject(JSON.stringify(error))
     }
   }
 
@@ -1381,6 +1983,15 @@ export class ConnectionManager extends EventTarget {
    * to the engine
    */
   rejectAllModelingCommands(rejectionMessage: string) {
+    const pendingCommandCount = Object.values(this.pendingCommands).filter(
+      (pending) => !pending.isSceneCommand
+    ).length
+    EngineDebugger.addLog({
+      label: 'connectionManager',
+      message: 'interrupting stale modeling execution',
+      metadata: { pendingCommandCount },
+    })
+
     for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
       if (!pending.isSceneCommand) {
         pending.reject([
@@ -1414,5 +2025,57 @@ export class ConnectionManager extends EventTarget {
         hidden: hidden,
       },
     })
+  }
+
+  /**
+   * Hides the engine objects whose flag is true, shows the ones whose flag is
+   * false, and sends them as one request.
+   */
+  async setObjectsHidden(hiddenByObjectId: ReadonlyMap<string, boolean>) {
+    if (hiddenByObjectId.size === 0) {
+      return
+    }
+
+    const requests: ModelingCmdReq[] = [...hiddenByObjectId].map(
+      ([objectId, hidden]) => ({
+        cmd_id: uuidv4(),
+        cmd: {
+          type: 'object_visible',
+          object_id: objectId,
+          hidden,
+        },
+      })
+    )
+
+    const response = await this.sendSceneCommand({
+      type: 'modeling_cmd_batch_req',
+      batch_id: uuidv4(),
+      requests,
+      responses: true,
+    })
+    const acknowledgement = isArray(response) ? response[0] : response
+    const results =
+      acknowledgement &&
+      isModelingBatchResponse(acknowledgement) &&
+      acknowledgement.success
+        ? acknowledgement.resp.data.responses
+        : undefined
+    for (const request of requests) {
+      const result = results?.[request.cmd_id]
+      if (
+        !result ||
+        !('response' in result) ||
+        result.response.type !== 'object_visible'
+      ) {
+        return Promise.reject(
+          new Error(
+            getResponseErrorMessage(
+              result && 'errors' in result ? [result] : response,
+              'Object visibility command was not acknowledged'
+            )
+          )
+        )
+      }
+    }
   }
 }

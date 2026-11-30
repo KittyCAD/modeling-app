@@ -9,6 +9,10 @@ use crate::execution::types::NumericType;
 use crate::execution::types::NumericTypeExt;
 use crate::util::MathExt;
 
+// TODO: Use the appropriate ezpz tolerance once
+// https://github.com/KittyCAD/ezpz/issues/276 is implemented.
+const LINE_INTERSECTION_EPSILON: f64 = 1e-9;
+
 pub(crate) fn untype_point(p: [TyF64; 2]) -> ([f64; 2], NumericType) {
     let (x, y, ty) = NumericType::combine_eq_coerce(p[0].clone(), p[1].clone(), None);
     ([x, y], ty)
@@ -24,7 +28,7 @@ pub(crate) fn untype_array<const N: usize>(p: [TyF64; N]) -> ([f64; N], NumericT
 }
 
 pub(crate) fn point_to_mm(p: [TyF64; 2]) -> [f64; 2] {
-    [p[0].to_mm(), p[1].to_mm()]
+    [p[0].unwrap_to_mm(), p[1].unwrap_to_mm()]
 }
 
 pub(crate) fn untyped_point_to_mm(p: [f64; 2], units: UnitLength) -> [f64; 2] {
@@ -39,7 +43,7 @@ pub fn untyped_point_to_unit(point: [f64; 2], from_len_unit: UnitLength, to_len_
 }
 
 pub(crate) fn point_to_len_unit(p: [TyF64; 2], len: UnitLength) -> [f64; 2] {
-    [p[0].to_length_units(len), p[1].to_length_units(len)]
+    [p[0].unwrap_to_length_units(len), p[1].unwrap_to_length_units(len)]
 }
 
 /// Precondition, `p` must be in `len` units (this function does no conversion).
@@ -51,12 +55,57 @@ pub(crate) fn point_to_typed(p: [f64; 2], len: UnitLength) -> [TyF64; 2] {
 }
 
 pub(crate) fn point_3d_to_mm(p: [TyF64; 3]) -> [f64; 3] {
-    [p[0].to_mm(), p[1].to_mm(), p[2].to_mm()]
+    [p[0].unwrap_to_mm(), p[1].unwrap_to_mm(), p[2].unwrap_to_mm()]
 }
 
 /// Get the distance between two points.
 pub(crate) fn distance(a: Coords2d, b: Coords2d) -> f64 {
     ((b[0] - a[0]).squared() + (b[1] - a[1]).squared()).sqrt()
+}
+
+pub(crate) fn vec2_sub(a: Coords2d, b: Coords2d) -> Coords2d {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+pub(crate) fn vec2_add(a: Coords2d, b: Coords2d) -> Coords2d {
+    [a[0] + b[0], a[1] + b[1]]
+}
+
+pub(crate) fn vec2_scale(a: Coords2d, scale: f64) -> Coords2d {
+    [a[0] * scale, a[1] * scale]
+}
+
+pub(crate) fn vec2_cross(a: Coords2d, b: Coords2d) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+pub(crate) fn vec2_dot(a: Coords2d, b: Coords2d) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+pub(crate) fn vec2_len(a: Coords2d) -> f64 {
+    libm::hypot(a[0], a[1])
+}
+
+/// Intersect two infinite 2D lines.
+///
+/// Each line is represented by two `[x, y]` points on the line. The points are
+/// not treated as finite segment endpoints.
+///
+/// Returns the intersection point, or `None` when the lines are parallel or
+/// nearly parallel.
+pub(crate) fn intersect_lines_2d(line0: (Coords2d, Coords2d), line1: (Coords2d, Coords2d)) -> Option<Coords2d> {
+    let p = line0.0;
+    let r = vec2_sub(line0.1, line0.0);
+    let q = line1.0;
+    let s = vec2_sub(line1.1, line1.0);
+    let denom = vec2_cross(r, s);
+    if denom.abs() <= LINE_INTERSECTION_EPSILON {
+        return None;
+    }
+
+    let t = vec2_cross(vec2_sub(q, p), s) / denom;
+    Some(vec2_add(p, vec2_scale(r, t)))
 }
 
 /// Get the angle between these points
@@ -586,14 +635,12 @@ pub fn get_tangential_arc_to_info(input: TangentialArcInfoInput) -> TangentialAr
     let slope_mid_point_line = get_slope(input.arc_start_point, mid_point);
 
     let center: Coords2d;
-    let radius: f64;
 
-    if tangential_line_perp_slope == slope_mid_point_line.0 {
+    let radius: f64 = if tangential_line_perp_slope == slope_mid_point_line.0 {
         // can't find the intersection of the two lines if they have the same gradient
         // but in this case the center is the midpoint anyway
         center = mid_point;
-        radius = ((input.arc_start_point[0] - center[0]).squared() + (input.arc_start_point[1] - center[1]).squared())
-            .sqrt();
+        ((input.arc_start_point[0] - center[0]).squared() + (input.arc_start_point[1] - center[1]).squared()).sqrt()
     } else {
         center = intersect_point_n_slope(
             mid_point,
@@ -601,9 +648,8 @@ pub fn get_tangential_arc_to_info(input: TangentialArcInfoInput) -> TangentialAr
             input.arc_start_point,
             tangential_line_perp_slope,
         );
-        radius = ((input.arc_start_point[0] - center[0]).squared() + (input.arc_start_point[1] - center[1]).squared())
-            .sqrt();
-    }
+        ((input.arc_start_point[0] - center[0]).squared() + (input.arc_start_point[1] - center[1]).squared()).sqrt()
+    };
 
     let arc_mid_point = get_mid_point(
         center,

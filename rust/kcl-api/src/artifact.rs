@@ -1,4 +1,5 @@
 use indexmap::IndexMap;
+use kcl_error::ModuleId;
 use kcl_error::SourceRange;
 use parse_display::Display;
 use parse_display::FromStr;
@@ -69,10 +70,10 @@ pub enum PlaneName {
     NegYz,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Default, ts_rs::TS)]
-#[ts(export_to = "Artifact.ts")]
 /// API-owned point data used by artifact payloads so the wire model does not
 /// depend on kcl-lib's execution geometry types.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Default, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
 pub struct ArtifactPoint3d {
     pub x: f64,
     pub y: f64,
@@ -80,11 +81,11 @@ pub struct ArtifactPoint3d {
     pub units: Option<UnitLength>,
 }
 
+/// API-owned plane data used by artifacts. It mirrors kcl-lib's evaluated
+/// plane JSON shape while keeping kcl-api independent of execution internals.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "camelCase")]
-/// API-owned plane data used by artifacts. It mirrors kcl-lib's evaluated
-/// plane JSON shape while keeping kcl-api independent of execution internals.
 pub struct ArtifactPlaneInfo {
     pub origin: ArtifactPoint3d,
     pub x_axis: ArtifactPoint3d,
@@ -92,14 +93,102 @@ pub struct ArtifactPlaneInfo {
     pub z_axis: ArtifactPoint3d,
 }
 
+/// API-owned RGBA color with channels from 0 to 1, equivalent to the engine
+/// color, avoiding a kcl-api dependency on kittycad-modeling-cmds.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+pub struct ArtifactColor {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+/// API-owned sweep method equivalent to the engine extrusion method, avoiding
+/// a kcl-api dependency on kittycad-modeling-cmds.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "snake_case")]
-/// API-owned sweep method equivalent to the engine extrusion method, avoiding
-/// a kcl-api dependency on kittycad-modeling-cmds.
 pub enum ArtifactSweepMethod {
     New,
     Merge,
+}
+
+/// API-owned camera orientation used by named-view artifacts, equivalent to
+/// the KCL enum `std::view::Orientation`. Keeping it here means the wire model
+/// does not depend on kcl-lib's execution types.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub enum ArtifactOrientation {
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Isometric,
+}
+
+/// API-owned camera projection used by named-view artifacts, equivalent to the
+/// KCL enum `std::view::Projection`. See [`ArtifactOrientation`].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub enum ArtifactProjection {
+    Orthographic,
+    Perspective,
+}
+
+/// API-owned visibility baseline used by named-view artifacts, equivalent to
+/// the KCL enum `std::view::Visibility`. `Show` means every object is visible
+/// except those the view's hide list names; `Hide` means the reverse.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub enum ArtifactVisibility {
+    Show,
+    Hide,
+}
+
+/// Where a named view's camera looks from: one variant per KCL constructor
+/// function, so a stored view can never carry both a curated orientation and a
+/// custom direction.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ArtifactCameraLook {
+    /// A curated orientation, from `view::oriented`.
+    Oriented { orientation: ArtifactOrientation },
+    /// A custom look direction, from `view::directed`. Both vectors are
+    /// directions rather than positions, so their `units` are absent, and both
+    /// are already normalized.
+    Directed {
+        direction: ArtifactPoint3d,
+        up: ArtifactPoint3d,
+    },
+}
+
+/// API-owned camera intent used by named-view artifacts. It mirrors kcl-lib's
+/// `CameraView` JSON shape while keeping kcl-api independent of execution
+/// internals, as [`ArtifactPlaneInfo`] does for planes.
+///
+/// The values are intent, not a snapshot of engine camera state: an absent
+/// field is resolved by whichever consumer activates the view. Every length is
+/// in millimeters, converted when the view was constructed.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactCameraView {
+    pub look: ArtifactCameraLook,
+    /// The point the camera looks at, in millimeters. Absent means: center on
+    /// the bounds of the model at activation.
+    pub target: Option<ArtifactPoint3d>,
+    /// The distance from the camera to the target, in millimeters. Absent
+    /// means: fit the model at activation.
+    pub distance: Option<f64>,
+    pub projection: ArtifactProjection,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
@@ -145,6 +234,19 @@ pub struct Plane {
     pub id: ArtifactId,
     pub path_ids: Vec<ArtifactId>,
     pub code_ref: CodeRef,
+    /// The evaluated transform from plane creation. Origin is in millimeters;
+    /// axes are unitless. Absent for planes only referenced by sketch commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane_info: Option<ArtifactPlaneInfo>,
+    /// The unscaled plane size in millimeters, before view-dependent scaling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    /// Visibility after plane creation and subsequent ObjectVisible commands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    /// The color from the last PlaneSetColor command, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ArtifactColor>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
@@ -204,6 +306,10 @@ pub enum PathSubType {
 pub struct Segment {
     pub id: ArtifactId,
     pub path_id: ArtifactId,
+    /// The original segment this segment was cloned from, if any. For clones
+    /// of clones, this continues to point to the originating segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_segment_id: Option<ArtifactId>,
     /// If this artifact is a segment in a region, the segment in the original
     /// sketch that this was derived from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,10 +330,15 @@ pub struct Segment {
 pub struct Sweep {
     pub id: ArtifactId,
     pub sub_type: SweepSubType,
-    pub path_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_id: Option<ArtifactId>,
     pub surface_ids: Vec<ArtifactId>,
     pub edge_ids: Vec<ArtifactId>,
     pub code_ref: CodeRef,
+    /// The original sweep this body was cloned from, if any. For clones of
+    /// clones, this continues to point to the originating sweep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sweep_id: Option<ArtifactId>,
     /// ID of trajectory path for sweep, if any
     /// Only applicable to SweepSubType::Sweep and SweepSubType::Blend, which
     /// can use a second path-like input
@@ -436,7 +547,12 @@ pub enum SweepEdgeSubType {
 pub struct EdgeCut {
     pub id: ArtifactId,
     pub sub_type: EdgeCutSubType,
-    pub consumed_edge_id: ArtifactId,
+    /// Index of the source selector in an `edges` argument, when this edge cut
+    /// was created from an edge-reference command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_selector_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumed_edge_id: Option<ArtifactId>,
     pub edge_ids: Vec<ArtifactId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface_id: Option<ArtifactId>,
@@ -479,8 +595,53 @@ pub struct Helix {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "camelCase")]
+pub struct ImportedGeometryArtifact {
+    pub id: ArtifactId,
+    pub code_ref: CodeRef,
+    #[serde(default)]
+    pub consumed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
 pub struct GdtAnnotationArtifact {
     pub id: ArtifactId,
+    pub code_ref: CodeRef,
+    #[serde(default)]
+    pub consumed: bool,
+}
+
+/// A named view declared in KCL by `view::named`: a display name, camera intent
+/// and the objects the view shows or hides.
+///
+/// The view is data for a consumer to activate later, so this artifact holds no
+/// engine geometry and its creation sends no engine command. The objects are
+/// named by ARTIFACT id, so a consumer resolves each one through the artifact
+/// graph; an extruded solid's engine id differs from its artifact id, and the
+/// translation belongs to whoever applies the view.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NamedViewArtifact {
+    pub id: ArtifactId,
+    /// The display name the author gave the view. Required, and unique among
+    /// the views declared by the same module.
+    pub name: String,
+    /// Defining module id -- the module that calls `view::named`.
+    // TODO: Expose this field when TypeScript adopts the Rust named-view resolver.
+    #[ts(skip)]
+    pub declaring_module_id: ModuleId,
+    pub camera: ArtifactCameraView,
+    /// Whether objects start visible or hidden, which decides which of the two
+    /// lists below can act.
+    pub baseline: ArtifactVisibility,
+    /// Artifacts the view shows. Meaningful under a `Hide` baseline, where they
+    /// are the only visible objects.
+    pub show_ids: Vec<ArtifactId>,
+    /// Artifacts the view hides. Meaningful under a `Show` baseline, where they
+    /// are the only hidden objects.
+    pub hide_ids: Vec<ArtifactId>,
     pub code_ref: CodeRef,
 }
 
@@ -533,7 +694,9 @@ pub enum Artifact {
     EdgeCut(EdgeCut),
     EdgeCutEdge(EdgeCutEdge),
     Helix(Helix),
+    ImportedGeometry(ImportedGeometryArtifact),
     GdtAnnotation(GdtAnnotationArtifact),
+    NamedView(NamedViewArtifact),
     Pattern(Pattern),
 }
 
@@ -559,7 +722,9 @@ impl Artifact {
             Self::EdgeCut(a) => a.id,
             Self::EdgeCutEdge(a) => a.id,
             Self::Helix(a) => a.id,
+            Self::ImportedGeometry(a) => a.id,
             Self::GdtAnnotation(a) => a.id,
+            Self::NamedView(a) => a.id,
             Self::Pattern(a) => a.id,
         }
     }
@@ -585,7 +750,9 @@ impl Artifact {
             Self::EdgeCut(a) => Some(&a.code_ref),
             Self::EdgeCutEdge(_) => None,
             Self::Helix(a) => Some(&a.code_ref),
+            Self::ImportedGeometry(a) => Some(&a.code_ref),
             Self::GdtAnnotation(a) => Some(&a.code_ref),
+            Self::NamedView(a) => Some(&a.code_ref),
             Self::Pattern(a) => Some(&a.code_ref),
         }
     }

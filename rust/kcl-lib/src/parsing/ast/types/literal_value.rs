@@ -1,13 +1,14 @@
 use std::fmt;
 use std::str::FromStr;
 
+use kcl_api::NumericSuffix;
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::Node;
+use crate::parsing::ast::types::BoxNode;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::Literal;
-use crate::parsing::token::NumericSuffix;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
@@ -72,7 +73,7 @@ impl fmt::Display for LiteralValue {
 
 impl From<Node<Literal>> for Expr {
     fn from(literal: Node<Literal>) -> Self {
-        Expr::Literal(Box::new(literal))
+        Expr::Literal(BoxNode::new(literal))
     }
 }
 

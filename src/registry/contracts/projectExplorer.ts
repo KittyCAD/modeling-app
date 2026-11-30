@@ -1,5 +1,5 @@
-import { defineContract, defineValueSpec } from '@kittycad/registry'
-import type { Project } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
+import { contract, Facet } from 'plankton'
 import type { ComponentType, ReactNode } from 'react'
 
 export interface ProjectExplorerRowContextMenuRow {
@@ -11,6 +11,10 @@ export interface ProjectExplorerRowContextMenuRow {
 
 export interface ProjectExplorerRowContextMenuItemContext {
   row: ProjectExplorerRowContextMenuRow
+  /** Explorer state, absent when rendering a standalone file tree. */
+  project?: Project
+  file?: FileEntry
+  readOnly?: boolean
 }
 
 export interface ProjectExplorerRowContextMenuItem {
@@ -30,6 +34,17 @@ export interface ProjectExplorerProjectMenuItemContext {
   project: Project
 }
 
+export interface ProjectExplorerProjectBreadcrumbBadgeContext {
+  projectPath: string
+  project: Project
+}
+
+export interface ProjectExplorerProjectBreadcrumbBadgeComponentProps {
+  context: ProjectExplorerProjectBreadcrumbBadgeContext
+  /** The base badge classes from ProjectSidebarMenu. */
+  className: string
+}
+
 /**
  * Render props for project menu contributions that need hooks, local state, or
  * dialogs instead of a simple label and onSelect callback.
@@ -45,6 +60,7 @@ export interface ProjectExplorerProjectMenuItemComponentProps {
 type ProjectExplorerProjectMenuItemBase = {
   id: string
   order?: number
+  placement?: 'project-actions' | 'footer'
   disabled?:
     | boolean
     | ((context: ProjectExplorerProjectMenuItemContext) => boolean)
@@ -75,31 +91,70 @@ export type ProjectExplorerProjectMenuItem =
       Component: ComponentType<ProjectExplorerProjectMenuItemComponentProps>
     })
 
-const byOrder = (
-  a: ProjectExplorerRowContextMenuItem | ProjectExplorerProjectMenuItem,
-  b: ProjectExplorerRowContextMenuItem | ProjectExplorerProjectMenuItem
-) => (a.order || 0) - (b.order || 0)
+type ProjectExplorerProjectBreadcrumbBadgeBase = {
+  id: string
+  order?: number
+  isVisible?: (context: ProjectExplorerProjectBreadcrumbBadgeContext) => boolean
+}
 
-export const projectExplorerContract = defineContract({
-  projectExplorerProjectMenuItemsValueSpec: defineValueSpec<
+type ProjectExplorerProjectBreadcrumbBadgeSlotProps = {
+  label:
+    | ReactNode
+    | ((context: ProjectExplorerProjectBreadcrumbBadgeContext) => ReactNode)
+  dataTestId?:
+    | string
+    | ((
+        context: ProjectExplorerProjectBreadcrumbBadgeContext
+      ) => string | undefined)
+  className?:
+    | string
+    | ((
+        context: ProjectExplorerProjectBreadcrumbBadgeContext
+      ) => string | undefined)
+}
+
+export type ProjectExplorerProjectBreadcrumbBadge =
+  | (ProjectExplorerProjectBreadcrumbBadgeBase &
+      ProjectExplorerProjectBreadcrumbBadgeSlotProps & {
+        Component?: undefined
+      })
+  | (ProjectExplorerProjectBreadcrumbBadgeBase & {
+      Component: ComponentType<ProjectExplorerProjectBreadcrumbBadgeComponentProps>
+    })
+
+const byOrder = (
+  a:
+    | ProjectExplorerRowContextMenuItem
+    | ProjectExplorerProjectMenuItem
+    | ProjectExplorerProjectBreadcrumbBadge,
+  b:
+    | ProjectExplorerRowContextMenuItem
+    | ProjectExplorerProjectMenuItem
+    | ProjectExplorerProjectBreadcrumbBadge
+) => (a.order || 0) - (b.order || 0)
+export const projectExplorerContract = contract({
+  projectExplorerProjectMenuItemsFacet: new Facet<
     ProjectExplorerProjectMenuItem,
     ProjectExplorerProjectMenuItem[]
-  >({
-    name: 'project-explorer-project-menu-items',
-    defaultValue: [],
-    combine: (items) => items.toSorted(byOrder),
-  }),
-  projectExplorerRowContextMenuItemsValueSpec: defineValueSpec<
+  >('project-explorer-project-menu-items', (inputs) =>
+    inputs.toSorted(byOrder)
+  ),
+  projectExplorerProjectBreadcrumbBadgesFacet: new Facet<
+    ProjectExplorerProjectBreadcrumbBadge,
+    ProjectExplorerProjectBreadcrumbBadge[]
+  >('project-explorer-project-breadcrumb-badges', (inputs) =>
+    inputs.toSorted(byOrder)
+  ),
+  projectExplorerRowContextMenuItemsFacet: new Facet<
     ProjectExplorerRowContextMenuItem,
     ProjectExplorerRowContextMenuItem[]
-  >({
-    name: 'project-explorer-row-context-menu-items',
-    defaultValue: [],
-    combine: (items) => items.toSorted(byOrder),
-  }),
+  >('project-explorer-row-context-menu-items', (inputs) =>
+    inputs.toSorted(byOrder)
+  ),
 })
 
 export const {
-  projectExplorerProjectMenuItemsValueSpec,
-  projectExplorerRowContextMenuItemsValueSpec,
+  projectExplorerProjectBreadcrumbBadgesFacet,
+  projectExplorerProjectMenuItemsFacet,
+  projectExplorerRowContextMenuItemsFacet,
 } = projectExplorerContract

@@ -98,7 +98,7 @@ flowchart LR
   26["SweepEdge Adjacent"]
   27["Plane<br>[632, 1146, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  38["Sweep Extrusion<br>[1157, 1224, 0]<br>Consumed: true"]
+  38["Sweep Extrusion<br>[1157, 1224, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   39[Wall]
     %% face_code_ref=Missing NodePath
@@ -219,10 +219,10 @@ flowchart LR
   4 <--x 9
   5 <--x 10
   6 <--x 11
-  7 <--x 8
-  7 <--x 9
-  7 <--x 10
-  7 <--x 11
+  7 --- 8
+  7 --- 9
+  7 --- 10
+  7 --- 11
   7 ---- 12
   7 <--x 53
   7 <--x 54
@@ -289,17 +289,17 @@ flowchart LR
   30 <--x 35
   31 <--x 36
   32 <--x 37
-  33 <--x 34
-  33 <--x 35
-  33 <--x 36
-  33 <--x 37
+  33 --- 34
+  33 --- 35
+  33 --- 36
+  33 --- 37
   33 ---- 38
   33 <--x 53
   33 <--x 54
   33 <--x 55
   33 <--x 56
   33 <--x 57
-  33 --- 58
+  33 <--x 58
   34 --- 39
   34 x--> 43
   34 --- 45
@@ -365,10 +365,10 @@ flowchart LR
   63 <--x 68
   64 <--x 69
   65 <--x 70
-  66 <--x 67
-  66 <--x 68
-  66 <--x 69
-  66 <--x 70
+  66 --- 67
+  66 --- 68
+  66 --- 69
+  66 --- 70
   66 ---- 71
   67 --- 72
   67 x--> 76

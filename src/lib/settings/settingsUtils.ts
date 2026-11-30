@@ -1,8 +1,8 @@
+import type { Feature } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
-import type { Feature } from '@kittycad/lib'
 import {
   serializeConfiguration,
   serializeProjectConfiguration,
@@ -20,8 +20,8 @@ import {
 } from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
 import type {
-  LayoutWithMetadata,
   LayoutsWithMetadata,
+  LayoutWithMetadata,
 } from '@src/lib/layout/types'
 import {
   createLayoutWithMetadata,
@@ -34,14 +34,12 @@ import {
   mergeProjectLibrarySettings,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
-import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
-import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
 import {
-  Setting,
-  type SettingsType,
   createSettings,
+  type SettingsType,
 } from '@src/lib/settings/initialSettings'
+import { Setting } from '@src/lib/settings/Setting'
 import type {
   SaveSettingsPayload,
   SettingsLevel,
@@ -52,12 +50,21 @@ import type { DeepPartial } from '@src/lib/types'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
+import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
+import {
+  getViewportPostEffect,
+  isViewportRendering,
+  viewportRenderingFromStoredValue,
+} from '@src/lib/settings/viewportRendering'
 import decamelize from 'decamelize'
 import { NIL as uuidNIL, v4 } from 'uuid'
 
 const INITIALISM_MAPPING: Record<string, string> = {
   api: 'API',
   id: 'ID',
+  ssao: 'SSAO',
   ui: 'UI',
   url: 'URL',
 }
@@ -484,6 +491,14 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
   ]),
   defineAppOnlySection('modeling', [
     defineMappedAppOnlyField(
+      { category: 'modeling', field: 'viewportRendering' },
+      'viewport_rendering',
+      {
+        fromToml: viewportRenderingFromStoredValue,
+        toToml: (value) => (isViewportRendering(value) ? value : 'default'),
+      }
+    ),
+    defineMappedAppOnlyField(
       { category: 'modeling', field: 'mouseControls' },
       'mouse_controls',
       {
@@ -506,8 +521,12 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
       'enable_touch_controls'
     ),
     defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'useSketchSolveMode' },
-      'use_sketch_solve_mode'
+      { category: 'modeling', field: 'useLocalRenderer' },
+      'use_local_renderer'
+    ),
+    defineBooleanAppOnlyField(
+      { category: 'modeling', field: 'showSketchGrid' },
+      'show_sketch_grid'
     ),
     defineBooleanAppOnlyField(
       { category: 'modeling', field: 'snapToGrid' },
@@ -553,6 +572,16 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('layout', [
+    defineMappedAppOnlyField(
+      { category: 'layout', field: 'paneOpenBehavior' },
+      'tab_open_behavior',
+      {
+        fromToml: (value) =>
+          value === 'multiple' || value === 'single' ? value : undefined,
+        toToml: (value) =>
+          value === 'multiple' || value === 'single' ? value : undefined,
+      }
+    ),
     defineLayoutsAppOnlyField(
       { category: 'layout', field: 'configs' },
       'configs'
@@ -582,6 +611,10 @@ const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('modeling', [
+    defineBooleanAppOnlyField(
+      { category: 'modeling', field: 'showSketchGrid' },
+      'show_sketch_grid'
+    ),
     defineBooleanAppOnlyField(
       { category: 'modeling', field: 'snapToGrid' },
       'snap_to_grid'
@@ -626,6 +659,16 @@ export function configurationToSettingsPayload(
   configuration: DeepPartial<Configuration>,
   extensionSettings: ResolvedExtensionSettings = {}
 ): DeepPartial<SaveSettingsPayload> {
+  const storedStyle = getTomlSettingsSection(
+    configuration?.settings,
+    'modeling'
+  )?.viewport_rendering
+  const enableSSAO =
+    storedStyle === 'ssao'
+      ? true
+      : storedStyle === 'noeffect'
+        ? false
+        : toUndefinedIfNull(configuration?.settings?.modeling?.enable_ssao)
   const payload = mergeSettingsPayloads(
     {
       app: {
@@ -649,9 +692,7 @@ export function configurationToSettingsPayload(
         highlightEdges: toUndefinedIfNull(
           configuration?.settings?.modeling?.highlight_edges
         ),
-        enableSSAO: toUndefinedIfNull(
-          configuration?.settings?.modeling?.enable_ssao
-        ),
+        enableSSAO,
         backfaceColor: toUndefinedIfNull(
           configuration?.settings?.modeling?.backface_color
         ),
@@ -809,7 +850,6 @@ export function projectConfigurationToSettingsPayload(
       modeling: {
         defaultUnit: configuration?.settings?.modeling?.base_unit ?? undefined,
         highlightEdges: configuration?.settings?.modeling?.highlight_edges,
-        enableSSAO: configuration?.settings?.modeling?.enable_ssao,
         fixedSizeGrid: toUndefinedIfNull(
           configuration?.settings?.modeling?.fixed_size_grid
         ),
@@ -847,7 +887,6 @@ export function settingsPayloadToProjectConfiguration(
   const typedModelingSection = compactRecord({
     base_unit: configuration?.modeling?.defaultUnit,
     highlight_edges: configuration?.modeling?.highlightEdges,
-    enable_ssao: configuration?.modeling?.enableSSAO,
     fixed_size_grid: configuration?.modeling?.fixedSizeGrid,
   })
 
@@ -954,6 +993,7 @@ export interface AppSettings {
  * Relies on WASM for TOML de/serialization.
  */
 export async function loadAndValidateSettings(
+  fileOperations: FileOperationsRegistryService,
   initPromise: Promise<ModuleType> | ModuleType,
   projectPathOrOptions:
     | string
@@ -962,6 +1002,7 @@ export async function loadAndValidateSettings(
         projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
         extensionSettings?: ResolvedExtensionSettings
         projectPath?: string
+        projectReadOnly?: boolean
       }
     | undefined = {}
 ): Promise<AppSettings> {
@@ -974,12 +1015,16 @@ export async function loadAndValidateSettings(
     projectLibrarySettingDefaultPolicies = [],
     extensionSettings = {},
     projectPath,
+    projectReadOnly = false,
   } = options
   // Make sure we have wasm initialized.
   const wasmInstance = await initPromise
 
   // Load the app settings from the file system or localStorage.
-  const appSettingsPayload = await readAppSettingsFile(wasmInstance)
+  const appSettingsPayload = await readAppSettingsFile(
+    fileOperations,
+    wasmInstance
+  )
 
   if (err(appSettingsPayload)) {
     return Promise.reject(appSettingsPayload)
@@ -1018,6 +1063,7 @@ export async function loadAndValidateSettings(
   // Load the project settings if they exist
   if (projectPath) {
     let projectSettings = await readProjectSettingsFile(
+      fileOperations,
       projectPath,
       wasmInstance
     )
@@ -1027,8 +1073,9 @@ export async function loadAndValidateSettings(
     }
 
     if (
-      !projectSettings.settings?.meta?.id ||
-      projectSettings.settings.meta.id === uuidNIL
+      !projectReadOnly &&
+      (!projectSettings.settings?.meta?.id ||
+        projectSettings.settings.meta.id === uuidNIL)
     ) {
       projectSettings = setProjectConfigurationId(projectSettings, v4())
       const projectTomlString = serializeProjectConfiguration(
@@ -1041,7 +1088,11 @@ export async function loadAndValidateSettings(
         )
       }
 
-      await overwriteProjectTomlWithNewSettings(projectPath, projectTomlString)
+      await overwriteProjectTomlWithNewSettings(
+        fileOperations,
+        projectPath,
+        projectTomlString
+      )
     }
 
     const projectSettingsPayload = projectSettings
@@ -1118,6 +1169,7 @@ async function resolveAsyncHideOnPlatform(
  * Relies on WASM for TOML serialization.
  */
 export async function saveSettings(
+  fileOperations: FileOperationsRegistryService,
   initPromise: Promise<ModuleType>,
   allSettings: SettingsType,
   extensionSettings: ResolvedExtensionSettings = {},
@@ -1147,7 +1199,7 @@ export async function saveSettings(
   }
 
   // Write the app settings.
-  await writeAppSettingsFile(appTomlString)
+  await writeAppSettingsFile(fileOperations, appTomlString)
 
   if (!projectPath) {
     // If we're not saving project settings, we're done.
@@ -1157,6 +1209,7 @@ export async function saveSettings(
   // Get the project settings.
   const jsProjectSettings = getChangedSettingsAtLevel(allSettings, 'project')
   const existingProjectSettings = await readProjectSettingsFile(
+    fileOperations,
     projectPath,
     wasmInstance
   )
@@ -1177,7 +1230,11 @@ export async function saveSettings(
   }
 
   // Write the project settings.
-  await overwriteProjectTomlWithNewSettings(projectPath, projectTomlString)
+  await overwriteProjectTomlWithNewSettings(
+    fileOperations,
+    projectPath,
+    projectTomlString
+  )
 }
 
 export function getChangedSettingsAtLevel(
@@ -1212,7 +1269,8 @@ export function getChangedSettingsAtLevel(
 }
 
 export function getAllCurrentSettings(
-  allSettings: SettingsType
+  allSettings: SettingsType,
+  { reactive = false }: { reactive?: boolean } = {}
 ): SaveSettingsPayload {
   const currentSettings = {} as SaveSettingsPayload
   const currentSettingsRecord = currentSettings as Record<
@@ -1226,7 +1284,9 @@ export function getAllCurrentSettings(
       }
       currentSettingsRecord[category] = {
         ...currentSettingsRecord[category],
-        [setting]: settingValue.current,
+        [setting]: reactive
+          ? settingValue.currentSignal.value
+          : settingValue.current,
       }
     }
   }
@@ -1279,8 +1339,10 @@ export function setSettingsAtLevel(
 export function shouldHideSetting(
   setting: Setting<unknown>,
   settingsLevel: SettingsLevel,
+  settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {
+  if (setting.hideWhenDisabled && !setting.isEnabled(settings)) return true
   // Async functions should have been resolved in loadAndValidateSettings,
   // but if we encounter one (shouldn't happen), default to hidden
   const hideOnPlatform = setting.hideOnPlatform
@@ -1309,9 +1371,15 @@ export function shouldHideSetting(
 export function shouldShowSettingInput(
   setting: Setting<unknown>,
   settingsLevel: SettingsLevel,
+  settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {
-  const isHidden = shouldHideSetting(setting, settingsLevel, hasFeature)
+  const isHidden = shouldHideSetting(
+    setting,
+    settingsLevel,
+    settings,
+    hasFeature
+  )
   if (isHidden) {
     return false
   }
@@ -1359,9 +1427,22 @@ export function getSettingsFromActorContext(
   return settings
 }
 
-export function jsAppSettings(s: SettingsType | SettingsActorType) {
+export function jsAppSettings(
+  s: SettingsType | SettingsActorType,
+  options: { reactive?: boolean } = {}
+) {
   const settings = 'send' in s ? getSettingsFromActorContext(s) : s
-  return settingsPayloadToConfiguration(getAllCurrentSettings(settings))
+  const payload = getAllCurrentSettings(settings, options)
+  // Rust uses SSAO for streaming only. The local renderer reads the saved
+  // preference directly, including while a renderer restart is pending.
+  const read = <T>(setting: Setting<T>): T =>
+    options.reactive ? setting.currentSignal.value : setting.current
+  payload.modeling.enableSSAO =
+    getViewportPostEffect(
+      read(settings.modeling.viewportRendering),
+      read(settings.modeling.enableSSAO)
+    ) === 'ssao'
+  return settingsPayloadToConfiguration(payload)
 }
 
 /**

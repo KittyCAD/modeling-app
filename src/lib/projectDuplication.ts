@@ -1,7 +1,7 @@
-import {
-  DUPLICATE_PROJECT_TEMPORARY_PREFIX,
-  PROJECT_SETTINGS_FILE_NAME,
-} from '@src/lib/constants'
+import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
+import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
   getProjectDirectoryNameFromTitle,
@@ -11,6 +11,7 @@ import { getProjectTomlContents } from '@src/lib/projectToml'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import * as uuid from 'uuid'
 
 type DuplicateProjectSource = {
@@ -25,15 +26,57 @@ export type DuplicateProjectResult = {
   title: string
 }
 
+function getProjectRelativeCurrentFilePath({
+  sourcePath,
+  currentFilePath,
+}: {
+  sourcePath: string
+  currentFilePath?: string | null
+}) {
+  if (!currentFilePath) {
+    return undefined
+  }
+
+  const relativeCurrentFilePath = getRelativePathIfContained(
+    sourcePath,
+    currentFilePath
+  )
+  if (
+    !relativeCurrentFilePath ||
+    relativeCurrentFilePath === PROJECT_SETTINGS_FILE_NAME
+  ) {
+    return undefined
+  }
+
+  return relativeCurrentFilePath
+}
+
+async function writeProjectRelativeFile(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string,
+  relativePath: string,
+  contents: string
+) {
+  const filePath = fsZds.join(projectPath, relativePath)
+
+  await writeFileWithParents(fileOperations, filePath, contents)
+}
+
 export async function duplicateProjectInDirectory({
+  fileOperations,
   source,
   projectDirectoryPath,
   requestedProjectTitle,
+  currentFilePath,
+  currentFileContents,
   wasmInstance,
 }: {
+  fileOperations: FileOperationsRegistryService
   source: DuplicateProjectSource
   projectDirectoryPath: string
   requestedProjectTitle: string
+  currentFilePath?: string | null
+  currentFileContents?: string
   wasmInstance: ModuleType
 }): Promise<DuplicateProjectResult> {
   const projectTitle = requestedProjectTitle.trim() || source.displayName
@@ -44,11 +87,12 @@ export async function duplicateProjectInDirectory({
   )
   const name = getUniqueProjectNameFromExistingNames(
     requestedCopyName,
-    await fsZds.readdir(projectDirectoryPath)
+    await fileOperations.readDirectory(projectDirectoryPath)
   )
   const title = `${requestedCopyTitle}${name.slice(requestedCopyName.length)}`
 
   const projectToml = await getProjectTomlContents({
+    fileOperations,
     projectPath: source.path,
     wasmInstance,
   })
@@ -64,25 +108,33 @@ export async function duplicateProjectInDirectory({
     return Promise.reject(duplicatedProjectToml)
   }
 
-  // Copy through a hidden temporary directory so cloud sync only sees the duplicate
-  // after its project metadata no longer points at the source cloud project.
-  const temporaryPath = fsZds.join(
-    projectDirectoryPath,
-    `${DUPLICATE_PROJECT_TEMPORARY_PREFIX}${uuid.v4()}`
-  )
   const targetPath = fsZds.join(projectDirectoryPath, name)
-  try {
-    await fsZds.mkdir(temporaryPath)
-    await fsZds.cp(source.path, temporaryPath, { recursive: true })
-    await fsZds.writeFile(
-      fsZds.join(temporaryPath, PROJECT_SETTINGS_FILE_NAME),
-      new TextEncoder().encode(duplicatedProjectToml)
-    )
-    await fsZds.rename(temporaryPath, targetPath)
-  } catch (error) {
-    await fsZds.rm(temporaryPath, { recursive: true }).catch(() => undefined)
-    return Promise.reject(error)
-  }
+  const relativeCurrentFilePath = getProjectRelativeCurrentFilePath({
+    sourcePath: source.path,
+    currentFilePath,
+  })
+  await createStagedProject(
+    fileOperations,
+    targetPath,
+    async (temporaryPath) => {
+      await fileOperations.copy(source.path, temporaryPath)
+      // Overlay the editor snapshot on the copy without bypassing source-file
+      // conflict detection or racing its pending autosave.
+      if (relativeCurrentFilePath && currentFileContents !== undefined) {
+        await writeProjectRelativeFile(
+          fileOperations,
+          temporaryPath,
+          relativeCurrentFilePath,
+          currentFileContents
+        )
+      }
+
+      await fileOperations.writeFile(
+        fsZds.join(temporaryPath, PROJECT_SETTINGS_FILE_NAME),
+        duplicatedProjectToml
+      )
+    }
+  )
 
   return {
     message: `Successfully duplicated "${source.displayName}" as "${title}"`,

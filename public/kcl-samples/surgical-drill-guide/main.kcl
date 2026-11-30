@@ -1,9 +1,9 @@
 // Surgical Drill Guide
 // A surgical drill guide is a tool used in medical procedures to assist in drilling holes to a desired depth, ensuring proper orientation and minimizing intraosseal pressure
-// Categories: Medical
+// Categories: Medical & Assistive
 
 // Set units
-@settings(defaultLengthUnit = mm)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Define parameters
 handleLength = 150
@@ -52,9 +52,9 @@ handleProfile = sketch(on = YZ) {
   tangent([returnEdge, heelArc])
   equalLength([base, topFace])
   distance([
-  arcCenterGuide.start,
-  arcCenterGuide.end
-]) == stockThickness + bendRadius
+    arcCenterGuide.start,
+    arcCenterGuide.end
+  ]) == stockThickness + bendRadius
   radius(frontBend) == bendRadius
   horizontalDistance([base.start, base.end]) == handleLength
   verticalDistance([frontFace.start, frontFace.end]) == stockThickness
@@ -65,7 +65,10 @@ handleProfile = sketch(on = YZ) {
   horizontalDistance([returnEdge.start, returnEdge.end]) == handleLength / 6
   verticalDistance([returnEdge.start, returnEdge.end]) == -handleLength * sqrt(3) / 6
 }
-handleProfileRegion = region(point = [10mm, 3mm], sketch = handleProfile)
+handleProfileRegion = region(segments = [
+  handleProfile.base,
+  handleProfile.frontFace
+])
 hide(handleProfile)
 
 bracket = extrude(
@@ -131,7 +134,7 @@ hide(bitSupport01Sketch)
 bitSupport01 = extrude(bitSupport01Region, length = -15, symmetric = true)
 
 // Model the stem for the first drill bit
-stem01Sketch = sketch(on = startSketchOn(bitSupport01, face = END)) {
+stem01Sketch = sketch(on = faceOf(bitSupport01, face = END)) {
   centerGuide = line(start = [var 0mm, var 0mm], end = [var 0mm, var 53mm], construction = true)
   coincident([centerGuide.start, ORIGIN])
   vertical(centerGuide)
@@ -148,13 +151,15 @@ hide(stem01Sketch)
 stem01 = extrude(stem01Region, length = bitLength, tagEnd = $capEnd004)
   |> chamfer(
        length = bitSize01 / 3,
-       tags = [
-         getCommonEdge(faces = [stem01Region.tags.circle1, capEnd004])
+       edges = [
+         {
+           sideFaces = [stem01Region.tags.circle1, capEnd004]
+         }
        ],
      )
 
 // Negative extrude the clearance hole for the first drill bit
-bitClearance01Sketch = sketch(on = startSketchOn(stem01, face = END)) {
+bitClearance01Sketch = sketch(on = faceOf(stem01, face = END)) {
   centerGuide = line(start = [var 0mm, var 0mm], end = [var 0mm, var 53mm], construction = true)
   coincident([centerGuide.start, ORIGIN])
   vertical(centerGuide)
@@ -203,21 +208,15 @@ grip01Sketch = sketch(on = offsetPlane(XZ, offset = firstBitAxisOffset + 16)) {
   horizontal(innerRadiusGuide)
   distance([centerGuide.start, centerGuide.end]) == firstBitAxisY
   horizontalDistance([
-  outerRadiusGuide.start,
-  outerRadiusGuide.end
-]) == gripOuterRadius
+    outerRadiusGuide.start,
+    outerRadiusGuide.end
+  ]) == gripOuterRadius
   horizontalDistance([
-  innerRadiusGuide.start,
-  innerRadiusGuide.end
-]) == bitSize01
+    innerRadiusGuide.start,
+    innerRadiusGuide.end
+  ]) == bitSize01
 }
-grip01Region = region(
-  point = [
-    (gripOuterRadius + bitSize01) / 2,
-    firstBitAxisY
-  ],
-  sketch = grip01Sketch,
-)
+grip01Region = region(segments = [grip01Sketch.outerCircle])
 hide(grip01Sketch)
 
 grip01 = extrude(
@@ -228,15 +227,19 @@ grip01 = extrude(
 )
   |> fillet(
        radius = 1,
-       tags = [
-         getCommonEdge(faces = [
-           grip01Region.tags.outerCircle,
-           capEnd005
-         ]),
-         getCommonEdge(faces = [
-           grip01Region.tags.outerCircle,
-           capStart003
-         ])
+       edges = [
+         {
+           sideFaces = [
+             grip01Region.tags.outerCircle,
+             capEnd005
+           ]
+         },
+         {
+           sideFaces = [
+             grip01Region.tags.outerCircle,
+             capStart003
+           ]
+         }
        ],
      )
   |> appearance(color = "#af7b23")
@@ -259,7 +262,7 @@ hide(bitSupport02Sketch)
 bitSupport02 = extrude(bitSupport02Region, length = 15)
 
 // Model the stem for the second drill bit
-stem02Sketch = sketch(on = startSketchOn(bitSupport02, face = START)) {
+stem02Sketch = sketch(on = faceOf(bitSupport02, face = START)) {
   centerGuide = line(start = [var 0mm, var 0mm], end = [var 0mm, var 150mm], construction = true)
   coincident([centerGuide.start, ORIGIN])
   vertical(centerGuide)
@@ -276,13 +279,15 @@ hide(stem02Sketch)
 stem02 = extrude(stem02Region, length = bitLength, tagEnd = $capEnd003)
   |> chamfer(
        length = bitSize02 / 3,
-       tags = [
-         getCommonEdge(faces = [stem02Region.tags.circle1, capEnd003])
+       edges = [
+         {
+           sideFaces = [stem02Region.tags.circle1, capEnd003]
+         }
        ],
      )
 
 // Negative extrude the clearance hole for the second drill bit
-bitClearance02Sketch = sketch(on = startSketchOn(stem02, face = END)) {
+bitClearance02Sketch = sketch(on = faceOf(stem02, face = END)) {
   centerGuide = line(start = [var 0mm, var 0mm], end = [var 0mm, var 150mm], construction = true)
   coincident([centerGuide.start, ORIGIN])
   vertical(centerGuide)
@@ -331,21 +336,15 @@ grip02Sketch = sketch(on = offsetPlane(XY, offset = -3)) {
   horizontal(innerRadiusGuide)
   distance([centerGuide.start, centerGuide.end]) == handleLength
   horizontalDistance([
-  outerRadiusGuide.start,
-  outerRadiusGuide.end
-]) == gripOuterRadius
+    outerRadiusGuide.start,
+    outerRadiusGuide.end
+  ]) == gripOuterRadius
   horizontalDistance([
-  innerRadiusGuide.start,
-  innerRadiusGuide.end
-]) == bitSize02
+    innerRadiusGuide.start,
+    innerRadiusGuide.end
+  ]) == bitSize02
 }
-grip02Region = region(
-  point = [
-    (gripOuterRadius + bitSize02) / 2,
-    handleLength
-  ],
-  sketch = grip02Sketch,
-)
+grip02Region = region(segments = [grip02Sketch.outerCircle])
 hide(grip02Sketch)
 
 grip02 = extrude(
@@ -356,15 +355,19 @@ grip02 = extrude(
 )
   |> fillet(
        radius = 1,
-       tags = [
-         getCommonEdge(faces = [
-           grip02Region.tags.outerCircle,
-           capStart002
-         ]),
-         getCommonEdge(faces = [
-           grip02Region.tags.outerCircle,
-           capEnd002
-         ])
+       edges = [
+         {
+           sideFaces = [
+             grip02Region.tags.outerCircle,
+             capStart002
+           ]
+         },
+         {
+           sideFaces = [
+             grip02Region.tags.outerCircle,
+             capEnd002
+           ]
+         }
        ],
      )
   |> appearance(color = "#23af93")

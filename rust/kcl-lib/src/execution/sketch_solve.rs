@@ -4,6 +4,9 @@ use std::sync::Arc;
 use ahash::AHashSet;
 use ezpz::Warning;
 use indexmap::IndexMap;
+use kcl_api::Freedom;
+use kcl_api::Object;
+use kcl_api::ObjectKind;
 use kcl_api::UnitLength;
 use kcl_error::SourceRange;
 use uuid::Uuid;
@@ -16,6 +19,7 @@ use crate::exec::NumericType;
 use crate::exec::Sketch;
 use crate::exec::UnitType;
 use crate::execution::AbstractSegment;
+use crate::execution::KclVersion;
 use crate::execution::Metadata;
 use crate::execution::Segment;
 use crate::execution::SegmentKind;
@@ -27,10 +31,9 @@ use crate::execution::UnsolvedSegmentKind;
 use crate::execution::types::CoercionMode;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
-use crate::front::Freedom;
-use crate::front::Object;
-use crate::front::ObjectKind;
 use crate::std::args::TyF64;
+use crate::std::solver::POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM;
+use crate::std::solver::SOLVER_CONVERGENCE_TOLERANCE;
 
 /// Freedom analysis results from solving a sketch constraint system. The `Vec`
 /// is converted to a set to avoid quadratic runtime.
@@ -54,6 +57,17 @@ impl FreedomAnalysis {
 
 fn solver_unit(exec_state: &ExecState) -> UnitLength {
     exec_state.length_unit()
+}
+
+pub(crate) fn solver_convergence_tolerance(exec_state: &ExecState) -> f64 {
+    if exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
+        UnitLength::Millimeters.convert_to(
+            solver_unit(exec_state),
+            POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM,
+        )
+    } else {
+        SOLVER_CONVERGENCE_TOLERANCE
+    }
 }
 
 pub(crate) fn solver_numeric_type(exec_state: &ExecState) -> NumericType {
@@ -204,6 +218,9 @@ fn substitute_sketch_var(
         KclValue::TagIdentifier(_) => Ok(value),
         KclValue::TagDeclarator(_) => Ok(value),
         KclValue::GdtAnnotation { .. } => Ok(value),
+        KclValue::CameraView { .. } => Ok(value),
+        KclValue::NamedView { .. } => Ok(value),
+        KclValue::Sheet { .. } => Ok(value),
         KclValue::Plane { .. } => Ok(value),
         KclValue::Face { .. } => Ok(value),
         KclValue::Segment {
@@ -325,6 +342,7 @@ pub(super) fn substitute_sketch_var_in_segment(
             start_object_id,
             end_object_id,
             center_object_id,
+            direction,
             construction,
         } => {
             let (start_x, start_x_freedom) =
@@ -356,6 +374,7 @@ pub(super) fn substitute_sketch_var_in_segment(
                     start_freedom: point_freedom(start_x_freedom, start_y_freedom),
                     end_freedom: point_freedom(end_x_freedom, end_y_freedom),
                     center_freedom: point_freedom(center_x_freedom, center_y_freedom),
+                    direction: *direction,
                     construction: *construction,
                 },
                 surface: surface.clone(),
@@ -503,8 +522,17 @@ pub(crate) struct Solved {
     pub(crate) priority_solved: u32,
     /// Variables involved in unsatisfied constraints (for conflict detection)
     pub(crate) variables_in_conflicts: AHashSet<ezpz::Id>,
+    /// Signed distance constraints the solver could not satisfy. Retain their
+    /// right-hand-side values so diagnostics can explain the required direction.
+    pub(crate) unsatisfied_directional_constraints: Vec<UnsatisfiedDirectionalConstraint>,
     /// Did the solver converge on a solution?
     pub(crate) converged: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum UnsatisfiedDirectionalConstraint {
+    Horizontal(f64),
+    Vertical(f64),
 }
 
 impl Solved {
@@ -519,12 +547,23 @@ impl Solved {
         // Build a set of variables involved in unsatisfied constraints
         // Only include required constraints (not optional ones like from dragging)
         let mut variables_in_conflicts = AHashSet::new();
+        let mut unsatisfied_directional_constraints = Vec::new();
         for &constraint_idx in value.unsatisfied() {
             // Only mark as conflicted if it's a required constraint, not an optional one
             if constraint_idx < num_required_constraints
                 && let Some(constraint) = constraints.get(constraint_idx)
             {
                 constraint.extend_associated_variable_ids(&mut variables_in_conflicts);
+                match constraint {
+                    ezpz::Constraint::HorizontalDistance(_, _, expected) => {
+                        unsatisfied_directional_constraints
+                            .push(UnsatisfiedDirectionalConstraint::Horizontal(*expected));
+                    }
+                    ezpz::Constraint::VerticalDistance(_, _, expected) => {
+                        unsatisfied_directional_constraints.push(UnsatisfiedDirectionalConstraint::Vertical(*expected));
+                    }
+                    _ => {}
+                }
             }
         }
 
@@ -534,6 +573,7 @@ impl Solved {
             warnings: value.warnings().to_owned(),
             priority_solved: value.priority_solved(),
             variables_in_conflicts,
+            unsatisfied_directional_constraints,
             converged: value.converged(),
         }
     }
@@ -581,9 +621,9 @@ pub(super) fn create_segment_scene_objects(
                 let point_object = Object {
                     id: segment.object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: point2d.clone(),
-                            ctor: Some(crate::front::PointCtor {
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: point2d,
+                            ctor: Some(kcl_api::PointCtor {
                                 position: ctor.position.clone(),
                             }),
                             owner: None,
@@ -594,7 +634,7 @@ pub(super) fn create_segment_scene_objects(
                     label: Default::default(),
                     comments: Default::default(),
                     artifact_id,
-                    source: source.clone(),
+                    source,
                 };
                 scene_objects.push(point_object);
             }
@@ -620,8 +660,8 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object = Object {
                     id: *start_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: start_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: start_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: start_final_freedom,
@@ -646,8 +686,8 @@ pub(super) fn create_segment_scene_objects(
                 let end_point_object = Object {
                     id: *end_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: end_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: end_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: end_final_freedom,
@@ -666,11 +706,11 @@ pub(super) fn create_segment_scene_objects(
                 let segment_object = Object {
                     id: segment.object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Line(crate::front::Line {
+                        segment: kcl_api::Segment::Line(kcl_api::Line {
                             start: start_point_object_id,
                             end: end_point_object_id,
                             owner: None,
-                            ctor: crate::front::SegmentCtor::Line(ctor.as_ref().clone()),
+                            ctor: kcl_api::SegmentCtor::Line(ctor.as_ref().clone()),
                             ctor_applicable: true,
                             construction: *construction,
                         }),
@@ -693,6 +733,7 @@ pub(super) fn create_segment_scene_objects(
                 start_freedom,
                 end_freedom,
                 center_freedom,
+                direction,
                 construction,
             } => {
                 let start_final_freedom = start_freedom.unwrap_or(Freedom::Free);
@@ -708,8 +749,8 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object = Object {
                     id: *start_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: start_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: start_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: start_final_freedom,
@@ -734,8 +775,8 @@ pub(super) fn create_segment_scene_objects(
                 let end_point_object = Object {
                     id: *end_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: end_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: end_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: end_final_freedom,
@@ -760,8 +801,8 @@ pub(super) fn create_segment_scene_objects(
                 let center_point_object = Object {
                     id: *center_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: center_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: center_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: center_final_freedom,
@@ -780,13 +821,14 @@ pub(super) fn create_segment_scene_objects(
                 let segment_object = Object {
                     id: segment.object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Arc(crate::front::Arc {
+                        segment: kcl_api::Segment::Arc(kcl_api::Arc {
                             start: start_point_object_id,
                             end: end_point_object_id,
                             center: center_point_object_id,
-                            ctor: crate::front::SegmentCtor::Arc(ctor.as_ref().clone()),
+                            ctor: kcl_api::SegmentCtor::Arc(ctor.as_ref().clone()),
                             ctor_applicable: true,
                             construction: *construction,
+                            direction: *direction,
                         }),
                     },
                     label: Default::default(),
@@ -818,8 +860,8 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object = Object {
                     id: *start_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: start_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: start_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: start_final_freedom,
@@ -844,8 +886,8 @@ pub(super) fn create_segment_scene_objects(
                 let center_point_object = Object {
                     id: *center_object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Point(crate::front::Point {
-                            position: center_point2d.clone(),
+                        segment: kcl_api::Segment::Point(kcl_api::Point {
+                            position: center_point2d,
                             ctor: None,
                             owner: Some(segment.object_id),
                             freedom: center_final_freedom,
@@ -864,10 +906,10 @@ pub(super) fn create_segment_scene_objects(
                 let segment_object = Object {
                     id: segment.object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::Circle(crate::front::Circle {
+                        segment: kcl_api::Segment::Circle(kcl_api::Circle {
                             start: start_point_object_id,
                             center: center_point_object_id,
-                            ctor: crate::front::SegmentCtor::Circle(ctor.as_ref().clone()),
+                            ctor: kcl_api::SegmentCtor::Circle(ctor.as_ref().clone()),
                             ctor_applicable: true,
                             construction: *construction,
                         }),
@@ -908,7 +950,7 @@ pub(super) fn create_segment_scene_objects(
                     let point_object = Object {
                         id: *control_object_id,
                         kind: ObjectKind::Segment {
-                            segment: crate::front::Segment::Point(crate::front::Point {
+                            segment: kcl_api::Segment::Point(kcl_api::Point {
                                 position: control_point2d,
                                 ctor: None,
                                 owner: Some(segment.object_id),
@@ -930,11 +972,11 @@ pub(super) fn create_segment_scene_objects(
                     let edge_object = Object {
                         id: *edge_object_id,
                         kind: ObjectKind::Segment {
-                            segment: crate::front::Segment::Line(crate::front::Line {
+                            segment: kcl_api::Segment::Line(kcl_api::Line {
                                 start: control_point_object_ids[index],
                                 end: control_point_object_ids[index + 1],
                                 owner: Some(segment.object_id),
-                                ctor: crate::front::SegmentCtor::Line(crate::front::LineCtor {
+                                ctor: kcl_api::SegmentCtor::Line(kcl_api::LineCtor {
                                     start: ctor.points[index].clone(),
                                     end: ctor.points[index + 1].clone(),
                                     construction: Some(*construction),
@@ -955,10 +997,10 @@ pub(super) fn create_segment_scene_objects(
                 let segment_object = Object {
                     id: segment.object_id,
                     kind: ObjectKind::Segment {
-                        segment: crate::front::Segment::ControlPointSpline(crate::front::ControlPointSpline {
+                        segment: kcl_api::Segment::ControlPointSpline(kcl_api::ControlPointSpline {
                             controls: control_point_object_ids,
                             degree: *degree,
-                            ctor: crate::front::SegmentCtor::ControlPointSpline(ctor.as_ref().clone()),
+                            ctor: kcl_api::SegmentCtor::ControlPointSpline(ctor.as_ref().clone()),
                             ctor_applicable: true,
                             construction: *construction,
                         }),
@@ -980,6 +1022,11 @@ mod tests {
     use std::sync::Arc;
 
     use indexmap::IndexMap;
+    use kcl_api::Expr;
+    use kcl_api::LineCtor;
+    use kcl_api::Number;
+    use kcl_api::ObjectId;
+    use kcl_api::Point2d;
     use kcl_api::UnitLength;
     use uuid::Uuid;
 
@@ -987,17 +1034,45 @@ mod tests {
     use crate::execution::ArtifactId;
     use crate::execution::BasePath;
     use crate::execution::GeoMeta;
+    use crate::execution::KclVersion;
+    use crate::execution::Path;
     use crate::execution::Plane;
     use crate::execution::PlaneInfo;
     use crate::execution::PlaneKind;
     use crate::execution::ProfileClosed;
     use crate::execution::types::NumericTypeExt;
-    use crate::front::Expr;
-    use crate::front::LineCtor;
-    use crate::front::Number;
-    use crate::front::ObjectId;
-    use crate::front::Point2d;
     use crate::std::sketch::PlaneData;
+
+    #[tokio::test]
+    async fn solver_convergence_tolerance_uses_entry_point_version_and_sketch_units() {
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let mut exec_state = ExecState::new(&ctx);
+
+        exec_state.global.entry_point_kcl_version = Some(KclVersion::V2);
+        exec_state.mod_local.settings.default_length_units = UnitLength::Millimeters;
+        assert_eq!(solver_convergence_tolerance(&exec_state), SOLVER_CONVERGENCE_TOLERANCE);
+
+        exec_state.mod_local.settings.default_length_units = UnitLength::Inches;
+        assert_eq!(solver_convergence_tolerance(&exec_state), SOLVER_CONVERGENCE_TOLERANCE);
+
+        exec_state.global.entry_point_kcl_version = Some(KclVersion::V3Preview);
+        for (unit, expected) in [
+            (UnitLength::Millimeters, 1e-8),
+            (UnitLength::Centimeters, 1e-9),
+            (UnitLength::Meters, 1e-11),
+            (UnitLength::Inches, 1e-8 / 25.4),
+            (UnitLength::Feet, 1e-8 / (25.4 * 12.0)),
+            (UnitLength::Yards, 1e-8 / (25.4 * 36.0)),
+        ] {
+            exec_state.mod_local.settings.default_length_units = unit;
+            approx::assert_relative_eq!(
+                solver_convergence_tolerance(&exec_state),
+                expected,
+                epsilon = 0.0,
+                max_relative = 1e-12
+            );
+        }
+    }
 
     fn test_point(x: f64, y: f64) -> Point2d<Expr> {
         Point2d {
@@ -1034,7 +1109,7 @@ mod tests {
         };
         Sketch {
             id,
-            paths: vec![],
+            paths: Default::default(),
             inner_paths: vec![],
             on: surface,
             start: base,
@@ -1048,6 +1123,42 @@ mod tests {
             units: UnitLength::Millimeters,
             meta: vec![],
             is_closed: ProfileClosed::No,
+        }
+    }
+
+    #[test]
+    fn sketch_path_clones_are_independent_and_serialize_as_arrays() {
+        for path_count in [0, 1, 64, 65, 128, 129, 1024] {
+            let mut original = test_sketch(test_surface());
+            let paths: Vec<_> = (0..path_count)
+                .map(|i| {
+                    let mut base = original.start.clone();
+                    base.to = [i as f64, 0.0];
+                    Path::ToPoint { base }
+                })
+                .collect();
+            original.paths = paths.iter().cloned().collect();
+            let before = serde_json::to_value(&original).unwrap();
+            assert_eq!(before["paths"], serde_json::to_value(&paths).unwrap());
+
+            let mut cloned = original.clone();
+            cloned.paths.push_back(Path::ToPoint {
+                base: original.start.clone(),
+            });
+            let new_id = Uuid::new_v4();
+            cloned.paths.front_mut().unwrap().set_id(new_id);
+
+            assert_eq!(cloned.paths.len(), path_count + 1);
+            assert_eq!(cloned.paths.front().unwrap().get_id(), new_id);
+            assert_eq!(original.paths.len(), path_count);
+            assert_eq!(serde_json::to_value(&original).unwrap(), before);
+            assert_eq!(
+                serde_json::to_value(&cloned).unwrap()["paths"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                path_count + 1
+            );
         }
     }
 
@@ -1111,6 +1222,7 @@ mod tests {
             warnings: vec![],
             priority_solved: 0,
             variables_in_conflicts: AHashSet::new(),
+            unsatisfied_directional_constraints: vec![],
             converged: true,
         };
 

@@ -6,20 +6,25 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import {
-  type ToolbarDropdown,
-  type ToolbarItem,
   buildToolbarConfig,
   getConstraintToolbarToggleEvent,
   getDefaultRecentToolbarItemIds,
   getSketchSolveToolIconMap,
+  getToolbarItemDescription,
   isSketchSolveConstraintToolActive,
   isSketchToolbarTransitioning,
   modelingMachineStateToToolbarModeName,
   promoteRecentToolbarItemId,
   recordRecentToolbarItemId,
   resolveRecentToolbarItems,
+  type ToolbarDropdown,
+  type ToolbarItem,
+  type ToolbarItemCallbackProps,
 } from '@src/lib/toolbar'
+import type { Command } from '@src/lib/commandTypes'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { modelingMachine } from '@src/machines/modelingMachine'
+import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 
 const stubModelingState = (
@@ -52,10 +57,16 @@ function findModelingToolbarDropdown(id: string): ToolbarDropdown | undefined {
   )
 }
 
-function findModelingToolbarItem(id: string): ToolbarItem {
-  const item = buildToolbarConfig({
-    send: () => {},
-  }).modeling.items.find(
+function findModelingToolbarItem(
+  id: string,
+  options?: Parameters<typeof buildToolbarConfig>[1]
+): ToolbarItem {
+  const item = buildToolbarConfig(
+    {
+      send: () => {},
+    },
+    options
+  ).modeling.items.find(
     (item): item is ToolbarItem =>
       item !== 'break' && !('array' in item) && item.id === id
   )
@@ -86,6 +97,31 @@ function getToolbarItems(
 }
 
 describe('toolbar state helpers', () => {
+  test('uses registered command descriptions with toolbar text as a fallback', () => {
+    const item = {
+      command: 'test:Available',
+      description: 'Toolbar fallback',
+    }
+    const command: Command = {
+      groupId: 'test',
+      name: 'Available',
+      description: 'Command description',
+      needsReview: false,
+      onSubmit: vi.fn(),
+      scopes: ['base'],
+    }
+
+    expect(getToolbarItemDescription(item, [command])).toBe(command.description)
+    expect(
+      getToolbarItemDescription({ command: item.command }, [command])
+    ).toBe(command.description)
+    expect(getToolbarItemDescription({ command: item.command }, [])).toBe('')
+    expect(getToolbarItemDescription(item, [])).toBe(item.description)
+    expect(
+      getToolbarItemDescription(item, [{ ...command, description: '' }])
+    ).toBe('')
+  })
+
   test('keeps the sketch solve toolbar visible while animating into sketch solve', () => {
     expect(
       modelingMachineStateToToolbarModeName(
@@ -222,7 +258,6 @@ describe('toolbar state helpers', () => {
         'spline',
         'blend-surface',
         'delete-face',
-        'delete',
         'gear-helical',
         'gear-spur',
         'gear-herringbone',
@@ -231,10 +266,10 @@ describe('toolbar state helpers', () => {
     )
   })
 
-  test('opens the Delete modeling command from the transform dropdown', () => {
+  test('opens Delete from the transform dropdown without experimental features', () => {
     const commands = { send: vi.fn() }
     const toolbarConfig = buildToolbarConfig(commands, {
-      showExperimentalFeatures: true,
+      showExperimentalFeatures: false,
     })
     const deleteItem = getToolbarItems(toolbarConfig).find(
       (item) => item.id === 'delete'
@@ -243,6 +278,8 @@ describe('toolbar state helpers', () => {
     if (!deleteItem) {
       throw new Error('Could not find toolbar item delete')
     }
+
+    expect(deleteItem.status).toBe('available')
 
     deleteItem.onClick({
       modelingSend: vi.fn(),
@@ -280,6 +317,29 @@ describe('toolbar state helpers', () => {
     expect(titles, 'GDT dropdown names are not sorted').toEqual(sortedTitles)
   })
 
+  test('disables legacy sketch editing and ignores its toolbar action', () => {
+    const props: ToolbarItemCallbackProps = {
+      modelingState: {
+        context: {
+          selectionRanges: { graphSelections: [], otherSelections: [] },
+          kclManager: { artifactGraph: new Map() },
+        },
+      } as unknown as StateFrom<typeof modelingMachine>,
+      modelingSend: vi.fn(),
+      sketchPathId: 'legacy-sketch',
+      editorHasFocus: true,
+      isActive: false,
+      keepSelection: false,
+    }
+    const sketchItem = findModelingToolbarItem('sketch')
+
+    expect(
+      sketchItem.disabled?.(props.modelingState, {} as ModuleType, props)
+    ).toBe(true)
+    sketchItem.onClick(props)
+    expect(props.modelingSend).not.toHaveBeenCalled()
+  })
+
   test('starts sketch solve on an already-selected plane', () => {
     const modelingSend = vi.fn()
     const sketchItem = findModelingToolbarItem('sketch')
@@ -297,9 +357,7 @@ describe('toolbar state helpers', () => {
           ],
           otherSelections: [],
         },
-        store: {
-          useSketchSolveMode: { current: true },
-        },
+        store: {},
       },
     } as unknown as StateFrom<typeof modelingMachine>
 
@@ -335,9 +393,7 @@ describe('toolbar state helpers', () => {
           graphSelections: [],
           otherSelections: [{ id: 'default-plane-xy', name: 'XY' }],
         },
-        store: {
-          useSketchSolveMode: { current: true },
-        },
+        store: {},
       },
     } as unknown as StateFrom<typeof modelingMachine>
 
@@ -455,31 +511,13 @@ describe('toolbar state helpers', () => {
     ).toEqual(['vertical', 'coincident', 'Tangent'])
   })
 
-  test('has a default keymap binding for every command-backed toolbar item', () => {
-    const toolbarConfig = buildToolbarConfig(
-      {
-        send: () => {},
-      },
-      { showExperimentalFeatures: true }
-    )
+  test('has a default keymap binding for every dedicated toolbar command', () => {
     const defaultKeymapCommands = new Set(
       defaultKeymap.bindings.map((binding) => binding.command)
     )
 
-    const toolbarCommands = Object.values(toolbarConfig).flatMap((mode) =>
-      mode.items.flatMap((item) => {
-        if (item === 'break') {
-          return []
-        }
-
-        if ('array' in item) {
-          return item.array.flatMap((dropdownItem) =>
-            dropdownItem.command ? [dropdownItem.command] : []
-          )
-        }
-
-        return item.command ? [item.command] : []
-      })
+    const toolbarCommands = Object.values(TOOLBAR_COMMAND_IDS).flatMap((mode) =>
+      Object.values(mode)
     )
 
     expect(

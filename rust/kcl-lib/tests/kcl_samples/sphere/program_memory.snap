@@ -8,8 +8,7 @@ description: Variables in memory after executing sphere.kcl
     "value": {
       "artifactId": "[uuid]",
       "id": "[uuid]",
-      "kind": "XY",
-      "objectId": 0,
+      "kind": "Custom",
       "origin": {
         "x": 0.0,
         "y": 0.0,
@@ -36,15 +35,6 @@ description: Variables in memory after executing sphere.kcl
       }
     }
   },
-  "diameter": {
-    "type": "Number",
-    "value": 10.0,
-    "ty": {
-      "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
-    }
-  },
   "profile": {
     "type": "Object",
     "value": {
@@ -62,17 +52,21 @@ description: Variables in memory after executing sphere.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -80,17 +74,21 @@ description: Variables in memory after executing sphere.kcl
                       {
                         "n": -5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -98,17 +96,21 @@ description: Variables in memory after executing sphere.kcl
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -153,16 +155,16 @@ description: Variables in memory after executing sphere.kcl
                     "start_object_id": 5,
                     "end_object_id": 6,
                     "center_object_id": 7,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
-                    "center_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "center_freedom": "Fixed",
                     "construction": false
                   }
                 },
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -214,17 +216,21 @@ description: Variables in memory after executing sphere.kcl
                       {
                         "n": -5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -232,17 +238,21 @@ description: Variables in memory after executing sphere.kcl
                       {
                         "n": 5.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -274,15 +284,15 @@ description: Variables in memory after executing sphere.kcl
                     },
                     "start_object_id": 2,
                     "end_object_id": 3,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XY",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -339,10 +349,10 @@ description: Variables in memory after executing sphere.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 326,
-                    "end": 331,
+                    "commentStart": 286,
+                    "end": 291,
                     "moduleId": 0,
-                    "start": 326,
+                    "start": 286,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -369,10 +379,10 @@ description: Variables in memory after executing sphere.kcl
                   ],
                   "radius": 5.0,
                   "tag": {
-                    "commentStart": 396,
-                    "end": 400,
+                    "commentStart": 356,
+                    "end": 360,
                     "moduleId": 0,
-                    "start": 396,
+                    "start": 356,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -385,17 +395,17 @@ description: Variables in memory after executing sphere.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "XY",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -469,10 +479,10 @@ description: Variables in memory after executing sphere.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 326,
-            "end": 331,
+            "commentStart": 286,
+            "end": 291,
             "moduleId": 0,
-            "start": 326,
+            "start": 286,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -499,10 +509,10 @@ description: Variables in memory after executing sphere.kcl
           ],
           "radius": 5.0,
           "tag": {
-            "commentStart": 396,
-            "end": 400,
+            "commentStart": 356,
+            "end": 360,
             "moduleId": 0,
-            "start": 396,
+            "start": 356,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -515,17 +525,17 @@ description: Variables in memory after executing sphere.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "XY",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -573,41 +583,8 @@ description: Variables in memory after executing sphere.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
-    }
-  },
-  "sketch": {
-    "type": "Plane",
-    "value": {
-      "artifactId": "[uuid]",
-      "id": "[uuid]",
-      "kind": "XY",
-      "objectId": 0,
-      "origin": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": "mm"
-      },
-      "xAxis": {
-        "x": 1.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": null
-      },
-      "yAxis": {
-        "x": 0.0,
-        "y": 1.0,
-        "z": 0.0,
-        "units": null
-      },
-      "zAxis": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
-        "units": null
-      }
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "sphere": {
@@ -615,6 +592,8 @@ description: Variables in memory after executing sphere.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -622,10 +601,10 @@ description: Variables in memory after executing sphere.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 396,
-            "end": 400,
+            "commentStart": 356,
+            "end": 360,
             "moduleId": 0,
-            "start": 396,
+            "start": 356,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -647,10 +626,10 @@ description: Variables in memory after executing sphere.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 326,
-              "end": 331,
+              "commentStart": 286,
+              "end": 291,
               "moduleId": 0,
-              "start": 326,
+              "start": 286,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -677,10 +656,10 @@ description: Variables in memory after executing sphere.kcl
             ],
             "radius": 5.0,
             "tag": {
-              "commentStart": 396,
-              "end": 400,
+              "commentStart": 356,
+              "end": 360,
               "moduleId": 0,
-              "start": 396,
+              "start": 356,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -693,17 +672,17 @@ description: Variables in memory after executing sphere.kcl
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "XY",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -751,13 +730,24 @@ description: Variables in memory after executing sphere.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": null,
       "endCapId": null,
       "units": "mm",
       "sectional": false
+    }
+  },
+  "sphereDiameter": {
+    "type": "Number",
+    "value": 10.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

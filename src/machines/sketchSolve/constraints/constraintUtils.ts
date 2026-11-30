@@ -2,6 +2,7 @@ import type {
   ApiConstraint,
   ApiObject,
   Coincident,
+  Expr,
   FixedPoint,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import { DISTANCE_CONSTRAINT_LABEL } from '@src/clientSideScene/sceneConstants'
@@ -132,21 +133,41 @@ export function getLinePoints(
   ] as const
 }
 
+/**
+ * Returns the arc's defining points with start and end in counterclockwise
+ * sweep order: sweeping CCW from the returned start to the returned end
+ * traverses the arc. For a clockwise arc, this is the reverse of its declared
+ * start and end.
+ */
 export function getArcPoints(
   arcObj: ApiObject | undefined | null,
   objects: ApiObject[]
 ) {
   if (isCircleSegment(arcObj)) {
-    const centerObj = objects[arcObj.kind.segment.center]
     const startObj = objects[arcObj.kind.segment.start]
-    if (!isPointSegment(centerObj) || !isPointSegment(startObj)) {
+    const centerObj = objects[arcObj.kind.segment.center]
+    if (
+      !isPointSegment(startObj) ||
+      arcObj.kind.segment.ctor.type !== 'Circle'
+    ) {
       return null
     }
 
     const start = pointToCoords2d(startObj)
+    const centerCoords = isPointSegment(centerObj)
+      ? pointToCoords2d(centerObj)
+      : null
+    const centerX =
+      centerCoords?.[0] ?? exprToNumber(arcObj.kind.segment.ctor.center.x)
+    const centerY =
+      centerCoords?.[1] ?? exprToNumber(arcObj.kind.segment.ctor.center.y)
+    if (centerX === null || centerY === null) {
+      return null
+    }
+    const center: Coords2d = [centerX, centerY]
 
     return {
-      center: pointToCoords2d(centerObj),
+      center,
       start,
       end: start,
       isCircle: true,
@@ -168,10 +189,14 @@ export function getArcPoints(
     return null
   }
 
+  const isClockwise = arcObj.kind.segment.direction === 'cw'
+  const declaredStart = pointToCoords2d(startObj)
+  const declaredEnd = pointToCoords2d(endObj)
+
   return {
     center: pointToCoords2d(centerObj),
-    start: pointToCoords2d(startObj),
-    end: pointToCoords2d(endObj),
+    start: isClockwise ? declaredEnd : declaredStart,
+    end: isClockwise ? declaredStart : declaredEnd,
     isCircle: false,
   }
 }
@@ -926,6 +951,10 @@ export function pointToCoords2d(point: PointSegment): Coords2d {
     point.kind.segment.position.x.value,
     point.kind.segment.position.y.value,
   ]
+}
+
+export function exprToNumber(expr: Expr): number | null {
+  return expr.type === 'Number' || expr.type === 'Var' ? expr.value : null
 }
 
 /**

@@ -1,10 +1,10 @@
 //! Cache testing framework.
 
+use kcl_api::artifact::Artifact;
 use kcl_lib::ExecError;
 use kcl_lib::ExecOutcome;
 use kcl_lib::NodePathExt;
 use kcl_lib::NodePathStep;
-use kcl_lib::bust_cache;
 use kcl_lib::exec::Operation;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -25,6 +25,69 @@ fn root_operations(outcome: &ExecOutcome) -> &Vec<Operation> {
         .expect("root module operations should exist")
 }
 
+fn sync_other_files(
+    directory: &std::path::Path,
+    previous: &[(std::path::PathBuf, String)],
+    current: &[(std::path::PathBuf, String)],
+) -> std::io::Result<()> {
+    for (path, _) in previous {
+        if !current.iter().any(|(current_path, _)| current_path == path) {
+            std::fs::remove_file(directory.join(path))?;
+        }
+    }
+    for (path, code) in current {
+        if previous
+            .iter()
+            .any(|(previous_path, previous_code)| previous_path == path && previous_code == code)
+        {
+            continue;
+        }
+        let file = directory.join(path);
+        std::fs::create_dir_all(file.parent().unwrap())?;
+        std::fs::write(file, code)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn cache_fixture_files_preserve_unchanged_and_reconcile_owned_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let original = vec![(
+        std::path::PathBuf::from("nested/value.kcl"),
+        "@settings(kclVersion = 3.0)\nexport value = 1\n".to_owned(),
+    )];
+    sync_other_files(directory.path(), &[], &original).unwrap();
+    let file = directory.path().join(&original[0].0);
+    let modified = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(modified))
+        .unwrap();
+    sync_other_files(directory.path(), &original, &original).unwrap();
+    assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), modified);
+
+    let untracked = directory.path().join("untracked.kcl");
+    std::fs::write(&untracked, "@settings(kclVersion = 3.0)\nvalue = 9\n").unwrap();
+    let mut updated = original.clone();
+    updated[0].1 = "@settings(kclVersion = 3.0)\nexport value = 2\n".to_owned();
+    updated.push((
+        std::path::PathBuf::from("added.kcl"),
+        "@settings(kclVersion = 3.0)\nvalue = 3\n".to_owned(),
+    ));
+    sync_other_files(directory.path(), &original, &updated).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), updated[0].1);
+    assert_eq!(
+        std::fs::read_to_string(directory.path().join("added.kcl")).unwrap(),
+        updated[1].1
+    );
+    sync_other_files(directory.path(), &updated, &[]).unwrap();
+    assert!(!file.exists());
+    assert!(!directory.path().join("added.kcl").exists());
+    assert!(untracked.exists());
+}
+
 async fn cache_test(
     test_name: &str,
     variations: Vec<Variation<'_>>,
@@ -33,33 +96,36 @@ async fn cache_test(
         .first()
         .ok_or_else(|| anyhow::anyhow!("No variations provided for test '{}'", test_name))
         .unwrap();
+    let project = variations
+        .iter()
+        .any(|variation| !variation.other_files.is_empty())
+        .then(|| tempfile::tempdir().unwrap());
 
-    let mut ctx = kcl_lib::ExecutorContext::new_with_client(first.settings.clone(), None, None)
-        .await
-        .unwrap();
+    let first_program = kcl_lib::Program::parse_no_errs(first.code).unwrap();
+    let mut ctx = kcl_lib::ExecutorContext::new_with_client(
+        first.settings.clone(),
+        None,
+        None,
+        first_program.language_version().unwrap(),
+    )
+    .await
+    .unwrap();
 
-    bust_cache().await;
+    ctx.bust_cache().await;
     let mut img_results = Vec::new();
+    let mut previous_files: &[(std::path::PathBuf, String)] = &[];
     for (index, variation) in variations.iter().enumerate() {
         let program = kcl_lib::Program::parse_no_errs(variation.code).unwrap();
 
         // set the new settings.
         ctx.settings = variation.settings.clone();
 
-        if !variation.other_files.is_empty() {
-            let tmp_dir = std::env::temp_dir();
-            let tmp_dir = tmp_dir
-                .join(format!("kcl_test_{test_name}"))
-                .join(uuid::Uuid::new_v4().to_string());
-
-            // Create a temporary file for each of the other files.
-            for (variant_path, variant_code) in &variation.other_files {
-                let tmp_file = tmp_dir.join(variant_path);
-                std::fs::create_dir_all(tmp_file.parent().unwrap()).unwrap();
-                std::fs::write(tmp_file, variant_code).unwrap();
-            }
-
-            ctx.settings.project_directory = Some(kcl_lib::TypedPath(tmp_dir.clone()));
+        if let Some(project) = &project {
+            // Variants edit one project; they must not accidentally change the
+            // execution owner or rewrite unchanged imported dependencies.
+            ctx.settings.project_directory = Some(kcl_lib::TypedPath(project.path().to_owned()));
+            sync_other_files(project.path(), previous_files, &variation.other_files).unwrap();
+            previous_files = &variation.other_files;
         }
 
         let outcome = match ctx.run_with_caching(program).await {
@@ -132,7 +198,7 @@ async fn kcl_test_cache_change_grid_visualizes_grid_off_to_on() {
     let first = result.first().unwrap();
     let second = result.last().unwrap();
 
-    assert!(first.1 != second.1);
+    assert_ne!(first.1, second.1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -173,7 +239,7 @@ async fn kcl_test_cache_change_grid_visualizes_grid_on_to_off() {
     let first = result.first().unwrap();
     let second = result.last().unwrap();
 
-    assert!(first.1 != second.1);
+    assert_ne!(first.1, second.1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -214,7 +280,7 @@ async fn kcl_test_cache_change_highlight_edges_changes_visual() {
     let first = result.first().unwrap();
     let second = result.last().unwrap();
 
-    assert!(first.1 != second.1);
+    assert_ne!(first.1, second.1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -489,7 +555,9 @@ async fn kcl_test_cache_empty_file_pop_cache_empty_file_planes_work() {
     // Get the current working directory.
     let code = "";
 
-    let ctx = kcl_lib::ExecutorContext::new_with_default_client().await.unwrap();
+    let ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(kittycad_modeling_cmds::KclVersion::V2)
+        .await
+        .unwrap();
     let program = kcl_lib::Program::parse_no_errs(code).unwrap();
     let outcome = ctx.run_with_caching(program).await.unwrap();
 
@@ -704,7 +772,8 @@ profile001 = startProfile(sketch001, at = [281.54, 305.81])
   |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
   |> close()
 extrude(profile001, length = 100)
-    |> translate(z = 100)
+  |> clone()
+  |> translate(z = 100)
 "#
         .to_string(),
     );
@@ -729,10 +798,10 @@ extrude(profile001, length = 100)
     let r1 = result.first().unwrap();
     let r2 = result.last().unwrap();
 
-    assert!(r1.1 != r2.1, "The images should be different");
+    assert_ne!(r1.1, r2.1, "The images should be different");
     // Make sure the outcomes are different.
-    assert!(
-        r1.2.artifact_graph != r2.2.artifact_graph,
+    assert_ne!(
+        r1.2.artifact_graph, r2.2.artifact_graph,
         "The outcomes artifact graphs should be different"
     );
 }
@@ -794,7 +863,7 @@ extrude(profile001, length = 100)"#
     let first = result.first().unwrap();
     let last = result.last().unwrap();
 
-    assert!(first.1 != last.1, "The images should be different for the grid");
+    assert_ne!(first.1, last.1, "The images should be different for the grid");
     assert_eq!(first.2, last.2, "The outcomes should be the same");
 }
 
@@ -896,4 +965,146 @@ import \"rectangle2.kcl\"
             "artifact={artifact:#?}"
         );
     }
+}
+
+/// Renaming a view reports the new name, rather than keeping the name its
+/// previous run registered.
+///
+/// Execution artifacts are folded into the graph with `entry(id).or_insert`, and
+/// artifact ids are stable across runs, so a re-executed declaration could in
+/// principle keep the payload of its earlier registration. It does not, because
+/// editing an existing statement clears the artifact state before re-executing,
+/// and the one path that preserves that state -- appending statements to an
+/// unchanged prefix -- does not re-run the prefix it appends to. `view::named`
+/// therefore registers plainly, with no guard of its own against a stale
+/// payload. This test is what keeps that true: were an edit ever routed through
+/// the preserving path, the view would still report `Front`.
+#[tokio::test(flavor = "multi_thread")]
+async fn kcl_test_cache_rename_named_view_reports_the_new_name() {
+    let code = |view_name: &str| {
+        format!(
+            r#"@settings(kclVersion = "3.0-preview")
+
+plateSketch = sketch(on = XY) {{
+  edge1 = line(start = [var 0mm, var 0mm], end = [var 40mm, var 0mm])
+  edge2 = line(start = [var 40mm, var 0mm], end = [var 40mm, var 20mm])
+  edge3 = line(start = [var 40mm, var 20mm], end = [var 0mm, var 20mm])
+  edge4 = line(start = [var 0mm, var 20mm], end = [var 0mm, var 0mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge1.start])
+}}
+plate = extrude(region(point = [20mm, 10mm], sketch = plateSketch), length = 5mm)
+
+view001 = view::named(
+  "{view_name}",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+)
+"#
+        )
+    };
+    let before = code("Front");
+    let after = code("Front elevation");
+
+    let result = cache_test(
+        "rename_named_view",
+        vec![
+            Variation {
+                code: &before,
+                other_files: vec![],
+                settings: &Default::default(),
+            },
+            Variation {
+                code: &after,
+                other_files: vec![],
+                settings: &Default::default(),
+            },
+        ],
+    )
+    .await;
+
+    let view_names = |outcome: &ExecOutcome| -> Vec<String> {
+        outcome
+            .artifact_graph
+            .values()
+            .filter_map(|artifact| match artifact {
+                Artifact::NamedView(view) => Some(view.name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    assert_eq!(view_names(&result.first().unwrap().2), ["Front"]);
+    // One view under the new name. Two entries here would mean the rename added
+    // a view; the old name alone would mean the stale payload survived.
+    assert_eq!(view_names(&result.last().unwrap().2), ["Front elevation"]);
+}
+
+/// A view name that duplicates one already in the file is rejected even when the
+/// duplicate arrives by APPENDING to an unchanged file.
+///
+/// This is the path the uniqueness check exists in two halves for. Appending
+/// leaves the prefix un-re-executed, so the views it declared stay in the
+/// artifact state kept from the previous run, while the appended declaration
+/// registers into the state of the current one. Reading only the current run's
+/// state would accept this program, and the same file would then be rejected on
+/// the next full re-execution -- accepted while typed, rejected after an
+/// unrelated edit.
+///
+/// `cache_test` cannot express this case: it panics on any execution error, so
+/// this drives the caching context directly.
+#[tokio::test(flavor = "multi_thread")]
+async fn kcl_test_cache_appended_duplicate_view_name_is_rejected() {
+    let first = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
+
+plateSketch = sketch(on = XY) {
+  edge1 = line(start = [var 0mm, var 0mm], end = [var 40mm, var 0mm])
+  edge2 = line(start = [var 40mm, var 0mm], end = [var 40mm, var 20mm])
+  edge3 = line(start = [var 40mm, var 20mm], end = [var 0mm, var 20mm])
+  edge4 = line(start = [var 0mm, var 20mm], end = [var 0mm, var 0mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge1.start])
+}
+plate = extrude(region(point = [20mm, 10mm], sketch = plateSketch), length = 5mm)
+
+view001 = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+)
+"#;
+    // The same text plus one appended declaration, so the cache takes the
+    // append path rather than clearing and re-executing.
+    let second = format!(
+        r#"{first}
+view002 = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Back),
+  baseline = view::Visibility::Show,
+)
+"#
+    );
+
+    let ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(kittycad_modeling_cmds::KclVersion::V2)
+        .await
+        .unwrap();
+    ctx.bust_cache().await;
+
+    ctx.run_with_caching(kcl_lib::Program::parse_no_errs(first).unwrap())
+        .await
+        .expect("the first program declares one view and executes");
+
+    let err = ctx
+        .run_with_caching(kcl_lib::Program::parse_no_errs(&second).unwrap())
+        .await
+        .expect_err("the appended view repeats a name the file already declares");
+    assert!(
+        err.error.message().contains("A view named `Front` already exists"),
+        "{:?}",
+        err.error
+    );
 }

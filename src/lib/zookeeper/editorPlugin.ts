@@ -1,3 +1,5 @@
+import { incrementMapCounter } from '@src/lib/utils'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { invertedEffects } from '@codemirror/commands'
 import type { Extension, Transaction } from '@codemirror/state'
 import { Annotation, Compartment, StateEffect } from '@codemirror/state'
@@ -6,33 +8,36 @@ import type { KclManager } from '@src/lang/KclManager'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { isPathNotFoundError } from '@src/lib/desktop'
+import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
 import { isErr } from '@src/lib/trap'
 import {
+  isZookeeperProjectEntrypointPath,
+  normalizeZookeeperPatchPath,
   type ZookeeperEditPatch,
   type ZookeeperEditPatchFile,
   type ZookeeperModifiedPatchFile,
-  isZookeeperProjectEntrypointPath,
-  normalizeZookeeperPatchPath,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
+import { reportFileOperationError } from '@src/lib/fileSystem/operationErrors'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { EditorView } from 'codemirror'
 import {
-  type StructuredPatch,
   applyPatch,
   parsePatch,
   reversePatch,
+  type StructuredPatch,
 } from 'diff'
 import toast from 'react-hot-toast'
 
+export type {
+  ZookeeperEditPatch,
+  ZookeeperEditPatchFile,
+} from '@src/lib/zookeeper/zookeeperEditPatch'
 export {
   getZookeeperEditPatchFromToolOutput,
   isZookeeperProjectEntrypointPath,
   mergeZookeeperEditPatches,
   normalizeZookeeperPatchPath,
-} from '@src/lib/zookeeper/zookeeperEditPatch'
-export type {
-  ZookeeperEditPatch,
-  ZookeeperEditPatchFile,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 
 type ZookeeperPatchReplayDirection = 'undo' | 'redo'
@@ -85,11 +90,13 @@ export type PreparedZookeeperPatchFileReplay = {
 export type ZookeeperSnapshotFileReplay = PreparedZookeeperPatchFileReplay
 
 type ZookeeperPatchReplayOptions = {
+  fileOperations: FileOperationsRegistryService
   fileContentOverrides?: Map<string, string>
   alreadyReplayedFilePaths?: Set<string>
 }
 
 type ZookeeperHistoryExtensionDependencies = {
+  fileOperations: FileOperationsRegistryService
   kclManager: KclManager
   onCurrentFileDelete: (deletedPaths: Set<string>) => void | Promise<void>
   onActiveFileRestore: (
@@ -132,6 +139,7 @@ export function zookeeperEditPatchHistoryEvent({
 }
 
 export function buildZookeeperHistoryExtension({
+  fileOperations,
   kclManager,
   onCurrentFileDelete,
   onActiveFileRestore,
@@ -153,6 +161,7 @@ export function buildZookeeperHistoryExtension({
 
           kclManager.globalHistoryView.setOperationInProgress(true)
           void replayZookeeperEditPatch({
+            fileOperations,
             ...e.value,
             kclManager,
             onCurrentFileDelete,
@@ -220,6 +229,7 @@ export function zookeeperHistoryExtension(): Extension {
 }
 
 export async function applyZookeeperEditPatch({
+  fileOperations,
   projectPath,
   patch,
   direction,
@@ -236,7 +246,9 @@ export async function applyZookeeperEditPatch({
   }
 
   await writeZookeeperPatchReplay(
+    fileOperations,
     await prepareZookeeperPatchReplay(replayFiles, {
+      fileOperations,
       alreadyReplayedFilePaths,
       fileContentOverrides,
     })
@@ -244,9 +256,11 @@ export async function applyZookeeperEditPatch({
 }
 
 async function replayZookeeperEditPatch({
+  fileOperations,
   kclManager,
   ...effectProps
 }: ZookeeperPatchEffectProps & {
+  fileOperations: FileOperationsRegistryService
   kclManager: KclManager
   onCurrentFileDelete: (deletedPaths: Set<string>) => void | Promise<void>
   onActiveFileRestore: (
@@ -262,6 +276,7 @@ async function replayZookeeperEditPatch({
     alreadyReplayedFilePaths.add(kclManager.path)
   }
   const replayOptions = {
+    fileOperations,
     alreadyReplayedFilePaths,
     fileContentOverrides: new Map([[kclManager.path, kclManager.code]]),
   }
@@ -290,7 +305,7 @@ async function replayZookeeperEditPatch({
   )
 
   const deletesCurrentFile = currentFileReplay?.nextContent === null
-  await writeZookeeperPatchReplay(preparedReplayFiles)
+  await writeZookeeperPatchReplay(fileOperations, preparedReplayFiles)
   await effectProps.onProjectFilesReplay?.(preparedReplayFiles)
   if (effectProps.activeFilePath && activeFileReplay) {
     kclManager.synchronizeCachedEditorHistoryAfterDirectGlobalReplay({
@@ -402,9 +417,10 @@ async function prepareZookeeperSnapshotReplay(
   snapshotFiles: readonly ZookeeperSnapshotFileReplay[],
   direction: ZookeeperPatchReplayDirection,
   {
+    fileOperations,
     alreadyReplayedFilePaths,
     fileContentOverrides,
-  }: ZookeeperPatchReplayOptions = {}
+  }: ZookeeperPatchReplayOptions
 ): Promise<PreparedZookeeperPatchFileReplay[]> {
   const preparedReplayFiles: PreparedZookeeperPatchFileReplay[] = []
 
@@ -417,7 +433,10 @@ async function prepareZookeeperSnapshotReplay(
       direction === 'undo'
         ? snapshotFile.previousContent
         : snapshotFile.nextContent
-    const diskContent = await readTextFileIfExists(snapshotFile.absolutePath)
+    const diskContent = await readTextFileIfExists(
+      fileOperations,
+      snapshotFile.absolutePath
+    )
     const currentContent =
       fileContentOverrides?.get(snapshotFile.absolutePath) ?? diskContent
 
@@ -518,14 +537,18 @@ function getZookeeperPatchReplayContents(
 async function prepareZookeeperPatchReplay(
   replayFiles: ZookeeperPatchReplay[],
   {
+    fileOperations,
     alreadyReplayedFilePaths,
     fileContentOverrides,
-  }: ZookeeperPatchReplayOptions = {}
+  }: ZookeeperPatchReplayOptions
 ): Promise<PreparedZookeeperPatchFileReplay[]> {
   const preparedReplayFiles: PreparedZookeeperPatchFileReplay[] = []
 
   for (const replayFile of replayFiles) {
-    const diskContent = await readTextFileIfExists(replayFile.absolutePath)
+    const diskContent = await readTextFileIfExists(
+      fileOperations,
+      replayFile.absolutePath
+    )
     const currentContent =
       diskContent === null
         ? null
@@ -688,12 +711,9 @@ function patchTargetLinesAlreadyPresent(
       const prefix = line[0]
       const content = line.slice(1)
       if (prefix === '-') {
-        removedLineCounts.set(
-          content,
-          (removedLineCounts.get(content) ?? 0) + 1
-        )
+        incrementMapCounter(removedLineCounts, content)
       } else if (prefix === '+') {
-        addedLineCounts.set(content, (addedLineCounts.get(content) ?? 0) + 1)
+        incrementMapCounter(addedLineCounts, content)
       }
     }
   }
@@ -715,19 +735,23 @@ function patchTargetLinesAlreadyPresent(
 function countLines(lines: string[]) {
   const counts = new Map<string, number>()
   for (const line of lines) {
-    counts.set(line, (counts.get(line) ?? 0) + 1)
+    incrementMapCounter(counts, line)
   }
   return counts
 }
 
 async function writeZookeeperPatchReplay(
+  fileOperations: FileOperationsRegistryService,
   replayFiles: PreparedZookeeperPatchFileReplay[]
 ) {
+  const attemptedFiles: PreparedZookeeperPatchFileReplay[] = []
   const writtenFiles: PreparedZookeeperPatchFileReplay[] = []
 
   try {
     for (const replayFile of replayFiles) {
+      attemptedFiles.push(replayFile)
       await writeZookeeperReplayFile(
+        fileOperations,
         replayFile.absolutePath,
         replayFile.nextContent
       )
@@ -735,16 +759,27 @@ async function writeZookeeperPatchReplay(
     }
   } catch (error: unknown) {
     const rollbackErrors: unknown[] = []
-    for (const replayFile of writtenFiles.reverse()) {
+    for (const replayFile of [...attemptedFiles].reverse()) {
       try {
-        await writeZookeeperReplayFile(
-          replayFile.absolutePath,
-          replayFile.previousContent
-        )
+        await restoreZookeeperReplayFile(fileOperations, replayFile)
       } catch (rollbackError: unknown) {
         rollbackErrors.push(rollbackError)
       }
     }
+
+    reportFileOperationError({
+      error,
+      operation: 'zookeeper_history_replay',
+      risk: 'destructive',
+      source: 'ZookeeperEditor',
+      extra: {
+        phase: rollbackErrors.length > 0 ? 'rollback' : 'write',
+        totalCount: replayFiles.length,
+        completedCount: writtenFiles.length,
+        rollbackAttemptedCount: attemptedFiles.length,
+        rollbackFailureCount: rollbackErrors.length,
+      },
+    })
 
     if (rollbackErrors.length > 0) {
       return Promise.reject(
@@ -758,22 +793,48 @@ async function writeZookeeperPatchReplay(
   }
 }
 
+async function restoreZookeeperReplayFile(
+  fileOperations: FileOperationsRegistryService,
+  replayFile: PreparedZookeeperPatchFileReplay
+) {
+  if (replayFile.previousContent !== null) {
+    await writeZookeeperReplayFile(
+      fileOperations,
+      replayFile.absolutePath,
+      replayFile.previousContent
+    )
+    return
+  }
+
+  try {
+    await fileOperations.remove(replayFile.absolutePath)
+  } catch (error: unknown) {
+    if (!isPathNotFoundError(error)) {
+      return Promise.reject(error)
+    }
+  }
+}
+
 async function writeZookeeperReplayFile(
+  fileOperations: FileOperationsRegistryService,
   absolutePath: string,
   content: string | null
 ) {
   if (content === null) {
-    await fsZds.rm(absolutePath)
+    await fileOperations.remove(absolutePath)
     return
   }
 
-  await fsZds.mkdir(fsZds.dirname(absolutePath), { recursive: true })
-  await fsZds.writeFile(absolutePath, textEncoder.encode(content))
+  await ensureDirectory(fileOperations, fsZds.dirname(absolutePath))
+  await fileOperations.writeFile(absolutePath, textEncoder.encode(content))
 }
 
-async function readTextFileIfExists(path: string): Promise<string | null> {
+async function readTextFileIfExists(
+  fileOperations: FileOperationsRegistryService,
+  path: string
+): Promise<string | null> {
   try {
-    return await fsZds.readFile(path, 'utf8')
+    return await readTextFile(fileOperations, path)
   } catch (error: unknown) {
     if (isPathNotFoundError(error)) {
       return null

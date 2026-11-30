@@ -2,12 +2,8 @@ import { Combobox } from '@headlessui/react'
 import type { Feature } from '@kittycad/lib'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { getKeybindingRows } from '@src/components/Settings/keybindingRows'
-import Fuse from 'fuse.js'
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-
 import { CustomIcon } from '@src/components/CustomIcon'
+import { getKeybindingRows } from '@src/components/Settings/keybindingRows'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { settingsSearchFocusRequest } from '@src/lib/searchFocusRequests'
@@ -18,13 +14,19 @@ import {
 } from '@src/lib/settings/settingsUtils'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import {
+  type CommandScope,
+  commandScopesFacet,
+} from '@src/registry/contracts/commands'
+import {
+  getKeymapItemWhen,
   KEYMAP_SCHEMA_VERSION,
-  type KeymapScope,
-  getKeymapItemScopes,
-  keymapScopesValueSpec,
+  keymapFacet,
   keymapService,
-  keymapValueSpec,
 } from '@src/registry/contracts/keymap'
+import Fuse from 'fuse.js'
+import { useCallback, useMemo, useRef, useState } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useNavigate).
+import { useNavigate } from 'react-router-dom'
 
 type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
 
@@ -48,7 +50,7 @@ export function SettingsSearchBar({
   useSignals()
   const { settings, registry, userFeatures } = useApp()
   const keymap = registry.optional(keymapService)
-  const contributedKeymap = registry.signal(keymapValueSpec).value
+  const contributedKeymap = registry.observe(keymapFacet).value
   const persistedKeymap = keymap?.persistedKeymap.value ?? {
     version: KEYMAP_SCHEMA_VERSION,
     bindings: [],
@@ -57,7 +59,7 @@ export function SettingsSearchBar({
     () => getKeybindingRows(contributedKeymap.items, persistedKeymap.bindings),
     [contributedKeymap.items, persistedKeymap.bindings]
   )
-  const keymapScopes = registry.signal(keymapScopesValueSpec).value
+  const commandScopes = registry.observe(commandScopesFacet).value
   const inputRef = useRef<HTMLInputElement>(null)
   const lastHandledFocusRequest = useRef(settingsSearchFocusRequest.value)
   useSignalEffect(() => {
@@ -88,12 +90,14 @@ export function SettingsSearchBar({
                 ? (['project', 'user'] satisfies SettingsLevel[])
                 : (['user'] satisfies SettingsLevel[])
             )
-              .filter((l) => !shouldHideSetting(s, l, hasFeature))
+              .filter(
+                (l) => !shouldHideSetting(s, l, settingsValues, hasFeature)
+              )
               .map((l) => ({
                 category: formatSettingsLabel(category),
                 name: settingName,
                 description: s.description ?? '',
-                displayName: formatSettingsLabel(settingName),
+                displayName: s.title ?? formatSettingsLabel(settingName),
                 level: l,
               }))
           })
@@ -107,12 +111,12 @@ export function SettingsSearchBar({
               keybinding.state === 'unbound'
                 ? `Unbound - ${keybinding.command}`
                 : keybinding.command,
-            category: formatKeymapSearchCategory(keybinding, keymapScopes),
+            category: formatKeymapSearchCategory(keybinding, commandScopes),
             level: 'keybindings',
           }) satisfies SettingsSearchItem
       ),
     ],
-    [settingsValues, keybindingRows, keymapScopes, hasOpenProject, hasFeature]
+    [settingsValues, keybindingRows, commandScopes, hasOpenProject, hasFeature]
   )
   const fuse = useMemo(
     () =>
@@ -177,14 +181,14 @@ export function SettingsSearchBar({
 }
 
 function formatKeymapSearchCategory(
-  keybinding: Parameters<typeof getKeymapItemScopes>[0],
-  keymapScopes: readonly KeymapScope[]
+  keybinding: Parameters<typeof getKeymapItemWhen>[0],
+  commandScopes: readonly CommandScope[]
 ) {
-  const keymapScopesById = new Map(
-    keymapScopes.map((scope) => [scope.id, scope.displayName])
+  const commandScopesById = new Map(
+    commandScopes.map((scope) => [scope.id, scope.displayName])
   )
 
-  return getKeymapItemScopes(keybinding)
-    .map((scope) => keymapScopesById.get(scope) ?? formatSettingsLabel(scope))
+  return getKeymapItemWhen(keybinding)
+    .map((scope) => commandScopesById.get(scope) ?? formatSettingsLabel(scope))
     .join(', ')
 }

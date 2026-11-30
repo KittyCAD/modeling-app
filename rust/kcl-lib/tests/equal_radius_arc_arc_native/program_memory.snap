@@ -1,6 +1,6 @@
 ---
 source: kcl-lib/src/simulation_tests.rs
-description: Variables in memory after executing equal_arc_arc_native.kcl
+description: Variables in memory after executing equal_radius_arc_arc_native.kcl
 ---
 {
   "__sketch_1_on": {
@@ -50,55 +50,67 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -4.999999997999996,
+                        "n": -4.999999998000001,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 4.999999997999996,
+                        "n": 4.999999998000001,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": 0.00000000000000000000000017763565842190707,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -202,55 +214,67 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 5.000000006000013,
+                        "n": 5.000000006000001,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 14.999999993999987,
+                        "n": 14.999999994000003,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": 10.0,
+                        "n": 10.000000000000002,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -359,13 +383,13 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                   "ccw": true,
                   "center": [
                     -0.0,
-                    -0.0000000000000006123233993287468
+                    -0.0000000000000006123233993287473
                   ],
                   "from": [
-                    -4.999999997999996,
+                    -4.999999998000001,
                     0.0
                   ],
-                  "radius": 4.999999997999996,
+                  "radius": 4.999999998000001,
                   "tag": {
                     "commentStart": 65,
                     "end": 66,
@@ -375,8 +399,8 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                     "value": "a"
                   },
                   "to": [
-                    4.999999997999996,
-                    -0.0000000000000018369701979862404
+                    4.999999998000001,
+                    -0.000000000000001836970197986242
                   ],
                   "type": "Arc",
                   "units": "mm"
@@ -388,14 +412,14 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                   },
                   "ccw": true,
                   "center": [
-                    9.999999991999983,
-                    -0.0000000000000024492935968251273
+                    9.999999992000001,
+                    -0.0000000000000024492935968251304
                   ],
                   "from": [
-                    4.999999997999996,
-                    -0.0000000000000018369701979862404
+                    4.999999998000001,
+                    -0.000000000000001836970197986242
                   ],
-                  "radius": 4.999999993999987,
+                  "radius": 4.999999994,
                   "tag": {
                     "commentStart": 159,
                     "end": 160,
@@ -405,25 +429,25 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
                     "value": "b"
                   },
                   "to": [
-                    14.99999998599997,
-                    -0.000000000000003673940394502901
+                    14.999999986000002,
+                    -0.000000000000003673940394502908
                   ],
                   "type": "Arc",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -445,11 +469,11 @@ description: Variables in memory after executing equal_arc_arc_native.kcl
               },
               "start": {
                 "from": [
-                  -4.999999997999996,
+                  -4.999999998000001,
                   0.0
                 ],
                 "to": [
-                  -4.999999997999996,
+                  -4.999999998000001,
                   0.0
                 ],
                 "units": "mm",

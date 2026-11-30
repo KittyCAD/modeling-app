@@ -50,7 +50,7 @@ profile = sketch(on = XY) {
   coincident([axis.start, ORIGIN])
 }
 
-solid = extrude(region(point = [0mm, 0.1mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.left, profile.right]), length = 2)
 
 ```
 
@@ -58,7 +58,7 @@ solid = extrude(region(point = [0mm, 0.1mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::symmetric function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-symmetric0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-symmetric0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-symmetric0.png"

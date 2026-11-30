@@ -1,3 +1,4 @@
+import { exportModelAction } from '@src/lib/layout/configs/default'
 import type { Layout } from '@src/lib/layout/types'
 
 /**
@@ -91,6 +92,13 @@ export const playwrightLayoutConfig = {
           areaType: 'ttc',
           icon: 'sparkles',
         },
+        {
+          id: 'named-views',
+          label: 'Views',
+          type: 'simple',
+          areaType: 'namedViews',
+          icon: 'namedView',
+        },
       ],
       actions: [
         {
@@ -99,12 +107,7 @@ export const playwrightLayoutConfig = {
           icon: 'importFile',
           actionType: 'addFileToProject',
         },
-        {
-          id: 'export',
-          label: 'Export part',
-          icon: 'floppyDiskArrow',
-          actionType: 'export',
-        },
+        exportModelAction,
         {
           id: 'make',
           label: 'Make part',

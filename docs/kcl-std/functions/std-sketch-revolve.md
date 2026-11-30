@@ -32,12 +32,15 @@ Revolve occurs around a local sketch axis rather than a global axis.
 You can provide more than one sketch to revolve, and they will all be
 revolved around the same axis.
 
+**NOTE:** Currently,, revolved bodies don't support being scaled in a non-uniform
+way (i.e. scaled differently along each axis).
+
 ### Arguments
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `sketches` | [[`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Segment`](/docs/kcl-std/types/std-types-Segment); 1+] | The sketch or set of sketches that should be revolved, or solved sketch segments for a surface revolve. | Yes |
-| `axis` | [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | Axis of revolution. Can be an Axis2d, an Edge, or a solved Segment. Experimental face API: edge reference objects (e.g. `{ sideFaces = [faceTag1, faceTag2] }`) are not ready for generated or user-facing KCL yet; prefer Axis2d, Edge, or Segment until point-and-click and migration support ships. | Yes |
+| `axis` | [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | Axis of revolution. Can be an Axis2d, an Edge, a solved Segment, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`. | Yes |
 | `angle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | Angle to revolve (in degrees). Default is 360. | No |
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters. | No |
 | `symmetric` | [`bool`](/docs/kcl-std/types/std-types-bool) | If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch. | No |
@@ -72,7 +75,7 @@ part001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve0.png"
@@ -94,7 +97,7 @@ sketch001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve1.png"
@@ -123,7 +126,7 @@ part001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve2.png"
@@ -160,7 +163,7 @@ part002 = startSketchOn(part001, face = END)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve3.png"
@@ -177,7 +180,7 @@ box = startSketchOn(XY)
   |> line(end = [20, 0])
   |> line(end = [0, -20])
   |> close()
-  |> extrude(length = 20)
+  |> extrude(length = 20, tagEnd = $capEnd001)
 
 sketch001 = startSketchOn(box, face = END)
   |> circle(center = [10, 10], radius = 4)
@@ -189,7 +192,7 @@ sketch001 = startSketchOn(box, face = END)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve4_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve4_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve4.png"
@@ -206,11 +209,11 @@ box = startSketchOn(XY)
   |> line(end = [20, 0])
   |> line(end = [0, -20], tag = $revolveAxis)
   |> close()
-  |> extrude(length = 20)
+  |> extrude(length = 20, tagEnd = $capEnd001)
 
 sketch001 = startSketchOn(box, face = END)
   |> circle(center = [10, 10], radius = 4)
-  |> revolve(angle = 90deg, axis = getOppositeEdge(revolveAxis))
+  |> revolve(angle = 90deg, axis = { sideFaces = [revolveAxis, capEnd001] })
 
 ```
 
@@ -218,7 +221,7 @@ sketch001 = startSketchOn(box, face = END)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve5_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve5_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve5.png"
@@ -235,11 +238,11 @@ box = startSketchOn(XY)
   |> line(end = [20, 0])
   |> line(end = [0, -20], tag = $revolveAxis)
   |> close()
-  |> extrude(length = 20)
+  |> extrude(length = 20, tagEnd = $capEnd001)
 
 sketch001 = startSketchOn(box, face = END)
   |> circle(center = [10, 10], radius = 4)
-  |> revolve(angle = 90deg, axis = getOppositeEdge(revolveAxis), tolerance = 0.0001)
+  |> revolve(angle = 90deg, axis = { sideFaces = [revolveAxis, capEnd001] }, tolerance = 0.0001)
 
 ```
 
@@ -247,7 +250,7 @@ sketch001 = startSketchOn(box, face = END)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve6_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve6_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve6.png"
@@ -279,7 +282,7 @@ part001 = revolve(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve7_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve7_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve7.png"
@@ -315,7 +318,7 @@ revolve([profile001, profile002], axis = X)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve8_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve8_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve8.png"
@@ -345,7 +348,7 @@ sketch001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve9_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve9_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve9.png"
@@ -373,7 +376,7 @@ sketch001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve10_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve10_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve10.png"
@@ -401,7 +404,7 @@ sketch001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve11_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve11_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve11.png"
@@ -429,7 +432,7 @@ sketch001 = startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve12_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve12_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve12.png"
@@ -473,7 +476,7 @@ closedShell = revolve(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve13_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve13_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve13.png"
@@ -495,7 +498,7 @@ ringProfile = sketch(on = XZ) {
   coincident([edge4.end, edge1.start])
 }
 
-ringRegion = region(point = [5mm, 2mm], sketch = ringProfile)
+ringRegion = region(segments = [ringProfile.edge1, ringProfile.edge2])
 ring = revolve(ringRegion, axis = Y)
 
 ```
@@ -504,7 +507,7 @@ ring = revolve(ringRegion, axis = Y)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve14_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve14_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve14.png"
@@ -543,7 +546,7 @@ revolve(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve15_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve15_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve15.png"
@@ -570,7 +573,7 @@ sketch001 = sketch(on = XZ) {
   horizontal(line3)
   line5 = line(start = [var 0.94mm, var -3.66mm], end = [var 0.05mm, var 4.57mm])
 }
-region001 = region(point = [-2.48mm, -1.8875mm], sketch = sketch001)
+region001 = region(segments = [sketch001.line1, sketch001.line2])
 revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
 
 ```
@@ -579,7 +582,7 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the revolve function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve16_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve16_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve16.png"

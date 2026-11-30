@@ -1,16 +1,18 @@
 import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
 import {
-  type FileExplorerEntry,
   addPlaceHoldersForNewFileAndFolder,
+  type FileExplorerEntry,
 } from '@src/components/Explorer/utils'
-import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
+import { app } from '@src/lib/boot'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
-  PROJECT_EXPLORER_COMMAND_IDS,
   defaultKeymap,
+  PROJECT_EXPLORER_COMMAND_IDS,
 } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -39,8 +41,7 @@ beforeAll(async () => {
 const projectName = 'project-001'
 const applicationDirectory = 'applicationDirectory'
 
-// Actual wasmInstance not used by these tests, only when drag and dropping external files,
-// so no real wasmInstance used here as it would make these tests unnecessarily heavier -
+// These tests do not exercise external file drops, which need Wasm.
 const wasmInstance = {} as ModuleType
 const createFile = (name: string, parent?: string): FileEntry => {
   return {
@@ -544,6 +545,12 @@ describe('ProjectExplorer', () => {
       )
     })
 
+    // Background feature loading refreshes app commands while the tree is focused.
+    await act(async () => {
+      app.syncAppCommands()
+      await app.registryReady
+    })
+
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
 
     await waitFor(() => {
@@ -767,6 +774,84 @@ describe('ProjectExplorer', () => {
 
     const renameField = screen.getByTestId('file-rename-field')
     expect(renameField.innerText).toBe('')
+  })
+  it('should create a file in the folder targeted by the toolbar or context menu', async () => {
+    project.children = [
+      createFolder('active-folder'),
+      createFolder('selected-folder'),
+    ]
+    addPlaceHoldersForNewFileAndFolder(project.children, project.path)
+    const { rerender } = render(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={oneFile}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={(row: FileExplorerEntry, index: number) => {}}
+        onRowEnter={(row: FileExplorerEntry, index: number) => {}}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const activeFolder = screen.getByRole('treeitem', {
+      name: 'active-folder',
+    })
+    const selectedFolder = screen.getByRole('treeitem', {
+      name: 'selected-folder',
+    })
+    fireEvent.click(selectedFolder)
+    fireEvent.click(selectedFolder)
+    expect(selectedFolder).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    await waitFor(() => {
+      expect(activeFolder.className).toContain('outline-primary')
+    })
+    expect(selectedFolder).toHaveAttribute('aria-selected', 'true')
+
+    rerender(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={oneFile}
+        createFilePressed={performance.now()}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={(row: FileExplorerEntry, index: number) => {}}
+        onRowEnter={(row: FileExplorerEntry, index: number) => {}}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    expect(selectedFolder).toHaveAttribute('aria-expanded', 'true')
+    expect(activeFolder).not.toHaveAttribute('aria-expanded', 'true')
+    const newFileRow = screen
+      .getByTestId('file-rename-field')
+      .closest('[role="treeitem"]')
+    expect(selectedFolder.nextElementSibling).toBe(newFileRow)
+    expect(newFileRow).toHaveAttribute('aria-level', '2')
+
+    fireEvent.keyDown(screen.getByTestId('file-rename-field'), {
+      key: 'Escape',
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('file-rename-field')).not.toBeInTheDocument()
+    })
+
+    fireEvent.contextMenu(activeFolder)
+    fireEvent.click(await screen.findByTestId('context-menu-create-file'))
+
+    const contextMenuFileRow = screen
+      .getByTestId('file-rename-field')
+      .closest('[role="treeitem"]')
+    expect(activeFolder.nextElementSibling).toBe(contextMenuFileRow)
+    expect(contextMenuFileRow).toHaveAttribute('aria-level', '2')
   })
   it('should render a placefolder for a folder when create folder is pressed', () => {
     const mainFile = createFile('main.kcl')

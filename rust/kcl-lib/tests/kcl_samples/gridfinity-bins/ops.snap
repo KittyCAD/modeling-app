@@ -12,8 +12,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 41.5,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -41,8 +43,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 7.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -70,8 +74,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.95,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -99,8 +105,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 0.25,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -128,8 +136,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 1.2,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -157,8 +167,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 3.75,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -186,8 +198,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 0.8,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -215,8 +229,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 1.8,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -244,8 +260,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.15,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -273,8 +291,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 6.5,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -302,8 +322,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 4.8,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -331,8 +353,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.4,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -360,8 +384,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -389,8 +415,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 3.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -418,8 +446,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -447,8 +477,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 4.75,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -476,8 +508,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 84.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -505,8 +539,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 126.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -534,8 +570,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 3.2,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -563,8 +601,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.4,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -592,8 +632,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.6,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -621,8 +663,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 4.75,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -650,8 +694,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 80.25,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -679,8 +725,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 84.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -708,8 +756,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 126.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -737,8 +787,10 @@ description: Operations executed gridfinity-bins.kcl
         "value": 122.25,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -775,8 +827,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 4.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -840,18 +894,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -866,18 +924,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -931,18 +993,22 @@ description: Operations executed gridfinity-bins.kcl
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 },
                 {
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 }
               ]
@@ -991,18 +1057,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1017,18 +1087,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1122,18 +1196,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1148,18 +1226,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1253,18 +1335,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 2.6,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1279,18 +1365,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1384,18 +1474,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1410,18 +1504,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 2.6,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1515,18 +1613,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1541,18 +1643,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1697,18 +1803,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1723,18 +1833,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1835,18 +1949,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 2.6,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -1861,18 +1979,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 2.4,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -2551,8 +2673,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 34.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -2592,9 +2716,11 @@ description: Operations executed gridfinity-bins.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "degrees": null,
               "type": "Known",
-              "type": "Angle"
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -2608,8 +2734,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2617,8 +2745,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2626,8 +2756,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -2643,8 +2775,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 21.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2652,8 +2786,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 21.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2661,8 +2797,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -2675,7 +2813,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 4.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -2756,9 +2896,11 @@ description: Operations executed gridfinity-bins.kcl
             "type": "Number",
             "value": -90.0,
             "ty": {
-              "degrees": null,
               "type": "Known",
-              "type": "Angle"
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -2775,8 +2917,10 @@ description: Operations executed gridfinity-bins.kcl
                     "value": 0.0,
                     "ty": {
                       "type": "Default",
-                      "len": "mm",
-                      "angle": "degrees"
+                      "value": {
+                        "len": "mm",
+                        "angle": "degrees"
+                      }
                     }
                   },
                   {
@@ -2784,8 +2928,10 @@ description: Operations executed gridfinity-bins.kcl
                     "value": 1.0,
                     "ty": {
                       "type": "Default",
-                      "len": "mm",
-                      "angle": "degrees"
+                      "value": {
+                        "len": "mm",
+                        "angle": "degrees"
+                      }
                     }
                   }
                 ]
@@ -2798,8 +2944,10 @@ description: Operations executed gridfinity-bins.kcl
                     "value": 4.0,
                     "ty": {
                       "type": "Default",
-                      "len": "mm",
-                      "angle": "degrees"
+                      "value": {
+                        "len": "mm",
+                        "angle": "degrees"
+                      }
                     }
                   },
                   {
@@ -2807,8 +2955,10 @@ description: Operations executed gridfinity-bins.kcl
                     "value": 4.0,
                     "ty": {
                       "type": "Default",
-                      "len": "mm",
-                      "angle": "degrees"
+                      "value": {
+                        "len": "mm",
+                        "angle": "degrees"
+                      }
                     }
                   }
                 ]
@@ -2878,9 +3028,11 @@ description: Operations executed gridfinity-bins.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "degrees": null,
               "type": "Known",
-              "type": "Angle"
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -2894,8 +3046,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2903,8 +3057,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2912,8 +3068,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -2929,8 +3087,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 21.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2938,8 +3098,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 21.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -2947,8 +3109,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -2961,7 +3125,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 4.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -3025,18 +3191,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3051,18 +3221,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3112,18 +3286,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3138,18 +3316,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3164,18 +3346,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3269,18 +3455,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3295,18 +3485,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3400,18 +3594,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3426,18 +3624,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3452,18 +3654,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3557,18 +3763,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3583,18 +3793,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3688,18 +3902,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3714,18 +3932,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3740,18 +3962,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.8,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3845,18 +4071,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3871,18 +4101,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 38.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -3976,18 +4210,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4002,18 +4240,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4028,18 +4270,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4184,18 +4430,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4210,18 +4460,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4275,18 +4529,22 @@ description: Operations executed gridfinity-bins.kcl
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 },
                 {
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 }
               ]
@@ -4342,18 +4600,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.2,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -4368,18 +4630,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 4.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -5120,8 +5386,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 4.75,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5170,6 +5438,160 @@ description: Operations executed gridfinity-bins.kcl
       "sourceRange": []
     },
     {
+      "type": "GroupBegin",
+      "group": {
+        "type": "SketchBlock",
+        "sketchId": 110
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 41
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "circle",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "center": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Number",
+                "value": -8.0,
+                "ty": {
+                  "type": "Default",
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
+                }
+              },
+              {
+                "type": "Number",
+                "value": 8.0,
+                "ty": {
+                  "type": "Default",
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Number",
+                "value": -4.75,
+                "ty": {
+                  "type": "Default",
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
+                }
+              },
+              {
+                "type": "Number",
+                "value": 8.0,
+                "ty": {
+                  "type": "Default",
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 41
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 0
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupEnd"
+    },
+    {
+      "type": "StdLibCall",
+      "name": "region",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "segments": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 42
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
       "type": "StdLibCall",
       "name": "extrude",
       "unlabeledArg": {
@@ -5211,8 +5633,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": -2.4,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5222,7 +5646,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 42
+            "index": 44
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5239,33 +5663,10 @@ description: Operations executed gridfinity-bins.kcl
       "name": "hide",
       "unlabeledArg": {
         "value": {
-          "type": "Array",
-          "value": [
-            {
-              "type": "Sketch",
-              "value": {
-                "artifactId": "[uuid]"
-              }
-            },
-            {
-              "type": "Sketch",
-              "value": {
-                "artifactId": "[uuid]"
-              }
-            },
-            {
-              "type": "Sketch",
-              "value": {
-                "artifactId": "[uuid]"
-              }
-            },
-            {
-              "type": "Sketch",
-              "value": {
-                "artifactId": "[uuid]"
-              }
-            }
-          ]
+          "type": "Sketch",
+          "value": {
+            "artifactId": "[uuid]"
+          }
         },
         "sourceRange": []
       },
@@ -5274,7 +5675,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 43
+            "index": 45
           },
           {
             "type": "ExpressionStatementExpr"
@@ -5333,7 +5734,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 44
+            "index": 46
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5390,8 +5791,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5399,8 +5802,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5408,8 +5813,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -5422,8 +5829,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5434,7 +5843,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -5444,7 +5855,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 45
+            "index": 47
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5529,8 +5940,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5538,8 +5951,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5547,8 +5962,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -5561,8 +5978,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5573,7 +5992,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 3.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -5583,7 +6004,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 45
+            "index": 47
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5644,8 +6065,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5653,8 +6076,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5662,8 +6087,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -5676,8 +6103,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5688,7 +6117,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -5698,7 +6129,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 46
+            "index": 48
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5783,8 +6214,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5792,8 +6225,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5801,8 +6236,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -5815,8 +6252,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5827,7 +6266,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 3.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -5837,7 +6278,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 46
+            "index": 48
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5875,8 +6316,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5884,8 +6327,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5893,8 +6338,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -5907,8 +6354,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -5919,7 +6368,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -5929,7 +6380,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 47
+            "index": 49
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -5978,8 +6429,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5987,8 +6440,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -5996,8 +6451,10 @@ description: Operations executed gridfinity-bins.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "mm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "mm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -6010,8 +6467,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 42.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -6022,7 +6481,9 @@ description: Operations executed gridfinity-bins.kcl
             "value": 3.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -6032,7 +6493,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 47
+            "index": 49
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6065,8 +6526,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 4.75,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -6076,7 +6539,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 48
+            "index": 50
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6092,13 +6555,13 @@ description: Operations executed gridfinity-bins.kcl
       "type": "GroupBegin",
       "group": {
         "type": "SketchBlock",
-        "sketchId": 111
+        "sketchId": 115
       },
       "nodePath": {
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6123,18 +6586,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6149,18 +6616,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6172,7 +6643,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6210,18 +6681,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6236,18 +6711,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 84.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6262,18 +6741,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6285,7 +6768,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6332,7 +6815,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6367,18 +6850,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 84.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6393,18 +6880,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 84.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6416,7 +6907,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6463,7 +6954,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6498,18 +6989,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6524,18 +7019,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 126.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6550,18 +7049,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 84.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6573,7 +7076,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6620,7 +7123,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6655,18 +7158,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 126.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6681,18 +7188,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 80.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 126.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6704,7 +7215,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6751,7 +7262,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6786,18 +7297,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6812,18 +7327,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6838,18 +7357,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 126.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6861,7 +7384,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6908,7 +7431,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -6943,18 +7466,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6969,18 +7496,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 122.25,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -6992,7 +7523,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7039,7 +7570,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7074,18 +7605,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7100,18 +7635,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7126,18 +7665,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7149,7 +7692,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7196,7 +7739,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7240,7 +7783,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7282,18 +7825,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7308,18 +7855,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7331,7 +7882,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7373,18 +7924,22 @@ description: Operations executed gridfinity-bins.kcl
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 },
                 {
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 }
               ]
@@ -7398,7 +7953,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7442,7 +7997,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7484,18 +8039,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 3.75,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7510,18 +8069,22 @@ description: Operations executed gridfinity-bins.kcl
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               },
               {
                 "type": "SketchVar",
                 "value": 0.0,
                 "ty": {
-                  "mm": null,
                   "type": "Known",
-                  "type": "Length"
+                  "value": {
+                    "type": "Length",
+                    "value": "mm"
+                  }
                 }
               }
             ]
@@ -7533,7 +8096,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7575,18 +8138,22 @@ description: Operations executed gridfinity-bins.kcl
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 },
                 {
                   "type": "Number",
                   "value": 0.0,
                   "ty": {
-                    "mm": null,
                     "type": "Known",
-                    "type": "Length"
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
                   }
                 }
               ]
@@ -7600,7 +8167,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7644,7 +8211,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7680,7 +8247,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7716,7 +8283,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7752,7 +8319,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7788,7 +8355,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7824,7 +8391,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7860,7 +8427,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7896,7 +8463,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7935,7 +8502,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -7974,7 +8541,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8013,7 +8580,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8060,7 +8627,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8107,7 +8674,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8154,7 +8721,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8201,7 +8768,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 49
+            "index": 51
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8251,7 +8818,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 50
+            "index": 52
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8282,8 +8849,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 14.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -8293,7 +8862,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 51
+            "index": 53
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8340,8 +8909,10 @@ description: Operations executed gridfinity-bins.kcl
             "value": 1.2,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -8351,7 +8922,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 51
+            "index": 53
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8384,7 +8955,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 52
+            "index": 54
           },
           {
             "type": "ExpressionStatementExpr"
@@ -8430,7 +9001,9 @@ description: Operations executed gridfinity-bins.kcl
         "value": 2.718281828459045,
         "ty": {
           "type": "Known",
-          "type": "Count"
+          "value": {
+            "type": "Count"
+          }
         }
       },
       "visibility": "export",
@@ -8458,7 +9031,9 @@ description: Operations executed gridfinity-bins.kcl
         "value": 6.283185307179586,
         "ty": {
           "type": "Known",
-          "type": "Count"
+          "value": {
+            "type": "Count"
+          }
         }
       },
       "visibility": "export",
@@ -8492,7 +9067,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 22
+            "index": 24
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8516,7 +9091,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 23
+            "index": 25
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8540,7 +9115,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 24
+            "index": 26
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8564,7 +9139,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 25
+            "index": 27
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8588,7 +9163,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 26
+            "index": 28
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8612,7 +9187,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 29
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8636,7 +9211,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 28
+            "index": 30
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -8660,7 +9235,7 @@ description: Operations executed gridfinity-bins.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 31
           },
           {
             "type": "VariableDeclarationDeclaration"

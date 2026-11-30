@@ -1,0 +1,8 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing named_views_module_requires_opt_in.kcl
+---
+// KCL V2 cannot access the view module even with experimental features allowed.
+@settings(kclVersion = 2.0, experimentalFeatures = allow)
+
+orientation = view::Orientation::Front

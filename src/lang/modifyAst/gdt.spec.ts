@@ -1,4 +1,6 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
   addAngularityGdt,
   addAnnotationGdt,
@@ -19,10 +21,16 @@ import {
   getNextAvailableDatumName,
   getUsedDatumNames,
 } from '@src/lang/modifyAst/gdt'
-import { type ArtifactGraph, assertParse, recast } from '@src/lang/wasm'
+import {
+  type Artifact,
+  type ArtifactGraph,
+  assertParse,
+  recast,
+} from '@src/lang/wasm'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
 import {
+  clonedRegionBody,
   createSelectionFromArtifacts,
   enginelessExecutor,
   getCapFromCylinder,
@@ -30,36 +38,20 @@ import {
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 const executeCode = async (
   code: string,
@@ -78,6 +70,40 @@ function getWallsFromBox(artifactGraph: ArtifactGraph, count: number) {
     .filter((a) => a.type === 'wall')
     .slice(0, count)
   return createSelectionFromArtifacts(walls, artifactGraph)
+}
+
+function getSweepCapAndWalls(artifactGraph: ArtifactGraph) {
+  const sweep = [...artifactGraph.values()].find(
+    (artifact): artifact is Extract<Artifact, { type: 'sweep' }> =>
+      artifact.type === 'sweep'
+  )
+  if (!sweep) return null
+
+  const faces = sweep.surfaceIds
+    .map((surfaceId) => artifactGraph.get(surfaceId))
+    .filter((artifact): artifact is Artifact => artifact !== undefined)
+  const endCap = faces.find(
+    (artifact): artifact is Extract<Artifact, { type: 'cap' }> =>
+      artifact.type === 'cap' && artifact.subType === 'end'
+  )
+  const walls = faces.filter(
+    (artifact): artifact is Extract<Artifact, { type: 'wall' }> =>
+      artifact.type === 'wall'
+  )
+
+  return endCap && walls.length > 0 ? { endCap, walls } : null
+}
+
+function selectionFromSideFaces(sideFaceGroups: Artifact[][]): Selections {
+  return {
+    graphSelections: sideFaceGroups.map((sideFaces) => ({
+      entityRef: {
+        type: 'edge' as const,
+        side_faces: sideFaces.map((face) => face.id),
+      },
+    })),
+    otherSelections: [],
+  }
 }
 
 function getEndCapsFromMultipleBodies(artifactGraph: ArtifactGraph) {
@@ -103,6 +129,33 @@ async function getKclCommandValue(
 }
 
 describe('gdt.spec.ts', () => {
+  it('edits scalar arguments when target reconstruction is unavailable', async () => {
+    const code =
+      'annotation001 = gdt::straightness(edges = [edgeRef], tolerance = 0.1)'
+    const ast = assertParse(code, instanceInThisFile)
+    const tolerance = await getKclCommandValue(
+      '0.2',
+      instanceInThisFile,
+      rustContextInThisFile
+    )
+
+    const result = addStraightnessGdt({
+      ast,
+      artifactGraph: new Map(),
+      objects: { graphSelections: [], otherSelections: [] },
+      tolerance,
+      nodeToEdit: createPathToNodeForLastVariable(ast),
+      wasmInstance: instanceInThisFile,
+    })
+    if (err(result)) throw result
+
+    const newCode = recast(result.modifiedAst, instanceInThisFile)
+    if (err(newCode)) throw newCode
+    expect(newCode.trim()).toBe(
+      code.replace('tolerance = 0.1', 'tolerance = 0.2')
+    )
+  })
+
   const boxWithOneTagAndChamfer = `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [0, 0])
   |> xLine(length = 10, tag = $seg01)
@@ -220,7 +273,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(newCode).toContain('tag = $seg02')
       expect(newCode).toContain('tag = $seg03')
       // Should create three separate GDT annotations (one per face)
-      const gdtCalls = newCode.match(/gdt::flatness/g)
+      const gdtCalls = newCode.match(/annotation\d{3} = gdt::flatness/g)
       expect(gdtCalls).toHaveLength(3)
       // Verify each face has its own annotation
       expect(newCode).toContain('faces = [seg01], tolerance = 0.1mm')
@@ -503,10 +556,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       // Verify the original segment tag is preserved and chamfer gets new tag
       expect(newCode).toContain('tag = $seg01')
-      expect(newCode).toContain('tag = $seg02')
+      expect(newCode).toContain('tag = $chamferFace01')
       // Verify the GDT annotation references the chamfer tag
       expect(newCode).toContain(
-        'gdt::flatness(faces = [seg02], tolerance = 0.1mm)'
+        'gdt::flatness(faces = [chamferFace01], tolerance = 0.1mm)'
       )
       // Verify the original chamfer operation is still there
       expect(newCode).toContain('chamfer(')
@@ -559,11 +612,11 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       // Verify GDT annotation was added for fillet
       expect(newCode).toContain('gdt::flatness(')
-      expect(newCode).toContain('faces = [seg02]') // The tagged fillet face
+      expect(newCode).toContain('faces = [filletFace01]')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       // Verify the fillet was tagged properly
-      expect(newCode).toContain('tag = $seg02')
+      expect(newCode).toContain('tag = $filletFace01')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
@@ -675,6 +728,58 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(newCode).toContain('gdt::straightness(')
       expect(newCode).toContain('faces = [')
       expect(newCode).toContain('edges = [')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).not.toContain('getCommonEdge')
+      expect(newCode).toContain('tolerance = 0.1mm')
+
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add straightness to a point-and-click edge selection using face API syntax', async () => {
+      const { artifactGraph, ast } = await executeCode(
+        box,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const edge = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweepEdge'
+      )
+      if (!edge) {
+        throw new Error('Expected a sweep edge')
+      }
+
+      const tolerance = await getKclCommandValue(
+        '0.1mm',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addStraightnessGdt({
+        ast,
+        artifactGraph,
+        objects: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: edge.commonSurfaceIds ?? [],
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        tolerance,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      if (err(newCode)) throw newCode
+
+      expect(newCode).toContain('gdt::straightness(')
+      expect(newCode).toContain('edges = [')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).not.toContain('faces = [')
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -1092,6 +1197,66 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
   })
 
   describe('Testing addProfileGdt', () => {
+    it.each([
+      {
+        label: 'cap',
+        findFace: (artifact: Artifact) =>
+          artifact.type === 'cap' && artifact.subType === 'end',
+        expectedFace: /faces = \[\s*cube2\.faces\.capEnd001\s*\]/,
+      },
+      {
+        label: 'wall',
+        findFace: (artifact: Artifact) => artifact.type === 'wall',
+        expectedFace: /faces = \[\s*cube2\.sketch\.tags\.line2\s*\]/,
+      },
+    ])(
+      'should qualify a directly selected cloned $label face',
+      async ({ findFace, expectedFace }) => {
+        const { artifactGraph, ast } = await executeCode(
+          clonedRegionBody,
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+        const clonedSweep = [...artifactGraph.values()].find(
+          (artifact): artifact is Extract<Artifact, { type: 'sweep' }> =>
+            artifact.type === 'sweep' && artifact.sourceSweepId !== undefined
+        )
+        const face = [...artifactGraph.values()].find(
+          (artifact) =>
+            (artifact.type === 'cap' || artifact.type === 'wall') &&
+            artifact.sweepId === clonedSweep?.id &&
+            findFace(artifact)
+        )
+        if (!face) {
+          throw new Error('Expected a cloned face')
+        }
+
+        const tolerance = await getKclCommandValue(
+          '0.1mm',
+          instanceInThisFile,
+          rustContextInThisFile
+        )
+        const result = addProfileGdt({
+          ast,
+          artifactGraph,
+          objects: createSelectionFromArtifacts([face], artifactGraph),
+          tolerance,
+          wasmInstance: instanceInThisFile,
+        })
+        if (err(result)) {
+          throw result
+        }
+
+        const newCode = recast(result.modifiedAst, instanceInThisFile)
+        if (err(newCode)) {
+          throw newCode
+        }
+        expect(newCode).toContain('gdt::profileSurface(')
+        expect(newCode).toMatch(expectedFace)
+        await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+      }
+    )
+
     it('should add a profile line annotation to a selected edge', async () => {
       const { artifactGraph, ast } = await executeCode(
         box,
@@ -1099,10 +1264,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         kclManagerInThisFile
       )
       const edge = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweepEdge'
+        (artifact) => artifact.type === 'segment'
       )
       if (!edge) {
-        throw new Error('Expected a sweep edge')
+        throw new Error('Expected a sketch segment')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1134,9 +1299,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       expect(newCode).toContain('gdt::profileLine(')
       expect(newCode).not.toContain('gdt::profile(')
-      expect(newCode).toMatch(
-        /edges = \[\s*getCommonEdge\(faces = \[[^\]]+\]\)\s*\]/
-      )
+      expect(newCode).toContain('edges = [')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('datums = ["A", "B"]')
       expect(newCode).toContain('tolerance = 0.1mm')
 
@@ -1244,10 +1409,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         (artifact) => artifact.type === 'cap'
       )
       const edge = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweepEdge'
+        (artifact) => artifact.type === 'segment'
       )
       if (!face || !edge) {
-        throw new Error('Expected a cap face and sweep edge')
+        throw new Error('Expected a cap face and sketch segment')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1288,17 +1453,49 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
   })
 
   describe('Testing addDistanceGdt', () => {
+    it('should omit an unspecified tolerance', async () => {
+      const { artifactGraph, ast } = await executeCode(
+        box,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const sweepFaces = getSweepCapAndWalls(artifactGraph)
+      if (!sweepFaces) {
+        throw new Error('Sweep end cap and walls not found')
+      }
+
+      const result = addDistanceGdt({
+        ast,
+        artifactGraph,
+        objects: selectionFromSideFaces([
+          [sweepFaces.walls[0], sweepFaces.endCap],
+        ]),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      if (err(newCode)) {
+        throw newCode
+      }
+
+      expect(newCode).toContain('gdt::distance(')
+      expect(newCode).not.toContain('tolerance =')
+
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
     it('should add a distance annotation to a selected edge', async () => {
       const { artifactGraph, ast } = await executeCode(
         box,
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const edge = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweepEdge'
-      )
-      if (!edge) {
-        throw new Error('Expected a sweep edge')
+      const sweepFaces = getSweepCapAndWalls(artifactGraph)
+      if (!sweepFaces) {
+        throw new Error('Sweep end cap and walls not found')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1309,7 +1506,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       const result = addDistanceGdt({
         ast,
         artifactGraph,
-        objects: createSelectionFromArtifacts([edge], artifactGraph),
+        objects: selectionFromSideFaces([
+          [sweepFaces.walls[0], sweepFaces.endCap],
+        ]),
         tolerance,
         wasmInstance: instanceInThisFile,
       })
@@ -1323,9 +1522,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       }
 
       expect(newCode).toContain('gdt::distance(')
-      expect(newCode).toMatch(
-        /edges = \[\s*getCommonEdge\(faces = \[[^\]]+\]\)\s*\]/
-      )
+      expect(newCode).toContain('edges = [')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -1337,11 +1536,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const edges = [...artifactGraph.values()]
-        .filter((artifact) => artifact.type === 'sweepEdge')
-        .slice(0, 3)
-      if (edges.length !== 3) {
-        throw new Error('Expected three sweep edges')
+      const sweepFaces = getSweepCapAndWalls(artifactGraph)
+      if (!sweepFaces || sweepFaces.walls.length < 3) {
+        throw new Error('Expected three sweep walls')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1352,7 +1549,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       const result = addDistanceGdt({
         ast,
         artifactGraph,
-        objects: createSelectionFromArtifacts(edges, artifactGraph),
+        objects: selectionFromSideFaces(
+          sweepFaces.walls.slice(0, 3).map((wall) => [wall, sweepFaces.endCap])
+        ),
         tolerance,
         wasmInstance: instanceInThisFile,
       })
@@ -1369,7 +1568,8 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(newCode).toContain('edges = [')
       expect(newCode).not.toContain('from = ')
       expect(newCode).not.toContain('to = ')
-      expect(newCode.match(/getCommonEdge/g)?.length).toBeGreaterThanOrEqual(3)
+      expect(newCode.match(/sideFaces = \[/g)?.length).toBeGreaterThanOrEqual(3)
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -1381,11 +1581,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const edges = [...artifactGraph.values()]
-        .filter((artifact) => artifact.type === 'sweepEdge')
-        .slice(0, 2)
-      if (edges.length !== 2) {
-        throw new Error('Expected two sweep edges')
+      const sweepFaces = getSweepCapAndWalls(artifactGraph)
+      if (!sweepFaces || sweepFaces.walls.length < 2) {
+        throw new Error('Expected two sweep walls')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1396,7 +1594,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       const result = addDistanceGdt({
         ast,
         artifactGraph,
-        objects: createSelectionFromArtifacts(edges, artifactGraph),
+        objects: selectionFromSideFaces([
+          [sweepFaces.walls[0], sweepFaces.endCap],
+          [sweepFaces.walls[1], sweepFaces.endCap],
+        ]),
         tolerance,
         wasmInstance: instanceInThisFile,
       })
@@ -1410,8 +1611,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       }
 
       expect(newCode).toContain('gdt::distance(')
-      expect(newCode).toContain('from = getCommonEdge(')
-      expect(newCode).toContain('to = getCommonEdge(')
+      expect(newCode).toContain('from = {')
+      expect(newCode).toContain('to = {')
+      expect(newCode.match(/sideFaces = \[/g)).toHaveLength(2)
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -1467,16 +1670,18 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const face = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'cap' || artifact.type === 'wall'
-      )
-      const edge = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweepEdge'
-      )
-      if (!face || !edge) {
-        throw new Error('Expected a face and sweep edge')
+      const sweepFaces = getSweepCapAndWalls(artifactGraph)
+      if (!sweepFaces || sweepFaces.walls.length < 2) {
+        throw new Error('Expected a face and an edge between two sweep faces')
       }
 
+      const faceSelection = createSelectionFromArtifacts(
+        [sweepFaces.walls[1]],
+        artifactGraph
+      )
+      const edgeSelection = selectionFromSideFaces([
+        [sweepFaces.walls[0], sweepFaces.endCap],
+      ])
       const tolerance = await getKclCommandValue(
         '0.1mm',
         instanceInThisFile,
@@ -1485,7 +1690,13 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       const result = addDistanceGdt({
         ast,
         artifactGraph,
-        objects: createSelectionFromArtifacts([face, edge], artifactGraph),
+        objects: {
+          graphSelections: [
+            ...faceSelection.graphSelections,
+            ...edgeSelection.graphSelections,
+          ],
+          otherSelections: [],
+        },
         tolerance,
         wasmInstance: instanceInThisFile,
       })
@@ -1500,7 +1711,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       expect(newCode).toContain('gdt::distance(')
       expect(newCode).toContain('from = ')
-      expect(newCode).toContain('to = getCommonEdge(')
+      expect(newCode).toContain('to = {')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).not.toContain('getCommonEdge')
       expect(newCode).toContain('tolerance = 0.1mm')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -1734,10 +1947,10 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         (artifact) => artifact.type === 'cap'
       )
       const edge = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweepEdge'
+        (artifact) => artifact.type === 'segment'
       )
       if (!face || !edge) {
-        throw new Error('Expected a cap face and sweep edge')
+        throw new Error('Expected a cap face and sketch segment')
       }
 
       const tolerance = await getKclCommandValue(
@@ -1888,7 +2101,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       if (err(newCode)) throw newCode
 
       // A note is standalone: no faces/edges selection, just the text.
-      expect(newCode).toContain('gdt::note(note = "Note:")')
+      expect(newCode).toContain('annotation001 = gdt::note(note = "Note:")')
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
@@ -2015,9 +2228,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       // Verify the original segment tag is preserved
       expect(newCode).toContain('xLine(length = 10, tag = $seg01)')
       // Verify the chamfer was tagged properly
-      expect(newCode).toContain('tag = $seg02')
+      expect(newCode).toContain('tag = $chamferFace01')
       // Verify GDT datum annotation was added for chamfer
-      expect(newCode).toContain('gdt::datum(face = seg02, name = "D")')
+      expect(newCode).toContain('gdt::datum(face = chamferFace01, name = "D")')
 
       // Execute to validate runtime consistency
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)

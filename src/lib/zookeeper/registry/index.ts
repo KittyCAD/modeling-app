@@ -1,39 +1,16 @@
-import {
-  defineRegistryItem,
-  defineRegistryItemFactory,
-  defineRuntimeRegistryItem,
-  provide,
-} from '@kittycad/registry'
 import { computed } from '@preact/signals-core'
-import {
-  AreaType,
-  type AreaTypeComponentProps,
-  type Layout,
-  LayoutType,
-} from '@src/lib/layout/types'
-import {
-  layoutAreaLibraryValueSpec,
-  layoutService,
-} from '@src/registry/contracts/layout'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { getOpenPanes } from '@src/lib/layout/utils'
+import { zookeeperRuntimeRegistryItem } from '@src/lib/zookeeper/registry/runtime'
+
 import {
   nullableStatusBarItem,
-  statusBarLocalItemsValueSpec,
+  statusBarLocalItemsFacet,
 } from '@src/registry/contracts/statusBar'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { factory as defineFactory, contribute, type Factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
-
-const ZOOKEEPER_PANE_ID = 'ttc'
-const LAYOUT_TOOLBAR_IDS = new Set(['left-toolbar', 'right-toolbar'])
-
-// Registry plugins are imported eagerly while App is still initializing.
-// Keep Zookeeper UI behind lazy imports so importing the plugin does not pull
-// in boot.ts through components that use the global app context.
-const MlEphantConversationPaneWrapper = lazy(async () => {
-  const { MlEphantConversationPaneWrapper } = await import(
-    '@src/lib/zookeeper/components/MlEphantConversationPaneWrapper'
-  )
-  return { default: MlEphantConversationPaneWrapper }
-})
+import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 
 const ZookeeperCreditsMenu = lazy(async () => {
   const { ZookeeperCreditsMenu } = await import(
@@ -42,94 +19,44 @@ const ZookeeperCreditsMenu = lazy(async () => {
   return { default: ZookeeperCreditsMenu }
 })
 
-const ZookeeperConversationPane = (props: AreaTypeComponentProps) =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(MlEphantConversationPaneWrapper, props)
-  )
-
 const ZookeeperCreditsStatusBarItem = () =>
   createElement(
     Suspense,
     { fallback: null },
     createElement(ZookeeperCreditsMenu)
   )
+const zookeeperCreditsStatusBarItem = defineFactory({
+  dependencies: { layout: layoutObservations },
+  key: 'zookeeper.credits-status-bar-item',
+  create: ({ layout: layoutInputs }) => {
+    const layout = computed(() => layoutInputs.layoutService.current.value)
+    const item = computed(() => {
+      const layoutSystem = layout.value
 
-function hasOpenToolbarPane(
-  rootLayout: Layout | undefined,
-  paneId: string
-): boolean {
-  if (!rootLayout) {
-    return false
-  }
+      return nullableStatusBarItem(
+        layoutSystem &&
+          getOpenPanes({ rootLayout: layoutSystem.signal.value }).includes(
+            DefaultLayoutPaneID.Zookeeper
+          )
+          ? {
+              id: 'zookeeper-credits',
+              scopes: ['file'],
+              component: ZookeeperCreditsStatusBarItem,
+            }
+          : null
+      )
+    })
 
-  if (
-    rootLayout.type === LayoutType.Panes &&
-    LAYOUT_TOOLBAR_IDS.has(rootLayout.id) &&
-    rootLayout.activeIndices.some(
-      (activeIndex) => rootLayout.children[activeIndex]?.id === paneId
-    )
-  ) {
-    return true
-  }
-
-  if (rootLayout.type === LayoutType.Splits) {
-    return rootLayout.children.some((child) =>
-      hasOpenToolbarPane(child, paneId)
-    )
-  }
-
-  return false
-}
-
-const zookeeperLayoutArea = defineRegistryItem({
-  id: 'zookeeper.layout-area',
-  provides: [
-    provide(layoutAreaLibraryValueSpec, {
-      [AreaType.TTC]: {
-        hide: () => false,
-        shortcut: 'Ctrl + T',
-        cssClassOverrides: {
-          button:
-            'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
-        },
-        Component: ZookeeperConversationPane,
-      },
-    }),
-  ],
-})
-
-const zookeeperCreditsStatusBarItem = defineRegistryItemFactory((ctx) => {
-  const layout = ctx.services.signal(layoutService)
-  const item = computed(() => {
-    const layoutSystem = layout.value
-
-    return nullableStatusBarItem(
-      layoutSystem &&
-        hasOpenToolbarPane(layoutSystem.signal.value, ZOOKEEPER_PANE_ID)
-        ? {
-            id: 'zookeeper-credits',
-            scopes: ['file'],
-            component: ZookeeperCreditsStatusBarItem,
-          }
-        : null
-    )
-  })
-
-  return {
-    item: defineRuntimeRegistryItem({
-      id: 'zookeeper.credits-status-bar-item',
-      provides: [provide(statusBarLocalItemsValueSpec, item)],
-    }),
-  }
-}, 'zookeeper.credits-status-bar-item')
-
+    return {
+      items: [contribute(statusBarLocalItemsFacet, () => item.value)],
+    }
+  },
+}) satisfies Factory
 const zookeeper = createZdsPlugin({
   id: 'zookeeper',
   title: 'Zookeeper',
   description: 'AI-assisted modeling conversation and project editing tools.',
-  items: [zookeeperLayoutArea, zookeeperCreditsStatusBarItem],
+  items: [zookeeperRuntimeRegistryItem, zookeeperCreditsStatusBarItem],
   defaultSetting: 'core',
 })
 

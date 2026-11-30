@@ -2,7 +2,7 @@
 // Part consists of a 70 mm diameter retainer plate with a cylindrical lower mount body below it, and a eye-end mount (or hole) at the bottom. Above the retainer plate, there is a cylindrical damper body with a hole through its length that allows a piston shaft to pass through it when included in the coilover assembly.
 
 // Set units
-@settings(defaultLengthUnit = mm)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Import parameters
 import * from "parameters.kcl"
@@ -23,8 +23,10 @@ region001 = region(segments = [retainerPlateProfile.circle1])
 retainerPlateExtrude = extrude(region001, length = retainerPlateLength, tagStart = $capStart001)
   |> chamfer(
        length = retainerPlateChamfer,
-       tags = [
-         getCommonEdge(faces = [region001.tags.circle1, capStart001])
+       edges = [
+         {
+           sideFaces = [region001.tags.circle1, capStart001]
+         }
        ],
      )
 
@@ -64,8 +66,10 @@ region003 = region(segments = [lowerMountProfile.circle1])
 lowerMountExtrude = extrude(region003, length = lowerMountLength, tagEnd = $capEnd001)
   |> chamfer(
        length = lowerMountChamfer,
-       tags = [
-         getCommonEdge(faces = [region003.tags.circle1, capEnd001])
+       edges = [
+         {
+           sideFaces = [region003.tags.circle1, capEnd001]
+         }
        ],
      )
 
@@ -93,14 +97,18 @@ eyeEndExtrude = extrude(
 )
   |> fillet(
        radius = eyeEndTipFillet,
-       tags = [
-         getCommonEdge(faces = [region004.tags.circle1, capEnd002])
+       edges = [
+         {
+           sideFaces = [region004.tags.circle1, capEnd002]
+         }
        ],
      )
   |> fillet(
        radius = eyeEndRootFillet,
-       tags = [
-         getCommonEdge(faces = [region004.tags.circle1, capStart002])
+       edges = [
+         {
+           sideFaces = [region004.tags.circle1, capStart002]
+         }
        ],
      )
 

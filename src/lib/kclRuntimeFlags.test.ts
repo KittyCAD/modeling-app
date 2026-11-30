@@ -1,51 +1,111 @@
-import type { Feature } from '@kittycad/lib'
-import { KCL_NEW_LEXER_PARSER_FEATURE_FLAG } from '@src/lib/constants'
+import type { KclRuntimeFlags } from '@rust/kcl-lib/bindings/KclRuntimeFlags'
 import {
+  kclRuntimeFlagsEqual,
   kclRuntimeFlagsFromUserFeatures,
-  setKclRuntimeFlagsOnWasm,
+  waitForSettledKclRuntimeFlags,
 } from '@src/lib/kclRuntimeFlags'
+import {
+  type UserFeaturesSettleSnapshot,
+  UserFeaturesState,
+} from '@src/machines/userFeaturesMachine'
 import { describe, expect, it, vi } from 'vitest'
 
-function userFeaturesWith(features: Set<Feature>) {
-  return {
-    has: (featureFlagId: Feature, defaultValue: boolean) =>
-      features.has(featureFlagId) ? true : defaultValue,
-  }
-}
-
 describe('kcl runtime flags', () => {
-  it('maps an enabled TS feature to On', () => {
-    expect(
-      kclRuntimeFlagsFromUserFeatures(
-        userFeaturesWith(new Set([KCL_NEW_LEXER_PARSER_FEATURE_FLAG]))
-      )
-    ).toEqual({
-      use_new_lexer_parser: 'On',
-    })
+  it('keeps the reserved parser flag Off without an API feature lookup', () => {
+    const userFeatures = { has: vi.fn().mockReturnValue(true) }
+
+    expect(kclRuntimeFlagsFromUserFeatures(userFeatures).use_new_parser).toBe(
+      'Off'
+    )
+    expect(userFeatures.has).not.toHaveBeenCalled()
+  })
+})
+
+describe('kclRuntimeFlagsEqual', () => {
+  it('is true for matching runtime payloads', () => {
+    const flags: KclRuntimeFlags = {
+      use_new_parser: 'Off',
+    }
+    expect(kclRuntimeFlagsEqual(flags, { ...flags })).toBe(true)
   })
 
-  it('maps a missing TS feature to Off', () => {
-    expect(
-      kclRuntimeFlagsFromUserFeatures(userFeaturesWith(new Set()))
-    ).toEqual({
-      use_new_lexer_parser: 'Off',
-    })
-  })
-
-  it('sets serialized runtime flags on the wasm instance', () => {
-    const wasmInstance = {
-      set_kcl_runtime_flags: vi.fn(),
+  it('compares fields added to the runtime payload', () => {
+    type ExtendedKclRuntimeFlags = KclRuntimeFlags & {
+      future_flag: 'Off' | 'On'
+    }
+    const flags: ExtendedKclRuntimeFlags = {
+      use_new_parser: 'Off',
+      future_flag: 'On',
+    }
+    const differentFutureFlag: ExtendedKclRuntimeFlags = {
+      ...flags,
+      future_flag: 'Off',
     }
 
-    setKclRuntimeFlagsOnWasm(
-      wasmInstance,
-      userFeaturesWith(new Set([KCL_NEW_LEXER_PARSER_FEATURE_FLAG]))
+    expect(kclRuntimeFlagsEqual(flags, differentFutureFlag)).toBe(false)
+    expect(
+      kclRuntimeFlagsEqual(flags, {
+        use_new_parser: 'Off',
+      })
+    ).toBe(false)
+  })
+})
+
+describe('waitForSettledKclRuntimeFlags', () => {
+  function gatedUserFeatures() {
+    let settled = false
+    const listeners = new Set<(snapshot: UserFeaturesSettleSnapshot) => void>()
+    const snapshot = (): UserFeaturesSettleSnapshot => ({
+      matches: (state) => settled && state === UserFeaturesState.Ready,
+      context: {},
+    })
+    return {
+      userFeatures: {
+        has: vi.fn().mockReturnValue(false),
+        actor: {
+          getSnapshot: snapshot,
+          subscribe: (
+            listener: (snapshot: UserFeaturesSettleSnapshot) => void
+          ) => {
+            listeners.add(listener)
+            return { unsubscribe: () => listeners.delete(listener) }
+          },
+        },
+      },
+      settle: () => {
+        settled = true
+        for (const listener of listeners) {
+          listener(snapshot())
+        }
+      },
+    }
+  }
+
+  it('returns the current flags when already settled', async () => {
+    const { userFeatures, settle } = gatedUserFeatures()
+    settle()
+
+    expect(await waitForSettledKclRuntimeFlags(userFeatures)).toEqual({
+      use_new_parser: 'Off',
+    })
+  })
+
+  it('waits for settlement and returns the post-settle flags', async () => {
+    const { userFeatures, settle } = gatedUserFeatures()
+    const resolved = vi.fn()
+    const pending = waitForSettledKclRuntimeFlags(userFeatures).then(
+      (flags) => {
+        resolved(flags)
+        return flags
+      }
     )
 
-    expect(wasmInstance.set_kcl_runtime_flags).toHaveBeenCalledWith(
-      JSON.stringify({
-        use_new_lexer_parser: 'On',
-      })
-    )
+    await Promise.resolve()
+    expect(resolved).not.toHaveBeenCalled()
+
+    settle()
+    expect(await pending).toEqual({
+      use_new_parser: 'Off',
+    })
   })
 })

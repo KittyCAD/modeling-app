@@ -47,8 +47,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "sourceRange": []
           },
           "from": [
-            -0.22104745036579948,
-            0.323390814234285
+            -0.22104743757752468,
+            0.32339085930211725
           ],
           "tag": {
             "commentStart": 24,
@@ -59,8 +59,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "value": "line1"
           },
           "to": [
-            3.394380782855422,
-            0.3233908142344787
+            3.3943808251606176,
+            0.3233908593021192
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -71,8 +71,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "sourceRange": []
           },
           "from": [
-            3.394380782855422,
-            0.3233908142344787
+            3.3943808251606176,
+            0.3233908593021192
           ],
           "tag": {
             "commentStart": 107,
@@ -83,8 +83,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "value": "line2"
           },
           "to": [
-            1.586666666243411,
-            4.808218489067258
+            1.5866666937913998,
+            4.8082184115519135
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -95,8 +95,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "sourceRange": []
           },
           "from": [
-            1.586666666243411,
-            4.808218489067258
+            1.5866666937913998,
+            4.8082184115519135
           ],
           "tag": {
             "commentStart": 227,
@@ -107,25 +107,25 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
             "value": "line3"
           },
           "to": [
-            -0.2210474503658385,
-            0.3233908142340914
+            -0.22104743757752507,
+            0.3233908593021153
           ],
           "type": "ToPoint",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -147,12 +147,12 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
       },
       "start": {
         "from": [
-          -0.22104745036579948,
-          0.323390814234285
+          -0.22104743757752468,
+          0.32339085930211725
         ],
         "to": [
-          -0.22104745036579948,
-          0.323390814234285
+          -0.22104743757752468,
+          0.32339085930211725
         ],
         "units": "mm",
         "tag": null,
@@ -177,8 +177,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "s": {
@@ -196,37 +196,45 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                   "line": {
                     "start": [
                       {
-                        "n": -0.22104745036579948,
+                        "n": -0.22104743757752468,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.323390814234285,
+                        "n": 0.32339085930211725,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 3.394380782855422,
+                        "n": 3.3943808251606176,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.3233908142344787,
+                        "n": 0.3233908593021192,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -316,37 +324,45 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                   "line": {
                     "start": [
                       {
-                        "n": 3.394380782855383,
+                        "n": 3.394380825160617,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.32339081423467236,
+                        "n": 0.32339085930212114,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 1.586666666243411,
+                        "n": 1.5866666937913998,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 4.808218489067258,
+                        "n": 4.8082184115519135,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -436,37 +452,45 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                   "line": {
                     "start": [
                       {
-                        "n": 1.586666666243411,
+                        "n": 1.5866666937913998,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 4.8082184890674515,
+                        "n": 4.808218411551916,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -0.2210474503658385,
+                        "n": -0.22104743757752507,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.3233908142340914,
+                        "n": 0.3233908593021153,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -559,8 +583,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "sourceRange": []
                   },
                   "from": [
-                    -0.22104745036579948,
-                    0.323390814234285
+                    -0.22104743757752468,
+                    0.32339085930211725
                   ],
                   "tag": {
                     "commentStart": 24,
@@ -571,8 +595,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "value": "line1"
                   },
                   "to": [
-                    3.394380782855422,
-                    0.3233908142344787
+                    3.3943808251606176,
+                    0.3233908593021192
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -583,8 +607,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "sourceRange": []
                   },
                   "from": [
-                    3.394380782855422,
-                    0.3233908142344787
+                    3.3943808251606176,
+                    0.3233908593021192
                   ],
                   "tag": {
                     "commentStart": 107,
@@ -595,8 +619,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "value": "line2"
                   },
                   "to": [
-                    1.586666666243411,
-                    4.808218489067258
+                    1.5866666937913998,
+                    4.8082184115519135
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -607,8 +631,8 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "sourceRange": []
                   },
                   "from": [
-                    1.586666666243411,
-                    4.808218489067258
+                    1.5866666937913998,
+                    4.8082184115519135
                   ],
                   "tag": {
                     "commentStart": 227,
@@ -619,25 +643,25 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
                     "value": "line3"
                   },
                   "to": [
-                    -0.2210474503658385,
-                    0.3233908142340914
+                    -0.22104743757752507,
+                    0.3233908593021153
                   ],
                   "type": "ToPoint",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -659,12 +683,12 @@ description: Variables in memory after executing sketch_block_region_triangle.kc
               },
               "start": {
                 "from": [
-                  -0.22104745036579948,
-                  0.323390814234285
+                  -0.22104743757752468,
+                  0.32339085930211725
                 ],
                 "to": [
-                  -0.22104745036579948,
-                  0.323390814234285
+                  -0.22104743757752468,
+                  0.32339085930211725
                 ],
                 "units": "mm",
                 "tag": null,

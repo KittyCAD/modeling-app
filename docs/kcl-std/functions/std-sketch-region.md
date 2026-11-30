@@ -22,6 +22,10 @@ segment from its start point to the intersection with the second segment,
 then turning at each intersection using `direction` until returning to the
 first segment.
 
+For a single closed segment such as a circle, pass only that segment.
+`intersectionIndex` and `direction` are unnecessary for one loop; use them
+to disambiguate a boundary traced from multiple segments.
+
 As a fallback, use the `point` parameter to select the closed boundary that
 contains a given point. When using a 2D point rather than a point from the
 sketch, provide the `sketch` parameter to specify which sketch the region is
@@ -31,14 +35,22 @@ To make a fallback point move with a parametric sketch, consider creating a
 construction point in the sketch and constraining it into place. You can then
 refer to that point to create the region.
 
+Operations such as `extrude`, `revolve`, and `sweep` consume the region
+passed to them. Each region can be used by only one consuming operation. To
+reuse the same profile, call `region(...)` again with the original sketch
+segments instead of cloning the sketch. For example, create
+`firstRegion = region(segments = [profile.circle])` and
+`secondRegion = region(segments = [profile.circle])`, then pass each region
+to a different consuming operation.
+
 ### Arguments
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `point` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) or [`Segment`](/docs/kcl-std/types/std-types-Segment) | A fallback point that is within the region's boundary. | No |
 | `segments` | [[`Segment`](/docs/kcl-std/types/std-types-Segment); 1+] | The first two segments that form the region's boundary. In case of a circle, the one circle segment that forms the region. This is the preferred way to create a region. | No |
-| `intersectionIndex` | [`number(_)`](/docs/kcl-std/types/std-types-number) | Index of the intersection of the first segment with the second segment to use as the region's boundary. The default is `-1`, which uses the last intersection. This is only used when the `segments` argument is provided. | No |
-| `direction` | [`string`](/docs/kcl-std/types/std-types-string) | `CCW` for counterclockwise, `CW` for clockwise. Default is `CCW`. This is only used when the `segments` argument is provided. | No |
+| `intersectionIndex` | [`number(_)`](/docs/kcl-std/types/std-types-number) | Index of the intersection of the first segment with the second segment to use as the region's boundary. The default is `-1`, which uses the last intersection. This is usually only needed when two or more `segments` are provided. | No |
+| `direction` | [`string`](/docs/kcl-std/types/std-types-string) | `CCW` for counterclockwise, `CW` for clockwise. Default is `CCW`. This is usually only needed when two or more `segments` are provided. | No |
 | `sketch` | [`any`](/docs/kcl-std/types/std-types-any) | The sketch that the region is from. This is required when point is a [`Point2d`](/docs/kcl-std/types/std-types-Point2d). | No |
 
 ### Returns
@@ -49,7 +61,7 @@ refer to that point to create the region.
 ### Examples
 
 ```kcl
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 // `region` traces counterclockwise by default.
 triangle = sketch(on = XY) {
@@ -72,7 +84,7 @@ extrude(r, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the region function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-region0.png"
@@ -83,7 +95,7 @@ extrude(r, length = 5)
 </model-viewer>
 
 ```kcl
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 // Set `direction = CW` when the segments trace the boundary clockwise.
 trapezoid = sketch(on = XY) {
@@ -109,7 +121,7 @@ extrude(r, length = 3)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the region function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-region1.png"
@@ -127,7 +139,7 @@ s = sketch(on = XY) {
   coincident([line1.start, arc1.end])
 }
 
-r = region(point = s.arc1.center)
+r = region(segments = [s.line1, s.arc1])
 extrude(r, length = 2)
 
 ```
@@ -136,7 +148,7 @@ extrude(r, length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the region function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-region2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-region2.png"

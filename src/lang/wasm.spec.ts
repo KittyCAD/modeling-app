@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 
@@ -16,7 +17,6 @@ import {
   defaultNodePath,
   errFromErrWithOutputs,
   formatNumberLiteral,
-  kclLint,
   parse,
   rustImplPathToNode,
 } from '@src/lang/wasm'
@@ -36,8 +36,7 @@ import type RustContext from '@src/lib/rustContext'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let engineCommandManagerInThisFile: ConnectionManager = null!
@@ -78,46 +77,14 @@ function normalizeOperation(operation: unknown): unknown {
   return normalized
 }
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
-
-describe('KCL lint options', () => {
-  it('only returns Z0006 when explicitly enabled', async () => {
-    const ast = assertParse(
-      'revolve(profile, axis = getOppositeEdge(seg01))',
-      instanceInThisFile
-    )
-
-    const defaultFindings = await kclLint(ast, instanceInThisFile)
-    expect(
-      defaultFindings.some((finding) => finding.finding.code === 'Z0006')
-    ).toBe(false)
-
-    const optedInFindings = await kclLint(ast, instanceInThisFile, true)
-    expect(
-      optedInFindings.some((finding) => finding.finding.code === 'Z0006')
-    ).toBe(true)
-  })
-})
+setupEngineTestWorld(
+  ({ instance, engineCommandManager, rustContext }) => {
+    instanceInThisFile = instance
+    engineCommandManagerInThisFile = engineCommandManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 it('can execute parsed AST', async () => {
   const code = `x = 1
@@ -138,6 +105,44 @@ it('can execute parsed AST', async () => {
     throw new Error('Expected KCL value Number')
   }
   expect(x.value).toEqual(1)
+})
+
+it('returns resolved views from actual execution and no batch from mock execution', async () => {
+  const ast = assertParse(
+    `@settings(kclVersion = 3.0)
+plane = offsetPlane(XY, offset = 10mm)
+front = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Hide,
+  except = [plane],
+)
+`,
+    instanceInThisFile
+  )
+
+  const actual = await rustContextInThisFile.execute(ast, {})
+  expect(actual.namedViews).toMatchObject({
+    namedViews: [
+      {
+        info: { name: 'Front', moduleId: 0 },
+        cameraIntent: { look: { type: 'oriented', orientation: 'front' } },
+      },
+    ],
+    failures: [],
+  })
+  expect(Object.keys(actual.namedViews?.defaultView ?? {})).toHaveLength(1)
+  expect(actual.namedViews?.namedViews[0].visibility).toEqual(
+    actual.namedViews?.defaultView
+  )
+
+  const mock = await rustContextInThisFile.executeMock(
+    ast,
+    {},
+    undefined,
+    false
+  )
+  expect(mock.namedViews).toBeNull()
 })
 
 it('applies operation callbacks to operations-by-module incrementally', () => {
@@ -219,11 +224,11 @@ it('formats numbers with units', () => {
 describe('test errFromErrWithOutputs', () => {
   it('converts KclErrorWithOutputs to KclError', () => {
     const blob =
-      '{"error":{"kind":"internal","details":{"sourceRanges":[],"backtrace":[],"msg":"Cache busted"}},"nonFatal":[],"variables":{},"operations":[],"artifactCommands":[],"artifactGraph":{"map":{}},"filenames":{},"sourceFiles":{},"defaultPlanes":null}'
+      '{"error":{"kind":"internal","details":{"sourceRanges":[],"backtrace":[],"msg":"Cache busted"}},"nonFatal":[],"variables":{},"operations":[],"artifactCommands":[],"artifactGraph":{"map":{}},"filenames":{},"sourceFiles":{},"defaultPlanes":null,"engineSceneGeneration":2}'
     const error = errFromErrWithOutputs(blob)
     const errorStr = JSON.stringify(error)
     expect(errorStr).toEqual(
-      '{"kind":"internal","sourceRange":[0,0,0],"msg":"Cache busted","kclBacktrace":[],"nonFatal":[],"variables":{},"operations":[],"artifactGraph":{},"filenames":{},"defaultPlanes":null}'
+      '{"kind":"internal","sourceRange":[0,0,0],"msg":"Cache busted","kclBacktrace":[],"nonFatal":[],"variables":{},"operations":[],"artifactGraph":{},"filenames":{},"defaultPlanes":null,"engineSceneGeneration":2}'
     )
   })
 })
@@ -368,6 +373,11 @@ describe('relevantFileExtensions', () => {
       expect(actual).toBe(expected)
     })
 
+    it('contains prt', () => {
+      const extensions = relevantFileExtensions(instanceInThisFile)
+      expect(extensions).toContain('prt')
+    })
+
     it('contains stl', () => {
       const expected = true
       const actual = relevantFileExtensions(instanceInThisFile).some(
@@ -401,6 +411,13 @@ describe('importFileExtensions', () => {
   })
 
   describe('check for each known extension', () => {
+    it.each(['sat', 'sab', 'catpart', 'prt', 'ipt', 'x_t', 'x_b', 'sldprt'])(
+      'contains proprietary part extension %s',
+      (extension) => {
+        expect(importFileExtensions(instanceInThisFile)).toContain(extension)
+      }
+    )
+
     it('contains stp', () => {
       const expected = true
       const actual = importFileExtensions(instanceInThisFile).some(
@@ -489,6 +506,11 @@ describe('importFileExtensions', () => {
       expect(actual).toBe(expected)
     })
 
+    it('contains prt', () => {
+      const extensions = importFileExtensions(instanceInThisFile)
+      expect(extensions).toContain('prt')
+    })
+
     it('contains stl', () => {
       const expected = true
       const actual = importFileExtensions(instanceInThisFile).some(
@@ -526,6 +548,26 @@ describe('isExtensionAnImportExtension', () => {
     const actual = isExtensionAnImportExtension('steP', extensions)
     expect(actual).toBe(expected)
   })
+
+  it.each([
+    'bracket.prt',
+    'bracket.prt.1',
+    'parts/bracket.PRT.23',
+    String.raw`parts\bracket.PrT.3`,
+  ])('recognizes Creo import path %s', (filePath) => {
+    const extensions = importFileExtensions(instanceInThisFile)
+    expect(isExtensionAnImportExtension(filePath, extensions)).toBe(true)
+  })
+
+  it.each([
+    'bracket.prt.0',
+    'bracket.prt.01',
+    'bracket.prt.-1',
+    'bracket.prt.1.bak',
+  ])('rejects invalid Creo import path %s', (filePath) => {
+    const extensions = importFileExtensions(instanceInThisFile)
+    expect(isExtensionAnImportExtension(filePath, extensions)).toBe(false)
+  })
 })
 
 describe('isExtensionARelevantExtension', () => {
@@ -553,9 +595,84 @@ describe('isExtensionARelevantExtension', () => {
     const actual = isExtensionARelevantExtension('steP', extensions)
     expect(actual).toBe(expected)
   })
+
+  it('recognizes a versioned Creo path', () => {
+    const extensions = relevantFileExtensions(instanceInThisFile)
+    expect(isExtensionARelevantExtension('bracket.prt.2', extensions)).toBe(
+      true
+    )
+  })
 })
 
 describe('Project file lifecycle', () => {
+  it('rejects an unregistered execution path without changing the owned scene', async () => {
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+radiusValue = 10mm
+height = 5mm
+profile = sketch(on = XY) {
+  perimeter = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([perimeter.center, ORIGIN])
+  radius(perimeter) == radiusValue
+  horizontal([perimeter.center, perimeter.start])
+}
+body = extrude(region(segments = [profile.perimeter]), length = height)
+`
+    const file: ApiFile = { id: 0, path: '/cache-owner/main.kcl', text: code }
+    const context = rustContextInThisFile
+    const manager = engineCommandManagerInThisFile
+    await context.sendOpenProject(file.path, [file])
+    const ast = assertParse(code, instanceInThisFile)
+    const warm = await context.execute(ast, {}, file.path)
+    const body = warm.variables.body
+    if (body?.type !== 'Solid') throw new Error('Expected the real solid')
+    const receipt = async () => {
+      const result = await manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: crypto.randomUUID(),
+        cmd: {
+          type: 'scene_get_entity_ids',
+          filter: ['solid3d'],
+          skip: 0,
+          take: 100,
+        },
+      })
+      const reply = isArray(result) ? result[0] : result
+      if (
+        !reply ||
+        !reply.success ||
+        !('resp' in reply) ||
+        reply.resp.type !== 'modeling' ||
+        reply.resp.data.modeling_response.type !== 'scene_get_entity_ids'
+      )
+        throw new Error('Expected real engine solid IDs')
+      return {
+        bodyIds: reply.resp.data.modeling_response.data.entity_ids
+          .flat()
+          .sort(),
+        defaultPlanes: context.defaultPlanes,
+        project: await context.getProjectState(),
+        sessionId: manager.engineSessionId,
+      }
+    }
+    const original = await receipt()
+    expect(original.bodyIds).toEqual([body.value.id])
+    expect(original.defaultPlanes).not.toBeNull()
+    manager.clearCommandLogs()
+    await expect(
+      context.execute(ast, {}, '/cache-owner/unregistered.kcl')
+    ).rejects.toThrow('does not match registered active file')
+    expect(await receipt()).toEqual(original)
+    const retained = await context.execute(ast, {}, file.path)
+    expect(retained.engineSceneGeneration).toBe(warm.engineSceneGeneration)
+    expect(retained.defaultPlanes).toEqual(warm.defaultPlanes)
+    expect(retained.variables.body).toEqual(body)
+    expect(await receipt()).toEqual(original)
+    const commands = manager.commandLogs.flatMap((log) =>
+      log.type === 'receive-reliable' && log.cmd_type ? [log.cmd_type] : []
+    )
+    expect(commands).not.toContain('set_kcl_version')
+    expect(commands).not.toContain('scene_clear_all')
+  })
   it('accepts open, update, and get requests', async () => {
     const projectFiles: ApiFile[] = [
       { id: 0, path: 'some/path/main.kcl', text: 'The first file!' },
@@ -563,10 +680,9 @@ describe('Project file lifecycle', () => {
       { id: 2, path: 'some/path/home.kcl', text: 'The third file 🐘' },
     ]
 
-    await rustContextInThisFile.sendOpenProject(
-      'not-important-to-test',
-      projectFiles
-    )
+    const currentFile = projectFiles[0]
+    if (!currentFile) expect.fail('Expected an active project file')
+    await rustContextInThisFile.sendOpenProject(currentFile.path, projectFiles)
     expect(await rustContextInThisFile.getProjectState()).toEqual(projectFiles)
 
     const newText = 'Things sure are changing.'

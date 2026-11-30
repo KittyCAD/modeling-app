@@ -1,7 +1,7 @@
 //! Rust support for KCL (aka the KittyCAD Language).
 //!
 //! KCL is written in Rust. This crate contains the compiler tooling (e.g. parser, lexer, code generation),
-//! the standard library implementation, a LSP implementation, generator for the docs, and more.
+//! the standard library implementation, generator for the docs, and more.
 #![recursion_limit = "1024"]
 #![allow(clippy::boxed_local)]
 
@@ -57,6 +57,8 @@ macro_rules! eprint {
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
 pub mod collections;
+#[cfg(test)]
+mod csg_test_fixtures;
 mod docs;
 mod engine;
 mod errors;
@@ -65,10 +67,12 @@ mod fmt;
 mod frontend;
 mod fs;
 pub(crate) mod id;
+mod import_format;
 pub mod lint;
 mod log;
-mod lsp;
+mod lsp_types;
 mod modules;
+pub mod named_views;
 mod parsing;
 mod project;
 mod runtime_flags;
@@ -90,10 +94,85 @@ pub mod walk;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
+/// Internal compiler APIs consumed by the standalone language-server crate.
+#[doc(hidden)]
+pub mod lsp_support {
+    pub mod docs {
+        pub mod kcl_doc {
+            pub use crate::docs::kcl_doc::ArgData;
+            pub use crate::docs::kcl_doc::DocData;
+            pub use crate::docs::kcl_doc::ModData;
+            pub use crate::docs::kcl_doc::walk_stdlib;
+        }
+    }
+
+    pub mod engine {
+        #[cfg(not(target_arch = "wasm32"))]
+        pub use crate::engine::new_zoo_client;
+    }
+
+    pub mod errors {
+        pub use crate::errors::Severity;
+        pub use crate::errors::Suggestion;
+    }
+
+    pub mod execution {
+        pub use crate::execution::ExecutorContext;
+        pub use crate::execution::MockConfig;
+
+        pub mod cache {
+            pub use crate::execution::cache::Cache;
+
+            #[cfg(feature = "lsp-test-util")]
+            pub async fn retained_environment_count(cache: &Cache) -> Option<usize> {
+                Some(cache.read_old_memory().await?.stack.memory.envs_with_bindings())
+            }
+        }
+
+        pub mod typed_path {
+            pub use crate::execution::typed_path::TypedPath;
+        }
+    }
+
+    pub mod fs {
+        pub use crate::fs::FileManager;
+        pub use crate::fs::FileSystemHandle;
+        pub use crate::fs::new_file_system_handle;
+
+        #[cfg(all(target_arch = "wasm32", not(test)))]
+        pub mod wasm {
+            pub use crate::fs::wasm::FileSystemManager;
+        }
+    }
+
+    pub mod parsing {
+        pub use crate::parsing::PIPE_OPERATOR;
+        pub use crate::parsing::parse_str;
+        pub use crate::parsing::parse_tokens;
+
+        pub mod ast {
+            pub mod types {
+                pub use crate::parsing::ast::types::*;
+            }
+        }
+
+        pub mod token {
+            pub use crate::parsing::token::RESERVED_WORDS;
+            pub use crate::parsing::token::TokenStream;
+            pub use crate::parsing::token::lex;
+
+            pub mod adapter {
+                pub use crate::parsing::token::adapter::lex_with_diagnostics;
+            }
+        }
+    }
+}
+
 pub use engine::AsyncTasks;
 pub use engine::EngineBatchContext;
 pub use engine::EngineStats;
 pub use errors::BacktraceItem;
+pub use errors::BacktraceItemKind;
 pub use errors::CompilationIssue;
 pub use errors::CompilationIssueReport;
 pub use errors::ConnectionError;
@@ -104,14 +183,20 @@ pub use errors::KclErrorWithOutputs;
 pub use errors::Report;
 pub use errors::ReportWithOutputs;
 pub use errors::render_compilation_issue_miette;
+pub use execution::Cache;
 pub use execution::ConstraintKind;
 pub use execution::EdgeRefactorMeta;
+pub use execution::EnvironmentRef;
 pub use execution::ExecOutcome;
 pub use execution::ExecState;
 pub use execution::ExecutionCallbacks;
 pub use execution::ExecutorContext;
+#[cfg(not(target_arch = "wasm32"))]
+pub use execution::ExecutorContextBuilder;
 pub use execution::ExecutorSettings;
 pub use execution::KclValueView;
+pub use execution::KclVersion;
+pub use execution::LegacyAngleRefactorMeta;
 pub use execution::MetaSettings;
 pub use execution::MockConfig;
 pub use execution::OperationCallbackArgs;
@@ -120,13 +205,7 @@ pub use execution::RefactorMetadata;
 pub use execution::SegmentDragAnchor;
 pub use execution::SketchConstraintReport;
 pub use execution::SketchConstraintStatus;
-pub use execution::bust_cache;
-pub use execution::clear_mem_cache;
-pub use execution::pre_execute_transpile;
-pub use execution::transpile_all_old_sketches_to_new;
-pub use execution::transpile_old_sketch_to_new;
-pub use execution::transpile_old_sketch_to_new_ast;
-pub use execution::transpile_old_sketch_to_new_with_execution;
+pub use execution::kcl_value::is_kcl_version_available;
 pub use execution::typed_path::TypedPath;
 pub use fs::FileSystem;
 pub use fs::FileSystemHandle;
@@ -134,10 +213,9 @@ pub use fs::in_memory::InMemoryFiles;
 pub use fs::new_file_system_handle;
 pub use kcl_error;
 pub use kcl_error::SourceRange;
-pub use lsp::ToLspRange;
-pub use lsp::copilot::Backend as CopilotLspBackend;
-pub use lsp::kcl::Backend as KclLspBackend;
-pub use lsp::kcl::Server as KclLspServerSubCommand;
+pub use lsp_types::IntoDiagnostic;
+pub use lsp_types::LspSuggestion;
+pub use lsp_types::ToLspRange;
 pub use modules::ModuleId;
 pub use parsing::ast::types::FormatOptions;
 pub use parsing::ast::types::NodePath;
@@ -206,46 +284,72 @@ pub mod pretty {
     pub use crate::fmt::format_number_literal;
     pub use crate::fmt::format_number_value;
     pub use crate::fmt::human_display_number;
-    pub use crate::parsing::token::NumericSuffix;
 }
 
 pub mod front {
+    pub use crate::frontend::EditConstraintOptions;
+    pub use crate::frontend::EditDistanceConstraintLabelPositionOptions;
+    pub use crate::frontend::EditSegmentsOptions;
+    pub use crate::frontend::FrontendState;
     pub use crate::frontend::MAX_SKETCH_CHECKPOINTS;
+    pub use crate::frontend::SetProgramOutcome;
+    pub use crate::frontend::api::EditSketchOutcome;
+    pub use crate::frontend::api::Error;
+    pub use crate::frontend::api::File;
+    pub use crate::frontend::api::FileId;
+    pub use crate::frontend::api::LifecycleApi;
+    pub use crate::frontend::api::NewSketchOutcome;
+    pub use crate::frontend::api::NumberExt;
+    pub use crate::frontend::api::ObjectKindExt;
+    pub use crate::frontend::api::ProjectId;
+    pub use crate::frontend::api::RestoreSketchCheckpointOutcome;
+    pub use crate::frontend::api::Result;
+    pub use crate::frontend::api::SceneGraph;
+    pub use crate::frontend::api::SceneGraphDelta;
+    pub use crate::frontend::api::Settings;
+    pub use crate::frontend::api::SketchCheckpointId;
+    pub use crate::frontend::api::SketchMutationOutcome;
+    pub use crate::frontend::api::SourceDelta;
+    pub use crate::frontend::api::Version;
     pub(crate) use crate::frontend::modify::find_defined_names;
     pub(crate) use crate::frontend::modify::next_free_name_using_max;
+    pub use crate::frontend::sketch::ArcExt;
+    pub use crate::frontend::sketch::CircleExt;
+    pub use crate::frontend::sketch::CoincidentExt;
+    pub use crate::frontend::sketch::ConstraintLabelPositionEdit;
+    pub use crate::frontend::sketch::ControlPointSplineExt;
+    pub use crate::frontend::sketch::DistanceExt;
     pub use crate::frontend::sketch::ExecResult;
-    pub use crate::frontend::{
-        EditDistanceConstraintLabelPositionOptions,
-        EditSegmentsOptions,
-        FrontendState,
-        SetProgramOutcome,
-        api::{
-            Cap, CapKind, EditSketchOutcome, Error, Expr, Face, File, FileId, LifecycleApi, NewSketchOutcome, Number,
-            Object, ObjectId, ObjectKind, Plane, ProjectId, RestoreSketchCheckpointOutcome, Result, SceneGraph,
-            SceneGraphDelta, Settings, SketchCheckpointId, SketchMutationOutcome, SourceDelta, SourceRef, Version,
-            Wall,
-        },
-        sketch::{
-            Angle, Arc, ArcCtor, Circle, CircleCtor, Coincident, Constraint, ConstraintLabelPositionEdit,
-            ControlPointSpline, ControlPointSplineCtor, Distance, EqualRadius, ExistingSegmentCtor, Fixed, FixedPoint,
-            Freedom, Horizontal, Line, LineCtor, LinesEqualLength, Midpoint, NewSegmentInfo, Parallel, Perpendicular,
-            Point, Point2d, PointCtor, Segment, SegmentCtor, Sketch, SketchApi, SketchCtor, StartOrEnd, Symmetric,
-            Tangent, Vertical,
-        },
-        // Re-export trim module items
-        trim::{
-            ArcPoint, AttachToEndpoint, CoincidentData, ConstraintToMigrate, Coords2d, EndpointChanged, LineEndpoint,
-            TrimDirection, TrimItem, TrimOperation, TrimTermination, TrimTerminations, arc_arc_intersection,
-            execute_trim_loop_with_context, get_next_trim_spawn, get_position_coords_for_line,
-            get_position_coords_from_arc, get_trim_spawn_terminations, is_point_on_arc, is_point_on_line_segment,
-            line_arc_intersection, line_segment_intersection, perpendicular_distance_to_segment,
-            project_point_onto_arc, project_point_onto_segment,
-        },
-    };
+    pub use crate::frontend::sketch::ExistingSegmentCtor;
+    pub use crate::frontend::sketch::LineExt;
+    pub use crate::frontend::sketch::NewSegmentInfo;
+    pub use crate::frontend::sketch::PointExt;
+    pub use crate::frontend::sketch::SegmentExt;
+    pub use crate::frontend::sketch::SketchApi;
+    pub use crate::frontend::sketch::StartOrEnd;
+    pub use crate::frontend::trim::ArcPoint;
+    pub use crate::frontend::trim::AttachToEndpoint;
+    pub use crate::frontend::trim::CoincidentData;
+    pub use crate::frontend::trim::ConstraintToMigrate;
+    pub use crate::frontend::trim::Coords2d;
+    pub use crate::frontend::trim::EndpointChanged;
+    pub use crate::frontend::trim::LineEndpoint;
+    pub use crate::frontend::trim::TrimDirection;
+    pub use crate::frontend::trim::TrimItem;
+    pub use crate::frontend::trim::TrimOperation;
+    pub use crate::frontend::trim::TrimTermination;
+    pub use crate::frontend::trim::TrimTerminations;
+    pub use crate::frontend::trim::execute_trim_loop_with_context;
+    pub use crate::frontend::trim::get_next_trim_spawn;
+    pub use crate::frontend::trim::get_position_coords_for_line;
+    pub use crate::frontend::trim::get_position_coords_from_arc;
+    pub use crate::frontend::trim::is_point_on_line_segment;
+    pub use crate::frontend::trim::line_segment_intersection;
+    pub use crate::frontend::trim::perpendicular_distance_to_segment;
+    pub use crate::frontend::trim::project_point_onto_arc;
+    pub use crate::frontend::trim::project_point_onto_segment;
 }
 
-#[cfg(feature = "cli")]
-use clap::ValueEnum;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -258,17 +362,10 @@ use crate::log::logln;
 lazy_static::lazy_static! {
 
     pub static ref IMPORT_FILE_EXTENSIONS: Vec<String> = {
-        let mut import_file_extensions = vec!["stp".to_string(), "glb".to_string(), "fbxb".to_string()];
-        #[cfg(feature = "cli")]
-        let named_extensions = kittycad::types::FileImportFormat::value_variants()
+        import_format::IMPORT_FILE_EXTENSION_FORMATS
             .iter()
-            .map(|x| format!("{x}"))
-            .collect::<Vec<String>>();
-        #[cfg(not(feature = "cli"))]
-        let named_extensions = vec![]; // We don't really need this outside of the CLI.
-        // Add all the default import formats.
-        import_file_extensions.extend_from_slice(&named_extensions);
-        import_file_extensions
+            .map(|(extension, _)| (*extension).to_owned())
+            .collect()
     };
 
     pub static ref RELEVANT_FILE_EXTENSIONS: Vec<String> = {
@@ -279,8 +376,9 @@ lazy_static::lazy_static! {
     };
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Program {
+    pub kcl_version: KclVersion,
     #[serde(flatten)]
     pub ast: parsing::ast::types::Node<parsing::ast::types::Program>,
     // The ui doesn't need to know about this.
@@ -290,19 +388,40 @@ pub struct Program {
     pub original_file_contents: String,
 }
 
-#[cfg(any(test, feature = "lsp-test-util"))]
-pub use lsp::test_util::copilot_lsp_server;
-#[cfg(any(test, feature = "lsp-test-util"))]
-pub use lsp::test_util::kcl_lsp_server;
+impl<'de> Deserialize<'de> for Program {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct ProgramHelper {
+            #[serde(flatten)]
+            ast: parsing::ast::types::Node<parsing::ast::types::Program>,
+        }
+
+        let program = ProgramHelper::deserialize(deserializer)?;
+        // TypeScript ASTs can omit this field or set it incorrectly. Use our
+        // version resolution so annotations and the default are interpreted
+        // consistently and correctly.
+        let kcl_version = execution::computed_kcl_version(&program.ast);
+
+        Ok(Self {
+            kcl_version,
+            ast: program.ast,
+            original_file_contents: String::new(),
+        })
+    }
+}
 
 impl Program {
     pub fn parse(input: &str) -> Result<(Option<Program>, Vec<CompilationIssue>), KclError> {
         let module_id = ModuleId::default();
-        let (ast, errs) = parsing::parse_str(input, module_id).0?;
+        let (program, errs) = parsing::parse_str(input, module_id).0?;
 
         Ok((
-            ast.map(|ast| Program {
-                ast,
+            program.map(|program| Program {
+                kcl_version: program.kcl_version,
+                ast: program.ast,
                 original_file_contents: input.to_string(),
             }),
             errs,
@@ -311,10 +430,11 @@ impl Program {
 
     pub fn parse_no_errs(input: &str) -> Result<Program, KclError> {
         let module_id = ModuleId::default();
-        let ast = parsing::parse_str(input, module_id).parse_errs_as_err()?;
+        let program = parsing::parse_str(input, module_id).parse_errs_as_err()?;
 
         Ok(Program {
-            ast,
+            kcl_version: program.kcl_version,
+            ast: program.ast,
             original_file_contents: input.to_string(),
         })
     }
@@ -328,19 +448,27 @@ impl Program {
         self.ast.meta_settings()
     }
 
+    /// Resolve the entry point's language version before connecting or executing.
+    /// Missing settings use the legacy version; invalid settings are errors.
+    pub fn language_version(&self) -> Result<KclVersion, KclError> {
+        Ok(self.meta_settings()?.unwrap_or_default().kcl_version)
+    }
+
     /// Change the meta settings for the kcl file.
     pub fn change_default_units(
         &self,
         length_units: Option<kittycad_modeling_cmds::units::UnitLength>,
     ) -> Result<Self, KclError> {
         Ok(Self {
+            kcl_version: self.kcl_version,
             ast: self.ast.change_default_units(length_units)?,
             original_file_contents: self.original_file_contents.clone(),
         })
     }
 
-    pub fn change_kcl_version(&self, kcl_version: Option<String>) -> Result<Self, KclError> {
+    pub fn change_kcl_version(&self, kcl_version: Option<KclVersion>) -> Result<Self, KclError> {
         Ok(Self {
+            kcl_version: kcl_version.unwrap_or_default(),
             ast: self.ast.change_kcl_version(kcl_version)?,
             original_file_contents: self.original_file_contents.clone(),
         })
@@ -348,6 +476,7 @@ impl Program {
 
     pub fn change_experimental_features(&self, warning_level: Option<WarningLevel>) -> Result<Self, KclError> {
         Ok(Self {
+            kcl_version: self.kcl_version,
             ast: self.ast.change_experimental_features(warning_level)?,
             original_file_contents: self.original_file_contents.clone(),
         })
@@ -359,10 +488,6 @@ impl Program {
 
     pub fn lint_all(&self) -> Result<Vec<lint::Discovered>, anyhow::Error> {
         self.ast.lint_all()
-    }
-
-    pub fn lint_all_with_options(&self, options: lint::LintOptions) -> Result<Vec<lint::Discovered>, anyhow::Error> {
-        self.ast.lint_all_with_options(options)
     }
 
     pub fn lint<'a>(&'a self, rule: impl lint::Rule<'a>) -> Result<Vec<lint::Discovered>, anyhow::Error> {
@@ -397,6 +522,7 @@ impl Program {
     /// Create an empty program.
     pub fn empty() -> Self {
         Self {
+            kcl_version: KclVersion::default(),
             ast: parsing::ast::types::Node::no_src(parsing::ast::types::Program::default()),
             original_file_contents: String::new(),
         }
@@ -435,6 +561,96 @@ pub fn version() -> &'static str {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn program_deserializes_ast_without_kcl_version() {
+        for code in [
+            "",
+            "x = 1\n",
+            "@settings(defaultLengthUnit = mm)\nx = 1\n",
+            "@settings(kclVersion = 1.0)\nx = 1\n",
+            "@settings(kclVersion = 2.0)\nx = 1\n",
+            "@settings(kclVersion = 3.0)\nx = 1\n",
+            "@settings(kclVersion = \"3.0\")\nx = 1\n",
+            "@settings(kclVersion = \"3.0-preview\")\nx = 1\n",
+            "@settings(kclVersion = \"3-preview\")\nx = 1\n",
+            "@settings(kclVersion = 2.0)\n@settings(kclVersion = \"3.0-preview\")\nx = 1\n",
+            "@settings(kclVersion = \"3.0-preview\")\n@settings(kclVersion = 2.0)\nx = 1\n",
+            "@settings(kclVersion = 2.0)\n@settings(defaultLengthUnit = in)\nx = 1\n",
+            "@settings(kclVersion = 99.0)\nx = 1\n",
+        ] {
+            let parsed = Program::parse_no_errs(code).unwrap();
+            // TypeScript consumers construct ASTs without the wrapper's version field.
+            let json = serde_json::to_value(&parsed.ast).unwrap();
+            let deserialized: Program = serde_json::from_str(&json.to_string()).unwrap();
+
+            assert_eq!(deserialized.kcl_version, parsed.kcl_version, "{code}");
+            assert_eq!(deserialized.recast(), parsed.recast(), "{code}");
+        }
+    }
+
+    #[test]
+    fn program_deserialization_recomputes_kcl_version() {
+        for (code, supplied_version, expected_version) in [
+            ("x = 1\n", KclVersion::V2, KclVersion::V1),
+            (
+                "@settings(kclVersion = 2.0)\nx = 1\n",
+                KclVersion::V3Preview,
+                KclVersion::V2,
+            ),
+            (
+                "@settings(kclVersion = \"3.0-preview\")\nx = 1\n",
+                KclVersion::V2,
+                KclVersion::V3Preview,
+            ),
+            (
+                "@settings(kclVersion = 3.0)\nx = 1\n",
+                KclVersion::V3Preview,
+                KclVersion::V3,
+            ),
+            (
+                "@settings(kclVersion = \"3.0-preview\")\nx = 1\n",
+                KclVersion::V3,
+                KclVersion::V3Preview,
+            ),
+        ] {
+            let mut program = Program::parse_no_errs(code).unwrap();
+            program.kcl_version = supplied_version;
+
+            let json = serde_json::to_value(&program).unwrap();
+            let deserialized: Program = serde_json::from_str(&json.to_string()).unwrap();
+
+            assert_eq!(deserialized.kcl_version, expected_version, "{code}");
+            assert_eq!(deserialized.recast(), program.recast(), "{code}");
+            assert!(deserialized.original_file_contents.is_empty());
+        }
+    }
+
+    #[test]
+    fn entry_point_language_version() {
+        for (code, expected) in [
+            ("", KclVersion::V1),
+            ("@settings(defaultLengthUnit = mm)", KclVersion::V1),
+            ("@settings(kclVersion = 2.0)", KclVersion::V2),
+            ("@settings(kclVersion = 3.0)", KclVersion::V3),
+            ("@settings(kclVersion = \"3.0\")", KclVersion::V3),
+            ("@settings(kclVersion = \"3.0-preview\")", KclVersion::V3Preview),
+        ] {
+            assert_eq!(
+                Program::parse_no_errs(code).unwrap().language_version().unwrap(),
+                expected
+            );
+        }
+        let invalid = Program::parse_no_errs("@settings(kclVersion = 99.0)").unwrap();
+        invalid.language_version().unwrap_err();
+    }
+
+    #[test]
+    fn proprietary_file_extensions_use_real_suffixes() {
+        for extension in ["sat", "sab", "catpart", "prt", "ipt", "x_t", "x_b", "sldprt"] {
+            assert!(IMPORT_FILE_EXTENSIONS.iter().any(|candidate| candidate == extension));
+        }
+    }
 
     #[test]
     fn convert_int() {

@@ -10,10 +10,14 @@ import {
   getParentAbsolutePath,
   getStringAfterLastSeparator,
   joinOSPaths,
+  normalizeFilesystemPathForComparison,
 } from '@src/lib/paths'
 import type { FileEntry } from '@src/lib/project'
 import type { SubmitByPressOrBlur } from '@src/lib/types'
-import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
+import type {
+  ProjectExplorerRowContextMenuItem,
+  ProjectExplorerRowContextMenuItemContext,
+} from '@src/registry/contracts/projectExplorer'
 import type { ReactNode } from 'react'
 export {
   addPlaceHoldersForNewFileAndFolder,
@@ -64,6 +68,7 @@ export interface FileExplorerRow extends FileExplorerEntry {
   onDoubleClick?: (domIndex: number) => void
   onOpen: () => void
   onContextMenuOpen: (domIndex: number) => void
+  onCreateFile: () => void
   onOpenInNewWindow: () => void
   onDelete: () => void
   onCopy: () => void
@@ -92,6 +97,24 @@ export interface FileExplorerRowContextMenuProps {
   onPaste: () => void
   isCopying: boolean
   rowContextMenuItems: readonly ProjectExplorerRowContextMenuItem[]
+  rowContextMenuContext?: Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
+}
+
+export function isPathWithinFileExplorerEntry(
+  path: string | undefined,
+  entryPath: string
+): boolean {
+  if (!path || !entryPath) {
+    return false
+  }
+
+  const normalizedPath = normalizeFilesystemPathForComparison(path)
+  const normalizedEntryPath = normalizeFilesystemPathForComparison(entryPath)
+
+  return (
+    normalizedPath === normalizedEntryPath ||
+    normalizedPath.startsWith(`${normalizedEntryPath}/`)
+  )
 }
 
 /**

@@ -1,9 +1,11 @@
 import type { MachinesListing } from 'components/MachineManagerProvider'
 import 'electron'
 import type { Stats } from 'fs'
+import type { StatOptions } from '@src/lib/fs-zds/interface'
 import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
 import type { WebContentSendPayload } from 'menu/channels'
@@ -24,6 +26,8 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
+  onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>
   open: typeof dialog.showOpenDialog
   save: typeof dialog.showSaveDialog
@@ -45,7 +49,8 @@ export interface IElectronAPI {
   watchFileOn: (
     path: string,
     key: string,
-    callback: (eventType: string, path: string) => void
+    callback: (eventType: string, path: string) => void,
+    options?: { depth?: number }
   ) => void
   readFile: typeof fs.readFile
   watchFileOff: (path: string, key: string) => void
@@ -56,7 +61,7 @@ export interface IElectronAPI {
   ) => Promise<string>
   rm: typeof fs.rm
   access: typeof fs.access
-  stat: (path: string) => Promise<Stats>
+  stat: (path: string, options?: StatOptions) => Promise<Stats>
   statIsDirectory: (path: string) => Promise<boolean>
   canReadWriteDirectory: (
     path: string
@@ -112,6 +117,7 @@ export interface IElectronAPI {
   getAppTestProperty: (propertyName: string) => any
 
   // Helper functions to create application Menus
+  createEditorPageMenu: () => Promise<void>
   createHomePageMenu: () => Promise<any>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>

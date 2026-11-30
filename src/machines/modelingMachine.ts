@@ -41,7 +41,7 @@ import type {
   Point3d,
 } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Plane } from '@rust/kcl-lib/bindings/Plane'
-import { letEngineAnimateAndSyncCamAfter } from '@src/clientSideScene/CameraControls'
+import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
 import { deleteSegmentsOrProfiles } from '@src/clientSideScene/deleteSegment'
 import {
   orthoScale,
@@ -54,7 +54,10 @@ import {
 } from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { OnMoveCallbackArgs } from '@src/clientSideScene/sceneInfra'
-import { DRAFT_POINT } from '@src/clientSideScene/sceneUtils'
+import {
+  DRAFT_POINT,
+  SKETCH_GROUP_SEGMENTS,
+} from '@src/clientSideScene/sceneUtils'
 import { createProfileStartHandle } from '@src/clientSideScene/segments'
 import {
   applyConstraintEqualAngle,
@@ -118,6 +121,8 @@ import {
   getNodeFromPath,
   isCursorInFunctionDefinition,
   isNodeSafeToReplacePath,
+  resolveToCodeRef,
+  selectionV2Equals,
   stringifyPathToNode,
   traverse,
   updatePathToNodesAfterEdit,
@@ -132,6 +137,7 @@ import {
   getSketchBlockForArtifact,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
+import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import { addTagForSketchOnFace } from '@src/lang/std/sketch'
 import {
   crossProduct,
@@ -152,6 +158,7 @@ import { parse, recast, resultIsOk, sketchFromKclValue } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { StepSchema } from '@src/lib/stepSchema'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -159,11 +166,14 @@ import {
   EXECUTION_TYPE_REAL,
   EXPORT_TOAST_MESSAGES,
   MAKE_TOAST_MESSAGES,
+  PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
 import { exportSave } from '@src/lib/exportSave'
+import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
 import type { Project } from '@src/lib/project'
+import { sanitizeProjectName } from '@src/lib/projectName'
 import type RustContext from '@src/lib/rustContext'
 import {
   getDefaultSketchPlaneData,
@@ -171,9 +181,11 @@ import {
   getOffsetSketchPlaneData,
   getPlaneDataFromSketchBlock,
   handleSelectionBatch,
+  getEngineTopologyFallbackNormalized,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
+  tryEnterSketchOnDoubleClickFromScene,
   updateExtraSegments,
   updateSelections,
 } from '@src/lib/selections'
@@ -182,9 +194,11 @@ import { err, isErr, reject, reportRejection, trap } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type {
   EquipTool,
   UpdateSketchOutcomeEvent,
+  SketchSourceChangedEvent,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { sendToActorIfActive } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -259,40 +273,23 @@ function findSceneObjectForPlaneSelection(
   })
 }
 
-function getSelectedSketchBlockArtifact({
-  artifactGraph,
-  selectionRanges,
-}: {
-  artifactGraph: ModelingMachineContext['kclManager']['artifactGraph']
-  selectionRanges: Selections
-}): Extract<Artifact, { type: 'sketchBlock' }> | undefined {
-  const selectedArtifact = selectionRanges.graphSelections[0]?.artifact
-  const selectedSketchBlock = getSketchBlockForArtifact(
-    selectedArtifact,
-    artifactGraph
+/**
+ * Aims the camera at a sketch solve plane before the sketch machine starts.
+ * The engine does this itself when streaming; with the local renderer we have to.
+ */
+export async function positionLocalSketchSolveCamera(
+  kclManager: KclManager,
+  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
+  signal?: AbortSignal
+) {
+  const { sceneEntitiesManager, sceneInfra } = kclManager
+  // The camera is aimed at the sketch group, which the sketch machine only
+  // orients once it starts.
+  sceneEntitiesManager.initSketchSolveEntityOrientation(plane)
+  await sceneInfra.camControls.transitionToSketch(
+    sceneEntitiesManager.sketchSolveGroup,
+    signal
   )
-  if (typeof selectedSketchBlock?.sketchId === 'number') {
-    return selectedSketchBlock
-  }
-
-  const sketchPathId = isCursorInSketchCommandRange(
-    artifactGraph,
-    selectionRanges
-  )
-  if (!sketchPathId) {
-    return undefined
-  }
-
-  const sketchPathArtifact = artifactGraph.get(sketchPathId)
-  const sketchBlockFromCursor = getSketchBlockForArtifact(
-    sketchPathArtifact,
-    artifactGraph
-  )
-  if (typeof sketchBlockFromCursor?.sketchId !== 'number') {
-    return undefined
-  }
-
-  return sketchBlockFromCursor
 }
 
 async function enterSketchSolveFromSketchBlockArtifact({
@@ -300,17 +297,17 @@ async function enterSketchSolveFromSketchBlockArtifact({
   kclManager,
   rustContext,
   engineCommandManager,
-  defaultUnit,
   projectRef,
   wasmInstance,
+  signal,
 }: {
   sketchBlockArtifact: Extract<Artifact, { type: 'sketchBlock' }>
   kclManager: KclManager
   rustContext: RustContext
   engineCommandManager: ConnectionManager
-  defaultUnit?: ModelingMachineContext['store']['defaultUnit']
   projectRef?: { current: Project | undefined }
   wasmInstance: ModuleType
+  signal?: AbortSignal
 }): Promise<{
   plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
   sketchSolveId: number
@@ -344,7 +341,15 @@ async function enterSketchSolveFromSketchBlockArtifact({
 
   const id =
     planeData.type === 'extrudeFace' ? planeData.faceId : planeData.planeId
-  await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
+  await enterSketchModeAndSyncCamera(
+    engineCommandManager,
+    id,
+    kclManager.sceneInfra.camControls,
+    planeData.type === 'extrudeFace'
+  )
+  if (engineCommandManager.geometryOnly) {
+    await positionLocalSketchSolveCamera(kclManager, planeData, signal)
+  }
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
   const project = projectRef?.current
@@ -368,12 +373,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       0,
       0,
       0,
-      sketchBlockArtifact.sketchId,
-      {
-        settings: {
-          modeling: { base_unit: defaultUnit?.current ?? 'mm' },
-        },
-      }
+      sketchBlockArtifact.sketchId
     )
     if (!editSketchResult) {
       const errorMessage = 'Failed to edit sketch'
@@ -494,6 +494,7 @@ export type ModelingMachineEvent =
       data: ModelingCommandSchema['Pattern Linear 3D']
     }
   | { type: 'Make'; data: ModelingCommandSchema['Make'] }
+  | { type: 'Named View'; data: ModelingCommandSchema['Named View'] }
   | { type: 'Extrude'; data?: ModelingCommandSchema['Extrude'] }
   | { type: 'Sweep'; data?: ModelingCommandSchema['Sweep'] }
   | { type: 'Loft'; data?: ModelingCommandSchema['Loft'] }
@@ -513,7 +514,7 @@ export type ModelingMachineEvent =
     }
   | { type: 'Spur Gear'; data?: ModelingCommandSchema['Spur Gear'] }
   | { type: 'Ring Gear'; data?: ModelingCommandSchema['Ring Gear'] }
-  | { type: 'Text-to-CAD' }
+  | { type: 'Zookeeper' }
   | { type: 'Prompt-to-edit'; data: ModelingCommandSchema['Prompt-to-edit'] }
   | {
       type: 'Delete selection'
@@ -524,22 +525,14 @@ export type ModelingMachineEvent =
       data: Partial<SketchDetails>
     }
   | { type: 'Appearance'; data: ModelingCommandSchema['Appearance'] }
+  | { type: 'Delete'; data: ModelingCommandSchema['Delete'] }
   | { type: 'Translate'; data: ModelingCommandSchema['Translate'] }
   | { type: 'Rotate'; data: ModelingCommandSchema['Rotate'] }
   | { type: 'Scale'; data: ModelingCommandSchema['Scale'] }
+  | { type: 'Mirror 3D'; data: ModelingCommandSchema['Mirror 3D'] }
   | { type: 'Clone'; data: ModelingCommandSchema['Clone'] }
   | {
-      type: 'Mirror 3D'
-      data: ModelingCommandSchema['Mirror 3D']
-    }
-  | {
       type: 'Hide'
-      data: {
-        objects: Selections
-      }
-    }
-  | {
-      type: 'Delete'
       data: {
         objects: Selections
       }
@@ -683,17 +676,16 @@ export type ModelingMachineEvent =
       type: 'equip tool'
       data: { tool: EquipTool }
       keepSelection?: boolean
+      forceEquip?: boolean
     }
+  | { type: 'pick hovered tool' }
   | {
-      type:
-        | 'Dimension'
-        | 'HorizontalDistance'
-        | 'VerticalDistance'
-        | 'construction'
+      type: 'Dimension' | 'construction'
       keepSelection?: boolean
     }
   | { type: 'unequip tool' }
   | UpdateSketchOutcomeEvent
+  | SketchSourceChangedEvent
   | {
       type: 'sketch solve tool changed'
       data: { tool: EquipTool | null }
@@ -715,9 +707,6 @@ export const modelingMachine = setup({
     input: {} as ModelingMachineInput,
   },
   guards: {
-    'should use sketch solve mode': ({ context }) => {
-      return context.store.useSketchSolveMode?.current === true
-    },
     'Artifact graph is empty': ({ context }) => {
       return context.kclManager.artifactGraph.size === 0
     },
@@ -727,10 +716,7 @@ export const modelingMachine = setup({
     }): boolean => {
       if (event.type !== 'Enter sketch') return false
       if (event.data?.forceNewSketch) return false
-      return !!getSelectedSketchBlockArtifact({
-        artifactGraph: kclManager.artifactGraph,
-        selectionRanges,
-      })
+      return isSketchBlockSelected(selectionRanges, kclManager.artifactGraph)
     },
     'Selection is on face': ({
       context: { selectionRanges, kclManager, wasmInstance },
@@ -738,25 +724,25 @@ export const modelingMachine = setup({
     }): boolean => {
       if (event.type !== 'Enter sketch') return false
       if (event.data?.forceNewSketch) return false
-      if (
-        getSelectedSketchBlockArtifact({
-          artifactGraph: kclManager.artifactGraph,
-          selectionRanges,
-        })
-      ) {
-        return false
-      }
-      if (artifactIsPlaneWithPaths(selectionRanges)) {
+      if (artifactIsPlaneWithPaths(selectionRanges, kclManager.artifactGraph)) {
         return true
-      } else if (selectionRanges.graphSelections[0]?.artifact) {
-        // See if the selection is "close enough" to be coerced to the plane later
+      }
+      const firstResolved =
+        selectionRanges.graphSelections[0] != null
+          ? resolveToCodeRef(
+              selectionRanges.graphSelections[0],
+              kclManager.artifactGraph
+            )
+          : null
+      if (firstResolved?.artifact) {
         const maybePlane = getPlaneFromArtifact(
-          selectionRanges.graphSelections[0].artifact,
+          firstResolved.artifact,
           kclManager.artifactGraph
         )
         return !err(maybePlane)
       }
       if (
+        selectionRanges.graphSelections[0] != null &&
         isCursorInFunctionDefinition(
           kclManager.ast,
           selectionRanges.graphSelections[0],
@@ -956,9 +942,9 @@ export const modelingMachine = setup({
 
       const pathToNodes = event.data
         ? [event.data]
-        : selectionRanges.graphSelections.map(({ codeRef }) => {
-            return codeRef.pathToNode
-          })
+        : (selectionRanges.graphSelections
+            .map((s) => s.codeRef?.pathToNode)
+            .filter(Boolean) as PathToNode[])
       const info = removeConstrainingValuesInfo(
         pathToNodes,
         kclManager,
@@ -1049,7 +1035,10 @@ export const modelingMachine = setup({
         event.type === 'change tool' ? event.data.tool || 'none' : 'none',
     }),
     'reset selections': assign({
-      selectionRanges: { graphSelections: [], otherSelections: [] },
+      selectionRanges: {
+        otherSelections: [],
+        graphSelections: [],
+      },
     }),
     'set sketchMetadata from pathToNode': assign(
       ({ context: { sketchDetails } }) => {
@@ -1064,8 +1053,7 @@ export const modelingMachine = setup({
     ),
     'hide default planes': assign({
       defaultPlaneVisibility: ({ context }) => {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        context.kclManager.hidePlanes()
+        context.kclManager.hidePlanes().catch(reportRejection)
         return { xy: false, xz: false, yz: false }
       },
     }),
@@ -1470,8 +1458,7 @@ export const modelingMachine = setup({
     }),
     'show default planes': assign({
       defaultPlaneVisibility: ({ context }) => {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        context.kclManager.showPlanes()
+        context.kclManager.showPlanes().catch(reportRejection)
         return { xy: true, xz: true, yz: true }
       },
     }),
@@ -1480,8 +1467,7 @@ export const modelingMachine = setup({
         context: { kclManager, defaultPlaneVisibility },
       }) => {
         if (!kclManager.hasErrors()) {
-          // eslint-disable-next-line @typescript-eslint/no-floating-promises
-          kclManager.showPlanes()
+          kclManager.showPlanes().catch(reportRejection)
           return { xy: true, xz: true, yz: true }
         }
         return { ...defaultPlaneVisibility }
@@ -1493,7 +1479,7 @@ export const modelingMachine = setup({
         // When entering via right-click "Start sketch on selection", show planes only if not requested to keep current visibility
         return {}
       }
-      void context.kclManager.showPlanes()
+      context.kclManager.showPlanes().catch(reportRejection)
       return { defaultPlaneVisibility: { xy: true, xz: true, yz: true } }
     }),
     'setup noPoints onClick listener': ({
@@ -1536,8 +1522,28 @@ export const modelingMachine = setup({
       // Orbit controls are always active though.
       context.kclManager.sceneInfra.resetMouseListeners()
     },
+    'set modeling idle double-click callback': ({ context }) => {
+      const sceneInfra = context.kclManager.sceneInfra
+      if (!sceneInfra) return
+      sceneInfra.setCallbacks({
+        onClick: (args) => {
+          if (args?.mouseEvent?.detail === 2) {
+            void tryEnterSketchOnDoubleClickFromScene(
+              args,
+              sceneInfra.renderer.domElement,
+              {
+                engineCommandManager: context.engineCommandManager,
+                kclManager: context.kclManager,
+                sceneInfra,
+              }
+            )
+          }
+        },
+      })
+    },
     'restore modeling camera controls': ({ context }) => {
       const camControls = context.kclManager.sceneInfra.camControls
+      camControls.cancelSketchCameraTransition()
       camControls.enablePan = true
       camControls.enableRotate = true
       camControls.syncDirection = 'engineToClient'
@@ -1712,93 +1718,39 @@ export const modelingMachine = setup({
           otherSelections: [],
         }
         if (setSelections.selectionType === 'singleCodeCursor') {
-          if (!setSelections.selection && kclManager.isShiftDown) {
+          const sel = setSelections.selection
+          const isEmpty =
+            !sel || (typeof sel === 'object' && !sel.entityRef && !sel.codeRef)
+          if (isEmpty && kclManager.isShiftDown) {
             // if the user is holding shift, but they didn't select anything
             // don't nuke their other selections (frustrating to have one bad click ruin your
             // whole selection)
             selections = {
-              graphSelections: selectionRanges.graphSelections,
+              graphSelections: selectionRanges.graphSelections || [],
               otherSelections: selectionRanges.otherSelections,
             }
-          } else if (!setSelections.selection && !kclManager.isShiftDown) {
+          } else if (isEmpty && !kclManager.isShiftDown) {
             selections = {
               graphSelections: [],
               otherSelections: [],
             }
-          } else if (setSelections.selection && !kclManager.isShiftDown) {
+          } else if (!isEmpty && !kclManager.isShiftDown) {
             selections = {
-              graphSelections: [setSelections.selection],
+              graphSelections: [sel],
               otherSelections: [],
             }
-          } else if (setSelections.selection && kclManager.isShiftDown) {
-            // selecting and deselecting multiple objects
-
-            /**
-             * There are two scenarios:
-             * 1. General case:
-             *    When selecting and deselecting edges,
-             *    faces or segment (during sketch edit)
-             *    we use its artifact ID to identify the selection
-             * 2. Initial sketch setup:
-             *    The artifact is not yet created
-             *    so we use the codeRef.range
-             */
-
-            let updatedSelections: typeof selectionRanges.graphSelections
-
-            // 1. General case: Artifact exists, use its ID
-            if (setSelections.selection.artifact?.id) {
-              // check if already selected
-              const alreadySelected = selectionRanges.graphSelections.some(
-                (selection) =>
-                  selection.artifact?.id ===
-                  setSelections.selection?.artifact?.id
-              )
-              if (alreadySelected && setSelections.selection?.artifact?.id) {
-                // remove it
-                updatedSelections = selectionRanges.graphSelections.filter(
-                  (selection) =>
-                    selection.artifact?.id !==
-                    setSelections.selection?.artifact?.id
-                )
-              } else {
-                // add it
-                updatedSelections = [
-                  ...selectionRanges.graphSelections,
-                  setSelections.selection,
-                ]
-              }
-            } else {
-              // 2. Initial sketch setup: Artifact not yet created – use codeRef.range
-              const selectionRange = JSON.stringify(
-                setSelections.selection?.codeRef?.range
-              )
-
-              // check if already selected
-              const alreadySelected = selectionRanges.graphSelections.some(
-                (selection) => {
-                  const existingRange = JSON.stringify(selection.codeRef?.range)
-                  return existingRange === selectionRange
-                }
-              )
-
-              if (alreadySelected && setSelections.selection?.codeRef?.range) {
-                // remove it
-                updatedSelections = selectionRanges.graphSelections.filter(
-                  (selection) =>
-                    JSON.stringify(selection.codeRef?.range) !== selectionRange
-                )
-              } else {
-                // add it
-                updatedSelections = [
-                  ...selectionRanges.graphSelections,
-                  setSelections.selection,
-                ]
-              }
-            }
-
+          } else if (!isEmpty && kclManager.isShiftDown) {
+            // Handle Shift key – compare V2 to V2 via selectionV2Equals
+            const newV2 = sel
+            const current = selectionRanges.graphSelections || []
+            const alreadySelected = current.some((s) =>
+              selectionV2Equals(s, newV2)
+            )
+            const updatedSelectionsV2 = alreadySelected
+              ? current.filter((s) => !selectionV2Equals(s, newV2))
+              : [...current, newV2]
             selections = {
-              graphSelections: updatedSelections,
+              graphSelections: updatedSelectionsV2,
               otherSelections: selectionRanges.otherSelections,
             }
           }
@@ -1952,7 +1904,7 @@ export const modelingMachine = setup({
         ) {
           if (kclManager.isShiftDown) {
             selections = {
-              graphSelections: selectionRanges.graphSelections,
+              graphSelections: selectionRanges.graphSelections || [],
               otherSelections: [setSelections.selection],
             }
           } else {
@@ -1975,15 +1927,11 @@ export const modelingMachine = setup({
               },
             })
 
-            if (codeMirrorSelection) {
-              // Default planes are non-code selections, so clear any previous
-              // graph selection still highlighted in the editor.
-              kclManager.editorView.dispatch({
-                selection: codeMirrorSelection,
-              })
-            }
+            kclManager.editorView.dispatch({
+              selection: codeMirrorSelection,
+            })
 
-            engineEvents?.forEach((event) => {
+            engineEvents.forEach((event) => {
               engineCommandManager
                 .sendSceneCommand(event)
                 .catch(reportRejection)
@@ -2050,7 +1998,7 @@ export const modelingMachine = setup({
         return {}
       }
     ),
-    'Set mouse state': assign(({ context, event }) => {
+    'Set mouse state': assign(({ context, event, self }) => {
       if (event.type !== 'Set mouse state') return {}
       const nextSegmentHoverMap = () => {
         if (event.data.type === 'isHovering') {
@@ -2080,15 +2028,27 @@ export const modelingMachine = setup({
           const pathToNodeString = JSON.stringify(
             mouseOnParent?.userData?.pathToNode
           )
-          const timeoutId = setTimeout(() => {
-            context.kclManager.sceneInfra.modelingSend({
+          const filePath = context.kclManager.path
+          const projectPath = context.kclManager.systemDeps.projectPath.peek()
+          // zds-performance-exception: feedback-lifetime -- Keep the visible toolbar reachable while the pointer crosses its 20px gap to the controls.
+          const timeoutId = window.setTimeout(() => {
+            const snapshot = self.getSnapshot()
+            if (
+              snapshot.status !== 'active' ||
+              snapshot.context.kclManager.path !== filePath ||
+              snapshot.context.kclManager.systemDeps.projectPath.peek() !==
+                projectPath ||
+              snapshot.context.segmentHoverMap[pathToNodeString] !== timeoutId
+            )
+              return
+            self.send({
               type: 'Set mouse state',
               data: {
                 type: 'timeoutEnd',
                 pathToNodeString,
               },
             })
-          }, OVERLAY_TIMEOUT_MS) as unknown as number
+          }, OVERLAY_TIMEOUT_MS)
           return {
             ...context.segmentHoverMap,
             [pathToNodeString]: timeoutId,
@@ -2127,16 +2087,9 @@ export const modelingMachine = setup({
         return {}
       },
     }),
-    'Center camera on selection': ({ context: { engineCommandManager } }) => {
-      engineCommandManager
-        .sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'default_camera_center_to_selection',
-            camera_movement: 'vantage',
-          },
-        })
+    'Center camera on selection': ({ context: { kclManager } }) => {
+      kclManager.sceneInfra.camControls
+        .centerOnSelection()
         .catch(reportRejection)
     },
     'Set sketchDetails': assign(({ context: { sketchDetails }, event }) => {
@@ -2232,21 +2185,18 @@ export const modelingMachine = setup({
       async (args: { input: { context: ModelingMachineContext } }) => {
         const context = args.input.context
         const { store, engineCommandManager, kclManager } = context
+        kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
+        const camControls = kclManager.sceneInfra.camControls
         try {
-          // When cancelling the sketch mode we should disable sketch mode within the engine.
-          await engineCommandManager.sendSceneCommand({
-            type: 'modeling_cmd_req',
-            cmd_id: uuidv4(),
-            cmd: { type: 'sketch_mode_disable' },
-          })
-
-          kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+          camControls.syncDirection = 'clientToEngine'
 
           if (store.cameraProjection?.current === 'perspective') {
-            await kclManager.sceneInfra.camControls.snapToPerspectiveBeforeHandingBackControlToEngine()
+            await camControls.snapToPerspectiveBeforeHandingBackControlToEngine()
+          } else {
+            await camControls.disableSketchMode()
           }
 
-          kclManager.sceneInfra.camControls.syncDirection = 'engineToClient'
+          camControls.syncDirection = 'engineToClient'
 
           // TODO: Re-evaluate if this pause/play logic is needed.
           // TODO: Do I need this video element?
@@ -2268,7 +2218,6 @@ export const modelingMachine = setup({
             })
             .catch(reportRejection)
         } finally {
-          const camControls = kclManager.sceneInfra.camControls
           kclManager.sceneEntitiesManager.tearDownSketch({ removeAxis: false })
           kclManager.sceneEntitiesManager.removeSketchGrid()
           camControls.enablePan = true
@@ -3189,7 +3138,12 @@ export const modelingMachine = setup({
           }
 
           const id = plane.type === 'extrudeFace' ? plane.faceId : plane.planeId
-          await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
+          await enterSketchModeAndSyncCamera(
+            engineCommandManager,
+            id,
+            kclManager.sceneInfra.camControls,
+            plane.type === 'extrudeFace'
+          )
           kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
           return {
             sketchEntryNodePath: [],
@@ -3198,6 +3152,8 @@ export const modelingMachine = setup({
             zAxis: plane.zAxis,
             yAxis: plane.yAxis,
             origin: plane.position,
+            animateTargetId: id,
+            animateTargetIsFace: plane.type === 'extrudeFace',
           }
         }
         const { modifiedAst, pathToNode } = startSketchOnDefault(
@@ -3210,9 +3166,10 @@ export const modelingMachine = setup({
           kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode
         kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
-        await letEngineAnimateAndSyncCamAfter(
+        await enterSketchModeAndSyncCamera(
           engineCommandManager,
-          plane.planeId
+          plane.planeId,
+          kclManager.sceneInfra.camControls
         )
 
         return {
@@ -3229,7 +3186,9 @@ export const modelingMachine = setup({
     'animate-to-sketch-solve': fromPromise(
       async ({
         input,
+        signal,
       }: {
+        signal: AbortSignal
         input:
           | {
               artifactOrPlaneId: ArtifactId | undefined
@@ -3238,7 +3197,6 @@ export const modelingMachine = setup({
               rustContext: RustContext
               engineCommandManager: ConnectionManager
               wasmInstance: ModuleType
-              defaultUnit?: ModelingMachineContext['store']['defaultUnit']
               projectRef?: { current: Project | undefined }
             }
           | undefined
@@ -3257,9 +3215,10 @@ export const modelingMachine = setup({
           rustContext,
           engineCommandManager,
           wasmInstance,
-          defaultUnit,
           projectRef,
         } = input
+        await rustContext.prepareForSketchInsertion()
+        await kclManager.flushPendingEditorExecution()
         if (kclManager.hasParseErrors()) {
           return reject(
             new Error('Unable to enter sketch while KCL has parse errors.')
@@ -3274,45 +3233,12 @@ export const modelingMachine = setup({
                 index: primitiveFaceSelection.primitiveIndex,
               }
 
-        if (primitiveFaceSelection && !primitiveFace) {
-          return reject(
-            new Error('Could not resolve the selected primitive face in KCL.')
-          )
-        }
-
-        if (primitiveFaceSelection) {
-          const faceInfo = await kclManager.sceneEntitiesManager.getFaceDetails(
-            primitiveFaceSelection.entityId
-          )
-          if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) {
-            return reject(
-              new Error(
-                'Could not get details for the selected primitive face.'
-              )
-            )
-          }
-          const { origin, z_axis, y_axis } = faceInfo
-          result = {
-            type: 'extrudeFace',
-            faceId: primitiveFaceSelection.entityId,
-            faceInfo: { type: 'primitiveFace' },
-            position: [origin.x, origin.y, origin.z].map(
-              (coordinate) =>
-                coordinate / kclManager.sceneInfra.baseUnitMultiplier
-            ) as [number, number, number],
-            zAxis: [z_axis.x, z_axis.y, z_axis.z],
-            yAxis: [y_axis.x, y_axis.y, y_axis.z],
-            sketchPathToNode: [],
-            extrudePathToNode: [],
-          }
-        } else {
-          const defaultResult = getDefaultSketchPlaneData(artifactOrPlaneId, {
-            sceneInfra: kclManager.sceneInfra,
-            rustContext,
-          })
-          if (!err(defaultResult) && defaultResult) {
-            result = defaultResult
-          }
+        const defaultResult = getDefaultSketchPlaneData(artifactOrPlaneId, {
+          sceneInfra: kclManager.sceneInfra,
+          rustContext,
+        })
+        if (!err(defaultResult) && defaultResult) {
+          result = defaultResult
         }
 
         // Look up the artifact from the artifact graph for getOffsetSketchPlaneData
@@ -3343,23 +3269,58 @@ export const modelingMachine = setup({
             result = sweepFaceSelected
           }
         }
+        if (!result && primitiveFaceSelection) {
+          if (!primitiveFace) {
+            return reject(
+              new Error('Could not resolve the selected primitive face in KCL.')
+            )
+          }
+          const faceInfo = await kclManager.sceneEntitiesManager.getFaceDetails(
+            primitiveFaceSelection.entityId
+          )
+          if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) {
+            return reject(
+              new Error(
+                'Could not get details for the selected primitive face.'
+              )
+            )
+          }
+          const { origin, z_axis, y_axis } = faceInfo
+          result = {
+            type: 'extrudeFace',
+            faceId: primitiveFaceSelection.entityId,
+            faceInfo: { type: 'primitiveFace' },
+            position: [origin.x, origin.y, origin.z].map(
+              (coordinate) =>
+                coordinate / kclManager.sceneInfra.baseUnitMultiplier
+            ) as [number, number, number],
+            zAxis: [z_axis.x, z_axis.y, z_axis.z],
+            yAxis: [y_axis.x, y_axis.y, y_axis.z],
+            sketchPathToNode: [],
+            extrudePathToNode: [],
+          }
+        }
         if (!result) {
           return reject(new Error('Please select a valid sketch plane.'))
         }
 
-        const legacyExtrudeFaceTemporaryCompat: ExtrudeFacePlane | null =
+        const selectedFaceArtifact =
+          result.type === 'extrudeFace'
+            ? kclManager.artifactGraph.get(result.faceId)
+            : undefined
+        const faceRequiringSourceMaterialization: ExtrudeFacePlane | null =
           result.type === 'extrudeFace' &&
-          result.faceInfo.type === 'wall' &&
-          isFaceFromLegacySketch(result.faceId, kclManager.artifactGraph)
+          (selectedFaceArtifact?.type === 'edgeCut' ||
+            (result.faceInfo.type === 'wall' &&
+              isFaceFromLegacySketch(result.faceId, kclManager.artifactGraph)))
             ? result
             : null
 
-        if (legacyExtrudeFaceTemporaryCompat) {
-          // Temporary compatibility branch for legacy sketch V1.
-          // Remove this once sketch-on-face always originates from sketch
-          // blocks and no longer needs a JS-side code mod before sketch solve.
+        if (faceRequiringSourceMaterialization) {
+          // Edge-cut faces and legacy sketch V1 walls need a concrete Face
+          // expression before the Rust frontend can create a sketch on them.
           const legacyFaceArtifact = kclManager.artifactGraph.get(
-            legacyExtrudeFaceTemporaryCompat.faceId
+            faceRequiringSourceMaterialization.faceId
           )
           const legacyFaceCodeRef = legacyFaceArtifact
             ? getFaceCodeRef(legacyFaceArtifact)
@@ -3374,15 +3335,16 @@ export const modelingMachine = setup({
             kclManager.ast,
             {
               artifact: legacyFaceArtifact,
+              entityRef: { type: 'face', face_id: legacyFaceArtifact.id },
               codeRef: legacyFaceCodeRef,
             },
-            legacyExtrudeFaceTemporaryCompat.sketchPathToNode,
-            legacyExtrudeFaceTemporaryCompat.extrudePathToNode,
+            faceRequiringSourceMaterialization.sketchPathToNode,
+            faceRequiringSourceMaterialization.extrudePathToNode,
             kclManager.artifactGraph,
             wasmInstance
           )
           if (err(legacySketchBlock)) {
-            return reject(new Error('Incompatible face, please try another'))
+            return reject(legacySketchBlock)
           }
 
           await updateModelingState(
@@ -3409,9 +3371,9 @@ export const modelingMachine = setup({
             kclManager,
             rustContext,
             engineCommandManager,
-            defaultUnit,
             projectRef,
             wasmInstance,
+            signal,
           })
         }
 
@@ -3431,7 +3393,11 @@ export const modelingMachine = setup({
           sketchArgs = {
             on: { default: toPlaneName(result.plane) },
           }
-        } else if (primitiveFace) {
+        } else if (
+          result.type === 'extrudeFace' &&
+          result.faceInfo.type === 'primitiveFace' &&
+          primitiveFace
+        ) {
           if (setProgramOutcome.type !== 'Success') {
             return reject(
               new Error('Could not update SceneGraph before creating sketch.')
@@ -3477,12 +3443,7 @@ export const modelingMachine = setup({
             0, // projectId - using 0 as placeholder
             0, // fileId - using 0 as placeholder
             0, // version - using 0 as placeholder
-            sketchArgs,
-            {
-              settings: {
-                modeling: { base_unit: defaultUnit?.current ?? 'mm' },
-              },
-            }
+            sketchArgs
           )
         } catch (error) {
           await rustContext.hackSetProgram(
@@ -3498,7 +3459,15 @@ export const modelingMachine = setup({
 
         const id =
           result.type === 'extrudeFace' ? result.faceId : result.planeId
-        await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
+        await enterSketchModeAndSyncCamera(
+          engineCommandManager,
+          id,
+          kclManager.sceneInfra.camControls,
+          result.type === 'extrudeFace'
+        )
+        if (engineCommandManager.geometryOnly) {
+          await positionLocalSketchSolveCamera(kclManager, result, signal)
+        }
 
         kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
         kclManager.updateCodeEditor(
@@ -3521,14 +3490,15 @@ export const modelingMachine = setup({
     'animate-to-existing-sketch-solve': fromPromise(
       async ({
         input,
+        signal,
       }: {
+        signal: AbortSignal
         input:
           | {
               artifactId: ArtifactId | undefined
               kclManager: KclManager
               rustContext: RustContext
               engineCommandManager: ConnectionManager
-              defaultUnit?: ModelingMachineContext['store']['defaultUnit']
               projectRef?: { current: Project | undefined }
             }
           | undefined
@@ -3547,7 +3517,6 @@ export const modelingMachine = setup({
           kclManager,
           rustContext,
           engineCommandManager,
-          defaultUnit,
           projectRef,
         } = input
         const wasmInstance = await kclManager.wasmInstancePromise
@@ -3565,9 +3534,9 @@ export const modelingMachine = setup({
           kclManager,
           rustContext,
           engineCommandManager,
-          defaultUnit,
           projectRef,
           wasmInstance,
+          signal,
         })
       }
     ),
@@ -3712,7 +3681,9 @@ export const modelingMachine = setup({
     'setup-client-side-sketch-segments': fromPromise(
       async ({
         input: { sketchDetails, selectionRanges, kclManager },
+        signal,
       }: {
+        signal: AbortSignal
         input: {
           sketchDetails: SketchDetails | null
           selectionRanges: Selections
@@ -3727,6 +3698,18 @@ export const modelingMachine = setup({
           // empty if its the first profile in a sketch, but we still need to tear down and cancel the current tool properly.
           kclManager.sceneInfra.resetMouseListeners()
           kclManager.sceneEntitiesManager.tearDownSketch({ removeAxis: false })
+          const plane = kclManager.sceneEntitiesManager.intersectionPlane
+          plane.quaternion.copy(
+            quaternionFromUpNForward(
+              new Vector3(...sketchDetails.yAxis),
+              new Vector3(...sketchDetails.zAxis)
+            )
+          )
+          plane.position.set(...sketchDetails.origin)
+          await kclManager.sceneInfra.camControls.transitionToSketch(
+            plane,
+            signal
+          )
           return
         }
         kclManager.sceneInfra.resetMouseListeners()
@@ -3740,6 +3723,16 @@ export const modelingMachine = setup({
           selectionRanges,
         })
         kclManager.sceneInfra.resetMouseListeners()
+
+        const sketchGroup = kclManager.sceneInfra.scene.children.find(
+          (object) => object.userData.type === SKETCH_GROUP_SEGMENTS
+        )
+        if (sketchGroup) {
+          await kclManager.sceneInfra.camControls.transitionToSketch(
+            sketchGroup,
+            signal
+          )
+        }
 
         kclManager.sceneEntitiesManager.setupSketchIdleCallbacks({
           sketchEntryNodePath: sketchDetails.sketchEntryNodePath,
@@ -3769,7 +3762,14 @@ export const modelingMachine = setup({
           engineCommandManager: ConnectionManager
         }
       }): Promise<ModelingMachineContext['sketchDetails']> => {
-        const artifact = selectionRanges.graphSelections[0].artifact
+        const firstResolved = selectionRanges.graphSelections[0]
+          ? resolveToCodeRef(
+              selectionRanges.graphSelections[0],
+              kclManager.artifactGraph
+            )
+          : null
+        const artifact = firstResolved?.artifact
+        if (!artifact) return Promise.reject(new Error('No selection artifact'))
         const plane = getPlaneFromArtifact(artifact, kclManager.artifactGraph)
         if (err(plane)) return Promise.reject(plane)
         // if the user selected a segment, make sure we enter the right sketch as there can be multiple on a plane
@@ -3831,9 +3831,10 @@ export const modelingMachine = setup({
               kclManager.ast,
               planeCodeRef.range
             )
-            await letEngineAnimateAndSyncCamAfter(
+            await enterSketchModeAndSyncCamera(
               engineCommandManager,
-              artifact.id
+              artifact.id,
+              kclManager.sceneInfra.camControls
             )
             const normal = crossProduct(planeVar.xAxis, planeVar.yAxis)
             return {
@@ -3851,9 +3852,11 @@ export const modelingMachine = setup({
           await kclManager.sceneEntitiesManager.getSketchOrientationDetails(
             sketch.value
           )
-        await letEngineAnimateAndSyncCamAfter(
+        await enterSketchModeAndSyncCamera(
           engineCommandManager,
-          info?.sketchDetails?.faceId || ''
+          info?.sketchDetails?.faceId || '',
+          kclManager.sceneInfra.camControls,
+          sketch.value.on.type !== 'plane'
         )
 
         const sketchArtifact = kclManager.artifactGraph.get(mainPath)
@@ -3884,6 +3887,7 @@ export const modelingMachine = setup({
             (a) => a / kclManager.sceneInfra.baseUnitMultiplier
           ) as [number, number, number],
           animateTargetId: info?.sketchDetails?.faceId || '',
+          animateTargetIsFace: sketch.value.on.type !== 'plane',
         }
       }
     ),
@@ -4292,6 +4296,9 @@ export const modelingMachine = setup({
 
     /* Below are recent modeling codemods that are using updateModelinState,
      * trigger toastError on Error, and have the 'no kcl errors' guard yet */
+    namedViewAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Named View'])
+    ),
     extrudeAstMod: fromPromise(
       createModelingCodemodActor(modelingCommandCodemods.Extrude)
     ),
@@ -4355,13 +4362,19 @@ export const modelingMachine = setup({
         return new Promise((resolve, reject) => {
           if (!selectionRanges) {
             reject(new Error(deletionErrorMessage))
+            return
           }
-
-          const selection = selectionRanges.graphSelections[0]
-          if (!selectionRanges) {
+          const firstResolved = selectionRanges.graphSelections[0]
+            ? resolveToCodeRef(
+                selectionRanges.graphSelections[0],
+                systemDeps.kclManager.artifactGraph
+              )
+            : null
+          const selection = firstResolved
+          if (!selection) {
             reject(new Error(deletionErrorMessage))
+            return
           }
-
           deleteSelectionPromise({ selection, systemDeps })
             .then((result) => {
               if (err(result)) {
@@ -4499,13 +4512,14 @@ export const modelingMachine = setup({
               kclManager: KclManager
               rustContext: RustContext
               defaultUnit?: ModelingMachineContext['store']['defaultUnit']
+              fileName: string
             }
           | undefined
       }) => {
         if (!input || !input.data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
         }
-        const { data, kclManager, rustContext, defaultUnit } = input
+        const { data, kclManager, rustContext, defaultUnit, fileName } = input
 
         if (kclManager.hasErrors() || kclManager.ast.body.length === 0) {
           let errorMessage = 'Unable to Export '
@@ -4519,16 +4533,7 @@ export const modelingMachine = setup({
           return new Error(errorMessage)
         }
 
-        let fileName = (kclManager.currentFileName ?? 'output.kcl')?.replace(
-          '.kcl',
-          `.${data.type}`
-        )
-        // Ensure the file has an extension.
-        if (!fileName.includes('.')) {
-          fileName += `.${data.type}`
-        }
-
-        const { up, scale, ...formatData } = data
+        const { up, scale, schema, ...formatData } = data
         const format = {
           ...formatData,
         } as Partial<OutputFormat3d>
@@ -4538,16 +4543,32 @@ export const modelingMachine = setup({
           // Fall back to app default units if the project setting is absent.
           DEFAULT_DEFAULT_LENGTH_UNIT
 
+        if (format.type === 'gltf' || format.type === 'step') {
+          const { camControls } = kclManager.sceneInfra
+          format.views = namedViewsForExport({
+            artifactGraph: kclManager.artifactGraph,
+            filenames: kclManager.execState.filenames,
+            fallbackDistance: camControls.camera.position.distanceTo(
+              camControls.target
+            ),
+          })
+        }
+
         // Set all the un-configurable defaults here.
         if (format.type === 'gltf') {
           format.presentation = 'pretty'
+        }
+
+        if (format.type === 'step') {
+          format.schema = schema ?? StepSchema.Ap242
         }
 
         if (
           format.type === 'obj' ||
           format.type === 'ply' ||
           format.type === 'step' ||
-          format.type === 'stl'
+          format.type === 'stl' ||
+          format.type === 'rhino'
         ) {
           // Configure output orientation from export options.
           format.coords =
@@ -4578,7 +4599,8 @@ export const modelingMachine = setup({
           format.type === 'obj' ||
           format.type === 'stl' ||
           format.type === 'ply' ||
-          format.type === 'step'
+          format.type === 'step' ||
+          format.type === 'rhino'
         ) {
           format.units = exportScale
         }
@@ -4601,7 +4623,12 @@ export const modelingMachine = setup({
           return
         }
 
-        await exportSave({ files, toastId, fileName })
+        await exportSave({
+          fileOperations: kclManager.systemDeps.fileOperations,
+          files,
+          toastId,
+          fileName,
+        })
       }
     ),
     makeFromEngine: fromPromise(
@@ -4840,6 +4867,10 @@ export const modelingMachine = setup({
 
         // Modeling codemods
 
+        'Named View': {
+          target: 'Applying named view',
+        },
+
         Extrude: {
           target: 'Applying extrude',
         },
@@ -4920,12 +4951,12 @@ export const modelingMachine = setup({
           target: 'Applying scale',
         },
 
-        Clone: {
-          target: 'Applying clone',
-        },
-
         'Mirror 3D': {
           target: 'Applying Mirror 3D',
+        },
+
+        Clone: {
+          target: 'Applying clone',
         },
 
         Hide: {
@@ -5054,6 +5085,7 @@ export const modelingMachine = setup({
       },
 
       entry: [
+        'set modeling idle double-click callback',
         'restore modeling camera controls',
         'reset client scene mouse handlers',
       ],
@@ -5423,8 +5455,29 @@ export const modelingMachine = setup({
               target: 'SketchIdle',
               guard: 'is editing existing sketch',
             },
+            {
+              target: 'Position camera for new sketch',
+              guard: ({ context }) => context.engineCommandManager.geometryOnly,
+            },
             'Line tool',
           ],
+        },
+
+        'Position camera for new sketch': {
+          invoke: {
+            src: 'setup-client-side-sketch-segments',
+            input: ({ context }) => ({
+              sketchDetails: context.sketchDetails,
+              selectionRanges: context.selectionRanges,
+              kclManager: context.kclManager,
+              wasmInstance: context.wasmInstance,
+            }),
+            onDone: 'Line tool',
+            onError: {
+              target: 'undo startSketchOn',
+              actions: ({ event }) => reportRejection(event.error),
+            },
+          },
         },
 
         'Tangential arc to': {
@@ -6476,16 +6529,13 @@ export const modelingMachine = setup({
             'equip tool': {
               actions: ['forward event to sketch solve if active'],
             },
+            'pick hovered tool': {
+              actions: ['forward event to sketch solve if active'],
+            },
             'unequip tool': {
               actions: ['forward event to sketch solve if active'],
             },
             Dimension: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            HorizontalDistance: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            VerticalDistance: {
               actions: ['forward event to sketch solve if active'],
             },
             construction: {
@@ -6495,6 +6545,9 @@ export const modelingMachine = setup({
               actions: ['forward event to sketch solve if active'],
             },
             'delete selected': {
+              actions: ['forward event to sketch solve if active'],
+            },
+            'sketch source changed': {
               actions: ['forward event to sketch solve if active'],
             },
             'update sketch outcome': {
@@ -6529,12 +6582,32 @@ export const modelingMachine = setup({
             },
             onError: {
               target: '#Modeling.idle',
-              actions: ['reset sketch metadata'],
+              actions: ['toastError', 'reset sketch metadata'],
             },
           },
         },
       },
       description: `Actor defined in separate file`,
+    },
+
+    'Applying named view': {
+      invoke: {
+        src: 'namedViewAstMod',
+        id: 'namedViewAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Named View') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
     },
 
     'Applying extrude': {
@@ -6806,7 +6879,6 @@ export const modelingMachine = setup({
           return {
             data: event.data,
             kclManager: context.kclManager,
-            engineCommandManager: context.engineCommandManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
@@ -6828,7 +6900,6 @@ export const modelingMachine = setup({
           return {
             data: event.data,
             kclManager: context.kclManager,
-            engineCommandManager: context.engineCommandManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
@@ -6871,7 +6942,10 @@ export const modelingMachine = setup({
           if (event.type !== 'Prompt-to-edit' || !event.data) {
             return {
               prompt: '',
-              selection: { graphSelections: [], otherSelections: [] },
+              selection: {
+                graphSelections: [],
+                otherSelections: [],
+              },
             }
           }
           return event.data
@@ -6990,12 +7064,12 @@ export const modelingMachine = setup({
       },
     },
 
-    'Applying clone': {
+    'Applying Mirror 3D': {
       invoke: {
-        src: 'cloneAstMod',
-        id: 'cloneAstMod',
+        src: 'mirror3DAstMod',
+        id: 'mirror3DAstMod',
         input: ({ event, context }) => {
-          if (event.type !== 'Clone') return undefined
+          if (event.type !== 'Mirror 3D') return undefined
           return {
             data: event.data,
             kclManager: context.kclManager,
@@ -7011,12 +7085,12 @@ export const modelingMachine = setup({
       },
     },
 
-    'Applying Mirror 3D': {
+    'Applying clone': {
       invoke: {
-        src: 'mirror3DAstMod',
-        id: 'mirror3DAstMod',
+        src: 'cloneAstMod',
+        id: 'cloneAstMod',
         input: ({ event, context }) => {
-          if (event.type !== 'Mirror 3D') return undefined
+          if (event.type !== 'Clone') return undefined
           return {
             data: event.data,
             kclManager: context.kclManager,
@@ -7024,7 +7098,7 @@ export const modelingMachine = setup({
             wasmInstance: context.wasmInstance,
           }
         },
-        onDone: 'idle',
+        onDone: ['idle'],
         onError: {
           target: 'idle',
           actions: 'toastError',
@@ -7442,12 +7516,44 @@ export const modelingMachine = setup({
         id: 'exportFromEngine',
         input: ({ event, context }) => {
           if (event.type !== 'Export') return undefined
+          const project = context.projectRef?.current
+          const currentFileName = context.kclManager.currentFileName ?? ''
+          // start with the file name by default, eg. "other.kcl"
+          let fileName = currentFileName
+          if (currentFileName === PROJECT_ENTRYPOINT && project) {
+            // currentFileName is "main.kcl"
+
+            const projectRelativePath = toProjectRelativePath(
+              project.path,
+              context.kclManager.path
+            )
+            if (projectRelativePath === PROJECT_ENTRYPOINT) {
+              // root "main.kcl" -> use project title or directory name
+              fileName = project.title?.trim() || project.name
+            } else if (!projectRelativePath.startsWith('../')) {
+              // "subfolder/main.kcl" -> export as "subfolder.gltf" (in case gltf format)
+              fileName =
+                webSafePathSplit(projectRelativePath).at(-2) || currentFileName
+            }
+          }
+          fileName = fileName.replace(/\.kcl$/i, '') // remove trailing .kcl
+          fileName = sanitizeProjectName(fileName, 'output') // remove slash, backslash
+          let extension: string = event.data.type
+
+          if (event.data.type === 'gltf' && event.data.storage === 'binary') {
+            extension = 'glb'
+          } else if (event.data.type === 'rhino') {
+            extension = '3dm'
+          }
+
+          fileName += `.${extension}` // add file extension
+
           return {
             data: event.data,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             defaultUnit: context.store.defaultUnit,
-            fileName: context.fileName,
+            fileName,
           }
         },
         onDone: ['idle'],
@@ -7619,21 +7725,47 @@ export const modelingMachine = setup({
         },
         input: ({ event, context }) => {
           if (event.type !== 'Select sketch solve plane') return undefined
-          const primitiveFaceSelection =
-            context.selectionRanges.otherSelections.find(
-              (selection): selection is EnginePrimitiveSelection =>
-                isEnginePrimitiveSelection(selection) &&
-                selection.entityId === event.data &&
-                selection.primitiveType === 'face'
+          const graphFaceSelection =
+            context.selectionRanges.graphSelections.find(
+              (candidate) =>
+                candidate.engineEntityId === event.data ||
+                (candidate.entityRef?.type === 'face' &&
+                  candidate.entityRef.face_id === event.data)
             )
+          const graphFaceTopology = graphFaceSelection
+            ? getEngineTopologyFallbackNormalized(graphFaceSelection)
+            : null
+          let primitiveFaceReference: EnginePrimitiveSelection | undefined
+          if (
+            graphFaceSelection?.entityRef?.type === 'face' &&
+            graphFaceTopology
+          ) {
+            primitiveFaceReference = {
+              type: 'enginePrimitive',
+              entityId:
+                graphFaceSelection.engineEntityId ??
+                graphFaceSelection.entityRef.face_id,
+              parentEntityId: graphFaceTopology.parentId,
+              primitiveIndex: graphFaceTopology.primitiveIndex,
+              primitiveType: 'face',
+            }
+          } else {
+            // Legacy selections store untagged generated faces separately.
+            primitiveFaceReference =
+              context.selectionRanges.otherSelections.find(
+                (selection): selection is EnginePrimitiveSelection =>
+                  isEnginePrimitiveSelection(selection) &&
+                  selection.entityId === event.data &&
+                  selection.primitiveType === 'face'
+              )
+          }
           return {
             artifactOrPlaneId: event.data,
-            primitiveFaceSelection,
+            primitiveFaceSelection: primitiveFaceReference,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             engineCommandManager: context.engineCommandManager,
             wasmInstance: context.wasmInstance,
-            defaultUnit: context.store.defaultUnit,
             projectRef: context.projectRef,
           }
         },
@@ -7650,22 +7782,28 @@ export const modelingMachine = setup({
               kclManager: context.kclManager,
               rustContext: context.rustContext,
               engineCommandManager: context.engineCommandManager,
-              defaultUnit: context.store.defaultUnit,
               projectRef: context.projectRef,
             }
           }
           if (event.type === 'Enter sketch') {
-            const sketchBlockArtifact = getSelectedSketchBlockArtifact({
-              artifactGraph: context.kclManager.artifactGraph,
-              selectionRanges: context.selectionRanges,
-            })
-            if (sketchBlockArtifact?.id) {
+            // Get artifact ID from selection
+            const firstResolved = context.selectionRanges.graphSelections[0]
+              ? resolveToCodeRef(
+                  context.selectionRanges.graphSelections[0],
+                  context.kclManager.artifactGraph
+                )
+              : null
+            const artifact = firstResolved?.artifact
+            const sketchBlock = getSketchBlockForArtifact(
+              artifact,
+              context.kclManager.artifactGraph
+            )
+            if (sketchBlock?.id) {
               return {
-                artifactId: sketchBlockArtifact.id,
+                artifactId: sketchBlock.id,
                 kclManager: context.kclManager,
                 rustContext: context.rustContext,
                 engineCommandManager: context.engineCommandManager,
-                defaultUnit: context.store.defaultUnit,
                 projectRef: context.projectRef,
               }
             }

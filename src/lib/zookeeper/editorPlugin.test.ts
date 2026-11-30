@@ -1,12 +1,31 @@
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
-  type ZookeeperEditPatch,
-  applyZookeeperEditPatch,
+  applyZookeeperEditPatch as applyZookeeperEditPatchWithFileOperations,
   mergeZookeeperEditPatches,
+  type ZookeeperEditPatch,
 } from '@src/lib/zookeeper/editorPlugin'
-import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
-import fsZds from '@src/lib/fs-zds'
 import { createTwoFilesPatch } from 'diff'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const clientErrorMocks = vi.hoisted(() => ({
+  reportFileOperationError: vi.fn(),
+}))
+
+const applyZookeeperEditPatch = (
+  args: Omit<
+    Parameters<typeof applyZookeeperEditPatchWithFileOperations>[0],
+    'fileOperations'
+  >
+) =>
+  applyZookeeperEditPatchWithFileOperations({
+    ...args,
+    fileOperations: testFileOperations,
+  })
+
+vi.mock('@src/lib/fileSystem/operationErrors', () => ({
+  reportFileOperationError: clientErrorMocks.reportFileOperationError,
+}))
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({
@@ -17,6 +36,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  clientErrorMocks.reportFileOperationError.mockClear()
 })
 
 describe('Zookeeper history patch replay', () => {
@@ -583,6 +603,7 @@ describe('Zookeeper history patch replay', () => {
     const modifiedPath = fsZds.join(projectPath, 'modified.kcl')
     const createdPath = fsZds.join(projectPath, 'created.kcl')
     const originalWriteFile = fsZds.writeFile.bind(fsZds)
+    const writeError = new Error('disk write failed')
     let shouldFailModifiedWrite = true
 
     await fsZds.mkdir(projectPath, { recursive: true })
@@ -594,7 +615,8 @@ describe('Zookeeper history patch replay', () => {
     vi.spyOn(fsZds, 'writeFile').mockImplementation(async (path, data) => {
       if (path === modifiedPath && shouldFailModifiedWrite) {
         shouldFailModifiedWrite = false
-        throw new Error('disk write failed')
+        await originalWriteFile(path, data)
+        throw writeError
       }
       return originalWriteFile(path, data)
     })
@@ -624,12 +646,31 @@ describe('Zookeeper history patch replay', () => {
           },
           direction: 'redo',
         })
-      ).rejects.toThrow('disk write failed')
+      ).rejects.toMatchObject({
+        _tag: 'FileIoFailure',
+        cause: writeError,
+      })
 
       await expect(fsZds.readFile(createdPath, 'utf8')).rejects.toThrow()
       await expect(fsZds.readFile(modifiedPath, 'utf8')).resolves.toBe(
         'length = 10\n'
       )
+      expect(clientErrorMocks.reportFileOperationError).toHaveBeenCalledWith({
+        error: expect.objectContaining({
+          _tag: 'FileIoFailure',
+          cause: writeError,
+        }),
+        operation: 'zookeeper_history_replay',
+        risk: 'destructive',
+        source: 'ZookeeperEditor',
+        extra: {
+          phase: 'write',
+          totalCount: 2,
+          completedCount: 1,
+          rollbackAttemptedCount: 2,
+          rollbackFailureCount: 0,
+        },
+      })
     } finally {
       await fsZds.rm(projectPath, { recursive: true, force: true })
     }

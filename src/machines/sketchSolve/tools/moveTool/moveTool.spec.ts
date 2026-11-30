@@ -6,10 +6,16 @@ import type {
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
+import { InfiniteGridRenderer } from '@src/clientSideScene/InfiniteGridRenderer'
 import { DISTANCE_CONSTRAINT_LABEL } from '@src/clientSideScene/sceneConstants'
-import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import type { GridSnapOptions } from '@src/clientSideScene/gridUtils'
+import type {
+  OnMouseEnterLeaveArgs,
+  SceneInfra,
+} from '@src/clientSideScene/sceneInfra'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import { emptyOperationsByModule } from '@src/lang/wasm'
+import { createSettings } from '@src/lib/settings/initialSettings'
 import type { Themes } from '@src/lib/theme'
 import { isArray } from '@src/lib/utils'
 import { segmentUtilsMap } from '@src/machines/sketchSolve/segments'
@@ -23,9 +29,11 @@ import {
   createOnDragCallback,
   createOnDragEndCallback,
   createOnDragStartCallback,
+  isPointerWithinConstraintPopupBridge,
   setUpOnDragAndSelectionClickCallbacks,
 } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
 import { Group, OrthographicCamera, Vector2, Vector3 } from 'three'
+import type { Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 function createDeferred<T>() {
@@ -38,6 +46,50 @@ function createDeferred<T>() {
 
   return { promise, resolve, reject }
 }
+
+describe('constraint popup pointer ownership', () => {
+  it('keeps icons reachable through their gap and dismisses outside their bounds', () => {
+    const camera = new OrthographicCamera(-50, 50, 50, -50, 0.1, 100)
+    camera.position.set(0, 0, 10)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld(true)
+    const scene = new Group()
+    const sketchSolveGroup = new Group()
+    scene.add(sketchSolveGroup)
+    const icons = new Group()
+    const popup = { segmentId: 3, position: [0, 0] satisfies [number, number] }
+    icons.userData.constraintHoverPopup = popup
+    icons.userData.hitObjects = [
+      { type: 'screenRect', center: [20, 10, 0], sizePx: [12, 12] },
+    ]
+    sketchSolveGroup.add(icons)
+    const view = {
+      scene,
+      camera,
+      viewportSize: new Vector2(200, 200),
+      sketchSolveGroup,
+    }
+
+    expect(
+      isPointerWithinConstraintPopupBridge(popup, [0, 0], [10, 5], view)
+    ).toBe(true)
+    expect(
+      isPointerWithinConstraintPopupBridge(popup, [0, 0], [20, 10], view)
+    ).toBe(true)
+    expect(
+      isPointerWithinConstraintPopupBridge(popup, [0, 0], [35, 25], view)
+    ).toBe(false)
+    expect(
+      isPointerWithinConstraintPopupBridge(popup, [0, 0], [-10, 0], view)
+    ).toBe(false)
+
+    // Rendered icons belonging to another segment cannot keep this popup alive.
+    icons.userData.constraintHoverPopup = { segmentId: 4, position: [0, 0] }
+    expect(
+      isPointerWithinConstraintPopupBridge(popup, [0, 0], [10, 5], view)
+    ).toBe(false)
+  })
+})
 
 function createTestMouseEvent(detail = 1): MouseEvent {
   return new MouseEvent('click', {
@@ -64,6 +116,7 @@ function createConstraintApiObject({
   type,
   line = 3,
   arc = 3,
+  segments,
   points,
   labelPosition,
 }: {
@@ -76,8 +129,10 @@ function createConstraintApiObject({
     | 'Vertical'
     | 'Radius'
     | 'Diameter'
+    | 'Angle'
   line?: number
   arc?: number
+  segments?: Array<number | 'ORIGIN'>
   points?: Array<number | 'ORIGIN'>
   labelPosition?: {
     x: { value: number; units: 'Mm' }
@@ -92,7 +147,7 @@ function createConstraintApiObject({
   ) {
     constraint = {
       type,
-      points: points ?? [1, 2],
+      segments: segments ?? [1, 2],
       distance: { value: 10, units: 'Mm' },
       ...(labelPosition ? { labelPosition } : {}),
       source: {
@@ -119,6 +174,17 @@ function createConstraintApiObject({
       ...(labelPosition ? { labelPosition } : {}),
       source: {
         expr: '10',
+        is_literal: true,
+      },
+    }
+  } else if (type === 'Angle') {
+    constraint = {
+      type,
+      lines: [3, 4],
+      angle: { value: 60, units: 'Deg' },
+      ...(labelPosition ? { labelPosition } : {}),
+      source: {
+        expr: '60',
         is_literal: true,
       },
     }
@@ -165,6 +231,10 @@ function createDragSnappingDeps() {
     getLastGoodPreview: vi.fn(() => null),
     setLastGoodPreview: vi.fn(),
     getDragStartOutcome: vi.fn(() => null),
+    onClearDragSnapping: vi.fn(),
+    getGridSnapOptions: vi.fn<() => GridSnapOptions | undefined>(
+      () => undefined
+    ),
   }
 }
 
@@ -176,6 +246,7 @@ function setUpMoveToolCallbacks({
   sketchId = 0,
   showNonVisualConstraints = false,
   constraintHoverPopups = [],
+  snapToGrid = false,
   getSceneObjectByName,
 }: {
   apiObjects?: ApiObject[]
@@ -188,12 +259,24 @@ function setUpMoveToolCallbacks({
     segmentId: number
     position: [number, number]
   }>
-  getSceneObjectByName?: (name: string) => unknown
+  snapToGrid?: boolean
+  getSceneObjectByName?: (name: string) => Object3D | null
 }) {
   let callbacks: Record<string, unknown> = {}
-  const getObjectByName = vi.fn(
-    (name: string) => getSceneObjectByName?.(name) ?? null
-  )
+  const gridRenderer = snapToGrid ? new InfiniteGridRenderer() : null
+  if (gridRenderer) {
+    vi.spyOn(gridRenderer, 'getPixelsPerBaseUnit').mockReturnValue(100)
+  }
+  const scene = new Group()
+  const getObjectByName = vi
+    .spyOn(scene, 'getObjectByName')
+    .mockImplementation(
+      (name: string) =>
+        getSceneObjectByName?.(name) ??
+        (name === 'InfiniteGridRenderer'
+          ? (gridRenderer ?? undefined)
+          : undefined)
+    )
   let planeIntersectPoint = {
     twoD: new Vector2(0, 0),
     threeD: new Vector3(0, 0, 0),
@@ -208,15 +291,14 @@ function setUpMoveToolCallbacks({
     setCallbacks: vi.fn((nextCallbacks) => {
       callbacks = nextCallbacks as Record<string, unknown>
     }),
-    scene: {
-      getObjectByName,
-    },
+    scene,
     camControls: { camera },
     renderer: {
       domElement: {
         clientWidth: 100,
         clientHeight: 100,
       },
+      getDrawingBufferSize: vi.fn((target: Vector2) => target.set(1_000, 800)),
     },
     getPlaneIntersectPoint: vi.fn(() => planeIntersectPoint),
     getClientSceneScaleFactor: vi.fn(() => 1),
@@ -274,6 +356,12 @@ function setUpMoveToolCallbacks({
     }),
   }
 
+  const settings = createSettings()
+  settings.modeling.snapToGrid.user = snapToGrid
+  settings.modeling.fixedSizeGrid.user = true
+  settings.modeling.majorGridSpacing.user = 2
+  settings.modeling.minorGridsPerMajor.user = 4
+  settings.modeling.snapsPerMinor.user = 2
   const context = {
     sceneInfra,
     rustContext: {
@@ -286,9 +374,7 @@ function setUpMoveToolCallbacks({
       settingsActor: {
         send: vi.fn(),
         getSnapshot: vi.fn(() => ({
-          context: {
-            app: {},
-          },
+          context: settings,
         })),
       },
     },
@@ -327,6 +413,9 @@ function setUpMoveToolCallbacks({
   }
 
   return {
+    onMouseLeave: callbacks.onMouseLeave as (
+      args: OnMouseEnterLeaveArgs
+    ) => void,
     onMouseDownSelection: callbacks.onMouseDownSelection as () => boolean,
     onClick: callbacks.onClick as (args: {
       mouseEvent: MouseEvent
@@ -486,6 +575,8 @@ describe('createOnDragStartCallback', () => {
     }))
     const getCurrentCommittedCheckpointId = vi.fn(() => 12)
     const dismissConstraintHoverPopup = vi.fn()
+    const getDraggedEntityId = vi.fn(() => null)
+    const onUpdateHoveredId = vi.fn()
 
     const callback = createOnDragStartCallback({
       setLastSuccessfulDragFromPoint,
@@ -496,6 +587,8 @@ describe('createOnDragStartCallback', () => {
       getCurrentSketchOutcome,
       getCurrentCommittedCheckpointId,
       dismissConstraintHoverPopup,
+      getDraggedEntityId,
+      onUpdateHoveredId,
     })
 
     const intersectionPoint = {
@@ -775,6 +868,7 @@ function createSceneGraphDelta(objects: Array<ApiObject>): SceneGraphDelta {
         project_directory: null,
         current_file: null,
         fixed_size_grid: true,
+        geometry_only: false,
       },
       sketch_mode: null,
     },
@@ -785,9 +879,11 @@ function createSceneGraphDelta(objects: Array<ApiObject>): SceneGraphDelta {
       variables: {},
       operations: emptyOperationsByModule(),
       artifactGraph: { map: {}, itemCount: 0 },
+      namedViews: null,
       filenames: {},
       defaultPlanes: null,
       refactorMetadata: [],
+      engineSceneGeneration: 0,
     },
   }
 }
@@ -799,6 +895,7 @@ describe('createOnDragCallback', () => {
     'VerticalDistance',
     'Radius',
     'Diameter',
+    'Angle',
   ] as const)(
     'should edit a dragged %s constraint label instead of editing segments',
     async (constraintType) => {
@@ -885,7 +982,7 @@ describe('createOnDragCallback', () => {
       const distanceConstraint = createConstraintApiObject({
         id: 8,
         type: constraintType,
-        points: [1, 2],
+        segments: [1, 2],
         labelPosition: {
           x: { value: 5, units: 'Mm' },
           y: { value: 4, units: 'Mm' },
@@ -1462,20 +1559,26 @@ describe('createOnDragCallback', () => {
       source: { type: 'Simple', range: [0, 0, 0] },
     } as ApiObject
 
-    const { onMouseDownSelection, onDragStart, onDragEnd, rustContext, send } =
-      setUpMoveToolCallbacks({
-        apiObjects: [
-          lineTargetStart,
-          lineTargetEnd,
-          lineTarget,
-          draggedStart,
-          draggedPoint,
-          draggedLine,
-          coincidentConstraint,
-        ],
-        hoveredId: 4,
-        selectedIds: [4],
-      })
+    const {
+      onMouseDownSelection,
+      setPlaneIntersectPoint,
+      onDragStart,
+      onDragEnd,
+      rustContext,
+      send,
+    } = setUpMoveToolCallbacks({
+      apiObjects: [
+        lineTargetStart,
+        lineTargetEnd,
+        lineTarget,
+        draggedStart,
+        draggedPoint,
+        draggedLine,
+        coincidentConstraint,
+      ],
+      hoveredId: 4,
+      selectedIds: [4],
+    })
 
     const editResult = {
       kclSource: { text: 'edited' },
@@ -1497,6 +1600,7 @@ describe('createOnDragCallback', () => {
       checkpointId: 124,
     })
 
+    setPlaneIntersectPoint(new Vector2(50, 55))
     expect(onMouseDownSelection()).toBe(true)
 
     onDragStart({
@@ -1549,7 +1653,7 @@ describe('createOnDragCallback', () => {
     const distanceConstraint = createConstraintApiObject({
       id: 8,
       type: 'Distance',
-      points: [1, 5],
+      segments: [1, 5],
       labelPosition: {
         x: { value: 5, units: 'Mm' },
         y: { value: 5, units: 'Mm' },
@@ -1585,7 +1689,7 @@ describe('createOnDragCallback', () => {
     const committedConstraint = createConstraintApiObject({
       id: 8,
       type: 'Distance',
-      points: [1, 5],
+      segments: [1, 5],
       labelPosition: {
         x: { value: 9, units: 'Mm' },
         y: { value: 11, units: 'Mm' },
@@ -1602,6 +1706,8 @@ describe('createOnDragCallback', () => {
     ])
     const {
       onMouseDownSelection,
+      setPlaneIntersectPoint,
+      sceneInfra,
       onDragStart,
       onDrag,
       onDragEnd,
@@ -1641,6 +1747,8 @@ describe('createOnDragCallback', () => {
         checkpointId: 123,
       })
 
+    vi.spyOn(sceneInfra, 'getClientSceneScaleFactor').mockReturnValue(0.1)
+    setPlaneIntersectPoint(new Vector2(5, 0))
     expect(onMouseDownSelection()).toBe(true)
     onDragStart({
       intersectionPoint: {
@@ -2279,6 +2387,84 @@ describe('createOnDragCallback', () => {
     )
   })
 
+  it('commits a dragged point at the snapped grid position without adding a constraint', async () => {
+    const draggedPoint = createPointApiObject({
+      id: 4,
+      x: 20,
+      y: 10,
+      owner: 11,
+    })
+    const draggedStart = createPointApiObject({
+      id: 3,
+      x: 10,
+      y: 0,
+      owner: 11,
+    })
+    const draggedLine = createLineApiObject({ id: 11, start: 3, end: 4 })
+
+    const {
+      onMouseDownSelection,
+      setPlaneIntersectPoint,
+      onDragStart,
+      onDragEnd,
+      rustContext,
+    } = setUpMoveToolCallbacks({
+      apiObjects: [draggedStart, draggedPoint, draggedLine],
+      hoveredId: 4,
+      selectedIds: [4],
+      snapToGrid: true,
+    })
+
+    const editResult = {
+      kclSource: { text: 'grid snapped' },
+      sceneGraphDelta: createSceneGraphDelta([
+        draggedStart,
+        draggedPoint,
+        draggedLine,
+      ]),
+      checkpointId: 123,
+    }
+    ;(rustContext.editSegments as any).mockResolvedValue(editResult)
+
+    setPlaneIntersectPoint(new Vector2(20, 10))
+    expect(onMouseDownSelection()).toBe(true)
+
+    onDragStart({
+      intersectionPoint: {
+        twoD: new Vector2(20, 10),
+        threeD: new Vector3(20, 10, 0),
+      },
+      selected: undefined,
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
+
+    await onDragEnd({
+      intersectionPoint: {
+        twoD: new Vector2(20.37, 10.62),
+        threeD: new Vector3(20.37, 10.62, 0),
+      },
+      selected: undefined,
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
+
+    expect(rustContext.editSegments).toHaveBeenCalledTimes(1)
+    expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([
+      {
+        id: 4,
+        ctor: {
+          type: 'Point',
+          position: {
+            x: { type: 'Var', value: 20.25, units: 'Mm' },
+            y: { type: 'Var', value: 10.5, units: 'Mm' },
+          },
+        },
+      },
+    ])
+    expect(rustContext.addConstraint).not.toHaveBeenCalled()
+  })
+
   it('adds a horizontal point-alignment constraint when snapping a dragged point to the x axis', async () => {
     const draggedPoint = createPointApiObject({
       id: 4,
@@ -2294,12 +2480,17 @@ describe('createOnDragCallback', () => {
     })
     const draggedLine = createLineApiObject({ id: 11, start: 3, end: 4 })
 
-    const { onMouseDownSelection, onDragStart, onDragEnd, rustContext } =
-      setUpMoveToolCallbacks({
-        apiObjects: [draggedStart, draggedPoint, draggedLine],
-        hoveredId: 4,
-        selectedIds: [4],
-      })
+    const {
+      onMouseDownSelection,
+      setPlaneIntersectPoint,
+      onDragStart,
+      onDragEnd,
+      rustContext,
+    } = setUpMoveToolCallbacks({
+      apiObjects: [draggedStart, draggedPoint, draggedLine],
+      hoveredId: 4,
+      selectedIds: [4],
+    })
 
     const editResult = {
       kclSource: { text: 'edited' },
@@ -2322,6 +2513,7 @@ describe('createOnDragCallback', () => {
     ;(rustContext.editSegments as any).mockResolvedValue(editResult)
     ;(rustContext.addConstraint as any).mockResolvedValue(addResult)
 
+    setPlaneIntersectPoint(new Vector2(20, 10))
     expect(onMouseDownSelection()).toBe(true)
 
     onDragStart({
@@ -2371,7 +2563,7 @@ describe('createOnDragCallback', () => {
     const distanceConstraint = createConstraintApiObject({
       id: 8,
       type: 'HorizontalDistance',
-      points: [4, 5],
+      segments: [4, 5],
       labelPosition: {
         x: { value: 25, units: 'Mm' },
         y: { value: 14, units: 'Mm' },
@@ -2387,7 +2579,7 @@ describe('createOnDragCallback', () => {
     const snappedConstraint = createConstraintApiObject({
       id: 8,
       type: 'HorizontalDistance',
-      points: [4, 5],
+      segments: [4, 5],
       labelPosition: {
         x: { value: 25, units: 'Mm' },
         y: { value: 9, units: 'Mm' },
@@ -2402,6 +2594,7 @@ describe('createOnDragCallback', () => {
     ])
     const {
       onMouseDownSelection,
+      setPlaneIntersectPoint,
       onDragStart,
       onDrag,
       onDragEnd,
@@ -2440,6 +2633,7 @@ describe('createOnDragCallback', () => {
       checkpointId: null,
     })
 
+    setPlaneIntersectPoint(new Vector2(20, 10))
     expect(onMouseDownSelection()).toBe(true)
     onDragStart({
       intersectionPoint: {
@@ -3205,6 +3399,198 @@ describe('createOnDragCallback', () => {
     const callArg = setLastSuccessfulDragFromPoint.mock.calls[0][0]
     expect(callArg).not.toBe(newPosition)
   })
+
+  it('should preview a dragged point at the snapped grid position', async () => {
+    const getIsSolveInProgress = vi.fn(() => false)
+    const setIsSolveInProgress = vi.fn()
+    const getLastSuccessfulDragFromPoint = vi.fn(() => new Vector2(0, 0))
+    const setLastSuccessfulDragFromPoint = vi.fn()
+    const getDraggedEntityId = createDraggedEntityIdGetter(5)
+    const pointObject = createPointApiObject({ id: 5 })
+    const sceneGraphDelta = createSceneGraphDelta([
+      createSketchApiObject({ id: 0 }),
+      pointObject,
+    ])
+    const getContextData = vi.fn(() => ({
+      selectedIds: [5],
+      sketchId: 0,
+      sketchExecOutcome: { sceneGraphDelta },
+    }))
+    const editSegments = vi.fn<
+      Parameters<typeof createOnDragCallback>[0]['editSegments']
+    >(() =>
+      Promise.resolve({
+        kclSource: { text: '' },
+        sceneGraphDelta,
+      })
+    )
+    const dragSnappingDeps = createDragSnappingDeps()
+    dragSnappingDeps.getGridSnapOptions.mockReturnValue({
+      fixedSizeGrid: true,
+      majorGridSpacing: 2,
+      minorGridsPerMajor: 4,
+      snapsPerMinor: 2,
+      pixelsPerBaseUnit: 100,
+    })
+
+    const callback = createOnDragCallback({
+      getIsSolveInProgress,
+      setIsSolveInProgress,
+      getLastSuccessfulDragFromPoint,
+      setLastSuccessfulDragFromPoint,
+      getDraggedEntityId,
+      getContextData,
+      editSegments,
+      onNewSketchOutcome: vi.fn(),
+      getDefaultLengthUnit: vi.fn((): UnitLength => 'mm'),
+      getJsAppSettings: vi.fn(() => Promise.resolve({})),
+      ...dragSnappingDeps,
+    })
+
+    await callback({
+      intersectionPoint: {
+        twoD: new Vector2(10.37, 20.62),
+        threeD: new Vector3(10.37, 20.62, 0),
+      },
+      selected: undefined,
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
+
+    expect(dragSnappingDeps.onUpdateDragSnapping).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { type: 'grid' },
+        position: [10.25, 20.5],
+      })
+    )
+    expect(editSegments.mock.calls[0]?.[2]).toEqual([
+      {
+        id: 5,
+        ctor: {
+          type: 'Point',
+          position: {
+            x: { type: 'Var', value: 10.25, units: 'Mm' },
+            y: { type: 'Var', value: 20.5, units: 'Mm' },
+          },
+        },
+      },
+    ])
+    expect(setLastSuccessfulDragFromPoint).toHaveBeenCalledWith(
+      expect.objectContaining({ x: 10.25, y: 20.5 })
+    )
+  })
+
+  it.each(['Arc', 'Circle'])(
+    'keeps a selected %s and its dragged point aligned to the grid through release',
+    async (segmentType) => {
+      const center = createPointApiObject({ id: 1, x: 20, y: 10, owner: 4 })
+      const start = createPointApiObject({ id: 2, x: 30, y: 10, owner: 4 })
+      const end = createPointApiObject({ id: 3, x: 20, y: 20, owner: 4 })
+      const owner =
+        segmentType === 'Arc'
+          ? createArcApiObject({ id: 4, center: 1, start: 2, end: 3 })
+          : createCircleApiObject({ id: 4, center: 1, start: 2 })
+      const apiObjects = [center, start, owner]
+      if (segmentType === 'Arc') {
+        apiObjects.push(end)
+      }
+      const {
+        onMouseDownSelection,
+        setPlaneIntersectPoint,
+        onDragStart,
+        onDrag,
+        onDragEnd,
+        rustContext,
+      } = setUpMoveToolCallbacks({
+        apiObjects,
+        hoveredId: 2,
+        selectedIds: [4],
+        snapToGrid: true,
+      })
+
+      const snappedCenter = createPointApiObject({
+        id: 1,
+        x: 20.25,
+        y: 10.5,
+        owner: 4,
+      })
+      const snappedStart = createPointApiObject({
+        id: 2,
+        x: 30.25,
+        y: 10.5,
+        owner: 4,
+      })
+      const snappedObjects = [
+        createSketchApiObject({ id: 0 }),
+        snappedCenter,
+        snappedStart,
+        owner,
+      ]
+      if (segmentType === 'Arc') {
+        snappedObjects.push(
+          createPointApiObject({
+            id: 3,
+            x: 20.25,
+            y: 20.5,
+            owner: 4,
+          })
+        )
+      }
+      rustContext.editSegments.mockResolvedValue({
+        kclSource: { text: 'snapped owner and point' },
+        sceneGraphDelta: createSceneGraphDelta(snappedObjects),
+        checkpointId: 123,
+      })
+
+      setPlaneIntersectPoint(new Vector2(30, 10))
+      expect(onMouseDownSelection()).toBe(true)
+      // Drag start is reported after crossing the drag threshold, so its cursor
+      // position can differ from the point's actual position.
+      onDragStart({
+        intersectionPoint: {
+          twoD: new Vector2(30.1, 10),
+          threeD: new Vector3(30.1, 10, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+      const dragArgs = {
+        intersectionPoint: {
+          twoD: new Vector2(30.37, 10.62),
+          threeD: new Vector3(30.37, 10.62, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      }
+      await onDrag(dragArgs)
+
+      const previewEdits: ExistingSegmentCtor[] =
+        rustContext.editSegments.mock.calls[0]?.[2]
+      const pointEdit = previewEdits.find(({ id }) => id === 2)
+      const ownerEdit = previewEdits.find(({ id }) => id === 4)
+      expect(pointEdit?.ctor).toMatchObject({
+        type: 'Point',
+        position: { x: { value: 30.25 }, y: { value: 10.5 } },
+      })
+      // Rust merges point/owner edits in order. Both must describe the same
+      // snapped point, and the owner must translate without changing its radius.
+      expect(ownerEdit?.ctor).toMatchObject({
+        type: segmentType,
+        start: { x: { value: 30.25 }, y: { value: 10.5 } },
+        center: { x: { value: 20.25 }, y: { value: 10.5 } },
+      })
+      if (segmentType === 'Arc') {
+        expect(ownerEdit?.ctor).toMatchObject({
+          end: { x: { value: 20.25 }, y: { value: 20.5 } },
+        })
+      }
+
+      await onDragEnd(dragArgs)
+      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(rustContext.editSegments.mock.calls[1]?.[2]).toEqual([pointEdit])
+      expect(rustContext.addConstraint).not.toHaveBeenCalled()
+    }
+  )
 
   it('should allow drag snapping for an arc child point when its owner arc remains selected', async () => {
     const getIsSolveInProgress = vi.fn(() => false)
@@ -4134,6 +4520,9 @@ describe('createOnClickCallback', () => {
     expect(onUpdateSelectedIds).toHaveBeenCalledWith({
       selectedIds: [5],
       duringAreaSelectIds: [],
+      selectionCoordinates: {
+        5: [20, 0],
+      },
     })
   })
 
@@ -4168,6 +4557,9 @@ describe('createOnClickCallback', () => {
     expect(onUpdateSelectedIds).toHaveBeenCalledWith({
       selectedIds: [11],
       duringAreaSelectIds: [],
+      selectionCoordinates: {
+        11: [5, 10],
+      },
     })
   })
 
@@ -4354,99 +4746,199 @@ describe('createOnClickCallback', () => {
   })
 })
 
+describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
+  it.each([null, 4])(
+    'starts dragging the current line when cached hover is %s',
+    async (hoveredId) => {
+      const objects = [
+        createSketchApiObject({ id: 0 }),
+        createPointApiObject({ id: 1, x: 0, y: 0, owner: 3 }),
+        createPointApiObject({ id: 2, x: 40, y: 0, owner: 3 }),
+        createLineApiObject({ id: 3, start: 1, end: 2 }),
+        createPointApiObject({ id: 4, x: 80, y: 80 }),
+      ]
+      const {
+        onMouseDownSelection,
+        setPlaneIntersectPoint,
+        onDragStart,
+        onDrag,
+        onDragEnd,
+        rustContext,
+      } = setUpMoveToolCallbacks({ apiObjects: objects, hoveredId })
+      const edited = {
+        kclSource: { text: 'line moved' },
+        sceneGraphDelta: createSceneGraphDelta([
+          createSketchApiObject({ id: 0 }),
+          createPointApiObject({ id: 1, x: 0, y: 5, owner: 3 }),
+          createPointApiObject({ id: 2, x: 40, y: 5, owner: 3 }),
+          objects[3],
+          objects[4],
+        ]),
+      }
+      rustContext.editSegments
+        .mockResolvedValueOnce({ ...edited, checkpointId: null })
+        .mockResolvedValueOnce({ ...edited, checkpointId: 123 })
+
+      // SceneInfra updates the current pointer before mouse-down, even when
+      // asynchronous move processing has not published a new hover target.
+      setPlaneIntersectPoint(new Vector2(20, 0))
+      expect(onMouseDownSelection()).toBe(true)
+      onDragStart({
+        intersectionPoint: {
+          twoD: new Vector2(20, 0),
+          threeD: new Vector3(20, 0, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+      setPlaneIntersectPoint(new Vector2(20, 5))
+      await onDrag({
+        intersectionPoint: {
+          twoD: new Vector2(20, 5),
+          threeD: new Vector3(20, 5, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+      await onDragEnd({
+        intersectionPoint: {
+          twoD: new Vector2(20, 5),
+          threeD: new Vector3(20, 5, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+
+      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(rustContext.editSegments.mock.lastCall?.[2]).toEqual([
+        {
+          id: 3,
+          ctor: {
+            type: 'Line',
+            start: {
+              x: { type: 'Var', value: 0, units: 'Mm' },
+              y: { type: 'Var', value: 5, units: 'Mm' },
+            },
+            end: {
+              x: { type: 'Var', value: 40, units: 'Mm' },
+              y: { type: 'Var', value: 5, units: 'Mm' },
+            },
+          },
+        },
+      ])
+      expect(rustContext.addConstraint).not.toHaveBeenCalled()
+    }
+  )
+})
+
 describe('setUpOnDragAndSelectionClickCallbacks constraint label dragging', () => {
-  it('keeps dragging a radius label when drag start fires after the cursor leaves the label hit area', async () => {
-    const radiusConstraint = createConstraintApiObject({
-      id: 8,
-      type: 'Radius',
-    })
-    const constraintGroup = new Group()
-    constraintGroup.name = String(radiusConstraint.id)
-    const labelChild = new Group()
-    labelChild.userData.type = DISTANCE_CONSTRAINT_LABEL
-    labelChild.userData.hitObjects = [
-      {
-        type: 'line',
-        line: [
-          [-8, -8],
-          [8, -8],
-        ],
-      },
-      {
-        type: 'line',
-        line: [
-          [8, -8],
-          [8, 8],
-        ],
-      },
-      {
-        type: 'line',
-        line: [
-          [8, 8],
-          [-8, 8],
-        ],
-      },
-      {
-        type: 'line',
-        line: [
-          [-8, 8],
-          [-8, -8],
-        ],
-      },
-    ]
-    constraintGroup.add(labelChild)
+  it.each(['Radius', 'Angle'] as const)(
+    'keeps dragging a %s label when drag start fires after the cursor leaves the label hit area',
+    async (constraintType) => {
+      const constraint = createConstraintApiObject({
+        id: 8,
+        type: constraintType,
+      })
+      const constraintGroup = new Group()
+      constraintGroup.name = String(constraint.id)
+      const labelChild = new Group()
+      labelChild.userData.type = DISTANCE_CONSTRAINT_LABEL
+      labelChild.userData.hitObjects = [
+        {
+          type: 'line',
+          line: [
+            [22, -8],
+            [38, -8],
+          ],
+        },
+        {
+          type: 'line',
+          line: [
+            [38, -8],
+            [38, 8],
+          ],
+        },
+        {
+          type: 'line',
+          line: [
+            [38, 8],
+            [22, 8],
+          ],
+        },
+        {
+          type: 'line',
+          line: [
+            [22, 8],
+            [22, -8],
+          ],
+        },
+      ]
+      constraintGroup.add(labelChild)
 
-    const {
-      onMouseDownSelection,
-      setPlaneIntersectPoint,
-      onDragStart,
-      onDrag,
-      rustContext,
-    } = setUpMoveToolCallbacks({
-      apiObjects: [radiusConstraint],
-      hoveredId: radiusConstraint.id,
-      getSceneObjectByName: (name) =>
-        name === String(radiusConstraint.id) ? constraintGroup : null,
-    })
+      const {
+        onMouseDownSelection,
+        setPlaneIntersectPoint,
+        onDragStart,
+        onDrag,
+        rustContext,
+        send,
+      } = setUpMoveToolCallbacks({
+        apiObjects: [constraint],
+        hoveredId: constraint.id,
+        getSceneObjectByName: (name) =>
+          name === String(constraint.id) ? constraintGroup : null,
+      })
 
-    setPlaneIntersectPoint(new Vector2(0, 0))
-    expect(onMouseDownSelection()).toBe(true)
+      // Keep the label clear of the origin selection target.
+      setPlaneIntersectPoint(new Vector2(30, 0))
+      expect(onMouseDownSelection()).toBe(true)
 
-    setPlaneIntersectPoint(new Vector2(0, 30))
-    onDragStart({
-      intersectionPoint: {
-        twoD: new Vector2(0, 30),
-        threeD: new Vector3(0, 30, 0),
-      },
-      mouseEvent: createTestMouseEvent(),
-      intersects: [],
-    })
+      setPlaneIntersectPoint(new Vector2(0, 30))
+      onDragStart({
+        intersectionPoint: {
+          twoD: new Vector2(0, 30),
+          threeD: new Vector3(0, 30, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
 
-    await onDrag({
-      intersectionPoint: {
-        twoD: new Vector2(1, 31),
-        threeD: new Vector3(1, 31, 0),
-      },
-      mouseEvent: createTestMouseEvent(),
-      intersects: [],
-    })
+      expect(send).toHaveBeenCalledWith({
+        type: 'update hovered id',
+        data: { hoveredId: constraint.id },
+      })
 
-    expect(
-      rustContext.editDistanceConstraintLabelPosition
-    ).toHaveBeenCalledWith(
-      0,
-      0,
-      radiusConstraint.id,
-      {
-        x: { value: 1, units: 'Mm' },
-        y: { value: 31, units: 'Mm' },
-      },
-      expect.any(Object),
-      false,
-      undefined,
-      false
-    )
-  })
+      await onDrag({
+        intersectionPoint: {
+          twoD: new Vector2(1, 31),
+          threeD: new Vector3(1, 31, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+
+      expect(
+        rustContext.editDistanceConstraintLabelPosition
+      ).toHaveBeenCalledWith(
+        0,
+        0,
+        constraint.id,
+        {
+          x: { value: 1, units: 'Mm' },
+          y: { value: 31, units: 'Mm' },
+        },
+        expect.any(Object),
+        false,
+        undefined,
+        false
+      )
+
+      expect(send).not.toHaveBeenCalledWith({
+        type: 'update hovered id',
+        data: { hoveredId: null },
+      })
+    }
+  )
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
@@ -4578,7 +5070,7 @@ describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
     })
   })
 
-  it('should keep existing popups while showing a new popup for another segment', () => {
+  it('replaces a popup immediately when the pointer moves to an unrelated segment', () => {
     const lineStart = createPointApiObject({ id: 1, x: 0, y: 0 })
     const lineEnd = createPointApiObject({ id: 2, x: 40, y: 0 })
     const line = createLineApiObject({ id: 3, start: 1, end: 2 })
@@ -4635,15 +5127,12 @@ describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
       type: 'update hovered id',
       data: {
         hoveredId: 10,
-        constraintHoverPopups: [
-          { segmentId: 3, position: [20, 0] },
-          { segmentId: 10, position: [60, 20] },
-        ],
+        constraintHoverPopups: [{ segmentId: 10, position: [60, 20] }],
       },
     })
   })
 
-  it('should keep an existing popup in place when hovering the same segment again', () => {
+  it('starts a fresh popup at the return point after the pointer has left', () => {
     const start = createPointApiObject({ id: 1, x: 0, y: 0 })
     const end = createPointApiObject({ id: 2, x: 40, y: 0 })
     const line = createLineApiObject({ id: 3, start: 1, end: 2 })
@@ -4683,12 +5172,12 @@ describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
       type: 'update hovered id',
       data: {
         hoveredId: 3,
-        constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
+        constraintHoverPopups: [{ segmentId: 3, position: [25, 0] }],
       },
     })
   })
 
-  it('should keep a revisited popup stable while newer popups stay on top', () => {
+  it('does not retain unrelated popups when revisiting a segment', () => {
     const lineStart = createPointApiObject({ id: 1, x: 0, y: 0 })
     const lineEnd = createPointApiObject({ id: 2, x: 40, y: 0 })
     const line = createLineApiObject({ id: 3, start: 1, end: 2 })
@@ -4751,180 +5240,194 @@ describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
       type: 'update hovered id',
       data: {
         hoveredId: 3,
-        constraintHoverPopups: [
-          { segmentId: 3, position: [20, 0] },
-          { segmentId: 10, position: [60, 20] },
-        ],
+        constraintHoverPopups: [{ segmentId: 3, position: [25, 0] }],
       },
     })
   })
 
-  it('should only start hiding the preview after leaving the segment', () => {
-    vi.useFakeTimers()
+  it('keeps the badge reachable after leaving the raycast source inside the popup corridor', async () => {
+    const start = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const end = createPointApiObject({ id: 2, x: 40, y: 0 })
+    const line = createLineApiObject({ id: 3, start: 1, end: 2 })
+    const constraint = createConstraintApiObject({ id: 20, type: 'Horizontal' })
+    const popup = { segmentId: 3, position: [20, 0] }
+    const badge = new Group()
+    badge.userData.constraintHoverPopup = popup
+    badge.userData.hitObjects = [
+      { type: 'screenRect', center: [45, 20, 0], sizePx: [12, 12] },
+    ]
+    const constraintGroup = new Group()
+    constraintGroup.name = '20'
+    constraintGroup.add(badge)
 
-    try {
-      const start = createPointApiObject({ id: 1, x: 0, y: 0 })
-      const end = createPointApiObject({ id: 2, x: 40, y: 0 })
-      const line = createLineApiObject({ id: 3, start: 1, end: 2 })
-      const horizontalConstraint = createConstraintApiObject({
-        id: 20,
-        type: 'Horizontal',
-      })
-
-      const { onMove, send } = setUpMoveToolCallbacks({
-        apiObjects: [start, end, line, horizontalConstraint],
-        showNonVisualConstraints: false,
-      })
-
-      onMove({
-        intersectionPoint: {
-          twoD: new Vector2(20, 0),
-          threeD: new Vector3(20, 0, 0),
-        },
-      })
-
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: 3,
-          constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
-        },
-      })
-
-      send.mockClear()
-
-      onMove({
-        intersectionPoint: {
-          twoD: new Vector2(25, 0),
-          threeD: new Vector3(25, 0, 0),
-        },
-      })
-
-      expect(send).not.toHaveBeenCalled()
-
-      vi.advanceTimersByTime(2000)
-
-      expect(send).not.toHaveBeenCalled()
-
-      onMove({
-        intersectionPoint: {
-          twoD: new Vector2(200, 200),
-          threeD: new Vector3(200, 200, 0),
-        },
-      })
-
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: null,
-          constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
-        },
-      })
-
-      send.mockClear()
-      vi.advanceTimersByTime(1999)
-      expect(send).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(1)
-
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: null,
-          constraintHoverPopups: [],
-        },
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('should keep the preview alive while hovering the icon and hide it 2 seconds after leaving', () => {
-    vi.useFakeTimers()
-
-    try {
-      const start = createPointApiObject({ id: 1, x: 0, y: 0 })
-      const end = createPointApiObject({ id: 2, x: 40, y: 0 })
-      const line = createLineApiObject({ id: 3, start: 1, end: 2 })
-      const horizontalConstraint = createConstraintApiObject({
-        id: 20,
-        type: 'Horizontal',
-      })
-      const constraintGroup = new Group()
-      constraintGroup.name = '20'
-      const badgeChild = new Group()
-      badgeChild.userData.hitObjects = [
-        {
-          type: 'screenRect',
-          center: [32, 12, 0],
-          sizePx: [20, 20],
-        },
-      ]
-      constraintGroup.add(badgeChild)
-
-      const { onMove, send } = setUpMoveToolCallbacks({
-        apiObjects: [start, end, line, horizontalConstraint],
+    const { onMove, onMouseLeave, onClick, send, sceneInfra } =
+      setUpMoveToolCallbacks({
+        apiObjects: [start, end, line, constraint],
         showNonVisualConstraints: false,
         getSceneObjectByName: (name) =>
           name === '20' ? constraintGroup : null,
       })
-
+    sceneInfra.scene.add(constraintGroup)
+    const moveTo = (x: number, y: number) =>
       onMove({
         intersectionPoint: {
-          twoD: new Vector2(20, 0),
-          threeD: new Vector3(20, 0, 0),
-        },
-      })
-      send.mockClear()
-
-      onMove({
-        intersectionPoint: {
-          twoD: new Vector2(32, 12),
-          threeD: new Vector3(32, 12, 0),
+          twoD: new Vector2(x, y),
+          threeD: new Vector3(x, y, 0),
         },
       })
 
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: 20,
-          constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
-        },
-      })
+    moveTo(20, 0)
+    moveTo(32, 12)
+    // SceneInfra dispatches source-object leave after onMove for the same pointer.
+    onMouseLeave({
+      selected: new Group(),
+      mouseEvent: new MouseEvent('mousemove'),
+      isAreaSelectActive: false,
+    })
+    expect(send.mock.lastCall?.[0].data.constraintHoverPopups).toEqual([popup])
 
-      send.mockClear()
-      vi.advanceTimersByTime(2000)
-      expect(send).not.toHaveBeenCalled()
+    moveTo(45, 20)
+    await onClick({
+      intersectionPoint: {
+        twoD: new Vector2(45, 20),
+        threeD: new Vector3(45, 20, 0),
+      },
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
+    expect(send).toHaveBeenCalledWith({
+      type: 'update selected ids',
+      data: {
+        selectedIds: [20],
+        duringAreaSelectIds: [],
+        replaceExistingSelection: true,
+      },
+    })
 
-      onMove({
-        intersectionPoint: {
-          twoD: new Vector2(45, 20),
-          threeD: new Vector3(45, 20, 0),
-        },
-      })
+    moveTo(200, 200)
+    expect(send.mock.lastCall?.[0].data.constraintHoverPopups).toEqual([])
+  })
 
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: null,
-          constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
-        },
-      })
+  it('keeps the preview while on its source and dismisses immediately after leaving', () => {
+    const start = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const end = createPointApiObject({ id: 2, x: 40, y: 0 })
+    const line = createLineApiObject({ id: 3, start: 1, end: 2 })
+    const horizontalConstraint = createConstraintApiObject({
+      id: 20,
+      type: 'Horizontal',
+    })
 
-      send.mockClear()
-      vi.advanceTimersByTime(1999)
-      expect(send).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(1)
+    const { onMove, send } = setUpMoveToolCallbacks({
+      apiObjects: [start, end, line, horizontalConstraint],
+      showNonVisualConstraints: false,
+    })
 
-      expect(send).toHaveBeenCalledWith({
-        type: 'update hovered id',
-        data: {
-          hoveredId: null,
-          constraintHoverPopups: [],
-        },
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(20, 0),
+        threeD: new Vector3(20, 0, 0),
+      },
+    })
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'update hovered id',
+      data: {
+        hoveredId: 3,
+        constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
+      },
+    })
+
+    send.mockClear()
+
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(25, 0),
+        threeD: new Vector3(25, 0, 0),
+      },
+    })
+
+    expect(send).not.toHaveBeenCalled()
+
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(200, 200),
+        threeD: new Vector3(200, 200, 0),
+      },
+    })
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'update hovered id',
+      data: {
+        hoveredId: null,
+        constraintHoverPopups: [],
+      },
+    })
+  })
+
+  it('keeps the preview on its icon and dismisses immediately after leaving both', () => {
+    const start = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const end = createPointApiObject({ id: 2, x: 40, y: 0 })
+    const line = createLineApiObject({ id: 3, start: 1, end: 2 })
+    const horizontalConstraint = createConstraintApiObject({
+      id: 20,
+      type: 'Horizontal',
+    })
+    const constraintGroup = new Group()
+    constraintGroup.name = '20'
+    const badgeChild = new Group()
+    badgeChild.userData.hitObjects = [
+      {
+        type: 'screenRect',
+        center: [32, 12, 0],
+        sizePx: [20, 20],
+      },
+    ]
+    constraintGroup.add(badgeChild)
+
+    const { onMove, send } = setUpMoveToolCallbacks({
+      apiObjects: [start, end, line, horizontalConstraint],
+      showNonVisualConstraints: false,
+      getSceneObjectByName: (name) => (name === '20' ? constraintGroup : null),
+    })
+
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(20, 0),
+        threeD: new Vector3(20, 0, 0),
+      },
+    })
+    send.mockClear()
+
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(32, 12),
+        threeD: new Vector3(32, 12, 0),
+      },
+    })
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'update hovered id',
+      data: {
+        hoveredId: 20,
+        constraintHoverPopups: [{ segmentId: 3, position: [20, 0] }],
+      },
+    })
+
+    send.mockClear()
+    onMove({
+      intersectionPoint: {
+        twoD: new Vector2(45, 20),
+        threeD: new Vector3(45, 20, 0),
+      },
+    })
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'update hovered id',
+      data: {
+        hoveredId: null,
+        constraintHoverPopups: [],
+      },
+    })
   })
 
   it('should clear the constraint hover popup when dragging starts', () => {

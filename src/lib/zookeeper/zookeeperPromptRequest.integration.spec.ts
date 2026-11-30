@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { decode as msgpackDecode } from '@msgpack/msgpack'
 
 vi.mock('@src/routes/utils', () => ({
   APP_DOWNLOAD_PATH: 'design-studio/download/staging',
@@ -23,12 +24,13 @@ import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
 import {
   type Conversation,
-  type MlEphantManagerContext,
-  type MlEphantManagerEvents,
-  MlEphantManagerStates,
-  MlEphantManagerTransitions,
-  mlEphantManagerMachine,
-} from '@src/lib/zookeeper/mlEphantManagerMachine'
+  type ZookeeperManagerContext,
+  type ZookeeperManagerEvents,
+  ZookeeperManagerStates,
+  ZookeeperManagerTransitions,
+  zookeeperManagerMachine,
+  isMlCopilotUserRequest,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { modelingMachine } from '@src/machines/modelingMachine'
 import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import type {
@@ -40,20 +42,15 @@ import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { createActor, fromPromise, waitFor } from 'xstate'
 
 class TestSocket extends EventTarget {
-  sentPayloads: string[] = []
   readyState: number = WebSocket.OPEN
-
-  send(payload: string) {
-    this.sentPayloads.push(payload)
-  }
-
+  send = vi.fn()
   close = vi.fn()
 }
 
-type TestWebSocket = Pick<MlEphantManagerContext, 'ws'>['ws'] & TestSocket
+type TestWebSocket = Pick<ZookeeperManagerContext, 'ws'>['ws'] & TestSocket
 type SetupActorInput = {
-  event: Extract<MlEphantManagerEvents, { type: MlEphantManagerStates.Setup }>
-  context: MlEphantManagerContext
+  event: Extract<ZookeeperManagerEvents, { type: ZookeeperManagerStates.Setup }>
+  context: ZookeeperManagerContext
 }
 
 describe('Zookeeper prompt selections from modelingMachine', () => {
@@ -64,7 +61,10 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
   })
 
   afterAll(() => {
-    world.engineCommandManager.tearDown()
+    world.engineCommandManager.tearDown({
+      route: 'user-requested',
+      initiatedBy: 'client',
+    })
     world.commandBarActor.stop()
     world.settingsActor.stop()
   })
@@ -131,10 +131,10 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
   }) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const conversation: Conversation = { exchanges: [] }
-    const machine = mlEphantManagerMachine.provide({
+    const machine = zookeeperManagerMachine.provide({
       actors: {
-        [MlEphantManagerStates.Setup]: fromPromise<
-          Partial<MlEphantManagerContext>,
+        [ZookeeperManagerStates.Setup]: fromPromise<
+          Partial<ZookeeperManagerContext>,
           SetupActorInput
         >(async () => ({
           ws,
@@ -143,7 +143,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
         })),
       },
     })
-    const actor = createActor(machine, { input: { apiToken: '' } }).start()
+    const actor = createActor(machine, { input: { apiToken: 'token' } }).start()
     const projectFiles: FileMeta[] = [
       {
         type: 'kcl',
@@ -155,25 +155,25 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     ]
 
     actor.send({
-      type: MlEphantManagerTransitions.CacheSetupAndConnect,
+      type: ZookeeperManagerTransitions.CacheSetupAndConnect,
       refParentSend: () => {},
     })
 
     await waitFor(actor, (state) =>
-      state.matches(MlEphantManagerStates.WaitForContinueCheck)
+      state.matches(ZookeeperManagerStates.WaitForContinueCheck)
     )
 
     actor.send({
-      type: MlEphantManagerStates.ContinueCheck,
+      type: ZookeeperManagerStates.ContinueCheck,
       projectName: project.name,
       projectFiles,
       activeFile: 'main.kcl',
     })
 
-    await waitFor(actor, (state) => state.matches(MlEphantManagerStates.Ready))
+    await waitFor(actor, (state) => state.matches(ZookeeperManagerStates.Ready))
 
     actor.send({
-      type: MlEphantManagerTransitions.MessageSend,
+      type: ZookeeperManagerTransitions.MessageSend,
       projectForPromptOutput: project,
       prompt: 'change the selected values',
       applicationProjectDirectory: '/projects',
@@ -193,7 +193,9 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
 
     actor.stop()
 
-    return ws.sentPayloads.map((payload) => JSON.parse(payload))
+    return ws.send.mock.calls
+      .map(([payload]) => msgpackDecode(payload))
+      .filter(isMlCopilotUserRequest)
   }
 
   function sourceRangeForSnippet(code: string, snippet: string): SourceRange {
@@ -249,6 +251,35 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     expect(userPayload?.source_ranges).toStrictEqual([])
   })
 
+  it('omits source ranges for an engine selection without a KCL mapping', async () => {
+    const code = 'width = 5\n'
+    const modelingSelections = setupModelingSelection({
+      code,
+      selection: {
+        selectionType: 'completeSelection',
+        selection: {
+          otherSelections: [],
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'face',
+                face_id: '00000000-0000-0000-0000-000000000001',
+              },
+            },
+          ],
+        },
+      },
+    })
+
+    const sentPayloads = await sendZookeeperMessage({
+      code,
+      selections: modelingSelections,
+    })
+    const userPayload = sentPayloads.find((payload) => payload.type === 'user')
+
+    expect(userPayload?.source_ranges).toStrictEqual([])
+  })
+
   it('includes the single current graph selection in the Zookeeper user payload', async () => {
     const code = 'width = 5\nheight = 10\n'
     const widthRange = selectedIdentifierRange(code, 'width')
@@ -271,7 +302,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     })
 
     expect(
-      modelingSelections.graphSelections.map(({ codeRef }) => codeRef.range)
+      modelingSelections.graphSelections.map(({ codeRef }) => codeRef?.range)
     ).toStrictEqual([widthRange])
 
     const sentPayloads = await sendZookeeperMessage({
@@ -321,7 +352,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     })
 
     expect(
-      modelingSelections.graphSelections.map(({ codeRef }) => codeRef.range)
+      modelingSelections.graphSelections.map(({ codeRef }) => codeRef?.range)
     ).toStrictEqual([widthRange, heightRange])
 
     const sentPayloads = await sendZookeeperMessage({

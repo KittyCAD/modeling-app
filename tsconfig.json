@@ -2,7 +2,7 @@
   "compilerOptions": {
     "noErrorTruncation": true,
     "paths": {
-      "@kittycad/registry": ["./packages/registry/src/index.ts"],
+      "plankton": ["./packages/plankton/src/index.ts"],
       "@kittycad/codemirror-lsp-client": [
         "./packages/codemirror-lsp-client/src/index.ts"
       ],
@@ -23,7 +23,7 @@
       "@lezer/generator"
     ],
     "target": "esnext",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": ["dom", "dom.iterable", "es2024"],
     "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -43,11 +43,13 @@
   "include": ["src", "e2e", "packages", "*.ts", "rust", "types"],
   "exclude": [
     "**/*.stories.tsx",
+    "**/*.stories.ts",
     "node_modules",
     "./*.grammar",
     "vite.config.ts",
     "forge.config.ts",
     ".vscode-test",
+    "rust/kcl-lib/expected-bindings/**",
     "rust/kcl-wasm-lib/pkg/**"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]

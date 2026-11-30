@@ -60,7 +60,7 @@ hole::holeAt(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the hole::holeAt function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-hole-holeAt0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-hole-holeAt0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-hole-holeAt0.png"
@@ -89,7 +89,7 @@ cubeProfile = sketch(on = XY) {
   distance([line2.start, line2.end]) == 3mm
 }
 
-cube1 = extrude(region(point = [0mm, 0mm], sketch = cubeProfile), length = 3mm)
+cube1 = extrude(region(segments = [cubeProfile.line1, cubeProfile.line2]), length = 3mm)
 
 // Define a custom plane, into which a hole will be cut.
 customPlane = {
@@ -113,7 +113,7 @@ hole::holeAt(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the hole::holeAt function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-hole-holeAt1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-hole-holeAt1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-hole-holeAt1.png"

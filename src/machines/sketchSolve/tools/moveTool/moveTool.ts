@@ -15,6 +15,7 @@ import type {
   OnMoveCallbackArgs,
   SceneInfra,
 } from '@src/clientSideScene/sceneInfra'
+import type { GridSnapOptions } from '@src/clientSideScene/gridUtils'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { Coords2d } from '@src/lang/util'
 import { type NumericSuffix, baseUnitToNumericSuffix } from '@src/lang/wasm'
@@ -23,23 +24,29 @@ import { applyVectorToPoint2D } from '@src/lib/kclHelpers'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { DeepPartial } from '@src/lib/types'
 import { isArray, roundOff } from '@src/lib/utils'
-import { distance2d } from '@src/lib/utils2d'
+import { distance2d, polar2d } from '@src/lib/utils2d'
+import { calculateArcRenderInput } from '@src/machines/sketchSolve/constraints/AngleConstraintBuilder'
+import { getArcLabelOffset } from '@src/machines/sketchSolve/constraints/ArcDimensionLine'
 import { isConstraintHoverPopup } from '@src/machines/sketchSolve/constraints/InvisibleConstraintSpriteBuilder'
 import {
+  type AngleConstraint,
   type DiameterConstraint,
   type DistanceConstraint,
   type RadiusConstraint,
   axisConstraintIncludesOrigin,
   getAxisConstraintPointIds,
   getCoincidentCluster,
+  isAngleConstraint,
   isArcLikeSegment,
   isConstraint,
   isControlPointSplineSegment,
   isDiameterConstraint,
   isDistanceConstraint,
+  isLineSegment,
   isOwnedLineSegment,
   isPointSegment,
   isRadiusConstraint,
+  pointToCoords2d,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   type ConstraintHoverPopup,
@@ -53,9 +60,13 @@ import {
   getSketchHoverDistance,
 } from '@src/machines/sketchSolve/interaction/interactionHelpers'
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
-import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
+import {
+  getSketchSolveBlockingIssues,
+  toastSketchSolveError,
+} from '@src/machines/sketchSolve/sketchSolveErrors'
 import {
   ORIGIN_TARGET,
+  type SelectionCoordinates,
   type SketchSolveSelectionId,
   type SolveActionArgs,
   buildSegmentCtorFromObject,
@@ -64,6 +75,7 @@ import {
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
   type SnappingCandidate,
+  GRID_TARGET,
   allowSnapping,
   getCoincidentSegmentsForSnapTarget,
   getConstraintsForSnapTarget,
@@ -71,6 +83,7 @@ import {
   getSnappingCandidates,
 } from '@src/machines/sketchSolve/snapping'
 import { updateSnappingPreviewSprite } from '@src/machines/sketchSolve/snappingPreviewSprite'
+import { getGridSnapOptionsFromModelingSettings } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import {
   type SelectionBoxVisualState,
   findContainedSegments,
@@ -271,6 +284,7 @@ function buildSegmentCtorWithDrag({
       center: newCenter,
       start: newStart,
       end: newEnd,
+      direction: baseCtor.direction,
     }
   } else if (baseCtor.type === 'Circle') {
     const newCenter = applyVectorToPoint2D(baseCtor.center, dragVec)
@@ -280,7 +294,6 @@ function buildSegmentCtorWithDrag({
       type: 'Circle',
       center: newCenter,
       start: newStart,
-      construction: baseCtor.construction,
     }
   } else if (baseCtor.type === 'ControlPointSpline') {
     return {
@@ -356,12 +369,17 @@ function buildSegmentDragAnchors({
 
 function isConstraintWithDraggableLabel(
   obj: ApiObject | undefined
-): obj is DistanceConstraint | RadiusConstraint | DiameterConstraint {
+): obj is
+  | DistanceConstraint
+  | RadiusConstraint
+  | DiameterConstraint
+  | AngleConstraint {
   return (
     obj !== undefined &&
     (isDistanceConstraint(obj) ||
       isRadiusConstraint(obj) ||
-      isDiameterConstraint(obj))
+      isDiameterConstraint(obj) ||
+      isAngleConstraint(obj))
   )
 }
 
@@ -398,6 +416,15 @@ function buildConstraintLabelEditsForMovedSegments({
 
     if (isRadiusConstraint(obj) || isDiameterConstraint(obj)) {
       return buildCircularLabelEditsForMovedSegments({
+        obj,
+        objectsBeforeDrag,
+        objectsAfterDrag,
+        units,
+      })
+    }
+
+    if (isAngleConstraint(obj)) {
+      return buildAngleLabelEditsForMovedSegments({
         obj,
         objectsBeforeDrag,
         objectsAfterDrag,
@@ -458,15 +485,18 @@ function buildDistanceLabelEditsForMovedSegments({
   objectsAfterDrag: ApiObject[]
   units: NumericSuffix
 }): ConstraintLabelPositionEdit[] {
-  const { points, labelPosition } = obj.kind.constraint
+  const { segments, labelPosition } = obj.kind.constraint
   if (!labelPosition) {
     return []
   }
 
   const pointPairs: Array<{ before: Vector2; after: Vector2 }> = []
-  for (const point of points) {
-    const before = getDistanceConstraintPointPosition(point, objectsBeforeDrag)
-    const after = getDistanceConstraintPointPosition(point, objectsAfterDrag)
+  for (const segment of segments) {
+    const before = getDistanceConstraintPointPosition(
+      segment,
+      objectsBeforeDrag
+    )
+    const after = getDistanceConstraintPointPosition(segment, objectsAfterDrag)
     if (!before || !after) {
       return []
     }
@@ -547,6 +577,76 @@ function buildCircularLabelEditsForMovedSegments({
       labelPosition: buildConstraintLabelPosition(transformedLabel, units),
     },
   ]
+}
+
+function buildAngleLabelEditsForMovedSegments({
+  obj,
+  objectsBeforeDrag,
+  objectsAfterDrag,
+  units,
+}: {
+  obj: ApiObject
+  objectsBeforeDrag: ApiObject[]
+  objectsAfterDrag: ApiObject[]
+  units: NumericSuffix
+}): ConstraintLabelPositionEdit[] {
+  if (!isAngleConstraint(obj)) {
+    return []
+  }
+
+  const { labelPosition } = obj.kind.constraint
+  if (!labelPosition) {
+    return []
+  }
+
+  const afterObj = objectsAfterDrag[obj.id]
+  if (!isAngleConstraint(afterObj)) {
+    return []
+  }
+
+  const beforeArc = calculateArcRenderInput(obj, objectsBeforeDrag, 1)
+  const afterArc = calculateArcRenderInput(afterObj, objectsAfterDrag, 1)
+  if (!beforeArc || !afterArc || beforeArc.labelAngle === undefined) {
+    return []
+  }
+
+  if (
+    !lineSegmentMoved(beforeArc.line1, afterArc.line1) &&
+    !lineSegmentMoved(beforeArc.line2, afterArc.line2)
+  ) {
+    return []
+  }
+
+  const labelRadius = new Vector2(
+    labelPosition.x.value,
+    labelPosition.y.value
+  ).distanceTo(new Vector2(beforeArc.center[0], beforeArc.center[1]))
+  const labelOffset = getArcLabelOffset(
+    beforeArc.startAngle,
+    beforeArc.sweepAngle,
+    beforeArc.labelAngle
+  )
+  const labelAngle = afterArc.startAngle + labelOffset
+  const transformedLabel = new Vector2(
+    ...polar2d(afterArc.center, labelRadius, labelAngle)
+  )
+
+  return [
+    {
+      constraintId: obj.id,
+      labelPosition: buildConstraintLabelPosition(transformedLabel, units),
+    },
+  ]
+}
+
+function lineSegmentMoved(
+  before: readonly [Coords2d, Coords2d],
+  after: readonly [Coords2d, Coords2d]
+) {
+  return (
+    distance2d(before[0], after[0]) > 1e-4 ||
+    distance2d(before[1], after[1]) > 1e-4
+  )
 }
 
 function getDistanceConstraintPointPosition(
@@ -721,6 +821,7 @@ function getDragPointSnappingCandidate({
   sketchId,
   mousePosition,
   sceneInfra,
+  gridSnapOptions,
 }: {
   draggedEntityId: number | null
   selectedIds: number[]
@@ -728,6 +829,7 @@ function getDragPointSnappingCandidate({
   sketchId: number
   mousePosition: Coords2d
   sceneInfra: SceneInfra
+  gridSnapOptions?: GridSnapOptions
 }): SnappingCandidate | null {
   if (draggedEntityId === null) {
     return null
@@ -798,35 +900,38 @@ function getDragPointSnappingCandidate({
   // Find the closest point to snap to which is not already in the same
   // coincident point cluster as the dragged point.
   const candidate =
-    getSnappingCandidates(mousePosition, currentSketchObjects, sceneInfra).find(
-      (candidate) => {
-        if (candidate.target.type === 'point') {
-          return (
-            allowedPointIds.has(candidate.target.id) ||
-            !excludedPointIds.has(candidate.target.id)
-          )
-        }
-
-        const snapTargetSegmentId = getObjectIdForSnapTarget(candidate.target)
-        if (snapTargetSegmentId === null) {
-          return true
-        }
-
-        const snapTargetSegment = currentSketchObjects[snapTargetSegmentId]
-        const snapTargetOwnerId =
-          (isPointSegment(snapTargetSegment) ||
-            isOwnedLineSegment(snapTargetSegment)) &&
-          snapTargetSegment.kind.segment.owner != null
-            ? snapTargetSegment.kind.segment.owner
-            : null
-
+    getSnappingCandidates(
+      mousePosition,
+      currentSketchObjects,
+      sceneInfra,
+      gridSnapOptions
+    ).find((candidate) => {
+      if (candidate.target.type === 'point') {
         return (
-          !excludedSegmentIds.has(snapTargetSegmentId) &&
-          (snapTargetOwnerId == null ||
-            !excludedSegmentIds.has(snapTargetOwnerId))
+          allowedPointIds.has(candidate.target.id) ||
+          !excludedPointIds.has(candidate.target.id)
         )
       }
-    ) ?? null
+
+      const snapTargetSegmentId = getObjectIdForSnapTarget(candidate.target)
+      if (snapTargetSegmentId === null) {
+        return true
+      }
+
+      const snapTargetSegment = currentSketchObjects[snapTargetSegmentId]
+      const snapTargetOwnerId =
+        (isPointSegment(snapTargetSegment) ||
+          isOwnedLineSegment(snapTargetSegment)) &&
+        snapTargetSegment.kind.segment.owner != null
+          ? snapTargetSegment.kind.segment.owner
+          : null
+
+      return (
+        !excludedSegmentIds.has(snapTargetSegmentId) &&
+        (snapTargetOwnerId == null ||
+          !excludedSegmentIds.has(snapTargetOwnerId))
+      )
+    }) ?? null
 
   return candidate
 }
@@ -895,7 +1000,7 @@ function getAxisConstraintWithOrigin(
 }
 
 function hasSketchSolveIssues(sceneGraphDelta?: SceneGraphDelta): boolean {
-  return (sceneGraphDelta?.exec_outcome?.issues.length ?? 0) > 0
+  return getSketchSolveBlockingIssues(sceneGraphDelta).length > 0
 }
 
 function buildPreviewOutcomeWithPreservedGeometry({
@@ -931,6 +1036,8 @@ type CreateOnDragStartCallbackArgs = {
   getCurrentCommittedCheckpointId: () => number | null
   // Clears transient hover UI that should not remain visible during drag.
   dismissConstraintHoverPopup: () => void
+  getDraggedEntityId: () => number | null
+  onUpdateHoveredId: (hoveredId: number | null) => void
 }
 
 /**
@@ -949,6 +1056,8 @@ export function createOnDragStartCallback({
   getCurrentSketchOutcome,
   getCurrentCommittedCheckpointId,
   dismissConstraintHoverPopup,
+  getDraggedEntityId,
+  onUpdateHoveredId,
 }: CreateOnDragStartCallbackArgs): (arg: {
   intersectionPoint: { twoD: Vector2; threeD: Vector3 }
   selected?: Object3D
@@ -958,9 +1067,17 @@ export function createOnDragStartCallback({
   return ({ intersectionPoint }) => {
     dismissConstraintHoverPopup()
     beginDragSession()
+    const currentSketchOutcome = getCurrentSketchOutcome()
+    const draggedConstraintLabelId = getConstraintLabelId(
+      getDraggedEntityId(),
+      currentSketchOutcome?.sceneGraphDelta
+    )
+    if (draggedConstraintLabelId !== null) {
+      onUpdateHoveredId(draggedConstraintLabelId)
+    }
     setLastSuccessfulDragFromPoint(intersectionPoint.twoD.clone())
     setLastGoodPreview(null)
-    setDragStartOutcome(getCurrentSketchOutcome())
+    setDragStartOutcome(currentSketchOutcome)
     setPreDragCheckpointId(getCurrentCommittedCheckpointId())
   }
 }
@@ -1026,6 +1143,7 @@ export function createOnClickCallback({
     selectedIds: Array<SketchSolveSelectionId>
     duringAreaSelectIds: Array<number>
     replaceExistingSelection?: boolean
+    selectionCoordinates?: SelectionCoordinates
   }) => void
   onEditConstraint: (constraintId: number) => void
 }): (arg: {
@@ -1074,10 +1192,18 @@ export function createOnClickCallback({
           sceneInfra
         )
       }
+      const selectionCoordinates =
+        closestSelection &&
+        typeof closestSelection.selectionId === 'number' &&
+        isLineSegment(selectedApiObject) &&
+        mousePosition
+          ? { [closestSelection.selectionId]: mousePosition }
+          : undefined
       onUpdateSelectedIds({
         selectedIds: closestSelection ? [closestSelection.selectionId] : [],
         duringAreaSelectIds: [],
         ...(shouldReplaceSelection ? { replaceExistingSelection: true } : {}),
+        ...(selectionCoordinates ? { selectionCoordinates } : {}),
       })
     }
   }
@@ -1099,7 +1225,11 @@ function isScreenRectHitObject(
     hitObject.type === 'screenRect' &&
     'center' in hitObject &&
     isArray(hitObject.center) &&
-    hitObject.center.length === 3
+    hitObject.center.length === 3 &&
+    'sizePx' in hitObject &&
+    isArray(hitObject.sizePx) &&
+    hitObject.sizePx.length === 2 &&
+    hitObject.sizePx.every((value) => typeof value === 'number')
   )
 }
 
@@ -1217,11 +1347,78 @@ function localToScreen(
   return project3DToScreen(worldPoint, camera, viewportSize)
 }
 
-const CONSTRAINT_HOVER_POPUP_TIMEOUT_MS = 2000
-
 type ConstraintHoverPopupEntry = {
   popup: ConstraintHoverPopup
-  hideTimeoutId: ReturnType<typeof setTimeout> | null
+  sourcePosition: Coords2d
+}
+
+export function isPointerWithinConstraintPopupBridge(
+  popup: ConstraintHoverPopup,
+  sourcePosition: Coords2d,
+  mousePosition: Coords2d,
+  {
+    scene,
+    camera,
+    viewportSize,
+    sketchSolveGroup,
+  }: {
+    scene: Object3D
+    camera: Parameters<typeof project3DToScreen>[1]
+    viewportSize: Vector2
+    sketchSolveGroup: Group | null
+  }
+): boolean {
+  const source = localToScreen(
+    [sourcePosition[0], sourcePosition[1], 0],
+    camera,
+    viewportSize,
+    sketchSolveGroup
+  )
+  const pointer = localToScreen(
+    [mousePosition[0], mousePosition[1], 0],
+    camera,
+    viewportSize,
+    sketchSolveGroup
+  )
+  // Connect the source to the actual icon hit rectangles so crossing the gap
+  // keeps them usable, without retaining a popup after the pointer leaves.
+  let left = source.x - 4
+  let right = source.x + 4
+  let top = source.y - 4
+  let bottom = source.y + 4
+  let hasIcons = false
+  scene.traverse((child) => {
+    const owner = child.userData.constraintHoverPopup
+    const hitObjects = child.userData.hitObjects
+    if (
+      !isConstraintHoverPopup(owner) ||
+      owner.segmentId !== popup.segmentId ||
+      !isArray(hitObjects)
+    ) {
+      return
+    }
+    for (const hitObject of hitObjects) {
+      if (!isScreenRectHitObject(hitObject)) continue
+      const center = localToScreen(
+        hitObject.center,
+        camera,
+        viewportSize,
+        sketchSolveGroup
+      )
+      hasIcons = true
+      left = Math.min(left, center.x - hitObject.sizePx[0] / 2 - 4)
+      right = Math.max(right, center.x + hitObject.sizePx[0] / 2 + 4)
+      top = Math.min(top, center.y - hitObject.sizePx[1] / 2 - 4)
+      bottom = Math.max(bottom, center.y + hitObject.sizePx[1] / 2 + 4)
+    }
+  })
+  return (
+    hasIcons &&
+    pointer.x >= left &&
+    pointer.x <= right &&
+    pointer.y >= top &&
+    pointer.y <= bottom
+  )
 }
 
 function areSameConstraintHoverPopups(
@@ -1273,7 +1470,9 @@ export function createOnDragCallback({
   onNewSketchOutcome,
   getDefaultLengthUnit,
   getJsAppSettings,
+  getGridSnapOptions,
   sceneInfra,
+  onClearDragSnapping,
   onUpdateDragSnapping,
   onPreviewSolveStarted,
   onPreviewSolveSettled,
@@ -1326,7 +1525,9 @@ export function createOnDragCallback({
   }) => void
   getDefaultLengthUnit: () => UnitLength | undefined
   getJsAppSettings: () => Promise<DeepPartial<Configuration>>
+  getGridSnapOptions: () => GridSnapOptions | undefined
   sceneInfra: SceneInfra
+  onClearDragSnapping: () => void
   onUpdateDragSnapping: (candidate: SnappingCandidate | null) => void
   onPreviewSolveStarted?: () => void
   onPreviewSolveSettled?: () => void
@@ -1392,7 +1593,7 @@ export function createOnDragCallback({
         })
 
         if (result && isActiveDragSession()) {
-          onUpdateDragSnapping(null)
+          onClearDragSnapping()
           onNewSketchOutcome({
             ...result,
             writeToDisk: false,
@@ -1437,13 +1638,25 @@ export function createOnDragCallback({
             sketchId: contextData.sketchId,
             mousePosition: [twoD.x, twoD.y],
             sceneInfra,
+            gridSnapOptions: getGridSnapOptions(),
           })
       onUpdateDragSnapping(snappingCandidate)
 
-      // Calculate drag vector from last successful drag point to current position
-      const dragVec = twoD.clone().sub(getLastSuccessfulDragFromPoint())
-
       const objects = sceneGraphDelta.new_graph.objects
+      const draggedObject =
+        entityUnderCursorId === null ? undefined : objects[entityUnderCursorId]
+      const isGridSnap = snappingCandidate?.target.type === GRID_TARGET
+      const dragTarget = isGridSnap
+        ? new Vector2(...snappingCandidate.position)
+        : twoD
+      // Grid snaps must translate selected owners and coincident points by the
+      // point's actual displacement, without retaining the initial cursor offset.
+      const dragFromPoint =
+        isGridSnap && isPointSegment(draggedObject)
+          ? new Vector2(...pointToCoords2d(draggedObject))
+          : getLastSuccessfulDragFromPoint()
+      const dragVec = dragTarget.clone().sub(dragFromPoint)
+
       const segmentsToEdit: ExistingSegmentCtor[] = []
 
       // Collect all IDs to edit (entity under cursor + coincident points + selectedIds)
@@ -1460,7 +1673,7 @@ export function createOnDragCallback({
       const dragAnchors = buildSegmentDragAnchors({
         draggedEntityId: entityUnderCursorId,
         objects,
-        target: twoD,
+        target: dragTarget,
         units,
       })
       const dragAnchorIds = new Set(
@@ -1494,7 +1707,7 @@ export function createOnDragCallback({
           objUnderCursor: obj,
           selectedObjects: objects,
           isEntityUnderCursor,
-          currentCursorPosition: twoD,
+          currentCursorPosition: dragTarget,
           dragVec: dragVec,
           units,
         })
@@ -1535,9 +1748,11 @@ export function createOnDragCallback({
       // Notify about new sketch outcome if edit was successful
       if (result && isActiveDragSession()) {
         if (!hasSketchSolveIssues(result.sceneGraphDelta)) {
+          const labelEditBaselineObjects =
+            getDragStartOutcome()?.sceneGraphDelta.new_graph.objects ?? objects
           const movedConstraintLabelEdits =
             buildConstraintLabelEditsForMovedSegments({
-              objectsBeforeDrag: objects,
+              objectsBeforeDrag: labelEditBaselineObjects,
               objectsAfterDrag: result.sceneGraphDelta.new_graph.objects,
               units,
             })
@@ -1563,7 +1778,7 @@ export function createOnDragCallback({
             dragAnchors,
           })
           // Only advance the drag anchor on a valid solve.
-          setLastSuccessfulDragFromPoint(twoD.clone())
+          setLastSuccessfulDragFromPoint(dragTarget.clone())
           onNewSketchOutcome({
             ...result,
             writeToDisk: false,
@@ -1673,17 +1888,6 @@ export function setUpOnDragAndSelectionClickCallbacks({
     setHorizontalLine,
   }
 
-  const clearConstraintHoverPopupTimer = (
-    entry: ConstraintHoverPopupEntry,
-    timerKey: 'hideTimeoutId'
-  ) => {
-    const timeoutId = entry[timerKey]
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId)
-      entry[timerKey] = null
-    }
-  }
-
   const getConstraintHoverPopups = () =>
     constraintHoverPopupState.entries.map((entry) => entry.popup)
 
@@ -1700,10 +1904,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
       return false
     }
 
-    const [entry] = constraintHoverPopupState.entries.splice(index, 1)
-    if (entry) {
-      clearConstraintHoverPopupTimer(entry, 'hideTimeoutId')
-    }
+    constraintHoverPopupState.entries.splice(index, 1)
 
     return true
   }
@@ -1768,16 +1969,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
   }
 
   const clearConstraintHoverPopups = () => {
-    constraintHoverPopupState.entries.forEach((entry) => {
-      clearConstraintHoverPopupTimer(entry, 'hideTimeoutId')
-    })
     constraintHoverPopupState.entries = []
-  }
-
-  const hideConstraintHoverPopup = (segmentId: number) => {
-    if (removeConstraintHoverPopup(segmentId)) {
-      sendHoveredState(self.getSnapshot().context.hoveredId)
-    }
   }
 
   const beginDragSession = () => {
@@ -1817,6 +2009,12 @@ export function setUpOnDragAndSelectionClickCallbacks({
     }
   }
 
+  const getCurrentGridSnapOptions = () =>
+    getGridSnapOptionsFromModelingSettings(
+      context.rustContext.settingsActor.getSnapshot().context.modeling,
+      context.sceneInfra
+    )
+
   const startConstraintHoverPopup = (segmentId: number, position: Coords2d) => {
     const existingIndex = constraintHoverPopupState.entries.findIndex(
       (entry) => entry.popup.segmentId === segmentId
@@ -1825,25 +2023,18 @@ export function setUpOnDragAndSelectionClickCallbacks({
       ? null
       : constraintHoverPopupState.entries.splice(existingIndex, 1)[0]) ?? {
       popup: { segmentId, position },
-      hideTimeoutId: null,
+      sourcePosition: position,
     }
 
-    clearConstraintHoverPopupTimer(entry, 'hideTimeoutId')
     entry.popup = { segmentId, position }
+    entry.sourcePosition = position
     constraintHoverPopupState.entries.push(entry)
   }
 
-  const scheduleConstraintHoverPopupHide = (
-    entry: ConstraintHoverPopupEntry
-  ) => {
-    clearConstraintHoverPopupTimer(entry, 'hideTimeoutId')
-    entry.hideTimeoutId = setTimeout(() => {
-      entry.hideTimeoutId = null
-      hideConstraintHoverPopup(entry.popup.segmentId)
-    }, CONSTRAINT_HOVER_POPUP_TIMEOUT_MS)
-  }
-
   context.sceneInfra.setCallbacks({
+    // This fires on raycast-object changes, including crossing the popup gap.
+    // onMove owns dismissal using the source-to-badge corridor.
+    onMouseLeave: () => {},
     onDragStart: createOnDragStartCallback({
       setLastSuccessfulDragFromPoint,
       setLastGoodPreview,
@@ -1866,6 +2057,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
       getCurrentCommittedCheckpointId: () =>
         context.kclManager.currentSketchCheckpointId,
       dismissConstraintHoverPopup: dismissConstraintHoverPopupOnDragStart,
+      getDraggedEntityId,
+      onUpdateHoveredId: sendHoveredState,
     }),
     onDragEnd: createOnDragEndCallback({
       getDraggedEntityId,
@@ -1943,6 +2136,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
                     intersectionPoint.twoD.y,
                   ],
                   sceneInfra: context.sceneInfra,
+                  gridSnapOptions: getCurrentGridSnapOptions(),
                 })
               : null
 
@@ -2040,7 +2234,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
             snappingCandidate &&
             currentSceneGraphDelta &&
             draggedEntityId !== null &&
-            snapConstraints.length > 0
+            (snappingCandidate.target.type === GRID_TARGET ||
+              snapConstraints.length > 0)
           ) {
             // The endpoint should snap
             const [x, y] = snappingCandidate.position
@@ -2386,6 +2581,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             sceneGraphDelta: outcome.sceneGraphDelta,
             writeToDisk: false,
             suppressExecOutcomeIssues: outcome.suppressExecOutcomeIssues,
+            refreshLintDiagnostics: false,
           },
         })
       },
@@ -2393,7 +2589,9 @@ export function setUpOnDragAndSelectionClickCallbacks({
         context.kclManager.fileSettings.defaultLengthUnit,
       getJsAppSettings: async () =>
         jsAppSettings(context.rustContext.settingsActor),
+      getGridSnapOptions: getCurrentGridSnapOptions,
       sceneInfra: context.sceneInfra,
+      onClearDragSnapping: clearDragSnappingState,
       onUpdateDragSnapping: updateDragSnappingState,
       onPreviewSolveStarted: markPreviewSolveStarted,
       onPreviewSolveSettled: markPreviewSolveSettled,
@@ -2401,41 +2599,46 @@ export function setUpOnDragAndSelectionClickCallbacks({
     onMouseDownSelection: () => {
       setDraggedEntityId(null)
       const snapshot = self.getSnapshot()
-      const hoveredId = snapshot.context.hoveredId
-      if (!isObjectSelectionId(hoveredId)) {
-        // Only api objects can be dragged, ORIGIN cannot be.
+      const planeIntersectPoint = context.sceneInfra.getPlaneIntersectPoint()
+      if (!planeIntersectPoint?.twoD) {
         return false
       }
-
       const objects =
         snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ??
         []
-      const hoveredObject = objects[hoveredId]
-      if (isConstraintWithDraggableLabel(hoveredObject)) {
+      // Mouse-down has the current pointer even if asynchronous move handling
+      // has not published its hover state yet.
+      const target = getClosestSelectionTarget(
+        [planeIntersectPoint.twoD.x, planeIntersectPoint.twoD.y],
+        getCurrentSketchObjectsById(objects, snapshot.context.sketchId),
+        context.sceneInfra
+      )
+      const targetId = target?.selectionId ?? null
+      if (!isObjectSelectionId(targetId)) {
+        // Only api objects can be dragged, ORIGIN cannot be.
+        return false
+      }
+      const targetObject = objects[targetId]
+      if (isConstraintWithDraggableLabel(targetObject)) {
         // Allow dragging the label of a constraint
-        const planeIntersectPoint = context.sceneInfra.getPlaneIntersectPoint()
-        if (!planeIntersectPoint?.twoD) {
-          return false
-        }
-
         const labelHitDistance = getClosestConstraintLabelHitDistance(
           [planeIntersectPoint.twoD.x, planeIntersectPoint.twoD.y],
-          hoveredId,
+          targetId,
           context.sceneInfra
         )
         if (labelHitDistance !== null) {
-          setDraggedEntityId(hoveredId)
+          setDraggedEntityId(targetId)
           return true
         }
         return false
       }
       // If it's a point which is already coincident with ORIGIN -> don't allow dragging
       const canDrag = !(
-        isPointSegment(hoveredObject) &&
-        hasCoincidentConstraintWithOrigin(hoveredId, objects)
+        isPointSegment(targetObject) &&
+        hasCoincidentConstraintWithOrigin(targetId, objects)
       )
       if (canDrag) {
-        setDraggedEntityId(hoveredId)
+        setDraggedEntityId(targetId)
       }
       return canDrag
     },
@@ -2453,6 +2656,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
         selectedIds: Array<SketchSolveSelectionId>
         duringAreaSelectIds: Array<number>
         replaceExistingSelection?: boolean
+        selectionCoordinates?: SelectionCoordinates
       }) => self.send({ type: 'update selected ids', data }),
       onEditConstraint: (constraintId: number) => {
         self.send({
@@ -2507,7 +2711,15 @@ export function setUpOnDragAndSelectionClickCallbacks({
       constraintHoverPopupState.lastHoveredTargetId =
         constraintHoverPopupSegmentId
 
-      constraintHoverPopupState.entries.forEach((entry) => {
+      const sketchSolveGroupObject =
+        context.sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
+      const sketchSolveGroup =
+        sketchSolveGroupObject instanceof Group ? sketchSolveGroupObject : null
+      const viewportSize = new Vector2(
+        context.sceneInfra.renderer.domElement.clientWidth,
+        context.sceneInfra.renderer.domElement.clientHeight
+      )
+      for (const entry of [...constraintHoverPopupState.entries]) {
         const isHoveringSourceSegment =
           constraintHoverPopupSegmentId === entry.popup.segmentId
         const isHoveringConstraintHoverPopup =
@@ -2518,12 +2730,25 @@ export function setUpOnDragAndSelectionClickCallbacks({
             apiObjects
           )
 
-        if (isHoveringSourceSegment || isHoveringConstraintHoverPopup) {
-          clearConstraintHoverPopupTimer(entry, 'hideTimeoutId')
-        } else if (entry.hideTimeoutId === null) {
-          scheduleConstraintHoverPopupHide(entry)
+        if (isHoveringSourceSegment) entry.sourcePosition = mousePosition
+        if (
+          !isHoveringSourceSegment &&
+          !isHoveringConstraintHoverPopup &&
+          !isPointerWithinConstraintPopupBridge(
+            entry.popup,
+            entry.sourcePosition,
+            mousePosition,
+            {
+              scene: context.sceneInfra.scene,
+              camera: context.sceneInfra.camControls.camera,
+              viewportSize,
+              sketchSolveGroup,
+            }
+          )
+        ) {
+          removeConstraintHoverPopup(entry.popup.segmentId)
         }
-      })
+      }
 
       const currentConstraintHoverPopups = getConstraintHoverPopups()
       const constraintHoverPopupsChanged = !areSameConstraintHoverPopups(

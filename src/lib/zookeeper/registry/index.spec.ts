@@ -1,9 +1,3 @@
-import {
-  Registry,
-  defineRegistryItem,
-  pluginsValueSpec,
-  provideService,
-} from '@kittycad/registry'
 import { type Signal, signal } from '@preact/signals-core'
 import {
   DefaultLayoutPaneID,
@@ -15,17 +9,19 @@ import {
   type LayoutService,
   LayoutType,
 } from '@src/lib/layout/types'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
-  layoutAreaLibraryValueSpec,
+  layoutAreaLibraryFacet,
   layoutService,
 } from '@src/registry/contracts/layout'
-import { statusBarLocalItemsValueSpec } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock(
-  '@src/lib/zookeeper/components/MlEphantConversationPaneWrapper',
+  '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper',
   () => ({
-    MlEphantConversationPaneWrapper: () => null,
+    ZookeeperConversationPaneWrapper: () => null,
   })
 )
 
@@ -44,10 +40,10 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
     splitOrientation: 'block',
     children: [
       {
-        id: DefaultLayoutPaneID.TTC,
+        id: DefaultLayoutPaneID.Zookeeper,
         label: 'Zookeeper',
         type: LayoutType.Simple,
-        areaType: AreaType.TTC,
+        areaType: AreaType.Zookeeper,
         icon: 'sparkles',
       },
     ],
@@ -63,72 +59,88 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
     },
     reset: () => undefined,
     applyContributions: () => [],
+    togglePane: () => zookeeperPaneLayout(),
+    openPane: () => zookeeperPaneLayout(),
   }
-
-  return defineRegistryItem({
-    id: 'test.layout-service',
-    providesServices: [provideService(layoutService, testLayoutService)],
-  })
+  return [provide(layoutService, testLayoutService)]
 }
 
 describe('zookeeper plugin', () => {
-  it('contributes the conversation pane and credits status item', async () => {
+  it('contributes the conversation pane, running indicator, and credits', async () => {
     const { default: zookeeper } = await import('.')
     const layoutSignal = signal(zookeeperPaneLayout())
     const registry = new Registry()
-
-    registry.configure([
+    await registry.configure([
       zookeeper,
       createTestLayoutServiceRegistryItem(layoutSignal),
     ])
 
     const plugin = registry
-      .get(pluginsValueSpec)
+      .get(plugins)
       .find((candidate) => candidate.id === 'zookeeper')
 
     expect(plugin).toBeDefined()
-    expect(
-      registry.get(layoutAreaLibraryValueSpec)[AreaType.TTC]
-    ).toMatchObject({
+    const zookeeperArea = registry.get(layoutAreaLibraryFacet)[
+      AreaType.Zookeeper
+    ]
+    expect(zookeeperArea).toMatchObject({
       shortcut: 'Ctrl + T',
     })
+    zookeeperPromptRunningSignal.value = true
     expect(
-      registry.get(statusBarLocalItemsValueSpec).map((item) => item.id)
+      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon
+    ).toBeUndefined()
+    expect(
+      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
     ).toContain('zookeeper-credits')
 
     layoutSignal.value = zookeeperPaneLayout([])
-
+    expect(registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon).toBe(
+      'loading'
+    )
     expect(
-      registry.get(statusBarLocalItemsValueSpec).map((item) => item.id)
+      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
     ).not.toContain('zookeeper-credits')
+
+    layoutSignal.value = zookeeperPaneLayout()
+    expect(
+      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon
+    ).toBeUndefined()
+
+    layoutSignal.value = zookeeperPaneLayout([])
+    zookeeperPromptRunningSignal.value = false
+    expect(
+      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon
+    ).toBeUndefined()
   })
 
-  it('removes zookeeper UI contributions when disabled', async () => {
+  it('removes and restores zookeeper contributions when toggled', async () => {
     const { default: zookeeper } = await import('.')
     const layoutSignal = signal(zookeeperPaneLayout())
     const registry = new Registry()
-
-    registry.configure([
+    await registry.configure([
       zookeeper,
       createTestLayoutServiceRegistryItem(layoutSignal),
     ])
 
     const plugin = registry
-      .get(pluginsValueSpec)
+      .get(plugins)
       .find((candidate) => candidate.id === 'zookeeper')
 
     expect(plugin).toBeDefined()
     if (!plugin) {
       throw new Error('Expected zookeeper plugin')
     }
-
-    registry.get(plugin.service).disable()
-
-    expect(registry.get(layoutAreaLibraryValueSpec)[AreaType.TTC]).toBe(
+    await registry.required(plugin.service).disable()
+    expect(registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]).toBe(
       undefined
     )
     expect(
-      registry.get(statusBarLocalItemsValueSpec).map((item) => item.id)
+      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
     ).not.toContain('zookeeper-credits')
+    await registry.required(plugin.service).enable()
+    expect(
+      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]
+    ).toBeDefined()
   })
 })

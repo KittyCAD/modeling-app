@@ -165,16 +165,13 @@ description: Variables in memory after executing bracket-with-slot.kcl
   },
   "arc2": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "arc2"
   },
   "arc4": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "arc4"
   },
   "bottomCircle": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "bottomCircle"
   },
@@ -183,6 +180,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -190,10 +189,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -204,10 +203,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -218,10 +217,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -232,10 +231,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -246,10 +245,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -260,10 +259,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -274,10 +273,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -288,10 +287,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -319,19 +318,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -343,19 +342,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -367,20 +366,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -391,20 +390,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -416,19 +415,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -440,36 +439,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -491,12 +490,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -541,8 +540,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -555,6 +554,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -562,10 +563,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -576,10 +577,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -590,10 +591,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -604,10 +605,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -618,10 +619,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -632,10 +633,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -646,10 +647,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -660,10 +661,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -691,19 +692,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -715,19 +716,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -739,20 +740,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -763,20 +764,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -788,19 +789,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -812,36 +813,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -863,12 +864,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -913,97 +914,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 8.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 12.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "mm",
       "sectional": false
     }
@@ -1013,6 +928,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -1020,10 +937,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1034,10 +951,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1048,10 +965,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1062,10 +979,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1076,10 +993,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -1090,10 +1007,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -1104,10 +1021,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -1118,10 +1035,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -1149,19 +1066,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -1173,19 +1090,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -1197,20 +1114,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -1221,20 +1138,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -1246,19 +1163,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -1270,36 +1187,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -1321,12 +1238,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -1371,108 +1288,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 8.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 12.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "mm",
       "sectional": false
     }
   },
   "capEnd": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "capEnd"
   },
   "capStart": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "capStart"
   },
@@ -1487,17 +1316,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": -0.2,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "mm": null,
               "type": "Known",
-              "type": "Length"
+              "value": {
+                "type": "Length",
+                "value": "mm"
+              }
             }
           },
           {
@@ -1505,8 +1338,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 50.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -1519,8 +1354,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -1528,8 +1365,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -1537,8 +1376,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -1551,8 +1392,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -1560,8 +1403,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -1569,8 +1414,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -1591,7 +1438,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "ccw": true,
           "center": [
-            0.00000000040000003109614805,
+            0.0000000004000000121161302,
             0.0
           ],
           "from": [
@@ -1600,10 +1447,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.8000000006,
           "tag": {
-            "commentStart": 5496,
-            "end": 5508,
+            "commentStart": 5764,
+            "end": 5776,
             "moduleId": 0,
-            "start": 5496,
+            "start": 5764,
             "type": "TagDeclarator",
             "value": "bottomCircle"
           },
@@ -1616,17 +1463,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 75,
+        "kind": "Custom",
         "origin": {
           "x": -0.2,
           "y": 0.0,
           "z": 50.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 0.0,
           "y": 0.0,
@@ -1670,8 +1517,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "countersinkBottomSketch": {
@@ -1691,35 +1538,43 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 6.800000001,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": 0.00000000040000003109614805,
+                        "n": 0.0000000004000000121161302,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1809,19 +1664,23 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000040000003149614814,
+                        "n": 0.00000000040000001251613025,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1829,17 +1688,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 6.8000000008,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1934,7 +1797,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.00000000040000003109614805,
+                    0.0000000004000000121161302,
                     0.0
                   ],
                   "from": [
@@ -1943,10 +1806,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 6.8000000006,
                   "tag": {
-                    "commentStart": 5496,
-                    "end": 5508,
+                    "commentStart": 5764,
+                    "end": 5776,
                     "moduleId": 0,
-                    "start": 5496,
+                    "start": 5764,
                     "type": "TagDeclarator",
                     "value": "bottomCircle"
                   },
@@ -1959,17 +1822,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 75,
+                "kind": "Custom",
                 "origin": {
                   "x": -0.2,
                   "y": 0.0,
                   "z": 50.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 0.0,
                   "y": 0.0,
@@ -2025,7 +1888,6 @@ description: Variables in memory after executing bracket-with-slot.kcl
   },
   "countersinkCircle": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "countersinkCircle"
   },
   "countersinkCutter": {
@@ -2033,6 +1895,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -2040,10 +1904,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5004,
-            "end": 5013,
+            "commentStart": 5272,
+            "end": 5281,
             "moduleId": 0,
-            "start": 5004,
+            "start": 5272,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -2062,7 +1926,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "ccw": true,
             "center": [
-              0.0000000006000000466442222,
+              0.0000000006000000770526624,
               0.0
             ],
             "from": [
@@ -2071,10 +1935,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             ],
             "radius": 11.2000000004,
             "tag": {
-              "commentStart": 5004,
-              "end": 5013,
+              "commentStart": 5272,
+              "end": 5281,
               "moduleId": 0,
-              "start": 5004,
+              "start": 5272,
               "type": "TagDeclarator",
               "value": "topCircle"
             },
@@ -2087,17 +1951,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 62,
+          "kind": "Custom",
           "origin": {
             "x": 4.2,
             "y": 0.0,
             "z": 50.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 0.0,
             "y": 0.0,
@@ -2141,8 +2005,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -2155,8 +2019,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 5.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "countersinkExitRadius": {
@@ -2164,8 +2030,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 7.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "countersinkOuterDiameter": {
@@ -2173,8 +2041,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 22.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "countersinkOuterRadius": {
@@ -2182,8 +2052,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 11.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "countersinkTopPlane": {
@@ -2197,17 +2069,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 4.2,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "mm": null,
               "type": "Known",
-              "type": "Length"
+              "value": {
+                "type": "Length",
+                "value": "mm"
+              }
             }
           },
           {
@@ -2215,8 +2091,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 50.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -2229,8 +2107,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -2238,8 +2118,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -2247,8 +2129,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -2261,8 +2145,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -2270,8 +2156,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -2279,8 +2167,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -2301,7 +2191,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "ccw": true,
           "center": [
-            0.0000000006000000466442222,
+            0.0000000006000000770526624,
             0.0
           ],
           "from": [
@@ -2310,10 +2200,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 11.2000000004,
           "tag": {
-            "commentStart": 5004,
-            "end": 5013,
+            "commentStart": 5272,
+            "end": 5281,
             "moduleId": 0,
-            "start": 5004,
+            "start": 5272,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -2326,17 +2216,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 62,
+        "kind": "Custom",
         "origin": {
           "x": 4.2,
           "y": 0.0,
           "z": 50.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 0.0,
           "y": 0.0,
@@ -2380,8 +2270,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "countersinkTopSketch": {
@@ -2403,7 +2293,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.0000000006000000466442222,
+                    0.0000000006000000770526624,
                     0.0
                   ],
                   "from": [
@@ -2412,10 +2302,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 11.2000000004,
                   "tag": {
-                    "commentStart": 5004,
-                    "end": 5013,
+                    "commentStart": 5272,
+                    "end": 5281,
                     "moduleId": 0,
-                    "start": 5004,
+                    "start": 5272,
                     "type": "TagDeclarator",
                     "value": "topCircle"
                   },
@@ -2428,17 +2318,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 62,
+                "kind": "Custom",
                 "origin": {
                   "x": 4.2,
                   "y": 0.0,
                   "z": 50.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 0.0,
                   "y": 0.0,
@@ -2503,35 +2393,43 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 11.200000001,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "center": [
                       {
-                        "n": 0.0000000006000000466442222,
+                        "n": 0.0000000006000000770526624,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -2621,19 +2519,23 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.0000000006000000472442223,
+                        "n": 0.0000000006000000776526626,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -2641,17 +2543,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 11.2000000012,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -2738,12 +2644,13 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 0.2,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "fastenerCircle": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "fastenerCircle"
   },
@@ -2752,8 +2659,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 12.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "freeEndCornerFillets": {
@@ -2761,6 +2670,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -2768,10 +2679,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2782,10 +2693,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2796,10 +2707,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2810,10 +2721,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2824,10 +2735,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -2838,10 +2749,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -2852,10 +2763,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -2866,10 +2777,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -2897,19 +2808,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -2921,19 +2832,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -2945,20 +2856,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2969,20 +2880,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -2994,19 +2905,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -3018,36 +2929,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -3069,12 +2980,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -3119,97 +3030,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 8.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 12.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 20.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "mm",
       "sectional": false
     }
@@ -3219,8 +3044,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 20.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "hiddenCountersinkBottomSketch": {
@@ -3236,7 +3063,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "ccw": true,
           "center": [
-            0.00000000040000003109614805,
+            0.0000000004000000121161302,
             0.0
           ],
           "from": [
@@ -3245,10 +3072,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.8000000006,
           "tag": {
-            "commentStart": 5496,
-            "end": 5508,
+            "commentStart": 5764,
+            "end": 5776,
             "moduleId": 0,
-            "start": 5496,
+            "start": 5764,
             "type": "TagDeclarator",
             "value": "bottomCircle"
           },
@@ -3261,17 +3088,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 75,
+        "kind": "Custom",
         "origin": {
           "x": -0.2,
           "y": 0.0,
           "z": 50.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 0.0,
           "y": 0.0,
@@ -3332,7 +3159,7 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "ccw": true,
           "center": [
-            0.0000000006000000466442222,
+            0.0000000006000000770526624,
             0.0
           ],
           "from": [
@@ -3341,10 +3168,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 11.2000000004,
           "tag": {
-            "commentStart": 5004,
-            "end": 5013,
+            "commentStart": 5272,
+            "end": 5281,
             "moduleId": 0,
-            "start": 5004,
+            "start": 5272,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -3357,17 +3184,17 @@ description: Variables in memory after executing bracket-with-slot.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 62,
+        "kind": "Custom",
         "origin": {
           "x": 4.2,
           "y": 0.0,
           "z": 50.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 0.0,
           "y": 0.0,
@@ -3427,19 +3254,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            -0.0000000000000003120000581344484,
+            -0.00000000000000003119999787251096,
             70.0
           ],
           "type": "ToPoint",
@@ -3451,19 +3278,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            -0.0000000000000003120000581344484,
+            -0.00000000000000003119999787251096,
             70.0
           ],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
           "to": [
-            3.9999999999999996,
+            4.0,
             70.0
           ],
           "type": "ToPoint",
@@ -3475,20 +3302,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            3.9999999999999996,
+            4.0,
             70.0
           ],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
-            3.999999999999999,
-            3.9999999999999956
+            4.0,
+            3.9999999999999982
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3499,20 +3326,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            3.999999999999999,
-            3.9999999999999956
+            4.0,
+            3.9999999999999982
           ],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
           "to": [
             170.0,
-            3.999999999999997
+            3.999999999999999
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3524,19 +3351,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             170.0,
-            3.999999999999997
+            3.999999999999999
           ],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
           "to": [
             170.0,
-            -0.0000000000000023738792748382393
+            -0.0000000000000009368284684010028
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3548,36 +3375,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             170.0,
-            -0.0000000000000023738792748382393
+            -0.0000000000000009368284684010028
           ],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
           "to": [
-            -0.0000000000000001730000324309966,
-            -0.0000000000000009575153555484475
+            -0.000000000000000017299999438068843,
+            -0.0000000000000003288983902475901
           ],
           "type": "ToPoint",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -3599,12 +3426,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "start": {
         "from": [
-          -0.00000000000000016300003011170318,
-          -0.00000000000000022100005282802792
+          -0.00000000000000001629999928885756,
+          -0.00000000000000002210001769051198
         ],
         "to": [
-          -0.00000000000000016300003011170318,
-          -0.00000000000000022100005282802792
+          -0.00000000000000001629999928885756,
+          -0.00000000000000002210001769051198
         ],
         "units": "mm",
         "tag": null,
@@ -3658,19 +3485,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             150.0,
-            -6.00000000000001
+            -6.0
           ],
           "tag": {
-            "commentStart": 6402,
-            "end": 6407,
+            "commentStart": 6670,
+            "end": 6675,
             "moduleId": 0,
-            "start": 6402,
+            "start": 6670,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
             114.0,
-            -6.0000000000000115
+            -6.0
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3683,24 +3510,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": false,
           "center": [
             114.0,
-            -0.0000000000000017763568394002505
+            -0.0
           ],
           "from": [
             114.0,
-            -6.0000000000000115
+            -6.0
           ],
-          "radius": 6.00000000000001,
+          "radius": 6.0,
           "tag": {
-            "commentStart": 6477,
-            "end": 6481,
+            "commentStart": 6745,
+            "end": 6749,
             "moduleId": 0,
-            "start": 6477,
+            "start": 6745,
             "type": "TagDeclarator",
             "value": "arc2"
           },
           "to": [
             114.0,
-            6.000000000000008
+            6.0
           ],
           "type": "Arc",
           "units": "mm"
@@ -3712,19 +3539,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             114.0,
-            6.000000000000008
+            6.0
           ],
           "tag": {
-            "commentStart": 6617,
-            "end": 6622,
+            "commentStart": 6885,
+            "end": 6890,
             "moduleId": 0,
-            "start": 6617,
+            "start": 6885,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
             150.0,
-            6.00000000000001
+            6.0
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3737,41 +3564,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": false,
           "center": [
             150.0,
-            0.000000000000003552713678800501
+            -0.0
           ],
           "from": [
             150.0,
-            6.00000000000001
+            6.0
           ],
-          "radius": 6.000000000000006,
+          "radius": 6.0,
           "tag": {
-            "commentStart": 6731,
-            "end": 6735,
+            "commentStart": 6999,
+            "end": 7003,
             "moduleId": 0,
-            "start": 6731,
+            "start": 6999,
             "type": "TagDeclarator",
             "value": "arc4"
           },
           "to": [
             150.0,
-            -6.000000000000003
+            -6.0
           ],
           "type": "Arc",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 88,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -3794,11 +3621,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
       "start": {
         "from": [
           150.0,
-          -6.00000000000001
+          -6.0
         ],
         "to": [
           150.0,
-          -6.00000000000001
+          -6.0
         ],
         "units": "mm",
         "tag": null,
@@ -3845,24 +3672,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": true,
           "center": [
             50.0,
-            -0.00000000000000005300000997614945
+            -0.000000000000000005300000542665608
           ],
           "from": [
             56.0,
-            -0.000000000000000024000005235431982
+            -0.0000000000000000024000000272348307
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 3303,
-            "end": 3317,
+            "commentStart": 3565,
+            "end": 3579,
             "moduleId": 0,
-            "start": 3303,
+            "start": 3565,
             "type": "TagDeclarator",
             "value": "fastenerCircle"
           },
           "to": [
             56.0,
-            -0.000000000000000024000005235431982
+            -0.0000000000000000024000000272348307
           ],
           "type": "Circle",
           "units": "mm"
@@ -3874,12 +3701,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             56.0,
-            -0.000000000000000024000005235431982
+            -0.0000000000000000024000000272348307
           ],
           "tag": null,
           "to": [
             61.0,
-            -0.0000000000000002330000430380347
+            -0.000000000000000023300000333336532
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3892,41 +3719,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": true,
           "center": [
             50.0,
-            -0.00000000000000011400002114598916
+            -0.000000000000000011400001370136364
           ],
           "from": [
             61.0,
-            -0.0000000000000002330000430380347
+            -0.000000000000000023300000333336532
           ],
           "radius": 11.0,
           "tag": {
-            "commentStart": 3389,
-            "end": 3406,
+            "commentStart": 3651,
+            "end": 3668,
             "moduleId": 0,
-            "start": 3389,
+            "start": 3651,
             "type": "TagDeclarator",
             "value": "countersinkCircle"
           },
           "to": [
             61.0,
-            -0.0000000000000002330000430380347
+            -0.000000000000000023300000333336532
           ],
           "type": "Circle",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 38,
+        "kind": "Custom",
         "origin": {
           "x": 4.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 0.0,
           "y": 0.0,
@@ -3949,11 +3776,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
       "start": {
         "from": [
           56.0,
-          -0.000000000000000024000005235431982
+          -0.0000000000000000024000000272348307
         ],
         "to": [
           56.0,
-          -0.000000000000000024000005235431982
+          -0.0000000000000000024000000272348307
         ],
         "units": "mm",
         "tag": null,
@@ -3983,6 +3810,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -3990,10 +3819,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4004,10 +3833,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4018,10 +3847,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4032,10 +3861,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4046,10 +3875,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -4060,10 +3889,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -4074,10 +3903,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -4088,10 +3917,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -4119,19 +3948,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -4143,19 +3972,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -4167,20 +3996,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -4191,20 +4020,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -4216,19 +4045,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -4240,36 +4069,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -4291,12 +4120,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -4341,27 +4170,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 8.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "mm",
       "sectional": false
     }
@@ -4371,37 +4184,33 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 8.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "line1": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line1"
   },
   "line2": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line2"
   },
   "line3": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line3"
   },
   "line4": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line4"
   },
   "line5": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "line5"
   },
   "line6": {
-    "type": "TagIdentifier",
     "type": "TagIdentifier",
     "value": "line6"
   },
@@ -4420,37 +4229,45 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.00000000000000016300003011170318,
+                        "n": -0.00000000000000001629999928885756,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000022100005282802792,
+                        "n": -0.00000000000000002210001769051198,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -0.0000000000000003120000581344484,
+                        "n": -0.00000000000000003119999787251096,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 70.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4540,37 +4357,45 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.000000000000000467000087879642,
+                        "n": -0.00000000000000004669999770374399,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 70.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 3.9999999999999996,
+                        "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 70.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4660,37 +4485,45 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.999999999999999,
+                        "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 70.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 3.999999999999999,
+                        "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 3.9999999999999956,
+                        "n": 3.9999999999999982,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4780,19 +4613,23 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.999999999999999,
+                        "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 3.999999999999996,
+                        "n": 3.9999999999999987,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4800,17 +4637,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 170.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 3.999999999999997,
+                        "n": 3.999999999999999,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4902,17 +4743,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 170.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 3.9999999999999973,
+                        "n": 3.999999999999999,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -4920,17 +4765,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 170.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.0000000000000023738792748382393,
+                        "n": -0.0000000000000009368284684010028,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -5022,35 +4871,43 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 170.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.0000000000000016768639854562908,
+                        "n": -0.0000000000000006339800966814634,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -0.0000000000000001730000324309966,
+                        "n": -0.000000000000000017299999438068843,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.0000000000000009575153555484475,
+                        "n": -0.0000000000000003288983902475901,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -5143,19 +5000,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.00000000000000016300003011170318,
-                    -0.00000000000000022100005282802792
+                    -0.00000000000000001629999928885756,
+                    -0.00000000000000002210001769051198
                   ],
                   "tag": {
-                    "commentStart": 746,
-                    "end": 751,
+                    "commentStart": 747,
+                    "end": 752,
                     "moduleId": 0,
-                    "start": 746,
+                    "start": 747,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    -0.0000000000000003120000581344484,
+                    -0.00000000000000003119999787251096,
                     70.0
                   ],
                   "type": "ToPoint",
@@ -5167,19 +5024,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.0000000000000003120000581344484,
+                    -0.00000000000000003119999787251096,
                     70.0
                   ],
                   "tag": {
-                    "commentStart": 818,
-                    "end": 823,
+                    "commentStart": 819,
+                    "end": 824,
                     "moduleId": 0,
-                    "start": 818,
+                    "start": 819,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
                   "to": [
-                    3.9999999999999996,
+                    4.0,
                     70.0
                   ],
                   "type": "ToPoint",
@@ -5191,20 +5048,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.9999999999999996,
+                    4.0,
                     70.0
                   ],
                   "tag": {
-                    "commentStart": 929,
-                    "end": 934,
+                    "commentStart": 930,
+                    "end": 935,
                     "moduleId": 0,
-                    "start": 929,
+                    "start": 930,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
-                    3.999999999999999,
-                    3.9999999999999956
+                    4.0,
+                    3.9999999999999982
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -5215,20 +5072,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.999999999999999,
-                    3.9999999999999956
+                    4.0,
+                    3.9999999999999982
                   ],
                   "tag": {
-                    "commentStart": 1039,
-                    "end": 1044,
+                    "commentStart": 1040,
+                    "end": 1045,
                     "moduleId": 0,
-                    "start": 1039,
+                    "start": 1040,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
                   "to": [
                     170.0,
-                    3.999999999999997
+                    3.999999999999999
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -5240,19 +5097,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "from": [
                     170.0,
-                    3.999999999999997
+                    3.999999999999999
                   ],
                   "tag": {
-                    "commentStart": 1150,
-                    "end": 1155,
+                    "commentStart": 1151,
+                    "end": 1156,
                     "moduleId": 0,
-                    "start": 1150,
+                    "start": 1151,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
                   "to": [
                     170.0,
-                    -0.0000000000000023738792748382393
+                    -0.0000000000000009368284684010028
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -5264,36 +5121,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "from": [
                     170.0,
-                    -0.0000000000000023738792748382393
+                    -0.0000000000000009368284684010028
                   ],
                   "tag": {
-                    "commentStart": 1264,
-                    "end": 1269,
+                    "commentStart": 1265,
+                    "end": 1270,
                     "moduleId": 0,
-                    "start": 1264,
+                    "start": 1265,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },
                   "to": [
-                    -0.0000000000000001730000324309966,
-                    -0.0000000000000009575153555484475
+                    -0.000000000000000017299999438068843,
+                    -0.0000000000000003288983902475901
                   ],
                   "type": "ToPoint",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -5315,12 +5172,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
               },
               "start": {
                 "from": [
-                  -0.00000000000000016300003011170318,
-                  -0.00000000000000022100005282802792
+                  -0.00000000000000001629999928885756,
+                  -0.00000000000000002210001769051198
                 ],
                 "to": [
-                  -0.00000000000000016300003011170318,
-                  -0.00000000000000022100005282802792
+                  -0.00000000000000001629999928885756,
+                  -0.00000000000000002210001769051198
                 ],
                 "units": "mm",
                 "tag": null,
@@ -5379,19 +5236,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            -0.0000000000000003120000581344484,
+            -0.00000000000000003119999787251096,
             70.0
           ],
           "type": "ToPoint",
@@ -5403,19 +5260,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            -0.0000000000000003120000581344484,
+            -0.00000000000000003119999787251096,
             70.0
           ],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
           "to": [
-            3.9999999999999996,
+            4.0,
             70.0
           ],
           "type": "ToPoint",
@@ -5427,20 +5284,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            3.9999999999999996,
+            4.0,
             70.0
           ],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
-            3.999999999999999,
-            3.9999999999999956
+            4.0,
+            3.9999999999999982
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -5451,20 +5308,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "sourceRange": []
           },
           "from": [
-            3.999999999999999,
-            3.9999999999999956
+            4.0,
+            3.9999999999999982
           ],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
           "to": [
             170.0,
-            3.999999999999997
+            3.999999999999999
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -5476,19 +5333,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             170.0,
-            3.999999999999997
+            3.999999999999999
           ],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
           "to": [
             170.0,
-            -0.0000000000000023738792748382393
+            -0.0000000000000009368284684010028
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -5500,36 +5357,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             170.0,
-            -0.0000000000000023738792748382393
+            -0.0000000000000009368284684010028
           ],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
           "to": [
-            -0.0000000000000001730000324309966,
-            -0.0000000000000009575153555484475
+            -0.000000000000000017299999438068843,
+            -0.0000000000000003288983902475901
           ],
           "type": "ToPoint",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -5551,12 +5408,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "start": {
         "from": [
-          -0.00000000000000016300003011170318,
-          -0.00000000000000022100005282802792
+          -0.00000000000000001629999928885756,
+          -0.00000000000000002210001769051198
         ],
         "to": [
-          -0.00000000000000016300003011170318,
-          -0.00000000000000022100005282802792
+          -0.00000000000000001629999928885756,
+          -0.00000000000000002210001769051198
         ],
         "units": "mm",
         "tag": null,
@@ -5601,8 +5458,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "outsideBendFillet": {
@@ -5610,6 +5467,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -5617,10 +5476,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 746,
-            "end": 751,
+            "commentStart": 747,
+            "end": 752,
             "moduleId": 0,
-            "start": 746,
+            "start": 747,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5631,10 +5490,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 818,
-            "end": 823,
+            "commentStart": 819,
+            "end": 824,
             "moduleId": 0,
-            "start": 818,
+            "start": 819,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5645,10 +5504,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 929,
-            "end": 934,
+            "commentStart": 930,
+            "end": 935,
             "moduleId": 0,
-            "start": 929,
+            "start": 930,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5659,10 +5518,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1039,
-            "end": 1044,
+            "commentStart": 1040,
+            "end": 1045,
             "moduleId": 0,
-            "start": 1039,
+            "start": 1040,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5673,10 +5532,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1150,
-            "end": 1155,
+            "commentStart": 1151,
+            "end": 1156,
             "moduleId": 0,
-            "start": 1150,
+            "start": 1151,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -5687,10 +5546,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1264,
-            "end": 1269,
+            "commentStart": 1265,
+            "end": 1270,
             "moduleId": 0,
-            "start": 1264,
+            "start": 1265,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -5701,10 +5560,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2332,
-            "end": 2341,
+            "commentStart": 2333,
+            "end": 2342,
             "moduleId": 0,
-            "start": 2332,
+            "start": 2333,
             "type": "TagDeclarator",
             "value": "capStart"
           },
@@ -5715,10 +5574,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2310,
-            "end": 2317,
+            "commentStart": 2311,
+            "end": 2318,
             "moduleId": 0,
-            "start": 2310,
+            "start": 2311,
             "type": "TagDeclarator",
             "value": "capEnd"
           },
@@ -5746,19 +5605,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.00000000000000016300003011170318,
-              -0.00000000000000022100005282802792
+              -0.00000000000000001629999928885756,
+              -0.00000000000000002210001769051198
             ],
             "tag": {
-              "commentStart": 746,
-              "end": 751,
+              "commentStart": 747,
+              "end": 752,
               "moduleId": 0,
-              "start": 746,
+              "start": 747,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "type": "ToPoint",
@@ -5770,19 +5629,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000003120000581344484,
+              -0.00000000000000003119999787251096,
               70.0
             ],
             "tag": {
-              "commentStart": 818,
-              "end": 823,
+              "commentStart": 819,
+              "end": 824,
               "moduleId": 0,
-              "start": 818,
+              "start": 819,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "type": "ToPoint",
@@ -5794,20 +5653,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.9999999999999996,
+              4.0,
               70.0
             ],
             "tag": {
-              "commentStart": 929,
-              "end": 934,
+              "commentStart": 930,
+              "end": 935,
               "moduleId": 0,
-              "start": 929,
+              "start": 930,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -5818,20 +5677,20 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "sourceRange": []
             },
             "from": [
-              3.999999999999999,
-              3.9999999999999956
+              4.0,
+              3.9999999999999982
             ],
             "tag": {
-              "commentStart": 1039,
-              "end": 1044,
+              "commentStart": 1040,
+              "end": 1045,
               "moduleId": 0,
-              "start": 1039,
+              "start": 1040,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -5843,19 +5702,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              3.999999999999997
+              3.999999999999999
             ],
             "tag": {
-              "commentStart": 1150,
-              "end": 1155,
+              "commentStart": 1151,
+              "end": 1156,
               "moduleId": 0,
-              "start": 1150,
+              "start": 1151,
               "type": "TagDeclarator",
               "value": "line5"
             },
             "to": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -5867,36 +5726,36 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               170.0,
-              -0.0000000000000023738792748382393
+              -0.0000000000000009368284684010028
             ],
             "tag": {
-              "commentStart": 1264,
-              "end": 1269,
+              "commentStart": 1265,
+              "end": 1270,
               "moduleId": 0,
-              "start": 1264,
+              "start": 1265,
               "type": "TagDeclarator",
               "value": "line6"
             },
             "to": [
-              -0.0000000000000001730000324309966,
-              -0.0000000000000009575153555484475
+              -0.000000000000000017299999438068843,
+              -0.0000000000000003288983902475901
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -5918,12 +5777,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "start": {
           "from": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "to": [
-            -0.00000000000000016300003011170318,
-            -0.00000000000000022100005282802792
+            -0.00000000000000001629999928885756,
+            -0.00000000000000002210001769051198
           ],
           "units": "mm",
           "tag": null,
@@ -5968,41 +5827,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 8.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 12.0,
-            "ty": {
-              "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "mm",
       "sectional": false
     }
@@ -6012,8 +5841,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 12.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "overallBracketWidth": {
@@ -6021,8 +5852,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 40.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "sheetMetalThickness": {
@@ -6030,8 +5863,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 4.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "slotCenterOffsetFromBend": {
@@ -6039,8 +5874,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 150.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "slotCutSolid": {
@@ -6048,6 +5885,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -6055,10 +5894,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6402,
-            "end": 6407,
+            "commentStart": 6670,
+            "end": 6675,
             "moduleId": 0,
-            "start": 6402,
+            "start": 6670,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6069,10 +5908,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6477,
-            "end": 6481,
+            "commentStart": 6745,
+            "end": 6749,
             "moduleId": 0,
-            "start": 6477,
+            "start": 6745,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -6083,10 +5922,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6617,
-            "end": 6622,
+            "commentStart": 6885,
+            "end": 6890,
             "moduleId": 0,
-            "start": 6617,
+            "start": 6885,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6097,10 +5936,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6731,
-            "end": 6735,
+            "commentStart": 6999,
+            "end": 7003,
             "moduleId": 0,
-            "start": 6731,
+            "start": 6999,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -6119,19 +5958,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               150.0,
-              -6.00000000000001
+              -6.0
             ],
             "tag": {
-              "commentStart": 6402,
-              "end": 6407,
+              "commentStart": 6670,
+              "end": 6675,
               "moduleId": 0,
-              "start": 6402,
+              "start": 6670,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
               114.0,
-              -6.0000000000000115
+              -6.0
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -6144,24 +5983,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "ccw": false,
             "center": [
               114.0,
-              -0.0000000000000017763568394002505
+              -0.0
             ],
             "from": [
               114.0,
-              -6.0000000000000115
+              -6.0
             ],
-            "radius": 6.00000000000001,
+            "radius": 6.0,
             "tag": {
-              "commentStart": 6477,
-              "end": 6481,
+              "commentStart": 6745,
+              "end": 6749,
               "moduleId": 0,
-              "start": 6477,
+              "start": 6745,
               "type": "TagDeclarator",
               "value": "arc2"
             },
             "to": [
               114.0,
-              6.000000000000008
+              6.0
             ],
             "type": "Arc",
             "units": "mm"
@@ -6173,19 +6012,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
             },
             "from": [
               114.0,
-              6.000000000000008
+              6.0
             ],
             "tag": {
-              "commentStart": 6617,
-              "end": 6622,
+              "commentStart": 6885,
+              "end": 6890,
               "moduleId": 0,
-              "start": 6617,
+              "start": 6885,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
               150.0,
-              6.00000000000001
+              6.0
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -6198,41 +6037,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "ccw": false,
             "center": [
               150.0,
-              0.000000000000003552713678800501
+              -0.0
             ],
             "from": [
               150.0,
-              6.00000000000001
+              6.0
             ],
-            "radius": 6.000000000000006,
+            "radius": 6.0,
             "tag": {
-              "commentStart": 6731,
-              "end": 6735,
+              "commentStart": 6999,
+              "end": 7003,
               "moduleId": 0,
-              "start": 6731,
+              "start": 6999,
               "type": "TagDeclarator",
               "value": "arc4"
             },
             "to": [
               150.0,
-              -6.000000000000003
+              -6.0
             ],
             "type": "Arc",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 88,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -6255,11 +6094,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
         "start": {
           "from": [
             150.0,
-            -6.00000000000001
+            -6.0
           ],
           "to": [
             150.0,
-            -6.00000000000001
+            -6.0
           ],
           "units": "mm",
           "tag": null,
@@ -6288,8 +6127,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -6302,8 +6141,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 36.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "slotProfile": {
@@ -6323,17 +6164,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.00000000000001,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6341,17 +6186,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.00000000000001,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6359,17 +6208,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000025597662122587613,
+                        "n": -0.00000000000000019052965270527662,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6475,17 +6328,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.000000000000006,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6493,17 +6350,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.000000000000006,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6511,17 +6372,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000000005889629546150819,
+                        "n": -0.0000000000000000000028839718416256955,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6627,17 +6492,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.0000000000000002559753903712292,
+                        "n": -0.00000000000000019052961745478095,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6645,17 +6514,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.000000000000014,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6748,17 +6621,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000025597539037203697,
+                        "n": -0.00000000000000019052961745478095,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6766,17 +6643,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.000000000000014,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6869,17 +6750,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.00000000000001,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6887,17 +6772,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.0000000000000115,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -6989,17 +6878,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.0000000000000115,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7007,17 +6900,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.00000000000001,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7111,19 +7008,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "from": [
                     150.0,
-                    -6.00000000000001
+                    -6.0
                   ],
                   "tag": {
-                    "commentStart": 6402,
-                    "end": 6407,
+                    "commentStart": 6670,
+                    "end": 6675,
                     "moduleId": 0,
-                    "start": 6402,
+                    "start": 6670,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
                     114.0,
-                    -6.0000000000000115
+                    -6.0
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -7136,24 +7033,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "ccw": false,
                   "center": [
                     114.0,
-                    -0.0000000000000017763568394002505
+                    -0.0
                   ],
                   "from": [
                     114.0,
-                    -6.0000000000000115
+                    -6.0
                   ],
-                  "radius": 6.00000000000001,
+                  "radius": 6.0,
                   "tag": {
-                    "commentStart": 6477,
-                    "end": 6481,
+                    "commentStart": 6745,
+                    "end": 6749,
                     "moduleId": 0,
-                    "start": 6477,
+                    "start": 6745,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
                   "to": [
                     114.0,
-                    6.000000000000008
+                    6.0
                   ],
                   "type": "Arc",
                   "units": "mm"
@@ -7165,19 +7062,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "from": [
                     114.0,
-                    6.000000000000008
+                    6.0
                   ],
                   "tag": {
-                    "commentStart": 6617,
-                    "end": 6622,
+                    "commentStart": 6885,
+                    "end": 6890,
                     "moduleId": 0,
-                    "start": 6617,
+                    "start": 6885,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
                     150.0,
-                    6.00000000000001
+                    6.0
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -7190,41 +7087,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "ccw": false,
                   "center": [
                     150.0,
-                    0.000000000000003552713678800501
+                    -0.0
                   ],
                   "from": [
                     150.0,
-                    6.00000000000001
+                    6.0
                   ],
-                  "radius": 6.000000000000006,
+                  "radius": 6.0,
                   "tag": {
-                    "commentStart": 6731,
-                    "end": 6735,
+                    "commentStart": 6999,
+                    "end": 7003,
                     "moduleId": 0,
-                    "start": 6731,
+                    "start": 6999,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
                   "to": [
                     150.0,
-                    -6.000000000000003
+                    -6.0
                   ],
                   "type": "Arc",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 88,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -7247,11 +7144,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "start": {
                 "from": [
                   150.0,
-                  -6.00000000000001
+                  -6.0
                 ],
                 "to": [
                   150.0,
-                  -6.00000000000001
+                  -6.0
                 ],
                 "units": "mm",
                 "tag": null,
@@ -7301,17 +7198,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000000005889439618697657,
+                        "n": -0.0000000000000000000028839721714311836,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7319,17 +7220,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -6.000000000000007,
+                        "n": -6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7422,17 +7327,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000000005889439718685777,
+                        "n": -0.0000000000000000000028839721704327815,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7440,17 +7349,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 6.000000000000007,
+                        "n": 6.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7543,17 +7456,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 114.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.0000000000000001706698902317911,
+                        "n": -0.00000000000000012702071021086894,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7561,17 +7478,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 150.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.00000000000000008536430732067445,
+                        "n": -0.00000000000000006351179121638781,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7666,19 +7587,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             150.0,
-            -6.00000000000001
+            -6.0
           ],
           "tag": {
-            "commentStart": 6402,
-            "end": 6407,
+            "commentStart": 6670,
+            "end": 6675,
             "moduleId": 0,
-            "start": 6402,
+            "start": 6670,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
             114.0,
-            -6.0000000000000115
+            -6.0
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -7691,24 +7612,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": false,
           "center": [
             114.0,
-            -0.0000000000000017763568394002505
+            -0.0
           ],
           "from": [
             114.0,
-            -6.0000000000000115
+            -6.0
           ],
-          "radius": 6.00000000000001,
+          "radius": 6.0,
           "tag": {
-            "commentStart": 6477,
-            "end": 6481,
+            "commentStart": 6745,
+            "end": 6749,
             "moduleId": 0,
-            "start": 6477,
+            "start": 6745,
             "type": "TagDeclarator",
             "value": "arc2"
           },
           "to": [
             114.0,
-            6.000000000000008
+            6.0
           ],
           "type": "Arc",
           "units": "mm"
@@ -7720,19 +7641,19 @@ description: Variables in memory after executing bracket-with-slot.kcl
           },
           "from": [
             114.0,
-            6.000000000000008
+            6.0
           ],
           "tag": {
-            "commentStart": 6617,
-            "end": 6622,
+            "commentStart": 6885,
+            "end": 6890,
             "moduleId": 0,
-            "start": 6617,
+            "start": 6885,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
             150.0,
-            6.00000000000001
+            6.0
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -7745,41 +7666,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "ccw": false,
           "center": [
             150.0,
-            0.000000000000003552713678800501
+            -0.0
           ],
           "from": [
             150.0,
-            6.00000000000001
+            6.0
           ],
-          "radius": 6.000000000000006,
+          "radius": 6.0,
           "tag": {
-            "commentStart": 6731,
-            "end": 6735,
+            "commentStart": 6999,
+            "end": 7003,
             "moduleId": 0,
-            "start": 6731,
+            "start": 6999,
             "type": "TagDeclarator",
             "value": "arc4"
           },
           "to": [
             150.0,
-            -6.000000000000003
+            -6.0
           ],
           "type": "Arc",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 88,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -7802,11 +7723,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
       "start": {
         "from": [
           150.0,
-          -6.00000000000001
+          -6.0
         ],
         "to": [
           150.0,
-          -6.00000000000001
+          -6.0
         ],
         "units": "mm",
         "tag": null,
@@ -7835,8 +7756,8 @@ description: Variables in memory after executing bracket-with-slot.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "slotWidth": {
@@ -7844,8 +7765,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 12.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "tabHolePlane": {
@@ -7859,26 +7782,32 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 4.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "mm": null,
               "type": "Known",
-              "type": "Length"
+              "value": {
+                "type": "Length",
+                "value": "mm"
+              }
             }
           },
           {
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "mm": null,
               "type": "Known",
-              "type": "Length"
+              "value": {
+                "type": "Length",
+                "value": "mm"
+              }
             }
           }
         ]
@@ -7891,8 +7820,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -7900,8 +7831,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -7909,8 +7842,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -7923,8 +7858,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -7932,8 +7869,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 1.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           },
           {
@@ -7941,8 +7880,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "mm",
-              "angle": "degrees"
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
             }
           }
         ]
@@ -7967,17 +7908,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 61.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.0000000000000002330000430380347,
+                        "n": -0.000000000000000023300000333336532,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -7985,17 +7930,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 50.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000011400002114598916,
+                        "n": -0.000000000000000011400001370136364,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8087,17 +8036,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 50.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000016800003003057897,
+                        "n": -0.000000000000000016800000190643815,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8105,17 +8058,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 61.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000021000003795181402,
+                        "n": -0.000000000000000021000001479075687,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8208,17 +8165,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 56.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.000000000000000024000005235431982,
+                        "n": -0.0000000000000000024000000272348307,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8226,17 +8187,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 50.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000005300000997614945,
+                        "n": -0.000000000000000005300000542665608,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8328,17 +8293,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 50.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000004200000820882532,
+                        "n": -0.000000000000000004200000682047363,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8346,17 +8315,21 @@ description: Variables in memory after executing bracket-with-slot.kcl
                       {
                         "n": 56.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.00000000000000003100000627991095,
+                        "n": -0.0000000000000000030999999662466052,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -8452,24 +8425,24 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "ccw": true,
                   "center": [
                     50.0,
-                    -0.00000000000000005300000997614945
+                    -0.000000000000000005300000542665608
                   ],
                   "from": [
                     56.0,
-                    -0.000000000000000024000005235431982
+                    -0.0000000000000000024000000272348307
                   ],
                   "radius": 6.0,
                   "tag": {
-                    "commentStart": 3303,
-                    "end": 3317,
+                    "commentStart": 3565,
+                    "end": 3579,
                     "moduleId": 0,
-                    "start": 3303,
+                    "start": 3565,
                     "type": "TagDeclarator",
                     "value": "fastenerCircle"
                   },
                   "to": [
                     56.0,
-                    -0.000000000000000024000005235431982
+                    -0.0000000000000000024000000272348307
                   ],
                   "type": "Circle",
                   "units": "mm"
@@ -8481,12 +8454,12 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   },
                   "from": [
                     56.0,
-                    -0.000000000000000024000005235431982
+                    -0.0000000000000000024000000272348307
                   ],
                   "tag": null,
                   "to": [
                     61.0,
-                    -0.0000000000000002330000430380347
+                    -0.000000000000000023300000333336532
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -8499,41 +8472,41 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   "ccw": true,
                   "center": [
                     50.0,
-                    -0.00000000000000011400002114598916
+                    -0.000000000000000011400001370136364
                   ],
                   "from": [
                     61.0,
-                    -0.0000000000000002330000430380347
+                    -0.000000000000000023300000333336532
                   ],
                   "radius": 11.0,
                   "tag": {
-                    "commentStart": 3389,
-                    "end": 3406,
+                    "commentStart": 3651,
+                    "end": 3668,
                     "moduleId": 0,
-                    "start": 3389,
+                    "start": 3651,
                     "type": "TagDeclarator",
                     "value": "countersinkCircle"
                   },
                   "to": [
                     61.0,
-                    -0.0000000000000002330000430380347
+                    -0.000000000000000023300000333336532
                   ],
                   "type": "Circle",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 38,
+                "kind": "Custom",
                 "origin": {
                   "x": 4.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 0.0,
                   "y": 0.0,
@@ -8556,11 +8529,11 @@ description: Variables in memory after executing bracket-with-slot.kcl
               "start": {
                 "from": [
                   56.0,
-                  -0.000000000000000024000005235431982
+                  -0.0000000000000000024000000272348307
                 ],
                 "to": [
                   56.0,
-                  -0.000000000000000024000005235431982
+                  -0.0000000000000000024000000272348307
                 ],
                 "units": "mm",
                 "tag": null,
@@ -8593,7 +8566,6 @@ description: Variables in memory after executing bracket-with-slot.kcl
   },
   "topCircle": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
     "value": "topCircle"
   },
   "uprightTabHoleCenterOffsetFromBend": {
@@ -8601,8 +8573,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
     "value": 50.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

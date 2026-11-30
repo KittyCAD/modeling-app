@@ -68,8 +68,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -106.72931294028842,
-          "y": 0.025432480687717335,
+          "x": -107.94999999999997,
+          "y": 0.000000000000000003216188080287087,
           "z": 0.0
         }
       }
@@ -90,76 +90,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -69.91748713517948,
-            "y": -0.055217427047986656,
-            "z": 0.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -69.91748713515337,
-          "y": -0.05521741632901484,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": -69.9024736734583,
-            "y": 6.367299575010128
-          },
-          "radius": 6.422534539266572,
-          "start": {
-            "unit": "degrees",
-            "value": -90.13393602933272
-          },
-          "end": {
-            "unit": "degrees",
-            "value": -14.93968423720062
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -63.69703525543674,
-          "y": 4.711556922874502,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -48.81663818043017,
-            "y": 60.46276440178179,
+            "x": -69.84999999999998,
+            "y": 0.000000000000000004445269471307826,
             "z": 0.0
           },
           "relative": false
@@ -175,17 +107,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -45.77493288797002,
-            "y": 59.65110685719513
+            "x": -69.85008003821633,
+            "y": 6.350000000000084
           },
-          "radius": 3.1481358064518923,
+          "radius": 6.350000000504503,
           "start": {
             "unit": "degrees",
-            "value": 165.0591547113032
+            "value": -89.99927781858327
           },
           "end": {
             "unit": "degrees",
-            "value": 89.98750687459943
+            "value": -14.995940048160334
           },
           "relative": false
         }
@@ -198,8 +130,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -45.77424644971988,
-          "y": 62.79924264935002,
+          "x": -63.716334583581464,
+          "y": 4.706933689649748,
           "z": 0.0
         }
       }
@@ -213,8 +145,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 45.70285641574229,
-            "y": 62.79924264934927,
+            "x": -48.81351863114253,
+            "y": 60.324999999999996,
             "z": 0.0
           },
           "relative": false
@@ -230,32 +162,19 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 45.70342271233745,
-            "y": 59.65144419546893
+            "x": -45.74664591446908,
+            "y": 59.50346680510078
           },
-          "radius": 3.147798504819401,
+          "radius": 3.1750000079680825,
           "start": {
             "unit": "degrees",
-            "value": 90.01030764992757
+            "value": 165.00405920969482
           },
           "end": {
             "unit": "degrees",
-            "value": 15.011100386323024
+            "value": 89.99583869085848
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 48.74380465741888,
-          "y": 60.46674344078982,
-          "z": 0.0
         }
       }
     },
@@ -268,8 +187,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 63.69537225319575,
-            "y": 4.734580564835821,
+            "x": 45.74643572121634,
+            "y": 62.67846680510077,
             "z": 0.0
           },
           "relative": false
@@ -285,17 +204,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 69.81917295127897,
-            "y": 6.376821411293786
+            "x": 45.74657948887752,
+            "y": 59.50346680510079
           },
-          "radius": 6.3401805958205655,
+          "radius": 3.1750000032549597,
           "start": {
             "unit": "degrees",
-            "value": -164.98801162876558
+            "value": 90.00259441896394
           },
           "end": {
             "unit": "degrees",
-            "value": -90.00361783206151
+            "value": 14.99593709357903
           },
           "relative": false
         }
@@ -310,42 +229,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 106.6306867653096,
-            "y": 0.03664083162214517,
-            "z": 0.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 106.63068676531077,
-            "y": 3.054469452387824,
-            "z": 0.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 69.81877261890014,
-            "y": 3.054469452387129,
+            "x": 63.71626966288704,
+            "y": 4.706933880808212,
             "z": 0.0
           },
           "relative": false
@@ -361,17 +246,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 69.81962284131359,
-            "y": 6.215260685700358
+            "x": 69.85001516874266,
+            "y": 6.35000000000009
           },
-          "radius": 3.160791347664049,
+          "radius": 6.350000015955919,
           "start": {
             "unit": "degrees",
-            "value": -90.01541201274222
+            "value": -165.00406173749883
           },
           "end": {
             "unit": "degrees",
-            "value": -164.96854356763393
+            "value": -90.00013686691919
           },
           "relative": false
         }
@@ -384,8 +269,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 66.76698246442388,
-          "y": 5.3955116166006505,
+          "x": 69.84999999999998,
+          "y": 0.000000000000000005152791421127582,
           "z": 0.0
         }
       }
@@ -399,8 +284,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 51.815414868647814,
-            "y": 61.1276744925515,
+            "x": 107.94999999999999,
+            "y": 0.000000000000000002849365947857574,
             "z": 0.0
           },
           "relative": false
@@ -411,51 +296,13 @@ description: Artifact commands sheet-metal-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 51.81541485681232,
-          "y": 61.12767448937383,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 45.75633524864514,
-            "y": 59.50137599836187
-          },
-          "radius": 6.273539071367543,
-          "start": {
-            "unit": "degrees",
-            "value": 15.024462687983837
-          },
-          "end": {
-            "unit": "degrees",
-            "value": 89.99513491709881
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -45.72023491985439,
-            "y": 65.77491504126672,
+            "x": 107.94999999999999,
+            "y": 3.175,
             "z": 0.0
           },
           "relative": false
@@ -466,64 +313,13 @@ description: Artifact commands sheet-metal-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -45.720234919852786,
-          "y": 65.77491502844131,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": -45.71956397738227,
-            "y": 59.32398473408327
-          },
-          "radius": 6.450930329249426,
-          "start": {
-            "unit": "degrees",
-            "value": 90.00595916712221
-          },
-          "end": {
-            "unit": "degrees",
-            "value": 165.0625336949848
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -51.952502757148494,
-          "y": 60.98680661307366,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -66.83289983215504,
-            "y": 5.23559913416472,
+            "x": 69.84999999999998,
+            "y": 3.175,
             "z": 0.0
           },
           "relative": false
@@ -539,17 +335,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -69.9179413742304,
-            "y": 6.058608425642821
+            "x": 69.84960484102353,
+            "y": 6.3500000000000165
           },
-          "radius": 3.19293369962327,
+          "radius": 3.1750000245906653,
           "start": {
             "unit": "degrees",
-            "value": -14.937165756742063
+            "value": -89.99286899481253
           },
           "end": {
             "unit": "degrees",
-            "value": -89.99026348638874
+            "value": -164.98662959476573
           },
           "relative": false
         }
@@ -562,8 +358,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -69.91739879388672,
-          "y": 2.8656747417256074,
+          "x": 66.78298210427114,
+          "y": 5.5275338673349514,
           "z": 0.0
         }
       }
@@ -577,8 +373,160 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -106.72931294029603,
-            "y": 2.8656747417241726,
+            "x": 51.880164699954385,
+            "y": 61.14559978865572,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 45.74667559775119,
+            "y": 59.50157675800604
+          },
+          "radius": 6.3500000230040845,
+          "start": {
+            "unit": "degrees",
+            "value": 15.004877014390825
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 90.00236942740652
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 45.74641299788487,
+          "y": 65.85157675800605,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -45.746438042167526,
+            "y": 65.85157675800605,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -45.74707966504314,
+            "y": 59.50157675800604
+          },
+          "radius": 6.3500000324157515,
+          "start": {
+            "unit": "degrees",
+            "value": 89.99421066414385
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 165.00519095476187
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -66.78367351437342,
+            "y": 5.5264556818566275,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -69.85053294149527,
+            "y": 6.3480384740375495
+          },
+          "radius": 3.1750000047455127,
+          "start": {
+            "unit": "degrees",
+            "value": -14.996867391802407
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -89.99074326549805
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -69.85001998691905,
+          "y": 3.173038474037547,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -107.95001998691906,
+            "y": 3.173038474037547,
             "z": 0.0
           },
           "relative": false
@@ -595,7 +543,7 @@ description: Artifact commands sheet-metal-bracket.kcl
           "type": "line",
           "end": {
             "x": -107.94999999999999,
-            "y": 2.8656747417232413,
+            "y": 3.173038474037547,
             "z": 0.0
           },
           "relative": false
@@ -609,8 +557,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -106.72931294029361,
-          "y": 2.865674741723862,
+          "x": -107.95001998691906,
+          "y": 3.173038474037547,
           "z": 0.0
         }
       }
@@ -624,8 +572,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -106.72931294029108,
-            "y": 0.02543248068755759,
+            "x": -107.94999999999997,
+            "y": 0.000000000000000003216188080287087,
             "z": 0.0
           },
           "relative": false
@@ -641,7 +589,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": "[uuid]",
         "intersection_segment": "[uuid]",
         "intersection_index": -1,
-        "curve_clockwise": false
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -779,8 +728,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -86.5221016373004,
-          "y": 56.687962243142486,
+          "x": -82.55,
+          "y": 50.8,
           "z": 0.0
         }
       }
@@ -801,17 +750,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -88.89999999999998,
-            "y": 50.80000000000007
+            "x": -88.89999999999999,
+            "y": 50.8
           },
-          "radius": 6.350000000000011,
+          "radius": 6.35,
           "start": {
             "unit": "radians",
-            "value": 1.186968853304562
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 7.470154160484148
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -824,8 +773,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -94.29021614955371,
-          "y": -47.44320541869306,
+          "x": -82.55,
+          "y": -50.8,
           "z": 0.0
         }
       }
@@ -839,17 +788,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -88.89999999999998,
-            "y": -50.79999999999992
+            "x": -88.89999999999999,
+            "y": -50.8
           },
-          "radius": 6.350000000000069,
+          "radius": 6.35,
           "start": {
             "unit": "radians",
-            "value": 2.5846079426973394
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 8.867793249876925
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -862,8 +811,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 94.91168027276869,
-          "y": -48.75495714030135,
+          "x": 95.25,
+          "y": -50.8,
           "z": 0.0
         }
       }
@@ -877,17 +826,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 88.90000000000002,
-            "y": -50.79999999999993
+            "x": 88.89999999999999,
+            "y": -50.8
           },
-          "radius": 6.350000000000019,
+          "radius": 6.35,
           "start": {
             "unit": "radians",
-            "value": 0.32789827534648897
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 6.611083582526075
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -900,8 +849,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 92.54650485924589,
-          "y": 55.99860580458812,
+          "x": 95.25,
+          "y": 50.8,
           "z": 0.0
         }
       }
@@ -915,17 +864,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 88.90000000000002,
-            "y": 50.800000000000075
+            "x": 88.89999999999999,
+            "y": 50.8
           },
-          "radius": 6.350000000000014,
+          "radius": 6.35,
           "start": {
             "unit": "radians",
-            "value": 0.9591052430586735
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 7.24229055023826
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -938,8 +887,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 28.229865696737967,
-          "y": 41.93056998218636,
+          "x": 30.162499999999998,
+          "y": 38.099999999999994,
           "z": 0.0
         }
       }
@@ -953,17 +902,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 25.400000000000034,
-            "y": 38.100000000000136
+            "x": 25.4,
+            "y": 38.099999999999994
           },
-          "radius": 4.762500000000028,
+          "radius": 4.762499999999999,
           "start": {
             "unit": "radians",
-            "value": 0.9345287576017766
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 7.2177140647813625
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -976,8 +925,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -29.03193176026171,
-          "y": 41.18066193192378,
+          "x": -20.6375,
+          "y": 38.099999999999994,
           "z": 0.0
         }
       }
@@ -991,17 +940,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -25.399999999999988,
-            "y": 38.10000000000014
+            "x": -25.4,
+            "y": 38.099999999999994
           },
-          "radius": 4.7625000000001325,
+          "radius": 4.762499999999999,
           "start": {
             "unit": "radians",
-            "value": 2.4381353172542104
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 8.721320624433798
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1014,8 +963,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -29.487576790356147,
-          "y": -40.54399718349708,
+          "x": -20.6375,
+          "y": -38.099999999999994,
           "z": 0.0
         }
       }
@@ -1029,17 +978,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -25.39999999999998,
-            "y": -38.099999999999895
+            "x": -25.4,
+            "y": -38.099999999999994
           },
-          "radius": 4.762500000000061,
+          "radius": 4.762499999999999,
           "start": {
             "unit": "radians",
-            "value": -2.6027123903180076
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 3.6804729168615786
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1052,8 +1001,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 30.078484016685913,
-          "y": -38.990614145192296,
+          "x": 30.162499999999998,
+          "y": -38.099999999999994,
           "z": 0.0
         }
       }
@@ -1067,17 +1016,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 25.400000000000038,
-            "y": -38.099999999999866
+            "x": 25.4,
+            "y": -38.099999999999994
           },
-          "radius": 4.762500000000214,
+          "radius": 4.762499999999999,
           "start": {
             "unit": "radians",
-            "value": -0.18811307832968444
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 6.095072228849902
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1090,8 +1039,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -3.556,
-          "y": 25.654,
+          "x": 27.94,
+          "y": 0.0,
           "z": 0.0
         }
       }
@@ -1105,17 +1054,17 @@ description: Artifact commands sheet-metal-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.00000000000002373107554799786,
-            "y": 0.0000000000001233393255069458
+            "x": 0.0,
+            "y": 0.0
           },
-          "radius": 25.899282847214007,
+          "radius": 27.94,
           "start": {
             "unit": "radians",
-            "value": 1.7085325177552428
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 7.991717824934829
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1125,96 +1074,104 @@ description: Artifact commands sheet-metal-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": -83.5119,
-          "y": -54.1555
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": -91.277,
-          "y": 44.9144
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": -21.77,
-          "y": 35.021
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": -21.3146,
-          "y": -35.6573
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": 20.724,
-          "y": -37.2099
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": 22.5716,
-          "y": 34.2714
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": 85.2549,
-          "y": 45.6035
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "create_region_from_query_point",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "query_point": {
-          "x": 82.8907,
-          "y": -52.8442
-        }
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1226,7 +1183,8 @@ description: Artifact commands sheet-metal-bracket.kcl
         "query_point": {
           "x": 0.0,
           "y": 0.0
-        }
+        },
+        "version": "V1"
       }
     },
     {
@@ -1823,101 +1781,33 @@ description: Artifact commands sheet-metal-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_common_edge",
+        "type": "solid3d_cut_edge_references",
         "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_common_edge",
-        "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_common_edge",
-        "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_common_edge",
-        "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_all_edge_faces",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      },
-      "omitFromGraph": true
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_all_edge_faces",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      },
-      "omitFromGraph": true
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_all_edge_faces",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      },
-      "omitFromGraph": true
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_all_edge_faces",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      },
-      "omitFromGraph": true
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_cut_edges",
-        "object_id": "[uuid]",
-        "edge_ids": [
-          "[uuid]",
-          "[uuid]",
-          "[uuid]",
-          "[uuid]"
+        "edges_references": [
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          }
         ],
         "cut_type": {
           "fillet": {

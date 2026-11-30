@@ -30,13 +30,29 @@ fn transform_by<T>(property: T, set: bool, origin: OriginType) -> shared::Transf
         .build()
 }
 
-/// Scale a solid or a sketch.
+fn validate_rotation_angle(angle: &Option<TyF64>, argument_name: &str, args: &Args) -> Result<(), KclError> {
+    let Some(angle) = angle else {
+        return Ok(());
+    };
+
+    if !angle.n.is_finite() {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("`{argument_name}` must be a finite number."),
+            vec![args.source_range],
+        )));
+    }
+
+    Ok(())
+}
+
+/// Scale a solid, a sketch, or a helix.
 pub async fn scale(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let objects = args.get_unlabeled_kw_arg(
         "objects",
         &RuntimeType::Union(vec![
             RuntimeType::sketches(),
             RuntimeType::solids(),
+            RuntimeType::helices(),
             RuntimeType::imported(),
         ]),
         exec_state,
@@ -126,7 +142,7 @@ async fn inner_scale(
             .build();
         let transforms = vec![transform];
         exec_state
-            .batch_modeling_cmd(
+            .send_modeling_cmd(
                 ModelingCmdMeta::from_args(exec_state, &args),
                 ModelingCmd::from(
                     mcmd::SetObjectTransform::builder()
@@ -220,9 +236,9 @@ async fn inner_translate(
     };
 
     let translation = shared::Point3d {
-        x: LengthUnit(x.as_ref().map(|t| t.to_mm()).unwrap_or_default()),
-        y: LengthUnit(y.as_ref().map(|t| t.to_mm()).unwrap_or_default()),
-        z: LengthUnit(z.as_ref().map(|t| t.to_mm()).unwrap_or_default()),
+        x: LengthUnit(x.as_ref().map(|t| t.unwrap_to_mm()).unwrap_or_default()),
+        y: LengthUnit(y.as_ref().map(|t| t.unwrap_to_mm()).unwrap_or_default()),
+        z: LengthUnit(z.as_ref().map(|t| t.unwrap_to_mm()).unwrap_or_default()),
     };
     let mut objects = objects.clone();
     for object_id in objects.ids(&args.ctx).await? {
@@ -246,13 +262,14 @@ async fn inner_translate(
     Ok(objects)
 }
 
-/// Rotate a solid or a sketch.
+/// Rotate a solid, a sketch, or a helix.
 pub async fn rotate(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let objects = args.get_unlabeled_kw_arg(
         "objects",
         &RuntimeType::Union(vec![
             RuntimeType::sketches(),
             RuntimeType::solids(),
+            RuntimeType::helices(),
             RuntimeType::imported(),
         ]),
         exec_state,
@@ -318,41 +335,10 @@ pub async fn rotate(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
         }
     }
 
-    // Validate the roll, pitch, and yaw values.
-    if let Some(roll) = &roll
-        && !(-360.0..=360.0).contains(&roll.n)
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Expected roll to be between -360 and 360, found `{}`", roll.n),
-            vec![args.source_range],
-        )));
-    }
-    if let Some(pitch) = &pitch
-        && !(-360.0..=360.0).contains(&pitch.n)
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Expected pitch to be between -360 and 360, found `{}`", pitch.n),
-            vec![args.source_range],
-        )));
-    }
-    if let Some(yaw) = &yaw
-        && !(-360.0..=360.0).contains(&yaw.n)
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Expected yaw to be between -360 and 360, found `{}`", yaw.n),
-            vec![args.source_range],
-        )));
-    }
-
-    // Validate the axis and angle values.
-    if let Some(angle) = &angle
-        && !(-360.0..=360.0).contains(&angle.n)
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Expected angle to be between -360 and 360, found `{}`", angle.n),
-            vec![args.source_range],
-        )));
-    }
+    validate_rotation_angle(&roll, "roll", &args)?;
+    validate_rotation_angle(&pitch, "pitch", &args)?;
+    validate_rotation_angle(&yaw, "yaw", &args)?;
+    validate_rotation_angle(&angle, "angle", &args)?;
 
     let objects = inner_rotate(
         objects,
@@ -362,7 +348,8 @@ pub async fn rotate(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
         // Don't adjust axis units since the axis must be normalized and only the direction
         // should be significant, not the magnitude.
         axis.map(|a| [a[0].n, a[1].n, a[2].n]),
-        origin.map(|a| [a[0].n, a[1].n, a[2].n]),
+        // The origin is a point in space, so the engine needs it in mm.
+        origin.map(|a| [a[0].unwrap_to_mm(), a[1].unwrap_to_mm(), a[2].unwrap_to_mm()]),
         angle.map(|t| t.n),
         global,
         exec_state,
@@ -507,7 +494,7 @@ async fn hide_inner(
     Ok(objects)
 }
 
-/// Delete solids, sketches, helices, or imported objects.
+/// Delete solids, sketches, helices, imported objects, or GD&T annotations.
 pub async fn delete(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let objects = args.get_unlabeled_kw_arg(
         "objects",
@@ -537,10 +524,14 @@ async fn delete_inner(mut objects: HideableGeometry, exec_state: &mut ExecState,
 #[cfg(test)]
 mod tests {
     use kittycad_modeling_cmds::ModelingCmd;
+    use kittycad_modeling_cmds::shared::ComponentTransform;
+    use kittycad_modeling_cmds::shared::OriginType;
     use pretty_assertions::assert_eq;
 
     use crate::errors::Severity;
     use crate::errors::Tag;
+    use crate::execution::Artifact;
+    use crate::execution::ExecutorSettings;
     use crate::execution::MockConfig;
     use crate::execution::parse_execute;
 
@@ -567,6 +558,30 @@ sweepSketch = startSketchOn(XY)
     |> sweep(
         path = sweepPath,
     )"#;
+
+    async fn rotate_transform(arguments: &str) -> ComponentTransform {
+        rotate_transform_with_settings("", arguments).await
+    }
+
+    /// Like `rotate_transform`, but with `settings` (e.g. `@settings(...)`) at
+    /// the top of the file.
+    async fn rotate_transform_with_settings(settings: &str, arguments: &str) -> ComponentTransform {
+        let ast = format!("{settings}{PIPE}\n    |> rotate({arguments})");
+        let result = parse_execute(&ast).await.unwrap();
+
+        result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|artifact_command| match &artifact_command.command {
+                ModelingCmd::SetObjectTransform(command) => command
+                    .transforms
+                    .iter()
+                    .find(|transform| transform.rotate_angle_axis.is_some() || transform.rotate_rpy.is_some()),
+                _ => None,
+            })
+            .cloned()
+            .expect("expected rotate() to dispatch a rotation transform")
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn test_rotate_empty() {
@@ -615,20 +630,53 @@ sweepSketch = startSketchOn(XY)
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_rotate_angle_out_of_range() {
-        let ast = PIPE.to_string()
-            + r#"
-    |> rotate(
-    axis =  [0, 0, 1.0],
-    angle = 900,
-    )
-"#;
-        let result = parse_execute(&ast).await;
-        assert!(result.is_err());
-        assert_eq!(
-            result.unwrap_err().message(),
-            r#"Expected angle to be between -360 and 360, found `900`"#.to_string()
-        );
+    async fn test_rotate_accepts_axis_angles_outside_one_turn() {
+        for (input, expected) in [("371.5", 371.5), ("-371.5", -371.5), ("720", 720.0)] {
+            let transform = rotate_transform(&format!("axis = [0, 0, 1], angle = {input}")).await;
+            let rotation = transform
+                .rotate_angle_axis
+                .expect("expected an axis-angle rotation transform");
+
+            assert_eq!(rotation.property.w, expected, "input angle: {input}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_rotate_converts_custom_axis_origin_to_mm() {
+        // https://github.com/KittyCAD/modeling-app/issues/14208
+        // The axis `origin` is a point in space, so like `translate` it must
+        // reach the engine in mm. The axis `direction` only gives a direction,
+        // so it is sent as written.
+        let mm_file = "@settings(defaultLengthUnit = mm)\n";
+        let in_file = "@settings(defaultLengthUnit = in)\n";
+        for (settings, origin, expected) in [
+            (mm_file, "[1in, 2in, -3in]", [25.4, 50.8, -76.2]),
+            (mm_file, "[1cm, 2, 0]", [10.0, 2.0, 0.0]),
+            (mm_file, "[25.4, 50.8, -76.2]", [25.4, 50.8, -76.2]),
+            (in_file, "[1, 2, -3]", [25.4, 50.8, -76.2]),
+            (in_file, "[25.4mm, 50.8mm, -76.2mm]", [25.4, 50.8, -76.2]),
+        ] {
+            let arguments = format!("axis = {{ direction = [0, 0, 2], origin = {origin} }}, angle = 90deg");
+            let transform = rotate_transform_with_settings(settings, &arguments).await;
+            let rotation = transform
+                .rotate_angle_axis
+                .expect("expected an axis-angle rotation transform");
+
+            let OriginType::Custom { origin: actual } = rotation.origin else {
+                panic!("expected a custom origin, got {:?}", rotation.origin);
+            };
+            for (actual, expected) in [actual.x, actual.y, actual.z].into_iter().zip(expected) {
+                assert!(
+                    (actual - expected).abs() < 1e-9,
+                    "{settings}origin = {origin}: expected {expected:?} mm, got {actual:?}"
+                );
+            }
+            assert_eq!(
+                [rotation.property.x, rotation.property.y, rotation.property.z],
+                [0.0, 0.0, 2.0],
+                "{settings}origin = {origin}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -684,57 +732,29 @@ sweepSketch = startSketchOn(XY)
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_rotate_yaw_out_of_range() {
-        let ast = PIPE.to_string()
-            + r#"
-    |> rotate(
-    yaw = 900,
-    pitch = 90,
-    roll = 90,
-    )
-"#;
-        let result = parse_execute(&ast).await;
-        assert!(result.is_err());
-        assert_eq!(
-            result.unwrap_err().message(),
-            r#"Expected yaw to be between -360 and 360, found `900`"#.to_string()
-        );
+    async fn test_rotate_accepts_roll_pitch_and_yaw_outside_one_turn() {
+        let transform = rotate_transform("roll = 371.5, pitch = -371.5, yaw = 720").await;
+        let rotation = transform.rotate_rpy.expect("expected an RPY rotation transform");
+
+        assert_eq!(rotation.property.x, 371.5);
+        assert_eq!(rotation.property.y, -371.5);
+        assert_eq!(rotation.property.z, 720.0);
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn test_rotate_roll_out_of_range() {
-        let ast = PIPE.to_string()
-            + r#"
-    |> rotate(
-    yaw = 90,
-    pitch = 90,
-    roll = 900,
-    )
-"#;
-        let result = parse_execute(&ast).await;
-        assert!(result.is_err());
-        assert_eq!(
-            result.unwrap_err().message(),
-            r#"Expected roll to be between -360 and 360, found `900`"#.to_string()
-        );
-    }
+    async fn test_rotate_rejects_non_finite_angles() {
+        for (arguments, argument_name) in [
+            ("axis = [0, 0, 1], angle = 1 / 0", "angle"),
+            ("roll = 1 / 0", "roll"),
+            ("pitch = 0 / 0", "pitch"),
+            ("yaw = -1 / 0", "yaw"),
+        ] {
+            let ast = format!("{PIPE}\n    |> rotate({arguments})");
+            let err = parse_execute(&ast).await.unwrap_err();
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn test_rotate_pitch_out_of_range() {
-        let ast = PIPE.to_string()
-            + r#"
-    |> rotate(
-    yaw = 90,
-    pitch = 900,
-    roll = 90,
-    )
-"#;
-        let result = parse_execute(&ast).await;
-        assert!(result.is_err());
-        assert_eq!(
-            result.unwrap_err().message(),
-            r#"Expected pitch to be between -360 and 360, found `900`"#.to_string()
-        );
+            assert!(matches!(err, crate::errors::KclError::Semantic { .. }));
+            assert_eq!(err.message(), format!("`{argument_name}` must be a finite number."));
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -785,6 +805,66 @@ sweepSketch = startSketchOn(XY)
             result.unwrap_err().message(),
             r#"Expected `x`, `y`, `z` or `factor` to be provided."#.to_string()
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn delete_marks_gdt_annotation_artifact_consumed() {
+        let program = crate::Program::parse_no_errs(
+            r#"@settings(kclVersion = 2.0)
+
+annotation = gdt::note(note = "Inspect this surface")
+delete(annotation)
+"#,
+        )
+        .unwrap();
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let outcome = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        ctx.close().await;
+
+        let annotations = outcome
+            .artifact_graph
+            .values()
+            .filter_map(|artifact| match artifact {
+                Artifact::GdtAnnotation(annotation) => Some(annotation),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(annotations.len(), 1);
+        assert!(annotations[0].consumed);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn delete_marks_imported_geometry_artifact_consumed() {
+        let tmpdir = tempfile::TempDir::with_prefix("delete_imported_geometry").unwrap();
+        tokio::fs::write(tmpdir.path().join("model.obj"), "o model\n")
+            .await
+            .unwrap();
+        let program = crate::Program::parse_no_errs(
+            r#"@settings(kclVersion = 2.0)
+
+import "model.obj" as model
+delete(model)
+"#,
+        )
+        .unwrap();
+        let ctx = crate::ExecutorContext::new_mock(Some(ExecutorSettings {
+            project_directory: Some(crate::TypedPath(tmpdir.path().into())),
+            ..Default::default()
+        }))
+        .await;
+        let outcome = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        ctx.close().await;
+
+        let imported_geometry = outcome
+            .artifact_graph
+            .values()
+            .filter_map(|artifact| match artifact {
+                Artifact::ImportedGeometry(imported_geometry) => Some(imported_geometry),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(imported_geometry.len(), 1);
+        assert!(imported_geometry[0].consumed);
     }
 
     #[tokio::test(flavor = "multi_thread")]

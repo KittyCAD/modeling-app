@@ -8,8 +8,7 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": {
       "artifactId": "[uuid]",
       "id": "[uuid]",
-      "kind": "XZ",
-      "objectId": 0,
+      "kind": "Custom",
       "origin": {
         "x": 0.0,
         "y": 0.0,
@@ -64,10 +63,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 2898,
-            "end": 2903,
+            "commentStart": 2870,
+            "end": 2875,
             "moduleId": 0,
-            "start": 2898,
+            "start": 2870,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -88,10 +87,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
             1.0
           ],
           "tag": {
-            "commentStart": 2967,
-            "end": 2972,
+            "commentStart": 2939,
+            "end": 2944,
             "moduleId": 0,
-            "start": 2967,
+            "start": 2939,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -112,10 +111,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
             1.0
           ],
           "tag": {
-            "commentStart": 3075,
-            "end": 3080,
+            "commentStart": 3047,
+            "end": 3052,
             "moduleId": 0,
-            "start": 3075,
+            "start": 3047,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -136,10 +135,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 3183,
-            "end": 3188,
+            "commentStart": 3155,
+            "end": 3160,
             "moduleId": 0,
-            "start": 3183,
+            "start": 3155,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -152,17 +151,17 @@ description: Variables in memory after executing split-washer-spring-version.kcl
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "XZ",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -218,8 +217,8 @@ description: Variables in memory after executing split-washer-spring-version.kcl
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "originSketchId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "splitWasherBody": {
@@ -227,6 +226,8 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -234,10 +235,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2898,
-            "end": 2903,
+            "commentStart": 2870,
+            "end": 2875,
             "moduleId": 0,
-            "start": 2898,
+            "start": 2870,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -248,10 +249,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2967,
-            "end": 2972,
+            "commentStart": 2939,
+            "end": 2944,
             "moduleId": 0,
-            "start": 2967,
+            "start": 2939,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -262,10 +263,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3075,
-            "end": 3080,
+            "commentStart": 3047,
+            "end": 3052,
             "moduleId": 0,
-            "start": 3075,
+            "start": 3047,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -276,10 +277,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3183,
-            "end": 3188,
+            "commentStart": 3155,
+            "end": 3160,
             "moduleId": 0,
-            "start": 3183,
+            "start": 3155,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -301,10 +302,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 2898,
-              "end": 2903,
+              "commentStart": 2870,
+              "end": 2875,
               "moduleId": 0,
-              "start": 2898,
+              "start": 2870,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -325,10 +326,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
               1.0
             ],
             "tag": {
-              "commentStart": 2967,
-              "end": 2972,
+              "commentStart": 2939,
+              "end": 2944,
               "moduleId": 0,
-              "start": 2967,
+              "start": 2939,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -349,10 +350,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
               1.0
             ],
             "tag": {
-              "commentStart": 3075,
-              "end": 3080,
+              "commentStart": 3047,
+              "end": 3052,
               "moduleId": 0,
-              "start": 3075,
+              "start": 3047,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -373,10 +374,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 3183,
-              "end": 3188,
+              "commentStart": 3155,
+              "end": 3160,
               "moduleId": 0,
-              "start": 3183,
+              "start": 3155,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -389,17 +390,17 @@ description: Variables in memory after executing split-washer-spring-version.kcl
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "XZ",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -455,8 +456,8 @@ description: Variables in memory after executing split-washer-spring-version.kcl
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "originSketchId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -469,8 +470,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 4.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerHoleRadius": {
@@ -478,8 +481,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 2.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerOuterDiameter": {
@@ -487,8 +492,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 8.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerOuterRadius": {
@@ -496,8 +503,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 4.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerSectionProfile": {
@@ -517,17 +526,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 2.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -535,17 +548,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 2.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 1.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -585,7 +602,7 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XZ",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -637,17 +654,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 2.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 1.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -655,17 +676,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 1.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -705,7 +730,7 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XZ",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -757,17 +782,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 1.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -775,17 +804,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -825,7 +858,7 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XZ",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -877,17 +910,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 4.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -895,17 +932,21 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                       {
                         "n": 2.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -945,7 +986,7 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                 "surface": {
                   "artifactId": "[uuid]",
                   "id": "[uuid]",
-                  "kind": "XZ",
+                  "kind": "Custom",
                   "objectId": 0,
                   "origin": {
                     "x": 0.0,
@@ -1002,10 +1043,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 2898,
-                    "end": 2903,
+                    "commentStart": 2870,
+                    "end": 2875,
                     "moduleId": 0,
-                    "start": 2898,
+                    "start": 2870,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -1026,10 +1067,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                     1.0
                   ],
                   "tag": {
-                    "commentStart": 2967,
-                    "end": 2972,
+                    "commentStart": 2939,
+                    "end": 2944,
                     "moduleId": 0,
-                    "start": 2967,
+                    "start": 2939,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -1050,10 +1091,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                     1.0
                   ],
                   "tag": {
-                    "commentStart": 3075,
-                    "end": 3080,
+                    "commentStart": 3047,
+                    "end": 3052,
                     "moduleId": 0,
-                    "start": 3075,
+                    "start": 3047,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -1074,10 +1115,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 3183,
-                    "end": 3188,
+                    "commentStart": 3155,
+                    "end": 3160,
                     "moduleId": 0,
-                    "start": 3183,
+                    "start": 3155,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -1090,17 +1131,17 @@ description: Variables in memory after executing split-washer-spring-version.kcl
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "XZ",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -1166,46 +1207,15 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     },
     "constrainable": false
   },
-  "washerSectionSketch": {
-    "type": "Plane",
-    "value": {
-      "artifactId": "[uuid]",
-      "id": "[uuid]",
-      "kind": "XZ",
-      "objectId": 0,
-      "origin": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": "mm"
-      },
-      "xAxis": {
-        "x": 1.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": null
-      },
-      "yAxis": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
-        "units": null
-      },
-      "zAxis": {
-        "x": 0.0,
-        "y": -1.0,
-        "z": 0.0,
-        "units": null
-      }
-    }
-  },
   "washerSectionWidth": {
     "type": "Number",
     "value": 2.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerSplitHeight": {
@@ -1213,8 +1223,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 1.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "washerThickness": {
@@ -1222,8 +1234,10 @@ description: Variables in memory after executing split-washer-spring-version.kcl
     "value": 1.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

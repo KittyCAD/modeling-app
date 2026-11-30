@@ -1,14 +1,24 @@
 import { relevantFileExtensions } from '@src/lang/wasmUtils'
-import { FILE_EXT, INDEX_IDENTIFIER, MAX_PADDING } from '@src/lib/constants'
+import { FILE_EXT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
-  getEXTNoPeriod,
   getEXTWithPeriod,
+  getVersionedCreoExtensionWithPeriod,
   isExtensionARelevantExtension,
 } from '@src/lib/paths'
 import type { FileEntry } from '@src/lib/project'
-import { getUniqueProjectNameFromExistingNames } from '@src/lib/projectName'
+import {
+  getNextProjectIndexFromNames,
+  getUniqueProjectNameFromNames,
+} from '@src/lib/projectName'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+export {
+  doesProjectNameNeedInterpolated,
+  getUniqueProjectNameFromNames,
+  interpolateProjectNameWithIndex,
+} from '@src/lib/projectName'
 
 export const isHidden = (fileOrDir: FileEntry) =>
   !!fileOrDir.name?.startsWith('.')
@@ -32,85 +42,23 @@ export function sortFilesAndDirectories(files: FileEntry[]): FileEntry[] {
   })
 }
 
-// create a regex to match the project name
-// replacing any instances of "$n" with a regex to match any number
-function interpolateProjectName(projectName: string) {
-  const regex = new RegExp(
-    projectName.replace(getPaddedIdentifierRegExp(), '([0-9]+)')
-  )
-  return regex
-}
-
 // Returns the next available index for a project name
 export function getNextProjectIndex(
   projectName: string,
   projects: FileEntry[]
 ) {
-  const regex = interpolateProjectName(projectName)
-  const matches = projects.map((project) => project.name?.match(regex))
-  const indices = matches
-    .filter(Boolean)
-    .map((match) => (match !== null ? match[1] : '-1'))
-    .map((maybeMatchIndex) => {
-      return parseInt(maybeMatchIndex || '0', 10)
-    })
-  const maxIndex = Math.max(...indices, -1)
-  return maxIndex + 1
-}
-
-// Interpolates the project name with the next available index,
-// padding the index with 0s if necessary
-export function interpolateProjectNameWithIndex(
-  projectName: string,
-  index: number
-) {
-  const regex = getPaddedIdentifierRegExp()
-
-  const matches = projectName.match(regex)
-  const padStartLength = Math.min(
-    matches !== null ? matches[1]?.length || 0 : 0,
-    MAX_PADDING
-  )
-  return projectName.replace(
-    regex,
-    index.toString().padStart(padStartLength + 1, '0')
-  )
-}
-
-export function doesProjectNameNeedInterpolated(projectName: string) {
-  return projectName.includes(INDEX_IDENTIFIER)
-}
-
-/**
- * Given a target name, which may include our magic index interpolation string,
- * and a list of projects, return a unique name that doesn't conflict with any
- * of the existing projects, incrementing any ending number if necessary.
- * @param name
- * @param projects
- * @returns
- */
-export function getUniqueProjectName(name: string, projects: FileEntry[]) {
-  // The name may have our magic index interpolation string in it
-  const needsInterpolation = doesProjectNameNeedInterpolated(name)
-
-  if (needsInterpolation) {
-    const nextIndex = getNextProjectIndex(name, projects)
-    return interpolateProjectNameWithIndex(name, nextIndex)
-  }
-
-  return getUniqueProjectNameFromExistingNames(
-    name,
+  return getNextProjectIndexFromNames(
+    projectName,
     projects.map((project) => project.name)
   )
 }
 
-function escapeRegExpChars(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function getPaddedIdentifierRegExp() {
-  const escapedIdentifier = escapeRegExpChars(INDEX_IDENTIFIER)
-  return new RegExp(`${escapedIdentifier}(${escapedIdentifier.slice(-1)}*)`)
+/** Return an available project name, including index interpolation. */
+export function getUniqueProjectName(name: string, projects: FileEntry[]) {
+  return getUniqueProjectNameFromNames(
+    name,
+    projects.map((project) => project.name)
+  )
 }
 
 export async function getSettingsFolderPaths(projectPath?: string) {
@@ -127,25 +75,25 @@ export async function getSettingsFolderPaths(projectPath?: string) {
  * Get the next available file name by appending a hyphen and number to the end of the name
  */
 export async function getNextFileName({
+  fileOperations,
   entryName,
   baseDir,
   wasmInstance,
   preserveUnknownExtension = false,
 }: {
+  fileOperations: FileOperationsRegistryService
   entryName: string
   baseDir: string
   wasmInstance: ModuleType
   preserveUnknownExtension?: boolean
 }) {
-  // Check if the file is relevantFile by not using the period
-  const extensionNoPeriod = getEXTNoPeriod(entryName)
   const extensions = relevantFileExtensions(wasmInstance)
-  const isRelevantFile =
-    extensionNoPeriod &&
-    isExtensionARelevantExtension(extensionNoPeriod, extensions)
+  const isRelevantFile = isExtensionARelevantExtension(entryName, extensions)
 
   // Do the following business logic with the period in the extension
-  let extension = getEXTWithPeriod(entryName)
+  let extension =
+    getVersionedCreoExtensionWithPeriod(entryName) ||
+    getEXTWithPeriod(entryName)
   if (!preserveUnknownExtension && (!isRelevantFile || !extension)) {
     extension = FILE_EXT
   }
@@ -156,7 +104,7 @@ export async function getNextFileName({
   let createdPath = fsZds.join(baseDir, createdName)
   let i = 1
   try {
-    while (await fsZds.stat(createdPath)) {
+    while (await fileOperations.exists(createdPath)) {
       const matchOnIndexAndExtension = new RegExp(`(-\\d+)?(${extension})?$`)
       createdName =
         entryName.replace(matchOnIndexAndExtension, '') + `-${i}` + extension
@@ -181,9 +129,11 @@ export async function getNextFileName({
  * Get the next available directory name by appending a hyphen and number to the end of the name
  */
 export async function getNextDirName({
+  fileOperations,
   entryName,
   baseDir,
 }: {
+  fileOperations: FileOperationsRegistryService
   entryName: string
   baseDir: string
 }) {
@@ -191,16 +141,10 @@ export async function getNextDirName({
   let createdPath = fsZds.join(baseDir, createdName)
   let i = 1
 
-  // This code is fucking cursed -- lee
-  try {
-    while (true) {
-      await fsZds.stat(createdPath)
-      createdName = entryName.replace(/-\d+$/, '') + `-${i}`
-      createdPath = fsZds.join(baseDir, createdName)
-      i++
-    }
-  } catch (e) {
-    console.error(e)
+  while (await fileOperations.exists(createdPath)) {
+    createdName = entryName.replace(/-\d+$/, '') + `-${i}`
+    createdPath = fsZds.join(baseDir, createdName)
+    i++
   }
   return {
     name: createdName,

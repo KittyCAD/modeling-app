@@ -1,3 +1,4 @@
+import { selectCommand } from '@src/lib/commandUtils'
 import { Popover } from '@headlessui/react'
 import {
   type CSSProperties,
@@ -16,20 +17,21 @@ const shouldAlwaysShowOverlays = () =>
   localStorage.getItem('showAllOverlays') === 'true'
 
 import type { ReactCameraProperties } from '@src/clientSideScene/CameraControls'
+import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import { EditingConstraintInput } from '@src/clientSideScene/EditingConstraintInput'
 import {
   EXTRA_SEGMENT_HANDLE,
   PROFILE_START,
   getParentGroup,
 } from '@src/clientSideScene/sceneConstants'
-import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
   ARROWHEAD,
-  DEBUG_SHOW_BOTH_SCENES,
+  DEFAULT_SKETCH_SOLVE_DIMMING,
 } from '@src/clientSideScene/sceneUtils'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import { useShouldHideScene } from '@src/hooks/useShouldHideScene'
 import { removeSingleConstraintInfo } from '@src/lang/modifyAst'
 import { findUsesOfTagInPipe, getNodeFromPath } from '@src/lang/queryAst'
 import { defaultSourceRange } from '@src/lang/sourceRange'
@@ -43,68 +45,41 @@ import { topLevelRange } from '@src/lang/util'
 import type { CallExpressionKw, Expr, PathToNode } from '@src/lang/wasm'
 import { parse, recast, resultIsOk } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { cameraMouseDragGuards } from '@src/lib/cameraControls'
+import { createCameraInputApplier } from '@src/lib/kcl/scene/applyPreferences'
+import {
+  observeViewportSize,
+  observeViewportDensity,
+  resizeSceneCanvas,
+} from '@src/lib/kcl/scene/viewport'
 import type { CameraSystem } from '@src/lib/cameraControls'
 import { getSketchSolveToolIconMap, useToolbarConfig } from '@src/lib/toolbar'
 import { err, reportRejection, trap } from '@src/lib/trap'
-import { throttle, toSync } from '@src/lib/utils'
+import { toSync } from '@src/lib/utils'
 import type { SegmentOverlay } from '@src/machines/modelingSharedTypes'
 import { cleanupSketchSolveGroup } from '@src/machines/sketchSolve/sketchSolveImpl'
-
-function useShouldHideScene(): { hideClient: boolean; hideServer: boolean } {
-  const [isCamMoving, setIsCamMoving] = useState(false)
-  const [isTween, setIsTween] = useState(false)
-
-  const { state } = useModelingContext()
-  const {
-    kclManager: { sceneInfra },
-  } = useSingletons()
-
-  useEffect(() => {
-    sceneInfra.camControls.setIsCamMovingCallback(
-      (isMoving: boolean, isTweenValue: boolean) => {
-        setIsCamMoving(isMoving)
-        setIsTween(isTweenValue)
-      }
-    )
-  }, [sceneInfra.camControls])
-
-  if (DEBUG_SHOW_BOTH_SCENES || !isCamMoving)
-    return { hideClient: false, hideServer: false }
-  let hideServer = state.matches('Sketch') || state.matches('sketchSolveMode')
-  if (isTween) {
-    hideServer = false
-  }
-
-  return { hideClient: !hideServer, hideServer }
-}
-
-export const DEFAULT_SKETCH_SOLVE_STREAM_DIMMING = 0.8
 
 export const ClientSideScene = ({
   cameraControls,
   enableTouchControls,
-  sketchSolveStreamDimming = DEFAULT_SKETCH_SOLVE_STREAM_DIMMING,
+  sketchSolveDimming,
 }: {
   cameraControls: CameraSystem
   enableTouchControls: boolean
-  sketchSolveStreamDimming?: number
+  sketchSolveDimming?: number
 }) => {
   const {
     kclManager: { sceneEntitiesManager, sceneInfra, engineCommandManager },
   } = useSingletons()
   const { state, send, context } = useModelingContext()
-  const { hideClient, hideServer } = useShouldHideScene()
+  const { hideClient, hideRender } = useShouldHideScene()
 
-  // Listen for changes to the camera controls setting
-  // and update the client-side scene's controls accordingly.
+  const applyCameraInput = useMemo(
+    () => createCameraInputApplier(sceneInfra.camControls),
+    [sceneInfra.camControls]
+  )
   useEffect(() => {
-    sceneInfra.camControls.interactionGuards =
-      cameraMouseDragGuards[cameraControls]
-  }, [cameraControls, sceneInfra.camControls])
-  useEffect(() => {
-    sceneInfra.camControls.initTouchControls(enableTouchControls)
-  }, [enableTouchControls, sceneInfra.camControls])
+    applyCameraInput({ mouseControls: cameraControls, enableTouchControls })
+  }, [applyCameraInput, cameraControls, enableTouchControls])
   useEffect(() => {
     sceneInfra.updateOtherSelectionColors(
       state?.context?.selectionRanges?.otherSelections || []
@@ -127,28 +102,9 @@ export const ClientSideScene = ({
     const onMouseUp = toSync(sceneInfra.onMouseUp, reportRejection)
     container.addEventListener('mouseup', onMouseUp)
 
-    // Detect canvas size changes
-    const observer = new ResizeObserver(() => {
-      // This is called initially too, not just on resize
-      sceneInfra.onCanvasResized()
-      sceneInfra.camControls.onWindowResize()
-      sceneEntitiesManager.onCamChange().catch(reportRejection)
-    })
-    observer.observe(container)
-
-    // Detect dpr changes
-    let media = window.matchMedia(
-      `(resolution: ${window.devicePixelRatio}dppx)`
-    )
-    function handleChange() {
-      media.removeEventListener('change', handleChange)
-      media = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
-      media.addEventListener('change', handleChange)
-
-      sceneInfra.onCanvasResized()
-      sceneInfra.camControls.onWindowResize()
-    }
-    media.addEventListener('change', handleChange)
+    const resizeCanvas = () => resizeSceneCanvas(sceneInfra)
+    const stopSize = observeViewportSize(container, resizeCanvas)
+    const stopDensity = observeViewportDensity(resizeCanvas)
 
     // send
     sceneInfra.setSend(send)
@@ -161,8 +117,8 @@ export const ClientSideScene = ({
       sceneEntitiesManager.tearDownSketch({ removeAxis: true })
       cleanupSketchSolveGroup(sceneInfra)
 
-      observer.disconnect()
-      media.removeEventListener('change', handleChange)
+      stopSize()
+      stopDensity()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [])
@@ -201,19 +157,20 @@ export const ClientSideScene = ({
 
   const inSketchMode = state.matches('Sketch')
   const inSketchSolveMode = state.matches('sketchSolveMode')
-  const shouldApplyStreamDimming =
-    !hideClient && !hideServer && (inSketchMode || inSketchSolveMode)
-  const streamDimmingOpacity = hideServer
+  const shouldApplyDimming =
+    !hideClient && !hideRender && (inSketchMode || inSketchSolveMode)
+
+  const dimmingOpacity = hideRender
     ? 1
-    : shouldApplyStreamDimming
+    : shouldApplyDimming
       ? inSketchSolveMode
-        ? sketchSolveStreamDimming
-        : DEFAULT_SKETCH_SOLVE_STREAM_DIMMING
+        ? sketchSolveDimming
+        : DEFAULT_SKETCH_SOLVE_DIMMING
       : null
 
   const sceneStyle: CSSProperties & { '--tw-bg-opacity'?: number } = { cursor }
-  if (streamDimmingOpacity !== null) {
-    sceneStyle['--tw-bg-opacity'] = streamDimmingOpacity
+  if (dimmingOpacity !== null) {
+    sceneStyle['--tw-bg-opacity'] = dimmingOpacity
   }
 
   return (
@@ -222,14 +179,15 @@ export const ClientSideScene = ({
         ref={containerRef}
         style={sceneStyle}
         data-testid="client-side-scene"
-        className={`absolute inset-0 h-full w-full transition-all duration-300 ${
+        className={`absolute inset-0 h-full w-full ${
           hideClient ? 'opacity-0' : 'opacity-100'
         } ${
-          hideServer || shouldApplyStreamDimming
+          dimmingOpacity !== null
             ? 'bg-chalkboard-10 dark:bg-chalkboard-100'
             : ''
         }`}
       ></div>
+      <ConstraintBadgeTooltipOverlay containerRef={containerRef} />
       <Overlays />
       <SketchSolveToolIconOverlay />
       <EditingConstraintInput />
@@ -663,17 +621,14 @@ const ConstraintSymbol = ({
         // disabled={implicitDesc} TODO why does this change styles that are hard to override?
         onClick={toSync(async () => {
           if (!isConstrained) {
-            commands.send({
-              type: 'Find and select command',
-              data: {
-                name: 'Constrain with named value',
-                groupId: 'modeling',
-                argDefaultValues: {
-                  currentValue: {
-                    pathToNode,
-                    variableName: varName,
-                    valueText: value,
-                  },
+            selectCommand(commands, {
+              name: 'Constrain with named value',
+              groupId: 'modeling',
+              argDefaultValues: {
+                currentValue: {
+                  pathToNode,
+                  variableName: varName,
+                  valueText: value,
                 },
               },
             })
@@ -786,13 +741,6 @@ const ConstraintSymbol = ({
   )
 }
 
-const throttled = (sceneInfra: SceneInfra) =>
-  throttle((a: ReactCameraProperties) => {
-    if (a.type === 'perspective' && a.fov) {
-      sceneInfra.camControls.dollyZoom(a.fov).catch(reportRejection)
-    }
-  }, 1000 / 15)
-
 export const CamDebugSettings = () => {
   const { commands } = useApp()
   const {
@@ -805,6 +753,8 @@ export const CamDebugSettings = () => {
 
   useEffect(() => {
     sceneInfra.camControls.setReactCameraPropertiesCallback(setCamSettings)
+    return () =>
+      sceneInfra.camControls.setReactCameraPropertiesCallback(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [sceneInfra])
   useEffect(() => {
@@ -822,12 +772,9 @@ export const CamDebugSettings = () => {
         type="checkbox"
         checked={camSettings.type === 'perspective'}
         onChange={() =>
-          commands.send({
-            type: 'Find and select command',
-            data: {
-              groupId: 'settings',
-              name: 'modeling.cameraProjection',
-            },
+          selectCommand(commands, {
+            groupId: 'settings',
+            name: 'modeling.cameraProjection',
           })
         }
       />
@@ -850,10 +797,9 @@ export const CamDebugSettings = () => {
           onChange={(e) => {
             setFov(parseFloat(e.target.value))
 
-            throttled(sceneInfra)({
-              ...camSettings,
-              fov: parseFloat(e.target.value),
-            })
+            sceneInfra.camControls
+              .dollyZoom(parseFloat(e.target.value))
+              .catch(reportRejection)
           }}
           className="w-full cursor-pointer pointer-events-auto"
         />
