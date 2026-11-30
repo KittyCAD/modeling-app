@@ -43,6 +43,12 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
  * presentation is fixed at creation; a local presentation also supplies a GLB host.
  */
 export interface KclSceneResource {
+  readonly sceneInfra?: SceneInfra
+  readonly machineInput?: {
+    manager: ConnectionManager
+    handoffPicking: ReturnType<typeof createKclSceneSelection>['handoff']
+  }
+
   readonly element: HTMLElement
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
@@ -102,25 +108,36 @@ export async function openKclScene({
   let picking: ReturnType<typeof createKclSceneSelection> | undefined
   let stopUnits: (() => void) | undefined
   let disposed = false
+  let disposing: Promise<void> | undefined
   const element = createSceneElement()
-  // Startup assigns each resource as it is acquired. The same disposer handles
-  // partial startup and normal closure; native disposal waits for its work queue.
-  const dispose = async () => {
-    if (disposed) return
+  // Startup assigns each resource as it is acquired. This also disposes a
+  // partially opened scene, while concurrent callers await the same cleanup.
+  const dispose = () => {
+    if (disposing) return disposing
     disposed = true
     connectionWatch?.dispose()
     stopUnits?.()
-    picking?.dispose()
-    viewport?.dispose()
-    infra?.localRenderer?.dispose()
-    if (infra) infra.localRenderer = null
-    infra?.dispose()
-    connection?.dispose()
-    if (manager.started)
-      manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
-    element.remove()
-    await runtime?.dispose()
+    disposing = (async () => {
+      try {
+        // Machine retirement can still exit a sketch, move its camera, and send
+        // engine commands. Keep those borrowed resources alive until the runtime
+        // has retired its editing owner and drained pending native work.
+        await runtime?.dispose()
+      } finally {
+        picking?.dispose()
+        viewport?.dispose()
+        infra?.localRenderer?.dispose()
+        if (infra) infra.localRenderer = null
+        infra?.dispose()
+        connection?.dispose()
+        if (manager.started)
+          manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
+        element.remove()
+      }
+    })()
+    return disposing
   }
+
   try {
     const connected = await connectScene({
       manager,
@@ -183,6 +200,8 @@ export async function openKclScene({
     sceneInfra.animate()
     return {
       element,
+      sceneInfra,
+      machineInput: { manager, handoffPicking: selectionBinding.handoff },
       runtime,
       presentation,
       localHost: view.localHost,
@@ -308,3 +327,12 @@ export type OpenKclScene = (
   signal: AbortSignal,
   onDisconnect: (error: Error) => void
 ) => Promise<KclSceneResource | Error>
+
+/** Machine hosts require the scene's native command and interaction dependencies. */
+export type MachineSceneResource = KclSceneResource &
+  Required<Pick<KclSceneResource, 'sceneInfra' | 'machineInput'>>
+export function hasMachineInput(
+  scene: KclSceneResource
+): scene is MachineSceneResource {
+  return !!scene.sceneInfra && !!scene.machineInput
+}
