@@ -1,4 +1,4 @@
-import { doAndWaitForImageDiff } from '@e2e/playwright/test-utils'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
