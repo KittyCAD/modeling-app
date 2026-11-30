@@ -1521,7 +1521,6 @@ export class LocalRenderer {
       this.clearModel()
       this.loadedSceneGeneration = sceneGeneration
       this.rebuildSelectionTargets()
-      this.resetCameraIfPending()
       this.onModelLoadSettled?.(true)
       return
     }
