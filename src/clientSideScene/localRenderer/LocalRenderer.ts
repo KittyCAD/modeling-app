@@ -1674,7 +1674,7 @@ type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
 class ModelMaterial extends MeshStandardNodeMaterial {
   // If any property of a material is a node, such as colorNode, three.js updates
   // all its meshes in every frame, even if they haven't changed. That is slow on
-  // models with thousands of faces. 
+  // models with thousands of faces.
   // It can't see # fields, so this has to be prefixed with "#"" instead of "private".
   #backfaceColor: Node<'color'> | null
 
