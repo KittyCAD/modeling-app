@@ -1,54 +1,102 @@
 # Reuse modelingMachine while moving Modeling into editor views
 
-Moving the file route's execution and scene ownership into independent editor views is already a substantial architecture change. Use a view-owned instance of `modelingMachine`, its sketch child actors, and the existing toolbar and dialogs for the initial transition. Preserve their interaction flows through explicit document, history, native-runtime, settings, and picking adapters, so colleagues can review ownership changes without also reviewing replacement CAD algorithms.
+Moving the file route's execution and scene ownership into independent editor views is already a substantial architecture change. For now, we're going to reuse a view-owned instance of `modelingMachine`, its sketch child actors, and the existing toolbar and dialogs for the initial transition. That lets us preserve the interaction flows as they exist today (aside from making them dependency-injection-based), and only review ownership changes without also having to review how all those classes and machines interact.
 
-The editor remains the authority for source text, undo history, and persistence. Each Modeling view owns its connection, native model, manager, and actors. The machine borrows those resources; it does not acquire a global editor, singleton connection, second save owner, or competing scene-input controller. An external edit or execution-setting change retires that owner before executing a replacement model.
+The new instance-able editor system remains the authority for source text, undo history, and persistence. Each Modeling view owns its engine connection, native model, manager through KclManager, and actors. The machine borrows those resources; it does not acquire any global singletons. *That's* the key change here.
 
-Independent tool and interaction contributions remain the intended direction. The earlier Circle/move controllers, contributed command definitions, dialog modes, and sketch-session prototype demonstrated that direction; they are deferred from the initial migration rather than rejected. Introduce them incrementally after the editor ownership transition, with one authoritative interaction implementation at a time. Extract an existing behavior behind explicit dependencies, adapt the legacy machine to it, and exercise both consumers before replacing a machine flow. A contribution must not start a second native editing session alongside the active machine child.
+While this ADR is meant to cut down migration scope by reusing our existing modeling systems as they are, I want to point to the future architecture I (@franknoirot) would like to see implemented:
+1. `modelingMachine` should be decommissioned and replaced with independently-contributed tool definitions.
+2. `sketchSolveMachine` should similarly be decommissioned. It can be a contributed "interaction mode" that has its own independently-contributed tool definitions by making "modeling" mode explicit in the same manner.
+3. The modeling dialogs are spiritually very similar to the "editor views" of the broader layout and editor system, so I'd like to model them the same way. Dialogs have contributed editor views, with a base Code view, and the field form editor we have today is another contributed editor view. A mode switcher can be added to the bottom of the dialog, and future user-authored extensions can customize the editor view for dialogs as they want.
 
-The existing selection and presentation boundaries provide migration seams. A sketch interaction changes the activity within a Modeling editor mode; it does not create another document or editor presentation mode. The initial interaction-session facade projects machine state for view extensions. Later contributions can replace individual flows without requiring an all-at-once removal of XState or making actor internals the public extension API.
+ I have draft branches for these three items, as follow-ups that are not blocking shipping the new architecture to users.
 
-This refines the proof-of-concept scope in [ADR 0001](0001-app-owned-scene-host.md): the initial consumer reuses the broader legacy tool system instead of individually porting every tool. Reuse makes those tools reachable but does not establish tested parity for every operation, renderer, or project-dependent feature. Live renderer checks and the remaining project/export and feature-tree adapters remain explicit follow-up work.
+This refines the proof-of-concept scope in [ADR 0001](0001-app-owned-scene-host.md): the initial consumer reuses the broader legacy tool system instead of individually porting every tool.
 
-## What this stack establishes, and what it does not
+## What the migration changes
 
-The migration establishes ownership boundaries. It does not finish the replacement architecture. In particular:
+The migration lets each Modeling view run the existing modeling system with its own resources. Two views can share a document and its undo history while using separate engine connections, native models, cameras, and selections. The work changes who supplies and owns those resources. The existing machines still decide how modeling operations and sketch tools behave.
 
-- The default `modelingBehaviorService` provider constructs `KclManager` and the modeling actor inside `machine/`. The KCL view acquires the selected provider and consumes selection, presentation, input policy, and command-focus capabilities. Alternative providers can replace it without changing the view factory. View-bound command definitions still use the shared application command service; an open command retains its target actor.
-- `ModelingViewContext` exposes source, scene-query, selection, and interaction capabilities. It hides manager and actor access, native allocation/disposal, session replacement, and interaction publication. The selected behavior implementation receives privileged scene inputs from the view owner. These interfaces can narrow further as concrete consumers establish their needs.
-- `modelingInteractionViewsFacet` contributes presentation for the machine's current interaction. The machine host owns interaction entry and lifetime; its `enter` adapter handles Start Sketch. Independent session construction and its registration contract belong to the follow-up work. Interaction views and status items remain working contribution points.
-- The optional `modelingToolsValueSpec` contributes argument editors. Its Extrude/Loft adapters still submit through the machine's commands. This is not yet a registry of independent modeling-operation implementations.
-- Shared React views have explicit hosts, but some still read machine snapshots and invoke manager methods. Extracting a view does not by itself make its behavioral dependencies replaceable.
+The view chooses its modeling implementation through the registry service `modelingBehaviorService`. The default provider creates a `KclManager` and modeling actor using the adapters in `src/lib/kcl/machine/`. It supplies the view with controls to render, the current selection, and operations for entering an interaction or closing a dialog. The view does not need to know which actor or manager implements those operations. Another provider can implement the same interface without constructing either one.
 
-The decision accepts these temporary dependencies to reduce simultaneous behavior changes. It does not make their types or events the permanent extension protocol. New contributions should not acquire additional manager or actor authority to work around a missing capability: add the narrow capability at the owning service and adapt the legacy consumer to it.
+Commands still go through the application's shared command service. Focusing a Modeling view makes its commands available to the toolbar, command palette, and keymap. Once a dialog opens, it keeps targeting the view that opened it, even if focus moves elsewhere.
 
-## Replacement sequence
+Extensions such as status controls receive `ModelingViewContext`. That context provides access to the document, execution results, scene queries, selection, and current interaction. It does not expose a `KclManager` or modeling actor, or let an extension replace the scene or dispose its native context. The implementation selected through `modelingBehaviorService` receives the additional resources it needs from the view that owns them.
 
-Replace responsibilities in vertical slices rather than introducing a second object with all of `KclManager`'s methods. Each row names the existing seam and the evidence needed before the legacy responsibility can be removed. These are planned steps, not capabilities claimed to be complete on this branch.
+Sketching also exposes presentation contributions through `modelingInteractionViewsFacet`. For example, a contribution can show a tint and opacity control while a streamed sketch interaction is active. The machine still starts and ends sketch mode. This contribution point lets extensions add UI for an interaction; it does not yet let them replace the interaction itself.
 
-| Responsibility today | Replacement and registry composition | Removal criterion |
-| --- | --- | --- |
-| `KclManager` owns an editing surface, native checkpoint listeners, and document mutations | Keep the editors service as source/history authority and the save capability as persistence owner. Express accepted tool edits as editor transactions. Keep native checkpoint interpretation in an execution-owned history adapter; its retained history data must not own a view, manager, actor, or native context. | Existing text and native-preview history works across two views and after the originating native owner closes. New operations do not need `manager.editorView` or `manager.writeToFile`. The hidden CodeMirror surface can then be removed from the new view's execution path. |
-| `KclManager` parses, executes, publishes diagnostics, and holds AST/artifact state | Publish execution snapshots and explicit operations through the executor/runtime services. Keep source capture in the project/document layer and native calls in the runtime's existing queue. First let the manager delegate to those services, then let migrated tools consume those same capabilities directly. | Parsing, evaluation, execution, and error recovery have one authority. A migrated operation can read a completed execution and commit its edit without constructing a manager or accidentally triggering a second execution. |
-| `modelingMachine` coordinates entering, editing, and leaving sketches | Contribute interaction definitions through the registry and let the view acquire the chosen interaction with explicit execution, input, and cleanup capabilities. Generalize dispatch beyond the current Start Sketch ID. A legacy activity adapter can supply the existing machine flow until a particular activity has migrated. | The same interaction-host contract can acquire either the legacy adapter or one independent activity. Acquiring the latter must not also enter a legacy sketch child or acquire a second native editing lease. Withdrawal, cancellation, and external execution release the active activity before another owner starts. |
-| Machine child actors implement sketch tools and multi-step gestures | Extract one complete existing interaction behind explicit scene input, snapping, native-operation, preview, and commit dependencies. Contribute its definition and availability through the registry; contribute its keybinding beside it using the existing scoped keymap system. Preserve explicit phases and cancellation even when the representation no longer needs XState. | Both the legacy adapter and independent consumer exercise the shared behavior. Circle, move, and later tools retain modifier handling, snapping, hover/selection, repeated operations, Escape, pending-preview ordering, tool switching, units, and cleanup before their actor-specific flow is retired. |
-| Machine command tables and toolbar configuration determine operations and availability | Evolve tool contributions from dialog factories into operation definitions with argument policy, availability, execution requirements, and a handler. The toolbar and dialogs consume those definitions. A machine-backed handler is one adapter, rather than the public command format. | An added operation can contribute its definition and scoped keybinding without another dispatch branch or a new machine state. Removing the contribution removes its command and presentation. Its handler remains bound to the invoking view's execution. |
-| Machine context and engine subscriptions carry selection, picking, and source mapping | Expose owner-qualified read/clear and picking capabilities. Keep ordinary view selection, dialog picking, and native sketch selection distinct. Registry-composed selection bridges interpret cross-view correspondence; renderers consume visual styling rather than source-selection semantics. | A status item or linked view can consume selection without inspecting actor states. Stale execution targets and ambiguous source mappings cannot silently populate an argument. An independent tool can borrow input without changing another scope's selection or leaving legacy input active. |
-| `SceneEntities`, `SceneInfra`, and React components mix scene behavior with presentation | Reuse the existing geometry and interaction implementations behind explicit scene/presentation hosts. Keep renderer resources and input controllers owned by the view/activity lifetime. React subscribes and renders controls, attaches DOM, and handles local focus; native scheduling, gesture phases, and document publication belong in library services/controllers. | Remounting a React view does not restart an operation, allocate another native model, or lose its activity. Both rendering presentations exercise the same interaction contract. Presentation teardown releases only resources it owns. |
-| Legacy project metadata and route context supply files, export, and feature-tree behavior | Resolve documents and project sources through the project services and save capability. Add explicit export metadata and feature-tree selection/query adapters at their registry boundaries instead of fabricating a legacy `Project` or passing `ZdsProject` into new tools. | A new view can execute, save, export, and accept feature-tree picks without depending on the file route or its project controller. The remaining export and feature-tree TODOs are completed before claiming parity for those features. |
+## What still depends on the legacy systems
 
-`ConnectionManager` is not a target for wholesale replacement in this decision. Per-view connection ownership and the presentation host remain useful with either interaction implementation. The future zoo-web-view presentation adapter described in ADR 0001 is separate from replacing modeling actors and managers.
+The toolbar, dialogs, and sketch graphics use shared React views with explicit dependencies. Some of those views still read machine state or call manager methods. Keeping those dependencies inside the machine-backed implementation allows the rest of the editor system to avoid them, but does not remove them.
 
-## How to review whether the route remains open
+Modeling operations still come from the machine's command definitions. Adding a new operation through an independent tool definition, or contributing a different editor for a dialog, remains follow-up work. The same is true of replacing a sketch child actor with an independent tool controller.
 
-Review the primary stack for dependency direction, not just for the presence of adapters. The compatibility code should depend on editor/execution/scene capabilities; those capabilities must not require a manager or actor to exist. In particular:
+Reuse also does not establish parity for every operation. Export metadata and Feature Tree integration still need project adapters. Selection correspondence between linked views is separate follow-up work. Those features need their own behavior checks before the new shell can claim to support them.
 
-1. Trace a source edit from `machine/document.ts` into the editor, and a native operation through `runtime.borrowModel` and the existing queue. Confirm that save ownership, imported-source policy, and native disposal do not move back into the manager.
-2. Inspect `registry/contract.ts` separately from `machine/host.ts` and `machine/View.tsx`. Distinguish published contribution capabilities from host-only ownership. Any new public `KclManager`, actor reference, XState snapshot, machine event union, or hidden editor access is a retirement cost that should be justified or replaced with a narrower operation.
-3. Check that shared toolbar, dialog, and Three.js extractions preserve existing control flow. New behavioral changes should be explicit, separately testable slices. This prevents a migration from becoming a rewrite concealed by an adapter name.
-4. For the first independent interaction, require a composition test in which the view uses that contribution without acquiring the legacy host. A second configuration should exercise the legacy adapter against the same host contract. A composition test now exercises an alternative provider in the actual Modeling view without installing the legacy provider, including withdrawal while the scene stays alive. That proves the assembly boundary; a real independent CAD interaction still needs its own behavior coverage.
-5. Require execution-qualified input and history tests at each replacement: two views of one document, source/import/settings refresh, pending native work, cancellation, view closure, and undo/redo after closure. Selection, correspondence, status, and presentation contributions should survive changing the interaction implementation.
+These remaining dependencies are acceptable for the initial migration because they preserve existing behavior while ownership changes. They should stay inside the legacy adapters. If an extension needs another operation, add a specific capability to the service that owns it instead of exposing the whole manager or actor.
 
-The contributed behavior service establishes the replacement boundary. The next step is to port one complete independent activity through it, then add finer tool and interaction contributions where they have a real consumer. The preserved prototype supplies reusable controllers and examples; each migrated behavior still needs comparison with the legacy implementation.
+## Replacing KclManager
 
-`KclManager` can leave the new editor path after its document, execution-state, query, and interaction responsibilities have moved to these services. `modelingMachine` can leave that path after its remaining activities and handlers have registry-composed replacements. The legacy file route may continue using either while it still exists. Removing XState everywhere, or removing all state from multi-step interactions, is not a prerequisite for either milestone.
+`KclManager` combines document editing, execution state, and support for interactive tools. Those responsibilities can move separately. Replacing it with another object that has the same collection of methods would retain the coupling this migration is intended to remove.
+
+### Document edits and undo history
+
+The editor service already owns the shared document and its undo history, and the save capability owns persistence. The machine's document adapter connects the manager's editing operations to that shared document. It currently creates a hidden CodeMirror view because existing manager operations expect one.
+
+Independent tools should submit editor transactions directly. Native checkpoint handling can remain in a dedicated history adapter, but history retained by the document must not keep a manager, actor, view, or native context alive. For example, undoing a completed sketch edit must still work after the Modeling view that made it has closed.
+
+The hidden CodeMirror view can be removed when migrated operations no longer need `manager.editorView`, and their text changes and native edits participate correctly in shared undo/redo. Saving must continue to go through the save capability rather than `manager.writeToFile`.
+
+### Execution and model queries
+
+Parsing, evaluation, diagnostics, and the AST and artifact graph should be available through the executor and runtime services. The project/document layer supplies captured source files; the runtime serializes native calls through its queue. Tools should consume those results and operations without asking a manager to run a second execution.
+
+The manager can delegate to these services first, allowing existing tools to keep working. Migrated tools can then use the services directly. Its execution responsibilities can be removed once both paths use the same source snapshots, execution results, and error recovery.
+
+`KclManager` can leave the new Modeling view entirely when its remaining document, execution, and tool-support responsibilities have moved to those services. The legacy file route can continue using it while that route exists.
+
+## Replacing the machines one interaction at a time
+
+A multi-step interaction still needs to represent what the user is doing and what input is expected next. Start Sketch, for example, may need to wait for a plane, enter sketch editing, accept drawing gestures, and clean up on exit. Removing XState does not remove those steps or their cancellation rules.
+
+The next step is to let an interaction definition contributed through the registry supply that behavior. The view would give it access to the current execution, scene input, and cleanup operations. A legacy adapter could supply the existing machine flow through the same interface while another contribution implements an independent interaction. Dispatch would need to support contributed interactions beyond the current Start Sketch entry point.
+
+Starting an independent interaction must not also start the legacy sketch child. It must acquire a single right to edit the native model and release it before another interaction starts. Cancellation, external re-execution, removing the contribution, and closing the view all need to finish its pending work and cleanup.
+
+### Sketch tools
+
+Port one complete tool before adding more. For Circle, extract the existing gesture behavior with explicit dependencies for scene input, snapping, native calls, temporary geometry, and committing an edit. Both the legacy actor and the independent tool should use that implementation during the transition.
+
+Contribute the tool's definition and availability through the registry, and its shortcut through the existing scoped keymap system. Before retiring the actor's version, compare modifier keys, snapping, selection and hover, repeated circles, Escape at each step, tool switching, units, and cleanup while native work is pending. Streamed and local rendering should use the same tool behavior.
+
+### Modeling commands and dialogs
+
+An independent modeling operation needs a contributed definition that describes its arguments, when it is available, which execution it uses, and how to apply the edit. The toolbar and dialogs can then consume those definitions. A handler that delegates to the machine can serve as an intermediate adapter.
+
+Adding a tool should require its definition, registration, and scoped keybinding, without adding a dispatch branch or machine state. Removing its contribution should remove its command and UI. Its handler must remain bound to the view that invoked it. Dialog editor contributions, including the proposed Form and Code views, can build on that separation.
+
+`modelingMachine` can leave the new Modeling view after its remaining interactions and command handlers have replacements. That does not require removing XState from the entire application.
+
+## Capabilities that should survive either implementation
+
+Selection consumers should use the view's selection capability instead of interpreting actor states. Ordinary scene selection, dialog picking, and native sketch selection have different owners. A status control needs to read the active selection without knowing which of those systems produced it.
+
+Linked-view correspondence is a further layer: it maps related code and geometry without changing their selections. Using a linked view to fill a command argument requires stricter rules. An ambiguous mapping or a target from an old execution must not silently populate the argument. These interfaces should work with either a machine-backed tool or an independent tool.
+
+Scene geometry and input behavior should continue to be shared through adapters for `SceneEntities`, `SceneInfra`, and the existing React views. Controllers should own gesture steps, native scheduling, and document publication. React should render controls, attach DOM elements, and handle local widget focus. Unmounting and remounting those controls must not restart an operation or allocate another native model.
+
+Project-dependent features need explicit adapters too. Files and source snapshots come from project services, and persistence comes from the save capability. Export and Feature Tree integration should use their own metadata, query, and picking interfaces. New tools should not need a fabricated legacy `Project` or a `ZdsProject` instance.
+
+Per-view `ConnectionManager` ownership remains useful with either modeling implementation. Replacing it wholesale is outside this decision. The future zoo-web-view adapter described in [ADR 0001](0001-app-owned-scene-host.md) is also separate from replacing the managers and actors.
+
+## Checking that the machines can be replaced later
+
+The test for this architecture is whether the new services can operate without a manager or actor. Legacy adapters should depend on editor, execution, and scene services. Those services should not require a legacy adapter to exist.
+
+When reviewing changes to the published interfaces in `src/lib/kcl/registry/contract.ts`, check whether a consumer can do its work without importing machine types. A new actor reference, XState snapshot, machine event type, or hidden CodeMirror access would give another consumer a dependency to remove later. Prefer an operation that describes what the consumer needs to do, such as reading selection or requesting a render.
+
+Compare that public interface with the implementation in `machine/host.ts` and `machine/View.tsx`. The implementation may retain legacy details while it is in use. Those details should stay private to it. Shared toolbar, dialog, and Three.js extractions should preserve existing behavior so that changing ownership does not also require reviewing a new interaction design.
+
+The registry tests already demonstrate that the Modeling view can use another behavior provider without installing the machine provider, and can remove it while keeping the scene alive. This shows that the view can select another implementation. It does not prove that an independent CAD tool has equivalent behavior. The first such tool needs to exercise this same configuration with its actual interaction flow.
+
+For each replacement, check two views of one document, source and import edits, settings changes, pending native work, cancellation, and view closure. Check undo/redo after the originating view has closed. The selection controls, status items, and contributed interaction UI should keep working when the modeling implementation changes.
