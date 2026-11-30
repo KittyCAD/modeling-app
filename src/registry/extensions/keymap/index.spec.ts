@@ -260,6 +260,49 @@ describe('keymap extension', () => {
     expect(commandScopes.getCurrentScopes()).not.toContain('test.command-scope')
     await registry.dispose()
   })
+  it('matches primary, middle, and secondary clicks for the actions offered by the caller', async () => {
+    const chords = ['ctrl+click', 'ctrl+middle-click', 'ctrl+right-click']
+    const registry = await createRegistryWithKeymapItems(
+      chords.map((chord, button) => ({
+        id: `example.click.${button}`,
+        command: `example.click.${button}`,
+        title: `Example action ${button}`,
+        source: 'test',
+        keystrokes: [chord],
+      }))
+    )
+    try {
+      const keymap = registry.required(keymapService)
+      for (const button of [0, 1, 2]) {
+        const event = new MouseEvent('mouseup', { button, ctrlKey: true })
+        const command = `example.click.${button}`
+        expect(
+          keymap.matchClick(event, [], (item) =>
+            item.command.startsWith('example.')
+          )?.command
+        ).toBe(command)
+        expect(keymap.matchClick(event, [], () => false)).toBeUndefined()
+      }
+      await keymap.addUserBinding({
+        command: 'zds.selection.toggle',
+        keystrokes: ['right-click'],
+      })
+      const secondaryClick = new MouseEvent('mouseup', { button: 2 })
+      expect(keymap.matchClick(secondaryClick, [], () => true)?.command).toBe(
+        'zds.selection.toggle'
+      )
+      expect(
+        resolveSelectionClick(
+          keymap,
+          secondaryClick,
+          MODE_MODELING_KEYMAP_SCOPE
+        )
+      ).toBeUndefined()
+    } finally {
+      await registry.dispose()
+    }
+  })
+
   it('resolves viewport clicks while the code editor has keyboard focus', async () => {
     const registry = await createRegistryWithKeymapItems([])
     const keymap = registry.required(keymapService)
