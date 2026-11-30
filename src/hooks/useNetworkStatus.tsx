@@ -1,3 +1,4 @@
+import type { Connection } from '@src/lib/engineConnection/connection'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type {
   ConnectingType,
@@ -13,6 +14,8 @@ import {
   initialConnectingTypeGroupState,
 } from '@src/lib/engineConnection/utils'
 import { useEffect, useState } from 'react'
+
+const PING_SMOOTHING_FACTOR = 1 / 11
 
 export enum NetworkHealthState {
   Ok,
@@ -48,7 +51,6 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   const [overallState, setOverallState] = useState<NetworkHealthState>(
     NetworkHealthState.Disconnected
   )
-  const [pingRaw, setPingRaw] = useState<undefined | number>(undefined)
   const [pingEMA, setPingEMA] = useState<undefined | number>(undefined)
   const [hasCopied, setHasCopied] = useState<boolean>(false)
 
@@ -66,25 +68,6 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   })
 
   const [hasIssues, setHasIssues] = useState<boolean | undefined>(undefined)
-  useEffect(() => {
-    if (immediateState.type === EngineConnectionStateType.Disconnecting) {
-      // Reset our running average.
-      setPingRaw(undefined)
-      setPingEMA(undefined)
-    }
-  }, [immediateState])
-
-  useEffect(() => {
-    if (!pingRaw) return
-
-    // We use an exponential running average to smooth out ping values.
-    const pingDataPointsToConsider = 10
-    const multiplier = 2 / (pingDataPointsToConsider + 1)
-    let pingEMANext = ((pingEMA ?? 0) + pingRaw) / 2
-    pingEMANext = pingEMANext * multiplier + (pingEMA ?? 0) * (1 - multiplier)
-    setPingEMA(pingEMANext)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [pingRaw])
 
   useEffect(() => {
     // We consider ping longer than 3 frames as weak
@@ -170,14 +153,22 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   }, [issues])
 
   useEffect(() => {
-    const onPingPongChange = ({ detail: state }: CustomEvent) => {
-      setPingRaw(state)
+    const onPingPongChange = ({ detail: pingMs }: CustomEvent<number>) => {
+      if (!pingMs) return
+      setPingEMA(
+        (previous = 0) => previous + PING_SMOOTHING_FACTOR * (pingMs - previous)
+      )
     }
 
     const onConnectionStateChange = ({
       detail: engineConnectionState,
     }: CustomEvent) => {
       setImmediateState(engineConnectionState)
+      if (
+        engineConnectionState.type === EngineConnectionStateType.Disconnecting
+      ) {
+        setPingEMA(undefined)
+      }
       setSteps((steps) => {
         const nextSteps = structuredClone(steps)
         if (
@@ -233,7 +224,9 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       })
     }
 
-    const onEngineAvailable = ({ detail: connection }: CustomEvent) => {
+    const onEngineAvailable = ({
+      detail: connection,
+    }: CustomEvent<Connection>) => {
       setWebrtcEnabled(connection.webrtc)
       connection.addEventListener(
         EngineConnectionEvents.PingPongChanged,
