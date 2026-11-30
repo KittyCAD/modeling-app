@@ -34,10 +34,24 @@ test.describe('SolidWorks export enabled', () => {
   test.use({ userFeatures: ['solidworks_export'] })
 
   test(
-    'submits the current KCL and downloads the completed export',
+    'submits the current KCL and its imports, then saves and releases the export',
     { tag },
-    async ({ page, homePage, scene, toolbar, editor, cmdBar }) => {
+    async ({
+      page,
+      homePage,
+      scene,
+      toolbar,
+      editor,
+      cmdBar,
+      folderSetupFn,
+      fs,
+    }) => {
       const jobId = '1ebf7b72-034d-4533-ae41-46cb41b82f89'
+      const dependency = '@settings(kclVersion = 3.0)\nexport depth = -5mm\n'
+      const source = part
+        .replace('profile =', 'import depth from "depth.kcl"\nprofile =')
+        .replace('part = extrude', 'exportedPart = extrude')
+        .replace('length = -5mm', 'length = depth')
       const artifact = Buffer.from(
         'SolidWorks artifact from the export endpoint'
       )
@@ -61,12 +75,24 @@ test.describe('SolidWorks export enabled', () => {
         })
       })
 
-      await homePage.createAndGoToProject('solidworks-enabled')
+      await folderSetupFn(async (directory) => {
+        const project = await fs.join(directory, 'solidworks-enabled')
+        await fs.mkdir(project, { recursive: true })
+        const encoder = new TextEncoder()
+        for (const [name, code] of [
+          ['main.kcl', part],
+          ['depth.kcl', dependency],
+          ['scratch.kcl', part],
+        ]) {
+          await fs.writeFile(await fs.join(project, name), encoder.encode(code))
+        }
+      })
+      await homePage.openProject('solidworks-enabled')
       await scene.waitForSketchButtonEnabled()
       await toolbar.openPane(DefaultLayoutPaneID.Code)
-      await editor.replaceCode('', part)
+      await editor.replaceCode('', source)
       await expect(
-        await toolbar.getFeatureTreeOperation('part', 0)
+        await toolbar.getFeatureTreeOperation('exportedPart', 0)
       ).toBeVisible()
       await scene.settled()
       await page.getByTestId('export-pane-button').click()
@@ -89,7 +115,11 @@ test.describe('SolidWorks export enabled', () => {
       const submitted: unknown = request.postDataJSON()
       expect(submitted).toMatchObject({
         target: 'solidworks',
-        project: { entrypoint: 'main.kcl', files: { 'main.kcl': part } },
+      })
+      expect(submitted).toHaveProperty('project', {
+        entrypoint: 'main.kcl',
+        files: { 'main.kcl': source, 'depth.kcl': dependency },
+        default_length_unit: 'mm',
       })
       expect(file.suggestedFilename()).toBe('solidworks-enabled.sldprt')
       expect(await readFile(await file.path())).toEqual(artifact)
