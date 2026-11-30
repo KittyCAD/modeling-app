@@ -120,17 +120,26 @@ native context, and operation queue. It reuses the sketch tools, toolbar, and fo
 dialogs without allocating another renderer or native model. The manager does
 not install another save listener, filesystem watcher, or scene-settings observer.
 
-The focused view supplies commands to the application command service. The
+The modeling mode view supplies commands to the application command service when the view has focus, then removes then when it is blurred. This prevents multiple modeling views from registering duplicate modeling commands to the command palette. The
 application owns one command-bar actor; opening a dialog captures its target
 view, so changing focus does not retarget an in-progress command.
 
 Machine-produced executions retain the editing owner. A failed operation
 invalidates geometry picks while leaving its commands available for recovery.
-Changes from another view, imports, or execution settings retire the editing
-owner before the runtime builds a replacement model. Retirement first stops the
-manager from publishing document edits. It can then finish sketch-exit and draft
-cleanup without overwriting newer text. Native work drains before its context is
-freed.
+While sketching, changes from another view, imports, or execution settings
+refresh the existing sketch actor through the legacy sketch-update path. The
+adapter finishes any unfinished gesture before execution and restores the equipped
+tool afterward. Selections survive when their defining source still identifies
+them in the refreshed sketch; removed or ambiguous targets are cleared. If the
+active sketch disappears, the machine leaves sketch mode.
+
+During refresh, the manager cannot publish old tool edits over the shared document.
+Incomplete syntax or a failed execution keeps the sketch session paused until a
+valid edit executes successfully.
+Outside sketch mode, a full external execution replaces the editing owner.
+Reconnection, renderer switching, and view closure also retire it. Retirement
+stops document publication, finishes sketch cleanup, and drains native work before
+releasing resources.
 
 Streamed sketch editing contributes a theme-colored tint below the Three.js
 canvas and an opacity control in the lower-left corner through the
