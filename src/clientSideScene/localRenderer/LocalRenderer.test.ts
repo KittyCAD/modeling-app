@@ -969,6 +969,24 @@ describe('local GLB loading', () => {
     }
   })
 
+  it('keeps an explicit camera reset pending across an empty execution', async () => {
+    const f = fixture(undefined, () => false)
+    try {
+      f.renderer.resetCameraAfterModelLoad()
+      f.manager.artifactGraph.clear()
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+
+      f.manager.artifactGraph.set('triangle', { type: 'sweep', surfaceIds: [] })
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('keeps the scene camera when a local presentation is recreated, while allowing explicit resets', async () => {
     const claimInitialCameraFrame = vi
       .fn()
