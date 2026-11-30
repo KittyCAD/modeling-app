@@ -39,7 +39,7 @@ export function createActiveSelection(
   const items = computed<readonly ActiveSelectionItem[]>(() => {
     if (source.value) return source.value.items.value
     return (
-      getSelection().displayed.value.map((value) => ({
+      getSelection()?.displayed.value.map((value) => ({
         kind: 'model' as const,
         value,
       })) ?? []
@@ -48,7 +48,7 @@ export function createActiveSelection(
   const canClear = computed(() =>
     source.value
       ? source.value.canClear.value
-      : !!items.value.length && !!getSelection().pickingEnabled.value
+      : !!items.value.length && !!getSelection()?.pickingEnabled.value
   )
   return {
     items,
@@ -57,7 +57,7 @@ export function createActiveSelection(
       if (!canClear.peek()) return
       const owner = source.peek()
       if (owner) owner.clear()
-      else getSelection().clear()
+      else getSelection()?.clear()
     },
   }
 }

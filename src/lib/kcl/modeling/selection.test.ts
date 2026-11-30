@@ -67,3 +67,23 @@ it('forwards selection controls to the active owner and restores the unchanged s
     scene.dispose()
   }
 })
+
+it('has no selection controls before a scene opens or after it closes', async () => {
+  const scene = sceneSelection()
+  const current = signal<typeof scene | undefined>(undefined)
+  const selection = createActiveSelection(() => current.value)
+  try {
+    expect(selection.items.peek()).toEqual([])
+    expect(selection.canClear.peek()).toBe(false)
+    selection.clear()
+    current.value = scene
+    await scene.pick({ clientX: 1, clientY: 2 })
+    expect(selection.canClear.peek()).toBe(true)
+    current.value = undefined
+    expect(selection.items.peek()).toEqual([])
+    expect(selection.canClear.peek()).toBe(false)
+    selection.clear()
+  } finally {
+    scene.dispose()
+  }
+})
