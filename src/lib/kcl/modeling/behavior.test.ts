@@ -8,6 +8,7 @@ import {
 import {
   modelingBehaviorService,
   type ModelingViewContext,
+  type ModelingRuntimeState,
 } from '@src/lib/kcl/registry/contract'
 import {
   modelingTestContext,
@@ -156,4 +157,15 @@ it('keeps machine and lifetime controls out of the published view contract', () 
   expectTypeOf<Scene>().not.toHaveProperty('sceneInfra')
   expectTypeOf<Scene['runtime']>().not.toHaveProperty('nativeContextHost')
   expectTypeOf<Scene['runtime']>().not.toHaveProperty('dispose')
+  expectTypeOf<Scene['runtime']>().toEqualTypeOf<ModelingRuntimeState>()
+  expectTypeOf<ModelingRuntimeState>().not.toHaveProperty('execute')
+  expectTypeOf<ModelingRuntimeState>().not.toHaveProperty('borrowModel')
+
+  // TypeScript checks these writes; expectTypeOf does not execute the function.
+  expectTypeOf((runtime: ModelingRuntimeState) => {
+    // @ts-expect-error Contributions cannot publish execution progress.
+    runtime.executing.value = true
+    // @ts-expect-error Contributions cannot replace the runtime's signals.
+    runtime.executionRevision = signal(1)
+  }).returns.toBeVoid()
 })

@@ -1,3 +1,6 @@
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { ExecState, Program } from '@src/lang/wasm'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
   ModelingBehaviorFactory,
@@ -24,10 +27,18 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import type { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
 
-type Observed<T> = {
-  readonly [K in keyof T]: T[K] extends ReadonlySignal<infer V>
-    ? ReadonlySignal<V>
-    : T[K]
+/** Execution results and progress that view contributions can observe.
+ * Signals remain owned by the runtime; executing, publishing, and disposing
+ * the native model are not part of this interface.
+ */
+export interface ModelingRuntimeState {
+  readonly state: ReadonlySignal<ExecState>
+  readonly ast: ReadonlySignal<Node<Program> | null>
+  readonly fileSettings: ReadonlySignal<KclSettingsAnnotation>
+  readonly executionRevision: ReadonlySignal<number>
+  readonly executionElapsedMs: ReadonlySignal<number | null>
+  readonly executing: ReadonlySignal<boolean>
+  readonly failed: ReadonlySignal<boolean>
 }
 
 /** Contributions can query the displayed model; native ownership and machine inputs stay with the view. */
@@ -35,18 +46,7 @@ export type ModelingSceneAccess = Pick<
   KclSceneResource,
   'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
 > & {
-  runtime: Observed<
-    Pick<
-      KclSceneResource['runtime'],
-      | 'state'
-      | 'ast'
-      | 'fileSettings'
-      | 'executionRevision'
-      | 'executionElapsedMs'
-      | 'executing'
-      | 'failed'
-    >
-  >
+  runtime: ModelingRuntimeState
   selection: Pick<
     KclSceneResource['selection'],
     | 'model'
