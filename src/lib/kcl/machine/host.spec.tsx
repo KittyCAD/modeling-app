@@ -1,3 +1,5 @@
+import type { ActorRefFrom } from 'xstate'
+import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { Suspense } from 'react'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
 import {
@@ -118,7 +120,8 @@ async function commandEnvironment(
 async function fixture(
   presentation: ScenePresentation = 'streamed',
   code = '@settings(kclVersion = 3.0)\nanswer = 42',
-  sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
+  sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>,
+  imports: Record<string, string> = {}
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const world = await buildTheWorldAndNoEngineConnection()
@@ -224,6 +227,10 @@ async function fixture(
         '/main.kcl',
         new TextEncoder().encode(view.context.executor.editor.contents.peek()),
       ],
+      ...Object.entries(imports).map(([path, code]): [string, Uint8Array] => [
+        path,
+        new TextEncoder().encode(code),
+      ]),
     ]),
   })
   const picking = createKclSceneSelection(
@@ -490,6 +497,400 @@ it.each(['streamed', 'local'] as const)(
     }
   }
 )
+
+async function editExistingSketch(view: Awaited<ReturnType<typeof fixture>>) {
+  const sketch = [...view.owner.model.artifactGraph.values()].find(
+    (artifact) => artifact.type === 'sketchBlock'
+  )
+  assert(sketch)
+  view.owner.actor.send({
+    type: 'Edit sketch solve',
+    data: { artifactId: sketch.id },
+  })
+  await vi.waitFor(() =>
+    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+  )
+  const child = view.owner.actor.getSnapshot().children.sketchSolveMachine
+  assert(child)
+  return child as ActorRefFrom<typeof sketchSolveMachine>
+}
+const refreshSketchCode = `@settings(kclVersion = 3.0)
+answer = 42
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+  circle(center = [30, 0], start = [40, 0])
+}`
+function replaceFromCodeView(
+  view: Awaited<ReturnType<typeof fixture>>,
+  code: string
+) {
+  view.view.editor.dispatch({
+    changes: { from: 0, to: view.view.editor.state.doc.length, insert: code },
+  })
+  return view.native.execute({
+    src: '/main.kcl',
+    files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
+  })
+}
+it.each(['streamed', 'local'] as const)(
+  'keeps the sketch actor, equipped Circle, and valid selection after an external edit in %s',
+  async (presentation) => {
+    const view = await fixture(presentation, refreshSketchCode)
+    try {
+      const child = await editExistingSketch(view)
+      const selected = child
+        .getSnapshot()
+        .context.sketchExecOutcome!.sceneGraphDelta.new_graph.objects.find(
+          (object) => object.kind.type === 'Segment'
+        )!
+      view.owner.actor.send({
+        type: 'equip tool',
+        data: { tool: 'circleTool' },
+      })
+      child.send({
+        type: 'update selected ids',
+        data: { selectedIds: [selected.id], replaceExistingSelection: true },
+      })
+      const updated = refreshSketchCode.replace('answer = 42', 'answer = 84')
+      await replaceFromCodeView(view, updated)
+      expect(view.invalidated).not.toHaveBeenCalled()
+      expect(view.owner.actor.getSnapshot().status).toBe('active')
+      expect(view.owner.actor.getSnapshot().children.sketchSolveMachine).toBe(
+        child
+      )
+      expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+      expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+      expect(child.getSnapshot().context.selectedIds).toEqual([selected.id])
+      expect(view.view.editor.contents.peek()).toBe(updated)
+      expect(view.owner.refreshing.peek()).toBe(false)
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+it('keeps the selected circle when Code changes a value inside its expression', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    const child = await editExistingSketch(view)
+    const circle = child
+      .getSnapshot()
+      .context.sketchExecOutcome!.sceneGraphDelta.new_graph.objects.find(
+        (object) =>
+          object.kind.type === 'Segment' &&
+          object.kind.segment.type === 'Circle'
+      )!
+    child.send({
+      type: 'update selected ids',
+      data: { selectedIds: [circle.id], replaceExistingSelection: true },
+    })
+    const offset = refreshSketchCode.indexOf('10, 0')
+    view.view.editor.dispatch({
+      changes: { from: offset, to: offset + 2, insert: '20' },
+    })
+    const updated = view.view.editor.contents.peek()
+    await view.native.execute({
+      src: '/main.kcl',
+      files: new Map([['/main.kcl', new TextEncoder().encode(updated)]]),
+    })
+    expect(child.getSnapshot().context.selectedIds).toEqual([circle.id])
+    const objects =
+      child.getSnapshot().context.sketchExecOutcome!.sceneGraphDelta.new_graph
+        .objects
+    const refreshed = objects[circle.id]
+    assert(
+      refreshed.kind.type === 'Segment' &&
+        refreshed.kind.segment.type === 'Circle'
+    )
+    const point = objects[refreshed.kind.segment.start]
+    assert(point.kind.type === 'Segment' && point.kind.segment.type === 'Point')
+    expect(point.kind.segment.position.x.value).toBe(20)
+  } finally {
+    await view.dispose()
+  }
+})
+it('drops removed sketch selections without leaving sketch mode', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    const child = await editExistingSketch(view)
+    const segments = child
+      .getSnapshot()
+      .context.sketchExecOutcome!.sceneGraphDelta.new_graph.objects.filter(
+        (object) =>
+          object.kind.type === 'Segment' &&
+          object.kind.segment.type === 'Circle'
+      )
+    child.send({
+      type: 'update selected ids',
+      data: {
+        selectedIds: segments.map((object) => object.id),
+        replaceExistingSelection: true,
+      },
+    })
+    await replaceFromCodeView(
+      view,
+      refreshSketchCode.replace(
+        '  circle(center = [30, 0], start = [40, 0])\n',
+        ''
+      )
+    )
+    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(child.getSnapshot().context.selectedIds).toEqual([segments[0].id])
+  } finally {
+    await view.dispose()
+  }
+})
+it('remaps a retained circle when deletion reuses its previous numeric ID for another circle', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    const child = await editExistingSketch(view)
+    const circles = child
+      .getSnapshot()
+      .context.sketchExecOutcome!.sceneGraphDelta.new_graph.objects.filter(
+        (object) =>
+          object.kind.type === 'Segment' &&
+          object.kind.segment.type === 'Circle'
+      )
+    child.send({
+      type: 'update selected ids',
+      data: {
+        selectedIds: circles.map((object) => object.id),
+        replaceExistingSelection: true,
+      },
+    })
+    await replaceFromCodeView(
+      view,
+      refreshSketchCode.replace(
+        '  circle(center = [0, 0], start = [10, 0])\n',
+        ''
+      )
+    )
+    const remaining = child
+      .getSnapshot()
+      .context.sketchExecOutcome!.sceneGraphDelta.new_graph.objects.find(
+        (object) =>
+          object.kind.type === 'Segment' &&
+          object.kind.segment.type === 'Circle'
+      )!
+    expect(child.getSnapshot().context.selectedIds).toEqual([remaining.id])
+    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+  } finally {
+    await view.dispose()
+  }
+})
+it('exits sketch mode when an external edit removes the active sketch', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    await editExistingSketch(view)
+    await replaceFromCodeView(view, '@settings(kclVersion = 3.0)\nanswer = 84')
+    await vi.waitFor(() =>
+      expect(view.owner.state.peek().matches('idle')).toBe(true)
+    )
+    expect(view.owner.actor.getSnapshot().status).toBe('active')
+    expect(view.view.editor.contents.peek()).not.toContain('sketch(')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('does not overwrite newer text when a sketch refresh finishes late', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  const ready = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  let refresh: Promise<unknown> | undefined
+  try {
+    const child = await editExistingSketch(view)
+    view.owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
+    const original = view.owner.rust.hackSetProgram.bind(view.owner.rust)
+    vi.spyOn(view.owner.rust, 'hackSetProgram').mockImplementationOnce(
+      async (...args) => {
+        ready.resolve(undefined)
+        await finish.promise
+        return original(...args)
+      }
+    )
+    refresh = replaceFromCodeView(view, refreshSketchCode.replace('42', '84'))
+    await ready.promise
+    const newest = refreshSketchCode.replace('42', '126')
+    view.view.editor.dispatch({
+      changes: {
+        from: 0,
+        to: view.view.editor.state.doc.length,
+        insert: newest,
+      },
+    })
+    view.owner.model.updateCodeEditor('obsolete tool cleanup', {
+      shouldExecute: false,
+      shouldWriteToDisk: false,
+    })
+    expect(view.view.editor.contents.peek()).toBe(newest)
+    finish.resolve(undefined)
+    await refresh
+    await replaceFromCodeView(view, newest)
+    expect(view.view.editor.contents.peek()).toBe(newest)
+    expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+  } finally {
+    finish.resolve(undefined)
+    await refresh?.catch(() => {})
+    await view.dispose()
+  }
+})
+it.each(['incomplete syntax', 'failed execution'] as const)(
+  'keeps sketch intent through %s and restores it after a valid edit',
+  async (failure) => {
+    const view = await fixture('local', refreshSketchCode)
+    try {
+      const child = await editExistingSketch(view)
+      view.owner.actor.send({
+        type: 'equip tool',
+        data: { tool: 'circleTool' },
+      })
+      await expect(
+        replaceFromCodeView(
+          view,
+          failure === 'incomplete syntax'
+            ? refreshSketchCode + '\nanswer = ('
+            : refreshSketchCode.replace('answer = 42', 'answer = missingValue')
+        )
+      ).rejects.toBeDefined()
+      expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+      expect(view.owner.refreshing.peek()).toBe(true)
+      await replaceFromCodeView(view, refreshSketchCode.replace('42', '84'))
+      expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+      expect(view.owner.refreshing.peek()).toBe(false)
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+it('refreshes an imported value without replacing the active sketch actor', async () => {
+  const code =
+    '@settings(kclVersion = 3.0)\nimport circleSize from "parameters.kcl"\n' +
+    refreshSketchCode
+      .split('\n')
+      .slice(1)
+      .join('\n')
+      .replace('start = [10, 0]', 'start = [circleSize, 0]')
+  const view = await fixture('local', code, undefined, {
+    '/parameters.kcl': '@settings(kclVersion = 3.0)\nexport circleSize = 10',
+  })
+  try {
+    const child = await editExistingSketch(view)
+    view.owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
+    await view.native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(code)],
+        [
+          '/parameters.kcl',
+          new TextEncoder().encode(
+            '@settings(kclVersion = 3.0)\nexport circleSize = 20'
+          ),
+        ],
+      ]),
+    })
+    expect(view.owner.actor.getSnapshot().children.sketchSolveMachine).toBe(
+      child
+    )
+    expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+    expect(view.owner.refreshing.peek()).toBe(false)
+    const objects =
+      child.getSnapshot().context.sketchExecOutcome!.sceneGraphDelta.new_graph
+        .objects
+    const circle = objects.find(
+      (object) =>
+        object.kind.type === 'Segment' && object.kind.segment.type === 'Circle'
+    )!
+    assert(
+      circle.kind.type === 'Segment' && circle.kind.segment.type === 'Circle'
+    )
+    const point = objects[circle.kind.segment.start]
+    assert(point.kind.type === 'Segment' && point.kind.segment.type === 'Point')
+    expect(point.kind.segment.position.x.value).toBe(20)
+    expect(view.invalidated).not.toHaveBeenCalled()
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('cancels an unfinished Circle gesture before applying an external edit', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    const child = await editExistingSketch(view)
+    view.owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
+    const mouseEvent = new MouseEvent('click', { button: 0 })
+    Object.defineProperty(mouseEvent, 'which', { value: 1 })
+    await view.scene.sceneInfra.onClickCallback({
+      wasmInstance: view.owner.state.peek().context.wasmInstance,
+      mouseEvent,
+      intersectionPoint: {
+        twoD: new Vector2(50, 10),
+        threeD: new Vector3(50, 10, 0),
+      },
+      intersects: [],
+    })
+    await vi.waitFor(() =>
+      expect(child.getSnapshot().context.childTool?.getSnapshot().value).toBe(
+        'Showing radius preview'
+      )
+    )
+    const updated = refreshSketchCode.replace('42', '84')
+    await replaceFromCodeView(view, updated)
+    expect(view.view.editor.contents.peek()).toBe(updated)
+    expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+    expect(child.getSnapshot().context.childTool?.getSnapshot().value).toBe(
+      'ready for center click'
+    )
+  } finally {
+    await view.dispose()
+  }
+})
+it('retains sketch mode and tool when execution settings change', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  try {
+    const child = await editExistingSketch(view)
+    view.owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
+    await view.native.execute(
+      {
+        src: '/main.kcl',
+        files: new Map([
+          ['/main.kcl', new TextEncoder().encode(refreshSketchCode)],
+        ]),
+      },
+      { settings: { modeling: { highlight_edges: true } } }
+    )
+    expect(view.owner.actor.getSnapshot().children.sketchSolveMachine).toBe(
+      child
+    )
+    expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
+    expect(view.invalidated).not.toHaveBeenCalled()
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('pauses sketch clicks but permits camera orbit while the shared source is unrendered', async () => {
+  const view = await fixture('local', refreshSketchCode)
+  const input = vi.fn()
+  try {
+    await editExistingSketch(view)
+    view.view.editor.dispatch({
+      changes: { from: 0, to: 0, insert: '// external edit\n' },
+    })
+    view.scene.element.addEventListener('mousedown', input)
+    view.scene.element.dispatchEvent(
+      new MouseEvent('mousedown', { button: 0, buttons: 1, bubbles: true })
+    )
+    expect(input).not.toHaveBeenCalled()
+    view.scene.element.dispatchEvent(
+      new MouseEvent('mousedown', { button: 2, buttons: 2, bubbles: true })
+    )
+    expect(input).toHaveBeenCalledOnce()
+  } finally {
+    view.scene.element.removeEventListener('mousedown', input)
+    await view.dispose()
+  }
+})
 
 it('retires the old machine before external re-execution and creates a new owner without touching a sibling view', async () => {
   const first = await fixture(),

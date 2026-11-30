@@ -5,6 +5,7 @@ import {
   StateEffect,
   Transaction,
   type Extension,
+  type ChangeDesc,
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { Editor } from '@src/lib/editors/registry/contract'
@@ -27,23 +28,24 @@ const configured = new WeakSet<Editor>()
  * When undo/redo changes text, it runs before forwarding this owner's checkpoint
  * effects to its view. Checkpoint-only updates reuse the already recorded source.
  * This ordering lets the runtime recognize its own edits; otherwise automatic
- * execution can mistake them for edits from another view and close the editing session.
+ * execution can mistake them for edits from another view and interrupt the tool.
  *
  * onDocumentChangedElsewhere reports text changes outside this adapter: edits in
  * Code, another Modeling view, or history replay without this adapter's checkpoint
- * effects. The host uses it to invalidate native editing state that no longer
- * matches the shared document. This adapter's own edits and checkpoint replays
+ * effects. The host pauses sketch publication or retires the owner when its
+ * native state no longer matches the document. This adapter's own edits and checkpoint replays
  * are handled separately.
  */
 export function createModelingDocumentAdapter(
   editor: Editor,
   recordRuntimeSource: (text: string) => void,
-  onDocumentChangedElsewhere: () => void
+  onDocumentChangedElsewhere: (changes: ChangeDesc) => void
 ) {
   const owner = Symbol('modeling history')
   let view: EditorView | undefined
   let sending = false
   let closed = false
+  let publishing = true
   if (!configured.has(editor)) {
     configured.add(editor)
     editor.dispatch({
@@ -82,7 +84,7 @@ export function createModelingDocumentAdapter(
     // already have matching runtime source.
     if (hasEffects) {
       if (update.docChanged) recordRuntimeSource(update.state.doc.toString())
-    } else if (update.docChanged) onDocumentChangedElsewhere()
+    } else if (update.docChanged) onDocumentChangedElsewhere(update.changes)
     let state = view.state
     const transactions = update.transactions.map((transaction) => {
       const next = state.update({
@@ -106,6 +108,9 @@ export function createModelingDocumentAdapter(
     unsubscribe()
   }
   return {
+    setPublishingEnabled: (enabled: boolean) => {
+      publishing = enabled
+    },
     createView: (
       extensions: Extension,
       acceptsHistoryEffect: (effect: StateEffect<unknown>) => boolean,
@@ -123,6 +128,13 @@ export function createModelingDocumentAdapter(
             (editor.readOnly.peek() && transactions.some((tr) => tr.docChanged))
           )
             return
+          // Old tool cleanup may finish after another view has changed the text.
+          // Keep scene-only effects working, but reject edits to the newer document.
+          if (!publishing) {
+            if (!transactions.some((transaction) => transaction.docChanged))
+              target.update(transactions)
+            return
+          }
           for (const transaction of transactions) {
             const forward = transaction.effects.filter(acceptsHistoryEffect)
             const backward = transaction.startState

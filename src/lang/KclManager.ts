@@ -1498,87 +1498,11 @@ export class KclManager extends File {
         // Incomplete syntax does not prove that the running sketch was deleted.
         if (!isCurrentDirectEditorExecution() || this.hasParseErrors()) return
 
-        const setProgramOutcome = await this.rustContext.hackSetProgram(
-          this.ast,
-          jsAppSettings(this.systemDeps.settings)
+        await this.refreshSketchAfterExecution(
+          newCode,
+          jsAppSettings(this.systemDeps.settings),
+          isCurrentDirectEditorExecution
         )
-        if (!isCurrentDirectEditorExecution()) return
-
-        if (
-          setProgramOutcome.type === 'ExecFailure' &&
-          !this.hasParseErrors()
-        ) {
-          // Removing a sketch can leave references that fail execution. The
-          // parsed source still proves which named sketches were removed.
-          const sketchNames: string[] = []
-          traverse(this.ast, {
-            enter: (node) => {
-              if (
-                node.type === 'VariableDeclaration' &&
-                node.declaration.init.type === 'SketchBlock'
-              )
-                sketchNames.push(node.declaration.id.name)
-            },
-          })
-          this.sendModelingEvent({
-            type: 'sketch source changed',
-            data: { sketchNames },
-          })
-        }
-        if (setProgramOutcome.type === 'Success') {
-          // Convert SceneGraph to SceneGraphDelta and send to sketch solve machine
-          // Always invalidate IDs for direct edits since we don't know what the user changed
-          const sceneGraphDelta: SceneGraphDelta = {
-            new_graph: setProgramOutcome.sceneGraph,
-            new_objects: [],
-            invalidates_ids: true,
-            exec_outcome: setProgramOutcome.execOutcome,
-          }
-
-          const kclSource: SourceDelta = {
-            text: newCode,
-          }
-
-          const directEditCheckpointId = setProgramOutcome.checkpointId ?? null
-          if (
-            directEditCheckpointId != null &&
-            this.pendingDirectSketchHistoryEntries.length
-          ) {
-            for (const pendingEntry of this.pendingDirectSketchHistoryEntries) {
-              this.directSketchHistoryCheckpointsByEntryId.set(
-                pendingEntry.entryId,
-                {
-                  undoCheckpointId: pendingEntry.undoCheckpointId,
-                  redoCheckpointId: directEditCheckpointId,
-                }
-              )
-            }
-            this.pruneDirectSketchHistoryCheckpoints()
-          }
-          this.pendingDirectSketchHistoryEntries = []
-
-          this.lastCommittedCode = newCode
-          this.lastCommittedAdditionalSpec =
-            directEditCheckpointId != null
-              ? {
-                  sketchCheckpointId: directEditCheckpointId,
-                }
-              : undefined
-          this.lastCommittedSketchCheckpointId = directEditCheckpointId
-
-          // Send event to sketch solve machine via modeling machine
-          this.sendModelingEvent({
-            type: 'update sketch outcome',
-            data: {
-              sourceDelta: kclSource,
-              sceneGraphDelta,
-              updateEditor: false,
-              writeToDisk: false,
-              addToHistory: false,
-              checkpointId: directEditCheckpointId,
-            },
-          })
-        }
       } else {
         await this.executeCode(newCode, executionOptions)
         if (!isCurrent()) return
@@ -1592,6 +1516,97 @@ export class KclManager extends File {
     } catch (error) {
       console.error('Error when updating Rust state after user edit:', error)
     }
+  }
+
+  /** Refresh the existing sketch actor after externally edited code executes.
+   * The caller checks source ownership again after native work so an older result
+   * cannot update the sketch or publish text over a newer document.
+   */
+  async refreshSketchAfterExecution(
+    newCode: string,
+    settings: ReturnType<typeof jsAppSettings>,
+    isCurrent: () => boolean
+  ) {
+    if (!isCurrent() || this.hasParseErrors()) return
+    const setProgramOutcome = await this.rustContext.hackSetProgram(
+      this.ast,
+      settings
+    )
+    if (!isCurrent()) return
+
+    if (setProgramOutcome.type === 'ExecFailure' && !this.hasParseErrors()) {
+      // Removing a sketch can leave references that fail execution. The
+      // parsed source still proves which named sketches were removed.
+      const sketchNames: string[] = []
+      traverse(this.ast, {
+        enter: (node) => {
+          if (
+            node.type === 'VariableDeclaration' &&
+            node.declaration.init.type === 'SketchBlock'
+          )
+            sketchNames.push(node.declaration.id.name)
+        },
+      })
+      this.sendModelingEvent({
+        type: 'sketch source changed',
+        data: { sketchNames },
+      })
+    }
+    if (setProgramOutcome.type === 'Success') {
+      // Convert SceneGraph to SceneGraphDelta and send to sketch solve machine
+      // Always invalidate IDs for direct edits since we don't know what the user changed
+      const sceneGraphDelta: SceneGraphDelta = {
+        new_graph: setProgramOutcome.sceneGraph,
+        new_objects: [],
+        invalidates_ids: true,
+        exec_outcome: setProgramOutcome.execOutcome,
+      }
+
+      const kclSource: SourceDelta = {
+        text: newCode,
+      }
+
+      const directEditCheckpointId = setProgramOutcome.checkpointId ?? null
+      if (
+        directEditCheckpointId != null &&
+        this.pendingDirectSketchHistoryEntries.length
+      ) {
+        for (const pendingEntry of this.pendingDirectSketchHistoryEntries) {
+          this.directSketchHistoryCheckpointsByEntryId.set(
+            pendingEntry.entryId,
+            {
+              undoCheckpointId: pendingEntry.undoCheckpointId,
+              redoCheckpointId: directEditCheckpointId,
+            }
+          )
+        }
+        this.pruneDirectSketchHistoryCheckpoints()
+      }
+      this.pendingDirectSketchHistoryEntries = []
+
+      this.lastCommittedCode = newCode
+      this.lastCommittedAdditionalSpec =
+        directEditCheckpointId != null
+          ? {
+              sketchCheckpointId: directEditCheckpointId,
+            }
+          : undefined
+      this.lastCommittedSketchCheckpointId = directEditCheckpointId
+
+      // Send event to sketch solve machine via modeling machine
+      this.sendModelingEvent({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: kclSource,
+          sceneGraphDelta,
+          updateEditor: false,
+          writeToDisk: false,
+          addToHistory: false,
+          checkpointId: directEditCheckpointId,
+        },
+      })
+    }
+    return setProgramOutcome.type === 'Success'
   }
 
   scheduleCurrentCodeExecution(

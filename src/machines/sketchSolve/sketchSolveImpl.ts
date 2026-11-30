@@ -1050,7 +1050,7 @@ export function clearHoveredCodeHighlight({ context }: SolveActionArgs) {
   context.kclManager.setHighlightRange([])
 }
 
-function getSourceRangesForObjectId(
+export function getSourceRangesForObjectId(
   objects: ApiObject[],
   objectId: number
 ): SourceRange[] {

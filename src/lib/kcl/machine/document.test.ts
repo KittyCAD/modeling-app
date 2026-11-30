@@ -284,3 +284,37 @@ it('restores the editing view cursor when its text change is undone from Code', 
     document.dispose()
   }
 })
+
+it('blocks stale tool writes during refresh while continuing to receive shared text', () => {
+  const document = fixture()
+  const owner = document.create()
+  try {
+    owner.adapter.setPublishingEnabled(false)
+    document.editor.dispatch({
+      changes: { from: 0, to: 6, insert: 'external edit' },
+    })
+    owner.view.dispatch({
+      changes: {
+        from: 0,
+        to: owner.view.state.doc.length,
+        insert: 'late tool edit',
+      },
+    })
+    expect(document.editor.contents.peek()).toBe('external edit')
+    expect(owner.view.state.doc.toString()).toBe('external edit')
+    expect(owner.recordRuntimeSource).not.toHaveBeenCalled()
+    owner.adapter.setPublishingEnabled(true)
+    owner.view.dispatch({
+      changes: {
+        from: 0,
+        to: owner.view.state.doc.length,
+        insert: 'next tool edit',
+      },
+    })
+    expect(document.editor.contents.peek()).toBe('next tool edit')
+    expect(owner.runtimeSource.peek()).toBe('next tool edit')
+  } finally {
+    owner.adapter.dispose()
+    document.dispose()
+  }
+})

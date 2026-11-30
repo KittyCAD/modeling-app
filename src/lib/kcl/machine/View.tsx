@@ -70,7 +70,9 @@ export function MachineModelingView({
           actor={owner.actor}
           send={(event) => owner.actor.send(event)}
           isExecuting={
-            owner.model.isExecutingSignal.value || context.sourceRunning.value
+            owner.refreshing.value ||
+            owner.model.isExecutingSignal.value ||
+            context.sourceRunning.value
           }
           disableModelingForUnrenderedChanges={context.editor.readOnly.value}
           overallState={NetworkHealthState.Ok}
