@@ -3027,12 +3027,10 @@ impl ExecTestResults {
 /// but because KCL modules can import each other, we need to traverse multiple programs.
 /// This stores multiple programs, keyed by their module ID for quick access.
 pub struct ProgramLookup {
-    programs: IndexMap<ModuleId, crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>,
+    programs: IndexMap<ModuleId, Arc<crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>>,
 }
 
 impl ProgramLookup {
-    // TODO: Could this store a reference to KCL programs instead of owning them?
-    // i.e. take &state::ModuleInfoMap instead?
     pub fn new(
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
         module_infos: state::ModuleInfoMap,
@@ -3040,10 +3038,10 @@ impl ProgramLookup {
         let mut programs = IndexMap::with_capacity(module_infos.len());
         for (id, info) in module_infos {
             if let ModuleRepr::Kcl(program, _) = info.repr {
-                programs.insert(id, (*program).clone());
+                programs.insert(id, program);
             }
         }
-        programs.insert(ModuleId::default(), current);
+        programs.insert(ModuleId::default(), Arc::new(current));
         Self { programs }
     }
 
@@ -3051,7 +3049,7 @@ impl ProgramLookup {
         &self,
         module_id: ModuleId,
     ) -> Option<&crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>> {
-        self.programs.get(&module_id)
+        self.programs.get(&module_id).map(Arc::as_ref)
     }
 }
 
@@ -3067,6 +3065,28 @@ mod tests {
     use crate::execution::kcl_value::TypeDef;
     use crate::execution::memory::Stack;
     use crate::execution::types::RuntimeType;
+
+    #[test]
+    fn program_lookup_shares_imported_programs() {
+        let imported = Arc::new(crate::Program::parse_no_errs("value = 1").unwrap().ast);
+        let imported_id = ModuleId::from_usize(1);
+        let module_infos = IndexMap::from([(
+            imported_id,
+            crate::modules::ModuleInfo {
+                id: imported_id,
+                path: crate::modules::ModulePath::Main,
+                repr: ModuleRepr::Kcl(imported.clone(), None),
+            },
+        )]);
+
+        let root = crate::Program::parse_no_errs("").unwrap().ast;
+        let programs = ProgramLookup::new(root, module_infos);
+
+        assert!(std::ptr::eq(
+            programs.program_for_module(imported_id).unwrap(),
+            imported.as_ref()
+        ));
+    }
 
     macro_rules! kcl_input {
         ($file:literal) => {
