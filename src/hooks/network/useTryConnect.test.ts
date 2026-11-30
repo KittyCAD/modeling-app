@@ -51,7 +51,7 @@ describe('tryConnecting', () => {
     vi.mocked(getKclLanguageVersion).mockReturnValue('2.0')
   })
 
-  it('uses the latest requested mode and restores camera setup on reconnect', async () => {
+  it.each([false, true])('uses the latest requested mode and only fits a populated scene (hasArtifacts=%s)', async (hasArtifacts) => {
     vi.mocked(preflightEngineVideoCodecSupport).mockResolvedValue(undefined)
     const manager = {
       started: false,
@@ -66,11 +66,14 @@ describe('tryConnecting', () => {
     const rustContext = {
       wasmInstancePromise: Promise.resolve({}),
     }
+    const artifactGraph = new Map<string, undefined>()
     const kclManager = {
       engineCommandManager: manager,
       rustContext,
       code: 'kclVersion 2.0',
+      artifactGraph,
       executeCode: vi.fn<KclManager['executeCode']>(async (_code, options) => {
+        if (hasArtifacts) artifactGraph.set('body', undefined)
         await options?.frameScene?.()
       }),
     }
@@ -111,7 +114,7 @@ describe('tryConnecting', () => {
       expect(manager.start).toHaveBeenLastCalledWith(
         expect.objectContaining({ geometryOnly, kclVersion: '2.0' })
       )
-      expect(resetCameraPosition).toHaveBeenCalledTimes(geometryOnly ? 0 : 1)
+      expect(resetCameraPosition).toHaveBeenCalledTimes(geometryOnly || !hasArtifacts ? 0 : 1)
       expect(reapplyActiveViewAfterReconnect).toHaveBeenCalledTimes(
         geometryOnly ? 0 : 1
       )
