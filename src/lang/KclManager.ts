@@ -70,6 +70,7 @@ import {
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
   PROJECT_IMAGE_NAME,
+  ZOOM_TO_FIT_PADDING,
 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
@@ -228,6 +229,7 @@ interface ExecuteArgs {
   executionId?: number
   updateThumbnail?: boolean
   frameScene?: () => Promise<void>
+  initializeEmptyCamera?: boolean
 }
 
 interface EditorFileSave {
@@ -2540,11 +2542,11 @@ export class KclManager extends File {
     const generation = ++this.executionGeneration
     const currentExecutionId = args.executionId ?? generation
     const pathThatExecuted = this.path
+    const connection = this.engineCommandManager.connection
     const isCurrent = () =>
       !this.closed &&
       this.executionGeneration === generation &&
       this.path === pathThatExecuted
-    const connection = this.engineCommandManager.connection
     const path = this.path
     let completion: ExecutionCompletionStatus = 'cleanup'
     let completedExecution: KclExecutionDoneDetail | undefined
@@ -2666,6 +2668,21 @@ export class KclManager extends File {
       }
       this.endLiveOperationUpdates()
       this.ast = structuredClone(ast)
+      if (this.engineCommandManager.connection !== connection) return
+      // Initialize an empty startup view while the default planes are still hidden.
+      // Once published, their bounds would drive camera fitting far outside the working area.
+      if (
+        args.initializeEmptyCamera &&
+        !this.engineCommandManager.geometryOnly &&
+        execState.engineSceneGeneration !== null &&
+        execState.artifactGraph.size === 0
+      ) {
+        await this.sceneInfra.camControls.viewIsometric({
+          padding: ZOOM_TO_FIT_PADDING,
+        })
+        if (!isCurrent() || this.engineCommandManager.connection !== connection)
+          return
+      }
       // updateArtifactGraph relies on updated executeState/variables
       this.updateArtifactGraph(execState.artifactGraph)
       if (!isCurrent()) return
@@ -2910,7 +2927,10 @@ export class KclManager extends File {
   }
   async executeCode(
     newCode = this.codeSignal.value,
-    options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
+    options: Pick<
+      ExecuteArgs,
+      'updateThumbnail' | 'frameScene' | 'initializeEmptyCamera'
+    > = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
     const ownership = this.editorOwnershipVersion
