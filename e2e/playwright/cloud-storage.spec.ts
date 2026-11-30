@@ -79,6 +79,21 @@ for (const startEmpty of [false, true]) {
     async ({ context, page }, testInfo) => {
       await mockClientErrorReports(context)
       await mockCloudStorage(context, { startEmpty })
+      await context.route('**/user/project-libraries**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: '12902000-0000-4000-8000-000000000092',
+                name: 'Shared Designs',
+                org_id: '12902000-0000-4000-8000-000000000002',
+                source: 'zds',
+              },
+            ],
+            next_page: null,
+          },
+        })
+      )
       await setup(context, page, testInfo)
       let release = Promise.withResolvers<undefined>()
       await context.route('**/user/projects**', async (route) => {
@@ -98,9 +113,21 @@ for (const startEmpty of [false, true]) {
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
+        await expect(
+          cloudLibraries
+            .getByRole('region', {
+              name: 'Shared Designs library',
+              exact: true,
+            })
+            .getByTestId('project-library-empty')
+        ).toBeVisible()
+        const personalCloud = cloudLibraries.getByRole('region', {
+          name: 'Personal Cloud library',
+          exact: true,
+        })
         const contents = startEmpty
-          ? cloudLibraries.getByTestId('project-library-empty')
-          : page.getByText('Cloud memory model', { exact: true })
+          ? personalCloud.getByTestId('project-library-empty')
+          : personalCloud.getByText('Cloud memory model', { exact: true })
         await expect(contents).toBeVisible()
         release = Promise.withResolvers<undefined>()
         await refresh.click()
