@@ -17,8 +17,6 @@ import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import {
   base64Decode,
-  countOperations,
-  emptyOperationsByModule,
   getAllOperations,
   ROOT_MODULE_ID,
   type SourceRange,
@@ -29,7 +27,6 @@ import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
 import {
   buildOperationTree,
   findSameVisibleStdLibOperationAfterSourceChange,
-  getOperationKey,
   getOperationTreeNodeKey,
   isOperationTreeBranch,
   type OperationTreeNode,
@@ -249,51 +246,21 @@ export const FeatureTreePaneContents = memo(() => {
   const firstParseDiagnostic = parseDiagnostics[0]
   const firstParseAction = firstParseDiagnostic?.actions?.[0]
 
-  // If there are engine errors we show the successful operations
-  // Errors return an operation list, so use the longest one if there are multiple
-  const longestErrorOperationsByModule = kclManager.errors.reduce(
-    (acc, error) => {
-      return countOperations(error.operations) > countOperations(acc)
-        ? error.operations
-        : acc
-    },
-    emptyOperationsByModule()
-  )
-
   const editorSelection = kclManager.editorState.selection
   const operationsByModule = kclManager.operationsByModule
-  const unfilteredOperationsByModule = kclManager.isExecuting
-    ? operationsByModule
-    : !hasParseErrors
-      ? !kclManager.errors.length
-        ? operationsByModule
-        : longestErrorOperationsByModule
-      : kclManager.lastSuccessfulOperations
-  // We use the code that corresponds to the operations. In case this is an
-  // error on the first run, fall back to whatever is currently in the code
-  // editor.
-  const operationsCode = hasParseErrors
+  const operationsCode = disableModelingForUnrenderedChanges
     ? kclManager.lastSuccessfulCode || kclManager.codeSignal.value
-    : disableModelingForUnrenderedChanges
-      ? kclManager.lastSuccessfulCode || kclManager.codeSignal.value
-      : kclManager.codeSignal.value
-  const isReadOnlyFeatureTree =
-    hasParseErrors || disableModelingForUnrenderedChanges
+    : kclManager.codeSignal.value
 
   // We filter out operations that are not useful to show in the feature tree
   const operationList = useMemo(
-    () => buildOperationTree(unfilteredOperationsByModule, ROOT_MODULE_ID),
-    [unfilteredOperationsByModule]
+    () => buildOperationTree(operationsByModule, ROOT_MODULE_ID),
+    [operationsByModule]
   )
   const visibilityOperations = useMemo(
     () => getHideOperations(getAllOperations(operationsByModule)),
     [operationsByModule]
   )
-  const isShowingStaleFeatureTree = hasParseErrors && operationList.length > 0
-
-  // Live execution tracking: expand only the active module branch.
-  const liveActiveModuleId = kclManager.liveActiveModuleId
-  const liveLatestOperationKey = kclManager.liveLatestOperationKey
 
   function goToError() {
     layout.openPane(DefaultLayoutPaneID.Code)
@@ -315,94 +282,93 @@ export const FeatureTreePaneContents = memo(() => {
         data-testid="debug-panel"
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
-        <>
-          {kclManager.isExecuting && (
-            <div className="text-xs bg-primary/10 text-primary py-2 px-2 rounded flex-none mb-2 border border-primary/20">
-              Updating feature tree...
-            </div>
-          )}
-          {!modelingState.matches('Sketch') && (
-            <DefaultPlanes
-              systemDeps={systemDeps}
-              disabled={disableModelingForUnrenderedChanges}
-            />
-          )}
-          {disableModelingForUnrenderedChanges && !hasParseErrors && (
-            <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border border-chalkboard-20 dark:border-chalkboard-80">
-              <p className="font-medium">Feature tree actions are disabled.</p>
-              <p className="text-xs opacity-80">
-                {getUnrenderedChangesDisabledReason()}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    executionService?.executeCode().catch(reportRejection)
-                  }}
-                  disabled={kclManager.isExecuting || !executionService}
-                  className="flex gap-1 items-center py-0 pl-0.5 pr-1 m-0 flex-none text-primary dark:text-primary border border-solid border-primary bg-primary/10 dark:bg-primary/20 hover:bg-primary/20 dark:hover:bg-primary/30 hover:border-primary active:border-primary disabled:cursor-wait disabled:opacity-70"
-                >
-                  <CustomIcon name="play" className="w-5 h-5" />
-                  <span>Execute</span>
-                  {unrenderedExecuteHotkeyLabel && (
-                    <kbd className="hotkey text-xs">
-                      {unrenderedExecuteHotkeyLabel}
-                    </kbd>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-          {hasParseErrors && (
-            <div className="text-sm bg-destroy-80 text-chalkboard-10 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2">
-              <p className="font-medium">
-                KCL parse errors are blocking the current feature tree.
-              </p>
-              <p className="whitespace-pre-wrap break-words text-xs">
-                {firstParseDiagnostic?.message ||
-                  'Fix the parse error to rebuild the feature tree.'}
-              </p>
-              <p className="text-xs text-chalkboard-20">
-                {isShowingStaleFeatureTree
-                  ? 'Showing the last successful feature tree as a read-only reference. It may not match the current code.'
-                  : 'No successful feature tree is available yet for this file.'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={goToError}
-                  className="bg-chalkboard-10 text-destroy-80 p-1 rounded-sm flex-none hover:bg-chalkboard-10 hover:border-destroy-70 hover:text-destroy-80 border-transparent"
-                >
-                  View error
-                </button>
-                {firstParseAction && (
+        {kclManager.isBuildingFeatureTree ? (
+          <div
+            role="status"
+            className="text-xs bg-primary/10 text-primary py-2 px-2 rounded flex-none mb-2 border border-primary/20"
+          >
+            Building...
+          </div>
+        ) : (
+          <>
+            {!modelingState.matches('Sketch') && (
+              <DefaultPlanes
+                systemDeps={systemDeps}
+                disabled={disableModelingForUnrenderedChanges}
+              />
+            )}
+            {disableModelingForUnrenderedChanges && !hasParseErrors && (
+              <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border border-chalkboard-20 dark:border-chalkboard-80">
+                <p className="font-medium">
+                  Feature tree actions are disabled.
+                </p>
+                <p className="text-xs opacity-80">
+                  {getUnrenderedChangesDisabledReason()}
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={applyParseQuickFix}
-                    className="bg-destroy-70 text-chalkboard-10 p-1 rounded-sm flex-none hover:bg-destroy-60 border-transparent"
+                    type="button"
+                    onClick={() => {
+                      executionService?.executeCode().catch(reportRejection)
+                    }}
+                    disabled={kclManager.isExecuting || !executionService}
+                    className="flex gap-1 items-center py-0 pl-0.5 pr-1 m-0 flex-none text-primary dark:text-primary border border-solid border-primary bg-primary/10 dark:bg-primary/20 hover:bg-primary/20 dark:hover:bg-primary/30 hover:border-primary active:border-primary disabled:cursor-wait disabled:opacity-70"
                   >
-                    {firstParseAction.name}
+                    <CustomIcon name="play" className="w-5 h-5" />
+                    <span>Execute</span>
+                    {unrenderedExecuteHotkeyLabel && (
+                      <kbd className="hotkey text-xs">
+                        {unrenderedExecuteHotkeyLabel}
+                      </kbd>
+                    )}
                   </button>
-                )}
+                </div>
               </div>
-            </div>
-          )}
-          {operationList.map((node, index) => (
-            <OperationTreeNodeItem
-              key={getOperationTreeNodeKey(node, index)}
-              node={node}
-              code={operationsCode}
-              isStaleReference={isReadOnlyFeatureTree}
-              sketchNoFace={sketchNoFace}
-              systemDeps={systemDeps}
-              modelingActor={modelingActor}
-              engineCommandManager={engineCommandManager}
-              onSelect={selectOperation}
-              visibilityOperations={visibilityOperations}
-              editorSelection={editorSelection}
-              liveActiveModuleId={liveActiveModuleId}
-              liveLatestOperationKey={liveLatestOperationKey}
-            />
-          ))}
-        </>
+            )}
+            {hasParseErrors && (
+              <div className="text-sm bg-destroy-80 text-chalkboard-10 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2">
+                <p className="font-medium">
+                  KCL parse errors are blocking the current feature tree.
+                </p>
+                <p className="whitespace-pre-wrap break-words text-xs">
+                  {firstParseDiagnostic?.message ||
+                    'Fix the parse error to rebuild the feature tree.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={goToError}
+                    className="bg-chalkboard-10 text-destroy-80 p-1 rounded-sm flex-none hover:bg-chalkboard-10 hover:border-destroy-70 hover:text-destroy-80 border-transparent"
+                  >
+                    View error
+                  </button>
+                  {firstParseAction && (
+                    <button
+                      onClick={applyParseQuickFix}
+                      className="bg-destroy-70 text-chalkboard-10 p-1 rounded-sm flex-none hover:bg-destroy-60 border-transparent"
+                    >
+                      {firstParseAction.name}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {operationList.map((node, index) => (
+              <OperationTreeNodeItem
+                key={getOperationTreeNodeKey(node, index)}
+                node={node}
+                code={operationsCode}
+                isStaleReference={disableModelingForUnrenderedChanges}
+                sketchNoFace={sketchNoFace}
+                systemDeps={systemDeps}
+                modelingActor={modelingActor}
+                engineCommandManager={engineCommandManager}
+                onSelect={selectOperation}
+                visibilityOperations={visibilityOperations}
+                editorSelection={editorSelection}
+              />
+            ))}
+          </>
+        )}
       </section>
     </div>
   )
@@ -428,7 +394,6 @@ function OperationItemGroup({
   visibilityOperations,
   editorSelection,
   isModuleOwned = false,
-  liveLatestOperationKey,
 }: Omit<OperationProps, 'item'> & {
   items: Operation[]
   isModuleOwned?: boolean
@@ -462,7 +427,6 @@ function OperationItemGroup({
           visibilityOperations={visibilityOperations}
           editorSelection={editorSelection}
           isModuleOwned={isModuleOwned}
-          liveLatestOperationKey={liveLatestOperationKey}
         />
       )
     }
@@ -493,7 +457,6 @@ function OperationItemGroup({
               visibilityOperations={visibilityOperations}
               editorSelection={editorSelection}
               isModuleOwned={isModuleOwned}
-              liveLatestOperationKey={liveLatestOperationKey}
             />
           </div>
         </div>
@@ -515,7 +478,6 @@ function OperationItemGroup({
                   editorSelection={editorSelection}
                   size="sm"
                   isModuleOwned={isModuleOwned}
-                  liveLatestOperationKey={liveLatestOperationKey}
                 />
               )
             })}
@@ -555,7 +517,6 @@ function OperationItemGroup({
                 editorSelection={editorSelection}
                 size="sm"
                 isModuleOwned={isModuleOwned}
-                liveLatestOperationKey={liveLatestOperationKey}
               />
             )
           })}
@@ -578,8 +539,6 @@ function OperationBranchGroup({
   visibilityOperations,
   editorSelection,
   isModuleOwned = false,
-  liveActiveModuleId,
-  liveLatestOperationKey,
 }: Omit<OperationProps, 'item'> & {
   parentItem: ModuleInstanceOperation
   childItems: OperationTreeNode[]
@@ -599,23 +558,12 @@ function OperationBranchGroup({
         visibilityOperations={visibilityOperations}
         editorSelection={editorSelection}
         isModuleOwned={true}
-        liveLatestOperationKey={liveLatestOperationKey}
       />
     )
   }
 
-  // During live execution, only expand the branch whose module received the
-  // latest operation.  Outside live execution every branch defaults open.
-  // Changing the key forces a Disclosure remount with the new defaultOpen
-  // (headlessui v1 does not support a controlled `open` prop).
-  const isLive = liveActiveModuleId != null
-  const shouldBeOpen = !isLive || liveActiveModuleId === parentItem.moduleId
-
   return (
-    <Disclosure
-      key={`${parentItem.moduleId}-${shouldBeOpen}`}
-      defaultOpen={shouldBeOpen}
-    >
+    <Disclosure defaultOpen>
       <div
         className="flex items-start gap-1"
         data-module-branch={parentItem.moduleId}
@@ -643,7 +591,6 @@ function OperationBranchGroup({
             visibilityOperations={visibilityOperations}
             editorSelection={editorSelection}
             isModuleOwned={true}
-            liveLatestOperationKey={liveLatestOperationKey}
           />
         </div>
       </div>
@@ -664,7 +611,6 @@ function OperationBranchGroup({
                 visibilityOperations={visibilityOperations}
                 editorSelection={editorSelection}
                 isModuleOwned={true}
-                liveLatestOperationKey={liveLatestOperationKey}
               />
             )
           })}
@@ -855,10 +801,6 @@ interface OperationProps {
   editorSelection: EditorSelection
   size?: 'default' | 'sm'
   isModuleOwned?: boolean
-  /** During live execution, the module that received the latest operation. */
-  liveActiveModuleId?: number | null
-  /** During live execution, the operation that was most recently added. */
-  liveLatestOperationKey: string | null
   /** When set, this item is a deduplicated module reference; clicking scrolls to the expanded branch. */
   referenceModuleId?: number
 }
@@ -990,7 +932,6 @@ export const OperationItem = ({
   referenceModuleId,
   visibilityOperations,
   editorSelection,
-  liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
   const app = useApp()
@@ -998,8 +939,7 @@ export const OperationItem = ({
   const { layout } = app
   const { kclManager, commandBarActor } = systemDeps
   const diagnostics = kclManager.diagnosticsSignal.value
-  const liveAst = kclManager.astSignal.value
-  const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
+  const ast = kclManager.astSignal.value
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const name = getOperationLabel(item)
   // Imported rows cannot select text in the active file.
@@ -1007,8 +947,7 @@ export const OperationItem = ({
     !isModuleOwned &&
     'sourceRange' in item &&
     sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
-  const isEditorSelected = useMemo(() => {
+  const isSelected = useMemo(() => {
     if (!sourceRange) {
       return false
     }
@@ -1017,7 +956,6 @@ export const OperationItem = ({
       return isOverlap(sourceRange, topLevelRange(from, to))
     })
   }, [editorSelection, sourceRange])
-  const isSelected = isLiveLatest || isEditorSelected
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])

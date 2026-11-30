@@ -14,15 +14,9 @@ import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
 import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 import { lineWrappingCompartment } from '@src/editor'
-import {
-  artifactGraphField,
-  setArtifactGraphEffect,
-} from '@src/editor/plugins/artifacts'
+import { artifactGraphField } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import {
-  operationsStateField,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
+import { operationsStateField } from '@src/editor/plugins/operations'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -203,18 +197,6 @@ function createArtifactGraphWithPreviousFileEntry(): ArtifactGraph {
   } as unknown as Artifact)
 
   return artifactGraph
-}
-
-type LiveOperationTestApi = {
-  dispatchUpdateOperations(operations: Operation[]): void
-}
-
-type ExecStateTestApi = {
-  execState: ReturnType<typeof emptyExecState>
-}
-
-function liveOperationTestApi(kclManager: KclManager): LiveOperationTestApi {
-  return kclManager as unknown as LiveOperationTestApi
 }
 
 function enableSketchSolveEditorExecution(kclManager: KclManager) {
@@ -1631,7 +1613,7 @@ describe('KclManager delayed artifact publication', () => {
   )
 })
 
-describe('KclManager live operation updates', () => {
+describe('KclManager execution updates', () => {
   it('rebuilds the live sketch after a cloud snapshot instead of leaving stale handles', async () => {
     const { app } = createKclManagerTestHarness()
     const metadata = createProjectForTest('/project')
@@ -1851,62 +1833,84 @@ describe('KclManager live operation updates', () => {
     }
   )
 
-  it('finishes execution when a live UI publication throws', async () => {
-    const { kclManager } = createKclManagerTestHarness()
-    const liveOperations = liveOperationTestApi(kclManager)
-    const dispatchUpdateOperations =
-      liveOperations.dispatchUpdateOperations.bind(liveOperations)
-    const failedLiveOperation = createLiveOperation('failedLive', 0)
-    const ignoredLiveOperation = createLiveOperation('ignoredLive', 1)
-    const authoritativeOperation = createLiveOperation('authoritative', 2)
-    const finalExecState = {
-      ...kclManager.execState,
-      operations: { map: { 0: [authoritativeOperation] } },
-    }
-    let executionContinued = false
-
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {})
-    const dispatchSpy = vi
-      .spyOn(liveOperations, 'dispatchUpdateOperations')
-      .mockImplementation((operations) => {
-        if (operations.includes(failedLiveOperation)) {
-          throw new Error('live UI publication failed')
-        }
-        dispatchUpdateOperations(operations)
-      })
-
-    kclManager.engineCommandManager.started = true
-    vi.spyOn(kclManager.rustContext, 'execute').mockImplementation(
-      async (_ast, _settings, _path, callbacks) => {
-        callbacks?.onOperation({
-          moduleId: 0,
-          operation: failedLiveOperation,
-          index: 0,
-        })
-        callbacks?.onOperation({
-          moduleId: 0,
-          operation: ignoredLiveOperation,
-          index: 1,
-        })
-        executionContinued = true
-        return finalExecState
+  it.each(['success', 'cancel', 'error'] as const)(
+    'clears the previous tree during a rebuild ending in %s',
+    async (outcome) => {
+      const { kclManager } = createKclManagerTestHarness()
+      const previous = {
+        ...emptyExecState(),
+        operations: { map: { 0: [createLiveOperation('previous', 0)] } },
       }
-    )
-
-    await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
-
-    expect(executionContinued).toBe(true)
-    expect(kclManager.isExecuting).toBe(false)
-    expect(kclManager.operationsByModule).toBe(finalExecState.operations)
-    expect(dispatchSpy).not.toHaveBeenCalledWith([ignoredLiveOperation])
-    expect(dispatchSpy).toHaveBeenLastCalledWith([authoritativeOperation])
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Live operation updates failed')
-    )
-    consoleErrorSpy.mockRestore()
-  })
+      const next = {
+        ...previous,
+        operations: { map: { 0: [createLiveOperation('new', 1)] } },
+      }
+      const finished = Promise.withResolvers<typeof next>()
+      const featureGate = vi
+        .spyOn(UserFeatures, 'waitForUserFeaturesSettled')
+        .mockResolvedValue()
+      kclManager.engineCommandManager.started = true
+      const execute = vi
+        .spyOn(kclManager.rustContext, 'execute')
+        .mockResolvedValueOnce(previous)
+        .mockReturnValueOnce(finished.promise)
+        .mockResolvedValue(next)
+      const run = () => kclManager.executeAst({ ast: createEmptyAst() })
+      const editorRows = () =>
+        kclManager.editorView.state.field(operationsStateField, false)
+      try {
+        await run()
+        expect(kclManager.operationsByModule).toBe(previous.operations)
+        const pending = run()
+        expect(kclManager.isBuildingFeatureTree).toBe(true)
+        expect(kclManager.operationsByModule).toEqual({ map: {} })
+        expect(editorRows()).toEqual([])
+        await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2))
+        expect(execute.mock.calls[1][3]).toBeUndefined()
+        if (outcome === 'cancel') kclManager.cancelAllExecutions()
+        if (outcome === 'error') {
+          finished.reject(
+            new KCLError(
+              'name',
+              'missing variable',
+              [0, 0, 0],
+              [],
+              [],
+              {},
+              next.operations,
+              new Map(),
+              {},
+              null
+            )
+          )
+        } else {
+          finished.resolve(next)
+        }
+        await pending
+        expect(kclManager.isBuildingFeatureTree).toBe(false)
+        if (outcome === 'cancel') {
+          expect(kclManager.operationsByModule).toEqual({ map: {} })
+          expect(editorRows()).toEqual([])
+          await run()
+        }
+        if (outcome === 'error') {
+          expect(kclManager.errors).toHaveLength(1)
+          expect(kclManager.lastSuccessfulOperations).toBe(previous.operations)
+        }
+        expect(kclManager.operationsByModule).toBe(next.operations)
+        expect(editorRows()).toEqual(next.operations.map[0])
+        await kclManager.executeCode('part = (')
+        expect(kclManager.hasParseErrors()).toBe(true)
+        expect(kclManager.isBuildingFeatureTree).toBe(false)
+        expect(kclManager.operationsByModule).toEqual({ map: {} })
+        expect(editorRows()).toEqual([])
+      } finally {
+        finished.resolve(next)
+        featureGate.mockRestore()
+        kclManager.close()
+      }
+    }
+  )
 })
 
 describe('KclManager resolved views', () => {
@@ -2288,7 +2292,7 @@ describe('KclManager sketch outcomes', () => {
 })
 
 describe('KclManager file switching', () => {
-  it('clears previous-file operations and artifacts while the next file executes', () => {
+  it('clears previous-file operations and artifacts while the next file executes', async () => {
     const { kclManager } = createKclManagerTestHarness()
     const previousOperation = createLiveOperation('previousFileOperation', 0)
     const previousArtifactGraph = createArtifactGraphWithPreviousFileEntry()
@@ -2299,16 +2303,12 @@ describe('KclManager file switching', () => {
       operations: { map: { 0: [previousOperation] } },
     }
 
-    ;(kclManager as unknown as ExecStateTestApi).execState = previousExecState
-    kclManager.lastSuccessfulOperations = previousExecState.operations
+    kclManager.engineCommandManager.started = true
+    vi.spyOn(kclManager.rustContext, 'execute').mockResolvedValue(
+      previousExecState
+    )
+    await kclManager.executeAst({ ast: createEmptyAst() })
     kclManager.lastSuccessfulVariables = { stale: true } as never
-    kclManager.artifactGraph = previousArtifactGraph
-    kclManager.editorView.dispatch({
-      effects: [
-        setOperationsEffect.of([previousOperation]),
-        setArtifactGraphEffect.of(previousArtifactGraph),
-      ],
-    })
 
     expect(kclManager.operationsByModule).toStrictEqual(
       previousExecState.operations
@@ -2369,6 +2369,7 @@ describe('KclManager diagnostics', () => {
       kclManager.path = `${root}/main.kcl`
       const pendingError = Promise.withResolvers<undefined>()
       const state = emptyExecState()
+      state.operations.map[0] = [createLiveOperation('healthy', 0)]
       const missingImport = new KCLError(
         'io',
         `could not find file ${root}/deleted.kcl`,
@@ -2420,6 +2421,8 @@ describe('KclManager diagnostics', () => {
         await vi.advanceTimersByTimeAsync(7_000)
         pendingError.resolve(undefined)
         await oldExecution
+        expect(kclManager.operationsByModule).toBe(state.operations)
+        expect(kclManager.isBuildingFeatureTree).toBe(false)
         expect(kclManager.path).toBe(
           `${root}/${returnToOriginal ? 'main' : 'healthy'}.kcl`
         )

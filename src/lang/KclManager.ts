@@ -38,16 +38,13 @@ import { CommandLogType } from '@src/lang/std/commandLog'
 import { isTopLevelModule, topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
-  ExecCallbacks,
   ExecState,
-  OperationCallbackArgs,
   OperationsByModule,
   PathToNode,
   Program,
   VariableMap,
 } from '@src/lang/wasm'
 import {
-  applyOperationCallbackToOperationsByModule,
   emptyExecState,
   emptyOperationsByModule,
   execStateFromRust,
@@ -66,7 +63,6 @@ import {
   DEFAULT_EXPERIMENTAL_FEATURES,
   EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
 } from '@src/lib/constants'
-import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
@@ -529,15 +525,12 @@ export class KclManager extends File {
     afterGeneration: number
     resolve: (result: ExecutionCompletionResult) => void
   }[] = []
-  private _liveOperationsByModule = signal<OperationsByModule>(
-    emptyOperationsByModule()
+  private readonly emptyFeatureTree = emptyOperationsByModule()
+  // null means a build owns the pane; an empty map is an idle, empty tree.
+  private readonly publishedOperations = signal<OperationsByModule | null>(
+    this.emptyFeatureTree
   )
-  private _showLiveOperationsByModule = signal(false)
-  /** The module that received the most recent live operation callback. */
-  private _liveActiveModuleId = signal<number | null>(null)
-  /** Operation key (from getOperationKey) of the most recent live operation. */
-  private _liveLatestOperationKey = signal<string | null>(null)
-  private activeLiveOperationExecutionId: number | null = null
+  private featureTreeGeneration = 0
   private executionGeneration = 0
 
   private _variables = signal<VariableMap>({})
@@ -597,15 +590,33 @@ export class KclManager extends File {
     })
   }
   get operationsByModule() {
-    return this._showLiveOperationsByModule.value
-      ? this._liveOperationsByModule.value
-      : this.execState.operations
+    return this.publishedOperations.value ?? this.emptyFeatureTree
   }
-  get liveActiveModuleId() {
-    return this._liveActiveModuleId.value
+  get isBuildingFeatureTree() {
+    return this.publishedOperations.value === null
   }
-  get liveLatestOperationKey() {
-    return this._liveLatestOperationKey.value
+  private clearFeatureTree(status: 'building' | 'empty') {
+    const generation = ++this.featureTreeGeneration
+    const previous = this.publishedOperations.peek()
+    this.publishedOperations.value =
+      status === 'building' ? null : this.emptyFeatureTree
+    if (previous && previous !== this.emptyFeatureTree)
+      this.dispatchUpdateOperations([])
+    return generation
+  }
+  private publishFeatureTree(execState: ExecState) {
+    this.publishedOperations.value = execState.operations
+    this.dispatchUpdateOperations(
+      getOperationsForCurrentFile({
+        operationsByModule: execState.operations,
+        filenames: execState.filenames,
+        currentPath: this.path,
+      })
+    )
+  }
+  private finishFeatureTreeBuild(generation: number) {
+    if (generation === this.featureTreeGeneration && this.isBuildingFeatureTree)
+      this.publishedOperations.value = this.emptyFeatureTree
   }
   /**
    * A client-side representation of the commands that have been sent,
@@ -790,8 +801,7 @@ export class KclManager extends File {
     const emptyState = emptyExecState()
     this.execState = emptyState
     this.lastSuccessfulOperations = emptyState.operations
-    this.endLiveOperationUpdates()
-    this.dispatchUpdateOperations([])
+    this.clearFeatureTree('empty')
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
@@ -830,72 +840,6 @@ export class KclManager extends File {
     this.stopNamedViewInvalidation = this.rustContext.namedViewsInvalidated.add(
       () => this.clearNamedViews()
     )
-  }
-
-  private beginLiveOperationUpdates(executionId: number) {
-    this.activeLiveOperationExecutionId = executionId
-    this._liveOperationsByModule.value = emptyOperationsByModule()
-    this._liveActiveModuleId.value = null
-    this._liveLatestOperationKey.value = null
-    this._showLiveOperationsByModule.value = true
-    this.dispatchUpdateOperations([])
-  }
-
-  private endLiveOperationUpdates() {
-    this.activeLiveOperationExecutionId = null
-    this._showLiveOperationsByModule.value = false
-    this._liveActiveModuleId.value = null
-    this._liveLatestOperationKey.value = null
-    this._liveOperationsByModule.value = emptyOperationsByModule()
-  }
-
-  private createExecutionCallbacks(executionId: number): ExecCallbacks {
-    let liveOperationUpdatesFailed = false
-
-    return {
-      onOperation: (callback: OperationCallbackArgs) => {
-        try {
-          if (
-            liveOperationUpdatesFailed ||
-            this.activeLiveOperationExecutionId !== executionId ||
-            this._cancelTokens.get(executionId)
-          ) {
-            return
-          }
-
-          this._liveActiveModuleId.value = callback.moduleId
-          this._liveLatestOperationKey.value = getOperationKey(
-            callback.operation
-          )
-
-          const operationsByModule = applyOperationCallbackToOperationsByModule(
-            {
-              operationsByModule: this._liveOperationsByModule.value,
-              callback,
-            }
-          )
-          this._liveOperationsByModule.value = operationsByModule
-          this.dispatchUpdateOperations(
-            getOperationsForCurrentFile({
-              operationsByModule,
-              filenames: this.execState.filenames,
-              currentPath: this.path,
-            })
-          )
-        } catch (error) {
-          // An exception escaping into WASM can strand its async execution.
-          // Stop progressive updates for this run and let finalization continue.
-          liveOperationUpdatesFailed = true
-          const message =
-            error instanceof Error
-              ? (error.stack ?? error.message)
-              : String(error)
-          queueMicrotask(() =>
-            reportRejection(`Live operation updates failed: ${message}`)
-          )
-        }
-      },
-    }
   }
 
   get execState() {
@@ -1072,17 +1016,12 @@ export class KclManager extends File {
       ...execState,
       namedViews: execState.namedViews ?? this.execState.namedViews,
     }
+    this.featureTreeGeneration += 1
     this.lastSuccessfulVariables = execState.variables
     this.lastSuccessfulOperations = execState.operations
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: execState.operations,
-        filenames: execState.filenames,
-        currentPath: this.path,
-      })
-    )
+    this.publishFeatureTree(execState)
     void this.updateArtifactGraph(execState.artifactGraph)
   }
 
@@ -2022,7 +1961,7 @@ export class KclManager extends File {
     // if the user returns to that path before an old execution finishes.
     providedEditor.executionGeneration += 1
     providedEditor.fileSelectionGeneration += 1
-    providedEditor.endLiveOperationUpdates()
+    providedEditor.clearFeatureTree('empty')
     providedEditor.isExecuting = false
     providedEditor.editorOwnershipVersion += 1
     providedEditor.path = file.path
@@ -2055,6 +1994,7 @@ export class KclManager extends File {
         shouldWriteToDisk: false,
       })
     }
+    providedEditor.dispatchUpdateOperations([])
     providedEditor.diagnostics = []
     providedEditor.errors = []
     providedEditor.logs = []
@@ -2151,6 +2091,7 @@ export class KclManager extends File {
     this.stopNamedViewInvalidation = undefined
     this.fileSelectionGeneration += 1
     this.executionGeneration += 1
+    this.clearFeatureTree('empty')
     clearTimeout(this.timeoutWriter)
     clearTimeout(this.timeoutRewatch)
     this.sceneSettingsActive.value = false
@@ -2340,6 +2281,7 @@ export class KclManager extends File {
       const kclError: KCLError = result as KCLError
       this.diagnostics = kclErrorsToDiagnostics([kclError], code)
       this._astParseFailed = true
+      if (!executionSource) this.clearFeatureTree('empty')
 
       return null
     }
@@ -2358,6 +2300,7 @@ export class KclManager extends File {
     this.addDiagnostics(compilationIssuesToDiagnostics(result.warnings, code))
     if (result.errors.length > 0) {
       this._astParseFailed = true
+      if (!executionSource) this.clearFeatureTree('empty')
 
       return null
     }
@@ -2373,6 +2316,8 @@ export class KclManager extends File {
       console.warn('`executeAst` called before engine connection started')
       return
     }
+    const treeGeneration = this.clearFeatureTree('building')
+    const documentVersion = this._userDocumentVersion
     if (this.engineCommandManager.isReconnectPending) {
       // Keep latest requested execution for after reconnection.
       this.executeIsStale = args
@@ -2401,6 +2346,7 @@ export class KclManager extends File {
     const connection = this.engineCommandManager.connection
     const path = this.path
     let completion: ExecutionCompletionStatus = 'cleanup'
+    let completedState: ExecState | undefined
     let completedExecution: KclExecutionDoneDetail | undefined
     this.scenePreferencesChangedDuringExecution = false
 
@@ -2414,7 +2360,6 @@ export class KclManager extends File {
       this.errors = []
       this.logs = []
       this.setSketchSolveDiagnostics([])
-      this.beginLiveOperationUpdates(currentExecutionId)
       this.captureProjectThumbnail = undefined
 
       const codeThatExecuted = this.code
@@ -2422,7 +2367,6 @@ export class KclManager extends File {
         ast,
         path: this.path,
         rustContext: this.rustContext,
-        callbacks: this.createExecutionCallbacks(currentExecutionId),
       })
 
       if (!isCurrent()) return
@@ -2464,8 +2408,6 @@ export class KclManager extends File {
 
       // Check the cancellation token for this execution before applying side effects
       if (this._cancelTokens.get(currentExecutionId)) {
-        this.endLiveOperationUpdates()
-        this._cancelTokens.delete(currentExecutionId)
         markOnce('code/endExecuteAst')
         completion = 'cancelled'
         return
@@ -2507,7 +2449,6 @@ export class KclManager extends File {
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
       }
-      this.endLiveOperationUpdates()
       this.ast = structuredClone(ast)
       // updateArtifactGraph relies on updated executeState/variables
       await this.updateArtifactGraph(execState.artifactGraph)
@@ -2517,13 +2458,6 @@ export class KclManager extends File {
       if (execState.engineSceneGeneration !== null) {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
-      this.dispatchUpdateOperations(
-        getOperationsForCurrentFile({
-          operationsByModule: execState.operations,
-          filenames: execState.filenames,
-          currentPath: this.path,
-        })
-      )
 
       if (!isInterrupted) {
         this.sceneInfra.modelingSend({
@@ -2539,7 +2473,6 @@ export class KclManager extends File {
         data: null,
       })
 
-      this._cancelTokens.delete(currentExecutionId)
       markOnce('code/endExecuteAst')
       completion = 'completed'
 
@@ -2576,6 +2509,7 @@ export class KclManager extends File {
         isInterrupted,
         hasErrors: errors.length > 0,
       }
+      if (!isInterrupted) completedState = execState
     } finally {
       try {
         if (isCurrent() && this.scenePreferencesChangedDuringExecution) {
@@ -2615,6 +2549,15 @@ export class KclManager extends File {
             ]).catch(reportRejection)
           }
         }
+        if (
+          completedState &&
+          isCurrent() &&
+          treeGeneration === this.featureTreeGeneration &&
+          documentVersion === this._userDocumentVersion &&
+          !this._cancelTokens.get(currentExecutionId)
+        ) {
+          this.publishFeatureTree(completedState)
+        }
       } finally {
         this._cancelTokens.delete(currentExecutionId)
         if (isCurrent()) {
@@ -2625,6 +2568,7 @@ export class KclManager extends File {
             // Invalid new code may never reach executeAst to clear this flag.
             this.engineCommandManager.executionIsStale = false
           }
+          this.finishFeatureTreeBuild(treeGeneration)
           this.isExecuting = false
         }
         this.notifyExecutionCompletion(completion)
@@ -2652,7 +2596,7 @@ export class KclManager extends File {
    * to properly restore the TS application state.
    */
   executeAstCleanUp() {
-    this.endLiveOperationUpdates()
+    this.clearFeatureTree('empty')
     // Discard queued execution before the setter can start it.
     this.executeIsStale = null
     this.isExecuting = false
@@ -2672,42 +2616,55 @@ export class KclManager extends File {
 
   // DO NOT CALL THIS from codemirror ever.
   async executeAstMock(ast: Program): Promise<null | Error> {
-    const newCode = recast(ast, await this.wasmInstancePromise)
-    if (err(newCode)) {
-      console.error(newCode)
-      return newCode
-    }
-    const newAst = await this.safeParse(newCode)
+    const treeGeneration = this.clearFeatureTree('building')
+    try {
+      const newCode = recast(ast, await this.wasmInstancePromise)
+      if (err(newCode)) {
+        console.error(newCode)
+        return newCode
+      }
+      const newAst = await this.safeParse(newCode)
 
-    if (!newAst) {
-      // By clearing the AST we indicate to our callers that there was an issue with execution and
-      // the pre-execution state should be restored.
-      this.clearAst()
-      return new Error('failed to re-parse')
-    }
-    this.ast = { ...newAst }
+      if (!newAst) {
+        // By clearing the AST we indicate to our callers that there was an issue with execution and
+        // the pre-execution state should be restored.
+        this.clearAst()
+        return new Error('failed to re-parse')
+      }
+      this.ast = { ...newAst }
 
-    const codeThatExecuted = this.code
-    const { logs, errors, execState } = await executeAstMock({
-      ast: newAst,
-      rustContext: this.rustContext,
-    })
+      const codeThatExecuted = this.code
+      const { logs, errors, execState, isInterrupted } = await executeAstMock({
+        ast: newAst,
+        rustContext: this.rustContext,
+      })
 
-    this.logs = logs
-    this.execState = {
-      ...execState,
-      namedViews: this.execState.namedViews,
+      this.logs = logs
+      this.execState = {
+        ...execState,
+        namedViews: this.execState.namedViews,
+      }
+      if (!errors.length) {
+        this.lastSuccessfulVariables = execState.variables
+        this.lastSuccessfulOperations = execState.operations
+        this.lastSuccessfulCode = codeThatExecuted
+      }
+      this.markCodeAsExecuted(codeThatExecuted)
+      await this.updateArtifactGraph(execState.artifactGraph)
+      if (
+        treeGeneration === this.featureTreeGeneration &&
+        !isInterrupted &&
+        this.code === codeThatExecuted
+      ) {
+        this.publishFeatureTree(execState)
+      }
+      return null
+    } finally {
+      this.finishFeatureTreeBuild(treeGeneration)
     }
-    if (!errors.length) {
-      this.lastSuccessfulVariables = execState.variables
-      this.lastSuccessfulOperations = execState.operations
-      this.lastSuccessfulCode = codeThatExecuted
-    }
-    this.markCodeAsExecuted(codeThatExecuted)
-    await this.updateArtifactGraph(execState.artifactGraph)
-    return null
   }
   cancelAllExecutions() {
+    if (this.isBuildingFeatureTree) this.clearFeatureTree('empty')
     this._cancelTokens.forEach((_, key) => {
       this._cancelTokens.set(key, true)
     })
@@ -2718,49 +2675,55 @@ export class KclManager extends File {
   ): Promise<void> {
     const version = this._userDocumentVersion
     const path = this.path
+    const treeGeneration = this.clearFeatureTree('building')
     const isCurrent = () =>
+      treeGeneration === this.featureTreeGeneration &&
       !this.closed &&
       this.path === path &&
       this._userDocumentVersion === version
-    await this.systemDeps.modelingReady?.()
-    if (!isCurrent()) return
-    if (!this.engineCommandManager.started) {
-      console.warn('`executeCode` called before engine connection started')
-      return
-    }
-    // Runtime feature flags (e.g. the KCL executor selection) come from user
-    // features fetched over the network after login; the first execution must
-    // not race that fetch, or it runs with the flags' defaults. Settled
-    // features make this await instant.
-    await waitForUserFeaturesSettled(this.systemDeps.userFeatures.actor)
-    if (!isCurrent()) return
-    this.markCodeAsExecuted(newCode)
-    const ast = await this.safeParse(
-      newCode,
-      await this.wasmInstancePromise,
-      true
-    )
-    if (!isCurrent()) return
-
-    if (!ast) {
-      // By clearing the AST we indicate to our callers that there was an issue with execution and
-      // the pre-execution state should be restored.
-      this.clearAst()
-      return
-    }
-    clearTimeout(this.executionTimeoutId)
-
-    // We consider anything taking longer than 5 minutes a long execution.
-    this.executionTimeoutId = setTimeout(() => {
-      if (!this.isExecuting) {
-        clearTimeout(this.executionTimeoutId)
+    try {
+      await this.systemDeps.modelingReady?.()
+      if (!isCurrent()) return
+      if (!this.engineCommandManager.started) {
+        console.warn('`executeCode` called before engine connection started')
         return
       }
+      // Runtime feature flags (e.g. the KCL executor selection) come from user
+      // features fetched over the network after login; the first execution must
+      // not race that fetch, or it runs with the flags' defaults. Settled
+      // features make this await instant.
+      await waitForUserFeaturesSettled(this.systemDeps.userFeatures.actor)
+      if (!isCurrent()) return
+      this.markCodeAsExecuted(newCode)
+      const ast = await this.safeParse(
+        newCode,
+        await this.wasmInstancePromise,
+        true
+      )
+      if (!isCurrent()) return
 
-      this.dispatchEvent(new CustomEvent(KclManagerEvents.LongExecution, {}))
-    }, this.longExecutionTimeMs)
+      if (!ast) {
+        // By clearing the AST we indicate to our callers that there was an issue with execution and
+        // the pre-execution state should be restored.
+        this.clearAst()
+        return
+      }
+      clearTimeout(this.executionTimeoutId)
 
-    await this.executeAst({ ast, ...options })
+      // We consider anything taking longer than 5 minutes a long execution.
+      this.executionTimeoutId = setTimeout(() => {
+        if (!this.isExecuting) {
+          clearTimeout(this.executionTimeoutId)
+          return
+        }
+
+        this.dispatchEvent(new CustomEvent(KclManagerEvents.LongExecution, {}))
+      }, this.longExecutionTimeMs)
+
+      await this.executeAst({ ast, ...options })
+    } finally {
+      this.finishFeatureTreeBuild(treeGeneration)
+    }
   }
 
   async format() {
