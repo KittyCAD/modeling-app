@@ -352,6 +352,149 @@ afterEach(() => {
   localStorage?.clear()
 })
 
+describe('KclManager initial streamed camera', () => {
+  function connection(geometryOnly = false) {
+    return new Connection({
+      url: 'ws://initial-camera.test',
+      token: '',
+      geometryOnly,
+      handleOnDataChannelMessage: vi.fn(),
+      recordShutdownTrigger: () => false,
+      tearDownManager: vi.fn(),
+      rejectPendingCommand: vi.fn(),
+      handleMessage: vi.fn(),
+      getCloudProjectId: () => undefined,
+    })
+  }
+
+  function setup() {
+    const { app, kclManager } = createKclManagerTestHarness()
+    const manager = kclManager.engineCommandManager
+    manager.started = true
+    manager.connection = connection()
+    const result: ExecState = { ...emptyExecState(), engineSceneGeneration: 1 }
+    vi.spyOn(kclManager.rustContext, 'execute').mockResolvedValue(result)
+    vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue(null)
+    const events: string[] = []
+    const initialize = vi
+      .spyOn(kclManager.sceneInfra.camControls, 'viewIsometric')
+      .mockImplementation(async () => {
+        events.push('camera')
+      })
+    const publish = vi
+      .spyOn(manager, 'modelingSend')
+      .mockImplementation((event) => {
+        if (
+          event.type === 'Artifact graph emptied' ||
+          event.type === 'Artifact graph populated'
+        )
+          events.push(event.type)
+      })
+    return {
+      kclManager,
+      manager,
+      result,
+      events,
+      initialize,
+      publish,
+      run: (initializeEmptyCamera = false) =>
+        kclManager.executeAst({
+          ast: createEmptyAst(),
+          initializeEmptyCamera,
+        }),
+      async dispose() {
+        initialize.mockRestore()
+        manager.started = false
+        await app.dispose()
+      },
+    }
+  }
+
+  it.each([false, true])(
+    'initializes empty startup results before showing default planes (populatedFirst=%s)',
+    async (populatedFirst) => {
+      const fixture = setup()
+      try {
+        if (populatedFirst)
+          fixture.result.artifactGraph.set('profile', {
+            type: 'solid2d',
+            id: 'profile',
+            pathId: 'path',
+          })
+        await fixture.run(true)
+        expect(fixture.initialize).toHaveBeenCalledTimes(populatedFirst ? 0 : 1)
+        expect(fixture.events).toEqual(
+          populatedFirst
+            ? ['Artifact graph populated']
+            : ['camera', 'Artifact graph emptied']
+        )
+
+        fixture.events.length = 0
+        fixture.result.artifactGraph.clear()
+        fixture.result.engineSceneGeneration = 2
+        await fixture.run()
+        expect(fixture.events).toEqual(['Artifact graph emptied'])
+
+        fixture.events.length = 0
+        fixture.manager.connection = connection()
+        fixture.result.engineSceneGeneration = 3
+        await fixture.run(true)
+        expect(fixture.events).toEqual(['camera', 'Artifact graph emptied'])
+      } finally {
+        await fixture.dispose()
+      }
+    }
+  )
+
+  it('waits for an engine result and leaves geometry-only cameras local', async () => {
+    const fixture = setup()
+    try {
+      fixture.result.engineSceneGeneration = null
+      await fixture.run(true)
+      expect(fixture.events).toEqual(['Artifact graph emptied'])
+      fixture.result.engineSceneGeneration = 1
+      fixture.events.length = 0
+      await fixture.run(true)
+      expect(fixture.events).toEqual(['camera', 'Artifact graph emptied'])
+      fixture.manager.connection = connection(true)
+      fixture.events.length = 0
+      await fixture.run(true)
+      expect(fixture.events).toEqual(['Artifact graph emptied'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  it.each(['closed', 'replaced'])(
+    'drops camera initialization publication when its owner is %s',
+    async (action) => {
+      const fixture = setup()
+      const positioning = Promise.withResolvers<undefined>()
+      fixture.initialize.mockImplementation(async () => {
+        await positioning.promise
+      })
+      const run = fixture.run(true)
+      try {
+        await vi.waitFor(() =>
+          expect(fixture.initialize).toHaveBeenCalledOnce()
+        )
+        if (action === 'closed') fixture.kclManager.close()
+        else fixture.manager.connection = connection()
+        positioning.resolve(undefined)
+        await run
+        expect(fixture.publish).not.toHaveBeenCalled()
+        expect(fixture.kclManager.engineSceneGenerationSignal.peek()).toBe(0)
+        if (action === 'replaced')
+          expect(fixture.kclManager.isExecuting).toBe(false)
+      } finally {
+        positioning.resolve(undefined)
+        await run
+        await fixture.dispose()
+      }
+    }
+  )
+})
+
 describe('KclManager line wrapping settings', () => {
   it('follows replacement settings and stops watching when closed', async () => {
     const { app, kclManager } = createKclManagerTestHarness()
