@@ -2658,7 +2658,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
       return canDrag
     },
     onClick: createOnClickCallback({
-      keymap: context.kclManager?.systemDeps?.keymap,
+      keymap: context.selectionKeymap,
       getApiObjects: () => {
         const snapshot = self.getSnapshot()
         return getCurrentSketchObjectsById(

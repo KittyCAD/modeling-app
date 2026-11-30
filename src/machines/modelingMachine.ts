@@ -6559,6 +6559,7 @@ export const modelingMachine = setup({
               sketchId: context.sketchSolveId || 0,
               initialSceneGraphDelta: context.initialSceneGraphDelta,
               kclManager: context.kclManager,
+              selectionKeymap: context.selectionKeymap,
             }),
             onDone: {
               target: '#sketchSolveMode.exiting',

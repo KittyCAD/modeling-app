@@ -213,7 +213,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     const intent = selectingSketchPlane
       ? undefined
       : resolveSelectionClick(
-          kclManager.systemDeps.keymap,
+          modelingMachineState.context.selectionKeymap,
           event.nativeEvent,
           MODE_MODELING_KEYMAP_SCOPE
         )

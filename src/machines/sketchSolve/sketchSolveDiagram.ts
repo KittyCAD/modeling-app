@@ -83,6 +83,7 @@ const constraintToolNameSet = new Set<string>(constraintToolNames)
 
 type SketchSolveInput = {
   kclManager: KclManager
+  selectionKeymap?: SketchSolveContext['selectionKeymap']
   initialSketchSolvePlane?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
   sketchId: number
   initialSceneGraphDelta: SceneGraphDelta
@@ -484,6 +485,7 @@ export const sketchSolveMachine = setup({
       sceneEntitiesManager: input.kclManager.sceneEntitiesManager,
       rustContext: input.kclManager.rustContext,
       kclManager: input.kclManager,
+      selectionKeymap: input.selectionKeymap,
       showNonVisualConstraints: false,
     }
   },
