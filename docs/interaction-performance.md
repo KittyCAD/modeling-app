@@ -117,8 +117,10 @@ steps; their implementation comes from a separate checkout of that run's
 `github.sha`. Each variant still builds independently and uses its selected
 harness and locked dependencies. Both workflows deny GitHub cache reads and
 writes with `cache-mode: none`, disable automatic dependency caching, and use
-isolated Namespace runner cache identities. The shared Wasm workflow keeps its
-existing behavior.
+four stable Namespace cache tags for Linux ref resolution, Wasm builds,
+application builds, and macOS measurements. Regression and calibration share
+these tags across runs and build variants, separately from normal CI caches.
+The shared Wasm workflow keeps its existing behavior.
 
 Source, locks, workload, harness files, and built artifacts are hashed and checked
 before measurements. Build failures fail the final check. The raw comparison,
