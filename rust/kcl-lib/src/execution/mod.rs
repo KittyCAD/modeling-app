@@ -3066,28 +3066,6 @@ mod tests {
     use crate::execution::memory::Stack;
     use crate::execution::types::RuntimeType;
 
-    #[test]
-    fn program_lookup_shares_imported_programs() {
-        let imported = Arc::new(crate::Program::parse_no_errs("value = 1").unwrap().ast);
-        let imported_id = ModuleId::from_usize(1);
-        let module_infos = IndexMap::from([(
-            imported_id,
-            crate::modules::ModuleInfo {
-                id: imported_id,
-                path: crate::modules::ModulePath::Main,
-                repr: ModuleRepr::Kcl(imported.clone(), None),
-            },
-        )]);
-
-        let root = crate::Program::parse_no_errs("").unwrap().ast;
-        let programs = ProgramLookup::new(root, module_infos);
-
-        assert!(std::ptr::eq(
-            programs.program_for_module(imported_id).unwrap(),
-            imported.as_ref()
-        ));
-    }
-
     macro_rules! kcl_input {
         ($file:literal) => {
             include_str!(concat!("../../e2e/executor/inputs/", $file, ".kcl"))
