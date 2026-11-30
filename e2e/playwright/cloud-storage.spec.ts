@@ -14,7 +14,7 @@ import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { cloudProjectResponse } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
