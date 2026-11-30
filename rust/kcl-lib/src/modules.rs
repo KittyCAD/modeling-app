@@ -1,10 +1,11 @@
+use std::sync::Arc;
+
 use anyhow::Result;
 use indexmap::IndexMap;
 pub use kcl_api::modules::ModulePath;
 pub use kcl_error::ModuleId;
 use serde::Deserialize;
 use serde::Serialize;
-use std::sync::Arc;
 
 use crate::SourceRange;
 use crate::errors::KclError;
