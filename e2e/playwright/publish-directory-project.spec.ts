@@ -9,7 +9,7 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { playwrightPluginSettings } from '@e2e/playwright/storageStates'
-import { mockClientErrorReports } from '@e2e/playwright/test-utils'
+import { mockClientErrorReports } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DEFAULT_PERSONAL_CLOUD_PROJECT_LIBRARY_LOCAL_PATH } from '@src/lib/projectLibraries'
 

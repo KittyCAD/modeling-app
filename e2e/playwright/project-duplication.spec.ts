@@ -15,7 +15,7 @@ import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { getDefaultCloudProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
