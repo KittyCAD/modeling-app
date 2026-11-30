@@ -1,7 +1,7 @@
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import type { ModelingProjectMetadata } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import type { ActorRefFrom } from 'xstate'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { Suspense } from 'react'
@@ -288,7 +288,7 @@ async function fixture(
     kclExecutionSettings: world.kclManager.systemDeps.kclExecutionSettings,
     userFeatures: { ...createSettledUserFeaturesForTest(), has: () => false },
     machineManager: world.machineManager,
-    project: signal<ModelingProjectMetadata | undefined>(undefined),
+    project: signal<LegacyProjectMetadata | undefined>(undefined),
     projectPath: signal(''),
   }
   const behavior = modelingBehaviorTestContext(view.context)

@@ -17,7 +17,7 @@ import { commandKey, isModelingDialogCommand } from '@src/lib/commandUtils'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
-import type { ModelingProjectMetadata } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
 export function MachineModelingView({
@@ -30,7 +30,7 @@ export function MachineModelingView({
   useSignals()
   const state = owner.state.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
-  const project = useRef<ModelingProjectMetadata | undefined>(undefined)
+  const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
   const platform = usePlatform()

@@ -1,5 +1,5 @@
 import { computed } from '@preact/signals-core'
-import type { ModelingProjectMetadata } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
@@ -11,7 +11,7 @@ import fsZds from '@src/lib/fs-zds'
 export function createMachineProjectMetadata(
   opening: Pick<OpenProjectSession, 'project'> | undefined
 ) {
-  const project = computed<ModelingProjectMetadata | undefined>(() => {
+  const project = computed<LegacyProjectMetadata | undefined>(() => {
     const current = opening?.project.value
     if (!current) return undefined
     return {
