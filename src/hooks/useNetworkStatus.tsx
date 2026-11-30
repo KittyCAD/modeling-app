@@ -13,7 +13,7 @@ import {
   EngineConnectionStateType,
   initialConnectingTypeGroupState,
 } from '@src/lib/engineConnection/utils'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const PING_SMOOTHING_FACTOR = 1 / 11
 
@@ -34,11 +34,10 @@ export interface NetworkStatus {
   error: IErrorType | undefined
   setHasCopied: (b: boolean) => void
   hasCopied: boolean
-  ping: undefined | number
 }
 
 // Must be called from one place in the application.
-// We've chosen the <Router /> component for this.
+// We've chosen the <NetworkStatusProvider /> component for this.
 export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   const [immediateState, setImmediateState] = useState<EngineConnectionState>({
     type: EngineConnectionStateType.Disconnected,
@@ -262,16 +261,32 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
     }
   }, [engineCommandManager])
 
+  const status = useMemo<NetworkStatus>(
+    () => ({
+      immediateState,
+      hasIssues,
+      overallState,
+      internetConnected,
+      steps,
+      issues,
+      error,
+      setHasCopied,
+      hasCopied,
+    }),
+    [
+      immediateState,
+      hasIssues,
+      overallState,
+      internetConnected,
+      steps,
+      issues,
+      error,
+      hasCopied,
+    ]
+  )
+
   return {
-    immediateState,
-    hasIssues,
-    overallState,
-    internetConnected,
-    steps,
-    issues,
-    error,
-    setHasCopied,
-    hasCopied,
+    status,
     ping: pingEMA !== undefined ? Math.trunc(pingEMA) : pingEMA,
   }
 }
