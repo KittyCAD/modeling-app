@@ -43,8 +43,9 @@ export function resolveSelectionClick(
     | typeof MODE_MODELING_KEYMAP_SCOPE
     | typeof MODE_SKETCH_SOLVE_KEYMAP_SCOPE
 ): SelectionClickIntent | undefined {
+  if (event.button !== 0 || event.defaultPrevented) return undefined
   const chord = clickEventToKeymapChord(event)
-  if (!chord || event.defaultPrevented) return undefined
+  if (!chord) return undefined
 
   const binding = keymap?.matchClick(event, [scope], (item) =>
     isSelectionClickCommand(item.command)

@@ -957,7 +957,7 @@ function KeystrokesField({
       }}
       onPointerDown={(event) => {
         if (!isListening) return
-        if (pointerBinding === 'click') {
+        if (pointerBinding === 'click' && event.button === 0) {
           const chord = clickEventToKeymapChord(event.nativeEvent)
           if (chord) onChange([chord])
         }

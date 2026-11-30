@@ -245,19 +245,27 @@ export function normalizeKeymapChord(chord: string) {
     .join('+')
 }
 
+const clickChords: Partial<Record<number, string>> = {
+  0: 'click',
+  1: 'middle-click',
+  2: 'right-click',
+}
+
 export function clickEventToKeymapChord(event: MouseEvent) {
-  if (event.button !== 0) return undefined
+  const click = clickChords[event.button]
+  if (!click) return undefined
   const modifiers = [
     event.ctrlKey && 'ctrl',
     event.metaKey && 'meta',
     event.altKey && 'alt',
     event.shiftKey && 'shift',
   ].filter(Boolean)
-  return [...modifiers, 'click'].join('+')
+  return [...modifiers, click].join('+')
 }
 
 export function isClickChord(chord: string) {
-  return normalizeKeymapChord(chord).split('+').at(-1) === 'click'
+  const button = normalizeKeymapChord(chord).split('+').at(-1)
+  return Object.values(clickChords).some((click) => click === button)
 }
 
 type KeyboardEventKeyInput = Pick<
