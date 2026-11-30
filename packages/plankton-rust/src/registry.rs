@@ -1,7 +1,7 @@
 use std::{
     any::{Any, TypeId},
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     error::Error,
     fmt,
     future::{Future, poll_fn},
@@ -208,6 +208,11 @@ enum ObservationKey {
     Debug(TypeId),
 }
 
+struct QueuedReplacement {
+    slot: ScopedSlot,
+    children: Vec<Extension>,
+}
+
 /// Owns the active signal connections and batches invalidation through reconciliation.
 #[derive(Default)]
 pub(crate) struct Published {
@@ -218,9 +223,24 @@ pub(crate) struct Published {
     observers: RefCell<HashMap<ObservationKey, Rc<Notifier>>>,
     signal_connections: RefCell<Vec<Subscription>>,
     dirty: RefCell<HashSet<ObservationKey>>,
+    replacements: RefCell<VecDeque<QueuedReplacement>>,
 }
 
 impl Published {
+    pub(crate) fn queue_replacement(&self, slot: ScopedSlot, children: Vec<Extension>) {
+        let mut queue = self.replacements.borrow_mut();
+        if let Some(previous) = queue
+            .iter_mut()
+            .find(|request| Weak::ptr_eq(&request.slot.target, &slot.target))
+        {
+            let superseded = std::mem::replace(&mut previous.children, children);
+            drop(queue);
+            drop(superseded);
+        } else {
+            queue.push_back(QueuedReplacement { slot, children });
+        }
+    }
+
     fn snapshot_for_observation(&self) -> Result<Rc<Snapshot>, ObservationError> {
         if self.acquiring.get() {
             return Err(ObservationError::Acquiring);
@@ -615,6 +635,11 @@ impl Registry {
             return Err(RegistryError::WrongRegistry);
         }
         self.finish_pending().await?;
+        let target = self.scoped_target(slot)?;
+        self.replace_factory(&target, children).await
+    }
+
+    fn scoped_target(&self, slot: &ScopedSlot) -> Result<FactoryItem, RegistryError> {
         let owner = self
             .mounted
             .get(&slot.owner)
@@ -629,7 +654,25 @@ impl Registry {
         {
             return Err(RegistryError::SlotNotOwned);
         }
-        self.replace_factory(&target, children).await
+        Ok(target)
+    }
+
+    /// Apply queued slot replacements after pending cleanup and startup.
+    /// Requests whose owners or slots are gone are discarded. A replacement
+    /// failure stops the drain and leaves later requests queued.
+    pub async fn apply_queued_replacements(&mut self) -> Result<(), RegistryError> {
+        self.finish_pending().await?;
+        loop {
+            let request = self.published.replacements.borrow_mut().pop_front();
+            let Some(QueuedReplacement { slot, children }) = request else {
+                return Ok(());
+            };
+            match self.scoped_target(&slot) {
+                Ok(target) => self.replace_factory(&target, children).await?,
+                Err(RegistryError::ScopeExpired | RegistryError::SlotNotOwned) => {}
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     /// Publish an empty graph and await terminal shutdown.
@@ -659,6 +702,9 @@ impl Registry {
             if result.is_pending() {
                 self.pending = Some(pending);
             } else {
+                if self.disposed {
+                    drop(self.published.replacements.take());
+                }
                 self.published.flush();
             }
             result

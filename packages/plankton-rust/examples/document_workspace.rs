@@ -1,3 +1,7 @@
+#[path = "support/feature_gate.rs"]
+mod feature_gate;
+
+use feature_gate::feature_gate;
 use std::rc::Rc;
 
 use plankton_rust::{
@@ -65,9 +69,19 @@ async fn workspace() -> HookResult {
         },
     );
     let sidebar = slot(vec![Binding::new::<Panels>(|| "help".into()).into()]);
+    let show_diagnostics = Signal::new(false);
+    let diagnostics = feature_gate(
+        show_diagnostics.read_only(),
+        vec![Binding::new::<Panels>(|| "Diagnostics".into()).into()],
+    );
     let mut registry = Registry::new();
     registry
-        .configure(vec![editor.into(), sidebar.clone().into(), outline.into()])
+        .configure(vec![
+            editor.into(),
+            sidebar.clone().into(),
+            outline.into(),
+            diagnostics.into(),
+        ])
         .await?;
 
     let panels = registry.observe::<Panels>();
@@ -81,6 +95,11 @@ async fn workspace() -> HookResult {
             vec![Binding::new::<Panels>(|| "search".into()).into()],
         )
         .await?;
+
+    show_diagnostics.set(true);
+    registry.apply_queued_replacements().await?;
+    show_diagnostics.set(false);
+    registry.apply_queued_replacements().await?;
 
     // The same controller stays available while its slot is empty.
     let outline = registry

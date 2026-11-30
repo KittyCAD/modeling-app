@@ -11,7 +11,7 @@ cargo run --manifest-path packages/plankton-rust/Cargo.toml --example document_w
 
 The editor receives the document's title signal at construction and contributes
 the title to the panel list. A subscriber prints updates after document edits,
-sidebar replacement, and outline plugin toggles. The plugin can turn its
+sidebar replacement, a diagnostics feature flag, and outline plugin toggles. The plugin can turn its
 outline off, let the document change, and restore the outline for the current
 title. See the [example](examples/document_workspace.rs).
 
@@ -67,6 +67,7 @@ service before entering the Facet source.
 Declare which signals can invalidate a binding with `depending_on`. Share a
 `ReadSignal<T>` with consumers that need to read or declare a dependency on the
 value. Keep the writable `Signal<T>` with the code that owns updates.
+Use `ReadSignal::subscribe` to listen to writes directly.
 
 ```rust
 let title = Signal::new(String::from("sketch.kcl"));
@@ -117,6 +118,14 @@ The controller passes `&mut Registry` when it calls `ScopedSlot::replace`. The
 handle is tied to the registry and acquired instance that created it. It works
 while that instance owns the slot as a direct child, including through a static
 group. Removing and reacquiring the owner invalidates the old handle.
+
+For a signal-driven feature gate, subscribe in the owner's startup hook and
+drop the subscription in its cleanup hook. The listener calls
+`ScopedSlot::request_replace` to queue new children. The host calls
+`registry.apply_queued_replacements().await` at its next update boundary. The
+drain finishes any pending reconciliation, applies the latest queued request
+per slot, and discards requests for removed owners and slots. An applied
+replacement can still fail and report the usual registry errors.
 
 ## Planning and inspection
 

@@ -133,6 +133,16 @@ pub struct ScopedSlot {
 }
 
 impl ScopedSlot {
+    /// Request replacement at the registry's next queue drain. This can be
+    /// called from a subscription while the registry is busy with cleanup.
+    pub fn request_replace(&self, children: Vec<Extension>) {
+        if let Some(published) = self.published.upgrade()
+            && self.lifetime.strong_count() != 0
+        {
+            published.queue_replacement(self.clone(), children);
+        }
+    }
+
     /// Replace the slot's children using the Registry that acquired its owner.
     pub async fn replace(
         &self,

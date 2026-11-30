@@ -84,6 +84,21 @@ impl<T> ReadSignal<T> {
         self.state.value.borrow().clone()
     }
 
+    /// Receive the current value on each write until the subscription is dropped.
+    /// Registration does not invoke the listener.
+    pub fn subscribe(&self, listener: impl Fn(T) + 'static) -> Subscription
+    where
+        T: Clone + 'static,
+    {
+        let state = Rc::downgrade(&self.state);
+        self.notifier().subscribe(move || {
+            if let Some(state) = state.upgrade() {
+                let value = state.value.borrow().clone();
+                listener(value);
+            }
+        })
+    }
+
     pub(crate) fn notifier(&self) -> &Rc<Notifier> {
         &self.state.changes
     }
