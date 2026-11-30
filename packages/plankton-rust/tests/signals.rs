@@ -231,3 +231,45 @@ fn cleanup_stops_subscriptions_before_the_replacement_is_delivered() {
         assert_eq!(registry.get::<Labels>(), ["search"]);
     });
 }
+
+#[test]
+fn caller_projections_follow_signal_writes_and_graph_replacement() {
+    futures_lite::future::block_on(async {
+        let title = Signal::new("draft");
+        let source = Binding::new::<Labels>({
+            let title = title.read_only();
+            move || title.get()
+        })
+        .depending_on(&title);
+        let sidebar = slot(vec![source.into()]);
+        let mut registry = Registry::new();
+        registry
+            .configure(vec![sidebar.clone().into()])
+            .await
+            .unwrap();
+
+        let projected = registry
+            .observe::<Labels>()
+            .map(|labels| labels.join(" "))
+            .map(|label| label.to_uppercase());
+        assert_eq!(projected.get().unwrap(), "DRAFT");
+
+        let updates = Rc::new(RefCell::new(Vec::new()));
+        let _subscription = projected
+            .subscribe({
+                let updates = updates.clone();
+                move |label| updates.borrow_mut().push(label)
+            })
+            .unwrap();
+        assert!(updates.borrow().is_empty());
+
+        title.set("edited");
+        registry
+            .replace(&sidebar, vec![Binding::new::<Labels>(|| "search").into()])
+            .await
+            .unwrap();
+        title.set("detached");
+        assert_eq!(*updates.borrow(), ["EDITED", "SEARCH"]);
+        assert_eq!(projected.get().unwrap(), "SEARCH");
+    });
+}

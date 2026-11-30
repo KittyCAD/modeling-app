@@ -323,7 +323,10 @@ impl<T> Observation<T> {
         }
     }
 
-    pub(crate) fn map<U>(self, project: impl Fn(T) -> U + 'static) -> Observation<U>
+    /// Lazily project this observation using the same published snapshot.
+    /// Subscribers receive the original observation's invalidations, even
+    /// when the projected value is equal. Keep the projection free of effects.
+    pub fn map<U>(self, project: impl Fn(T) -> U + 'static) -> Observation<U>
     where
         T: 'static,
     {

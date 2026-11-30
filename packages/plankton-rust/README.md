@@ -88,6 +88,9 @@ invalidations and delivers them after cleanup and startup finish. If acquisition
 fails, writes to shared signals still take effect and subscribers read the
 previously published graph. Facet sources and combiners should remain pure.
 Subscriptions installed by an instance can be dropped in its startup cleanup.
+Use `Observation::map` to derive a value from the same snapshot. The projection
+shares the original observation's invalidations, so subscribers can receive
+equal projected values. Keep projections free of effects.
 
 ## Plugins
 
@@ -192,3 +195,18 @@ errors returned from hooks. Panics follow ordinary Rust unwinding.
 
 This prototype uses a single-threaded registry. The application supplies its
 executor.
+
+## Testing
+
+Run the suite, the compile-fail examples, and a focused planner mutation run
+from the crate directory.
+
+```sh
+cargo nextest run
+cargo test --doc
+cargo mutants --test-tool nextest --file src/planner.rs
+```
+
+The property tests generate small dependency graphs and sequences of root
+changes. They check plans and mounted instances against an independent
+reachability model.

@@ -10,3 +10,4 @@ unsafe_code = "forbid"
 
 [dev-dependencies]
 futures-lite = "2.6.1"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
