@@ -106,6 +106,8 @@ pub enum RegistryError {
     DependencyMismatch(String),
     RetainedFactoryChanged(Origin),
     DependencyCycle(Vec<ItemPath>),
+    /// A closed path of Facet names, in input-to-dependent order.
+    FacetDependencyCycle(Vec<&'static str>),
     LifetimeCycle(Vec<Origin>),
     Create {
         origin: Origin,
@@ -149,6 +151,9 @@ impl fmt::Display for RegistryError {
                     write!(f, " -> {path}")?;
                 }
                 Ok(())
+            }
+            Self::FacetDependencyCycle(names) => {
+                write!(f, "cyclic Facet dependency: {}", names.join(" -> "))
             }
             Self::LifetimeCycle(origins) => {
                 f.write_str("cyclic factory lifetimes")?;
@@ -283,10 +288,26 @@ impl Published {
         }
         let _notifying = ActiveFlag::begin(&self.notifying);
         loop {
-            let keys = std::mem::take(&mut *self.dirty.borrow_mut());
+            let mut keys = std::mem::take(&mut *self.dirty.borrow_mut());
             if keys.is_empty() {
                 break;
             }
+            let snapshot = self.snapshot.borrow().clone();
+            let mut facets = keys
+                .iter()
+                .filter_map(|key| match key {
+                    ObservationKey::Value(facet) => Some(*facet),
+                    ObservationKey::Debug(_) => None,
+                })
+                .collect::<Vec<_>>();
+            while let Some(facet) = facets.pop() {
+                for dependent in snapshot.dependents_of(facet) {
+                    if keys.insert(ObservationKey::Value(dependent)) {
+                        facets.push(dependent);
+                    }
+                }
+            }
+
             for key in keys {
                 let observers = self.observers.borrow().get(&key).cloned();
                 if let Some(observers) = observers {
@@ -741,10 +762,15 @@ impl Registry {
         };
         let result = draft
             .acquire(&roots, None, None, self)
-            .and_then(|()| draft.disposal_order(true));
+            .and_then(|()| draft.disposal_order(true))
+            .and_then(|order| {
+                let snapshot = draft.snapshot();
+                snapshot.validate_facet_dependencies()?;
+                Ok((order, snapshot))
+            });
         drop(acquisition);
-        let disposal = match result {
-            Ok(order) => order,
+        let (disposal, snapshot) = match result {
+            Ok(published) => published,
             Err(cause) => {
                 return Settlement::Rollback {
                     cause,
@@ -753,7 +779,6 @@ impl Registry {
             }
         };
 
-        let snapshot = draft.snapshot();
         self.roots = roots;
         let mut previous = std::mem::replace(&mut self.mounted, draft.mounted);
         let previous_disposal = std::mem::replace(&mut self.disposal, disposal);

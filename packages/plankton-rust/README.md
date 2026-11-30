@@ -92,6 +92,25 @@ Use `Observation::map` to derive a value from the same snapshot. The projection
 shares the original observation's invalidations, so subscribers can receive
 equal projected values. Keep projections free of effects.
 
+## Facet dependencies
+
+Use `Binding::from_facets` when a contribution depends on another Facet's
+combined value. Declare each input with `facet_input` and use `zip` to read more
+than one.
+
+```rust
+let total = Binding::from_facets::<Total, _>(
+    facet_input::<Width>().zip(facet_input::<Height>()),
+    |(width, height)| width * height,
+);
+```
+
+Inputs are read from the snapshot being evaluated, including when reading an old
+snapshot after replacement. The registry rejects cycles among effective bindings
+before publication. A signal write or graph change invalidates each dependent
+Facet once per notification batch, including when several dependency paths
+reach the same Facet.
+
 ## Plugins
 
 `create_plugin` combines a factory, a scoped slot, and a record in the

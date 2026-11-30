@@ -1,13 +1,15 @@
 use std::{
     any::{Any, TypeId, type_name},
     cell::Cell,
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fmt,
     marker::PhantomData,
     rc::Rc,
 };
 
-use crate::{Origin, ReadSignal, RegistryInspection, ServiceHandle, signal::Notifier};
+use crate::{
+    Origin, ReadSignal, RegistryError, RegistryInspection, ServiceHandle, signal::Notifier,
+};
 
 thread_local! {
     static EVALUATING_FACET: Cell<bool> = const { Cell::new(false) };
@@ -144,6 +146,48 @@ impl fmt::Display for ServiceResolutionError {
 
 impl std::error::Error for ServiceResolutionError {}
 
+/// Declared Facet inputs and the typed values they supply from one snapshot.
+pub struct FacetInputs<T> {
+    facets: Vec<TypeId>,
+    read: Box<dyn Fn(&Snapshot) -> T>,
+}
+
+/// Declare a dependency on a Facet's combined output.
+pub fn facet_input<F: Facet>() -> FacetInputs<F::Output> {
+    FacetInputs {
+        facets: vec![TypeId::of::<F>()],
+        read: Box::new(Snapshot::get::<F>),
+    }
+}
+
+impl<T: 'static> FacetInputs<T> {
+    /// Read both sets of inputs from the same snapshot.
+    pub fn zip<U: 'static>(self, other: FacetInputs<U>) -> FacetInputs<(T, U)> {
+        let mut facets = self.facets;
+        facets.extend(other.facets);
+        let (left, right) = (self.read, other.read);
+        FacetInputs {
+            facets,
+            read: Box::new(move |snapshot| (left(snapshot), right(snapshot))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct FacetKey {
+    name: &'static str,
+    id: TypeId,
+}
+
+impl FacetKey {
+    fn of<F: Facet>() -> Self {
+        Self {
+            name: type_name::<F>(),
+            id: TypeId::of::<F>(),
+        }
+    }
+}
+
 type Install = dyn Fn(&Binding, &mut Snapshot, ContributionInfo);
 
 /// Cloning a binding preserves its graph identity. Creating another binding
@@ -153,6 +197,7 @@ pub struct Binding {
     pub(crate) options: Rc<BindingOptions>,
     pub(crate) install: Rc<Install>,
     signals: Vec<Rc<Notifier>>,
+    facet_inputs: Vec<TypeId>,
 }
 
 impl Binding {
@@ -168,7 +213,26 @@ impl Binding {
         source: impl Source<F::Input> + 'static,
         options: BindingOptions,
     ) -> Self {
-        Self::for_facet::<F>(move |_| source(), options)
+        Self::for_facet::<F>(move |_, _| source(), options)
+    }
+
+    /// Contribute a value derived from explicitly declared Facet outputs.
+    pub fn from_facets<F: Facet, T: 'static>(
+        inputs: FacetInputs<T>,
+        source: impl Fn(T) -> F::Input + 'static,
+    ) -> Self {
+        Self::from_facets_with_options::<F, T>(inputs, source, BindingOptions::default())
+    }
+
+    pub fn from_facets_with_options<F: Facet, T: 'static>(
+        inputs: FacetInputs<T>,
+        source: impl Fn(T) -> F::Input + 'static,
+        options: BindingOptions,
+    ) -> Self {
+        let FacetInputs { facets, read } = inputs;
+        let mut binding = Self::for_facet::<F>(move |snapshot, _| source(read(snapshot)), options);
+        binding.facet_inputs = facets;
+        binding
     }
 
     /// Invalidate this binding's Facet when the signal is written.
@@ -192,13 +256,13 @@ impl Binding {
         options: BindingOptions,
     ) -> Self {
         Self::for_facet::<Providers<S>>(
-            move |origin| (origin.clone(), Rc::clone(&capability)),
+            move |_, origin| (origin.clone(), Rc::clone(&capability)),
             options,
         )
     }
 
     fn for_facet<F: Facet>(
-        read: impl Fn(&Origin) -> F::Input + 'static,
+        read: impl Fn(&Snapshot, &Origin) -> F::Input + 'static,
         options: BindingOptions,
     ) -> Self {
         let read: Rc<Read<F::Input>> = Rc::new(read);
@@ -208,6 +272,7 @@ impl Binding {
                 snapshot.insert::<F>(binding, info, read.clone());
             }),
             signals: Vec::new(),
+            facet_inputs: Vec::new(),
         }
     }
 }
@@ -227,7 +292,7 @@ impl<S: Service> Facet for Providers<S> {
     }
 }
 
-type Read<I> = dyn Fn(&Origin) -> I;
+type Read<I> = dyn Fn(&Snapshot, &Origin) -> I;
 
 struct Entry<I> {
     info: ContributionInfo,
@@ -276,6 +341,8 @@ pub struct Snapshot {
     pub(crate) inspection: RegistryInspection,
     facets: HashMap<TypeId, Box<dyn Any>>,
     effective: HashMap<TypeId, EffectiveBindings>,
+    // Edges run from inputs to the Facets they can invalidate.
+    facet_dependents: HashMap<TypeId, BTreeSet<FacetKey>>,
     pub(crate) signal_dependents: HashMap<*const Notifier, SignalDependents>,
 }
 
@@ -295,7 +362,7 @@ impl Snapshot {
         F::combine(
             entries
                 .iter()
-                .map(|entry| (entry.read)(&entry.info.origin))
+                .map(|entry| (entry.read)(self, &entry.info.origin))
                 .collect(),
         )
     }
@@ -348,6 +415,48 @@ impl Snapshot {
             .filter(move |key| self.effective.get(key) != previous.effective.get(key))
     }
 
+    pub(crate) fn dependents_of(&self, facet: TypeId) -> impl Iterator<Item = TypeId> + '_ {
+        self.facet_dependents
+            .get(&facet)
+            .into_iter()
+            .flatten()
+            .map(|key| key.id)
+    }
+
+    pub(crate) fn validate_facet_dependencies(&self) -> Result<(), RegistryError> {
+        let dependents: BTreeSet<_> = self.facet_dependents.values().flatten().copied().collect();
+        let mut visited = HashSet::new();
+        let mut active = Vec::new();
+        for facet in dependents {
+            self.visit_facet(facet, &mut visited, &mut active)?;
+        }
+        Ok(())
+    }
+
+    fn visit_facet(
+        &self,
+        facet: FacetKey,
+        visited: &mut HashSet<TypeId>,
+        active: &mut Vec<FacetKey>,
+    ) -> Result<(), RegistryError> {
+        if let Some(start) = active.iter().position(|key| key.id == facet.id) {
+            let cycle = active[start..]
+                .iter()
+                .chain(std::iter::once(&facet))
+                .map(|key| key.name)
+                .collect();
+            return Err(RegistryError::FacetDependencyCycle(cycle));
+        }
+        if visited.insert(facet.id) {
+            active.push(facet);
+            for &dependent in self.facet_dependents.get(&facet.id).into_iter().flatten() {
+                self.visit_facet(dependent, visited, active)?;
+            }
+            active.pop();
+        }
+        Ok(())
+    }
+
     fn insert<F: Facet>(
         &mut self,
         binding: &Binding,
@@ -380,6 +489,13 @@ impl Snapshot {
                 })
                 .facets
                 .insert(facet);
+        }
+        let dependent = FacetKey::of::<F>();
+        for &dependency in &binding.facet_inputs {
+            self.facet_dependents
+                .entry(dependency)
+                .or_default()
+                .insert(dependent);
         }
         contributions.entries.push(Entry { info, read });
     }

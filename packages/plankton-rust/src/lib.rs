@@ -9,8 +9,8 @@ mod service;
 mod signal;
 
 pub use contract::{
-    Binding, BindingOptions, ContributionInfo, Facet, Precedence, Resolution, Service,
-    ServiceDebug, ServiceResolutionError, Snapshot, Source,
+    Binding, BindingOptions, ContributionInfo, Facet, FacetInputs, Precedence, Resolution, Service,
+    ServiceDebug, ServiceResolutionError, Snapshot, Source, facet_input,
 };
 pub use factory::{
     Dependencies, Extension, Factory, HookError, HookResult, Instance, Scope, ScopedSlot, slot,
