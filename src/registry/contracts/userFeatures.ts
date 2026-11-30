@@ -1,7 +1,7 @@
 import { inputs, observeService } from '@src/registry/inputs'
-import type { Feature } from '@kittycad/lib'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
+  UserFeatureFlag,
   UserFeaturesActorRef,
   UserFeaturesContext,
   UserFeaturesService,
@@ -18,7 +18,7 @@ export type UserFeaturesRegistryService = UserFeaturesService & {
   contextSignal: ReadonlySignal<UserFeaturesContext>
   ready: ReadonlySignal<boolean>
   useContext: () => UserFeaturesContext
-  useHas: (featureFlagId: Feature, defaultValue: boolean) => boolean
+  useHas: (featureFlagId: UserFeatureFlag, defaultValue: boolean) => boolean
 }
 export const userFeaturesContract = contract({
   userFeaturesService: service<UserFeaturesRegistryService>('user-features'),

@@ -22,6 +22,7 @@ import {
 } from '@src/lib/toolbar'
 import { reportRejection } from '@src/lib/trap'
 import { modelingMachine } from '@src/machines/modelingMachine'
+import { SOLIDWORKS_EXPORT_FEATURE } from '@src/machines/userFeaturesMachine'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { keymapService } from '@src/registry/contracts/keymap'
@@ -49,8 +50,8 @@ export const ModelingMachineProvider = ({
   children: React.ReactNode
 }) => {
   useSignals()
-  const { machineManager, commands, settings, layout, project, registry } =
-    useApp()
+  const app = useApp()
+  const { machineManager, commands, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const settingsValues = settings.useSettings()
@@ -100,6 +101,19 @@ export const ModelingMachineProvider = ({
         commandBarActor: commands.actor,
         fileName: file?.name,
         projectRef: theProject,
+        solidworksExport: {
+          token: () => {
+            const token = app.auth.token.value
+            if (
+              app.auth.isLoggedIn.value &&
+              app.userFeatures.context.value.token === token &&
+              app.userFeatures.has(SOLIDWORKS_EXPORT_FEATURE, false)
+            ) {
+              return token
+            }
+          },
+          getOpenCode: (path) => app.project?.findEditor(path)?.[1].code,
+        },
         // React Suspense will await this
         wasmInstance,
         store: {

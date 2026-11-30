@@ -140,7 +140,7 @@ export async function exportSketchToDxf(
       blob: Blob,
       filename: string,
       toastId: string
-    ) => Promise<void>
+    ) => Promise<unknown>
   }
 ): Promise<boolean | Error> {
   const {

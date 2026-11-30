@@ -38,7 +38,7 @@ const save_ = async (
           id: toastId,
           duration: 10_000,
         })
-        return
+        return true
       }
 
       // Open a dialog to save the file.
@@ -57,12 +57,13 @@ const save_ = async (
       // Return early.
       if (filePathMeta.canceled) {
         toast.dismiss(toastId)
-        return
+        return false
       }
 
       // Write the file.
       await fileOperations.writeFile(filePathMeta.filePath, file.contents)
       toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
+      return true
     } else {
       // Download the file to the user's computer.
       // Now we need to download the files to the user's downloads folder.
@@ -71,12 +72,13 @@ const save_ = async (
       // Create a new blob.
       const blob = new Blob([file.contents])
       // Save the file.
-      await browserSaveFile(blob, file.name, toastId)
+      return await browserSaveFile(blob, file.name, toastId)
     }
   } catch (e) {
     // TODO: do something real with the error.
     console.error('export error', e)
     toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
+    return false
   }
 }
 

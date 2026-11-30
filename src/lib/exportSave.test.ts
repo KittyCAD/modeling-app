@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(
-    async (_blob: Blob, _name: string, _toastId: string) => {}
+    async (_blob: Blob, _name: string, _toastId: string) => true
   ),
 }))
 

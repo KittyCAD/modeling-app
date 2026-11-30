@@ -103,7 +103,7 @@ export const browserSaveFile = async (
       await writable.write(blob)
       await writable.close()
       toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
-      return
+      return true
     } catch (err: unknown) {
       const name = errorName(err)
 
@@ -113,13 +113,15 @@ export const browserSaveFile = async (
       } else if (name === 'NotAllowedError' || name === 'SecurityError') {
         // Slow exports can outlive the user activation required by the picker.
         saveWithDownloadLink(blob, suggestedName, toastId)
+        return true
       } else {
         console.error(name, err)
         toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
       }
-      return
+      return false
     }
   }
   // Fallback if the File System Access API is not supported…
   saveWithDownloadLink(blob, suggestedName, toastId)
+  return true
 }

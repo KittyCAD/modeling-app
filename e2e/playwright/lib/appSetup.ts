@@ -8,7 +8,7 @@ import {
   playwrightPluginSettings,
   playwrightProjectLibraries,
 } from '@e2e/playwright/storageStates'
-import type { Feature } from '@kittycad/lib'
+import type { UserFeatureFlag } from '@src/machines/userFeaturesMachine'
 import type { BrowserContext, Page, Request, TestInfo } from '@playwright/test'
 import { expect } from '@playwright/test'
 import {
@@ -214,7 +214,7 @@ export async function setup(
   context: BrowserContext,
   page: Page,
   testInfo?: TestInfo,
-  userFeatures: readonly Feature[] = [],
+  userFeatures: readonly UserFeatureFlag[] = [],
   {
     cloudSyncEnabled = false,
     reload = true,
