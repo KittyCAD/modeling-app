@@ -12,7 +12,7 @@ import { reportRejection } from '@src/lib/trap'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   MODE_MODELING_KEYMAP_SCOPE,
-  type KeymapService,
+  type ReadClickBindings,
 } from '@src/registry/contracts/keymap'
 import { uuidv4 } from '@src/lib/utils'
 import styles from './selectionAdapter.module.css'
@@ -66,7 +66,7 @@ export function attachSceneSelectionInput(
   canvas: HTMLCanvasElement,
   controls: Pick<CameraControls, 'wasDragging' | 'hoverPickingDisabled'>,
   selection: SceneSelectionController,
-  keymap?: Pick<KeymapService, 'matchClick'>
+  keymap?: ReadClickBindings
 ) {
   const previousTabIndex = canvas.getAttribute('tabindex')
   const hadFocusStyle = canvas.classList.contains(styles.pickingSurface)

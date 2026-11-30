@@ -27,8 +27,11 @@ import {
 
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import { CANVAS_DRAG_THRESHOLD_PX } from '@src/clientSideScene/sceneConstants'
-import { mouseDragChord, resolveCameraDrag } from '@src/lib/cameraDragBindings'
-import type { KeymapService } from '@src/registry/contracts/keymap'
+import { resolveCameraDrag } from '@src/lib/cameraDragBindings'
+import {
+  mouseDragChord,
+  type ReadPointerBindings,
+} from '@src/registry/contracts/keymap'
 
 import {
   DEBUG_SHOW_INTERSECTION_PLANE,
@@ -198,7 +201,7 @@ export class CameraControls {
   pendingRotation: Vector2 | null = null
   pendingPan: Vector3 | null = null
   interactionGuards: MouseGuard = cameraMouseDragGuards.Zoo
-  dragKeymap?: Pick<KeymapService, 'keymap'>
+  readPointerBindings?: ReadPointerBindings
   isFovAnimationInProgress = false
   perspectiveFovBeforeOrtho = 45
   touchControlManager: HammerManager | null = null
@@ -2020,20 +2023,20 @@ export class CameraControls {
   ): CameraDragInteractionType | 'none' => {
     // We just need to send any start value to the engine for touch.
     // I chose "rotate" because it's the 1-finger gesture
+    const isTouch = 'pointerType' in event && event.pointerType === 'touch'
+    const keymap =
+      isTouch || event instanceof WheelEvent
+        ? undefined
+        : this.readPointerBindings?.()
     let initialInteractionType: interactionType | 'none'
-    if ('pointerType' in event && event.pointerType === 'touch') {
+    if (isTouch) {
       initialInteractionType = 'rotate'
-    } else if (this.dragKeymap && !(event instanceof WheelEvent)) {
-      initialInteractionType = resolveCameraDrag(
-        this.dragKeymap.keymap.peek().items,
-        this.interactionGuards,
-        event,
-        {
-          pan: this.enablePan,
-          rotate: this.enableRotate,
-          zoom: this.enableZoom,
-        }
-      )
+    } else if (keymap) {
+      initialInteractionType = resolveCameraDrag(keymap.matchDrag(event), {
+        pan: this.enablePan,
+        rotate: this.enableRotate,
+        zoom: this.enableZoom,
+      })
     } else {
       initialInteractionType = _getInteractionType(
         this.interactionGuards,

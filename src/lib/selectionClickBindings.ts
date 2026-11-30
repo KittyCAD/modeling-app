@@ -1,9 +1,9 @@
 import {
   clickEventToKeymapChord,
   type KeymapDocumentBinding,
-  type KeymapService,
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+  type ReadClickBindings,
 } from '@src/registry/contracts/keymap'
 
 const selectionClickActions = [
@@ -28,16 +28,17 @@ export const selectionClickBindings: readonly KeymapDocumentBinding[] =
     title,
     when: [MODE_MODELING_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
     keystrokes: [chord],
+    pointer: { kind: 'click', buttons: [0] },
   }))
 
-export function isSelectionClickCommand(command: string) {
+function isSelectionClickCommand(command: string) {
   return selectionClickActions.some((action) => action.command === command)
 }
 
 export type SelectionClickIntent = { additive: boolean; clearOnMiss: boolean }
 
 export function resolveSelectionClick(
-  keymap: Pick<KeymapService, 'matchClick'> | undefined,
+  readClickBindings: ReadClickBindings | undefined,
   event: MouseEvent,
   scope:
     | typeof MODE_MODELING_KEYMAP_SCOPE
@@ -47,6 +48,7 @@ export function resolveSelectionClick(
   const chord = clickEventToKeymapChord(event)
   if (!chord) return undefined
 
+  const keymap = readClickBindings?.()
   const binding = keymap?.matchClick(event, [scope], (item) =>
     isSelectionClickCommand(item.command)
   )

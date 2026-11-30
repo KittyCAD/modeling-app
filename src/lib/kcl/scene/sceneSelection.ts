@@ -10,7 +10,7 @@ import {
 } from '@src/lib/kcl/scene/selectionAdapter'
 import { isRecord } from '@src/lib/utils'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
-import type { KeymapService } from '@src/registry/contracts/keymap'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 
 /**
  * Creates selection for one KCL scene. Picks use this scene's connection and
@@ -22,7 +22,7 @@ export function createKclSceneSelection(
   manager: ConnectionManager,
   sceneInfra: SceneInfra,
   runtime: KclRuntime,
-  keymap?: Pick<KeymapService, 'matchClick'>
+  keymap?: ReadClickBindings
 ) {
   const sceneId = Symbol('scene')
   const selection = createSceneSelection(

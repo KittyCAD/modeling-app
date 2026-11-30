@@ -92,29 +92,60 @@ export type PersistedKeymap = {
   bindings: readonly KeymapBinding[]
 }
 
-export type KeymapItem = KeymapBinding & {
-  id: string
-  title: string
-  source: string
+export type ClickBinding = {
+  kind: 'click'
+  buttons: readonly number[]
 }
 
-export type KeymapItemInput = KeymapBindingInput & {
+export type PointerBindingReset = {
   id: string
-  title: string
-  source: string
+  label: string
+  itemLabel: string
 }
 
-export type KeymapDocumentBinding = KeymapBinding & {
-  id: string
-  title: string
-  source?: string
+export type DragBinding = {
+  kind: 'drag'
+  resetGroup?: PointerBindingReset
+  matchesDefault?: (event: MouseEvent) => boolean
 }
 
-export type KeymapDocumentBindingInput = KeymapBindingInput & {
-  id: string
-  title: string
-  source?: string
+export type PointerBinding = ClickBinding | DragBinding
+// Pointer metadata is contributed by the action owner. Drag chord strings
+// in the existing keymap file format are independent alternatives.
+type KeymapBindingMetadata = { pointer?: PointerBinding }
+
+export type DragBindingMatch = {
+  command: string
+  isOverride: boolean
 }
+
+export type KeymapItem = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
+
+export type KeymapItemInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
+
+export type KeymapDocumentBinding = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
+
+export type KeymapDocumentBindingInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
 
 export type KeymapDocument = {
   source: string
@@ -153,7 +184,16 @@ export type KeymapItemAvailability = (item: KeymapItem) => boolean
 
 export type KeymapSource = 'global' | 'codeMirror'
 
+export type ReadClickBindings = () =>
+  | Pick<KeymapService, 'matchClick'>
+  | undefined
+
+export type ReadPointerBindings = () =>
+  | Pick<KeymapService, 'matchClick' | 'matchDrag'>
+  | undefined
+
 export type KeymapService = {
+  matchDrag: (event: MouseEvent) => readonly DragBindingMatch[]
   keymap: ReadonlySignal<KeymapTree>
   persistedKeymap: ReadonlySignal<PersistedKeymap>
   partialMatch: ReadonlySignal<boolean>
@@ -266,6 +306,28 @@ export function clickEventToKeymapChord(event: MouseEvent) {
 export function isClickChord(chord: string) {
   const button = normalizeKeymapChord(chord).split('+').at(-1)
   return Object.values(clickChords).some((click) => click === button)
+}
+
+export function mouseDragChord(event: MouseEvent) {
+  const button = { 1: 'left', 2: 'right', 3: 'left-right', 4: 'middle' }[
+    event.buttons as 1 | 2 | 3 | 4
+  ]
+  if (!button) return undefined
+  return [
+    event.ctrlKey && 'ctrl',
+    event.metaKey && 'meta',
+    event.altKey && 'alt',
+    event.shiftKey && 'shift',
+    `${button}-drag`,
+  ]
+    .filter(Boolean)
+    .join('+')
+}
+
+export function isMouseDragChord(chord: string) {
+  return /(?:^|\+)(?:left|middle|right|left-right)-drag$/.test(
+    normalizeKeymapChord(chord)
+  )
 }
 
 type KeyboardEventKeyInput = Pick<
@@ -441,7 +503,7 @@ export function createKeymapTree(items: readonly KeymapItem[]): KeymapTree {
   const root = createKeymapTreeNode()
 
   for (const item of items) {
-    if (isUnboundKeymapCommand(item.command)) {
+    if (isUnboundKeymapCommand(item.command) || item.pointer?.kind === 'drag') {
       continue
     }
 
@@ -782,6 +844,7 @@ function normalizeKeymapItemInput(input: KeymapItemInput): KeymapItem {
   const binding = normalizeKeymapBindingInput(input)
   return {
     ...binding,
+    pointer: input.pointer,
     id: input.id,
     title: input.title,
     source: input.source,

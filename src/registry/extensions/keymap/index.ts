@@ -6,8 +6,6 @@ import { selectCommand } from '@src/lib/commandUtils'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
-import { cameraDragKeymap, isMouseDragChord } from '@src/lib/cameraDragBindings'
-import { cameraMouseDragGuards } from '@src/lib/cameraControls'
 import { isArray } from '@src/lib/utils'
 import {
   observations as commandsObservations,
@@ -35,19 +33,20 @@ import {
   createUnbindBinding,
   getKeymapItemWhen,
   isClickChord,
+  isMouseDragChord,
   type KeymapArguments,
   type KeymapItem,
   type KeymapService,
   type KeymapSource,
   keymapService,
-  keymapFacet,
   matchKeymapKeystrokes,
   normalizeEventKey,
+  normalizeKeymapChord,
   normalizePersistedKeymap,
   resolveKeymapItems,
+  mouseDragChord,
+  USER_KEYMAP_SOURCE,
 } from '@src/registry/contracts/keymap'
-import { observeService } from '@src/registry/inputs'
-import { settingsService } from '@src/registry/contracts/settings'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
@@ -73,14 +72,12 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
-    settings: observeService(settingsService),
   },
   key: 'keymap-extension',
   create: ({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
-    settings,
   }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
@@ -94,6 +91,21 @@ const keymapExtension: Factory = defineFactory({
           persistedKeymap.value
         )
       )
+    )
+    const dragBindings = computed(() =>
+      keymapSignal.value.items.flatMap((item) => {
+        if (item.pointer?.kind !== 'drag') return []
+        const isOverride = item.source === USER_KEYMAP_SOURCE
+        return [
+          {
+            match: { command: item.command, isOverride },
+            chords: item.keystrokes.map(normalizeKeymapChord),
+            matchesDefault: isOverride
+              ? undefined
+              : item.pointer.matchesDefault,
+          },
+        ]
+      })
     )
     const activeScopes = signal<readonly string[]>([
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
@@ -423,6 +435,18 @@ const keymapExtension: Factory = defineFactory({
         }
       },
       handleKeyDown,
+      matchDrag: (event) => {
+        if (suspendListeningCount > 0) return []
+        const chord = mouseDragChord(event)
+        if (!chord) return []
+
+        return dragBindings.value.flatMap(
+          ({ match, chords, matchesDefault }) =>
+            (matchesDefault ? matchesDefault(event) : chords.includes(chord))
+              ? [match]
+              : []
+        )
+      },
       matchClick: (event, scopes, isItemAvailable) => {
         if (suspendListeningCount > 0) return undefined
         const chord = clickEventToKeymapChord(event)
@@ -545,16 +569,6 @@ const keymapExtension: Factory = defineFactory({
         }
       },
       items: [
-        contribute(
-          keymapFacet,
-          () => {
-            const preset =
-              settings.current.value?.current.value.modeling.mouseControls
-                .currentSignal.value ?? 'Zoo'
-            return cameraDragKeymap(cameraMouseDragGuards[preset])
-          },
-          { key: 'camera-preset-drag-bindings' }
-        ),
         provide(commandScopeService, scopeServiceImpl),
         provide(keymapService, serviceImpl),
         ...DEFAULT_COMMAND_SCOPES.map((scope) =>

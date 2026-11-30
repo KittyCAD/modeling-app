@@ -6,8 +6,10 @@ import {
   findKeybindingConflict,
   formatKeybindingConflict,
   getKeybindingRows,
+  getPointerBindingResetGroups,
   type KeybindingRow,
   normalizeVisibleKeymapWhen,
+  removeKeymapOverrides,
   serializeKeymapWhen,
 } from '@src/components/Settings/keybindingRows'
 import Tooltip from '@src/components/Tooltip'
@@ -35,16 +37,12 @@ import {
   keymapBindingCanCollideWithTyping,
   keymapFacet,
   keymapService,
+  type PointerBinding,
+  mouseDragChord,
   normalizeEventKey,
   normalizeKeymapChord,
   USER_KEYMAP_SOURCE,
 } from '@src/registry/contracts/keymap'
-import { isSelectionClickCommand } from '@src/lib/selectionClickBindings'
-import {
-  isCameraDragCommand,
-  mouseDragChord,
-  resetCameraDragBindings,
-} from '@src/lib/cameraDragBindings'
 import { CANVAS_DRAG_THRESHOLD_PX } from '@src/clientSideScene/sceneConstants'
 import Fuse from 'fuse.js'
 import {
@@ -66,13 +64,7 @@ type SearchOption = {
   description?: string
 }
 
-function pointerBindingType(command: string) {
-  if (isSelectionClickCommand(command)) return 'click'
-  if (isCameraDragCommand(command)) return 'drag'
-  return undefined
-}
-
-function cameraDragConflicts(
+function dragBindingConflicts(
   rows: readonly KeybindingRow[],
   id: string,
   gestures: readonly string[]
@@ -82,7 +74,7 @@ function cameraDragConflicts(
       (row) =>
         row.id !== id &&
         row.state !== 'unbound' &&
-        isCameraDragCommand(row.command)
+        row.appItem?.pointer?.kind === 'drag'
     )
     .flatMap((row) =>
       gestures
@@ -140,9 +132,7 @@ export const AllKeybindingsFields = forwardRef(
       persistedKeymap.bindings
     )
     const [isAdding, setIsAdding] = useState(false)
-    const withoutCameraBindings = resetCameraDragBindings(
-      persistedKeymap.bindings
-    )
+    const resetGroups = getPointerBindingResetGroups(contributedKeymap.items)
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
       keymap
@@ -175,17 +165,25 @@ export const AllKeybindingsFields = forwardRef(
                 <CustomIcon className="w-5 h-5" name="refresh" />
                 Reset all
               </button>
-              <button
-                type="button"
-                className="px-2 py-1 text-sm disabled:pointer-events-none disabled:opacity-40"
-                disabled={
-                  withoutCameraBindings.length ===
-                  persistedKeymap.bindings.length
-                }
-                onClick={() => saveBindings(withoutCameraBindings)}
-              >
-                Reset camera bindings
-              </button>
+              {[...resetGroups.values()].map(({ group, commands }) => {
+                const remaining = removeKeymapOverrides(
+                  persistedKeymap.bindings,
+                  commands
+                )
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    className="px-2 py-1 text-sm disabled:pointer-events-none disabled:opacity-40"
+                    disabled={
+                      remaining.length === persistedKeymap.bindings.length
+                    }
+                    onClick={() => saveBindings(remaining)}
+                  >
+                    {group.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -234,11 +232,12 @@ export const AllKeybindingsFields = forwardRef(
                       )
                     }}
                     onRemoveBinding={(index) => {
-                      if (isCameraDragCommand(row.command)) {
+                      const pointer = row.appItem?.pointer
+                      if (pointer?.kind === 'drag' && pointer.resetGroup) {
                         saveBindings(
-                          resetCameraDragBindings(
+                          removeKeymapOverrides(
                             persistedKeymap.bindings,
-                            row.command
+                            new Set([row.command])
                           )
                         )
                         return
@@ -286,7 +285,7 @@ function KeybindingTableRow({
     readonly string[] | null
   >(null)
   const isEditing = draftKeystrokes !== null
-  const pointerBinding = pointerBindingType(row.command)
+  const pointerBinding = row.appItem?.pointer
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
   const visibleBinding = {
@@ -295,7 +294,7 @@ function KeybindingTableRow({
     when: row.when,
   }
   const conflict =
-    pointerBinding === 'drag'
+    pointerBinding?.kind === 'drag'
       ? undefined
       : findKeybindingConflict(rows, {
           id: row.id,
@@ -303,8 +302,8 @@ function KeybindingTableRow({
           when: row.when,
         })
   const dragConflicts =
-    pointerBinding === 'drag' && !isUnbound
-      ? cameraDragConflicts(rows, row.id, visibleKeystrokes)
+    pointerBinding?.kind === 'drag' && !isUnbound
+      ? dragBindingConflicts(rows, row.id, visibleKeystrokes)
       : []
   const duplicateOverride = dragConflicts.some(
     ({ row: other }) => other.state !== 'app'
@@ -342,7 +341,7 @@ function KeybindingTableRow({
     ) {
       onSaveBinding(
         createUnbindBinding(
-          pointerBinding === 'drag'
+          pointerBinding?.kind === 'drag'
             ? { ...row.appItem, keystrokes: row.keystrokes }
             : row.appItem
         ),
@@ -446,8 +445,9 @@ function KeybindingTableRow({
             {(row.state === 'override' || row.state === 'unbound') && (
               <IconButton
                 label={
-                  pointerBinding === 'drag'
-                    ? 'Reset to preset'
+                  pointerBinding?.kind === 'drag'
+                    ? (pointerBinding.resetGroup?.itemLabel ??
+                      'Restore default keybinding')
                     : 'Restore default keybinding'
                 }
                 icon="refresh"
@@ -455,7 +455,8 @@ function KeybindingTableRow({
               />
             )}
             {row.state !== 'unbound' &&
-              (pointerBinding !== 'drag' || row.keystrokes.length > 0) && (
+              (pointerBinding?.kind !== 'drag' ||
+                row.keystrokes.length > 0) && (
                 <IconButton
                   label={
                     row.state === 'user'
@@ -494,13 +495,14 @@ function NewKeybindingRow({
   const [argumentsText, setArgumentsText] = useState('')
   const [when, setWhen] = useState<readonly string[]>([BASE_KEYMAP_SCOPE])
   const [isListening, setIsListening] = useState(false)
-  const pointerBinding = pointerBindingType(command)
+  const appItem = rows.find((row) => row.command === command)?.appItem
+  const pointerBinding = appItem?.pointer
   const [error, setError] = useState<{
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
   } | null>(null)
   const conflict =
-    pointerBinding === 'drag'
+    pointerBinding?.kind === 'drag'
       ? undefined
       : findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
@@ -521,14 +523,14 @@ function NewKeybindingRow({
     }
 
     if (
-      pointerBinding === 'drag' &&
-      cameraDragConflicts(rows, command, keystrokes).some(
+      pointerBinding?.kind === 'drag' &&
+      dragBindingConflicts(rows, command, keystrokes).some(
         ({ row }) => row.state !== 'app'
       )
     ) {
       setError({
         field: 'keystrokes',
-        message: 'This drag is already assigned to a custom camera binding.',
+        message: 'This drag is already assigned to a custom binding.',
       })
       return
     }
@@ -566,13 +568,12 @@ function NewKeybindingRow({
           options={commandOptions}
           hasError={error?.field === 'command'}
           onChange={(next) => {
-            const nextPointerBinding = pointerBindingType(next)
-            if (nextPointerBinding !== pointerBinding) {
+            const nextItem = rows.find((row) => row.command === next)?.appItem
+            if (nextItem?.pointer !== pointerBinding) {
               setKeystrokes([])
-              const appItem = rows.find((row) => row.command === next)?.appItem
               setWhen(
-                nextPointerBinding
-                  ? (appItem?.when ?? [BASE_KEYMAP_SCOPE])
+                nextItem?.pointer
+                  ? getKeymapItemWhen(nextItem)
                   : [BASE_KEYMAP_SCOPE]
               )
             }
@@ -907,7 +908,7 @@ function KeystrokesField({
   onStopListening,
   onChange,
 }: {
-  pointerBinding: 'click' | 'drag' | undefined
+  pointerBinding: PointerBinding | undefined
   keymap: KeymapService | undefined
   value: readonly string[]
   isListening: boolean
@@ -957,11 +958,14 @@ function KeystrokesField({
       }}
       onPointerDown={(event) => {
         if (!isListening) return
-        if (pointerBinding === 'click' && event.button === 0) {
+        if (
+          pointerBinding?.kind === 'click' &&
+          pointerBinding.buttons.includes(event.button)
+        ) {
           const chord = clickEventToKeymapChord(event.nativeEvent)
           if (chord) onChange([chord])
         }
-        if (pointerBinding === 'drag' && event.pointerType !== 'touch') {
+        if (pointerBinding?.kind === 'drag' && event.pointerType !== 'touch') {
           press.current = {
             pointerId: event.pointerId,
             x: event.clientX,
@@ -999,19 +1003,19 @@ function KeystrokesField({
       {value.length > 0 ? (
         value.map((chord, index) => (
           <span key={`${chord}-${index}`} className="flex items-center gap-2">
-            {pointerBinding === 'drag' && index > 0 && <span>or</span>}
+            {pointerBinding?.kind === 'drag' && index > 0 && <span>or</span>}
             <kbd className="hotkey text-base">{formatKeymapChord(chord)}</kbd>
           </span>
         ))
       ) : (
         <span className="text-xs text-chalkboard-60 dark:text-chalkboard-50">
           {isListening
-            ? pointerBinding === 'drag'
+            ? pointerBinding?.kind === 'drag'
               ? 'Drag here with any modifiers'
-              : pointerBinding === 'click'
+              : pointerBinding?.kind === 'click'
                 ? 'Click here with any modifiers'
                 : 'Press keys...'
-            : pointerBinding === 'drag'
+            : pointerBinding?.kind === 'drag'
               ? 'Unbound. Click to record'
               : 'Click to record'}
         </span>

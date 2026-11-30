@@ -32,7 +32,7 @@ import {
   isPointerWithinConstraintPopupBridge,
   setUpOnDragAndSelectionClickCallbacks,
 } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
-import type { KeymapService } from '@src/registry/contracts/keymap'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import { Group, OrthographicCamera, Vector2, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -263,7 +263,7 @@ function setUpMoveToolCallbacks({
   }>
   snapToGrid?: boolean
   getSceneObjectByName?: (name: string) => Object3D | null
-  selectionKeymap?: Pick<KeymapService, 'matchClick'>
+  selectionKeymap?: ReadClickBindings
 }) {
   let callbacks: Record<string, unknown> = {}
   const gridRenderer = snapToGrid ? new InfiniteGridRenderer() : null
@@ -5549,7 +5549,7 @@ describe('setUpOnDragAndSelectionClickCallbacks onClick', () => {
       apiObjects: [sketch, point],
       sketchId: 10,
       selectedIds: [12],
-      selectionKeymap: {
+      selectionKeymap: () => ({
         matchClick: (event) =>
           event.ctrlKey
             ? {
@@ -5560,7 +5560,7 @@ describe('setUpOnDragAndSelectionClickCallbacks onClick', () => {
                 source: 'User',
               }
             : undefined,
-      },
+      }),
     })
     await onClick({
       mouseEvent: new MouseEvent('mouseup', { ctrlKey: true }),

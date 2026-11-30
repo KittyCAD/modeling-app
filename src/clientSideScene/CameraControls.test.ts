@@ -4,6 +4,7 @@ import type {
   OkModelingCmdResponse,
   WebSocketResponse,
 } from '@kittycad/lib'
+import type { ReadPointerBindings } from '@src/registry/contracts/keymap'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { promiseFactory } from '@src/lib/utils'
 import {
@@ -953,6 +954,62 @@ describe('camera frame ownership', () => {
 
     expect(send).not.toHaveBeenCalled()
     expect(cameraChanged).not.toHaveBeenCalled()
+  })
+
+  it('keeps an active drag and uses the replacement provider for the next one', () => {
+    vi.useFakeTimers()
+    const canvas = makeCanvas(256, 256)
+    canvas.setPointerCapture = vi.fn()
+    const { manager, controls } = makeCameraControls(canvas)
+    vi.advanceTimersToNextFrame()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
+
+    const provider = (
+      command: string
+    ): NonNullable<ReturnType<ReadPointerBindings>> => ({
+      matchClick: () => undefined,
+      matchDrag: (event) =>
+        event.buttons === 4 ? [{ command, isOverride: true }] : [],
+    })
+    let current = provider('zds.camera.panDrag')
+    controls.readPointerBindings = () => current
+    const down = () =>
+      controls.onMouseDown(
+        new PointerEvent('pointerdown', { clientX: 10, button: 1, buttons: 4 })
+      )
+    const move = (clientX: number) =>
+      controls.onMouseMove(
+        new PointerEvent('pointermove', { clientX, button: -1, buttons: 4 })
+      )
+    const up = () =>
+      controls.onMouseUp(
+        new PointerEvent('pointerup', { clientX: 65, button: 1, buttons: 0 })
+      )
+
+    down()
+    move(40)
+    current = provider('zds.camera.zoomDrag')
+    move(65)
+    up()
+    down()
+    move(65)
+    up()
+
+    expect(
+      send.mock.calls.flatMap(([request]) => {
+        if (request.type !== 'modeling_cmd_req') return []
+        const { cmd } = request
+        return cmd.type === 'camera_drag_start' ||
+          cmd.type === 'camera_drag_end'
+          ? [[cmd.type, cmd.interaction]]
+          : []
+      })
+    ).toEqual([
+      ['camera_drag_start', 'pan'],
+      ['camera_drag_end', 'pan'],
+      ['camera_drag_start', 'zoom'],
+      ['camera_drag_end', 'zoom'],
+    ])
   })
 
   it('flushes the final drag movement before ending the gesture and never sends it afterward', () => {
