@@ -262,15 +262,14 @@ test.describe(
             await toolbar.closePane(DefaultLayoutPaneID.Code)
             await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
           }
-          // The bracket is only visible in the lower-right of the default view
           if (await modelingDialog.locator.isVisible()) {
             await modelingDialog.moveTo({ x: 0, y: 80 })
           }
-          // This bracket wall stays clear of the dialog after scaling.
+          // The fitted bracket's top face stays clear of the dialog after scaling.
           const [clickBracketInScene] = await scene.makeSelectionHelpers({
             kind: 'bodyFace',
             id: 'de06675a-22ea-58f0-8413-18c53d9c17f9',
-            stream: { x: 0.75, y: 0.92, format: 'ratio' },
+            stream: { x: 0.75, y: 0.35, format: 'ratio' },
           })
           await clickBracketInScene()
           await expect(toolbar.selectionStatus).toContainText(/1 (path|face)/)
