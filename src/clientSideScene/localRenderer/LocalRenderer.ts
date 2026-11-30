@@ -77,13 +77,13 @@ import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js'
 import type GTAONode from 'three/examples/jsm/tsl/display/GTAONode.js'
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js'
 import {
-  color,
+  diffuseColor,
   frontFacing,
-  materialColor,
   mrt,
   normalView,
   output,
   pass,
+  renderGroup,
   select,
   uniform,
   vec3,
@@ -91,7 +91,9 @@ import {
 } from 'three/tsl'
 import {
   MeshStandardNodeMaterial,
+  type MeshStandardNodeMaterialParameters,
   type Node,
+  type NodeBuilder,
   type PassNode,
   RenderPipeline,
   WebGPURenderer,
@@ -252,7 +254,9 @@ export class LocalRenderer {
   private readonly modelBounds = new Box3()
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
-  private readonly backfaceColor = uniform(new Color())
+  // In renderGroup, which is updated in every render: three.js skips unchanged
+  // meshes, so they would miss a new color.
+  private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   /** The engine scene generation of the model on screen, once it has loaded. */
@@ -1650,17 +1654,56 @@ export class LocalRenderer {
 
 // The glTF materials are single-sided, but the engine draws the backs of faces
 // in the backface color, which shows on open surfaces.
-// This makes GLTFLoaderbuild doubleSided materials.
+// This makes GLTFLoader build double-sided materials.
 function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
-  const colorNode = select(frontFacing, color(materialColor), backfaceColor)
   return {
     name: 'zoo_backface_color',
-    getMaterialType: () => MeshStandardNodeMaterial,
+    getMaterialType: () => ModelMaterial,
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
-      params.colorNode = colorNode
+      params.backfaceColor = backfaceColor
       return null
     },
+  }
+}
+
+type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
+  backfaceColor?: Node<'color'> | null
+}
+
+class ModelMaterial extends MeshStandardNodeMaterial {
+  // If any property of a material is a node, such as colorNode, three.js updates
+  // all its meshes in every frame, even if they haven't changed. That is slow on
+  // models with thousands of faces. 
+  // It can't see # fields, so this has to be prefixed with "#"" instead of "private".
+  #backfaceColor: Node<'color'> | null
+
+  constructor({
+    backfaceColor = null,
+    ...parameters
+  }: ModelMaterialParameters = {}) {
+    super(parameters)
+    this.#backfaceColor = backfaceColor
+  }
+
+  // Part of the shader cache key, so it has to differ from the base class.
+  static get type() {
+    return 'ModelMaterial'
+  }
+
+  copy(source: this) {
+    super.copy(source)
+    this.#backfaceColor = source.#backfaceColor
+    return this
+  }
+
+  setupDiffuseColor(builder: NodeBuilder) {
+    super.setupDiffuseColor(builder)
+    if (this.#backfaceColor) {
+      diffuseColor.rgb.assign(
+        select(frontFacing, diffuseColor.rgb, this.#backfaceColor)
+      )
+    }
   }
 }
 
