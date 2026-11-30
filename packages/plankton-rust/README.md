@@ -238,15 +238,19 @@ executor.
 
 ## Testing
 
-Run the suite, the compile-fail examples, and a focused planner mutation run
-from the crate directory.
+CI runs the suite with Nextest and runs the compile-fail examples separately.
+Use the same commands from the crate directory.
 
 ```sh
-cargo nextest run
-cargo test --doc
-cargo mutants --test-tool nextest --file src/planner.rs
+cargo nextest run --locked
+cargo test --locked --doc
 ```
 
 The property tests generate small dependency graphs and sequences of root
 changes. They check plans and mounted instances against an independent
-reachability model.
+reachability model. To run a focused mutation check locally, install
+`cargo-mutants` and run the following command.
+
+```sh
+cargo mutants --test-tool nextest --file src/planner.rs
+```
