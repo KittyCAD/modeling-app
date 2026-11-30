@@ -8916,6 +8916,21 @@ type Color { | Red | Green | Red }
         assert_eq!(variable_f64(&result, "answer"), 136.0);
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn nested_imports_can_use_exports_from_an_earlier_dependency() {
+        let result = execute_with_modules(
+            "import outer from \"outer.kcl\"\nanswer = outer\n",
+            &[
+                ("base.kcl", "export value = 7\n"),
+                ("inner.kcl", "import value from \"base.kcl\"\nexport result = value + 1\n"),
+                ("outer.kcl", "import result from \"inner.kcl\"\nexport outer = result + 1\n"),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(variable_f64(&result, "answer"), 9.0);
+    }
+
     /// Like [`execute_with_modules`], with hints enabled for user declarations;
     /// see [`parse_execute_hinting_all`].
     async fn execute_with_modules_hinting_all(
