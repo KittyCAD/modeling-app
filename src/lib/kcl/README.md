@@ -374,8 +374,10 @@ per-view execution step would leave the other connections without geometry.
 ## Registry discovery
 
 Importing the KCL contribution does not start the legacy app or initialize WASM.
-The registry can discover editor modes before native resources are available.
-Renderer and tool implementations load when needed. Native file-type queries
+The registry can discover editor modes and load the Modeling presentation before
+native resources are available. Loading those modules does not create a scene;
+the view context owns connection startup and native allocation. The machine
+implementation is loaded when its behavior provider is acquired. Native file-type queries
 use the supplied module through
 [wasmFileExtensions](../../lang/wasmFileExtensions.ts), independently of WASM
 startup helpers.

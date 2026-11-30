@@ -52,7 +52,7 @@ import {
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
-import { KclSceneLoader as KclScene } from '@src/lib/kcl/modeling/KclSceneLoader'
+import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
