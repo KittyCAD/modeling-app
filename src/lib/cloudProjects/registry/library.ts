@@ -1,7 +1,30 @@
+import type { ProjectLibraryResponse } from '@kittycad/lib'
 import { computed, effect, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { createElement } from 'react'
+import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
+import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
+import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
+import {
+  canDeleteCloudLibrary,
+  createCloudLibraryDeleteCommand,
+  DELETE_CLOUD_LIBRARY_COMMAND,
+} from '@src/lib/cloudProjects/libraryDeletion'
+import {
+  apiProjectLibraries,
+  apiProjectLibraryId,
+  getApiProjectLibraryId,
+} from '@src/lib/cloudProjects/apiProjectLibraries'
+import { createCloudLibraryCommand } from '@src/lib/cloudProjects/commands'
+import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
+import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
-import { listRemoteProjectLibraries } from '@src/lib/cloudProjects/runtime/api'
+import {
+  listRemoteProjectLibraries,
+  createRemoteProjectLibrary,
+  deleteRemoteProjectLibrary,
+} from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   PROJECT_ENTRYPOINT,
@@ -16,15 +39,14 @@ import {
   getDefaultCloudProjectLibrarySetting,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
 } from '@src/lib/projectLibraries'
-import {
-  apiProjectLibraries,
-  apiProjectLibraryId,
-  isApiProjectLibrary,
-} from '@src/lib/projectLibraries/apiProjectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { observations as authObservations } from '@src/registry/contracts/auth'
+import {
+  commandsFacet,
+  observations as commandsObservations,
+} from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectEntryContribution,
@@ -35,6 +57,7 @@ import {
 import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
+  type ProjectLibraryHomeContextMenuProps,
 } from '@src/registry/contracts/projectLibraries'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'
@@ -56,6 +79,7 @@ export default defineFactory({
     auth: authObservations,
     router: routerObservations,
     runtime: observeService(runtimeService),
+    commands: commandsObservations,
   },
   key: 'cloud-projects-library',
   create: ({
@@ -65,6 +89,7 @@ export default defineFactory({
     auth: authInputs,
     router: routerInputs,
     runtime: runtimeInput,
+    commands: commandsInputs,
   }) => {
     const cloud = () => cloudProjectsInputs.cloudStorageService.required()
     const operations = () =>
@@ -75,20 +100,34 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
-    const libraries = signal<ReturnType<typeof apiProjectLibraries>>([])
-    const refreshCatalog = signal(0)
-    const libraryIds = computed(() => [
-      PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
-      ...libraries.value.map((library) => library.id),
+    const remoteLibraries = signal<ProjectLibraryResponse[]>([])
+    const personalCloudLibrary = {
+      ...getDefaultCloudProjectLibrarySetting(),
+      id: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+    }
+    const libraries = computed(() => [
+      personalCloudLibrary,
+      ...apiProjectLibraries(remoteLibraries.value),
     ])
+    const organization = computed(() => auth.value?.organization.current.value)
+    const refreshCatalog = signal(0)
+    const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const pathname = computed(() => router.value?.location.value.pathname)
     const settledAccount = signal<
       | {
           id: string | undefined
+          projectsLoaded: boolean
         }
       | undefined
     >(undefined)
     let disposed = false
+    const finishProjectListing = (
+      id: string | undefined,
+      projectsLoaded: boolean
+    ) => {
+      if (!disposed && auth.peek()?.user.peek()?.id === id)
+        settledAccount.value = { id, projectsLoaded }
+    }
     const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
@@ -157,6 +196,7 @@ export default defineFactory({
       getDefaultLibraries: ({ isDesktop }) =>
         isDesktop ? undefined : [getDefaultCloudProjectLibrarySetting()],
     } satisfies InputOf<typeof projectLibrarySettingDefaultPoliciesFacet>
+    const canCreateCloudLibraries = () => auth.value?.isLoggedIn.value === true
     const _projectLibraryTypesContribution: InputOf<
       typeof projectLibraryTypesFacet
     > = {
@@ -164,7 +204,8 @@ export default defineFactory({
       title: 'Cloud',
       icon: 'cloud',
       order: 10,
-      defaultSetting: getDefaultCloudProjectLibrarySetting(),
+      describeLibrary: describeCloudLibrary,
+      homeDetails: CloudLibraryTrainingDisclosure,
       readRealizations: async () => [],
       operations: {
         refresh: {
@@ -177,10 +218,13 @@ export default defineFactory({
               return new Error('Sign in to refresh cloud projects.')
             const storage = cloud()
             if (storage.projectsLoading.peek()) return
+            const accountId = auth.peek()?.user.peek()?.id
             refreshCatalog.value += 1
             try {
               await storage.listProjects()
+              finishProjectListing(accountId, true)
             } catch (cause) {
+              finishProjectListing(accountId, false)
               return new Error('Could not refresh projects. Try again.', {
                 cause,
               })
@@ -188,8 +232,9 @@ export default defineFactory({
           },
         },
         createProject: {
-          isAvailable: ({ library }) => !isApiProjectLibrary(library),
+          isAvailable: ({ library }) => !library.hiddenByDefault,
           run: async ({
+            library,
             requestedProjectTitle,
             initialKclFile,
             initialProject,
@@ -219,7 +264,8 @@ export default defineFactory({
                 ]
             const created = await cloud().createProject(
               requestedProjectTitle,
-              archive
+              archive,
+              { libraryId: getApiProjectLibraryId(library) }
             )
             return projectInfo(created.id)
           },
@@ -235,7 +281,6 @@ export default defineFactory({
           },
         },
         renameProject: {
-          isAvailable: ({ library }) => !isApiProjectLibrary(library),
           run: async ({ project, requestedName }) => {
             if (project.remoteProjectId)
               await cloud().renameProject(
@@ -245,14 +290,12 @@ export default defineFactory({
           },
         },
         deleteProject: {
-          isAvailable: ({ library }) => !isApiProjectLibrary(library),
           run: async ({ project }) => {
             if (project.remoteProjectId)
               await cloud().deleteProject(project.remoteProjectId)
           },
         },
         duplicateProject: {
-          isAvailable: ({ library }) => !isApiProjectLibrary(library),
           run: async ({ project }) => {
             if (!project.remoteProjectId) return undefined
             const title = `${getHomeProjectDisplayName(project)}-copy`
@@ -280,8 +323,8 @@ export default defineFactory({
           },
         },
         cloneProjectTo: {
-          isAvailable: ({ library }) => !isApiProjectLibrary(library),
-          run: async ({ source, project, requestedProjectTitle }) => {
+          isAvailable: ({ library }) => !library.hiddenByDefault,
+          run: async ({ library, source, project, requestedProjectTitle }) => {
             const archive =
               source.files ??
               (await collectProjectFilesForUpload({
@@ -291,7 +334,8 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive
+              archive,
+              { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)
             invalidateProjectLibraryRealizations()
@@ -303,6 +347,102 @@ export default defineFactory({
         },
       },
     } satisfies InputOf<typeof projectLibraryTypesFacet>
+    const newLibraryCommand = () =>
+      createCloudLibraryCommand({
+        enabled: () => canCreateCloudLibraries() && !isOffline(),
+        organization: () => organization.value,
+        createLibrary: async (name, scope) => {
+          const requestAuth = auth.peek()
+          const requestAccount = requestAuth?.user.peek()?.id
+          const config = {
+            enabled: true,
+            token: requestAuth?.token.peek(),
+            baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
+          }
+          const created = await createRemoteProjectLibrary(config, name, scope)
+          if (
+            disposed ||
+            auth.peek()?.user.peek()?.id !== requestAccount ||
+            runtime.peek()?.current.peek().apiBaseUrl !== config.baseUrl
+          )
+            return
+          if (auth.peek()?.token.peek() === config.token)
+            remoteLibraries.value = [
+              ...remoteLibraries.peek().filter(({ id }) => id !== created.id),
+              created,
+            ]
+          refreshCatalog.value += 1
+        },
+      })
+    const deletionEnabled = () =>
+      Boolean(
+        auth.value?.isLoggedIn.value &&
+          !isOffline() &&
+          settledAccount.value &&
+          settledAccount.value.projectsLoaded &&
+          settledAccount.value.id === auth.value.user.value?.id &&
+          !cloud().projectsLoading.value
+      )
+    const deleteLibraryCommand = () =>
+      createCloudLibraryDeleteCommand({
+        enabled: deletionEnabled,
+        libraries: () => remoteLibraries.value,
+        projects: () => cloud().projects.value,
+        deleteLibrary: async (id, revision) => {
+          await deleteRemoteProjectLibrary(
+            {
+              enabled: true,
+              token: auth.peek()?.token.peek(),
+              baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
+            },
+            id,
+            revision
+          )
+          refreshCatalog.value += 1
+          const currentRouter = router.peek()
+          if (
+            currentRouter?.location.peek().pathname ===
+            `${PATHS.LIBRARY}/${encodeURIComponent(apiProjectLibraryId(id))}`
+          )
+            void currentRouter.navigate(PATHS.HOME)
+        },
+      })
+    const CloudLibraryHomeContextMenu = ({
+      library,
+      menuTargetElement,
+    }: ProjectLibraryHomeContextMenuProps) => {
+      useSignals()
+      const remote = remoteLibraries.value.find(
+        (remote) => remote.id === getApiProjectLibraryId(library)
+      )
+      if (
+        !deletionEnabled() ||
+        !remote ||
+        !canDeleteCloudLibrary(remote, cloud().projects.value)
+      )
+        return null
+      const onDelete = () => {
+        const commands = commandsInputs.commandSystemService.current.value
+        if (commands)
+          selectCommand(commands, {
+            groupId: 'projects',
+            name: DELETE_CLOUD_LIBRARY_COMMAND,
+            argDefaultValues: { library: remote.id },
+          })
+      }
+      return createElement(ContextMenu, {
+        menuTargetElement,
+        items: [
+          createElement(ContextMenuItem, {
+            key: 'delete-library',
+            icon: 'trash',
+            'data-testid': 'project-library-context-delete',
+            onClick: onDelete,
+            children: 'Delete library',
+          }),
+        ],
+      })
+    }
     return {
       start: () => {
         const onVisibilityChange = () => {
@@ -319,17 +459,15 @@ export default defineFactory({
           const nextScope = JSON.stringify([token, account, baseUrl, loggedIn])
           if (scope !== nextScope) {
             scope = nextScope
-            libraries.value = []
+            remoteLibraries.value = []
           }
           if (!loggedIn || !token) return
           const controller = new AbortController()
-          void listRemoteProjectLibraries(
-            { enabled: true, token, baseUrl },
-            controller.signal
-          )
+          const config = { enabled: true, token, baseUrl }
+          void listRemoteProjectLibraries(config, controller.signal)
             .then((result) => {
               if (!controller.signal.aborted && !disposed)
-                libraries.value = apiProjectLibraries(result)
+                remoteLibraries.value = result
             })
             .catch((error: unknown) => {
               if (!controller.signal.aborted && !disposed)
@@ -352,10 +490,10 @@ export default defineFactory({
           if (storage.projectsLoading.peek()) return
           void storage
             .listProjects()
-            .catch(reportRejection)
-            .finally(() => {
-              if (!disposed && auth.peek()?.user.peek()?.id === accountId)
-                settledAccount.value = { id: accountId }
+            .then(() => finishProjectListing(accountId, true))
+            .catch((error: unknown) => {
+              reportRejection(error)
+              finishProjectListing(accountId, false)
             })
         })
         return () => {
@@ -365,6 +503,12 @@ export default defineFactory({
         }
       },
       items: [
+        contribute(commandsFacet, newLibraryCommand, {
+          key: 'cloud-projects.create-library',
+        }),
+        contribute(commandsFacet, deleteLibraryCommand, {
+          key: 'cloud-projects.delete-library',
+        }),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {
@@ -399,6 +543,13 @@ export default defineFactory({
         contribute(projectLibraryTypesFacet, () => ({
           ..._projectLibraryTypesContribution,
           libraries: libraries.value,
+          homeContextMenu: CloudLibraryHomeContextMenu,
+          homeSection: {
+            title: 'Cloud Libraries',
+            CreateButton: canCreateCloudLibraries()
+              ? CloudLibraryCreateButton
+              : undefined,
+          },
         })),
       ],
       dispose: () => {

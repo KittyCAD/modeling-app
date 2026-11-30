@@ -92,11 +92,14 @@ for (const startEmpty of [false, true]) {
         const loading = page.getByRole('status', { name: 'Loading projects' })
         await expect(loading).toBeVisible()
         release.resolve(undefined)
+        const cloudLibraries = page.getByRole('region', {
+          name: 'Cloud Libraries',
+        })
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
         const contents = startEmpty
-          ? page.getByTestId('projects-none')
+          ? cloudLibraries.getByTestId('project-library-empty')
           : page.getByText('Cloud memory model', { exact: true })
         await expect(contents).toBeVisible()
         release = Promise.withResolvers<undefined>()
@@ -634,15 +637,17 @@ test(
     await expect(page.getByTestId('home-header')).toBeVisible({
       timeout: 30_000,
     })
-    const heading = page.getByRole('heading', { level: 1 })
-    await expect(heading).toHaveText(
-      /^(Project Libraries|Personal Cloud|Projects)$/
-    )
-    if ((await heading.innerText()) === 'Project Libraries') {
-      await page
-        .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
-        .click()
-    }
+    await expect(
+      page
+        .getByRole('region', { name: 'Cloud Libraries' })
+        .getByRole('button', { name: 'Create cloud library' })
+    ).toBeVisible()
+    await page
+      .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
+      .click()
+    await expect(
+      page.getByRole('button', { name: 'Create cloud library' })
+    ).toHaveCount(0)
     await page.evaluate(async (id) => {
       const root = '/documents/legacy-cloud-mirror'
       await window.fsZds.mkdir(root, { recursive: true })
