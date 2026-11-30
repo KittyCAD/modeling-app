@@ -1,5 +1,4 @@
 import { factory, provide } from 'plankton'
-import { signal } from '@preact/signals-core'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { observations as commandsInput } from '@src/registry/contracts/commands'
 import { observations as featuresInput } from '@src/registry/contracts/userFeatures'
@@ -12,6 +11,7 @@ import {
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { MachineManager } from '@src/lib/MachineManager'
 import { kclExecutionSettingsFactory } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 
 const keymapInput = inputs({
@@ -43,6 +43,9 @@ export const machineBehaviorExtension = factory({
     items: [
       provide(modelingBehaviorService, {
         create: async (context) => {
+          const opening =
+            projectInput.projectSessionService.current.value?.currentSession.peek()
+          const metadata = createMachineProjectMetadata(opening)
           const { createMachineBehavior } = await import(
             '@src/lib/kcl/machine/behavior'
           )
@@ -58,12 +61,8 @@ export const machineBehaviorExtension = factory({
             machineManager:
               machinesInput.manager.current.value?.manager ??
               new MachineManager(),
-            // TODO: Supply export metadata through a next-project adapter; execution already owns captured files.
-            project: signal(undefined),
-            projectPath: signal(
-              projectInput.projectSessionService.current.value?.currentProject.peek()
-                ?.contents.path ?? ''
-            ),
+            project: metadata.project,
+            projectPath: metadata.projectPath,
           })
         },
       }),

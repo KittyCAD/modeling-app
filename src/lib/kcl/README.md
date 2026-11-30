@@ -120,6 +120,14 @@ native context, and operation queue. It reuses the sketch tools, toolbar, and fo
 dialogs without allocating another renderer or native model. The manager does
 not install another save listener, filesystem watcher, or scene-settings observer.
 
+The machine's project-metadata adapter captures the view's project opening and
+follows its title and entrypoint metadata. It supplies the manager and machine
+with project identity without constructing a legacy project controller. Export
+naming uses the same rules as the file route: root `main.kcl` uses the project
+title or directory name, nested `main.kcl` uses its parent directory, and other
+files use their own names. Selecting another project cannot retarget an existing
+view's metadata.
+
 The modeling mode view supplies commands to the application command service when the view has focus, then removes then when it is blurred. This prevents multiple modeling views from registering duplicate modeling commands to the command palette. The
 application owns one command-bar actor; opening a dialog captures its target
 view, so changing focus does not retarget an in-progress command.

@@ -33,7 +33,7 @@ The toolbar, dialogs, and sketch graphics use shared React views with explicit d
 
 Modeling operations still come from the machine's command definitions. Adding a new operation through an independent tool definition, or contributing a different editor for a dialog, remains follow-up work. The same is true of replacing a sketch child actor with an independent tool controller.
 
-Reuse also does not establish parity for every operation. Export metadata and Feature Tree integration still need project adapters. Selection correspondence between linked views is separate follow-up work. Those features need their own behavior checks before the new shell can claim to support them.
+Reuse also does not establish parity for every operation. The machine adapter supplies project identity for export naming; Feature Tree integration still needs a project adapter. Selection correspondence between linked views is separate follow-up work. Those features need their own behavior checks before the new shell can claim to support them.
 
 These remaining dependencies are acceptable for the initial migration because they preserve existing behavior while ownership changes. They should stay inside the legacy adapters. If an extension needs another operation, add a specific capability to the service that owns it instead of exposing the whole manager or actor.
 

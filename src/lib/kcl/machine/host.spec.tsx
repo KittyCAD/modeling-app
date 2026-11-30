@@ -1,3 +1,7 @@
+import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import type { ModelingProjectMetadata } from '@src/lib/project'
 import type { ActorRefFrom } from 'xstate'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { Suspense } from 'react'
@@ -42,6 +46,9 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
 import { assert, expect, it, vi } from 'vitest'
+vi.mock('@src/lib/browserSaveFile', () => ({
+  browserSaveFile: vi.fn(async () => {}),
+}))
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: vi.fn(),
@@ -121,7 +128,8 @@ async function fixture(
   presentation: ScenePresentation = 'streamed',
   code = '@settings(kclVersion = 3.0)\nanswer = 42',
   sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>,
-  imports: Record<string, string> = {}
+  imports: Record<string, string> = {},
+  sourcePath = '/main.kcl'
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const world = await buildTheWorldAndNoEngineConnection()
@@ -162,6 +170,7 @@ async function fixture(
     }
   )
   const view = modelingTestContext(presentation)
+  view.editor.src.value = sourcePath
   view.editor.dispatch({
     changes: { from: 0, to: view.editor.state.doc.length, insert: code },
   })
@@ -221,10 +230,10 @@ async function fixture(
     () => ({})
   )
   await native.execute({
-    src: '/main.kcl',
+    src: sourcePath,
     files: new Map([
       [
-        '/main.kcl',
+        sourcePath,
         new TextEncoder().encode(view.context.executor.editor.contents.peek()),
       ],
       ...Object.entries(imports).map(([path, code]): [string, Uint8Array] => [
@@ -279,7 +288,7 @@ async function fixture(
     kclExecutionSettings: world.kclManager.systemDeps.kclExecutionSettings,
     userFeatures: { ...createSettledUserFeaturesForTest(), has: () => false },
     machineManager: world.machineManager,
-    project: signal(undefined),
+    project: signal<ModelingProjectMetadata | undefined>(undefined),
     projectPath: signal(''),
   }
   const behavior = modelingBehaviorTestContext(view.context)
@@ -497,6 +506,109 @@ it.each(['streamed', 'local'] as const)(
     }
   }
 )
+
+it.each([
+  {
+    path: '/main.kcl',
+    title: 'Mounting bracket',
+    expected: 'Mounting bracket.step',
+  },
+  { path: '/main.kcl', title: '   ', expected: 'project-folder.step' },
+  {
+    path: '/parts/main.kcl',
+    title: 'Mounting bracket',
+    expected: 'parts.step',
+  },
+  { path: '/bracket.kcl', title: 'Mounting bracket', expected: 'bracket.step' },
+])(
+  'exports $path as $expected using the existing machine naming rules',
+  async ({ path, title, expected }) => {
+    const view = await fixture('streamed', undefined, undefined, {}, path)
+    await view.owner.dispose()
+    const projects = createProjectSessionService({
+      readFile: vi.fn(async () => new Uint8Array()),
+      writeFile: vi.fn(async () => {}),
+    })
+    const opening = projects.openProject({
+      contents: { name: 'project-folder', path: '/', children: [] },
+      metadata: { title, readWriteAccess: true },
+    })
+    const metadata = createMachineProjectMetadata(opening)
+    const result = await openMachineModelingOwner(
+      view.behavior,
+      view.scene,
+      { ...view.deps, ...metadata },
+      view.invalidated
+    )
+    assert(!(result instanceof Error))
+    try {
+      vi.mocked(browserSaveFile).mockClear()
+      vi.spyOn(result.rust, 'export').mockResolvedValue([
+        { name: 'engine-output.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+      result.actor.send({
+        type: 'Export',
+        data: { type: 'step', up: 'y', scale: 'mm' },
+      })
+      await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalled())
+      expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(expected)
+    } finally {
+      await result.dispose()
+      await view.dispose()
+    }
+  }
+)
+it('uses updated project metadata on the next export without replacing the machine', async () => {
+  const view = await fixture()
+  await view.owner.dispose()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(async () => new Uint8Array()),
+    writeFile: vi.fn(async () => {}),
+  })
+  const opening = projects.openProject({
+    contents: { name: 'project-folder', path: '/', children: [] },
+    metadata: { title: 'Original title', readWriteAccess: true },
+  })
+  const metadata = createMachineProjectMetadata(opening)
+  const owner = await openMachineModelingOwner(
+    view.behavior,
+    view.scene,
+    { ...view.deps, ...metadata },
+    view.invalidated
+  )
+  assert(!(owner instanceof Error))
+  try {
+    vi.mocked(browserSaveFile).mockClear()
+    vi.spyOn(owner.rust, 'export').mockResolvedValue([
+      { name: 'engine-output.step', contents: new Uint8Array([1]) },
+    ])
+    projects.updateMetadata(opening, { title: 'Renamed project' })
+    owner.actor.send({
+      type: 'Export',
+      data: { type: 'step', up: 'y', scale: 'mm' },
+    })
+    await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalled())
+    expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(
+      'Renamed project.step'
+    )
+    expect(owner.model.systemDeps.project.peek()?.title).toBe('Renamed project')
+    owner.scene.machineInput.manager.started = true
+    const execution = vi
+      .spyOn(owner.rust, 'execute')
+      .mockResolvedValue(view.native.state.peek())
+    owner.model.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+      shouldExecute: false,
+      shouldWriteToDisk: false,
+    })
+    await owner.model.executeCode()
+    expect(execution).toHaveBeenCalledOnce()
+    expect(owner.model.lastSuccessfulCode).toContain('answer = 84')
+    expect(owner.model.captureProjectThumbnail).toBeUndefined()
+  } finally {
+    await owner.dispose()
+    await view.dispose()
+  }
+})
 
 async function editExistingSketch(view: Awaited<ReturnType<typeof fixture>>) {
   const sketch = [...view.owner.model.artifactGraph.values()].find(

@@ -189,6 +189,11 @@ export async function openMachineModelingOwner(
         rustContext: rust,
         machineManager: deps.machineManager,
         commandBarActor: commandsActor,
+        projectRef: {
+          get current() {
+            return deps.project.peek()
+          },
+        },
         wasmInstance: wasm,
         store: {
           cameraProjection:
