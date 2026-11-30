@@ -49,7 +49,6 @@ export function machineBehavior(
       const owner = host.owner.value
       return owner ? machinePresentation(owner, context) : undefined
     }),
-    enter: host.enter,
     closeDialog: host.closeDialog,
     dispose: host.dispose,
   }

@@ -30,11 +30,7 @@ function fixture(presentation: ScenePresentation = 'streamed') {
   const definitions = signal<readonly ModelingInteractionViewDefinition[]>([
     streamedSketchPresentation,
   ])
-  const host = createModelingInteractions(
-    () => view.context,
-    definitions,
-    vi.fn(async () => {})
-  )
+  const host = createModelingInteractions(() => view.context, definitions)
   view.context.interactions.dispose()
   Object.assign(view.context, { interactions: host })
   return {

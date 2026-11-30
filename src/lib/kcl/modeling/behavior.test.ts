@@ -28,7 +28,6 @@ function behavior(): ModelingBehavior {
       attachCommands: () => () => {},
     }),
     error: signal(undefined),
-    enter: vi.fn(async () => {}),
     closeDialog: vi.fn(),
     dispose: vi.fn(async () => {}),
   }
@@ -51,8 +50,11 @@ it('replaces the contributed implementation only after its previous owner finish
     computed(() => registry.optional(modelingBehaviorService))
   )
   try {
-    await host.enter('sketch')
-    expect(first.enter).toHaveBeenCalledWith('sketch')
+    await vi.waitFor(() =>
+      expect(host.presentation.peek()).toBe(first.presentation.peek())
+    )
+    host.closeDialog()
+    expect(first.closeDialog).toHaveBeenCalledOnce()
     expect(host.selection.peek()).toBe(first.selection.peek())
     await registry.replace(implementation, [
       provide(modelingBehaviorService, replacement),
@@ -61,10 +63,13 @@ it('replaces the contributed implementation only after its previous owner finish
     await vi.waitFor(() => expect(first.dispose).toHaveBeenCalledOnce())
     expect(replacement.create).not.toHaveBeenCalled()
     cleanup.resolve(undefined)
-    await host.enter('circle')
-    expect(second.enter).toHaveBeenCalledWith('circle')
+    await vi.waitFor(() =>
+      expect(host.presentation.peek()).toBe(second.presentation.peek())
+    )
+    host.closeDialog()
+    expect(second.closeDialog).toHaveBeenCalledOnce()
     expect(host.presentation.peek()).toBe(second.presentation.peek())
-    expect(first.enter).toHaveBeenCalledOnce()
+    expect(first.closeDialog).toHaveBeenCalledOnce()
   } finally {
     cleanup.resolve(undefined)
     await host.dispose()
@@ -73,7 +78,7 @@ it('replaces the contributed implementation only after its previous owner finish
   }
 })
 
-it('disposes a late acquisition after withdrawal without publishing it or accepting commands', async () => {
+it('disposes a late acquisition after withdrawal without publishing its controls', async () => {
   const view = modelingTestContext()
   const registry = new Registry()
   const acquired = behavior()
@@ -88,13 +93,13 @@ it('disposes a late acquisition after withdrawal without publishing it or accept
   try {
     await vi.waitFor(() => expect(provider.create).toHaveBeenCalledOnce())
     await registry.replace(implementation, [])
-    const command = host.enter('sketch')
     const closing = host.dispose()
     expect(host.dispose()).toBe(closing)
     pending.resolve(acquired)
-    await Promise.all([closing, command])
+    await closing
+    host.closeDialog()
     expect(acquired.dispose).toHaveBeenCalledOnce()
-    expect(acquired.enter).not.toHaveBeenCalled()
+    expect(acquired.closeDialog).not.toHaveBeenCalled()
     expect(host.presentation.peek()).toBeUndefined()
     expect(host.selection.peek()).toBeUndefined()
   } finally {
@@ -125,9 +130,10 @@ it('reports failed acquisition and can use a later provider', async () => {
     await registry.replace(implementation, [
       provide(modelingBehaviorService, { create: async () => next }),
     ])
-    await host.enter('sketch')
+    await vi.waitFor(() =>
+      expect(host.presentation.peek()).toBe(next.presentation.peek())
+    )
     expect(host.error.peek()).toBeUndefined()
-    expect(next.enter).toHaveBeenCalledWith('sketch')
   } finally {
     await host.dispose()
     await registry.dispose()

@@ -41,7 +41,6 @@ export interface ModelingBehavior {
   selection: ReadonlySignal<SelectionSource | undefined>
   presentation: ReadonlySignal<ModelingBehaviorPresentation | undefined>
   error: ReadonlySignal<Error | undefined>
-  enter: (id: string) => Promise<void>
   closeDialog: () => void
   dispose: () => Promise<void>
 }
@@ -93,10 +92,6 @@ export function createModelingBehavior(
     selection: computed(() => active.value?.selection.value),
     presentation: computed(() => active.value?.presentation.value),
     error: computed(() => error.value ?? active.value?.error.value),
-    enter: async (id: string) => {
-      await work
-      if (!disposed) await active.peek()?.enter(id)
-    },
     closeDialog: () => active.peek()?.closeDialog(),
     dispose: () => {
       if (closing) return closing

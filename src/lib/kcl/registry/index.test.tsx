@@ -108,7 +108,6 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
   createMachineModelingHost: () => ({
     owner: signal(undefined),
     error: signal(undefined),
-    enter: async () => {},
     dispose: async () => {},
     closeDialog: () => {},
   }),
@@ -781,7 +780,6 @@ it('uses an alternative contributed behavior in the real Modeling view without i
       attachCommands: () => () => {},
     }),
     error: signal(undefined),
-    enter: vi.fn(async () => {}),
     closeDialog: vi.fn(),
     dispose: vi.fn(async () => {}),
   }

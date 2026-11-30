@@ -91,11 +91,7 @@ export function modelingTestContext(
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     selection: createActiveSelection(() => session.resource.value?.selection),
-    interactions: createModelingInteractions(
-      () => context,
-      signal([]),
-      vi.fn(async () => {})
-    ),
+    interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
     viewExecution: {

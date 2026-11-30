@@ -17,7 +17,7 @@ export interface ModelingInteractionSession {
   defaultPlanes: ReadonlySignal<PlaneVisibilityMap>
   dispose: () => Promise<void>
 }
-/** Extensions can read interaction state and request entry/exit without publishing or disposing its owner. */
+/** Extensions can read interaction state and request exit without publishing or disposing its owner. */
 export interface ModelingInteractionAccess {
   active: ReadonlySignal<
     Omit<ModelingInteractionSession, 'dispose'> | undefined
@@ -27,14 +27,12 @@ export interface ModelingInteractionAccess {
   >
   busy: ReadonlySignal<boolean>
   error: ReadonlySignal<Error | undefined>
-  enter: (id: string) => Promise<void>
   close: () => Promise<void>
 }
 /** Observe machine-owned interactions and retain their contributed views across React mounts. */
 export function createModelingInteractions(
   getContext: () => ModelingViewContext,
-  viewDefinitions: ReadonlySignal<readonly ModelingInteractionViewDefinition[]>,
-  enterOwned: (id: string) => Promise<void>
+  viewDefinitions: ReadonlySignal<readonly ModelingInteractionViewDefinition[]>
 ) {
   const active = signal<ModelingInteractionSession | undefined>(undefined)
   const busy = signal(false)
@@ -88,9 +86,6 @@ export function createModelingInteractions(
       error.value = failure
     },
     close,
-    enter: async (id: string) => {
-      if (!disposed) await enterOwned(id)
-    },
     dispose: () => {
       disposed = true
       presentation.dispose()

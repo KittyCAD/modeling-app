@@ -268,8 +268,7 @@ export const kclEditorsExtension = factory({
         ),
         interactions: createModelingInteractions(
           () => context,
-          modelingInput.modelingInteractionViewsFacet,
-          (id) => behavior.enter(id)
+          modelingInput.modelingInteractionViewsFacet
         ),
         executor,
         session,

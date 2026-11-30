@@ -6,10 +6,7 @@ import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { getResolvedTheme } from '@src/lib/theme'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
 import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
-import {
-  createToolbarCommands,
-  TOOLBAR_COMMAND_IDS,
-} from '@src/registry/extensions/commands/toolbarCommands'
+import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
 import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
 import {
   computed,
@@ -540,22 +537,6 @@ export function createMachineModelingHost(
   return {
     owner: owner as ReadonlySignal<MachineModelingOwner | undefined>,
     error,
-    enter: async (id: string) => {
-      if (id !== 'kcl.sketch.start') {
-        // TODO: Add a machine adapter when another contributed interaction is activated.
-        getContext().interactions.reportError(
-          new Error(`No machine adapter for interaction: ${id}`)
-        )
-        return
-      }
-      owner.peek()?.commands.send({
-        type: 'Find and select command',
-        data: {
-          groupId: 'toolbar',
-          name: TOOLBAR_COMMAND_IDS.modeling.sketch,
-        },
-      })
-    },
     closeDialog: () => {
       const current = owner.peek()
       if (

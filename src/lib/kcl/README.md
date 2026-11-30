@@ -217,7 +217,8 @@ executor and scene. If an acquisition finishes after its provider was removed,
 its resources are disposed without publishing its controls.
 
 [Interaction state](modeling/interactions.ts) gives extensions read-only access to
-the current interaction and routes entry and exit requests to its owner.
+the current interaction and routes exit requests to its owner. Start/Edit Sketch
+continues to use the registered machine commands.
 `modelingInteractionViewsFacet` adds UI to that interaction; it does not create
 another sketch controller. For example, streamed sketch editing contributes a
 theme-colored tint below the Three.js canvas and an opacity control in the
