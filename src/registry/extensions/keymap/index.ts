@@ -6,6 +6,8 @@ import { selectCommand } from '@src/lib/commandUtils'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
+import { cameraDragKeymap, isMouseDragChord } from '@src/lib/cameraDragBindings'
+import { cameraMouseDragGuards } from '@src/lib/cameraControls'
 import { isArray } from '@src/lib/utils'
 import {
   observations as commandsObservations,
@@ -38,11 +40,14 @@ import {
   type KeymapService,
   type KeymapSource,
   keymapService,
+  keymapFacet,
   matchKeymapKeystrokes,
   normalizeEventKey,
   normalizePersistedKeymap,
   resolveKeymapItems,
 } from '@src/registry/contracts/keymap'
+import { observeService } from '@src/registry/inputs'
+import { settingsService } from '@src/registry/contracts/settings'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
@@ -68,12 +73,14 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
+    settings: observeService(settingsService),
   },
   key: 'keymap-extension',
   create: ({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
+    settings,
   }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
@@ -305,7 +312,9 @@ const keymapExtension: Factory = defineFactory({
           commandsByKey.get(item.command)
         return (
           command !== undefined &&
-          !item.keystrokes.some(isClickChord) &&
+          !item.keystrokes.some(
+            (chord) => isClickChord(chord) || isMouseDragChord(chord)
+          ) &&
           (!owner || getKeymapItemWhen(item).includes(owner.scope)) &&
           isCommandAvailable(command, effectiveCommandScopes)
         )
@@ -536,6 +545,16 @@ const keymapExtension: Factory = defineFactory({
         }
       },
       items: [
+        contribute(
+          keymapFacet,
+          () => {
+            const preset =
+              settings.current.value?.current.value.modeling.mouseControls
+                .currentSignal.value ?? 'Zoo'
+            return cameraDragKeymap(cameraMouseDragGuards[preset])
+          },
+          { key: 'camera-preset-drag-bindings' }
+        ),
         provide(commandScopeService, scopeServiceImpl),
         provide(keymapService, serviceImpl),
         ...DEFAULT_COMMAND_SCOPES.map((scope) =>

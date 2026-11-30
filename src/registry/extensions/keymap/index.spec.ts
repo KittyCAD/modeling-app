@@ -5,6 +5,20 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { kclCommands } from '@src/lib/kclCommands'
+import {
+  resetCameraDragBindings,
+  resolveCameraDrag,
+} from '@src/lib/cameraDragBindings'
+import {
+  cameraMouseDragGuards,
+  type CameraSystem,
+} from '@src/lib/cameraControls'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  settingsService,
+  type SettingsRegistryService,
+} from '@src/registry/contracts/settings'
+import { signal } from '@preact/signals-core'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
@@ -25,6 +39,7 @@ import {
 import {
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
+  createUnbindBinding,
   EDITABLE_FOCUSED_KEYMAP_SCOPE,
   KEYMAP_SCHEMA_VERSION,
   MODE_MODELING_KEYMAP_SCOPE,
@@ -259,6 +274,81 @@ describe('keymap extension', () => {
     keymap.removeScope('test.command-scope')
     expect(commandScopes.getCurrentScopes()).not.toContain('test.command-scope')
     await registry.dispose()
+  })
+
+  it('keeps camera overrides across presets and restores the active preset on reset', async () => {
+    const settings = createSettings()
+    const registry = await createRegistryWithKeymapItems([], {
+      extraItems: [
+        [
+          provide(settingsService, {
+            current: signal(settings),
+          } as SettingsRegistryService),
+        ],
+      ],
+    })
+    const keymap = registry.required(keymapService)
+    const resolve = (preset: CameraSystem, init: MouseEventInit) =>
+      resolveCameraDrag(
+        keymap.keymap.value.items,
+        cameraMouseDragGuards[preset],
+        new MouseEvent('mousemove', { button: -1, ...init }),
+        {
+          pan: true,
+          rotate: true,
+          zoom: true,
+        }
+      )
+    const reset = (command?: string) => {
+      const persisted = keymap.persistedKeymap.value
+      return keymap.savePersistedKeymap({
+        ...persisted,
+        bindings: resetCameraDragBindings(persisted.bindings, command),
+      })
+    }
+    try {
+      expect(resolve('Zoo', { buttons: 4 })).toBe('pan')
+      expect(resolve('Zoo', { buttons: 2, shiftKey: true })).toBe('pan')
+      await keymap.addUserBinding({
+        command: 'zds.camera.zoomDrag',
+        keystrokes: ['alt+right-drag'],
+      })
+      await keymap.addUserBinding({
+        command: 'zds.camera.zoomDrag',
+        keystrokes: ['middle-drag'],
+      })
+      const clickOverride = {
+        command: 'zds.selection.toggle',
+        keystrokes: ['shift+click'],
+      }
+      await keymap.addUserBinding(clickOverride)
+      expect(resolve('Zoo', { buttons: 4 })).toBe('zoom')
+
+      settings.modeling.mouseControls.user = 'AutoCAD'
+      expect(resolve('AutoCAD', { buttons: 4 })).toBe('zoom')
+      expect(resolve('AutoCAD', { buttons: 4, shiftKey: true })).toBe('rotate')
+      expect(
+        keymap.keymap.value.items.find(
+          (item) => item.command === 'zds.camera.orbitDrag'
+        )?.keystrokes
+      ).toEqual(['shift+middle-drag'])
+
+      await reset('zds.camera.zoomDrag')
+      expect(resolve('AutoCAD', { buttons: 4 })).toBe('pan')
+      expect(resolve('AutoCAD', { buttons: 2, altKey: true })).toBe('none')
+      const pan = keymap.keymap.value.items.find(
+        (item) => item.command === 'zds.camera.panDrag'
+      )!
+      await keymap.addUserBinding(createUnbindBinding(pan))
+      settings.modeling.mouseControls.user = 'Creo'
+      expect(resolve('Creo', { buttons: 1, ctrlKey: true })).toBe('none')
+      expect(resolve('Creo', { buttons: 3, ctrlKey: true })).toBe('rotate')
+      await reset()
+      expect(resolve('Creo', { buttons: 1, ctrlKey: true })).toBe('pan')
+      expect(keymap.persistedKeymap.value.bindings).toEqual([clickOverride])
+    } finally {
+      await registry.dispose()
+    }
   })
   it('resolves viewport clicks while the code editor has keyboard focus', async () => {
     const registry = await createRegistryWithKeymapItems([])

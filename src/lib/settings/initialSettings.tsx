@@ -353,6 +353,7 @@ function createCoreSettings() {
                 </option>
               ))}
             </select>
+            <p className="m-0 mt-2 text-sm">Preset gestures</p>
             <ul className="mx-0 my-2 flex flex-col gap-2 text-sm">
               <li className="grid grid-cols-4 gap-1">
                 <strong>Pan</strong>

@@ -93,14 +93,14 @@ export function cameraSystemToMouseControl(
 interface MouseGuardHandler {
   description: string
   callback: (e: MouseEvent) => boolean
-  lenientDragStartButton?: number
+  gestures: readonly string[]
 }
 
 interface MouseGuardZoomHandler {
   description: string
   dragCallback: (e: MouseEvent) => boolean
   scrollCallback: (e: WheelEvent) => boolean
-  lenientDragStartButton?: number
+  gestures: readonly string[]
 }
 
 export interface MouseGuard {
@@ -119,98 +119,114 @@ export const cameraMouseDragGuards: Record<CameraSystem, MouseGuard> = {
   Zoo: {
     pan: {
       description: 'Shift + Right click drag or middle click drag',
+      gestures: ['shift+right-drag', 'middle-drag'],
       callback: (e) =>
         (btnName(e).middle && noModifiersPressed(e)) ||
         (btnName(e).right && e.shiftKey),
     },
     zoom: {
       description: 'Scroll or Ctrl + Right click drag',
+      gestures: ['ctrl+right-drag'],
       dragCallback: (e) => !!(e.buttons & 2) && e.ctrlKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Right click drag',
+      gestures: ['right-drag'],
       callback: (e) => btnName(e).right && noModifiersPressed(e),
     },
   },
   OnShape: {
     pan: {
       description: 'Ctrl + Right click drag or middle click drag',
+      gestures: ['ctrl+right-drag', 'middle-drag'],
       callback: (e) =>
         (btnName(e).right && e.ctrlKey) ||
         (btnName(e).middle && noModifiersPressed(e)),
     },
     zoom: {
       description: 'Scroll',
+      gestures: [],
       dragCallback: () => false,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Right click drag',
+      gestures: ['right-drag'],
       callback: (e) => btnName(e).right && noModifiersPressed(e),
     },
   },
   'Trackpad Friendly': {
     pan: {
       description: `${ALT} + Shift + Left click drag or middle click drag`,
+      gestures: ['alt+shift+left-drag', 'middle-drag'],
       callback: (e) =>
         (btnName(e).left && e.altKey && e.shiftKey && !e.metaKey) ||
         (btnName(e).middle && noModifiersPressed(e)),
     },
     zoom: {
       description: `Scroll or ${ALT} + ${META} + Left click drag`,
+      gestures: ['meta+alt+left-drag'],
       dragCallback: (e) => btnName(e).left && e.altKey && e.metaKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: `${ALT} + Left click drag`,
+      gestures: ['alt+left-drag'],
       callback: (e) => btnName(e).left && e.altKey && !e.shiftKey && !e.metaKey,
-      lenientDragStartButton: 0,
     },
   },
   Solidworks: {
     pan: {
       description: 'Ctrl + Right click drag',
+      gestures: ['ctrl+right-drag'],
       callback: (e) => btnName(e).right && e.ctrlKey,
-      lenientDragStartButton: 2,
     },
     zoom: {
       description: 'Scroll or Shift + Middle click drag',
+      gestures: ['shift+middle-drag'],
       dragCallback: (e) => btnName(e).middle && e.shiftKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Middle click drag',
+      gestures: ['middle-drag'],
       callback: (e) => btnName(e).middle && noModifiersPressed(e),
     },
   },
   NX: {
     pan: {
       description: 'Shift + Middle click drag',
+      gestures: ['shift+middle-drag'],
       callback: (e) => btnName(e).middle && e.shiftKey,
     },
     zoom: {
       description: 'Scroll or Ctrl + Middle click drag',
+      gestures: ['ctrl+middle-drag'],
       dragCallback: (e) => btnName(e).middle && e.ctrlKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Middle click drag',
+      gestures: ['middle-drag'],
       callback: (e) => btnName(e).middle && noModifiersPressed(e),
     },
   },
   Creo: {
     pan: {
       description: 'Ctrl + Left click drag',
+      gestures: ['ctrl+left-drag'],
       callback: (e) => btnName(e).left && !btnName(e).right && e.ctrlKey,
     },
     zoom: {
       description: 'Scroll or Ctrl + Right click drag',
+      gestures: ['ctrl+right-drag'],
       dragCallback: (e) => btnName(e).right && !btnName(e).left && e.ctrlKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Ctrl + Middle (or Left + Right) click drag',
+      gestures: ['ctrl+middle-drag', 'ctrl+left-right-drag'],
       callback: (e) => {
         const b = btnName(e)
         return (b.middle || (b.left && b.right)) && e.ctrlKey
@@ -220,15 +236,18 @@ export const cameraMouseDragGuards: Record<CameraSystem, MouseGuard> = {
   AutoCAD: {
     pan: {
       description: 'Middle click drag',
+      gestures: ['middle-drag'],
       callback: (e) => btnName(e).middle && noModifiersPressed(e),
     },
     zoom: {
       description: 'Scroll',
+      gestures: [],
       dragCallback: () => false,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {
       description: 'Shift + Middle click drag',
+      gestures: ['shift+middle-drag'],
       callback: (e) => btnName(e).middle && e.shiftKey,
     },
   },

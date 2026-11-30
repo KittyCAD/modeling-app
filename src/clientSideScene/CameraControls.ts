@@ -8,7 +8,6 @@ import {
   isModelingBatchResponse,
   isModelingResponse,
 } from '@src/lib/kcSdkGuards'
-import { isArray } from '@src/lib/utils'
 import { getSketchCameraFrame } from '@src/clientSideScene/sketchCamera'
 import { getLocalCameraSceneScale } from '@src/clientSideScene/cameraSceneScale'
 
@@ -27,6 +26,9 @@ import {
 } from 'three'
 
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
+import { CANVAS_DRAG_THRESHOLD_PX } from '@src/clientSideScene/sceneConstants'
+import { mouseDragChord, resolveCameraDrag } from '@src/lib/cameraDragBindings'
+import type { KeymapService } from '@src/registry/contracts/keymap'
 
 import {
   DEBUG_SHOW_INTERSECTION_PLANE,
@@ -45,6 +47,7 @@ import {
   engineStreamZoomToFit,
   engineViewIsometric,
   getNormalisedCoordinates,
+  isArray,
   roundOff,
   uuidv4,
 } from '@src/lib/utils'
@@ -113,6 +116,15 @@ interface LocalCameraScene {
   getSelectionBounds(): Box3 | undefined
 }
 
+type MouseCameraDrag = {
+  pointerId: number
+  action?: CameraDragInteractionType | 'none'
+  stream?: {
+    connection: ConnectionManager['connection']
+    ready: boolean
+  }
+}
+
 class CameraFrame {
   private frame: number | null = null
   private callback: (() => void) | undefined
@@ -147,6 +159,7 @@ export class CameraControls {
   }
   set syncDirection(value: CameraSyncDirection) {
     if (value === this._syncDirection) return
+    if (this.mouseDrag) this.finishMouseDrag()
     this.cancelPendingUpdates()
     this._syncDirection = value
   }
@@ -157,6 +170,7 @@ export class CameraControls {
   domElement: HTMLCanvasElement
   isDragging: boolean
   wasDragging: boolean
+  private mouseDrag?: MouseCameraDrag
   private orbitDragUpInverted = false
   hoverPickingDisabled = false
   private readonly getHoverElement: () => Pick<
@@ -184,6 +198,7 @@ export class CameraControls {
   pendingRotation: Vector2 | null = null
   pendingPan: Vector3 | null = null
   interactionGuards: MouseGuard = cameraMouseDragGuards.Zoo
+  dragKeymap?: Pick<KeymapService, 'keymap'>
   isFovAnimationInProgress = false
   perspectiveFovBeforeOrtho = 45
   touchControlManager: HammerManager | null = null
@@ -368,22 +383,22 @@ export class CameraControls {
 
   doMove = (
     interaction: CameraDragInteractionType,
-    coordinates: [number, number]
+    coordinates: [number, number],
+    reliable = false
   ) => {
     const window = this.streamToEngineWindowCoordinates({
       clientX: coordinates[0],
       clientY: coordinates[1],
     })
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.engineCommandManager.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd: {
-        type: 'camera_drag_move',
-        interaction: interaction,
-        window,
+    this.engineCommandManager.sendSceneCommand(
+      {
+        type: 'modeling_cmd_req',
+        cmd: { type: 'camera_drag_move', interaction, window },
+        cmd_id: uuidv4(),
       },
-      cmd_id: uuidv4(),
-    })
+      reliable
+    )
   }
 
   safeLookAtTarget(up = new Vector3(0, 0, 1)) {
@@ -435,6 +450,8 @@ export class CameraControls {
     this.domElement.addEventListener('pointerdown', this.onMouseDown)
     this.domElement.addEventListener('pointermove', this.onMouseMove)
     this.domElement.addEventListener('pointerup', this.onMouseUp)
+    this.domElement.addEventListener('pointercancel', this.cancelMouseDrag)
+    this.domElement.addEventListener('lostpointercapture', this.cancelMouseDrag)
     this.domElement.addEventListener('wheel', this.onMouseWheel)
     this.initTouchControls(this.enableTouchControls)
 
@@ -548,6 +565,11 @@ export class CameraControls {
     this.domElement.removeEventListener('pointerdown', this.onMouseDown)
     this.domElement.removeEventListener('pointermove', this.onMouseMove)
     this.domElement.removeEventListener('pointerup', this.onMouseUp)
+    this.domElement.removeEventListener('pointercancel', this.cancelMouseDrag)
+    this.domElement.removeEventListener(
+      'lostpointercapture',
+      this.cancelMouseDrag
+    )
     this.domElement.removeEventListener('wheel', this.onMouseWheel)
     this.touchControlManager?.destroy()
     this.touchControlManager = null
@@ -619,6 +641,8 @@ export class CameraControls {
   }
 
   onMouseDown = (event: PointerEvent) => {
+    const isTouch = event.pointerType === 'touch'
+    if (!isTouch && this.mouseDrag) return
     this.hoverFrame.reset()
     this.domElement.setPointerCapture(event.pointerId)
     this.isDragging = true
@@ -629,16 +653,25 @@ export class CameraControls {
     // duration of the drag, even while crossing a pole.
     this.orbitDragUpInverted =
       new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).z < 0
-    let interaction = this.getInteractionType(event)
-    if (interaction === 'none') return
+    if (!isTouch) {
+      this.mouseDrag = { pointerId: event.pointerId }
+      return
+    }
+    const interaction = this.getInteractionType(event)
+    if (interaction !== 'none') this.startDrag(interaction, event)
+  }
+
+  private startDrag(
+    interaction: CameraDragInteractionType,
+    point: ScreenPoint,
+    mouseDrag?: MouseCameraDrag
+  ) {
     this.handleStart()
 
     if (this.effectiveCameraMode === 'engineToClient') {
-      const window = this.streamToEngineWindowCoordinates({
-        clientX: event.clientX,
-        clientY: event.clientY,
-      })
-      void this.engineCommandManager.sendSceneCommand({
+      const window = this.streamToEngineWindowCoordinates(point)
+      const connection = this.engineCommandManager.connection
+      const start = this.engineCommandManager.sendSceneCommand({
         type: 'modeling_cmd_req',
         cmd: {
           type: 'camera_drag_start',
@@ -647,6 +680,31 @@ export class CameraControls {
         },
         cmd_id: uuidv4(),
       })
+      if (mouseDrag) {
+        const stream = { connection, ready: false }
+        mouseDrag.stream = stream
+        // Preview moves use the unreliable channel and can overtake the start command.
+        void start
+          .then((response) => {
+            if (
+              this.mouseDrag !== mouseDrag ||
+              this.engineCommandManager.connection !== connection
+            )
+              return
+            const reply = isArray(response) ? response[0] : response
+            if (!reply?.success) return
+            stream.ready = true
+            this.queueEngineInteraction(this.moveFrame, () => {
+              this.doMove(interaction, [
+                this.mouseDownPosition.x,
+                this.mouseDownPosition.y,
+              ])
+            })
+          })
+          .catch(reportRejection)
+      } else {
+        void start.catch(reportRejection)
+      }
     }
   }
 
@@ -666,7 +724,30 @@ export class CameraControls {
     }
 
     if (this.isDragging) {
-      this.dragTo(event, this.getInteractionType(event))
+      const drag = this.mouseDrag
+      if (!drag || drag.pointerId !== event.pointerId) return
+      if (drag.action === undefined) {
+        const anchor = {
+          clientX: this.mouseDownPosition.x,
+          clientY: this.mouseDownPosition.y,
+        }
+        if (
+          Math.hypot(
+            event.clientX - anchor.clientX,
+            event.clientY - anchor.clientY
+          ) <= CANVAS_DRAG_THRESHOLD_PX
+        )
+          return
+
+        // The sketch owns an unmodified primary drag for moving geometry or box selection.
+        drag.action =
+          this.syncDirection === 'clientToEngine' &&
+          mouseDragChord(event) === 'left-drag'
+            ? 'none'
+            : this.getInteractionType(event)
+        if (drag.action !== 'none') this.startDrag(drag.action, anchor, drag)
+      }
+      if (drag.action !== 'none') this.dragTo(event, drag.action)
     } else {
       /**
        * If we're not in sketch mode and not dragging, we can highlight entities
@@ -721,6 +802,13 @@ export class CameraControls {
     this.wasDragging = true
 
     if (this.effectiveCameraMode === 'engineToClient') {
+      const stream = this.mouseDrag?.stream
+      if (
+        stream &&
+        (!stream.ready ||
+          stream.connection !== this.engineCommandManager.connection)
+      )
+        return
       this.queueEngineInteraction(this.moveFrame, () => {
         this.doMove(interaction, [point.clientX, point.clientY])
       })
@@ -793,25 +881,62 @@ export class CameraControls {
   onMouseUp = (event: PointerEvent) => {
     // A touch drag ends in Hammer's panend, after any momentum flick. A tap
     // never pans, so it ends here.
-    if (event.pointerType !== 'touch' || !this.wasDragging) {
+    if (event.pointerType !== 'touch') {
+      if (this.mouseDrag?.pointerId === event.pointerId)
+        this.onMouseUpInner(event)
+    } else if (!this.wasDragging) {
       this.onMouseUpInner(event)
     }
   }
 
+  private cancelMouseDrag = (event: PointerEvent) => {
+    if (this.mouseDrag?.pointerId === event.pointerId) this.finishMouseDrag()
+  }
+
+  private finishMouseDrag(
+    point: ScreenPoint = {
+      clientX: this.mouseDownPosition.x,
+      clientY: this.mouseDownPosition.y,
+    }
+  ) {
+    const drag = this.mouseDrag
+    if (drag) this.finishDrag(drag.pointerId, drag.action ?? 'none', point)
+  }
+
   onMouseUpInner = (event: PointerEvent) => {
-    // Deliver the final coalesced movement before ending the engine gesture.
-    this.moveFrame.flush()
+    if (event.pointerType === 'touch') {
+      this.finishDrag(event.pointerId, this.getInteractionType(event), event)
+    } else {
+      this.finishMouseDrag(event)
+    }
+  }
+
+  private finishDrag(
+    pointerId: number,
+    interaction: CameraDragInteractionType | 'none',
+    point: ScreenPoint
+  ) {
+    const stream = this.mouseDrag?.stream
+    this.mouseDrag = undefined
+    if (stream) this.moveFrame.reset()
+    else this.moveFrame.flush()
     this.zoomFrame.flush()
-    this.domElement.releasePointerCapture(event.pointerId)
+    if (this.domElement.hasPointerCapture(pointerId))
+      this.domElement.releasePointerCapture(pointerId)
     this.isDragging = false
     this.handleEnd()
     if (this.effectiveCameraMode === 'engineToClient') {
-      const interaction = this.getInteractionType(event)
       if (interaction === 'none') return
-      const window = this.streamToEngineWindowCoordinates({
-        clientX: event.clientX,
-        clientY: event.clientY,
-      })
+      if (stream) {
+        if (stream.connection !== this.engineCommandManager.connection) return
+        // Use the same ordered channel as start and end even for a quick drag.
+        this.doMove(
+          interaction,
+          [this.mouseDownPosition.x, this.mouseDownPosition.y],
+          true
+        )
+      }
+      const window = this.streamToEngineWindowCoordinates(point)
       void this.engineCommandManager.sendSceneCommand({
         type: 'modeling_cmd_req',
         cmd: {
@@ -1895,16 +2020,29 @@ export class CameraControls {
   ): CameraDragInteractionType | 'none' => {
     // We just need to send any start value to the engine for touch.
     // I chose "rotate" because it's the 1-finger gesture
-    const initialInteractionType =
-      'pointerType' in event && event.pointerType === 'touch'
-        ? 'rotate'
-        : _getInteractionType(
-            this.interactionGuards,
-            event,
-            this.enablePan,
-            this.enableRotate,
-            this.enableZoom
-          )
+    let initialInteractionType: interactionType | 'none'
+    if ('pointerType' in event && event.pointerType === 'touch') {
+      initialInteractionType = 'rotate'
+    } else if (this.dragKeymap && !(event instanceof WheelEvent)) {
+      initialInteractionType = resolveCameraDrag(
+        this.dragKeymap.keymap.peek().items,
+        this.interactionGuards,
+        event,
+        {
+          pan: this.enablePan,
+          rotate: this.enableRotate,
+          zoom: this.enableZoom,
+        }
+      )
+    } else {
+      initialInteractionType = _getInteractionType(
+        this.interactionGuards,
+        event,
+        this.enablePan,
+        this.enableRotate,
+        this.enableZoom
+      )
+    }
     if (
       initialInteractionType === 'rotate' &&
       this.getSettings?.().modeling.cameraOrbit.current === 'trackball'

@@ -606,6 +606,7 @@ export class SceneInfra {
   }
 
   private processMouseMove = async (mouseEvent: MouseEvent) => {
+    if (this.camControls.wasDragging) return
     this.updateCurrentMouseVector(mouseEvent)
 
     const planeIntersectPoint = this.getPlaneIntersectPoint()
@@ -884,9 +885,14 @@ export class SceneInfra {
     const pressedClickCallback = this.pressedClickCallback
     const wasCameraDrag = this.camControls.wasDragging
     this.pressedClickCallback = undefined
+    if (wasCameraDrag) {
+      this.selected = null
+      this.areaSelect = null
+      return
+    }
     const wasmInstance = await this.wasmInstancePromise
     const onClick = (args: OnClickCallbackArgs) => {
-      if (pressedClickCallback === this.onClickCallback && !wasCameraDrag) {
+      if (pressedClickCallback === this.onClickCallback) {
         return pressedClickCallback(args)
       }
     }

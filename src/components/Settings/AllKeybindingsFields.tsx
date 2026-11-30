@@ -36,18 +36,23 @@ import {
   keymapFacet,
   keymapService,
   normalizeEventKey,
+  normalizeKeymapChord,
   USER_KEYMAP_SOURCE,
 } from '@src/registry/contracts/keymap'
+import { isSelectionClickCommand } from '@src/lib/selectionClickBindings'
 import {
-  isSelectionClickCommand,
-  selectionClickBindings,
-} from '@src/lib/selectionClickBindings'
+  isCameraDragCommand,
+  mouseDragChord,
+  resetCameraDragBindings,
+} from '@src/lib/cameraDragBindings'
+import { CANVAS_DRAG_THRESHOLD_PX } from '@src/clientSideScene/sceneConstants'
 import Fuse from 'fuse.js'
 import {
   type ForwardedRef,
   forwardRef,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: hash-based keybinding highlighting (useLocation).
@@ -59,6 +64,36 @@ type SearchOption = {
   id: string
   title: string
   description?: string
+}
+
+function pointerBindingType(command: string) {
+  if (isSelectionClickCommand(command)) return 'click'
+  if (isCameraDragCommand(command)) return 'drag'
+  return undefined
+}
+
+function cameraDragConflicts(
+  rows: readonly KeybindingRow[],
+  id: string,
+  gestures: readonly string[]
+) {
+  return rows
+    .filter(
+      (row) =>
+        row.id !== id &&
+        row.state !== 'unbound' &&
+        isCameraDragCommand(row.command)
+    )
+    .flatMap((row) =>
+      gestures
+        .filter((gesture) =>
+          row.keystrokes.some(
+            (other) =>
+              normalizeKeymapChord(other) === normalizeKeymapChord(gesture)
+          )
+        )
+        .map((gesture) => ({ row, gesture }))
+    )
 }
 
 const keymapModifierDisplay: Record<string, string> = {
@@ -105,6 +140,9 @@ export const AllKeybindingsFields = forwardRef(
       persistedKeymap.bindings
     )
     const [isAdding, setIsAdding] = useState(false)
+    const withoutCameraBindings = resetCameraDragBindings(
+      persistedKeymap.bindings
+    )
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
       keymap
@@ -136,6 +174,17 @@ export const AllKeybindingsFields = forwardRef(
               >
                 <CustomIcon className="w-5 h-5" name="refresh" />
                 Reset all
+              </button>
+              <button
+                type="button"
+                className="px-2 py-1 text-sm disabled:pointer-events-none disabled:opacity-40"
+                disabled={
+                  withoutCameraBindings.length ===
+                  persistedKeymap.bindings.length
+                }
+                onClick={() => saveBindings(withoutCameraBindings)}
+              >
+                Reset camera bindings
               </button>
             </div>
           </div>
@@ -185,6 +234,15 @@ export const AllKeybindingsFields = forwardRef(
                       )
                     }}
                     onRemoveBinding={(index) => {
+                      if (isCameraDragCommand(row.command)) {
+                        saveBindings(
+                          resetCameraDragBindings(
+                            persistedKeymap.bindings,
+                            row.command
+                          )
+                        )
+                        return
+                      }
                       saveBindings(
                         persistedKeymap.bindings.filter(
                           (_binding, i) => i !== index
@@ -228,7 +286,7 @@ function KeybindingTableRow({
     readonly string[] | null
   >(null)
   const isEditing = draftKeystrokes !== null
-  const clickOnly = isSelectionClickCommand(row.command)
+  const pointerBinding = pointerBindingType(row.command)
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
   const visibleBinding = {
@@ -236,11 +294,21 @@ function KeybindingTableRow({
     keystrokes: visibleKeystrokes,
     when: row.when,
   }
-  const conflict = findKeybindingConflict(rows, {
-    id: row.id,
-    keystrokes: visibleKeystrokes,
-    when: row.when,
-  })
+  const conflict =
+    pointerBinding === 'drag'
+      ? undefined
+      : findKeybindingConflict(rows, {
+          id: row.id,
+          keystrokes: visibleKeystrokes,
+          when: row.when,
+        })
+  const dragConflicts =
+    pointerBinding === 'drag' && !isUnbound
+      ? cameraDragConflicts(rows, row.id, visibleKeystrokes)
+      : []
+  const duplicateOverride = dragConflicts.some(
+    ({ row: other }) => other.state !== 'app'
+  )
   const showsTypingCollisionWarning =
     !isUnbound && keymapBindingCanCollideWithTyping(visibleBinding)
 
@@ -272,7 +340,14 @@ function KeybindingTableRow({
       row.appItem &&
       row.userBindingIndex !== undefined
     ) {
-      onSaveBinding(createUnbindBinding(row.appItem), row.userBindingIndex)
+      onSaveBinding(
+        createUnbindBinding(
+          pointerBinding === 'drag'
+            ? { ...row.appItem, keystrokes: row.keystrokes }
+            : row.appItem
+        ),
+        row.userBindingIndex
+      )
       return
     }
 
@@ -311,7 +386,7 @@ function KeybindingTableRow({
         ) : (
           <div className="flex min-w-44 flex-wrap items-center">
             <KeystrokesField
-              clickOnly={clickOnly}
+              pointerBinding={pointerBinding}
               keymap={keymap}
               value={visibleKeystrokes}
               isListening={isEditing}
@@ -324,7 +399,11 @@ function KeybindingTableRow({
                   label="Save keybinding"
                   icon="checkmark"
                   alwaysVisible
-                  disabled={!draftKeystrokes || draftKeystrokes.length === 0}
+                  disabled={
+                    !draftKeystrokes ||
+                    draftKeystrokes.length === 0 ||
+                    duplicateOverride
+                  }
                   onClick={saveDraftKeystrokes}
                 />
                 <IconButton
@@ -338,6 +417,13 @@ function KeybindingTableRow({
             {conflict && (
               <WarningChip>{formatKeybindingConflict(conflict)}</WarningChip>
             )}
+            {dragConflicts.map(({ gesture, row: other }) => (
+              <WarningChip key={`${gesture}-${other.id}`}>
+                {row.state === 'app' && !isEditing && other.state !== 'app'
+                  ? `${formatKeymapChord(gesture)} is inactive. Assigned to ${other.title}.`
+                  : `${formatKeymapChord(gesture)} also assigned to ${other.title}.`}
+              </WarningChip>
+            ))}
           </div>
         )}
       </td>
@@ -348,7 +434,7 @@ function KeybindingTableRow({
         <WhenField
           value={getKeymapItemWhen(row)}
           options={scopeOptions}
-          readOnly={isUnbound || clickOnly}
+          readOnly={isUnbound || Boolean(pointerBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={saveWhen}
         />
@@ -359,22 +445,27 @@ function KeybindingTableRow({
           <div className="flex items-center gap-1">
             {(row.state === 'override' || row.state === 'unbound') && (
               <IconButton
-                label="Restore default keybinding"
+                label={
+                  pointerBinding === 'drag'
+                    ? 'Reset to preset'
+                    : 'Restore default keybinding'
+                }
                 icon="refresh"
                 onClick={restore}
               />
             )}
-            {row.state !== 'unbound' && (
-              <IconButton
-                label={
-                  row.state === 'user'
-                    ? 'Delete user keybinding'
-                    : 'Unbind keybinding'
-                }
-                icon="trash"
-                onClick={deleteOrUnbind}
-              />
-            )}
+            {row.state !== 'unbound' &&
+              (pointerBinding !== 'drag' || row.keystrokes.length > 0) && (
+                <IconButton
+                  label={
+                    row.state === 'user'
+                      ? 'Delete user keybinding'
+                      : 'Unbind keybinding'
+                  }
+                  icon="trash"
+                  onClick={deleteOrUnbind}
+                />
+              )}
           </div>
         </div>
       </td>
@@ -403,12 +494,15 @@ function NewKeybindingRow({
   const [argumentsText, setArgumentsText] = useState('')
   const [when, setWhen] = useState<readonly string[]>([BASE_KEYMAP_SCOPE])
   const [isListening, setIsListening] = useState(false)
-  const clickOnly = isSelectionClickCommand(command)
+  const pointerBinding = pointerBindingType(command)
   const [error, setError] = useState<{
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
   } | null>(null)
-  const conflict = findKeybindingConflict(rows, { keystrokes, when })
+  const conflict =
+    pointerBinding === 'drag'
+      ? undefined
+      : findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
     command,
     keystrokes,
@@ -426,7 +520,20 @@ function NewKeybindingRow({
       return
     }
 
-    const parsedArguments = clickOnly
+    if (
+      pointerBinding === 'drag' &&
+      cameraDragConflicts(rows, command, keystrokes).some(
+        ({ row }) => row.state !== 'app'
+      )
+    ) {
+      setError({
+        field: 'keystrokes',
+        message: 'This drag is already assigned to a custom camera binding.',
+      })
+      return
+    }
+
+    const parsedArguments = pointerBinding
       ? undefined
       : parseArgumentsInput(argumentsText)
     if (parsedArguments instanceof Error) {
@@ -459,12 +566,15 @@ function NewKeybindingRow({
           options={commandOptions}
           hasError={error?.field === 'command'}
           onChange={(next) => {
-            const clickBinding = selectionClickBindings.find(
-              (binding) => binding.command === next
-            )
-            if (Boolean(clickBinding) !== clickOnly) {
+            const nextPointerBinding = pointerBindingType(next)
+            if (nextPointerBinding !== pointerBinding) {
               setKeystrokes([])
-              setWhen(clickBinding?.when ?? [BASE_KEYMAP_SCOPE])
+              const appItem = rows.find((row) => row.command === next)?.appItem
+              setWhen(
+                nextPointerBinding
+                  ? (appItem?.when ?? [BASE_KEYMAP_SCOPE])
+                  : [BASE_KEYMAP_SCOPE]
+              )
             }
             setCommand(next)
           }}
@@ -475,7 +585,7 @@ function NewKeybindingRow({
       </td>
       <td className="px-2 py-3">
         <KeystrokesField
-          clickOnly={clickOnly}
+          pointerBinding={pointerBinding}
           keymap={keymap}
           value={keystrokes}
           isListening={isListening}
@@ -498,7 +608,7 @@ function NewKeybindingRow({
           className="min-h-8 w-48 resize-y bg-transparent font-mono text-xs"
           value={argumentsText}
           placeholder='{"tab":"project"}'
-          disabled={clickOnly}
+          disabled={Boolean(pointerBinding)}
           onChange={(event) => setArgumentsText(event.target.value)}
         />
         {error?.field === 'arguments' && (
@@ -509,7 +619,7 @@ function NewKeybindingRow({
         <WhenField
           value={when}
           options={scopeOptions}
-          readOnly={clickOnly}
+          readOnly={Boolean(pointerBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={setWhen}
         />
@@ -789,7 +899,7 @@ function WhenField({
 }
 
 function KeystrokesField({
-  clickOnly,
+  pointerBinding,
   keymap,
   value,
   isListening,
@@ -797,7 +907,7 @@ function KeystrokesField({
   onStopListening,
   onChange,
 }: {
-  clickOnly: boolean
+  pointerBinding: 'click' | 'drag' | undefined
   keymap: KeymapService | undefined
   value: readonly string[]
   isListening: boolean
@@ -805,6 +915,9 @@ function KeystrokesField({
   onStopListening?: () => void
   onChange: (value: readonly string[]) => void
 }) {
+  const press = useRef<
+    { pointerId: number; x: number; y: number; recorded: boolean } | undefined
+  >(undefined)
   useEffect(() => {
     if (!isListening) {
       return
@@ -823,7 +936,7 @@ function KeystrokesField({
       onChange([...value, chord])
     }
 
-    if (!clickOnly) {
+    if (!pointerBinding) {
       window.addEventListener('keydown', handleKeyDown, { capture: true })
     }
 
@@ -831,41 +944,76 @@ function KeystrokesField({
       window.removeEventListener('keydown', handleKeyDown, { capture: true })
       resumeListening?.()
     }
-  }, [clickOnly, isListening, keymap, onChange, value])
+  }, [pointerBinding, isListening, keymap, onChange, value])
 
   return (
     <button
       type="button"
       className="flex min-h-8 min-w-36 flex-wrap items-center gap-2 border-chalkboard-30 px-2 py-1 text-left dark:border-chalkboard-70"
       onClick={() => {
-        if (!isListening || !clickOnly) {
+        if (!isListening || !pointerBinding) {
           onStartListening()
         }
       }}
       onPointerDown={(event) => {
-        if (clickOnly && isListening) {
+        if (!isListening) return
+        if (pointerBinding === 'click') {
           const chord = clickEventToKeymapChord(event.nativeEvent)
           if (chord) onChange([chord])
         }
+        if (pointerBinding === 'drag' && event.pointerType !== 'touch') {
+          press.current = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            recorded: false,
+          }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }
+      }}
+      onPointerMove={(event) => {
+        const start = press.current
+        if (
+          !isListening ||
+          !start ||
+          start.pointerId !== event.pointerId ||
+          start.recorded ||
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) <=
+            CANVAS_DRAG_THRESHOLD_PX
+        )
+          return
+        const chord = mouseDragChord(event.nativeEvent)
+        if (chord) {
+          start.recorded = true
+          onChange([chord])
+        }
+      }}
+      onLostPointerCapture={() => {
+        press.current = undefined
       }}
       onContextMenu={(event) => {
-        if (clickOnly && isListening) event.preventDefault()
+        if (pointerBinding && isListening) event.preventDefault()
       }}
       onBlur={onStopListening}
     >
       {value.length > 0 ? (
         value.map((chord, index) => (
-          <kbd key={`${chord}-${index}`} className="hotkey text-base">
-            {formatKeymapChord(chord)}
-          </kbd>
+          <span key={`${chord}-${index}`} className="flex items-center gap-2">
+            {pointerBinding === 'drag' && index > 0 && <span>or</span>}
+            <kbd className="hotkey text-base">{formatKeymapChord(chord)}</kbd>
+          </span>
         ))
       ) : (
         <span className="text-xs text-chalkboard-60 dark:text-chalkboard-50">
           {isListening
-            ? clickOnly
-              ? 'Click here with any modifiers'
-              : 'Press keys...'
-            : 'Click to record'}
+            ? pointerBinding === 'drag'
+              ? 'Drag here with any modifiers'
+              : pointerBinding === 'click'
+                ? 'Click here with any modifiers'
+                : 'Press keys...'
+            : pointerBinding === 'drag'
+              ? 'Unbound. Click to record'
+              : 'Click to record'}
         </span>
       )}
     </button>
@@ -949,6 +1097,10 @@ function formatKeymapChordPart(part: string) {
   }
 
   if (normalized === 'click') return 'Click'
+  if (normalized === 'left-drag') return 'Left drag'
+  if (normalized === 'middle-drag') return 'Middle drag'
+  if (normalized === 'right-drag') return 'Right drag'
+  if (normalized === 'left-right-drag') return 'Left and right drag'
 
   if (normalized.length === 1 && /[a-z]/.test(normalized)) {
     return normalized.toUpperCase()

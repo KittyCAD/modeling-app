@@ -83,7 +83,7 @@ export async function openKclScene({
   preferences: ScenePresentationPreferences
   nativeSettings: SceneExecutionSettings
   kclVersion?: KclVersion
-  keymap?: Pick<KeymapService, 'matchClick'>
+  keymap?: Pick<KeymapService, 'matchClick' | 'keymap'>
   token: string | undefined
   size: { width: number; height: number }
   presentation: ScenePresentation
@@ -150,6 +150,7 @@ export async function openKclScene({
     }
     infra = new SceneInfra(manager, wasm, () => settings.current.peek())
     const sceneInfra = infra
+    sceneInfra.camControls.dragKeymap = keymap
     const model = runtime
     // `SceneInfra.baseUnit` controls client-side coordinate conversion even
     // without a local model renderer. Unit changes do not replay camera preferences.
