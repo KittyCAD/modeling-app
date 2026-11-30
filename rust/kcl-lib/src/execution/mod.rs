@@ -2350,12 +2350,10 @@ impl ExecutorContext {
             .into_iter()
         {
             // Imports own mutable state while sharing parsed modules and completed results.
-            const MAX_CONCURRENT_IMPORTS: usize = 8;
             #[cfg(not(target_arch = "wasm32"))]
             let mut set = tokio::task::JoinSet::new();
 
-            let (mut results_tx, mut results_rx) = tokio::sync::mpsc::channel::<ImportedModuleResult>(1);
-            let mut pending_imports = 0;
+            let (results_tx, results_rx) = tokio::sync::mpsc::channel::<ImportedModuleResult>(1);
 
             for module in modules {
                 let Some((import_stmt, module_id, module_path, repr)) = universe.get(&module) else {
@@ -2371,7 +2369,7 @@ impl ExecutorContext {
 
                 let repr = repr.clone();
                 let exec_ctxt = self.clone_with_fresh_execution_batch();
-                let task_results_tx = results_tx.clone();
+                let results_tx = results_tx.clone();
 
                 let exec_module = async |exec_ctxt: &ExecutorContext,
                                          repr: &ModuleRepr,
@@ -2435,7 +2433,7 @@ impl ExecutorContext {
                         )
                         .await;
 
-                        task_results_tx.send((module_id, result)).await.unwrap_or_default();
+                        results_tx.send((module_id, result)).await.unwrap_or_default();
                     });
                 }
                 #[cfg(not(target_arch = "wasm32"))]
@@ -2454,24 +2452,14 @@ impl ExecutorContext {
                         )
                         .await;
 
-                        task_results_tx.send((module_id, result)).await.unwrap_or_default();
+                        results_tx.send((module_id, result)).await.unwrap_or_default();
                     });
-                }
-
-                pending_imports += 1;
-                if pending_imports == MAX_CONCURRENT_IMPORTS {
-                    drop(results_tx);
-                    Self::settle_import_stage(results_rx, exec_state, &universe, &default_planes).await?;
-                    (results_tx, results_rx) = tokio::sync::mpsc::channel(1);
-                    pending_imports = 0;
                 }
             }
 
             drop(results_tx);
 
-            if pending_imports > 0 {
-                Self::settle_import_stage(results_rx, exec_state, &universe, &default_planes).await?;
-            }
+            Self::settle_import_stage(results_rx, exec_state, &universe, &default_planes).await?;
         }
 
         // The early-pushed ModuleInstance operations have already served their
