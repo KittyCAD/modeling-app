@@ -24,7 +24,7 @@ import { applyVectorToPoint2D } from '@src/lib/kclHelpers'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  type KeymapService,
+  type ReadClickBindings,
 } from '@src/registry/contracts/keymap'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { DeepPartial } from '@src/lib/types'
@@ -1145,7 +1145,7 @@ export function createOnClickCallback({
 }: {
   getApiObjects: () => ApiObject[]
   sceneInfra: SceneInfra
-  keymap?: Pick<KeymapService, 'matchClick'>
+  keymap?: ReadClickBindings
   onUpdateSelectedIds: (data: {
     selectedIds: Array<SketchSolveSelectionId>
     duringAreaSelectIds: Array<number>

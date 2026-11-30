@@ -23,8 +23,9 @@ import {
 } from '@src/registry/contracts/commands'
 import {
   BASE_KEYMAP_SCOPE,
-  clickEventToKeymapChord,
+  type ClickBinding,
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
+  clickEventToKeymapChord,
   createUnbindBinding,
   getKeymapItemWhen,
   KEYMAP_SCHEMA_VERSION,
@@ -38,10 +39,6 @@ import {
   normalizeEventKey,
   USER_KEYMAP_SOURCE,
 } from '@src/registry/contracts/keymap'
-import {
-  isSelectionClickCommand,
-  selectionClickBindings,
-} from '@src/lib/selectionClickBindings'
 import Fuse from 'fuse.js'
 import {
   type ForwardedRef,
@@ -228,7 +225,7 @@ function KeybindingTableRow({
     readonly string[] | null
   >(null)
   const isEditing = draftKeystrokes !== null
-  const clickOnly = isSelectionClickCommand(row.command)
+  const clickBinding = row.appItem?.pointer
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
   const visibleBinding = {
@@ -311,7 +308,7 @@ function KeybindingTableRow({
         ) : (
           <div className="flex min-w-44 flex-wrap items-center">
             <KeystrokesField
-              clickOnly={clickOnly}
+              clickBinding={clickBinding}
               keymap={keymap}
               value={visibleKeystrokes}
               isListening={isEditing}
@@ -348,7 +345,7 @@ function KeybindingTableRow({
         <WhenField
           value={getKeymapItemWhen(row)}
           options={scopeOptions}
-          readOnly={isUnbound || clickOnly}
+          readOnly={isUnbound || Boolean(clickBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={saveWhen}
         />
@@ -403,7 +400,8 @@ function NewKeybindingRow({
   const [argumentsText, setArgumentsText] = useState('')
   const [when, setWhen] = useState<readonly string[]>([BASE_KEYMAP_SCOPE])
   const [isListening, setIsListening] = useState(false)
-  const clickOnly = isSelectionClickCommand(command)
+  const clickBinding = rows.find((row) => row.command === command)?.appItem
+    ?.pointer
   const [error, setError] = useState<{
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
@@ -426,7 +424,7 @@ function NewKeybindingRow({
       return
     }
 
-    const parsedArguments = clickOnly
+    const parsedArguments = clickBinding
       ? undefined
       : parseArgumentsInput(argumentsText)
     if (parsedArguments instanceof Error) {
@@ -459,12 +457,14 @@ function NewKeybindingRow({
           options={commandOptions}
           hasError={error?.field === 'command'}
           onChange={(next) => {
-            const clickBinding = selectionClickBindings.find(
-              (binding) => binding.command === next
-            )
-            if (Boolean(clickBinding) !== clickOnly) {
+            const nextItem = rows.find((row) => row.command === next)?.appItem
+            if (nextItem?.pointer !== clickBinding) {
               setKeystrokes([])
-              setWhen(clickBinding?.when ?? [BASE_KEYMAP_SCOPE])
+              setWhen(
+                nextItem?.pointer
+                  ? getKeymapItemWhen(nextItem)
+                  : [BASE_KEYMAP_SCOPE]
+              )
             }
             setCommand(next)
           }}
@@ -475,7 +475,7 @@ function NewKeybindingRow({
       </td>
       <td className="px-2 py-3">
         <KeystrokesField
-          clickOnly={clickOnly}
+          clickBinding={clickBinding}
           keymap={keymap}
           value={keystrokes}
           isListening={isListening}
@@ -498,7 +498,7 @@ function NewKeybindingRow({
           className="min-h-8 w-48 resize-y bg-transparent font-mono text-xs"
           value={argumentsText}
           placeholder='{"tab":"project"}'
-          disabled={clickOnly}
+          disabled={Boolean(clickBinding)}
           onChange={(event) => setArgumentsText(event.target.value)}
         />
         {error?.field === 'arguments' && (
@@ -509,7 +509,7 @@ function NewKeybindingRow({
         <WhenField
           value={when}
           options={scopeOptions}
-          readOnly={clickOnly}
+          readOnly={Boolean(clickBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={setWhen}
         />
@@ -789,7 +789,7 @@ function WhenField({
 }
 
 function KeystrokesField({
-  clickOnly,
+  clickBinding,
   keymap,
   value,
   isListening,
@@ -797,7 +797,7 @@ function KeystrokesField({
   onStopListening,
   onChange,
 }: {
-  clickOnly: boolean
+  clickBinding: ClickBinding | undefined
   keymap: KeymapService | undefined
   value: readonly string[]
   isListening: boolean
@@ -823,7 +823,7 @@ function KeystrokesField({
       onChange([...value, chord])
     }
 
-    if (!clickOnly) {
+    if (!clickBinding) {
       window.addEventListener('keydown', handleKeyDown, { capture: true })
     }
 
@@ -831,25 +831,29 @@ function KeystrokesField({
       window.removeEventListener('keydown', handleKeyDown, { capture: true })
       resumeListening?.()
     }
-  }, [clickOnly, isListening, keymap, onChange, value])
+  }, [clickBinding, isListening, keymap, onChange, value])
 
   return (
     <button
       type="button"
       className="flex min-h-8 min-w-36 flex-wrap items-center gap-2 border-chalkboard-30 px-2 py-1 text-left dark:border-chalkboard-70"
       onClick={() => {
-        if (!isListening || !clickOnly) {
+        if (!isListening || !clickBinding) {
           onStartListening()
         }
       }}
       onPointerDown={(event) => {
-        if (clickOnly && isListening && event.button === 0) {
+        if (
+          clickBinding &&
+          isListening &&
+          clickBinding.buttons.includes(event.button)
+        ) {
           const chord = clickEventToKeymapChord(event.nativeEvent)
           if (chord) onChange([chord])
         }
       }}
       onContextMenu={(event) => {
-        if (clickOnly && isListening) event.preventDefault()
+        if (clickBinding && isListening) event.preventDefault()
       }}
       onBlur={onStopListening}
     >
@@ -862,7 +866,7 @@ function KeystrokesField({
       ) : (
         <span className="text-xs text-chalkboard-60 dark:text-chalkboard-50">
           {isListening
-            ? clickOnly
+            ? clickBinding
               ? 'Click here with any modifiers'
               : 'Press keys...'
             : 'Click to record'}

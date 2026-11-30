@@ -42,6 +42,7 @@ import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { observeService } from '@src/registry/inputs'
 import {
@@ -151,7 +152,7 @@ const extension = factory({
             settings,
             nativeSettings,
             preferences,
-            keymap: keymap.current.value,
+            keymap: () => keymap.current.value,
             token: auth.authService.current.value?.token.peek(),
             presentation: renderer,
             kclVersion: isErr(version) ? undefined : version,
@@ -267,5 +268,6 @@ const extension = factory({
 export default [
   // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
+  selectionBindingsExtension,
   withProjectShellFeature(extension, 'kcl'),
 ]

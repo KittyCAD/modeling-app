@@ -92,29 +92,42 @@ export type PersistedKeymap = {
   bindings: readonly KeymapBinding[]
 }
 
-export type KeymapItem = KeymapBinding & {
-  id: string
-  title: string
-  source: string
+export type ClickBinding = {
+  kind: 'click'
+  buttons: readonly number[]
 }
 
-export type KeymapItemInput = KeymapBindingInput & {
-  id: string
-  title: string
-  source: string
-}
+// Pointer metadata is contributed by the action owner. User overrides supply
+// the chord strings through the existing keymap file format.
+type KeymapBindingMetadata = { pointer?: ClickBinding }
 
-export type KeymapDocumentBinding = KeymapBinding & {
-  id: string
-  title: string
-  source?: string
-}
+export type KeymapItem = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
 
-export type KeymapDocumentBindingInput = KeymapBindingInput & {
-  id: string
-  title: string
-  source?: string
-}
+export type KeymapItemInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
+
+export type KeymapDocumentBinding = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
+
+export type KeymapDocumentBindingInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
 
 export type KeymapDocument = {
   source: string
@@ -152,6 +165,10 @@ export type KeymapMatch =
 export type KeymapItemAvailability = (item: KeymapItem) => boolean
 
 export type KeymapSource = 'global' | 'codeMirror'
+
+export type ReadClickBindings = () =>
+  | Pick<KeymapService, 'matchClick'>
+  | undefined
 
 export type KeymapService = {
   keymap: ReadonlySignal<KeymapTree>
@@ -782,6 +799,7 @@ function normalizeKeymapItemInput(input: KeymapItemInput): KeymapItem {
   const binding = normalizeKeymapBindingInput(input)
   return {
     ...binding,
+    pointer: input.pointer,
     id: input.id,
     title: input.title,
     source: input.source,

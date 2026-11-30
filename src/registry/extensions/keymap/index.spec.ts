@@ -5,6 +5,7 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { kclCommands } from '@src/lib/kclCommands'
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
@@ -293,7 +294,7 @@ describe('keymap extension', () => {
       )
       expect(
         resolveSelectionClick(
-          keymap,
+          () => keymap,
           secondaryClick,
           MODE_MODELING_KEYMAP_SCOPE
         )
@@ -320,14 +321,14 @@ describe('keymap extension', () => {
         MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
       ] as const) {
         expect(
-          resolveSelectionClick(keymap, new MouseEvent('mouseup'), scope)
+          resolveSelectionClick(() => keymap, new MouseEvent('mouseup'), scope)
         ).toEqual({
           additive: true,
           clearOnMiss: true,
         })
         expect(
           resolveSelectionClick(
-            keymap,
+            () => keymap,
             new MouseEvent('mouseup', { ctrlKey: true }),
             scope
           )
@@ -353,7 +354,7 @@ describe('keymap extension', () => {
       })
       const resolve = (init: MouseEventInit) =>
         resolveSelectionClick(
-          keymap,
+          () => keymap,
           new MouseEvent('mouseup', init),
           MODE_MODELING_KEYMAP_SCOPE
         )
@@ -363,7 +364,7 @@ describe('keymap extension', () => {
       ] as const) {
         expect(
           resolveSelectionClick(
-            keymap,
+            () => keymap,
             new MouseEvent('mouseup', { shiftKey: true }),
             scope
           )
@@ -372,7 +373,7 @@ describe('keymap extension', () => {
           clearOnMiss: false,
         })
         expect(
-          resolveSelectionClick(keymap, new MouseEvent('mouseup'), scope)
+          resolveSelectionClick(() => keymap, new MouseEvent('mouseup'), scope)
         ).toBeUndefined()
       }
       const resume = keymap.suspendListening()
@@ -1272,6 +1273,7 @@ async function createRegistryWithKeymapItems(
   await registry.configure([
     [provide(fileOperationsService, testFileOperations)],
     keymapExtension,
+    selectionBindingsExtension,
     ...(commands.length > 0
       ? [createTestCommandSystemItem(commands, options.send ?? vi.fn())]
       : []),

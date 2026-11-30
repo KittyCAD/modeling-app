@@ -97,7 +97,7 @@ export const ModelingMachineProvider = ({
         machineManager,
         engineCommandManager: kclManager.engineCommandManager,
         kclManager,
-        selectionKeymap: keymap,
+        selectionKeymap: () => registry.optional(keymapService),
         rustContext: kclManager.rustContext,
         commandBarActor: commands.actor,
         fileName: file?.name,
