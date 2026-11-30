@@ -649,6 +649,47 @@ describe('local GLB loading', () => {
     }
   })
 
+  it('frames the first model after an empty execution without fitting the default planes', async () => {
+    const claimInitialCameraFrame = vi.fn(() => true)
+    const f = fixture(undefined, claimInitialCameraFrame)
+    try {
+      f.manager.artifactGraph.clear()
+      f.done()
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+      expect(claimInitialCameraFrame).not.toHaveBeenCalled()
+
+      f.manager.artifactGraph.set('triangle', { type: 'sweep' })
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      )
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      expect(claimInitialCameraFrame).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('keeps an explicit camera reset pending across an empty execution', async () => {
+    const f = fixture(undefined, () => false)
+    try {
+      f.renderer.resetCameraAfterModelLoad()
+      f.manager.artifactGraph.clear()
+      f.done()
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+
+      f.manager.artifactGraph.set('triangle', { type: 'sweep' })
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      )
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('keeps the scene camera when a local presentation is recreated, while allowing explicit resets', async () => {
     const claimInitialCameraFrame = vi
       .fn()
