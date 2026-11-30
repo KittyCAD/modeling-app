@@ -1,3 +1,4 @@
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { createExecutor } from '@src/lib/executors/executor'
@@ -77,6 +78,7 @@ export function modelingTestContext() {
     result: resource.runtime.state.peek(),
   })
   const context: ModelingViewContext = {
+    selection: createActiveSelection(() => session.resource.value?.selection),
     executor: execution.executor,
     session,
     viewExecution: {

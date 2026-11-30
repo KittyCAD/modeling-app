@@ -1,3 +1,4 @@
+import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
 import { inputs, observe } from '@src/registry/inputs'
 import { Facet, contract } from 'plankton'
 import type { ReadonlySignal } from '@preact/signals-core'
@@ -14,6 +15,7 @@ import type { createPhysicalAnalysisService } from '@src/registry/extensions/eng
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  selection: SelectionSource
   executor: Executor
   session: KclSession
   viewExecution: KclViewExecution

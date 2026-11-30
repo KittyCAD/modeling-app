@@ -1,3 +1,4 @@
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import {
   observations as modelingInput,
@@ -242,6 +243,9 @@ const extension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       return {
+        selection: createActiveSelection(
+          () => session.resource.value?.selection
+        ),
         executor,
         session,
         viewExecution,

@@ -1,0 +1,69 @@
+import { signal } from '@preact/signals-core'
+import { expect, it, vi } from 'vitest'
+import {
+  createActiveSelection,
+  type SelectionSource,
+  type ActiveSelectionItem,
+} from '@src/lib/kcl/modeling/selection'
+import { createSceneSelection } from '@src/lib/kcl/scene/selection'
+
+function sceneSelection() {
+  const selection = createSceneSelection(
+    {
+      pick: async () => ({
+        reference: { type: 'region', region_id: 'profile' },
+      }),
+      present: async () => {},
+    },
+    ['region']
+  )
+  selection.setModel({ sceneId: Symbol(), executionId: Symbol() })
+  return selection
+}
+
+it('reads and clears the ordinary scene selection without another selection store', async () => {
+  const scene = sceneSelection()
+  const selection = createActiveSelection(() => scene)
+  try {
+    expect(selection.canClear.peek()).toBe(false)
+    await scene.pick({ clientX: 1, clientY: 2 })
+    expect(selection.items.peek()).toEqual([
+      { kind: 'model', value: scene.displayed.peek()[0] },
+    ])
+    expect(selection.canClear.peek()).toBe(true)
+    selection.clear()
+    expect(scene.selected.peek()).toEqual([])
+    expect(selection.items.peek()).toEqual([])
+  } finally {
+    scene.dispose()
+  }
+})
+
+it('forwards selection controls to the active owner and restores the unchanged scene selection when it leaves', async () => {
+  const scene = sceneSelection()
+  const owner = signal<SelectionSource | undefined>(undefined)
+  const selection = createActiveSelection(
+    () => scene,
+    () => owner.value
+  )
+  try {
+    await scene.pick({ clientX: 1, clientY: 2 })
+    const saved = selection.items.peek()
+    const clear = vi.fn()
+    const active: SelectionSource = {
+      items: signal<readonly ActiveSelectionItem[]>([]),
+      canClear: signal(true),
+      clear,
+    }
+    owner.value = active
+    expect(selection.items.peek()).toEqual([])
+    selection.clear()
+    expect(clear).toHaveBeenCalledOnce()
+    expect(scene.selected.peek()).toHaveLength(1)
+    owner.value = undefined
+    expect(selection.items.peek()).toEqual(saved)
+    expect(selection.canClear.peek()).toBe(true)
+  } finally {
+    scene.dispose()
+  }
+})
