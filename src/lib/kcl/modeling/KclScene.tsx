@@ -1,10 +1,10 @@
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
-import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
+import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -20,10 +20,13 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const { session, viewExecution, attachCameraViewport } = context
   const state = session.state.value
   const resource = session.resource.value
+  const behavior = context.behavior.presentation.value
+  const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   const output = viewExecution.state.value
-  const error = selection?.error.value ?? output.error
+  const error =
+    context.behavior.error.value ?? selection?.error.value ?? output.error
   useEffect(() => {
     if (container.current) return session.attach(container.current)
   }, [session])
@@ -34,6 +37,10 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
         () => session.resource.value
       )
   }, [attachCameraViewport, session])
+  useEffect(() => {
+    if (viewport.current && behavior)
+      return behavior.attachCommands(viewport.current)
+  }, [behavior])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
@@ -46,9 +53,25 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             shouldHighlightEdges={preferences.highlightEdges}
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
-            pickingEnabled={selection?.pickingEnabled.value ?? false}
-            defaultPlaneVisibility={hiddenPlanes}
+            pickingEnabled={
+              behavior
+                ? behavior.pickingEnabled.value
+                : (selection?.pickingEnabled.value ?? false)
+            }
+            defaultPlaneVisibility={
+              behavior?.defaultPlanes.value ??
+              context.interactions.active.value?.defaultPlanes.value ??
+              hiddenPlanes
+            }
           />
+        )}
+        {context.interactions.views.value.map(({ id, Component }) => (
+          <Component key={id} />
+        ))}
+        {BehaviorView && (
+          <Suspense fallback={null}>
+            <BehaviorView />
+          </Suspense>
         )}
         {resource && (
           <KclViewControls

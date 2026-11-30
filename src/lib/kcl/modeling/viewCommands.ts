@@ -1,8 +1,10 @@
 import type { ModelingCmd, UnitLength } from '@kittycad/lib'
 import { changeDefaultUnits } from '@src/lang/wasm'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type {
+  ModelingViewContext,
+  ModelingSceneAccess,
+} from '@src/lib/kcl/registry/contract'
 import type { SelectionModel } from '@src/lib/kcl/scene/selection'
 import { isErr } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
@@ -10,7 +12,7 @@ import { uuidv4 } from '@src/lib/utils'
 /** Geometry queries address the displayed execution, which can remain valid after working-text edits. */
 export function boundSceneCommands(
   context: Pick<ModelingViewContext, 'executor' | 'session'>,
-  scene: KclSceneResource | undefined,
+  scene: ModelingSceneAccess | undefined,
   model: SelectionModel | null
 ) {
   const { editor } = context.executor

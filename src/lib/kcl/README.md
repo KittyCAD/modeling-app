@@ -104,6 +104,57 @@ camera pose across idle and transient reconnects, restoring it after the next
 execution instead of framing the model again. Closing the view discards that pose.
 Local rendering is exempt from idle teardown.
 
+## Modeling interactions
+
+`modelingBehaviorService` selects the behavior implementation for each Modeling
+view. The default bundle installs
+[`machineBehaviorExtension`](registry/machineBehavior.ts), which acquires the
+legacy implementation after registry setup. The KCL view consumes its selection,
+controls, input policy, and command-focus capabilities without receiving a manager
+or actor. With no provider installed, the view still presents its executed scene.
+
+A completed native execution can lend its model to the selected implementation.
+The machine implementation constructs its `KclManager` and actor inside
+[`machine/host.ts`](machine/host.ts), borrowing the view's scene, connection,
+native context, and operation queue. It reuses the sketch tools, toolbar, and form
+dialogs without allocating another renderer or native model. The manager does
+not install another save listener, filesystem watcher, or scene-settings observer.
+
+The focused view supplies commands to the application command service. The
+application owns one command-bar actor; opening a dialog captures its target
+view, so changing focus does not retarget an in-progress command.
+
+Machine-produced executions retain the editing owner. A failed operation
+invalidates geometry picks while leaving its commands available for recovery.
+Changes from another view, imports, or execution settings retire the editing
+owner before the runtime builds a replacement model. Retirement first stops the
+manager from publishing document edits. It can then finish sketch-exit and draft
+cleanup without overwriting newer text. Native work drains before its context is
+freed.
+
+Streamed sketch editing contributes a theme-colored tint below the Three.js
+canvas and an opacity control in the lower-left corner through the
+interaction-view facet. Local rendering does not register that contribution.
+Theme changes update existing sketch graphics without another execution.
+
+[`modeling/interactions.ts`](modeling/interactions.ts) exposes the machine's
+current interaction to selection consumers and registry-contributed interaction
+views. The machine owns entering and leaving that interaction. Independent
+session construction is deferred; contributing a view does not create another
+sketch controller. Published interaction state is read-only; entry and exit
+requests go to its owner.
+
+[ADR 0002](../../dev-docs/adr/0002-machine-backed-modeling-transition.md) explains
+why the host reuses the machine and how independent tool contributions can
+replace it incrementally.
+
+The view serializes behavior replacement and waits for cleanup before acquiring
+another implementation. A withdrawn provider's late acquisition is disposed
+without publishing its controls. Replacing behavior retains the executor and
+scene. Applications can compose `kclEditorsExtension` with an alternative
+`modelingBehaviorService` provider instead of installing the default machine
+provider. Interaction views and footer contributions remain separate facets.
+
 ## Camera commands
 
 The [camera contribution](registry/cameraCommands.ts) registers standard views,
@@ -193,9 +244,16 @@ boundary and its ownership decisions.
 
 Each view owns geometry selection through `resource.selection`, scoped to its
 current execution. Both renderers use the existing picking adapters. Opening a
-command dialog gives its arguments a separate picking session; cancelling leaves
+command dialog gives its arguments a separate picking session; canceling leaves
 the underlying view selection intact. Re-execution invalidates old geometry picks.
-See [the selection contract](scene/README.md#view-selection).
+When the machine takes input ownership, `resource.selection.handoff()` detaches
+its existing click listener and suspends its engine-selection updates. The
+machine's engine subscriptions handle selection and hover instead. The selection
+controller still supplies status controls with the current selection; clear and
+filter actions delegate to the machine. A dialog picking session temporarily
+handles scene picks, then restores the machine's selection display when it closes.
+Late query replies and cleanup from a previous owner cannot reclaim input from a
+new owner. See [the selection contract](scene/README.md#view-selection).
 
 ## View status
 
@@ -208,7 +266,8 @@ status, such as network health and updates, belongs to the project footer.
 The [status-item facet](registry/contract.ts) lets extensions add controls to the
 start or end of the footer, ordered within each side. Contributions receive the
 owning `ModelingViewContext`; switching focus cannot redirect an open tool to
-another view. Each view owns its measurement and analysis panels and closes them
+another view. Its scene access exposes queries, selection controls, and read-only
+execution state; it excludes machine inputs and native disposal. Each view owns its measurement and analysis panels and closes them
 when its mode context is released.
 
 Geometry queries use the displayed scene and its execution-qualified selection.
@@ -226,9 +285,9 @@ are listed in [`statusItems`](modeling/statusItems.ts).
 
 ## Legacy modeling adapters
 
-The file route supplies its modeling dependencies through these adapters. The
-existing machine and its tools remain responsible for interaction behavior;
-connecting them to project-owned documents and Modeling views is a separate step.
+The file route and project-owned Modeling views supply their dependencies through
+these adapters. The existing machine and its tools remain responsible for
+interaction behavior.
 
 - [`bindModelingMachine`](../../machines/modelingMachineBinding.ts) publishes an
   actor's state, send function, and selection to its supplied owner. Rebinding
@@ -265,10 +324,17 @@ the manager delegate to the same canonical history used by Code views.
 
 Checkpoint effects retain an owner identity. The matching Modeling view can
 restore its native checkpoint; sibling views receive the text change without
-replaying another scene's checkpoint. A committed interactive edit also records its before
-and after text, so undo remains usable after the native owner closes. The
+replaying another scene's checkpoint. A committed interactive edit also records
+its before and after text, so undo remains usable after the native owner closes.
+Retained history contains text, effects, and owner identities; it must not keep a
+view, manager, actor, or native context alive. The
 [editor update contract](../editors/README.md#atomic-document-updates) explains
 how undo and redo reach observers as one update.
+
+The adapter records machine-produced source in the runtime before publishing
+changed text to the shared editor. That lets execution recognize the machine's
+own edits and retain the active native editing session. Effect-only checkpoint
+commits reuse the source already recorded during the edit.
 
 A hosted manager borrows its scene and document instead of allocating or saving
 another copy. `adoptExecution` supplies an already executed model and marks its
@@ -279,7 +345,6 @@ cannot update a closed owner.
 sketch and annotation activation path between the legacy stream and a
 machine-owned scene. The caller supplies the destination and input eligibility;
 responses are ignored if the source, artifact graph, or eligibility changes.
-Connecting this adapter to the new Modeling view remains the machine-host step.
 
 ## Code map
 

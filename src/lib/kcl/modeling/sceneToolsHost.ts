@@ -36,7 +36,11 @@ export function viewSceneToolsHost(
   }
   const sendModelingCommand = boundSceneCommands(context, scene, model)
   const executing = scene?.runtime.executing.value ?? false
-  const idle = !!model && !executing && !scene?.runtime.failed.value
+  const idle =
+    !!model &&
+    !context.interactions.active.value &&
+    !executing &&
+    !scene?.runtime.failed.value
   const unit =
     scene?.runtime.fileSettings.value.defaultLengthUnit ??
     scene?.preferences.defaultUnit.value ??

@@ -1,5 +1,13 @@
-import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
+import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
+import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
+import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
+import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
+import {
+  modelingInteractionViewsFacet,
+  type ModelingViewRuntime,
+} from '@src/lib/kcl/registry/contract'
 import {
   observations as modelingInput,
   modelingStatusItemsFacet,
@@ -18,7 +26,13 @@ import {
 } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { factory, contribute } from 'plankton'
-import { signal, effect, untracked, batch } from '@preact/signals-core'
+import {
+  signal,
+  effect,
+  untracked,
+  batch,
+  computed,
+} from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
   codeEditorsExtensionFacet,
@@ -38,13 +52,13 @@ import {
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
-import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { KclSceneLoader as KclScene } from '@src/lib/kcl/modeling/KclSceneLoader'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { uuidv4 } from '@src/lib/utils'
@@ -63,7 +77,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
  * Views lease the editor's shared executor for source snapshots, and separately
  * own their connection, native context, and camera through their mode contexts.
  */
-const extension = factory({
+export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
     camera: cameraCommands,
@@ -242,9 +256,20 @@ const extension = factory({
       })
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
-      return {
+      let behavior: ReturnType<typeof createModelingBehavior>
+      const context: ModelingViewRuntime = {
+        settings,
+        get behavior() {
+          return behavior
+        },
         selection: createActiveSelection(
-          () => session.resource.value?.selection
+          () => session.resource.value?.selection,
+          () => behavior?.selection.value
+        ),
+        interactions: createModelingInteractions(
+          () => context,
+          modelingInput.modelingInteractionViewsFacet,
+          (id) => behavior.enter(id)
         ),
         executor,
         session,
@@ -260,6 +285,34 @@ const extension = factory({
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
       }
+      behavior = createModelingBehavior(
+        () => ({
+          editor,
+          scene: session.resource,
+          sourceRunning: computed(() => executor.output.value.running),
+          settings,
+          get wasm() {
+            return getWasm()
+          },
+          render: requestRender,
+          interactions: context.interactions,
+        }),
+        modelingInput.modelingBehaviorService.current
+      )
+      onDispose(() => {
+        behavior.dispose().catch(reportRejection)
+      })
+      const stopRecovery = effect(() => {
+        const state = context.session.state.value
+        if (state.type === 'connecting' || state.type === 'error') {
+          behavior.closeDialog()
+          context.interactions.close().catch(reportRejection)
+          context.interactions.error.value = undefined
+        }
+      })
+      onDispose(stopRecovery)
+      onDispose(context.interactions.dispose)
+      return context
     })({
       id: 'kcl.modeling',
       label: 'Modeling',
@@ -270,6 +323,10 @@ const extension = factory({
     return {
       items: [
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
+        contribute(
+          modelingInteractionViewsFacet,
+          () => streamedSketchPresentation
+        ),
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
@@ -293,7 +350,8 @@ export default [
   kclExecutionSettingsExtension,
   withProjectShellFeature(
     [
-      extension,
+      kclEditorsExtension,
+      machineBehaviorExtension,
       ...defaultModelingStatusItems.map((item) =>
         contribute(modelingStatusItemsFacet, () => item)
       ),
