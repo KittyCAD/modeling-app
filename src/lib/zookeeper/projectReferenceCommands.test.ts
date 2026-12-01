@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { signal } from '@preact/signals-core'
@@ -184,6 +184,25 @@ describe('Zookeeper project reference commands', () => {
     const response = await request('projects.search', { query: 'TRUCK' }, 2)
     expect(response.status).toBe('rejected')
     expect(response.error).toBe('The command catalog changed.')
+  })
+
+  it('rejects invalid arguments and unknown command IDs', async () => {
+    const { request } = fixture()
+
+    const invalidArguments = await request('projects.search', {
+      query: 'TRUCK',
+      unexpected: true,
+    })
+    const unknownCommand = await request('projects.unknown', {})
+
+    expect(invalidArguments).toMatchObject({
+      status: 'rejected',
+      error: 'query or offset is invalid.',
+    })
+    expect(unknownCommand).toMatchObject({
+      status: 'rejected',
+      error: 'Unknown client command.',
+    })
   })
 
   it('rechecks library membership for a retried read after reconnect', async () => {

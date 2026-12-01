@@ -30,16 +30,23 @@ const READ_FILE_OPTIONS = { maxBytes: MAX_FILE_BYTES }
 
 class ProjectReferenceCommandError extends Error {}
 
-type CommandId =
-  | 'projects.search'
-  | 'projects.list_files'
-  | 'projects.read_file'
-
-type ClientCommandRequest = {
-  request_id: string
-  catalog_revision: number
-  command_id: string
-  arguments: Record<string, unknown>
+type ClientCommandDefinition = {
+  id: string
+  title: string
+  description: string
+  input_schema: {
+    type: 'object'
+    properties: Record<
+      string,
+      {
+        type: 'string' | 'integer'
+        minimum?: number
+        pattern?: string
+      }
+    >
+    required: readonly string[]
+    additionalProperties: false
+  }
 }
 
 export interface ProjectReferenceCommandTransport {
@@ -95,7 +102,46 @@ const commands = [
       additionalProperties: false,
     },
   },
-] as const
+] as const satisfies readonly ClientCommandDefinition[]
+
+type CommandId = (typeof commands)[number]['id']
+
+type CommandArgumentsById = {
+  'projects.search': {
+    query: string
+    offset: number
+  }
+  'projects.list_files': {
+    project_id: string
+    offset: number
+  }
+  'projects.read_file': {
+    project_id: string
+    path: string
+    offset: number
+    version?: string
+  }
+}
+
+type ClientCommandEnvelope = {
+  request_id: string
+  catalog_revision: number
+}
+
+type ClientCommandRequest = {
+  [Id in CommandId]: ClientCommandEnvelope & {
+    command_id: Id
+    arguments: CommandArgumentsById[Id]
+  }
+}[CommandId]
+
+type ParsedClientCommand =
+  | { status: 'valid'; request: ClientCommandRequest }
+  | {
+      status: 'invalid'
+      request: ClientCommandEnvelope
+      error: ProjectReferenceCommandError
+    }
 
 function isSafeRelativePath(path: string): boolean {
   const parts = webSafePathSplit(path)
@@ -141,7 +187,14 @@ function isHighSurrogate(codeUnit: number): boolean {
   return codeUnit >= 0xd800 && codeUnit <= 0xdbff
 }
 
-function parseRequest(message: unknown): ClientCommandRequest | undefined {
+function hasOnlyProperties(
+  value: Record<string, unknown>,
+  properties: readonly string[]
+): boolean {
+  return Object.keys(value).every((property) => properties.includes(property))
+}
+
+function parseRequest(message: unknown): ParsedClientCommand | undefined {
   if (!isRecord(message) || !isRecord(message.client_command_request)) {
     return undefined
   }
@@ -156,11 +209,79 @@ function parseRequest(message: unknown): ClientCommandRequest | undefined {
   ) {
     return undefined
   }
-  return {
+  const envelope: ClientCommandEnvelope = {
     request_id: request.request_id,
     catalog_revision: request.catalog_revision,
-    command_id: request.command_id,
-    arguments: request.arguments,
+  }
+  const invalid = (message: string): ParsedClientCommand => ({
+    status: 'invalid',
+    request: envelope,
+    error: new ProjectReferenceCommandError(message),
+  })
+  const args = request.arguments
+  const offset = positiveOffset(args.offset)
+  switch (request.command_id) {
+    case 'projects.search':
+      if (
+        typeof args.query !== 'string' ||
+        args.query.length > 200 ||
+        offset === undefined ||
+        !hasOnlyProperties(args, ['query', 'offset'])
+      ) {
+        return invalid('query or offset is invalid.')
+      }
+      return {
+        status: 'valid',
+        request: {
+          ...envelope,
+          command_id: 'projects.search',
+          arguments: { query: args.query, offset },
+        },
+      }
+    case 'projects.list_files':
+      if (
+        typeof args.project_id !== 'string' ||
+        offset === undefined ||
+        !hasOnlyProperties(args, ['project_id', 'offset'])
+      ) {
+        return invalid('Invalid project_id or offset.')
+      }
+      return {
+        status: 'valid',
+        request: {
+          ...envelope,
+          command_id: 'projects.list_files',
+          arguments: { project_id: args.project_id, offset },
+        },
+      }
+    case 'projects.read_file':
+      if (
+        typeof args.project_id !== 'string' ||
+        typeof args.path !== 'string' ||
+        !isReadableFile(args.path) ||
+        offset === undefined ||
+        (args.version !== undefined &&
+          (typeof args.version !== 'string' ||
+            !/^[0-9a-f]{64}$/.test(args.version))) ||
+        !hasOnlyProperties(args, ['project_id', 'path', 'offset', 'version'])
+      ) {
+        return invalid('Invalid project_id, path, or offset.')
+      }
+      return {
+        status: 'valid',
+        request: {
+          ...envelope,
+          command_id: 'projects.read_file',
+          arguments: {
+            project_id: args.project_id,
+            path: args.path,
+            offset,
+            ...(args.version === undefined ? {} : { version: args.version }),
+          },
+        },
+      }
+    default:
+      return invalid('Unknown client command.')
   }
 }
 
@@ -185,21 +306,18 @@ export function createProjectReferenceCommands(deps: {
     ignoreReadError: (error: unknown) => error instanceof FileNotFound,
   }
 
-  function sendCatalog(ws: WebSocket, advertisedCommands: readonly unknown[]) {
+  function sendCatalog(ws: WebSocket) {
     ws.send(
       JSON.stringify({
         type: 'update_client_command_schema',
         protocol_version: 1,
         revision,
-        commands: advertisedCommands,
+        commands,
       })
     )
   }
 
-  function resolveProject(projectId: unknown): HomeProjectEntry | undefined {
-    if (typeof projectId !== 'string') {
-      return undefined
-    }
+  function resolveProject(projectId: string): HomeProjectEntry | undefined {
     const key = projectKeys.get(projectId)
     if (!key) {
       return undefined
@@ -209,17 +327,8 @@ export function createProjectReferenceCommands(deps: {
     )
   }
 
-  async function search(args: Record<string, unknown>) {
-    const offset = positiveOffset(args.offset)
-    if (
-      typeof args.query !== 'string' ||
-      args.query.length > 200 ||
-      offset === undefined
-    ) {
-      return Promise.reject(
-        new ProjectReferenceCommandError('query or offset is invalid.')
-      )
-    }
+  async function search(args: CommandArgumentsById['projects.search']) {
+    const offset = args.offset
     const query = args.query.trim().toLocaleLowerCase()
     const matches = deps.entries.value
       .filter(
@@ -291,10 +400,10 @@ export function createProjectReferenceCommands(deps: {
     return found.sort((a, b) => a.localeCompare(b))
   }
 
-  async function listFiles(args: Record<string, unknown>) {
+  async function listFiles(args: CommandArgumentsById['projects.list_files']) {
     const entry = resolveProject(args.project_id)
-    const offset = positiveOffset(args.offset)
-    if (!entry?.localProjectPath || offset === undefined) {
+    const offset = args.offset
+    if (!entry?.localProjectPath) {
       return Promise.reject(
         new ProjectReferenceCommandError('Invalid project_id or offset.')
       )
@@ -320,19 +429,12 @@ export function createProjectReferenceCommands(deps: {
     }
   }
 
-  async function readFile(args: Record<string, unknown>) {
+  async function readFile(args: CommandArgumentsById['projects.read_file']) {
     const entry = resolveProject(args.project_id)
-    const offset = positiveOffset(args.offset)
+    const offset = args.offset
     const path = args.path
     const version = args.version
-    if (
-      !entry?.localProjectPath ||
-      offset === undefined ||
-      typeof path !== 'string' ||
-      !isReadableFile(path) ||
-      (version !== undefined &&
-        (typeof version !== 'string' || !/^[0-9a-f]{64}$/.test(version)))
-    ) {
+    if (!entry?.localProjectPath) {
       return Promise.reject(
         new ProjectReferenceCommandError('Invalid project_id, path, or offset.')
       )
@@ -442,19 +544,23 @@ export function createProjectReferenceCommands(deps: {
     }
   }
 
-  function execute(request: ClientCommandRequest): Promise<unknown> {
+  function execute(parsed: ParsedClientCommand): Promise<unknown> {
+    const request = parsed.request
     if (request.catalog_revision !== revision) {
       return Promise.reject(
         new ProjectReferenceCommandError('The command catalog changed.')
       )
     }
-    switch (request.command_id as CommandId) {
+    if (parsed.status === 'invalid') {
+      return Promise.reject(parsed.error)
+    }
+    switch (parsed.request.command_id) {
       case 'projects.search':
-        return Promise.resolve(search(request.arguments))
+        return Promise.resolve(search(parsed.request.arguments))
       case 'projects.list_files':
-        return listFiles(request.arguments)
+        return listFiles(parsed.request.arguments)
       case 'projects.read_file':
-        return readFile(request.arguments)
+        return readFile(parsed.request.arguments)
       default:
         return Promise.reject(
           new ProjectReferenceCommandError('Unknown client command.')
@@ -465,24 +571,29 @@ export function createProjectReferenceCommands(deps: {
   return {
     advertise(ws) {
       activeSocket = ws
-      sendCatalog(ws, commands)
+      sendCatalog(ws)
     },
     handleRequest(ws, message) {
-      const request = parseRequest(message)
-      if (!request) {
+      const parsed = parseRequest(message)
+      if (!parsed) {
         return false
       }
       if (activeSocket && activeSocket !== ws) {
         return true
       }
+      const request = parsed.request
       const apiToken = deps.getApiToken()
-      const projectId = request.arguments.project_id
-      const projectPath =
-        request.command_id === 'projects.list_files' ||
-        request.command_id === 'projects.read_file'
-          ? resolveProject(projectId)?.localProjectPath
+      const projectId =
+        parsed.status === 'valid' &&
+        (parsed.request.command_id === 'projects.list_files' ||
+          parsed.request.command_id === 'projects.read_file')
+          ? parsed.request.arguments.project_id
           : undefined
-      const task = execute(request)
+      const projectPath =
+        projectId === undefined
+          ? undefined
+          : resolveProject(projectId)?.localProjectPath
+      const task = execute(parsed)
       void task.then(
         (result) => {
           if (
@@ -495,6 +606,7 @@ export function createProjectReferenceCommands(deps: {
           if (apiToken !== deps.getApiToken()) {
             error = 'The account changed. Search again.'
           } else if (
+            projectId !== undefined &&
             projectPath !== undefined &&
             resolveProject(projectId)?.localProjectPath !== projectPath
           ) {
