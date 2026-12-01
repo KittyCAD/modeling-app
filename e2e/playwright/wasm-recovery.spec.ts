@@ -6,7 +6,8 @@ import {
 import { expect, test as zooTest } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
-const panicMarker = 'E2E fault injection: intentional Rust/Wasm panic'
+const panicMarker =
+  'E2E fault injection: intentional Rust/Wasm panic during parse'
 interface WasmEvidence {
   pageErrors: Error[]
   panicMessages: string[]
@@ -158,7 +159,7 @@ test.describe('fault-build-only recovery', () => {
       .poll(async () => (await presentedModel(page)).foregroundPixels)
       .toBeGreaterThan(1000)
     const originalForeground = (await presentedModel(page)).foregroundPixels
-    const original = await page.evaluateHandle(async () => {
+    const original = await page.evaluateHandle(async (code) => {
       const editor = window.app.project?.executingEditor.value
       if (!editor) throw new Error('No active editor')
       const module = await editor.rustContext.wasmInstancePromise
@@ -173,8 +174,9 @@ test.describe('fault-build-only recovery', () => {
         module,
         wrapper: editor.rustContext,
         path: editor.path,
+        parsed: module.parse_wasm(code),
       }
-    })
+    }, modelCode)
     try {
       const unsavedCode = `${modelCode}\n// unsaved source survives a real Wasm panic\n`
       await original.evaluate(({ editor }, unsavedCode) => {
@@ -257,6 +259,12 @@ test.describe('fault-build-only recovery', () => {
         'radiusValue = 10mm',
         'radiusValue = 15mm'
       )
+      expect(
+        await original.evaluate(async ({ wrapper }, code) => {
+          const module = await wrapper.wasmInstancePromise
+          return module.parse_wasm(code)
+        }, modelCode)
+      ).toEqual(await original.evaluate(({ parsed }) => parsed))
       await editor.codeContent.fill(editedCode)
       await waitForExecutedModel(page, editedCode)
       await scene.moveCameraTo({ x: 45, y: -60, z: 45 }, { x: 0, y: 0, z: 2.5 })

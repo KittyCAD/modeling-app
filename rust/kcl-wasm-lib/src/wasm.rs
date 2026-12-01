@@ -20,7 +20,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn e2e_panic() {
     console_error_panic_hook::set_once();
-    panic!("E2E fault injection: intentional Rust/Wasm panic");
+    kcl_lib::PANIC_ON_NEXT_PARSE.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = Program::parse("x = 1");
 }
 
 // wasm_bindgen wrapper for lint

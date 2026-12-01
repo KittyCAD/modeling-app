@@ -1,6 +1,5 @@
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { encode } from '@msgpack/msgpack'
-import { Context as NativeContext } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
@@ -146,24 +145,28 @@ it('serializes native exports with execution and waits for borrowed memory befor
   const execution = Promise.withResolvers<undefined>()
   const exporting = Promise.withResolvers<undefined>()
   const events: string[] = []
-  class Context extends NativeContext {
-    async execute(...args: Parameters<NativeContext['execute']>) {
-      events.push('execute')
-      await execution.promise
-      return super.execute(...args)
-    }
-    async export() {
-      events.push('export')
-      await exporting.promise
-      return []
-    }
-    free() {
-      events.push('free')
-      super.free()
-    }
-  }
+  const create = wasmRuntime.createNativeContext
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
-    (_module, ...args) => new Context(...args)
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        events.push('execute')
+        await execution.promise
+        return execute(...args)
+      })
+      vi.spyOn(context, 'export').mockImplementation(async () => {
+        events.push('export')
+        await exporting.promise
+        return []
+      })
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        events.push('free')
+        free()
+      })
+      return context
+    }
   )
   const model = await runtime()
   const run = model.execute(
@@ -248,18 +251,21 @@ it.each(['execute', 'drain'] as const)(
   async (stage) => {
     const failure = new Error('The engine operation failed')
     let failNext = true
-    class Context extends NativeContext {
-      async execute(...args: Parameters<NativeContext['execute']>) {
-        if (stage === 'execute' && failNext) {
-          failNext = false
-          throw failure
-        }
-        return super.execute(...args)
-      }
-    }
     const stopTracking = vi.fn()
+    const create = wasmRuntime.createNativeContext
     vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
-      (_module, ...args) => new Context(...args)
+      (...args) => {
+        const context = create(...args)
+        const execute = context.execute.bind(context)
+        vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+          if (stage === 'execute' && failNext) {
+            failNext = false
+            throw failure
+          }
+          return execute(...args)
+        })
+        return context
+      }
     )
     const model = await runtime(wasm, createSettings(), [], {
       trackExecution: () => stopTracking,
@@ -324,23 +330,27 @@ it('waits for native execution and command draining before closing, without publ
   const execution = Promise.withResolvers<undefined>()
   const commands = Promise.withResolvers<undefined>()
   const calls: string[] = []
-  class Context extends NativeContext {
-    async execute(...args: Parameters<NativeContext['execute']>) {
-      calls.push('execute')
-      await execution.promise
-      return super.execute(...args)
-    }
-    async export() {
-      calls.push('export')
-      return []
-    }
-    free() {
-      calls.push('free')
-      super.free()
-    }
-  }
+  const create = wasmRuntime.createNativeContext
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
-    (_module, ...args) => new Context(...args)
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        calls.push('execute')
+        await execution.promise
+        return execute(...args)
+      })
+      vi.spyOn(context, 'export').mockImplementation(async () => {
+        calls.push('export')
+        return []
+      })
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        calls.push('free')
+        free()
+      })
+      return context
+    }
   )
   const model = await runtime(wasm, createSettings(), [], {
     trackExecution: () => () => calls.push('stop'),
@@ -386,15 +396,18 @@ it('captures native settings before waiting behind an earlier execution', async 
   settings.modeling.defaultUnit.user = 'mm'
   const pending = Promise.withResolvers<undefined>()
   const configurations: object[] = []
-  class Context extends NativeContext {
-    async execute(...args: Parameters<NativeContext['execute']>) {
-      configurations.push(JSON.parse(args[2]))
-      if (configurations.length === 1) await pending.promise
-      return super.execute(...args)
-    }
-  }
+  const create = wasmRuntime.createNativeContext
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
-    (_module, ...args) => new Context(...args)
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        configurations.push(JSON.parse(args[2]))
+        if (configurations.length === 1) await pending.promise
+        return execute(...args)
+      })
+      return context
+    }
   )
   const model = await runtime(wasm, settings)
   const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')

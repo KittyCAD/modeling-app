@@ -1,9 +1,9 @@
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import { Context as NativeContext } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { effect, signal } from '@preact/signals-core'
 import { createProjectForTest, loadWasm } from '@src/unitTestUtils'
 import * as screenshot from '@src/lib/screenshot'
 import * as desktop from '@src/lib/desktop'
+import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import type { Diagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
@@ -1921,10 +1921,34 @@ describe('KclManager live operation updates', () => {
 
 describe('KclManager resolved views', () => {
   let kclManager: KclManager
+  let nativeContext: ReturnType<typeof wasmRuntime.createNativeContext>
 
   beforeEach(async () => {
+    const create = wasmRuntime.createNativeContext
+    const allocated = Promise.withResolvers<ReturnType<typeof create>>()
+    vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+      (...args) => {
+        const context = create(...args)
+        allocated.resolve(context)
+        return context
+      }
+    )
     ;({ kclManager } = createKclManagerTestHarness())
-    await kclManager.wasmInstancePromise
+    nativeContext = await allocated.promise
+    // Execution clones carry callbacks; forward outcome stubs to those real instances.
+    const clone = nativeContext.cloneWithExecuteCallbacks.bind(nativeContext)
+    vi.spyOn(nativeContext, 'cloneWithExecuteCallbacks').mockImplementation(
+      (...args) => {
+        const context = clone(...args)
+        vi.spyOn(context, 'execute').mockImplementation((...executeArgs) =>
+          nativeContext.execute.call(context, ...executeArgs)
+        )
+        vi.spyOn(context, 'executeMock').mockImplementation((...executeArgs) =>
+          nativeContext.executeMock.call(context, ...executeArgs)
+        )
+        return context
+      }
+    )
     kclManager.engineCommandManager.started = true
     vi.spyOn(
       kclManager.rustContext,
@@ -1940,7 +1964,7 @@ describe('KclManager resolved views', () => {
   async function executeActualViews(namedViews: ResolvedViewBatch) {
     const delta = createSceneGraphDelta([])
     delta.exec_outcome.namedViews = namedViews
-    vi.spyOn(NativeContext.prototype, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
     await kclManager.executeAst({ ast: createEmptyAst() })
   }
 
@@ -1991,7 +2015,7 @@ describe('KclManager resolved views', () => {
         tag: 'None',
       },
     ]
-    vi.spyOn(NativeContext.prototype, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
 
     await kclManager.executeAst({ ast: createEmptyAst() })
 
@@ -2028,7 +2052,7 @@ describe('KclManager resolved views', () => {
     const mockExecution = kclManager.executeAstMock(createEmptyAst())
     await vi.waitFor(() => expect(executeMock).toHaveBeenCalledOnce())
 
-    vi.spyOn(NativeContext.prototype, 'execute').mockRejectedValueOnce(
+    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(
       engineExecutionError()
     )
     await kclManager.executeAst({ ast: createEmptyAst() })
@@ -2046,7 +2070,7 @@ describe('KclManager resolved views', () => {
       kclManager.rustContext.namedViewsInvalidated,
       'dispatch'
     )
-    vi.spyOn(NativeContext.prototype, 'executeMock').mockRejectedValueOnce(
+    vi.spyOn(nativeContext, 'executeMock').mockRejectedValueOnce(
       engineExecutionError()
     )
 
@@ -2061,7 +2085,7 @@ describe('KclManager resolved views', () => {
     await executeActualViews(previous)
     const pending = createDeferred<SceneGraphDelta>()
     const execute = vi
-      .spyOn(NativeContext.prototype, 'execute')
+      .spyOn(nativeContext, 'execute')
       .mockClear()
       .mockReturnValueOnce(pending.promise)
     const execution = kclManager.executeAst({
@@ -2104,12 +2128,10 @@ describe('KclManager resolved views', () => {
 
   it('clears results when program synchronization reports execution failure', async () => {
     await executeActualViews(resolvedViews('old-object'))
-    vi.spyOn(NativeContext.prototype, 'hack_set_program').mockResolvedValueOnce(
-      {
-        type: 'ExecFailure',
-        error: engineExecutionError(),
-      }
-    )
+    vi.spyOn(nativeContext, 'hack_set_program').mockResolvedValueOnce({
+      type: 'ExecFailure',
+      error: engineExecutionError(),
+    })
 
     const result = await kclManager.rustContext.hackSetProgram(
       createEmptyAst(),
@@ -2129,25 +2151,24 @@ describe('KclManager resolved views', () => {
     await executeActualViews(resolvedViews('old-object'))
     let execution: Promise<unknown>
     if (operation === 'program synchronization') {
-      vi.spyOn(
-        NativeContext.prototype,
-        'hack_set_program'
-      ).mockRejectedValueOnce(engineExecutionError())
+      vi.spyOn(nativeContext, 'hack_set_program').mockRejectedValueOnce(
+        engineExecutionError()
+      )
       execution = kclManager.rustContext.hackSetProgram(createEmptyAst(), {})
     } else if (operation === 'sketch creation') {
-      vi.spyOn(NativeContext.prototype, 'new_sketch').mockRejectedValueOnce(
+      vi.spyOn(nativeContext, 'new_sketch').mockRejectedValueOnce(
         engineExecutionError()
       )
       execution = kclManager.rustContext.newSketch(0, 0, 0, {
         on: { default: 'xy' },
       })
     } else if (operation === 'sketch deletion') {
-      vi.spyOn(NativeContext.prototype, 'delete_sketch').mockRejectedValueOnce(
+      vi.spyOn(nativeContext, 'delete_sketch').mockRejectedValueOnce(
         engineExecutionError()
       )
       execution = kclManager.rustContext.deleteSketch(0, 1, {})
     } else {
-      vi.spyOn(NativeContext.prototype, 'exit_sketch').mockRejectedValueOnce(
+      vi.spyOn(nativeContext, 'exit_sketch').mockRejectedValueOnce(
         engineExecutionError()
       )
       execution = kclManager.rustContext.exitSketch(0, 1)
@@ -2165,10 +2186,7 @@ describe('KclManager resolved views', () => {
       const checkpointId = BigInt(Number.MAX_SAFE_INTEGER) + 1n
       let execution: Promise<unknown>
       if (operation === 'program synchronization') {
-        vi.spyOn(
-          NativeContext.prototype,
-          'hack_set_program'
-        ).mockResolvedValueOnce({
+        vi.spyOn(nativeContext, 'hack_set_program').mockResolvedValueOnce({
           type: 'Success',
           execOutcome: delta.exec_outcome,
           sceneGraph: delta.new_graph,
@@ -2176,7 +2194,7 @@ describe('KclManager resolved views', () => {
         })
         execution = kclManager.rustContext.hackSetProgram(createEmptyAst(), {})
       } else {
-        vi.spyOn(NativeContext.prototype, 'new_sketch').mockResolvedValueOnce({
+        vi.spyOn(nativeContext, 'new_sketch').mockResolvedValueOnce({
           sourceDelta: { text: '' },
           sceneGraphDelta: delta,
           sketchId: 1,
@@ -2194,9 +2212,7 @@ describe('KclManager resolved views', () => {
 
   it('clears results when a project is opened', async () => {
     await executeActualViews(resolvedViews('old-project-object'))
-    vi.spyOn(NativeContext.prototype, 'open_project').mockResolvedValueOnce(
-      undefined
-    )
+    vi.spyOn(nativeContext, 'open_project').mockResolvedValueOnce(undefined)
 
     await kclManager.rustContext.sendOpenProject(null, [])
 

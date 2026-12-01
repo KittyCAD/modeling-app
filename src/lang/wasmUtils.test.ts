@@ -6,8 +6,13 @@ const native = vi.hoisted(() => ({
   initSync: vi.fn(),
   import_file_extensions: vi.fn(),
 }))
-const mocks = vi.hoisted(() => ({ notifyActiveWasmInstance: vi.fn() }))
-vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib', () => native)
+const mocks = vi.hoisted(() => ({
+  notifyActiveWasmInstance: vi.fn(),
+  createNativeModule: vi.fn<() => typeof native>(),
+}))
+vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
+  default: mocks.createNativeModule,
+}))
 vi.mock('@src/lib/wasmLifecycle', () => ({
   notifyActiveWasmInstance: mocks.notifyActiveWasmInstance,
 }))
@@ -16,6 +21,7 @@ describe('wasm utils', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.resetAllMocks()
+    mocks.createNativeModule.mockReturnValue(native)
     native.default.mockResolvedValue(undefined)
     vi.stubGlobal(
       'fetch',
@@ -47,6 +53,20 @@ describe('wasm utils', () => {
     const module = await restartWasmModule()
     expect(native.default).toHaveBeenCalledWith(undefined)
     expect(mocks.notifyActiveWasmInstance).toHaveBeenCalledWith(module)
+  })
+
+  it('creates fresh bindings and reuses initialized bytes on restart', async () => {
+    const { startWasmFromBuffer } = await import('@src/lang/wasmUtils')
+    const { restartWasmModule } = await import('@src/lib/wasmRuntime')
+    const buffer = new ArrayBuffer(8)
+    await startWasmFromBuffer(buffer)
+    await restartWasmModule()
+    expect(mocks.createNativeModule).toHaveBeenCalledTimes(2)
+    expect(native.default.mock.calls).toEqual([
+      [{ module_or_path: buffer }],
+      [{ module_or_path: buffer }],
+    ])
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('waits for runtime flags before resolving module readiness', async () => {

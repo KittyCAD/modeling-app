@@ -10,7 +10,9 @@ const native = vi.hoisted(() => ({
   lsp_run_kcl: vi.fn(),
   e2e_panic: vi.fn(),
 }))
-vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib', () => native)
+vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
+  default: () => native,
+}))
 vi.mock('fs/promises', () => ({
   default: { readFile: vi.fn().mockResolvedValue(new Uint8Array(8)) },
 }))

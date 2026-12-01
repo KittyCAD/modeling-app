@@ -2,9 +2,10 @@
 import { lezer } from '@lezer/generator/rollup'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
+import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig({
-  plugins: [tsconfigPaths(), lezer()],
+  plugins: [wasmFactory(), tsconfigPaths(), lezer()],
   test: {
     globalSetup: './src/test-setup/global-setup.ts',
     environment: 'happy-dom',
@@ -40,7 +41,11 @@ export default defineConfig({
             name: 'unit-wasm-boundary',
             enforce: 'pre',
             resolveId(id) {
-              if (id === '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib') return id
+              if (
+                id === '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib' ||
+                id === '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory'
+              )
+                return id
             },
           },
         ],

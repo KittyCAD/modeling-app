@@ -14,6 +14,7 @@ const contextFactories = new WeakMap<
 >()
 let currentModule: ModuleType
 let initializationGeneration = 0
+let restartInput: InitializeInput
 
 function checkGeneration(generation: number) {
   if (generation !== initializationGeneration) {
@@ -27,8 +28,11 @@ export async function loadWasmModule(
   generation?: number
 ): Promise<ModuleType> {
   if (generation !== undefined) checkGeneration(generation)
-  const native = await import('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib')
+  const { default: createNativeModule } = await import(
+    '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory'
+  )
   if (generation !== undefined) checkGeneration(generation)
+  const native = createNativeModule()
   await native.default(input)
   if (generation !== undefined) checkGeneration(generation)
   const { Context, default: initialize, initSync, ...module } = native
@@ -62,6 +66,7 @@ async function publishCurrentModule(
 ) {
   const module = await loadWasmModule(input, generation)
   checkGeneration(generation)
+  if (input !== undefined) restartInput = input
   activateWasmModule(module)
   // Runtime flags must be installed before callers can use the new runtime.
   await notifyActiveWasmInstance(module)
@@ -85,7 +90,7 @@ export const startWasmFromBuffer = (buffer: ArrayBuffer): Promise<ModuleType> =>
 
 // Crash recovery is the only production caller allowed to restart a runtime.
 export const restartWasmModule = (): Promise<ModuleType> =>
-  publishCurrentModule(undefined, ++initializationGeneration)
+  publishCurrentModule(restartInput, ++initializationGeneration)
 
 export const initialiseWasm = async (): Promise<ModuleType> => {
   const generation = ++initializationGeneration

@@ -20,7 +20,7 @@ export default defineConfig(async (environment) => {
     resolve: {
       alias: [
         {
-          find: /^@rust\/kcl-wasm-lib\/pkg\/kcl_wasm_lib$/,
+          find: /^@rust\/kcl-wasm-lib\/pkg\/kcl_wasm_lib(?=\?|$)/,
           replacement: path.resolve('.vite/wasm-recovery/pkg/kcl_wasm_lib.js'),
         },
       ],
