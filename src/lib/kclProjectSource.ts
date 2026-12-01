@@ -28,10 +28,8 @@ export async function gatherKclProjectSource(
 
   const entrypointSource = kclManager.code
   const { rustContext } = kclManager
-  const [instance, projectFiles] = await Promise.all([
-    kclManager.wasmInstancePromise,
-    rustContext.hasOpenedProject ? rustContext.getProjectState() : [],
-  ])
+  const projectFiles = rustContext.projectSourceFiles
+  const instance = await rustContext.wasmInstancePromise
   const sources = new Map<string, string>()
   for (const { path, text } of projectFiles) {
     const name = relativePath(path)

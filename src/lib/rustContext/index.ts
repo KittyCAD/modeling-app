@@ -267,8 +267,13 @@ class RustContext {
     if (applied) this.hasOpenedProject = true
   }
 
-  /** Read the KCL files registered with this WASM project. */
-  async getProjectState(): Promise<ApiFile[]> {
+  /** The current project source, including edits awaiting registration in Wasm. */
+  get projectSourceFiles(): readonly Readonly<ApiFile>[] {
+    return this.projectSnapshot?.files ?? []
+  }
+
+  /** Helper to verify the state on the WASM side, useful for testing */
+  async getProjectState() {
     const context = await this.#_checkContextInstance()
     return context.get_project(this.projectId)
   }
