@@ -2,7 +2,6 @@
 //! checkout. Run this from a disposable CLI checkout because Cargo.toml and
 //! Cargo.lock are updated in place.
 
-use std::collections::HashSet;
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -166,29 +165,27 @@ fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Res
 
     // Cargo can succeed with an unused patch if another path or a registry
     // supplies the crate. Check every resolved copy, including transitive ones.
-    let mut local_crates = HashSet::new();
+    let mut found_kcl_lib = false;
     for package in packages {
         let name = package
             .get("name")
             .and_then(serde_json::Value::as_str)
             .ok_or("Missing package name in Cargo metadata")?;
-        let expected = workspace.join(name).join("Cargo.toml");
-        if !name.starts_with("kcl-") || !expected.is_file() {
+        if !name.starts_with("kcl-") {
             continue;
         }
+        let expected = workspace.join(name).join("Cargo.toml");
         let actual = package
             .get("manifest_path")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| format!("Missing manifest path for {name} in Cargo metadata"))?;
-        if Path::new(actual).canonicalize()? != expected.canonicalize()? {
+        if !expected.is_file() || Path::new(actual).canonicalize()? != expected.canonicalize()? {
             return Err(format!("Cargo resolved {name} from {actual}, expected {}", expected.display()).into());
         }
-        local_crates.insert(name);
+        found_kcl_lib |= name == "kcl-lib";
     }
-    for name in PATCHED_CRATES {
-        if !local_crates.contains(name) {
-            return Err(format!("Cargo did not resolve local {name}").into());
-        }
+    if !found_kcl_lib {
+        return Err("Cargo did not resolve local kcl-lib".into());
     }
     Ok(())
 }
