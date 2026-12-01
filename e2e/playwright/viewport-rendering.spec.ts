@@ -7,7 +7,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'shared SSAO and cloud rendering styles persist across reloads',
-  { tag: '@web' },
+  { tag: ['@web', '@browsers'] },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
     // The shared fixture disables SSAO. Remove that override to test the default.
     const settings = tomlToSettings(
@@ -109,6 +109,9 @@ hide(profile)
 
     for (const mode of ['phosphor', 'retrocad']) {
       const connectionCount = modes.length
+      const previousPeer = await page.evaluateHandle(
+        () => window.engineCommandManager.connection?.peerConnection
+      )
       await scene.waitForExecutionDoneAfter(async () => {
         await rendering.selectOption(mode)
         await expect(ssao).toBeChecked()
@@ -116,6 +119,10 @@ hide(profile)
         await page.getByTestId('settings-close-button').click()
       })
       await scene.settled()
+      expect(await previousPeer.evaluate((peer) => peer?.connectionState)).toBe(
+        'closed'
+      )
+      await previousPeer.dispose()
       expect(modes.slice(connectionCount)).toEqual([mode])
       await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
         format: 'ratio',

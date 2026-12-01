@@ -70,12 +70,13 @@ from_entity_pos?: Point2d<number> | null,
  */
 to_entity_id?: string | null, 
 /**
- * Edge reference to use to measure the dimension from
+ * Edge reference to use to measure the dimension to
  * If both `to_entity_id` and `to_edge_reference` are provided, `to_edge_reference` takes precedence.
+ * Note - If no "to" entity is provided, then a single leader is used to annotate the dimension.
  */
 to_edge_reference?: EdgeSpecifier | null, 
 /**
- * Position within the entity to position the dimension leader from
+ * Position within the entity to position the dimension leader to
  */
 to_entity_leader_pos?: AnnotationMbdLeaderPosition | null, 
 /**
@@ -1955,6 +1956,10 @@ object_id: string, };
  */
 export type FbxExportOptions = { 
 /**
+ * Settings used when generating a mesh from CAD surfaces.
+ */
+tessellation?: TessellationOptions, 
+/**
  * Specifies which kind of FBX will be exported.
  */
 storage: FbxStorage, 
@@ -2047,6 +2052,10 @@ include_uuids: boolean,
  * Additional data to include in the exported glTF. Defaults to an empty set.
  */
 extras: Array<GltfExportExtra>, 
+/**
+ * Tessellation to use when this export needs to generate a display mesh.
+ */
+tessellation?: TessellationOptions, 
 /**
  * Named views in the scene.
  */
@@ -2490,6 +2499,10 @@ split_closed_faces: boolean, };
  * Options for exporting OBJ.
  */
 export type ObjExportOptions = { 
+/**
+ * Settings used when generating a mesh from CAD surfaces.
+ */
+tessellation?: TessellationOptions, 
 /**
  * Co-ordinate system of output data.
  *
@@ -2983,6 +2996,10 @@ color: Color, };
  * Options for exporting PLY.
  */
 export type PlyExportOptions = { 
+/**
+ * Settings used when generating a mesh from CAD surfaces.
+ */
+tessellation?: TessellationOptions, 
 /**
  * Co-ordinate system of output data.
  *
@@ -4156,6 +4173,10 @@ export type StepSchema = "ap203" | "ap214" | "ap242";
  */
 export type StlExportOptions = { 
 /**
+ * Settings used when generating a mesh from CAD surfaces.
+ */
+tessellation?: TessellationOptions, 
+/**
  * Co-ordinate system of output data.
  *
  * Defaults to the [KittyCAD co-ordinate system].
@@ -4329,6 +4350,20 @@ export type TakeSnapshot = {
  * What image format to return.
  */
 format: ImageFormat, };
+
+/**
+ * Selects the purpose of the generated mesh.
+ */
+export type TessellationMode = "visual" | "accurate";
+
+/**
+ * Controls mesh generation for mesh exports.
+ */
+export type TessellationOptions = { 
+/**
+ * Tessellation mode. Defaults to accurate.
+ */
+mode?: TessellationMode, };
 
 /**
  * Enable or disable graphics.
