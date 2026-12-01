@@ -1,4 +1,5 @@
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
+import { mark, traceId, resultRuns, trace } from '@src/lib/test062Trace'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
 import {
   SceneExecutionEvents as KclManagerEvents,
@@ -532,6 +533,7 @@ export class KclManager extends File {
   )
   private featureTreeGeneration = 0
   private executionGeneration = 0
+  private activeTraceRun?: string
 
   private _variables = signal<VariableMap>({})
   lastSuccessfulVariables: VariableMap = {}
@@ -605,6 +607,11 @@ export class KclManager extends File {
     return generation
   }
   private publishFeatureTree(execState: ExecState) {
+    if (trace)
+      mark('tree.publishStart', {
+        run: resultRuns.get(execState),
+        generation: execState.engineSceneGeneration,
+      })
     this.publishedOperations.value = execState.operations
     this.dispatchUpdateOperations(
       getOperationsForCurrentFile({
@@ -613,6 +620,15 @@ export class KclManager extends File {
         currentPath: this.path,
       })
     )
+    if (trace)
+      mark('tree.published', {
+        run: resultRuns.get(execState),
+        generation: execState.engineSceneGeneration,
+        rows: Object.values(execState.operations.map).reduce(
+          (n, ops) => n + ops.length,
+          0
+        ),
+      })
   }
   private finishFeatureTreeBuild(generation: number) {
     if (generation === this.featureTreeGeneration && this.isBuildingFeatureTree)
@@ -2320,10 +2336,18 @@ export class KclManager extends File {
     const documentVersion = this._userDocumentVersion
     if (this.engineCommandManager.isReconnectPending) {
       // Keep latest requested execution for after reconnection.
+      mark('execute.queued', {
+        reason: 'reconnect',
+        connection: this.engineCommandManager.engineSessionId,
+      })
       this.executeIsStale = args
       return
     }
     if (this.isExecuting) {
+      mark('execute.queued', {
+        reason: 'busy',
+        connection: this.engineCommandManager.engineSessionId,
+      })
       this.executeIsStale = args
 
       // The previous executeAst will be rejected and cleaned up. The execution will be marked as stale.
@@ -2345,6 +2369,15 @@ export class KclManager extends File {
       this.path === pathThatExecuted
     const connection = this.engineCommandManager.connection
     const path = this.path
+    const run = traceId()
+    this.activeTraceRun = run
+    mark('execute.start', {
+      run,
+      stage: 'editor',
+      connection: connection?.id,
+      version: generation,
+    })
+    let loggedErrors = false
     let completion: ExecutionCompletionStatus = 'cleanup'
     let completedState: ExecState | undefined
     let completedExecution: KclExecutionDoneDetail | undefined
@@ -2364,11 +2397,14 @@ export class KclManager extends File {
 
       const codeThatExecuted = this.code
       const { logs, errors, execState, isInterrupted } = await executeAst({
+        traceRun: run,
         ast,
         path: this.path,
         rustContext: this.rustContext,
       })
 
+      if (run) resultRuns.set(execState, run)
+      loggedErrors = logs.length > 0
       if (!isCurrent()) return
 
       const livePathsToWatch = Object.values(execState.filenames)
@@ -2511,6 +2547,7 @@ export class KclManager extends File {
       }
       if (!isInterrupted) completedState = execState
     } finally {
+      let publicationChecksFinished = false
       try {
         if (isCurrent() && this.scenePreferencesChangedDuringExecution) {
           this.scenePreferencesChangedDuringExecution = false
@@ -2558,7 +2595,27 @@ export class KclManager extends File {
         ) {
           this.publishFeatureTree(completedState)
         }
+        publicationChecksFinished = true
       } finally {
+        if (this.activeTraceRun === run) this.activeTraceRun = undefined
+        mark('execute.end', {
+          run,
+          connection: connection?.id,
+          generation: completedState?.engineSceneGeneration,
+          status: !isCurrent()
+            ? 'obsolete'
+            : completedExecution?.isInterrupted
+              ? 'interrupted'
+              : !publicationChecksFinished ||
+                  completedExecution?.hasErrors ||
+                  loggedErrors
+                ? 'errors'
+                : completedExecution?.successful
+                  ? 'success'
+                  : completion === 'cancelled'
+                    ? 'cancelled'
+                    : 'errors',
+        })
         this._cancelTokens.delete(currentExecutionId)
         if (isCurrent()) {
           if (
@@ -2596,6 +2653,11 @@ export class KclManager extends File {
    * to properly restore the TS application state.
    */
   executeAstCleanUp() {
+    mark('execute.cleanup', {
+      run: this.activeTraceRun,
+      connection: this.engineCommandManager.engineSessionId,
+    })
+    this.activeTraceRun = undefined
     this.clearFeatureTree('empty')
     // Discard queued execution before the setter can start it.
     this.executeIsStale = null

@@ -349,6 +349,18 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
   }
 }
 
+if (process.env.ZOO_TEST062_TRACE === '1') {
+  setInterval(
+    () => ipcRenderer.send('test062:trace', 'renderer.tick', {}, Date.now()),
+    5000
+  )
+  contextBridge.exposeInMainWorld(
+    'test062Trace',
+    (event: string, fields: unknown, rendererMs: number) =>
+      ipcRenderer.send('test062:trace', event, fields, rendererMs)
+  )
+}
+
 contextBridge.exposeInMainWorld('electron', {
   drainElectronLifecycleReports,
   onElectronLifecycleReportAvailable,

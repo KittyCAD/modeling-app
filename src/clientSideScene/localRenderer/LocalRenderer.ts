@@ -1,4 +1,5 @@
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
+import { traceId, mark, errorReason } from '@src/lib/test062Trace'
 import {
   applyFaceDepthBiasDeferred,
   exportedFacePlane,
@@ -1469,7 +1470,7 @@ export class LocalRenderer {
       host.currentSceneGeneration() !== null &&
       !host.hasErrors()
     ) {
-      void this.refreshModel().catch(reportRejection)
+      void this.refreshModel('initialize').catch(reportRejection)
     } else if (!host.executing.peek()) {
       this.onModelLoadSettled?.()
     }
@@ -1499,11 +1500,11 @@ export class LocalRenderer {
 
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      void this.refreshModel('executionDone').catch(reportRejection)
     }
   }
 
-  private async refreshModel() {
+  private async refreshModel(reason: 'initialize' | 'executionDone') {
     // Loads only start between executions, so two loads never overlap without
     // an execution starting in between.
     const version = this.executionVersion
@@ -1513,33 +1514,53 @@ export class LocalRenderer {
     const sceneGeneration = this.host.sceneGeneration.peek()
 
     const isCurrent = () => !this.disposed && version === this.executionVersion
-    // Reference planes do not depend on a successful GLB export.
-    this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
-    this.syncPlaneScale()
-    // An empty execution has no GLB to export, but must clear the old model.
-    if (this.host.artifacts().size === 0) {
-      this.clearModel()
-      this.loadedSceneGeneration = sceneGeneration
-      this.rebuildSelectionTargets()
-      this.resetCameraIfPending()
-      this.onModelLoadSettled?.(true)
-      return
+    const load = traceId()
+    const fields = {
+      load,
+      run: load && this.host.traceRun?.(),
+      generation: sceneGeneration,
+      version,
     }
-    this.rebuildSelectionTargets()
+    mark('glb.start', { ...fields, reason })
+    let stage: 'prepare' | 'export' | 'parse' | 'install' = 'prepare'
+    let status: 'empty' | 'failed' | 'stale' | 'loaded' = 'failed'
+    let failure: ReturnType<typeof errorReason> | undefined
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        // Deployed engines still need this flag to link exported geometry to the artifact graph.
-        // It also stands in for the `geometry_uuids` extra, which older engines reject.
-        include_uuids: true,
-        extras: ['sketches', 'regions'],
-      })
-      if (!isCurrent()) return
+      // Reference planes do not depend on a successful GLB export.
+      this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+      this.syncPlaneScale()
+      // An empty execution has no GLB to export, but must clear the old model.
+      if (this.host.artifacts().size === 0) {
+        this.clearModel()
+        this.loadedSceneGeneration = sceneGeneration
+        this.rebuildSelectionTargets()
+        this.resetCameraIfPending()
+        this.onModelLoadSettled?.(true)
+        status = 'empty'
+        return
+      }
+      this.rebuildSelectionTargets()
+      stage = 'export'
+      const files = await this.host.exportModel(
+        {
+          type: 'gltf',
+          storage: 'binary',
+          presentation: 'compact',
+          // Deployed engines still need this flag to link exported geometry to the artifact graph.
+          // It also stands in for the `geometry_uuids` extra, which older engines reject.
+          include_uuids: true,
+          extras: ['sketches', 'regions'],
+        },
+        load
+      )
+      if (!isCurrent()) {
+        status = 'stale'
+        return
+      }
 
       const file = files?.find((file) => file.name.endsWith('.glb'))
       if (!file) {
+        failure = 'missing-glb'
         this.handleModelLoadError(
           new Error('Engine export returned no GLB file.')
         )
@@ -1547,16 +1568,20 @@ export class LocalRenderer {
       }
 
       const bytes = file.contents
+      mark('glb.exported', { ...fields, bytes: bytes.byteLength })
+      stage = 'parse'
       const gltf = (await this.gltfLoader.parseAsync(
         bytes.byteLength === bytes.buffer.byteLength
           ? bytes.buffer
           : bytes.slice().buffer,
         ''
       )) as KITTYCAD_GLTF
+      mark('glb.parsed', fields)
       gltf.scene ??= new Group() // A sketch-only model has no scene
       fillEmptyBrepArrays(gltf)
 
       if (!isCurrent()) {
+        status = 'stale'
         // This is an outdated load, a new one is in progress already.
         disposeObject3D(gltf.scene)
         return
@@ -1564,6 +1589,7 @@ export class LocalRenderer {
 
       this.clearModel()
 
+      stage = 'install'
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
       const { gpu } = this
@@ -1586,6 +1612,7 @@ export class LocalRenderer {
       this.loadedSceneGeneration = sceneGeneration
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.onModelLoadSettled?.(true)
+      status = 'loaded'
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
       void applyFaceDepthBiasDeferred(
@@ -1601,7 +1628,19 @@ export class LocalRenderer {
         })
         .catch(reportRejection)
     } catch (error) {
+      status = isCurrent() ? 'failed' : 'stale'
+      failure = errorReason(error)
+      if (stage === 'prepare') return Promise.reject(error)
       if (isCurrent()) this.handleModelLoadError(error)
+    } finally {
+      mark('glb.settle', {
+        ...fields,
+        status,
+        stage,
+        reason: failure,
+        currentVersion: this.executionVersion,
+        currentGeneration: this.host.sceneGeneration.peek(),
+      })
     }
   }
 

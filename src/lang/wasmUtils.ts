@@ -3,6 +3,7 @@ export {
   relevantFileExtensions,
 } from '@src/lang/wasmFileExtensions'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { observeTraceMemory } from '@src/lib/test062Trace'
 import { getModule, init, reloadModule } from '@src/lib/wasm_lib_wrapper'
 import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
 
@@ -27,7 +28,8 @@ export const startWasmFromBuffer = async (
   buffer: ArrayBuffer
 ): Promise<ModuleType> => {
   await reloadModule()
-  await init({ module_or_path: buffer })
+  const exports = await init({ module_or_path: buffer })
+  if (exports) observeTraceMemory(exports.memory)
   const module = getModule()
   await notifyActiveWasmInstance(module)
   return module
@@ -38,7 +40,8 @@ export const startWasmFromBuffer = async (
 export const restartWasmModule = async (): Promise<ModuleType> => {
   await reloadModule()
   const module = getModule()
-  await module.default()
+  const exports = await module.default()
+  if (exports) observeTraceMemory(exports.memory)
   await notifyActiveWasmInstance(module)
   return module
 }

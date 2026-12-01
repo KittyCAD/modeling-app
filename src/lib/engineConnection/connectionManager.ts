@@ -1,3 +1,4 @@
+import { mark } from '@src/lib/test062Trace'
 import type {
   ModelingCmdReq,
   PostEffectType,
@@ -402,6 +403,7 @@ export class ConnectionManager extends EventTarget {
       return
     }
     this.reconnectingConnection = connection
+    mark('connection.reconnect', { connection: connection.id })
     this.tryReconnectWhenIdle()
   }
 
@@ -502,6 +504,7 @@ export class ConnectionManager extends EventTarget {
     })
 
     this.connection = connection
+    mark('connection.created', { connection: connection.id })
     onConnectionCreated?.(connection)
     if (this.connection !== connection || !this.started)
       return Promise.reject(

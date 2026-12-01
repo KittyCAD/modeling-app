@@ -1,4 +1,5 @@
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
+import { resultRuns } from '@src/lib/test062Trace'
 import { computed } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -84,6 +85,7 @@ function createLocalPresentation({
       executing: model.executing,
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),
       currentSceneGeneration: () => model.state.peek().engineSceneGeneration,
+      traceRun: () => resultRuns.get(model.state.peek()),
       selectionFilter: computed(() => [...selection.filter.value]),
       commands: manager,
       sceneInfra,

@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { startTest062Trace } from '@src/lib/test062Main'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -225,6 +226,8 @@ const persistElectronLifecycleReports = () => {
 
 /// Register our application to handle all "zoo-studio:" protocols.
 const singleInstanceLock = app.requestSingleInstanceLock()
+if (singleInstanceLock && process.env.ZOO_TEST062_TRACE === '1')
+  startTest062Trace()
 if (process.defaultApp) {
   if (process.argv.length >= 2) {
     app.setAsDefaultProtocolClient(ZOO_STUDIO_PROTOCOL, process.execPath, [

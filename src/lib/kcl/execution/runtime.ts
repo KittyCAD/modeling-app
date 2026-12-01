@@ -1,4 +1,5 @@
 import * as Cause from 'effect/Cause'
+import { traceId, mark, resultRuns, errorReason } from '@src/lib/test062Trace'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import { batch, signal } from '@preact/signals-core'
@@ -81,7 +82,8 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    run?: string
   ) =>
     Effect.gen(function* () {
       files = new Map(
@@ -100,12 +102,28 @@ export async function createKclRuntime(
       if (!resultIsOk(ast))
         return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
-      const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
-      )
+      const delta: SceneGraphDelta = yield* fromPromise(async () => {
+        try {
+          if (run) mark('wasm.start', { run })
+          const delta: SceneGraphDelta = await native.execute(
+            JSON.stringify(ast.program),
+            snapshot.src,
+            configuration
+          )
+          mark('wasm.return', {
+            run,
+            generation: delta.exec_outcome.engineSceneGeneration,
+          })
+          return delta
+        } catch (error) {
+          if (run) mark('wasm.reject', { run, reason: errorReason(error) })
+          return Promise.reject(error)
+        }
+      })
       yield* fromPromise(() => engine.waitForAllModelingCommands())
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
+      if (run) resultRuns.set(result, run)
       batch(() => {
         state.value = result
         failed.value = false
@@ -136,6 +154,12 @@ export async function createKclRuntime(
   ) => {
     const capturedSettings = JSON.stringify(configuration)
     return enqueue(async () => {
+      const run = traceId()
+      mark('execute.start', {
+        run,
+        stage: 'scene',
+        connection: engine.engineSessionId,
+      })
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
       // `dispose` frees the context. Successful runs also drain engine commands;
@@ -147,10 +171,19 @@ export async function createKclRuntime(
             executing.value = true
             return stopTracking
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, run),
           (stopTracking, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
+              mark('execute.end', {
+                run,
+                status: disposed
+                  ? 'obsolete'
+                  : successful
+                    ? 'success'
+                    : 'errors',
+                generation: state.peek().engineSceneGeneration,
+              })
               if (!disposed) failed.value = !successful
               executing.value = false
               stopTracking()

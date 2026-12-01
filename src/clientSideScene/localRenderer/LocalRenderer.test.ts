@@ -49,6 +49,7 @@ import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import type { Artifact } from '@src/lang/wasm'
+import * as diagnostics from '@src/lib/test062Trace'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
@@ -726,6 +727,10 @@ describe('local GLB loading', () => {
   })
 
   it('discards an export if a newer execution starts before it arrives', async () => {
+    const events = vi.spyOn(diagnostics, 'mark')
+    vi.spyOn(diagnostics, 'traceId').mockImplementation(() =>
+      crypto.randomUUID()
+    )
     const f = fixture()
     const pending = Promise.withResolvers<ModelingAppFile[]>()
     f.manager.rustContext.export.mockReturnValueOnce(pending.promise)
@@ -741,6 +746,14 @@ describe('local GLB loading', () => {
     f.done()
     await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+    const settlements = events.mock.calls
+      .filter(([event]) => event === 'glb.settle')
+      .map(([, fields]) => fields)
+    expect(settlements).toMatchObject([
+      { status: 'stale', stage: 'export', generation: 1, currentVersion: 1 },
+      { status: 'loaded', generation: 2 },
+    ])
+    expect(settlements[0].load).not.toEqual(settlements[1].load)
     f.renderer.dispose()
   })
 

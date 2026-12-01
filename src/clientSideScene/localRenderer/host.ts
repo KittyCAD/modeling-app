@@ -17,6 +17,7 @@ export interface LocalRendererHost {
   readonly sceneGeneration: ReadonlySignal<number | null>
   /** Current execution result; null when no model is available for this source. */
   currentSceneGeneration: () => number | null
+  traceRun?: () => string | undefined
   readonly selectionFilter: ReadonlySignal<EntityType[]>
   readonly commands: Pick<
     ConnectionManager,
@@ -28,7 +29,8 @@ export interface LocalRendererHost {
   defaultPlanes: () => RustContext['defaultPlanes']
   hasErrors: () => boolean
   exportModel: (
-    format: Parameters<RustContext['export']>[0]
+    format: Parameters<RustContext['export']>[0],
+    traceLoad?: string
   ) => ReturnType<RustContext['export']>
   /** Return true once per scene to frame its first loaded model; renderer remounts share this decision. Omit for the legacy mount-owned camera. */
   claimInitialCameraFrame?: () => boolean

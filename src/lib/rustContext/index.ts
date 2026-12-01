@@ -1,4 +1,5 @@
 import type { WebSocketResponse } from '@kittycad/lib'
+import { mark, errorReason } from '@src/lib/test062Trace'
 
 import { encode as msgpackEncode } from '@msgpack/msgpack'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
@@ -181,7 +182,8 @@ export default class RustContext {
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    callbacks?: ExecCallbacks
+    callbacks?: ExecCallbacks,
+    traceRun?: string
   ): Promise<ExecState> {
     const instance = await this._checkContextInstance()
     const planeOwner = this.capturePlaneOwner(instance)
@@ -189,12 +191,20 @@ export default class RustContext {
       ? instance.cloneWithExecuteCallbacks(callbacks)
       : instance
 
+    let returned = false
     try {
+      if (traceRun) mark('wasm.start', { run: traceRun })
       const result: SceneGraphDelta = await executionContext.execute(
         JSON.stringify(node),
         path,
         JSON.stringify(settings)
       )
+      returned = true
+      if (traceRun)
+        mark('wasm.return', {
+          run: traceRun,
+          generation: result.exec_outcome.engineSceneGeneration,
+        })
       const outcome = execStateFromRust(result.exec_outcome)
 
       // Set the default planes, safe to call after execute.
@@ -207,6 +217,8 @@ export default class RustContext {
       // Return the result.
       return outcome
     } catch (e: any) {
+      if (traceRun && !returned)
+        mark('wasm.reject', { run: traceRun, reason: errorReason(e) })
       this.namedViewsInvalidated.dispatch()
       const err = errFromErrWithOutputs(e)
       this.setDefaultPlanes(
@@ -315,7 +327,8 @@ export default class RustContext {
   async export(
     format: DeepPartial<OutputFormat3d>,
     settings: DeepPartial<Configuration>,
-    toastId?: string
+    toastId?: string,
+    traceLoad?: string
   ): Promise<ModelingAppFile[] | undefined> {
     const instance = await this._checkContextInstance()
 
@@ -326,6 +339,11 @@ export default class RustContext {
       )
     } catch (e: any) {
       const parsed: RustKclError = JSON.parse(e.toString())
+      if (traceLoad)
+        mark('glb.exportRejected', {
+          load: traceLoad,
+          reason: errorReason(parsed.details?.msg),
+        })
       if (toastId) {
         toast.error(parsed.details.msg, { id: toastId })
       }
