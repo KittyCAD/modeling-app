@@ -15,7 +15,7 @@ it.each(['success', 'denial'])(
     const world = await buildTheWorldAndNoEngineConnection()
     const { engineCommandManager, rustContext } = world
     const supportMessage =
-      'SolidWorks export isn’t enabled for this account or organization. Contact Zoo Support to request access.'
+      "SolidWorks export isn't enabled for this account or organization. Contact Zoo Support to request access."
     const part = {
       name: 'part.sldprt',
       contents: new Uint8Array([0, 128, 255]),
@@ -35,22 +35,22 @@ it.each(['success', 'denial'])(
       if (request.type !== 'modeling_cmd_req') {
         expect.fail('Expected a standalone modeling command')
       }
-      const data =
+      const request_id = parseUuid(request.cmd_id)
+      const response =
         outcome === 'success'
-          ? Uint8Array.from(
-              encode({
-                request_id: parseUuid(request.cmd_id),
-                success: true,
-                resp: { type: 'export', data: { files: [part] } },
-              })
-            ).buffer
-          : JSON.stringify({
-              request_id: request.cmd_id,
+          ? {
+              request_id,
+              success: true,
+              resp: { type: 'export', data: { files: [part] } },
+            }
+          : {
+              request_id,
               success: false,
               errors: [
                 { error_code: 'feature_disabled', message: supportMessage },
               ],
-            })
+            }
+      const data = Uint8Array.from(encode(response)).buffer
       handleMessage(new MessageEvent('message', { data }))
     })
     engineCommandManager.connection = connection

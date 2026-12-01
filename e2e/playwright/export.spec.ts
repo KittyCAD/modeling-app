@@ -414,17 +414,14 @@ profile = sketch(on = XY) {
 }
 part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
 `
-  const format = 'SolidWorks (.sldprt)'
+  const format = 'SLDPRT'
   const tag = ['@web', '@localRenderer']
   const disabledMessage =
     "SolidWorks export isn't enabled for this account or organization. Contact Zoo Support to request access."
 
   async function interceptSolidWorksExport(
     page: Page,
-    respond: (
-      requestId: string,
-      command: Record<string, unknown>
-    ) => string | Buffer
+    respond: (requestId: string, command: Record<string, unknown>) => Buffer
   ) {
     await page.routeWebSocket('**/ws/modeling/commands**', (socket) => {
       const server = socket.connectToServer()
@@ -546,14 +543,16 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
       'shows the server’s support message when export access is denied',
       { tag },
       async ({ page, homePage, scene, toolbar, editor, cmdBar }) => {
-        await interceptSolidWorksExport(page, (request_id) =>
-          JSON.stringify({
-            request_id,
-            success: false,
-            errors: [
-              { error_code: 'feature_disabled', message: disabledMessage },
-            ],
-          })
+        await interceptSolidWorksExport(page, (id) =>
+          Buffer.from(
+            encode({
+              request_id: parseUuid(id),
+              success: false,
+              errors: [
+                { error_code: 'feature_disabled', message: disabledMessage },
+              ],
+            })
+          )
         )
         await homePage.createAndGoToProject('solidworks-denied')
         await scene.waitForSketchButtonEnabled()

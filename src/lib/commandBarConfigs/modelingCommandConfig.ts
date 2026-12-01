@@ -477,7 +477,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           ]
           if (context?.canExportSolidWorks?.()) {
             options.push({
-              name: 'SolidWorks (.sldprt)',
+              name: 'SLDPRT',
               isCurrent: false,
               value: 'sldprt',
             })
