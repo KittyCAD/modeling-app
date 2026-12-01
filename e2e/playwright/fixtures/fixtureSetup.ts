@@ -1,4 +1,4 @@
-import type { UserFeatureFlag } from '@src/machines/userFeaturesMachine'
+import type { Feature } from '@kittycad/lib'
 /* eslint-disable react-hooks/rules-of-hooks */
 import type {
   BrowserContext,
@@ -128,7 +128,7 @@ export class AuthenticatedApp {
 
   async initialise(
     code = '',
-    userFeatures: readonly UserFeatureFlag[] = [],
+    userFeatures: readonly Feature[] = [],
     mockApiRoutes = true
   ) {
     await setup(this.context, this.page, this.testInfo, userFeatures, {
@@ -320,7 +320,7 @@ export class ElectronZoo {
 
   async createInstanceIfMissing(
     testInfo: TestInfo,
-    userFeatures: readonly UserFeatureFlag[] = [],
+    userFeatures: readonly Feature[] = [],
     setupTimeout = 120_000,
     mockApiRoutes = true
   ) {
@@ -663,7 +663,7 @@ const fixturesForWeb = {
     }: {
       page: Page
       context: BrowserContext
-      userFeatures: readonly UserFeatureFlag[]
+      userFeatures: readonly Feature[]
       mockApiRoutes: boolean
       useTestSettings: boolean
     },

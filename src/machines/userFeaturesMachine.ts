@@ -8,8 +8,6 @@ import { assign, fromPromise, raise, setup } from 'xstate'
 
 export const USER_FEATURES_POLL_INTERVAL_MS = 5 * 60 * 1000
 export const USER_FEATURES_RETRY_INTERVAL_MS = 60 * 1000
-export const SOLIDWORKS_EXPORT_FEATURE = 'solidworks_export'
-export type UserFeatureFlag = Feature | typeof SOLIDWORKS_EXPORT_FEATURE
 
 export enum UserFeaturesState {
   Idle = 'idle',
@@ -33,14 +31,14 @@ type FetchUserFeaturesInput = {
 }
 
 type FetchUserFeaturesOutput = {
-  featureIds: Set<UserFeatureFlag>
+  featureIds: Set<Feature>
 }
 type FetchUserFeaturesResult = FetchUserFeaturesOutput | Error
 type FetchUserFeaturesDoneEvent = DoneActorEvent<FetchUserFeaturesResult>
 type FetchUserFeaturesErrorEvent = ErrorActorEvent<Error>
 
 export interface UserFeaturesContext {
-  featureIds: Set<UserFeatureFlag>
+  featureIds: Set<Feature>
   token?: string
   fetchedAt?: Date
   error?: Error
@@ -54,7 +52,7 @@ export type UserFeaturesEvent =
   | FetchUserFeaturesErrorEvent
 
 export type UserFeaturesService = {
-  has: (featureFlagId: UserFeatureFlag, defaultValue: boolean) => boolean
+  has: (featureFlagId: Feature, defaultValue: boolean) => boolean
 }
 
 /**
@@ -159,7 +157,7 @@ export function waitForUserFeaturesSettled(
 
 function createDefaultContext(): UserFeaturesContext {
   return {
-    featureIds: new Set<UserFeatureFlag>(),
+    featureIds: new Set<Feature>(),
     token: undefined,
     fetchedAt: undefined,
     error: undefined,
@@ -189,7 +187,7 @@ function hasEventToken(
   return typeof token === 'string' && token.length > 0
 }
 
-function featureIdsFromResponse(data: UserFeatureList): Set<UserFeatureFlag> {
+function featureIdsFromResponse(data: UserFeatureList): Set<Feature> {
   return new Set(data.features.map(({ id }) => id))
 }
 
@@ -203,7 +201,7 @@ function userFeaturesErrorContext(context: UserFeaturesContext) {
 
 export function userFeaturesContextHas(
   context: UserFeaturesContext,
-  featureFlagId: UserFeatureFlag,
+  featureFlagId: Feature,
   defaultValue: boolean
 ): boolean {
   return context.featureIds.has(featureFlagId) ? true : defaultValue
@@ -271,7 +269,7 @@ export const userFeaturesMachine = setup({
         ...(context.token === token
           ? {}
           : {
-              featureIds: new Set<UserFeatureFlag>(),
+              featureIds: new Set<Feature>(),
               fetchedAt: undefined,
             }),
       }

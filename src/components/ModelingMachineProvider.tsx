@@ -22,7 +22,6 @@ import {
 } from '@src/lib/toolbar'
 import { reportRejection } from '@src/lib/trap'
 import { modelingMachine } from '@src/machines/modelingMachine'
-import { SOLIDWORKS_EXPORT_FEATURE } from '@src/machines/userFeaturesMachine'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { keymapService } from '@src/registry/contracts/keymap'
@@ -105,7 +104,7 @@ export const ModelingMachineProvider = ({
           isEnabled: () =>
             app.auth.isLoggedIn.value &&
             app.userFeatures.context.value.token === app.auth.token.value &&
-            app.userFeatures.has(SOLIDWORKS_EXPORT_FEATURE, false),
+            app.userFeatures.has('solidworks_export', false),
           getOpenCode: (path) => app.project?.findEditor(path)?.[1].code,
         },
         // React Suspense will await this

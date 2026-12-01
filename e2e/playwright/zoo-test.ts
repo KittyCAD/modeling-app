@@ -5,7 +5,7 @@ import {
   ElectronZoo,
   fixturesBasedOnProcessEnvPlatform,
 } from '@e2e/playwright/fixtures/fixtureSetup'
-import type { UserFeatureFlag } from '@src/machines/userFeaturesMachine'
+import type { Feature } from '@kittycad/lib'
 
 export { expect }
 
@@ -33,7 +33,7 @@ let isFirstRun = true
 // switch between web and electron if needed.
 const playwrightTestFnWithFixtures_ = playwrightTestFn.extend<{
   tronApp?: ElectronZoo
-  userFeatures: UserFeatureFlag[]
+  userFeatures: Feature[]
   mockApiRoutes: boolean
   useTestSettings: boolean
 }>({
