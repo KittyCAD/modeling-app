@@ -1473,7 +1473,7 @@ impl ExecState {
         for module in self.global.module_infos.values_mut() {
             match &mut module.repr {
                 ModuleRepr::Kcl(_, Some(outcome)) => {
-                    new_commands.extend(outcome.artifacts.process_commands());
+                    new_commands.extend(Arc::make_mut(outcome).artifacts.process_commands());
                     new_exec_artifacts.extend(outcome.artifacts.artifacts.clone());
                 }
                 ModuleRepr::Foreign(_, Some((_, module_artifacts))) => {
