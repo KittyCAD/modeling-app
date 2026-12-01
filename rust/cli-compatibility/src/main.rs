@@ -2,6 +2,7 @@
 //! checkout. Run this from a disposable CLI checkout because Cargo.toml and
 //! Cargo.lock are updated in place.
 
+use std::collections::HashSet;
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -20,6 +21,7 @@ use toml_edit::Value;
 // Patch kcl-api and kcl-error for kittycad-modeling-cmds as well, so it shares
 // the same KCL types as the local kcl-lib.
 const PATCHED_CRATES: [&str; 4] = ["kcl-api", "kcl-error", "kcl-lib", "kcl-test-server"];
+const CHECK_TARGET: &str = "host-tuple";
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -84,6 +86,8 @@ fn run() -> Result<ExitCode> {
             "--workspace",
             "--all-targets",
             "--all-features",
+            "--target",
+            CHECK_TARGET,
             "--config",
             config_path,
         ])
@@ -138,13 +142,16 @@ fn align_cli_pins(manifest: &mut DocumentMut, versions: &[(&str, String)]) -> Re
 }
 
 fn cargo_metadata(config_path: &str) -> Result<serde_json::Value> {
-    // Inspect the resolution from cargo check using the same patch and features.
+    // Inspect the resolution from cargo check using the same target, patch, and
+    // features.
     let output = Command::new("cargo")
         .args([
             "metadata",
             "--format-version",
             "1",
             "--all-features",
+            "--filter-platform",
+            CHECK_TARGET,
             "--locked",
             "--config",
             config_path,
@@ -162,9 +169,22 @@ fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Res
         .get("packages")
         .and_then(serde_json::Value::as_array)
         .ok_or("Missing packages in Cargo metadata")?;
+    let nodes = metadata
+        .get("resolve")
+        .and_then(|resolve| resolve.get("nodes"))
+        .and_then(serde_json::Value::as_array)
+        .ok_or("Missing resolved packages in Cargo metadata")?;
+    let resolved_ids: HashSet<_> = nodes
+        .iter()
+        .map(|node| {
+            node.get("id")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("Missing resolved package ID in Cargo metadata")
+        })
+        .collect::<std::result::Result<_, _>>()?;
 
     // Cargo can succeed with an unused patch if another path or a registry
-    // supplies the crate. Check every resolved copy, including transitive ones.
+    // supplies the crate. Check every copy in the target's resolved graph.
     let mut found_kcl_lib = false;
     for package in packages {
         let name = package
@@ -172,6 +192,13 @@ fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Res
             .and_then(serde_json::Value::as_str)
             .ok_or("Missing package name in Cargo metadata")?;
         if !name.starts_with("kcl-") {
+            continue;
+        }
+        let id = package
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("Missing package ID for {name} in Cargo metadata"))?;
+        if !resolved_ids.contains(id) {
             continue;
         }
         let expected = workspace.join(name).join("Cargo.toml");
@@ -188,4 +215,28 @@ fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Res
         return Err("Cargo did not resolve local kcl-lib".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requires_kcl_lib_in_target_resolution() -> Result<()> {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut metadata = serde_json::json!({
+            "packages": [{
+                "id": "kcl-lib",
+                "name": "kcl-lib",
+                "manifest_path": workspace.join("kcl-lib/Cargo.toml"),
+            }],
+            "resolve": { "nodes": [] },
+        });
+
+        let error = verify_resolved_crates(&workspace, &metadata).unwrap_err();
+        assert_eq!(error.to_string(), "Cargo did not resolve local kcl-lib");
+
+        metadata["resolve"]["nodes"] = serde_json::json!([{ "id": "kcl-lib" }]);
+        verify_resolved_crates(&workspace, &metadata)
+    }
 }
