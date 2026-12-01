@@ -2859,16 +2859,30 @@ impl ExecutorContext {
         format: kittycad_modeling_cmds::format::OutputFormat3d,
         compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
     ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        self.export_with_source(format.into(), None, compression).await
+    }
+
+    /// Export with an optional KCL project, required for native KCL export formats.
+    pub async fn export_with_source(
+        &self,
+        format: kittycad_modeling_cmds::format::Export3dFormat,
+        kcl_source: Option<kittycad_modeling_cmds::kcl_project::KclProject>,
+        compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
+    ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        // The provider consumes its own source snapshot across a standalone command.
+        let source_batch =
+            matches!(format, kittycad_modeling_cmds::format::Export3dFormat::Kcl(_)).then(|| self.engine_batch.fresh());
         let resp = self
             .engine
             .send_modeling_cmd(
-                &self.engine_batch,
+                source_batch.as_ref().unwrap_or(&self.engine_batch),
                 uuid::Uuid::new_v4(),
                 crate::SourceRange::default(),
                 &kittycad_modeling_cmds::ModelingCmd::Export3d(
                     kittycad_modeling_cmds::Export3d::builder()
                         .entity_ids(vec![])
                         .maybe_compression(compression)
+                        .maybe_kcl_source(kcl_source)
                         .format(format)
                         .build(),
                 ),
