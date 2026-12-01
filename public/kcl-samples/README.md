@@ -37,6 +37,8 @@ simulation snapshots for a new sample. CPU regression images stay in
 directory.
 
 ---
+#### [adapter-flange](adapter-flange/main.kcl) ([screenshot](screenshots/adapter-flange.png))
+[![adapter-flange](screenshots/adapter-flange.png)](adapter-flange/main.kcl)
 #### [angle-gauge](angle-gauge/main.kcl) ([screenshot](screenshots/angle-gauge.png))
 [![angle-gauge](screenshots/angle-gauge.png)](angle-gauge/main.kcl)
 #### [artificial-heart](artificial-heart/main.kcl) ([screenshot](screenshots/artificial-heart.png))

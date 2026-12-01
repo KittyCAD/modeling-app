@@ -1,6 +1,16 @@
 [
   {
     "file": "main.kcl",
+    "pathFromProjectDirectoryToFirstFile": "adapter-flange/main.kcl",
+    "multipleFiles": false,
+    "title": "Hub-centric shaft adapter flange",
+    "description": "Bolts to a mating flange and keys onto a shaft.",
+    "files": [
+      "main.kcl"
+    ]
+  },
+  {
+    "file": "main.kcl",
     "categories": [
       "Tools",
       "Parametric"

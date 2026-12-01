@@ -1,0 +1,29 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Physical properties adapter-flange.kcl
+---
+{
+  "bounding_box": {
+    "center": {
+      "x": 0.0,
+      "y": 25.000000000000018,
+      "z": 0.0
+    },
+    "dimensions": {
+      "x": 200.0,
+      "y": 60.000000000000114,
+      "z": 200.0
+    },
+    "unit": "mm"
+  },
+  "surface_area": {
+    "unit": "mm2",
+    "value": 96328.82133882958
+  },
+  "weight": {
+    "material_density": 1000.0,
+    "material_density_unit": "kg:m3",
+    "unit": "g",
+    "value": 660.1563716124303
+  }
+}

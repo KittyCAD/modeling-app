@@ -1,0 +1,109 @@
+// Hub-centric shaft adapter flange
+// Bolts to a mating flange and keys onto a shaft.
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+
+plateThickness = 24mm
+shaftBoreDiameter = 58mm
+hubHeight = 26mm
+boltCircleDiameter = 152mm
+boltHoleDiameter = 26mm
+boltCount = 10
+
+plateHalfThickness = plateThickness / 2
+shaftBoreRadius = shaftBoreDiameter / 2
+hubTop = plateHalfThickness + hubHeight
+boltCircleRadius = boltCircleDiameter / 2
+pinSlotCutterYOffset = (hubTop - plateHalfThickness) / 2
+
+bodyProfile = sketch(on = XY) {
+  edge1 = line(start = [var -0.22mm, var 37.98mm], end = [var 43mm, var 38mm])
+  edge2 = line(start = [var 43mm, var 38mm], end = [var 46mm, var 35mm])
+  edge3 = line(start = [var 46mm, var 35mm], end = [var 46mm, var 16mm])
+  edge4 = line(start = [var 46mm, var 16mm], end = [var 50mm, var 12mm])
+  edge5 = line(start = [var 50mm, var 12mm], end = [var 98mm, var 12mm])
+  edge6 = line(start = [var 98mm, var 12mm], end = [var 100mm, var 10mm])
+  edge7 = line(start = [var 100mm, var 10mm], end = [var 100mm, var -10mm])
+  edge8 = line(start = [var 100mm, var -10mm], end = [var 98mm, var -12mm])
+  edge9 = line(start = [var 98mm, var -12mm], end = [var -0.19mm, var -11.37mm])
+  edge10 = line(start = [var 0mm, var 0mm], end = [var 0mm, var 37.7mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge5.start])
+  coincident([edge5.end, edge6.start])
+  coincident([edge6.end, edge7.start])
+  coincident([edge7.end, edge8.start])
+  coincident([edge8.end, edge9.start])
+  coincident([edge9.end, edge10.start])
+  coincident([edge10.end, edge1.start])
+  horizontal(edge1)
+  vertical(edge3)
+  horizontal(edge5)
+  vertical(edge7)
+  horizontal(edge9)
+  vertical(edge10)
+  perpendicular([edge1, edge3])
+  perpendicular([edge5, edge7])
+  perpendicular([edge9, edge10])
+  verticalDistance([edge10.start, edge10.end]) == 50mm
+  verticalDistance([edge9.start, edge6.start]) == 24mm
+  horizontalDistance([edge10.start, edge8.start]) == 100mm
+  horizontalDistance([edge10.end, edge3.start]) == 46mm
+  verticalDistance([edge3.start, edge2.start]) == 3mm
+  angleDimension(lines = [edge3, edge2], sector = 1) == 45deg
+  angleDimension(lines = [edge3, edge4], sector = 1) == 45deg
+  verticalDistance([edge4.end, edge4.start]) == 4mm
+  horizontalDistance([edge6.start, edge6.end]) == 2mm
+  angleDimension(lines = [edge6, edge5], sector = 1) == 45deg
+  verticalDistance([edge8.end, edge8.start]) == 2mm
+  angleDimension(lines = [edge8, edge7], sector = 1) == 45deg
+  vertical([edge10.end, ORIGIN])
+  coincident([edge10.start, ORIGIN])
+}
+
+bodyRegion = region(point = [70mm, 1mm], sketch = bodyProfile)
+revolvedBody = revolve(bodyRegion, axis = Y)
+bodyProfileHidden = hide(bodyProfile)
+
+boltHoleSketch = sketch(on = XZ) {
+  boltCircle = circle(start = [var 95mm, var 0mm], center = [var 82mm, var 0mm])
+  horizontal([boltCircle.center, boltCircle.start])
+  horizontalDistance([ORIGIN, boltCircle.center]) == boltCircleRadius
+  verticalDistance([ORIGIN, boltCircle.center]) == 0mm
+  diameter(boltCircle) == boltHoleDiameter
+}
+boltHoleCutter = extrude(region(point = [76mm, 0mm], sketch = boltHoleSketch), length = 100, symmetric = true)
+boltHoleSketchHidden = hide(boltHoleSketch)
+boltHoleCutters = patternCircular3d(
+  boltHoleCutter,
+  instances = boltCount,
+  axis = [0, 1, 0],
+  center = [0mm, 0mm, 0mm],
+  arcDegrees = 360deg,
+  rotateDuplicates = true,
+)
+boreKeywaySketch = sketch(on = XZ) {
+  lowerBoreArc = arc(start = [var -28.37mm, var -6mm], end = [var -28.37mm, var 6mm], center = [var 0mm, var 0mm])
+  keyBack = line(start = [var -38.37mm, var 6mm], end = [var -38.37mm, var -6mm])
+  vertical(keyBack)
+  radius(lowerBoreArc) == shaftBoreRadius
+  line1 = line(start = [var -38.37mm, var 6mm], end = [var -28.37mm, var 6mm])
+  line2 = line(start = [var -38.37mm, var -6mm], end = [var -28.37mm, var -6mm])
+  coincident([line2.end, lowerBoreArc.start])
+  horizontal(line2)
+  horizontal(line1)
+  coincident([keyBack.start, line1.start])
+  coincident([line2.start, keyBack.end])
+  horizontalDistance([line1.start, line1.end]) == 10
+  verticalDistance([keyBack.end, keyBack.start]) == 12
+  coincident([lowerBoreArc.center, ORIGIN])
+  coincident([lowerBoreArc.end, line1.end])
+  verticalDistance([lowerBoreArc.center, line1.end]) == 6mm
+}
+boreKeywayCutterBase = extrude(region(point = [10mm, 0mm], sketch = boreKeywaySketch), length = 100, symmetric = true)
+boreKeywayCutter = translate(boreKeywayCutterBase, y = pinSlotCutterYOffset, global = true)
+boreKeywaySketchHidden = hide(boreKeywaySketch)
+
+bodyWithBoreAndPinSlot = subtract(revolvedBody, tools = [boreKeywayCutter])
+hubAdapterFlange = subtract(bodyWithBoreAndPinSlot, tools = boltHoleCutters)
+  |> appearance(color = "#ffffff", metalness = 90, roughness = 40)
