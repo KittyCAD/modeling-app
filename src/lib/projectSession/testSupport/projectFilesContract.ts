@@ -144,7 +144,7 @@ export function projectFilesContract(
       await walkProjectFiles(
         operations,
         fixture.root,
-        (_path, relativePath) => visited.push(relativePath),
+        (_path, relativePath) => void visited.push(relativePath),
         { maxDepth: 2 }
       )
       expect(visited).toEqual(['level-one/visible.kcl'])
