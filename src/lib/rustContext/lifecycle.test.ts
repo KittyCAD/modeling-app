@@ -1,6 +1,10 @@
 import type { ApiFile } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { DefaultPlanes } from '@rust/kcl-lib/bindings/DefaultPlanes'
 import type { ParsedExecutionSource } from '@rust/kcl-lib/bindings/ParsedExecutionSource'
+import { act, render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import toast from 'react-hot-toast'
+import { AppToaster } from '@src/components/AppToaster'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createRustContext, recoverRustContext } from '@src/lib/rustContext'
@@ -66,6 +70,7 @@ function runtime(
       .fn<NativeContextContract['remove_file']>()
       .mockResolvedValue(undefined)
     get_project = vi.fn(async () => ({ module: label }))
+    export = vi.fn<NativeContextContract['export']>()
     parseForExecution = vi
       .fn<NativeContextContract['parseForExecution']>()
       .mockResolvedValue(parsedPlanes(1))
@@ -107,6 +112,48 @@ function owner(module: Promise<ModuleType>) {
   const manager = new ConnectionManager({ settingsActor })
   return createRustContext(module, manager, settingsActor)
 }
+
+describe('RustContext export', () => {
+  it.each([
+    {
+      cause: JSON.stringify({ details: { msg: 'No solid body to export.' } }),
+      message: 'No solid body to export.',
+    },
+    {
+      cause: 'The requested export format could not be read.',
+      message: 'The requested export format could not be read.',
+    },
+    {
+      cause: new Error('The modeling connection closed.'),
+      message: 'The modeling connection closed.',
+    },
+  ])('replaces export progress with $message', async ({ cause, message }) => {
+    const native = runtime('export')
+    const context = owner(Promise.resolve(native.module))
+    await vi.waitFor(() => expect(native.instances).toHaveLength(1))
+    native.instances[0].export.mockRejectedValueOnce(cause)
+
+    const view = render(createElement(AppToaster))
+    let toastId = ''
+    act(() => {
+      toastId = toast.loading('Exporting...')
+    })
+    try {
+      expect(screen.getByTestId('spinner')).toBeVisible()
+      await act(async () => {
+        await expect(
+          context.export({ type: 'step' }, {}, toastId)
+        ).resolves.toBeUndefined()
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(message)
+      expect(screen.queryByTestId('spinner')).not.toBeInTheDocument()
+    } finally {
+      view.unmount()
+      toast.remove(toastId)
+      context.destroy()
+    }
+  })
+})
 
 const planes: DefaultPlanes = {
   xy: 'xy',
