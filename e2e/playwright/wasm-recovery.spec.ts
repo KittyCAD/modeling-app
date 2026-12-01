@@ -6,7 +6,8 @@ import {
 import { expect, test as zooTest } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
-const panicMarker = 'E2E fault injection: intentional Rust/Wasm panic'
+const panicMarker =
+  'E2E fault injection: intentional Rust/Wasm panic during parse'
 interface WasmEvidence {
   pageErrors: Error[]
   panicMessages: string[]
@@ -257,6 +258,10 @@ test.describe('fault-build-only recovery', () => {
         'radiusValue = 10mm',
         'radiusValue = 15mm'
       )
+      await original.evaluate(async ({ wrapper }, code) => {
+        const wasm = await wrapper.wasmInstancePromise
+        wasm.parse_wasm(code)
+      }, editedCode)
       await editor.codeContent.fill(editedCode)
       await waitForExecutedModel(page, editedCode)
       await scene.moveCameraTo({ x: 45, y: -60, z: 45 }, { x: 0, y: 0, z: 2.5 })

@@ -26,6 +26,7 @@ path = "src/main.rs"
 bench = false
 
 [features]
+e2e-fault-injection = []
 default = ["cli", "engine", "artifact-graph"]
 # This is a legacy feature that has no effect. It has been replaced with a
 # runtime flag of execution. See `skip_artifact_graph`.
