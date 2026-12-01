@@ -766,17 +766,11 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
   vi.mocked(openKclScene).mockResolvedValue(scene)
   const clicked = vi.fn()
   const backend: ModelingBehavior = {
-    selection: signal({
-      items: signal([]),
-      canClear: signal(false),
-      clear: vi.fn(),
-    }),
     presentation: signal({
       Component: () => (
         <button onClick={clicked}>Independent sketch controls</button>
       ),
       pickingEnabled: signal(true),
-      defaultPlanes: signal({ xy: false, xz: false, yz: false }),
       attachCommands: () => () => {},
     }),
     error: signal(undefined),
@@ -845,7 +839,6 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
       presentation: signal({
         Component: () => <button>Replacement modeling controls</button>,
         pickingEnabled: signal(true),
-        defaultPlanes: signal({ xy: false, xz: false, yz: false }),
         attachCommands: () => () => {},
       }),
       dispose: vi.fn(async () => {}),

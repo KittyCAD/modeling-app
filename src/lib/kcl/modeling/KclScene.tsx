@@ -59,7 +59,6 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
                 : (selection?.pickingEnabled.value ?? false)
             }
             defaultPlaneVisibility={
-              behavior?.defaultPlanes.value ??
               context.interactions.active.value?.defaultPlanes.value ??
               hiddenPlanes
             }

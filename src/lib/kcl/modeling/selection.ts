@@ -1,9 +1,6 @@
 import type { EnginePrimitiveSelection } from '@src/machines/modelingSharedTypes'
 import { computed, type ReadonlySignal } from '@preact/signals-core'
-import type {
-  SceneSelection,
-  SceneSelectionController,
-} from '@src/lib/kcl/scene/selection'
+import type { SceneSelection } from '@src/lib/kcl/scene/selection'
 import type { SketchSolveSelectionId } from '@src/machines/sketchSolve/sketchSolveSelection'
 
 /** References retain their domain and owner; generic consumers need no interaction-mode dispatch. */
@@ -28,36 +25,19 @@ export interface SelectionSource {
   clear: () => void
 }
 
-/** The active owner supplies displayed selection; ordinary view selection remains available separately. */
+/** Forward selection to the current interaction context without copying its state.
+ * Before an owner is ready and after it closes, there is no selection to clear.
+ */
 export function createActiveSelection(
-  getSelection: () =>
-    | Pick<SceneSelectionController, 'displayed' | 'pickingEnabled' | 'clear'>
-    | undefined,
-  ownedSelection?: () => SelectionSource | undefined
+  getSource: () => SelectionSource | undefined
 ): SelectionSource {
-  const source = computed(() => ownedSelection?.())
-  const items = computed<readonly ActiveSelectionItem[]>(() => {
-    if (source.value) return source.value.items.value
-    return (
-      getSelection()?.displayed.value.map((value) => ({
-        kind: 'model' as const,
-        value,
-      })) ?? []
-    )
-  })
-  const canClear = computed(() =>
-    source.value
-      ? source.value.canClear.value
-      : !!items.value.length && !!getSelection()?.pickingEnabled.value
-  )
+  const source = computed(getSource)
   return {
-    items,
-    canClear,
+    items: computed(() => source.value?.items.value ?? []),
+    canClear: computed(() => source.value?.canClear.value ?? false),
     clear: () => {
-      if (!canClear.peek()) return
-      const owner = source.peek()
-      if (owner) owner.clear()
-      else getSelection()?.clear()
+      const current = source.peek()
+      if (current?.canClear.peek()) current.clear()
     },
   }
 }

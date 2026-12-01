@@ -3,31 +3,37 @@ import {
   type ModelingInteractionViewDefinition,
 } from '@src/lib/kcl/modeling/interactionViews'
 import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import {
+  batch,
+  computed,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
-import { isErr, reportRejection } from '@src/lib/trap'
+import { isErr } from '@src/lib/trap'
 
-/** The machine publishes its current interaction so selection and view contributions can follow it. */
+/** The current Modeling or Sketch context supplies selection and contributed views.
+ * Its controller remains owned by the behavior. Leaving a context does not dispose that owner.
+ */
 export interface ModelingInteractionSession {
   id: string
   /** False while acquiring a target or closing, before an interaction surface is usable. */
   viewActive?: ReadonlySignal<boolean>
-  selection?: ReadonlySignal<SelectionSource | undefined>
+  selection: SelectionSource
   defaultPlanes: ReadonlySignal<PlaneVisibilityMap>
-  dispose: () => Promise<void>
+  /** A temporary context can return to Modeling; the default context has no exit action. */
+  exit?: () => Promise<void>
 }
 /** Extensions can read interaction state and request exit without publishing or disposing its owner. */
 export interface ModelingInteractionAccess {
-  active: ReadonlySignal<
-    Omit<ModelingInteractionSession, 'dispose'> | undefined
-  >
+  active: ReadonlySignal<Omit<ModelingInteractionSession, 'exit'> | undefined>
   views: ReadonlySignal<
     ReturnType<typeof createInteractionViews>['views']['value']
   >
   busy: ReadonlySignal<boolean>
   error: ReadonlySignal<Error | undefined>
-  close: () => Promise<void>
+  exit: () => Promise<void>
 }
 /** Observe machine-owned interactions and retain their contributed views across React mounts. */
 export function createModelingInteractions(
@@ -35,7 +41,13 @@ export function createModelingInteractions(
   viewDefinitions: ReadonlySignal<readonly ModelingInteractionViewDefinition[]>
 ) {
   const active = signal<ModelingInteractionSession | undefined>(undefined)
-  const busy = signal(false)
+  const pendingInteraction = signal(false)
+  const leaving = signal<ModelingInteractionSession | undefined>(undefined)
+  const busy = computed(
+    () =>
+      pendingInteraction.value ||
+      (!!active.value && leaving.value === active.value)
+  )
   const error = signal<Error | undefined>(undefined)
   const presentation = createInteractionViews(
     getContext,
@@ -45,28 +57,31 @@ export function createModelingInteractions(
       error.value = failure
     }
   )
-  let generation = 0
   let disposed = false
-  let closing = Promise.resolve()
-  const close = () => {
-    const ticket = ++generation
+  let exitPromise: Promise<void> | undefined
+  const exit = () => {
     const session = active.peek()
-    active.value = undefined
-    busy.value = !!session
-    const work = closing
-      .then(() => session?.dispose())
+    if (disposed || !session?.exit) return Promise.resolve()
+    if (leaving.peek() === session && exitPromise) return exitPromise
+    // Keep the current context until its controller publishes the destination.
+    // A late exit must neither act on a replacement context nor clear its busy state.
+    const work = Promise.resolve()
+      .then(() => {
+        if (!disposed && active.peek() === session) return session.exit?.()
+      })
       .then(() => undefined)
       .catch((cause) => {
-        if (ticket === generation)
+        if (!disposed && active.peek() === session)
           error.value = isErr(cause)
             ? cause
             : new Error('Unable to leave interaction', { cause })
         return Promise.reject(cause)
       })
       .finally(() => {
-        if (ticket === generation) busy.value = false
+        if (leaving.peek() === session) leaving.value = undefined
       })
-    closing = work.catch(() => undefined)
+    exitPromise = work
+    leaving.value = session
     return work
   }
   return {
@@ -76,8 +91,10 @@ export function createModelingInteractions(
       pending = false
     ) => {
       if (disposed) return
-      active.value = session
-      busy.value = pending
+      batch(() => {
+        active.value = session
+        pendingInteraction.value = pending
+      })
     },
     views: presentation.views,
     busy,
@@ -85,11 +102,14 @@ export function createModelingInteractions(
     reportError: (failure: Error) => {
       error.value = failure
     },
-    close,
+    exit,
     dispose: () => {
       disposed = true
       presentation.dispose()
-      void close().catch(reportRejection)
+      batch(() => {
+        active.value = undefined
+        pendingInteraction.value = false
+      })
     },
   }
 }

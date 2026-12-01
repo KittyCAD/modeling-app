@@ -189,10 +189,8 @@ export function bindMachinePicking({
         })
     },
   }
-  const selection: SelectionSource = {
+  const modeling: SelectionSource = {
     items: computed<readonly ActiveSelectionItem[]>(() => {
-      if (modelingSnapshot.value.matches('sketchSolveMode'))
-        return sketch.items.value
       const model = scene.selection.model.value
       const references: ActiveSelectionItem[] =
         scene.selection.displayed.value.map((value) => ({
@@ -212,24 +210,19 @@ export function bindMachinePicking({
           })),
       ]
     }),
-    canClear: computed(() =>
-      modelingSnapshot.value.matches('sketchSolveMode')
-        ? sketch.canClear.value
-        : !!(
-            modelingSnapshot.value.context.selectionRanges.graphSelections
-              .length ||
-            modelingSnapshot.value.context.selectionRanges.otherSelections
-              .length
-          )
+    canClear: computed(
+      () =>
+        !!(
+          modelingSnapshot.value.context.selectionRanges.graphSelections
+            .length ||
+          modelingSnapshot.value.context.selectionRanges.otherSelections.length
+        )
     ),
-    clear: () => {
-      if (actor.getSnapshot().matches('sketchSolveMode')) sketch.clear()
-      else clear()
-    },
+    clear,
   }
   return {
     sketch,
-    selection,
+    modeling,
     subscribeToPointQueries: ({
       callback,
     }: Subscription<'query_entity_type_with_point'>) => {

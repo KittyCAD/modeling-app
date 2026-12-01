@@ -63,6 +63,17 @@ still disposes the setup result without publishing its controls.
 
 `machineBehavior` is a port of our legacy systems for interacting with KCL, all brought over together to keep their tangled dependencies intact and working while we build a better system around them, in preparation for refactoring them to be smaller and simpler.
 
+A ready owner publishes a current interaction context: Modeling by default, or
+Sketch while acquiring or editing a sketch. Each context supplies selection and
+default-plane visibility. Tools and status items use the view's selection facade,
+which forwards reads and clearing to that context. No context means the owner is
+not ready or has closed.
+
+`interactions.exit()` asks Sketch to return to Modeling through the existing
+machine's exit flow. It keeps the manager, actor, and native editing lease alive.
+Behavior disposal retires that owner and drains its native work; disposing the
+interaction observer only withdraws its context and contributed views.
+
 Changes from Code, imports, or execution settings retire the view’s editing owner
 before a full runtime execution. This can close an active sketch or dialog.
 Keeping a sketch open across those changes is separate follow-up work; native

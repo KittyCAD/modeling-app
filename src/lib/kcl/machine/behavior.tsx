@@ -25,9 +25,6 @@ export function machinePresentation(
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
-    defaultPlanes: computed(
-      () => owner.modelingSnapshot.value.context.defaultPlaneVisibility
-    ),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
         viewport,
@@ -43,7 +40,6 @@ export function machineBehavior(
   context: ModelingBehaviorContext
 ): ModelingBehavior {
   return {
-    selection: computed(() => host.owner.value?.selection),
     error: host.error,
     presentation: computed(() => {
       const owner = host.owner.value

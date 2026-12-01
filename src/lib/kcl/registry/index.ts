@@ -264,8 +264,7 @@ export const kclEditorsExtension = factory({
           return behavior
         },
         selection: createActiveSelection(
-          () => session.resource.value?.selection,
-          () => behavior?.selection.value
+          () => context.interactions.active.value?.selection
         ),
         interactions: createModelingInteractions(
           () => context,
@@ -306,7 +305,7 @@ export const kclEditorsExtension = factory({
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {
           behavior.closeDialog()
-          context.interactions.close().catch(reportRejection)
+          context.interactions.exit().catch(reportRejection)
           context.interactions.error.value = undefined
         }
       })

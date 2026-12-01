@@ -1,3 +1,4 @@
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { getResolvedTheme } from '@src/lib/theme'
@@ -311,28 +312,63 @@ export async function openMachineModelingOwner(
     }
     picking.attach()
     rollback.push(() => stopEngine?.(), stopCommands)
-    const interaction: ModelingInteractionSession = {
+    const defaultPlanes = computed(
+      () => modelingSnapshot.value.context.defaultPlaneVisibility
+    )
+    const modelingInteraction: ModelingInteractionSession = {
+      id: 'kcl.modeling',
+      selection: picking.modeling,
+      defaultPlanes,
+    }
+    const sketchInteraction: ModelingInteractionSession = {
       id: 'kcl.sketch',
       viewActive: computed(() =>
         modelingSnapshot.value.matches('sketchSolveMode')
       ),
-      selection: computed(() =>
+      // Plane acquisition and legacy sketching still select model entities.
+      // The solve sketch supplies its own geometry selection once it is active.
+      selection: createActiveSelection(() =>
         modelingSnapshot.value.matches('sketchSolveMode')
           ? picking.sketch
-          : undefined
+          : picking.modeling
       ),
-      defaultPlanes: computed(
-        () => modelingSnapshot.value.context.defaultPlaneVisibility
-      ),
-      dispose: async () => {
-        if (!closed) actor.send({ type: 'Exit sketch' })
+      defaultPlanes,
+      exit: async () => {
+        if (closed) return
+        // Finish entry before asking the existing machine to leave. Its sketch
+        // exit flow owns native draft cleanup; this does not retire the owner.
+        await waitFor(
+          actor,
+          (snapshot) =>
+            snapshot.status !== 'active' ||
+            !isSketchToolbarTransitioning(snapshot)
+        )
+        if (closed || actor.getSnapshot().status !== 'active') return
+        const snapshot = actor.getSnapshot()
+        if (snapshot.matches('sketchSolveMode'))
+          actor.send({ type: 'Exit sketch' })
+        else if (
+          snapshot.matches('Sketch') ||
+          snapshot.matches('Sketch no face')
+        )
+          actor.send({ type: 'Cancel' })
+        else return
+        await waitFor(
+          actor,
+          (snapshot) => snapshot.status !== 'active' || snapshot.matches('idle')
+        )
       },
     }
     const stopInteraction = effect(() => {
       const current = modelingSnapshot.value
+      const sketch =
+        modelingMachineStateToToolbarModeName(current) !== 'modeling' ||
+        isSketchToolbarTransitioning(current)
       context.interactions.observe(
-        current.matches('idle') ? undefined : interaction,
-        isSketchToolbarTransitioning(current) || model.isExecutingSignal.value
+        sketch ? sketchInteraction : modelingInteraction,
+        isSketchToolbarTransitioning(current) ||
+          (!sketch && !current.matches('idle')) ||
+          model.isExecutingSignal.value
       )
     })
     rollback.push(stopInteraction)
@@ -342,6 +378,7 @@ export async function openMachineModelingOwner(
       closed = true
       picking.stopInput()
       stopInteraction()
+      context.interactions.observe(undefined)
       commandSubscription.unsubscribe()
       stopCommands()
       stopEngine?.()
@@ -398,14 +435,12 @@ export async function openMachineModelingOwner(
         rust.destroy()
         lease.release()
         picking.release()
-        context.interactions.observe(undefined)
       }
     }
     published = true
     return {
       scene,
       model,
-      selection: picking.selection,
       keymapTree: deps.keymapTree,
       keymapScopes: deps.keymapScopes,
       rust,

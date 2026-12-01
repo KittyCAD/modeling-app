@@ -23,9 +23,12 @@ function fixture(presentation: ScenePresentation = 'streamed') {
   const ready = signal(false)
   const session: ModelingInteractionSession = {
     id: 'kcl.sketch',
+    selection: { items: signal([]), canClear: signal(false), clear: () => {} },
     viewActive: ready,
     defaultPlanes: signal({ xy: true, xz: true, yz: true }),
-    dispose: vi.fn(async () => {}),
+    exit: vi.fn(async () => {
+      host.observe(undefined)
+    }),
   }
   const definitions = signal<readonly ModelingInteractionViewDefinition[]>([
     streamedSketchPresentation,
@@ -138,7 +141,7 @@ it('retains each session adjustment across React remounts and other extension re
     expect(screen.queryByText('Extra')).not.toBeInTheDocument()
     expect(screen.getAllByRole('slider')).toHaveLength(1)
     expect(screen.getByRole('slider')).toHaveValue('20')
-    await act(() => second.host.close())
+    await act(() => second.host.exit())
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     expect(
       screen.queryByTestId('sketch-stream-dimming')

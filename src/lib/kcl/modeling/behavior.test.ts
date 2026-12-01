@@ -16,15 +16,9 @@ import {
 
 function behavior() {
   return {
-    selection: signal<ModelingBehavior['selection']['value']>({
-      items: signal([]),
-      canClear: signal(false),
-      clear: vi.fn(),
-    }),
     presentation: signal<ModelingBehavior['presentation']['value']>({
       Component: () => null,
       pickingEnabled: signal(true),
-      defaultPlanes: signal({ xy: false, xz: false, yz: false }),
       attachCommands: () => () => {},
     }),
     error: signal<Error | undefined>(undefined),
@@ -45,7 +39,6 @@ it('publishes the chosen behavior’s live controls and releases them when the v
       expect(host.presentation.peek()).toBe(backend.presentation.peek())
     )
     expect(provider.create).toHaveBeenCalledExactlyOnceWith(context)
-    expect(host.selection.peek()).toBe(backend.selection.peek())
     const failure = new Error('A modeling operation failed')
     backend.error.value = failure
     expect(host.error.peek()).toBe(failure)
@@ -59,7 +52,6 @@ it('publishes the chosen behavior’s live controls and releases them when the v
     expect(disposalFromObserver).toBe(closing)
     expect(host.dispose()).toBe(closing)
     expect(host.presentation.peek()).toBeUndefined()
-    expect(host.selection.peek()).toBeUndefined()
     host.closeDialog()
     expect(backend.closeDialog).toHaveBeenCalledOnce()
     await closing
@@ -102,7 +94,6 @@ it('waits for late setup and its cleanup without ever publishing controls after 
     )
     host.closeDialog()
     expect(backend.closeDialog).not.toHaveBeenCalled()
-    expect(host.selection.peek()).toBeUndefined()
     cleanup.resolve(undefined)
     await closing
     expect(closed).toBe(true)
@@ -150,7 +141,6 @@ it.each(['throws', 'rejects'] as const)(
     try {
       await vi.waitFor(() => expect(host.error.peek()).toBe(failure))
       expect(host.presentation.peek()).toBeUndefined()
-      expect(host.selection.peek()).toBeUndefined()
       await expect(host.dispose()).resolves.toBeUndefined()
       expect(provider.create).toHaveBeenCalledOnce()
     } finally {

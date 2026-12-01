@@ -1,12 +1,10 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import { isErr, reportRejection } from '@src/lib/trap'
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
@@ -27,13 +25,11 @@ export interface ModelingBehaviorContext {
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
-  defaultPlanes: ReadonlySignal<PlaneVisibilityMap>
   attachCommands: (viewport: HTMLElement) => () => void
 }
 
-/** The view owns this lease. Extensions consume its selection and presentation projections. */
+/** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */
 export interface ModelingBehavior {
-  selection: ReadonlySignal<SelectionSource | undefined>
   presentation: ReadonlySignal<ModelingBehaviorPresentation | undefined>
   error: ReadonlySignal<Error | undefined>
   closeDialog: () => void
@@ -72,7 +68,6 @@ export function createModelingBehavior(
     })
     .catch(reportRejection)
   return {
-    selection: computed(() => publishedBehavior.value?.selection.value),
     presentation: computed(() => publishedBehavior.value?.presentation.value),
     error: computed(
       () => setupError.value ?? publishedBehavior.value?.error.value

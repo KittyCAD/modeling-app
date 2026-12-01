@@ -38,7 +38,8 @@ export function viewSceneToolsHost(
   const executing = scene?.runtime.executing.value ?? false
   const idle =
     !!model &&
-    !context.interactions.active.value &&
+    context.interactions.active.value?.id === 'kcl.modeling' &&
+    !context.interactions.busy.value &&
     !executing &&
     !scene?.runtime.failed.value
   const unit =

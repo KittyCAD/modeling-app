@@ -3,7 +3,7 @@ import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
-import { signal, computed } from '@preact/signals-core'
+import { signal, computed, effect } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { createExecutor } from '@src/lib/executors/executor'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
@@ -90,7 +90,9 @@ export function modelingTestContext(
   const context: ModelingViewContext = {
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
-    selection: createActiveSelection(() => session.resource.value?.selection),
+    selection: createActiveSelection(
+      () => context.interactions.active.value?.selection
+    ),
     interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
@@ -109,12 +111,35 @@ export function modelingTestContext(
     physicalAnalysis: createPhysicalAnalysisService(),
     statusItems: signal(defaultModelingStatusItems),
   }
+  const defaultInteraction = {
+    id: 'kcl.modeling',
+    selection: {
+      items: computed(() =>
+        selection.displayed.value.map((value) => ({
+          kind: 'model' as const,
+          value,
+        }))
+      ),
+      canClear: computed(
+        () =>
+          selection.displayed.value.length > 0 && selection.pickingEnabled.value
+      ),
+      clear: () => selection.clear(),
+    },
+    defaultPlanes: signal({ xy: false, xz: false, yz: false }),
+  }
+  const stopContext = effect(() => {
+    context.interactions.observe(
+      session.resource.value ? defaultInteraction : undefined
+    )
+  })
   return {
     context,
     resource,
     editor,
     viewState,
     dispose: () => {
+      stopContext()
       preferences.dispose()
       context.interactions.dispose()
       context.measurement.close()

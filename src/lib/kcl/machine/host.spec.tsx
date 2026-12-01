@@ -72,15 +72,15 @@ it('keeps selection changes in one Modeling view separate from its sibling', asy
         },
       },
     })
-    expect(first.owner.selection.items.peek()).toEqual([
+    expect(first.view.context.selection.items.peek()).toEqual([
       expect.objectContaining({
         kind: 'engine-primitive',
         selection: expect.objectContaining({ entityId: 'native-edge' }),
       }),
     ])
-    expect(second.owner.selection.items.peek()).toEqual([])
-    first.owner.selection.clear()
-    expect(first.owner.selection.items.peek()).toEqual([])
+    expect(second.view.context.selection.items.peek()).toEqual([])
+    first.view.context.selection.clear()
+    expect(first.view.context.selection.items.peek()).toEqual([])
   } finally {
     await first.dispose()
     await second.dispose()
@@ -139,6 +139,104 @@ it('shares machine edits with its document and rejects late writes after the own
     await second.dispose()
   }
 })
+
+it.each(['streamed', 'local'] as const)(
+  'uses the current context’s selection and returns from Sketch without retiring its owner in %s',
+  async (presentation) => {
+    const view = await openMachineTestView(
+      presentation,
+      `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+    )
+    const interactions = view.view.context.interactions
+    const selection = view.view.context.selection
+    try {
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      expect(interactions.busy.peek()).toBe(false)
+      view.owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'model-edge',
+            primitiveIndex: 0,
+            primitiveType: 'edge',
+          },
+        },
+      })
+      expect(selection.items.peek()[0]?.kind).toBe('engine-primitive')
+      await interactions.exit()
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      expect(selection.items.peek()).toHaveLength(1)
+      view.owner.actor.send({ type: 'Enter sketch' })
+      expect(interactions.active.peek()?.id).toBe('kcl.sketch')
+      // Acquiring a plane still uses ordinary model picking.
+      expect(selection.items.peek()[0]?.kind).toBe('engine-primitive')
+      await interactions.exit()
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      const sketch = [...view.owner.model.artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sketchBlock'
+      )
+      assert(sketch)
+      view.owner.actor.send({
+        type: 'Edit sketch solve',
+        data: { artifactId: sketch.id },
+      })
+      await vi.waitFor(() =>
+        expect(
+          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+        ).toBe(true)
+      )
+      const child = view.owner.actor.getSnapshot().children.sketchSolveMachine
+      assert(child)
+      const objects =
+        view.owner.sketchSnapshot.peek()?.context.sketchExecOutcome
+          ?.sceneGraphDelta.new_graph.objects
+      const circle = objects?.find(
+        (object) =>
+          object.kind.type === 'Segment' &&
+          object.kind.segment.type === 'Circle'
+      )
+      assert(circle)
+      child.send({
+        type: 'update selected ids',
+        data: { selectedIds: [circle.id], replaceExistingSelection: true },
+      })
+      expect(selection.items.peek()).toEqual([
+        expect.objectContaining({ kind: 'sketch', id: circle.id }),
+      ])
+      selection.clear()
+      expect(view.owner.sketchSnapshot.peek()?.context.selectedIds).toEqual([])
+      view.owner.actor.send({
+        type: 'equip tool',
+        data: { tool: 'circleTool' },
+      })
+      await interactions.exit()
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      expect(view.owner.actor.getSnapshot().status).toBe('active')
+      expect(view.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
+      view.owner.model.updateCodeEditor(
+        view.owner.model.code + '\nanswer = 84',
+        {
+          shouldExecute: false,
+          shouldWriteToDisk: false,
+          shouldSyncRust: false,
+        }
+      )
+      expect(view.view.editor.contents.peek()).toContain('answer = 84')
+      await view.owner.dispose()
+      expect(interactions.active.peek()).toBeUndefined()
+      expect(selection.items.peek()).toEqual([])
+      expect(selection.canClear.peek()).toBe(false)
+      expect(view.owner.actor.getSnapshot().status).toBe('stopped')
+    } finally {
+      await view.dispose()
+    }
+  }
+)
 
 it.each(['streamed', 'local'] as const)(
   'uses the legacy Circle child with undoable native edits in %s presentation',
@@ -1015,7 +1113,7 @@ it.each(['streamed', 'local'] as const)(
           },
         },
       })
-      expect(next.selection.items.peek()).toHaveLength(1)
+      expect(view.view.context.selection.items.peek()).toHaveLength(1)
       response.resolve(emptyReply)
       broadcastReply()
       // Wait for selection interpretation's asynchronous continuation as well
@@ -1023,7 +1121,7 @@ it.each(['streamed', 'local'] as const)(
       await response.promise
       await Promise.resolve()
       await Promise.resolve()
-      expect(next.selection.items.peek()).toEqual([
+      expect(view.view.context.selection.items.peek()).toEqual([
         expect.objectContaining({
           kind: 'engine-primitive',
           selection: expect.objectContaining({ entityId: 'new-owner-edge' }),
@@ -1032,7 +1130,9 @@ it.each(['streamed', 'local'] as const)(
       fireEvent.pointerUp(canvas, { button: 0, clientX: 100, clientY: 100 })
       await vi.waitFor(() => expect(requestStarted).toHaveBeenCalledTimes(2))
       broadcastReply()
-      await vi.waitFor(() => expect(next.selection.items.peek()).toEqual([]))
+      await vi.waitFor(() =>
+        expect(view.view.context.selection.items.peek()).toEqual([])
+      )
     } finally {
       response.resolve(emptyReply)
       await replacement?.dispose()
