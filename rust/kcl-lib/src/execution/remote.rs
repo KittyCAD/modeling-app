@@ -751,7 +751,7 @@ mod tests {
             .iter()
             .find(|file| file.path.to_string() == "model.glb")
             .unwrap();
-        assert!(std::str::from_utf8(&binary_import.contents).is_err());
+        std::str::from_utf8(&binary_import.contents).expect_err("fixture must contain non-UTF-8 bytes");
         assert_eq!(binary_import.contents, glb.as_slice());
         let wire = kcl_engine_codec::serialize_request_json(export_request).unwrap();
         let WebSocketRequest::ModelingCmdReq(request) = serde_json::from_str(&wire).unwrap() else {
