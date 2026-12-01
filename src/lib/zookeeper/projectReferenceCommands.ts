@@ -1,15 +1,20 @@
 import type { ReadonlySignal } from '@preact/signals-core'
+import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
-import { FileNotFound, type FileStat } from '@src/lib/fileSystem/fileOperations'
 import {
   appendGitignoreForDirectoryWithFs,
   createInitialGitignoreStackWithFs,
   fileOperationsGitignoreFs,
-  type GitignoreStackEntry,
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { webSafeJoin, webSafePathSplit } from '@src/lib/pathUtils'
+import { webSafePathSplit } from '@src/lib/pathUtils'
+import {
+  ProjectFileWalkLimitError,
+  walkProjectFiles,
+} from '@src/lib/projectSession/projectFiles'
+import { decodeTextFile } from '@src/lib/textFiles'
 import { isRecord } from '@src/lib/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
@@ -252,103 +257,36 @@ export function createProjectReferenceCommands(deps: {
     }
   }
 
-  async function inspectChild(
-    root: string,
-    parent: string,
-    name: string,
-    gitignoreStack: GitignoreStackEntry[]
-  ) {
-    const absolute = fsZds.join(parent, name)
-    const stat = await deps.fileOperations.stat(absolute, READ_STAT_OPTIONS)
-    if (
-      stat.kind === 'symlink' ||
-      isPathIgnoredByGitignore(
-        gitignoreStack,
-        fsZds.relative(root, absolute),
-        stat.kind === 'directory'
-      )
-    ) {
-      return undefined
-    }
-    return { absolute, stat }
-  }
-
-  async function inspectRoot(root: string) {
-    const stat = await deps.fileOperations.stat(root, READ_STAT_OPTIONS)
-    if (stat.kind !== 'directory') {
-      return Promise.reject(
-        new ProjectReferenceCommandError('Library project is not a directory.')
-      )
-    }
-  }
-
   async function localFiles(root: string): Promise<string[]> {
     const found: string[] = []
-    await inspectRoot(root)
-    const queue = [
-      {
-        absolute: root,
-        relative: '',
-        depth: 0,
-        gitignoreStack: await createInitialGitignoreStackWithFs(
+    try {
+      await walkProjectFiles(
+        deps.fileOperations,
+        root,
+        (_absolute, relative) => {
+          if (isReadableFile(relative)) {
+            found.push(relative)
+          }
+        },
+        {
+          exclude: (entry) =>
+            !isSafeRelativePath(entry) || webSafePathSplit(entry).length !== 1,
           gitignoreFs,
-          root
-        ),
-      },
-    ]
-    const seenDirectories = new Set<string>()
-    let visited = 0
-    while (queue.length) {
-      const current = queue.shift()
-      if (!current) {
-        break
-      }
-      if (seenDirectories.has(current.absolute)) {
-        continue
-      }
-      seenDirectories.add(current.absolute)
-      for (const name of await deps.fileOperations.readDirectory(
-        current.absolute
-      )) {
-        if (!isSafeRelativePath(name) || webSafePathSplit(name).length !== 1) {
-          continue
+          maxDepth: MAX_DEPTH,
+          maxEntries: MAX_FILES,
+          skipSymlinks: true,
+          statOptions: { readOnly: true },
         }
-        visited += 1
-        if (visited > MAX_FILES) {
-          return Promise.reject(
-            new ProjectReferenceCommandError(
-              'Project has too many files to reference.'
-            )
+      )
+    } catch (error) {
+      if (error instanceof ProjectFileWalkLimitError) {
+        return Promise.reject(
+          new ProjectReferenceCommandError(
+            'Project has too many files to reference.'
           )
-        }
-        const child = await inspectChild(
-          root,
-          current.absolute,
-          name,
-          current.gitignoreStack
         )
-        if (!child) {
-          continue
-        }
-        const relative = current.relative
-          ? webSafeJoin([current.relative, name])
-          : name
-        if (child.stat.kind === 'directory' && current.depth + 1 < MAX_DEPTH) {
-          queue.push({
-            absolute: child.absolute,
-            relative,
-            depth: current.depth + 1,
-            gitignoreStack: await appendGitignoreForDirectoryWithFs(
-              gitignoreFs,
-              current.gitignoreStack,
-              child.absolute,
-              root
-            ),
-          })
-        } else if (child.stat.kind === 'file' && isReadableFile(relative)) {
-          found.push(relative)
-        }
       }
+      return Promise.reject(error)
     }
     return found.sort((a, b) => a.localeCompare(b))
   }
@@ -407,36 +345,48 @@ export function createProjectReferenceCommands(deps: {
       )
     }
     const root = entry.localProjectPath
-    await inspectRoot(root)
+    const absolute = fsZds.join(root, path)
+    await assertProjectPathWithoutSymlinks(
+      deps.fileOperations,
+      root,
+      absolute,
+      { readOnly: true }
+    )
     let gitignoreStack = await createInitialGitignoreStackWithFs(
       gitignoreFs,
       root
     )
-    let absolute = root
-    let stat: FileStat | undefined
     const parts = webSafePathSplit(path)
-    for (const [index, part] of parts.entries()) {
-      const isAncestor = index < parts.length - 1
-      const child = await inspectChild(root, absolute, part, gitignoreStack)
-      if (!child || (isAncestor && child.stat.kind !== 'directory')) {
+    let directory = root
+    for (const part of parts.slice(0, -1)) {
+      directory = fsZds.join(directory, part)
+      if (
+        isPathIgnoredByGitignore(
+          gitignoreStack,
+          fsZds.relative(root, directory),
+          true
+        )
+      ) {
         return Promise.reject(
           new ProjectReferenceCommandError(
             'File is not in the library project.'
           )
         )
       }
-      absolute = child.absolute
-      stat = child.stat
-      if (isAncestor) {
-        gitignoreStack = await appendGitignoreForDirectoryWithFs(
-          gitignoreFs,
-          gitignoreStack,
-          absolute,
-          root
-        )
-      }
+      gitignoreStack = await appendGitignoreForDirectoryWithFs(
+        gitignoreFs,
+        gitignoreStack,
+        directory,
+        root
+      )
     }
-    if (stat?.kind !== 'file' || stat.size > MAX_FILE_BYTES) {
+    if (isPathIgnoredByGitignore(gitignoreStack, path, false)) {
+      return Promise.reject(
+        new ProjectReferenceCommandError('File is not in the library project.')
+      )
+    }
+    const stat = await deps.fileOperations.stat(absolute, READ_STAT_OPTIONS)
+    if (stat.kind !== 'file' || stat.size > MAX_FILE_BYTES) {
       return Promise.reject(
         new ProjectReferenceCommandError('File is not a supported text file.')
       )
@@ -459,8 +409,8 @@ export function createProjectReferenceCommands(deps: {
         )
       )
     }
-    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    if (content.includes('\0')) {
+    const content = decodeTextFile(bytes)
+    if (content instanceof Error) {
       return Promise.reject(
         new ProjectReferenceCommandError('File is not a supported text file.')
       )
