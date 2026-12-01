@@ -1,0 +1,150 @@
+use std::env;
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::process::ExitCode;
+
+use toml_edit::DocumentMut;
+use toml_edit::InlineTable;
+use toml_edit::Item;
+use toml_edit::Table;
+use toml_edit::Value;
+
+const PATCHED_CRATES: [&str; 4] = ["kcl-api", "kcl-error", "kcl-lib", "kcl-test-server"];
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<ExitCode> {
+    let mut args = env::args_os().skip(1);
+    let workspace = match (args.next(), args.next()) {
+        (Some(path), None) => PathBuf::from(path),
+        _ => return Err("Usage (from a disposable KittyCAD/cli checkout): cli-compatibility <kcl-workspace>".into()),
+    };
+    let workspace = workspace
+        .canonicalize()
+        .map_err(|error| format!("Could not resolve KCL workspace {}: {error}", workspace.display()))?;
+
+    let mut patches = Table::new();
+    let mut versions = Vec::with_capacity(PATCHED_CRATES.len());
+    for name in PATCHED_CRATES {
+        let path = workspace.join(name);
+        let manifest = read_toml(&path.join("Cargo.toml"))?;
+        let version = manifest
+            .get("package")
+            .and_then(|package| package.get("version"))
+            .and_then(Item::as_str)
+            .ok_or_else(|| format!("Missing package version in {}", path.join("Cargo.toml").display()))?;
+        versions.push((name, version.to_owned()));
+
+        let path = path
+            .to_str()
+            .ok_or_else(|| format!("Invalid UTF-8 in {}", path.display()))?;
+        let mut patch = InlineTable::new();
+        patch.insert("path", Value::from(path));
+        patches.insert(name, toml_edit::value(patch));
+    }
+
+    let manifest_path = Path::new("Cargo.toml");
+    let mut manifest = read_toml(manifest_path)?;
+    align_cli_pins(&mut manifest, &versions)?;
+    fs::write(manifest_path, manifest.to_string())?;
+
+    let mut config = DocumentMut::new();
+    let mut patch = Table::new();
+    patch.insert("crates-io", Item::Table(patches));
+    config.insert("patch", Item::Table(patch));
+    fs::create_dir_all(".cargo")?;
+    let config_path = ".cargo/kcl-patch.toml";
+    fs::write(config_path, config.to_string())?;
+
+    let status = Command::new("cargo")
+        .args(["check", "--all-targets", "--all-features", "--config", config_path])
+        .status()?;
+    if !status.success() {
+        let code = status.code().and_then(|code| u8::try_from(code).ok());
+        return Ok(code.map_or(ExitCode::FAILURE, ExitCode::from));
+    }
+
+    verify_resolved_crates(&workspace, &versions)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn read_toml(path: &Path) -> Result<DocumentMut> {
+    let contents = fs::read_to_string(path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+    contents
+        .parse()
+        .map_err(|error| format!("Could not parse {}: {error}", path.display()).into())
+}
+
+fn align_cli_pins(manifest: &mut DocumentMut, versions: &[(&str, String)]) -> Result<()> {
+    let dependencies = manifest
+        .get_mut("dependencies")
+        .and_then(Item::as_table_like_mut)
+        .ok_or("Missing dependencies table in CLI Cargo.toml")?;
+    for (name, version) in versions {
+        let Some(dependency) = dependencies.get_mut(name) else {
+            continue;
+        };
+        let pin = if dependency.is_str() {
+            Some(dependency)
+        } else {
+            dependency.get_mut("version")
+        };
+        let pin = pin
+            .and_then(Item::as_value_mut)
+            .filter(|value| value.is_str())
+            .ok_or_else(|| format!("Missing version pin for {name} in CLI Cargo.toml"))?;
+
+        let new_pin = format!("={version}");
+        if pin.as_str() != Some(&new_pin) {
+            let mut value = Value::from(new_pin);
+            *value.decor_mut() = pin.decor().clone();
+            *pin = value;
+        }
+    }
+    Ok(())
+}
+
+fn verify_resolved_crates(workspace: &Path, versions: &[(&str, String)]) -> Result<()> {
+    let lockfile = read_toml(Path::new("Cargo.lock"))?;
+    let packages = lockfile
+        .get("package")
+        .and_then(Item::as_array_of_tables)
+        .ok_or("Missing packages in CLI Cargo.lock")?;
+
+    // Cargo can warn about an unused patch and still succeed with a registry crate.
+    for package in packages {
+        let name = package
+            .get("name")
+            .and_then(Item::as_str)
+            .ok_or("Missing package name in CLI Cargo.lock")?;
+        if let Some(source) = package.get("source").and_then(Item::as_str)
+            && name.starts_with("kcl-")
+            && workspace.join(name).is_dir()
+        {
+            return Err(format!("Cargo resolved {name} from {source} instead of local KCL").into());
+        }
+    }
+    for (name, version) in versions {
+        if !packages.iter().any(|package| {
+            package.get("name").and_then(Item::as_str) == Some(name)
+                && package.get("version").and_then(Item::as_str) == Some(version)
+                && !package.contains_key("source")
+        }) {
+            return Err(format!("Cargo did not resolve local {name} {version}").into());
+        }
+    }
+    Ok(())
+}

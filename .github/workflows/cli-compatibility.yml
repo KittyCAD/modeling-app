@@ -1,0 +1,57 @@
+name: CLI compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - .github/workflows/cli-compatibility.yml
+      - .github/ci-cd-scripts/verify-rust-cache-writable.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  cli-compatibility:
+    name: CLI compatibility
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-cli-compatibility-v1
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: modeling-app
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: KittyCAD/cli
+          ref: main
+          path: cli
+          persist-credentials: false
+      - name: Use the CLI Rust toolchain
+        run: cp cli/rust-toolchain.toml ./
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false # Configured below.
+          rustflags: ''
+      - name: Rust cache on the Namespace volume
+        uses: namespacelabs/nscloud-cache-action@v1
+        with:
+          path: |
+            cli/target
+            modeling-app/rust/target
+            ~/.cargo/registry
+            ~/.cargo/git
+      - name: Verify Rust cache is writable
+        run: |
+          for target_dir in cli/target modeling-app/rust/target; do
+            CARGO_TARGET_DIR="$target_dir" modeling-app/.github/ci-cd-scripts/verify-rust-cache-writable.sh
+          done
+      - name: Build the compatibility checker
+        run: cargo build --locked --manifest-path modeling-app/rust/Cargo.toml -p cli-compatibility
+      - name: Check CLI against local KCL
+        working-directory: cli
+        run: ../modeling-app/rust/target/debug/cli-compatibility ../modeling-app/rust
