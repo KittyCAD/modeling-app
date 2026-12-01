@@ -3,15 +3,14 @@ import type { KclManager } from '@src/lang/KclManager'
 import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
 
-export async function gatherSolidWorksSources({
-  kclManager,
-  projectPath,
-  getOpenCode,
-}: {
+export async function gatherSolidWorksSources(
   kclManager: KclManager
-  projectPath?: string
-  getOpenCode?: (path: string) => string | undefined
-}): Promise<KclProject> {
+): Promise<KclProject> {
+  const { project, projectSession, textFileIO } = kclManager.systemDeps
+  const projectPath = project.peek()?.path
+  const currentProject = projectSession?.getProject()
+  const openProject =
+    currentProject?.path === projectPath ? currentProject : undefined
   const relativePath = (path: string) => {
     const relative =
       projectPath && getRelativePathIfContained(projectPath, path)
@@ -43,8 +42,8 @@ export async function gatherSolidWorksSources({
         }
         const contents =
           kclManager.getPendingFileCode(path) ??
-          getOpenCode?.(path) ??
-          (await kclManager.systemDeps.textFileIO.read(path))
+          openProject?.findEditor(path)?.[1].code ??
+          (await textFileIO.read(path))
         files.set(name, contents)
       }
     )

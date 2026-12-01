@@ -44,7 +44,7 @@ export interface ProjectSystemDeps {
   modelingReady?: () => Promise<void>
   projectSession?: Pick<
     ProjectSessionService,
-    'editorChanged' | 'writeThumbnail' | 'storageFor'
+    'editorChanged' | 'writeThumbnail' | 'storageFor' | 'getProject'
   >
   wasmInstancePromise: Promise<ModuleType>
   settings: SettingsActorType

@@ -475,7 +475,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             { name: 'PLY', isCurrent: false, value: 'ply' },
             { name: '3DM', isCurrent: false, value: 'rhino' },
           ]
-          if (context?.solidworksExport?.isEnabled()) {
+          if (context?.canExportSolidWorks?.()) {
             options.push({
               name: 'SolidWorks (.sldprt)',
               isCurrent: false,

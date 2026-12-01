@@ -100,13 +100,10 @@ export const ModelingMachineProvider = ({
         commandBarActor: commands.actor,
         fileName: file?.name,
         projectRef: theProject,
-        solidworksExport: {
-          isEnabled: () =>
-            app.auth.isLoggedIn.value &&
-            app.userFeatures.context.value.token === app.auth.token.value &&
-            app.userFeatures.has('solidworks_export', false),
-          getOpenCode: (path) => app.project?.findEditor(path)?.[1].code,
-        },
+        canExportSolidWorks: () =>
+          app.auth.isLoggedIn.value &&
+          app.userFeatures.context.value.token === app.auth.token.value &&
+          app.userFeatures.has('solidworks_export', false),
         // React Suspense will await this
         wasmInstance,
         store: {

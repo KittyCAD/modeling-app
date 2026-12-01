@@ -4514,8 +4514,6 @@ export const modelingMachine = setup({
               kclManager: KclManager
               rustContext: RustContext
               defaultUnit?: ModelingMachineContext['store']['defaultUnit']
-              projectPath?: string
-              getOpenCode?: (path: string) => string | undefined
               fileName: string
             }
           | undefined
@@ -4541,11 +4539,7 @@ export const modelingMachine = setup({
         if (data.type === 'sldprt') {
           const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
           try {
-            const source = await gatherSolidWorksSources({
-              kclManager,
-              projectPath: input.projectPath,
-              getOpenCode: input.getOpenCode,
-            })
+            const source = await gatherSolidWorksSources(kclManager)
             signal.throwIfAborted()
             const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
             const files = await rustContext.exportSolidWorks(
@@ -7596,8 +7590,6 @@ export const modelingMachine = setup({
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             defaultUnit: context.store.defaultUnit,
-            projectPath: project?.path,
-            getOpenCode: context.solidworksExport?.getOpenCode,
             fileName,
           }
         },

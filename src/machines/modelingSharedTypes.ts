@@ -278,10 +278,7 @@ export type ModelingMachineInput = {
   commandBarActor: CommandBarActorType
   fileName?: string
   projectRef?: { current: Project | undefined }
-  solidworksExport?: {
-    isEnabled: () => boolean
-    getOpenCode: (path: string) => string | undefined
-  }
+  canExportSolidWorks?: () => boolean
   store?: Store
 }
 export type ModelingMachineInternalContext = {
