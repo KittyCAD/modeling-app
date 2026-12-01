@@ -1,5 +1,6 @@
 import type {
   ClientMetrics,
+  FailureWebSocketResponse,
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib/dist/types/src'
@@ -111,6 +112,9 @@ export class Connection extends EventTarget {
   private reconnectRequested = false
   private reconnectInitiatedBy: 'api' | 'client' = 'api'
   private readonly onReconnectRequested: (connection: Connection) => void
+  private readonly onSessionFailure?: (
+    failure: FailureWebSocketResponse
+  ) => void
 
   constructor({
     url,
@@ -123,6 +127,7 @@ export class Connection extends EventTarget {
     unitTestWebrtc,
     unitTestGeometryOnly,
     handleMessage,
+    onSessionFailure,
     getCloudProjectId,
     geometryOnly = false,
     onReconnectRequested = (connection: Connection) =>
@@ -138,6 +143,7 @@ export class Connection extends EventTarget {
     unitTestWebrtc?: boolean
     unitTestGeometryOnly?: boolean
     handleMessage: (event: MessageEvent<any>) => void
+    onSessionFailure?: (failure: FailureWebSocketResponse) => void
     getCloudProjectId: () => string | undefined
     geometryOnly?: boolean
     onReconnectRequested?: (connection: Connection) => void
@@ -158,6 +164,7 @@ export class Connection extends EventTarget {
     this.tearDownManager = tearDownManager
     this.rejectPendingCommand = rejectPendingCommand
     this.handleMessage = handleMessage
+    this.onSessionFailure = onSessionFailure
     this.getCloudProjectId = getCloudProjectId
     this.onReconnectRequested = onReconnectRequested
     this._pingPongSpan = { ping: undefined, pong: undefined }
@@ -232,6 +239,9 @@ export class Connection extends EventTarget {
     this.websocket.addEventListener('message', ((event: MessageEvent) => {
       const message: WebSocketResponse = JSON.parse(event.data)
       if (!message.success && 'errors' in message) {
+        if (message.request_id === undefined || message.request_id === null) {
+          this.onSessionFailure?.(message)
+        }
         if (message.errors.length > 0) {
           const firstError = message.errors[0]
           if (firstError.error_code === 'auth_token_invalid') {
@@ -767,6 +777,7 @@ export class Connection extends EventTarget {
       }),
       tearDownManager: this.tearDownManager.bind(this),
       requestReconnect: () => this.requestReconnect('api'),
+      onSessionFailure: this.onSessionFailure,
     })
     const onWebSocketClose = createOnWebSocketClose({
       websocket: this.websocket,
