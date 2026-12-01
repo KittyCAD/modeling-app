@@ -2,6 +2,7 @@
 //! checkout. Run this from a disposable CLI checkout because Cargo.toml and
 //! Cargo.lock are updated in place.
 
+use std::collections::HashSet;
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -9,6 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::ExitCode;
+use std::process::Stdio;
 
 use toml_edit::DocumentMut;
 use toml_edit::InlineTable;
@@ -83,7 +85,7 @@ fn run() -> Result<ExitCode> {
         return Ok(code.map_or(ExitCode::FAILURE, ExitCode::from));
     }
 
-    verify_resolved_crates(&workspace, &versions)?;
+    verify_resolved_crates(&workspace, &cargo_metadata(config_path)?)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -127,36 +129,56 @@ fn align_cli_pins(manifest: &mut DocumentMut, versions: &[(&str, String)]) -> Re
     Ok(())
 }
 
-fn verify_resolved_crates(workspace: &Path, versions: &[(&str, String)]) -> Result<()> {
-    let lockfile = read_toml(Path::new("Cargo.lock"))?;
-    let packages = lockfile
-        .get("package")
-        .and_then(Item::as_array_of_tables)
-        .ok_or("Missing packages in CLI Cargo.lock")?;
+fn cargo_metadata(config_path: &str) -> Result<serde_json::Value> {
+    // Inspect the resolution from cargo check using the same patch and features.
+    let output = Command::new("cargo")
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--all-features",
+            "--locked",
+            "--config",
+            config_path,
+        ])
+        .stderr(Stdio::inherit())
+        .output()?;
+    if !output.status.success() {
+        return Err(format!("cargo metadata failed with {}", output.status).into());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
 
-    // Cargo can warn about an unused patch and still succeed with a registry
-    // crate. Check transitive KCL packages too, since a published copy can
-    // coexist with a local one.
+fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Result<()> {
+    let packages = metadata
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("Missing packages in Cargo metadata")?;
+
+    // Cargo can succeed with an unused patch if another path or a registry
+    // supplies the crate. Check every resolved copy, including transitive ones.
+    let mut local_crates = HashSet::new();
     for package in packages {
         let name = package
             .get("name")
-            .and_then(Item::as_str)
-            .ok_or("Missing package name in CLI Cargo.lock")?;
-        if let Some(source) = package.get("source").and_then(Item::as_str)
-            && name.starts_with("kcl-")
-            && workspace.join(name).is_dir()
-        {
-            return Err(format!("Cargo resolved {name} from {source} instead of local KCL").into());
+            .and_then(serde_json::Value::as_str)
+            .ok_or("Missing package name in Cargo metadata")?;
+        let expected = workspace.join(name).join("Cargo.toml");
+        if !name.starts_with("kcl-") || !expected.is_file() {
+            continue;
         }
+        let actual = package
+            .get("manifest_path")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("Missing manifest path for {name} in Cargo metadata"))?;
+        if Path::new(actual).canonicalize()? != expected.canonicalize()? {
+            return Err(format!("Cargo resolved {name} from {actual}, expected {}", expected.display()).into());
+        }
+        local_crates.insert(name);
     }
-    // Cargo leaves source out of lockfile entries for local path packages.
-    for (name, version) in versions {
-        if !packages.iter().any(|package| {
-            package.get("name").and_then(Item::as_str) == Some(name)
-                && package.get("version").and_then(Item::as_str) == Some(version)
-                && !package.contains_key("source")
-        }) {
-            return Err(format!("Cargo did not resolve local {name} {version}").into());
+    for name in PATCHED_CRATES {
+        if !local_crates.contains(name) {
+            return Err(format!("Cargo did not resolve local {name}").into());
         }
     }
     Ok(())

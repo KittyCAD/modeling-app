@@ -6,6 +6,7 @@ description = "Checks that KittyCAD/cli builds against local KCL crates"
 publish = false
 
 [dependencies]
+serde_json.workspace = true
 toml_edit = "0.25.12"
 
 [lints]
