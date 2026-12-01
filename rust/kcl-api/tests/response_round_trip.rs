@@ -1,5 +1,6 @@
 use indexmap::IndexMap;
 use kcl_api::KclValueView;
+use kcl_api::NodePath;
 use kcl_api::Operation;
 use kcl_api::OperationsByModule;
 use kcl_api::TagIdentifierView;
@@ -42,6 +43,22 @@ fn operations_by_module_round_trips_inside_untagged_response() {
     let json = serde_json::to_string(&response).unwrap();
     let decoded: Response<OperationsByModule> = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, response);
+}
+
+#[test]
+fn older_engine_sketch_paths_decode_as_call_paths() {
+    let response = serde_json::json!({ "result": { "Ok": [
+        { "steps": [{ "type": "SketchBlockArgs" }] },
+        { "steps": [{ "type": "SketchBlockBody" }, { "type": "SketchBlockBodyItem", "index": 3 }] },
+    ] } });
+    let decoded: Response<Vec<NodePath>> = serde_json::from_value(response).unwrap();
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap(),
+        serde_json::json!({ "result": { "Ok": [
+            { "steps": [{ "type": "CallKwArgs" }] },
+            { "steps": [{ "type": "CallKwBlock" }, { "type": "BlockItem", "index": 3 }] },
+        ] } }),
+    );
 }
 
 #[test]

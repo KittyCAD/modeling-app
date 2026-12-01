@@ -116,6 +116,22 @@ describe('sketch block application contracts', () => {
     }
   )
 
+  it('resolves an unindexed engine path to the sketch argument list', async () => {
+    const ast = transportedAst()
+    const sketch = await nodePathFromRange(
+      ast,
+      selection('sketch(on = XZ)'),
+      instance
+    )
+    if (!sketch) throw new Error('Missing sketch path')
+    const path = pathToNodeFromRustNodePath({
+      steps: [...sketch.steps, { type: 'CallKwArgs' }],
+    })
+    const result = getNodeFromPath(ast, path, instance)
+    if (err(result)) throw result
+    expect(result.node).toMatchObject([{ label: { name: 'on' } }])
+  })
+
   it('targets the call inside the selected sketch for a segment edit', () => {
     const ast = transportedAst()
     const path = getNodePathFromSourceRange(ast, selection('var 7mm'))
