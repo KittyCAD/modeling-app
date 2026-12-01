@@ -1,3 +1,4 @@
+import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { ModelingMachineContextValue } from '@src/machines/modelingMachineContext'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { SourceRange } from '@src/lang/wasm'
@@ -19,11 +20,17 @@ export function bindEngineConnectionSubscriptions({
   send,
   getState,
   acceptsPick = () => true,
+  subscribeToPointQueries = (subscription) =>
+    context.engineCommandManager.subscribeTo(subscription),
 }: {
   context: ModelingMachineContextValue['context']
   send: ModelingMachineContextValue['send']
   getState: () => ModelingMachineContextValue['state']
   acceptsPick?: () => boolean
+  /** View-owned input supplies replies from its own requests; the file route uses the connection subscription. */
+  subscribeToPointQueries?: (
+    subscription: Subscription<'query_entity_type_with_point'>
+  ) => () => void
 }) {
   const { engineCommandManager, kclManager, rustContext, wasmInstance } =
     context
@@ -223,7 +230,7 @@ export function bindEngineConnectionSubscriptions({
       })
     },
   })
-  const unSubClick = engineCommandManager.subscribeTo({
+  const unSubClick = subscribeToPointQueries({
     event: 'query_entity_type_with_point',
     callback: (engineEvent) => {
       if (disposed || !acceptsPick()) return

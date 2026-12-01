@@ -256,6 +256,7 @@ export async function openMachineModelingOwner(
       send: (event) => actor.send(event),
       getState: () => actor.getSnapshot(),
       acceptsPick: () => !scene.selection.internalPicking.peek(),
+      subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     const commonCommands = [
       ...createToolbarCommands(

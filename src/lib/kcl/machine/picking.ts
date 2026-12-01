@@ -1,3 +1,4 @@
+import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { EntityReference } from '@kittycad/lib'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import type { ActorRefFrom, SnapshotFrom } from 'xstate'
@@ -128,6 +129,9 @@ export function bindMachinePicking({
       filter
     )
   })
+  let pointQueryCallback:
+    | Subscription<'query_entity_type_with_point'>['callback']
+    | undefined
   const click = (event: PointerEvent) => {
     if (
       isInputBlocked() ||
@@ -147,7 +151,22 @@ export function bindMachinePicking({
       event,
       scene.sceneInfra.renderer.domElement,
       scene.machineInput.manager
-    ).catch(reportRejection)
+    )
+      .then((result) => {
+        // Replies belong to the owner that issued the click. A replacement on
+        // the same connection must not consume a retired owner's late result.
+        if (
+          !result ||
+          isInputBlocked() ||
+          scene.selection.internalPicking.peek()
+        )
+          return
+        pointQueryCallback?.({
+          type: 'query_entity_type_with_point',
+          data: result,
+        })
+      })
+      .catch(reportRejection)
   }
   const sessionId = Symbol('machine sketch')
   const sketch: SelectionSource = {
@@ -211,6 +230,14 @@ export function bindMachinePicking({
   return {
     sketch,
     selection,
+    subscribeToPointQueries: ({
+      callback,
+    }: Subscription<'query_entity_type_with_point'>) => {
+      pointQueryCallback = callback
+      return () => {
+        pointQueryCallback = undefined
+      }
+    },
     attach: () =>
       scene.sceneInfra.renderer.domElement.addEventListener('pointerup', click),
     stopInput: () => {

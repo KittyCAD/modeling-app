@@ -632,24 +632,46 @@ profile = sketch(on = XY) {
       const profiles = await screen.findByRole('group', {
         name: 'Profiles selections',
       })
-      const pick = async (index: number) => {
-        const segment = segments[index]
-        await act(async () => {
-          for (const callback of Object.values(
-            view.scene.machineInput.manager.subscriptions
-              .query_entity_type_with_point
-          )) {
-            callback({
-              type: 'query_entity_type_with_point',
-              data: {
-                reference: {
-                  type: 'segment',
-                  segment_id: segment.id,
-                  path_id: segment.pathId,
+      const canvas = view.scene.sceneInfra.renderer.domElement
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 640, 360)
+      )
+      let pickedIndex = 0
+      const query = vi.spyOn(
+        view.scene.machineInput.manager,
+        'sendSceneCommand'
+      )
+      const ordinaryCommand = query.getMockImplementation()!
+      query.mockImplementation((request) => {
+        if (
+          request.type !== 'modeling_cmd_req' ||
+          request.cmd.type !== 'query_entity_type_with_point'
+        )
+          return ordinaryCommand(request)
+        const segment = segments[pickedIndex]
+        return Promise.resolve({
+          success: true,
+          resp: {
+            type: 'modeling',
+            data: {
+              modeling_response: {
+                type: 'query_entity_type_with_point',
+                data: {
+                  reference: {
+                    type: 'segment',
+                    segment_id: segment.id,
+                    path_id: segment.pathId,
+                  },
                 },
               },
-            })
-          }
+            },
+          },
+        })
+      })
+      const pick = async (index: number) => {
+        pickedIndex = index
+        await act(async () => {
+          fireEvent.pointerUp(canvas, { button: 0, clientX: 100, clientY: 100 })
         })
       }
       await pick(0)
@@ -923,6 +945,96 @@ it.each(['streamed', 'local'] as const)(
       view.scene.sceneInfra.baseUnitChange.dispatch()
       expect(oldCamera).not.toHaveBeenCalled()
     } finally {
+      await replacement?.dispose()
+      await view.dispose()
+    }
+  }
+)
+
+it.each(['streamed', 'local'] as const)(
+  'ignores a retired owner’s point query while accepting new clicks in %s',
+  async (presentation) => {
+    const view = await openMachineTestView(presentation)
+    let replacement: typeof view.owner | undefined
+    const response = Promise.withResolvers<WebSocketResponse>()
+    const requestStarted = vi.fn()
+    const manager = view.scene.machineInput.manager
+    const send = vi.spyOn(manager, 'sendSceneCommand')
+    const ordinaryCommand = send.getMockImplementation()!
+    send.mockImplementation((request) => {
+      if (
+        request.type === 'modeling_cmd_req' &&
+        request.cmd.type === 'query_entity_type_with_point'
+      ) {
+        requestStarted()
+        return response.promise
+      }
+      return ordinaryCommand(request)
+    })
+    const canvas = view.scene.sceneInfra.renderer.domElement
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 640, 360)
+    )
+    const emptyPick = {
+      type: 'query_entity_type_with_point' as const,
+      data: {},
+    }
+    const emptyReply: WebSocketResponse = {
+      success: true,
+      resp: { type: 'modeling', data: { modeling_response: emptyPick } },
+    }
+    // Reliable replies resolve their request and notify the connection's current
+    // subscribers. Exercise both paths, including subscribers added after the click.
+    const broadcastReply = () => {
+      for (const callback of Object.values(
+        manager.subscriptions.query_entity_type_with_point ?? {}
+      ))
+        callback(emptyPick)
+    }
+    try {
+      fireEvent.pointerUp(canvas, { button: 0, clientX: 100, clientY: 100 })
+      await vi.waitFor(() => expect(requestStarted).toHaveBeenCalledOnce())
+      await view.owner.dispose()
+      const next = await openMachineModelingOwner(
+        view.behavior,
+        view.scene,
+        view.deps,
+        view.invalidated
+      )
+      assert(!(next instanceof Error))
+      replacement = next
+      next.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'new-owner-edge',
+            primitiveIndex: 0,
+            primitiveType: 'edge',
+          },
+        },
+      })
+      expect(next.selection.items.peek()).toHaveLength(1)
+      response.resolve(emptyReply)
+      broadcastReply()
+      // Wait for selection interpretation's asynchronous continuation as well
+      // as the original request, without relying on a timing sleep.
+      await response.promise
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(next.selection.items.peek()).toEqual([
+        expect.objectContaining({
+          kind: 'engine-primitive',
+          selection: expect.objectContaining({ entityId: 'new-owner-edge' }),
+        }),
+      ])
+      fireEvent.pointerUp(canvas, { button: 0, clientX: 100, clientY: 100 })
+      await vi.waitFor(() => expect(requestStarted).toHaveBeenCalledTimes(2))
+      broadcastReply()
+      await vi.waitFor(() => expect(next.selection.items.peek()).toEqual([]))
+    } finally {
+      response.resolve(emptyReply)
       await replacement?.dispose()
       await view.dispose()
     }
