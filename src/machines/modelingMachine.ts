@@ -169,6 +169,7 @@ import {
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
@@ -4505,6 +4506,7 @@ export const modelingMachine = setup({
     exportFromEngine: fromPromise(
       async ({
         input,
+        signal,
       }: {
         input?:
           | {
@@ -4515,6 +4517,7 @@ export const modelingMachine = setup({
               fileName: string
             }
           | undefined
+        signal: AbortSignal
       }) => {
         if (!input || !input.data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
@@ -4531,6 +4534,40 @@ export const modelingMachine = setup({
           console.error(errorMessage)
           toast.error(errorMessage)
           return new Error(errorMessage)
+        }
+
+        if (data.type === 'sldprt') {
+          const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+          try {
+            const source = await gatherKclProjectSource(kclManager)
+            signal.throwIfAborted()
+            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
+            const files = await rustContext.exportSolidWorks(
+              { type: 'sldprt', default_length_unit: baseUnit },
+              { settings: { modeling: { base_unit: baseUnit } } },
+              source
+            )
+            signal.throwIfAborted()
+            await exportSave({
+              fileOperations: kclManager.systemDeps.fileOperations,
+              files,
+              toastId,
+              fileName,
+            })
+          } catch (error) {
+            if (signal.aborted) {
+              toast.dismiss(toastId)
+              return
+            }
+            console.error(error)
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : EXPORT_TOAST_MESSAGES.FAILED,
+              { id: toastId }
+            )
+          }
+          return
         }
 
         const { up, scale, schema, ...formatData } = data
