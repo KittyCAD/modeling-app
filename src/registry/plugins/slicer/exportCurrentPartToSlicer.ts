@@ -95,17 +95,9 @@ export async function exportCurrentPartToSlicer(
     `Exporting ${outputFileExtension.toUpperCase()} for ${slicerName}...`
   )
   try {
-    const files = await kclManager.rustContext.export(
-      outputFormat,
-      {
-        settings: { modeling: { base_unit: 'mm' } },
-      },
-      toastId
-    )
-
-    if (files === undefined) {
-      return
-    }
+    const files = await kclManager.rustContext.export(outputFormat, {
+      settings: { modeling: { base_unit: 'mm' } },
+    })
 
     const file = files[0]
     if (!file) {
@@ -137,6 +129,11 @@ export async function exportCurrentPartToSlicer(
     toast.success(successMessage, { id: toastId })
   } catch (error) {
     console.error(error)
-    toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
+    toast.error(
+      error instanceof Error ? error.message : EXPORT_TOAST_MESSAGES.FAILED,
+      {
+        id: toastId,
+      }
+    )
   }
 }

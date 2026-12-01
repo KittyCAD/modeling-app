@@ -1,6 +1,10 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
+import { encode } from '@msgpack/msgpack'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { isRecord } from '@src/lib/utils'
 import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
+import { parse as parseUuid } from 'uuid'
 
 const part = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -13,6 +17,37 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
 `
 const format = 'SolidWorks (.sldprt)'
 const tag = ['@web', '@browsers', '@localRenderer']
+const disabledMessage =
+  'SolidWorks export isn’t enabled for this account or organization. Contact Zoo Support to request access.'
+
+async function interceptSolidWorksExport(
+  page: Page,
+  respond: (
+    requestId: string,
+    command: Record<string, unknown>
+  ) => string | Buffer
+) {
+  await page.routeWebSocket('**/ws/modeling/commands**', (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const request: unknown =
+        typeof message === 'string' ? JSON.parse(message) : undefined
+      if (
+        isRecord(request) &&
+        request.type === 'modeling_cmd_req' &&
+        typeof request.cmd_id === 'string' &&
+        isRecord(request.cmd) &&
+        request.cmd.type === 'export3d' &&
+        isRecord(request.cmd.format) &&
+        request.cmd.format.type === 'sldprt'
+      ) {
+        socket.send(respond(request.cmd_id, request.cmd))
+      } else {
+        server.send(message)
+      }
+    })
+  })
+}
 
 test(
   'hides SolidWorks from export formats by default',
@@ -34,7 +69,7 @@ test.describe('SolidWorks export enabled', () => {
   test.use({ userFeatures: ['solidworks_export'] })
 
   test(
-    'submits the current KCL and its imports, then saves and releases the export',
+    'exports the current KCL and its imports through the modeling socket',
     { tag },
     async ({
       page,
@@ -46,33 +81,25 @@ test.describe('SolidWorks export enabled', () => {
       folderSetupFn,
       fs,
     }) => {
-      const jobId = '1ebf7b72-034d-4533-ae41-46cb41b82f89'
       const dependency = '@settings(kclVersion = 3.0)\nexport depth = -5mm\n'
       const source = part
         .replace('profile =', 'import depth from "depth.kcl"\nprofile =')
         .replace('part = extrude', 'exportedPart = extrude')
         .replace('length = -5mm', 'length = depth')
-      const artifact = Buffer.from(
-        'SolidWorks artifact from the export endpoint'
-      )
-      await page.route('**/kcl/exports', async (route) => {
-        await route.fulfill({
-          status: 202,
-          json: { id: jobId, status: 'queued' },
-        })
-      })
-      await page.route(`**/kcl/exports/${jobId}`, async (route) => {
-        await route.fulfill({ json: { id: jobId, status: 'succeeded' } })
-      })
-      await page.route(`**/kcl/exports/${jobId}/artifact`, async (route) => {
-        if (route.request().method() === 'DELETE') {
-          await route.fulfill({ status: 204 })
-          return
-        }
-        await route.fulfill({
-          contentType: 'application/octet-stream',
-          body: artifact,
-        })
+      const artifact = Buffer.from('SolidWorks part from the modeling socket')
+      let submitted: unknown
+      await interceptSolidWorksExport(page, (id, command) => {
+        submitted = command
+        return Buffer.from(
+          encode({
+            request_id: parseUuid(id),
+            success: true,
+            resp: {
+              type: 'export',
+              data: { files: [{ name: 'part.sldprt', contents: artifact }] },
+            },
+          })
+        )
       })
 
       await folderSetupFn(async (directory) => {
@@ -98,31 +125,59 @@ test.describe('SolidWorks export enabled', () => {
       await page.getByTestId('export-pane-button').click()
       await page.getByRole('option', { name: format }).click()
 
-      const [request, file] = await Promise.all([
-        page.waitForRequest(
-          (request) =>
-            request.method() === 'POST' &&
-            new URL(request.url()).pathname === '/kcl/exports'
-        ),
+      const [file] = await Promise.all([
         page.waitForEvent('download'),
-        page.waitForRequest(
-          (request) =>
-            request.method() === 'DELETE' &&
-            new URL(request.url()).pathname === `/kcl/exports/${jobId}/artifact`
-        ),
         cmdBar.submit(),
       ])
-      const submitted: unknown = request.postDataJSON()
       expect(submitted).toMatchObject({
-        target: 'solidworks',
+        format: { type: 'sldprt', default_length_unit: 'mm' },
       })
-      expect(submitted).toHaveProperty('project', {
+      expect(submitted).toHaveProperty('kcl_source', {
         entrypoint: 'main.kcl',
-        files: { 'main.kcl': source, 'depth.kcl': dependency },
-        default_length_unit: 'mm',
+        files: [
+          {
+            path: 'main.kcl',
+            contents: Array.from(new TextEncoder().encode(source)),
+          },
+          {
+            path: 'depth.kcl',
+            contents: Array.from(new TextEncoder().encode(dependency)),
+          },
+        ],
       })
       expect(file.suggestedFilename()).toBe('solidworks-enabled.sldprt')
       expect(await readFile(await file.path())).toEqual(artifact)
+    }
+  )
+
+  test(
+    'shows the server’s support message when export access is denied',
+    { tag },
+    async ({ page, homePage, scene, toolbar, editor, cmdBar }) => {
+      await interceptSolidWorksExport(page, (request_id) =>
+        JSON.stringify({
+          request_id,
+          success: false,
+          errors: [
+            { error_code: 'feature_disabled', message: disabledMessage },
+          ],
+        })
+      )
+      await homePage.createAndGoToProject('solidworks-denied')
+      await scene.waitForSketchButtonEnabled()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.replaceCode('', part)
+      await expect(
+        await toolbar.getFeatureTreeOperation('part', 0)
+      ).toBeVisible()
+      await scene.settled()
+
+      await page.getByTestId('export-pane-button').click()
+      await page.getByRole('option', { name: format }).click()
+      await cmdBar.submit()
+      await expect(
+        page.getByText(disabledMessage, { exact: true })
+      ).toBeVisible()
     }
   )
 })

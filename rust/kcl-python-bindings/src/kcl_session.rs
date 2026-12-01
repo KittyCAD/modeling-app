@@ -1,10 +1,19 @@
 //! Offers methods to execute KCL, then keep the connection alive so you can
 //! execute follow-up methods, like exporting or snapshotting, without re-executing the KCL.
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use kcl_api::modules::ModulePath;
 use kittycad_modeling_cmds::ImageFormat;
+use kittycad_modeling_cmds::format::Export3dFormat;
+use kittycad_modeling_cmds::format::KclExportFormat;
+use kittycad_modeling_cmds::format::SldprtExportOptions;
+use kittycad_modeling_cmds::kcl_project::KclFile;
+use kittycad_modeling_cmds::kcl_project::KclProject;
 use kittycad_modeling_cmds::shared::FileExportFormat;
+use kittycad_modeling_cmds::shared::safe_filepath::SafeFilepath;
 use kittycad_modeling_cmds::websocket::RawFile;
 use pyo3::Py;
 use pyo3::PyResult;
@@ -24,6 +33,7 @@ use crate::bridge::physical_properties::PhysicalPropertiesRequest;
 use crate::bridge::physical_properties::PhysicalPropertiesResponse;
 use crate::bridge::sketch_constraints::SketchConstraintReport;
 use crate::execute_in_context;
+use crate::into_kcl_exception;
 use crate::into_miette_for_parse;
 use crate::into_rich_error;
 use crate::load_and_parse;
@@ -49,6 +59,7 @@ struct SessionState {
     state: Mutex<kcl_lib::ExecState>,
     program: kcl_lib::Program,
     outcome: ExecOutcome,
+    inline_directory: Option<PathBuf>,
 }
 
 impl SessionState {
@@ -195,6 +206,80 @@ impl KclSession {
         })
         .await
     }
+
+    /// Export the executed KCL project to a native SolidWorks part.
+    /// SolidWorks export must be enabled for the authenticated account or organization.
+    pub async fn export_sldprt(&self) -> PyResult<Vec<RawFile>> {
+        let ctx = self.executed_kcl.context().await?;
+        if ctx.is_mock() {
+            return Err(PyException::new_err(
+                "SolidWorks export requires a hosted modeling session",
+            ));
+        }
+        let project = solidworks_project(
+            &self.executed_kcl.outcome.inner,
+            self.executed_kcl.inline_directory.as_deref(),
+        )?;
+        let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
+        spawn_py(async move {
+            let result = ctx
+                .export_with_source(format, Some(project), None)
+                .await
+                .map_err(into_kcl_exception);
+            ctx.engine.take_responses().await;
+            result
+        })
+        .await
+    }
+}
+
+fn solidworks_project(outcome: &kcl_lib::ExecOutcome, inline_directory: Option<&Path>) -> PyResult<KclProject> {
+    let entrypoint = outcome
+        .source_files
+        .iter()
+        .find_map(|(id, source)| id.is_top_level().then_some(source))
+        .ok_or_else(|| PyException::new_err("The executed KCL project's entrypoint source is missing"))?;
+    let entrypoint_path = match &entrypoint.path {
+        ModulePath::Main => inline_directory
+            .ok_or_else(|| PyException::new_err("The KCL working directory is unavailable"))?
+            .join(format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4())),
+        ModulePath::Local { value, .. } => value.0.clone(),
+        ModulePath::Std { .. } => return Err(PyException::new_err("A KCL project requires a local entrypoint")),
+    };
+
+    let mut sources = BTreeMap::from([(entrypoint_path.as_path(), entrypoint.source.as_str())]);
+    for (id, source) in &outcome.source_files {
+        if !id.is_top_level()
+            && let ModulePath::Local { value, .. } = &source.path
+        {
+            sources.insert(value.0.as_path(), source.source.as_str());
+        }
+    }
+
+    // Use the captured paths and bytes so edits made after execution cannot change the result.
+    let mut directory = entrypoint_path
+        .parent()
+        .ok_or_else(|| PyException::new_err("KCL project has no parent directory"))?;
+    for path in sources.keys() {
+        while !path.starts_with(directory) {
+            directory = directory
+                .parent()
+                .ok_or_else(|| PyException::new_err("KCL files do not share a project root"))?;
+        }
+    }
+
+    let relative_path = |path: &Path| -> PyResult<SafeFilepath> {
+        let path = path.strip_prefix(directory).map_err(to_py_exception)?;
+        let path = path
+            .to_str()
+            .ok_or_else(|| PyException::new_err("KCL file paths must be UTF-8"))?;
+        SafeFilepath::validate(&path.replace('\\', "/")).map_err(|error| PyException::new_err(error.to_string()))
+    };
+    let files = sources
+        .into_iter()
+        .map(|(path, source)| Ok(KclFile::new(relative_path(path)?, source.as_bytes().to_vec())))
+        .collect::<PyResult<_>>()?;
+    Ok(KclProject::new(files, relative_path(&entrypoint_path)?))
 }
 
 /// Execute this KCL project.
@@ -295,6 +380,7 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
         path,
         filename,
     } = load_and_parse(input).await?;
+    let inline_directory = path.is_none().then(std::env::current_dir).and_then(Result::ok);
     params.current_file = path;
 
     // Connect to the engine.
@@ -333,6 +419,7 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
         state: Mutex::new(state),
         program,
         outcome,
+        inline_directory,
     });
     Ok(KclSession {
         executed_kcl,
@@ -344,6 +431,34 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn solidworks_export_retains_the_executed_entrypoint_and_imports() {
+        let project_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/files/imported_warning");
+        let session = new_kcl_session_impl(
+            KclInput::Path(project_dir.to_owned()),
+            crate::ContextParams {
+                mock: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let project = solidworks_project(&session.executed_kcl.outcome.inner, None).unwrap();
+        assert_eq!(project.entrypoint.to_string(), "main.kcl");
+        let files: BTreeMap<_, _> = project
+            .files
+            .into_iter()
+            .map(|file| (file.path.to_string(), file.contents))
+            .collect();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files["main.kcl"], include_bytes!("../files/imported_warning/main.kcl"));
+        assert_eq!(
+            files["derived.kcl"],
+            include_bytes!("../files/imported_warning/derived.kcl")
+        );
+    }
 
     #[tokio::test]
     async fn follow_up_error_drains_responses_and_close_releases_context() {

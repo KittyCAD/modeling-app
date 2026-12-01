@@ -21,8 +21,10 @@ import type {
   SketchCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
-import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
+import type {
+  Export3dFormat,
+  KclProject,
+} from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 import type { ParsedExecutionSource } from '@rust/kcl-lib/bindings/ParsedExecutionSource'
@@ -35,6 +37,7 @@ import {
   ParseResult,
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import { defaultPlaneStrToKey } from '@src/lib/planes'
@@ -42,10 +45,10 @@ import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { err, reportRejection } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
+import { isRecord } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import toast from 'react-hot-toast'
 
 interface ProjectSnapshot {
   currentFilePath: string | null
@@ -449,25 +452,48 @@ class RustContext {
     }
   }
 
-  /** Export a scene to a file. */
+  /** Export a scene or KCL project to a file. */
   async export(
-    format: DeepPartial<OutputFormat3d>,
+    format: DeepPartial<Export3dFormat>,
     settings: DeepPartial<Configuration>,
-    toastId?: string
-  ): Promise<ModelingAppFile[] | undefined> {
+    kclSource?: KclProject
+  ): Promise<ModelingAppFile[]> {
     const instance = await this.#_checkContextInstance()
 
     try {
-      return await instance.export(
+      const files: ModelingAppFile[] = await instance.export(
         JSON.stringify(format),
-        JSON.stringify(settings)
+        JSON.stringify(settings),
+        kclSource === undefined ? undefined : JSON.stringify(kclSource)
       )
-    } catch (e: any) {
-      const parsed: RustKclError = JSON.parse(e.toString())
-      if (toastId) {
-        toast.error(parsed.details.msg, { id: toastId })
+      if (files.length === 0) {
+        return Promise.reject(new Error('The export returned no files.'))
       }
-      return
+      return files
+    } catch (cause) {
+      if (cause instanceof Error) {
+        return Promise.reject(cause)
+      }
+      let failure: unknown = cause
+      if (typeof cause === 'string') {
+        try {
+          failure = JSON.parse(cause)
+        } catch {
+          // Some Wasm failures, such as invalid input, are plain messages.
+        }
+      }
+      const message =
+        isRecord(failure) && isRecord(failure.details)
+          ? failure.details.msg
+          : failure
+      return Promise.reject(
+        new Error(
+          typeof message === 'string' && message.trim()
+            ? message
+            : EXPORT_TOAST_MESSAGES.FAILED,
+          { cause }
+        )
+      )
     }
   }
 

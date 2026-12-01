@@ -279,7 +279,7 @@ export type ModelingMachineInput = {
   fileName?: string
   projectRef?: { current: Project | undefined }
   solidworksExport?: {
-    token: () => string | undefined
+    isEnabled: () => boolean
     getOpenCode: (path: string) => string | undefined
   }
   store?: Store

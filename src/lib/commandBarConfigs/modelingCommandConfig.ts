@@ -4,6 +4,7 @@ import type {
   OutputFormat3d,
   UnitLength,
 } from '@kittycad/lib'
+import type { Export3dFormat } from '@rust/kcl-lib/bindings/ModelingCmd'
 
 import { angleLengthInfo } from '@src/components/Toolbar/angleLengthInfo'
 import { findUniqueName } from '@src/lang/create'
@@ -82,14 +83,14 @@ export type { HelixModes } from '@src/lib/commandBarConfigs/modelingCommandStdLi
 
 type OutputFormat = OutputFormat3d
 type OutputTypeKey = OutputFormat['type']
-type ExportType = OutputTypeKey | 'solidworks'
+type ExportType = Export3dFormat['type']
 type ExtractStorageTypes<T> = T extends { storage?: infer U }
   ? NonNullable<U>
   : never
 type StorageUnion = ExtractStorageTypes<OutputFormat>
 
 function supportsExportOrientationAndScale(exportType: unknown): boolean {
-  return exportType !== 'gltf' && exportType !== 'solidworks'
+  return exportType !== 'gltf' && exportType !== 'sldprt'
 }
 
 export const EXTRUSION_RESULTS = [
@@ -474,11 +475,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             { name: 'PLY', isCurrent: false, value: 'ply' },
             { name: '3DM', isCurrent: false, value: 'rhino' },
           ]
-          if (context?.solidworksExport?.token()) {
+          if (context?.solidworksExport?.isEnabled()) {
             options.push({
               name: 'SolidWorks (.sldprt)',
               isCurrent: false,
-              value: 'solidworks',
+              value: 'sldprt',
             })
           }
           return options

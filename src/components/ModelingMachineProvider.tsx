@@ -102,16 +102,10 @@ export const ModelingMachineProvider = ({
         fileName: file?.name,
         projectRef: theProject,
         solidworksExport: {
-          token: () => {
-            const token = app.auth.token.value
-            if (
-              app.auth.isLoggedIn.value &&
-              app.userFeatures.context.value.token === token &&
-              app.userFeatures.has(SOLIDWORKS_EXPORT_FEATURE, false)
-            ) {
-              return token
-            }
-          },
+          isEnabled: () =>
+            app.auth.isLoggedIn.value &&
+            app.userFeatures.context.value.token === app.auth.token.value &&
+            app.userFeatures.has(SOLIDWORKS_EXPORT_FEATURE, false),
           getOpenCode: (path) => app.project?.findEditor(path)?.[1].code,
         },
         // React Suspense will await this
