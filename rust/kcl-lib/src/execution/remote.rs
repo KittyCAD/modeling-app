@@ -677,8 +677,8 @@ mod tests {
             },
         );
         let mut state = ExecState::new(&ctx);
-        let outcome = ctx
-            .execute_remote_project(
+        let (outcome, project) = ctx
+            .execute_remote_project_with_source(
                 &Program::parse_no_errs("@settings(kclVersion = 3.0)\nvalue = 1").unwrap(),
                 &mut state,
             )
@@ -695,17 +695,36 @@ mod tests {
             )
             .await
             .unwrap();
+        let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
+        ctx.export_with_source(format.clone(), Some(project), None)
+            .await
+            .unwrap();
         assert_eq!(outcome.engine_scene_generation, 1);
         assert_eq!(ctx.cache.engine_scene_generation().await, 1);
         let requests = requests.lock().await;
-        assert_eq!(requests.len(), 2);
-        assert!(matches!(requests[0], WebSocketRequest::ExecKclProject { .. }));
-        assert!(matches!(requests[1], WebSocketRequest::ModelingCmdReq(_)));
+        let [
+            WebSocketRequest::ExecKclProject { project: upload, .. },
+            WebSocketRequest::ModelingCmdReq(followup),
+            export_request,
+        ] = requests.as_slice()
+        else {
+            panic!("expected an execution upload followed by two modeling commands");
+        };
+        assert!(matches!(&followup.cmd, ModelingCmd::ViewIsometric(_)));
+        let wire = kcl_engine_codec::serialize_request_json(export_request).unwrap();
+        let WebSocketRequest::ModelingCmdReq(request) = serde_json::from_str(&wire).unwrap() else {
+            panic!("expected a modeling command request");
+        };
+        let ModelingCmd::Export3d(export) = &request.cmd else {
+            panic!("expected Export3d");
+        };
+        assert_eq!(export.format, format);
+        assert_eq!(export.kcl_source.as_ref(), Some(upload));
         assert_ne!(state.next_uuid(), IdGenerator::new(None).next_uuid());
     }
 
     #[tokio::test]
-    async fn solidworks_export_sends_the_hosted_execution_upload_with_binary_imports() {
+    async fn hosted_execution_retains_the_exact_upload_with_binary_imports() {
         let directory = tempfile::tempdir().unwrap();
         let entrypoint = directory.path().join("sub/main.kcl");
         let asset = directory.path().join("model.glb");
@@ -736,31 +755,19 @@ mod tests {
 
         std::fs::write(&entrypoint, "changed after execution").unwrap();
         std::fs::remove_file(asset).unwrap();
-        let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
-        ctx.export_with_source(format.clone(), Some(project), None)
-            .await
-            .unwrap();
 
         let requests = requests.lock().await;
-        let [WebSocketRequest::ExecKclProject { project: upload, .. }, export_request] = requests.as_slice() else {
-            panic!("expected an execution upload followed by an export command");
+        let [WebSocketRequest::ExecKclProject { project: upload, .. }] = requests.as_slice() else {
+            panic!("expected one execution upload");
         };
-        assert_eq!(upload.entrypoint.to_string(), "sub/main.kcl");
-        let binary_import = upload
+        assert_eq!(&project, upload);
+        assert_eq!(project.entrypoint.to_string(), "sub/main.kcl");
+        let binary_import = project
             .files
             .iter()
             .find(|file| file.path.to_string() == "model.glb")
             .unwrap();
         std::str::from_utf8(&binary_import.contents).expect_err("fixture must contain non-UTF-8 bytes");
         assert_eq!(binary_import.contents, glb.as_slice());
-        let wire = kcl_engine_codec::serialize_request_json(export_request).unwrap();
-        let WebSocketRequest::ModelingCmdReq(request) = serde_json::from_str(&wire).unwrap() else {
-            panic!("expected a modeling command request");
-        };
-        let ModelingCmd::Export3d(export) = &request.cmd else {
-            panic!("expected Export3d");
-        };
-        assert_eq!(export.format, format);
-        assert_eq!(export.kcl_source.as_ref(), Some(upload));
     }
 }
