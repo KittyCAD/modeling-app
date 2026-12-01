@@ -39,16 +39,6 @@ type NativeEngine = Pick<
   | 'waitForAllModelingCommands'
 >
 
-/** Adapt an existing editing owner around a queued runtime execution.
- * run executes the captured source/settings in the runtime's native queue.
- * The adapter must settle pending gestures first and refresh its controls afterward.
- */
-export type BorrowedModelRefresh = (
-  snapshot: KclSourceSnapshot,
-  configuration: object,
-  run: () => Promise<ExecState>
-) => Promise<ExecState>
-
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
 const fromPromise = <A>(work: () => Promise<A>) =>
@@ -109,11 +99,7 @@ export async function createKclRuntime(
     return result
   }
   let sketch:
-    | {
-        configuration: string
-        invalidate: () => Promise<void>
-        refresh?: BorrowedModelRefresh
-      }
+    | { configuration: string; invalidate: () => Promise<void> }
     | undefined
   const matchesSketch = (
     snapshot: KclSourceSnapshot,
@@ -289,19 +275,13 @@ export async function createKclRuntime(
   }
   return {
     nativeContextHost,
-    /** Borrow native editing state. External executions either refresh the owner
-     * through its adapter or retire it before executing; disposal always retires it.
-     */
-    borrowModel: (
-      invalidate: () => Promise<void>,
-      refresh?: BorrowedModelRefresh
-    ) => {
+    /** The machine owns native edits until external source/settings changes require a full executor run. */
+    borrowModel: (invalidate: () => Promise<void>) => {
       if (disposed || disposing || sketch)
         return new Error('The native model already has an editing owner')
       const owner = {
         configuration: executedConfiguration ?? settings(),
         invalidate,
-        refresh,
       }
       sketch = owner
       const current = () => sketch === owner && !disposed
@@ -354,15 +334,6 @@ export async function createKclRuntime(
           fsZds.join(snapshot.src) === entrypoint
         )
           return state.peek()
-        if (sketch.refresh && fsZds.join(snapshot.src) === entrypoint) {
-          const owner = sketch
-          const result = await sketch.refresh(snapshot, configuration, () =>
-            execute(snapshot, configuration)
-          )
-          if (sketch === owner)
-            owner.configuration = JSON.stringify(configuration)
-          return result
-        }
         await sketch.invalidate()
       }
       return execute(snapshot, configuration)

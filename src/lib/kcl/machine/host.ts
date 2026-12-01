@@ -1,6 +1,3 @@
-import type { ChangeDesc } from '@codemirror/state'
-import { createMachineSketchRefresh } from '@src/lib/kcl/machine/refresh'
-import type { BorrowedModelRefresh } from '@src/lib/kcl/execution/runtime'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { getResolvedTheme } from '@src/lib/theme'
@@ -67,10 +64,10 @@ interface Dependencies {
 
 /**
  * Let a view's legacy manager and modeling actor edit its already executed model.
- * Machine-produced edits and executions retain this owner. An active sketch uses
- * the legacy refresh path for external source/settings changes. Other full runtime
- * executions, reconnects, and renderer switches replace the owner. Retirement
- * stops publication and finishes sketch cleanup before releasing the borrowed model.
+ * Machine-produced edits and executions retain this owner. Source changes from
+ * elsewhere or execution-setting changes retire it before a full runtime execution;
+ * reconnecting or switching renderers also replaces it. Retirement stops document
+ * publication and finishes sketch cleanup before releasing the borrowed native model.
  */
 export async function openMachineModelingOwner(
   context: ModelingBehaviorContext,
@@ -94,20 +91,7 @@ export async function openMachineModelingOwner(
     context.scene.peek() !== scene
   )
     return new Error('The executed model changed before its machine opened')
-  let refreshExecution: BorrowedModelRefresh = async (
-    _snapshot,
-    _settings,
-    run
-  ) => {
-    await invalidate()
-    return run()
-  }
-  let documentChanged: (changes: ChangeDesc) => void = () => {
-    void invalidate().catch(reportRejection)
-  }
-  const lease = scene.runtime.borrowModel(invalidate, (...args) =>
-    refreshExecution(...args)
-  )
+  const lease = scene.runtime.borrowModel(invalidate)
   if (isErr(lease)) return lease
   const rollback: Array<() => void> = [lease.release]
   let published = false
@@ -127,7 +111,9 @@ export async function openMachineModelingOwner(
     const document = createModelingDocumentAdapter(
       context.editor,
       lease.source,
-      (changes) => documentChanged(changes)
+      () => {
+        void invalidate().catch(reportRejection)
+      }
     )
     rollback.push(document.dispose)
     const model = new KclManager(
@@ -209,7 +195,6 @@ export async function openMachineModelingOwner(
     })
     rollback.push(() => commandSubscription.unsubscribe())
     let closed = false
-    const refreshing = signal(false)
     const picking = bindMachinePicking({
       scene,
       model,
@@ -219,7 +204,7 @@ export async function openMachineModelingOwner(
       commandState,
       readOnly: context.editor.readOnly,
       wasm,
-      isInputBlocked: () => closed || refreshing.peek(),
+      isInputBlocked: () => closed,
     })
     rollback.push(picking.release, picking.stopInput)
     const unbind = bindModelingMachine(actor, model)
@@ -266,20 +251,6 @@ export async function openMachineModelingOwner(
       lease.completed((event as CustomEvent).detail)
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
-    const refresh = createMachineSketchRefresh({
-      editor: context.editor,
-      model,
-      actor,
-      document,
-      scene,
-      wasm,
-      invalidate,
-      isClosed: () => closed,
-      refreshing,
-    })
-    documentChanged = refresh.onDocumentChanged
-    refreshExecution = refresh.execute
-    rollback.push(refresh.dispose)
     const stopEngine = bindEngineConnectionSubscriptions({
       context: actor.getSnapshot().context,
       send: (event) => actor.send(event),
@@ -309,7 +280,6 @@ export async function openMachineModelingOwner(
           scopes: [MODE_MODELING_COMMAND_SCOPE],
           forceDisable:
             context.editor.readOnly.value ||
-            refreshing.value ||
             context.sourceRunning.value ||
             model.isExecutingSignal.value ||
             !scene.isConnected(),
@@ -328,7 +298,7 @@ export async function openMachineModelingOwner(
     )
     const commandSource = deps.contextualCommands.register({
       commands: commandDefinitions,
-      scopes: computed(() => (refreshing.value ? [] : [commandScope.value])),
+      scopes: computed(() => [commandScope.value]),
     })
     const stopCommands = () => {
       commandSource.dispose()
@@ -377,7 +347,6 @@ export async function openMachineModelingOwner(
       stopSketchSubscription?.()
       stopTheme()
       stopModifiers()
-      refresh.dispose()
       // Stop document publication first. The legacy exit flow may finish native
       // draft cleanup, but cannot overwrite a newer canonical source snapshot.
       document.suspend()
@@ -435,7 +404,6 @@ export async function openMachineModelingOwner(
     return {
       scene,
       model,
-      refreshing,
       selection: picking.selection,
       keymapTree: deps.keymapTree,
       keymapScopes: deps.keymapScopes,
@@ -514,8 +482,8 @@ export function createMachineModelingHost(
       return
     }
     // A failed machine operation invalidates geometry picks, but its manager and
-    // commands must remain available for recovery. The runtime's borrowed-model
-    // adapter decides whether a full execution can refresh this owner in place.
+    // commands must remain available for recovery. Full runtime execution retires
+    // this owner explicitly through borrowModel's invalidation callback.
     if (owner.peek()?.scene === scene) return
     if (!target) {
       void close().catch(reportRejection)

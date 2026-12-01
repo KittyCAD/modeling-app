@@ -62,3 +62,8 @@ views; existing views do not switch providers. Closing during asynchronous setup
 still disposes the setup result without publishing its controls.
 
 `machineBehavior` is a port of our legacy systems for interacting with KCL, all brought over together to keep their tangled dependencies intact and working while we build a better system around them, in preparation for refactoring them to be smaller and simpler.
+
+Changes from Code, imports, or execution settings retire the view’s editing owner
+before a full runtime execution. This can close an active sketch or dialog.
+Keeping a sketch open across those changes is separate follow-up work; native
+operations still drain before the old editing owner releases its model.

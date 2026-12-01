@@ -12,3 +12,12 @@ While this ADR is meant to cut down migration scope by reusing our existing mode
  I have draft branches for these three items, as follow-ups that are not blocking shipping the new architecture to users.
 
 This refines the proof-of-concept scope in [ADR 0001](0001-app-owned-scene-host.md): the initial consumer reuses the broader legacy tool system instead of individually porting every tool.
+
+## External changes during an interaction
+
+For this migration, edits from another view and changes to imports or execution
+settings retire the editing owner before executing again. An active sketch or
+dialog can therefore close. The legacy file route can keep a sketch open during
+some of these changes; preserving that behavior in independent views is a
+separate follow-up. Native work must still finish before the retired owner
+releases its model, regardless of whether interaction continuity is added.

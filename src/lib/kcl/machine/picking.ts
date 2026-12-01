@@ -46,7 +46,7 @@ export function bindMachinePicking({
   commandState: ReadonlySignal<SnapshotFrom<typeof commandBarMachine>>
   readOnly: ReadonlySignal<boolean>
   wasm: ModuleType
-  /** Block picks during owner shutdown or while external edits refresh its sketch. */
+  /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
 }) {
   const clear = () => {
