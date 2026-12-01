@@ -47,6 +47,9 @@ fn operations_by_module_round_trips_inside_untagged_response() {
 
 #[test]
 fn older_engine_sketch_paths_decode_as_call_paths() {
+    // The Python bindings decode the entire execution response before rendering
+    // warnings. An unknown step in an operation's node path makes that decode
+    // fail.
     let response = serde_json::json!({ "result": { "Ok": [
         { "steps": [{ "type": "SketchBlockArgs" }] },
         { "steps": [{ "type": "SketchBlockBody" }, { "type": "SketchBlockBodyItem", "index": 3 }] },
