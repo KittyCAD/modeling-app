@@ -7,7 +7,9 @@ use std::process::Stdio;
 use kcl_lib::Program;
 
 fn parser() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_kcl-parse"));
+    let executable =
+        std::env::var_os("CARGO_BIN_EXE_kcl-parse").expect("the test runner must provide the path to kcl-parse");
+    let mut command = Command::new(executable);
     command.env_remove("ZOO_API_TOKEN").stdin(Stdio::null());
     command
 }
