@@ -199,10 +199,10 @@ export async function openMachineModelingOwner(
         },
       },
     })
-    const state = signal(actor.getSnapshot())
-    const child = signal<SnapshotFrom<typeof sketchSolveMachine> | undefined>(
-      undefined
-    )
+    const modelingSnapshot = signal(actor.getSnapshot())
+    const sketchSnapshot = signal<
+      SnapshotFrom<typeof sketchSolveMachine> | undefined
+    >(undefined)
     const commandState = signal(commandsActor.getSnapshot())
     const commandSubscription = commandsActor.subscribe((snapshot) => {
       commandState.value = snapshot
@@ -214,32 +214,34 @@ export async function openMachineModelingOwner(
       scene,
       model,
       actor,
-      state,
-      child,
+      modelingSnapshot,
+      sketchSnapshot,
       commandState,
       readOnly: context.editor.readOnly,
       wasm,
-      isClosed: () => closed || refreshing.peek(),
+      isInputBlocked: () => closed || refreshing.peek(),
     })
     rollback.push(picking.release, picking.stopInput)
     const unbind = bindModelingMachine(actor, model)
     rollback.push(unbind, () => actor.stop())
-    let stopChild: (() => void) | undefined
-    let childRef: unknown
+    let stopSketchSubscription: (() => void) | undefined
+    let sketchActor: unknown
     const subscription = actor.subscribe({
       next: (next) => {
-        state.value = next
+        modelingSnapshot.value = next
         const ref = next.children.sketchSolveMachine
-        if (ref !== childRef) {
-          stopChild?.()
-          childRef = ref
-          child.value = ref?.getSnapshot() as
+        if (ref !== sketchActor) {
+          stopSketchSubscription?.()
+          sketchActor = ref
+          sketchSnapshot.value = ref?.getSnapshot() as
             | SnapshotFrom<typeof sketchSolveMachine>
             | undefined
           const sub = ref?.subscribe((snapshot) => {
-            child.value = snapshot as SnapshotFrom<typeof sketchSolveMachine>
+            sketchSnapshot.value = snapshot as SnapshotFrom<
+              typeof sketchSolveMachine
+            >
           })
-          stopChild = () => sub?.unsubscribe()
+          stopSketchSubscription = () => sub?.unsubscribe()
         }
       },
       error: (error) =>
@@ -249,13 +251,13 @@ export async function openMachineModelingOwner(
     })
     rollback.push(
       () => subscription.unsubscribe(),
-      () => stopChild?.()
+      () => stopSketchSubscription?.()
     )
     const stopTheme = scene.sceneInfra.themeChange.add(() => {
       model.sceneEntitiesManager.updateSegmentBaseColor(
         getResolvedTheme(scene.sceneInfra.theme)
       )
-      const current = child.peek()?.context
+      const current = sketchSnapshot.peek()?.context
       if (current) refreshSketchSolveScale(current)
       scene.sceneInfra.resumeRendering()
     })
@@ -298,7 +300,7 @@ export async function openMachineModelingOwner(
         ...createMachineCommands({
           machineId: 'modeling',
           actor,
-          state: state.value,
+          state: modelingSnapshot.value,
           send: (event) => actor.send(event),
           commandBarConfig: modelingCommandsForMachineApi(
             context.settings.current.value.app.machineApi.currentSignal.value
@@ -321,7 +323,7 @@ export async function openMachineModelingOwner(
     const commandScope = computed(
       () =>
         toolbarModeNameToKeymapScope[
-          modelingMachineStateToToolbarModeName(state.value)
+          modelingMachineStateToToolbarModeName(modelingSnapshot.value)
         ]
     )
     const commandSource = deps.contextualCommands.register({
@@ -340,17 +342,23 @@ export async function openMachineModelingOwner(
     rollback.push(() => stopEngine?.(), stopCommands)
     const interaction: ModelingInteractionSession = {
       id: 'kcl.sketch',
-      viewActive: computed(() => state.value.matches('sketchSolveMode')),
-      selection: computed(() =>
-        state.value.matches('sketchSolveMode') ? picking.sketch : undefined
+      viewActive: computed(() =>
+        modelingSnapshot.value.matches('sketchSolveMode')
       ),
-      defaultPlanes: computed(() => state.value.context.defaultPlaneVisibility),
+      selection: computed(() =>
+        modelingSnapshot.value.matches('sketchSolveMode')
+          ? picking.sketch
+          : undefined
+      ),
+      defaultPlanes: computed(
+        () => modelingSnapshot.value.context.defaultPlaneVisibility
+      ),
       dispose: async () => {
         if (!closed) actor.send({ type: 'Exit sketch' })
       },
     }
     const stopInteraction = effect(() => {
-      const current = state.value
+      const current = modelingSnapshot.value
       context.interactions.observe(
         current.matches('idle') ? undefined : interaction,
         isSketchToolbarTransitioning(current) || model.isExecutingSignal.value
@@ -366,7 +374,7 @@ export async function openMachineModelingOwner(
       commandSubscription.unsubscribe()
       stopCommands()
       stopEngine?.()
-      stopChild?.()
+      stopSketchSubscription?.()
       stopTheme()
       stopModifiers()
       refresh.dispose()
@@ -433,8 +441,8 @@ export async function openMachineModelingOwner(
       keymapScopes: deps.keymapScopes,
       rust,
       actor,
-      state,
-      child,
+      modelingSnapshot,
+      sketchSnapshot,
       commands,
       commandSource,
       commandDefinitions,
@@ -473,32 +481,35 @@ export function createMachineModelingHost(
 ) {
   const owner = signal<MachineModelingOwner | undefined>(undefined)
   const error = signal<Error | undefined>(undefined)
-  let disposed = false,
-    generation = 0
-  let retiring = Promise.resolve()
-  let opening: Promise<MachineModelingOwner | Error> | undefined
+  let shutdownStarted = false
+  // This counts requests to replace an owner, not native model executions.
+  let ownerRequestRevision = 0
+  // New owners wait for both published owners and late creation results to
+  // finish disposal before borrowing the scene's native model again.
+  let ownerCleanupQueue = Promise.resolve()
+  let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
   const close = async () => {
-    generation++
-    const current = owner.peek()
+    ownerRequestRevision++
+    const ownerToClose = owner.peek()
     owner.value = undefined
-    const pending = opening
-    opening = undefined
-    retiring = retiring
+    const creationToDrain = pendingOwnerCreation
+    pendingOwnerCreation = undefined
+    ownerCleanupQueue = ownerCleanupQueue
       .then(async () => {
-        await current?.dispose()
-        const started = await pending
-        if (started && !isErr(started)) await started.dispose()
+        await ownerToClose?.dispose()
+        const lateOwner = await creationToDrain
+        if (lateOwner && !isErr(lateOwner)) await lateOwner.dispose()
       })
       .then(() => undefined)
       .catch(reportRejection)
-    await retiring
+    await ownerCleanupQueue
   }
   const stop = effect(() => {
     const context = getContext()
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
-    if (disposed || !scene || readOnly) {
+    if (shutdownStarted || !scene || readOnly) {
       void close().catch(reportRejection)
       return
     }
@@ -510,27 +521,28 @@ export function createMachineModelingHost(
       void close().catch(reportRejection)
       return
     }
-    const ticket = ++generation
-    const pending = retiring.then(() =>
+    const requestedRevision = ++ownerRequestRevision
+    const creation = ownerCleanupQueue.then(() =>
       openMachineModelingOwner(context, scene, deps, close)
     )
-    opening = pending
-    void pending
-      .then(async (next) => {
-        if (opening === pending) opening = undefined
-        if (isErr(next)) {
-          if (ticket === generation) error.value = next
+    pendingOwnerCreation = creation
+    void creation
+      .then(async (createdOwner) => {
+        if (pendingOwnerCreation === creation) pendingOwnerCreation = undefined
+        if (isErr(createdOwner)) {
+          if (requestedRevision === ownerRequestRevision)
+            error.value = createdOwner
           return
         }
-        if (disposed || ticket !== generation) {
-          await next.dispose()
+        if (shutdownStarted || requestedRevision !== ownerRequestRevision) {
+          await createdOwner.dispose()
           return
         }
-        owner.value = next
+        owner.value = createdOwner
         error.value = undefined
       })
       .catch((cause) => {
-        if (ticket === generation)
+        if (requestedRevision === ownerRequestRevision)
           error.value = isErr(cause) ? cause : new Error(String(cause))
       })
   })
@@ -547,8 +559,8 @@ export function createMachineModelingHost(
         current.commands.send({ type: 'Close' })
     },
     dispose: () => {
-      if (disposed) return retiring
-      disposed = true
+      if (shutdownStarted) return ownerCleanupQueue
+      shutdownStarted = true
       stop()
       return close()
     },

@@ -54,34 +54,47 @@ export function createModelingBehavior(
   getContext: () => ModelingBehaviorContext,
   providers: ReadonlySignal<ModelingBehaviorFactory | undefined>
 ) {
-  const active = signal<ModelingBehavior | undefined>(undefined)
+  // Withdraw selection and controls immediately when the provider changes,
+  // before the old behavior's asynchronous cleanup has finished.
+  const publishedBehavior = signal<ModelingBehavior | undefined>(undefined)
   const error = signal<Error | undefined>(undefined)
-  let current: ModelingBehavior | undefined
-  let generation = 0
-  let disposed = false
-  let work = Promise.resolve()
+  // An acquired behavior needs disposal even if its provider was withdrawn
+  // before `create` finished and its controls were never published. `release`
+  // takes this reference while `replacementQueue` waits for its cleanup.
+  let ownedBehavior: ModelingBehavior | undefined
+  // Provider replacement and shutdown invalidate pending acquisitions. Compare
+  // the captured `requestedRevision` after `create` resolves before publishing.
+  let providerRevision = 0
+  let shutdownStarted = false
+  let replacementQueue = Promise.resolve()
   let closing: Promise<void> | undefined
   const release = async () => {
-    const previous = current
-    current = undefined
+    const previous = ownedBehavior
+    ownedBehavior = undefined
     await previous?.dispose()
   }
   const stop = effect(() => {
     const provider = providers.value
-    const ticket = ++generation
-    active.value = undefined
+    const requestedRevision = ++providerRevision
+    publishedBehavior.value = undefined
     error.value = undefined
-    work = work
+    replacementQueue = replacementQueue
       .then(async () => {
         await release()
-        if (disposed || ticket !== generation || !provider) return
+        if (
+          shutdownStarted ||
+          requestedRevision !== providerRevision ||
+          !provider
+        )
+          return
         const next = await provider.create(getContext())
-        current = next
-        if (disposed || ticket !== generation) await release()
-        else active.value = next
+        ownedBehavior = next
+        if (shutdownStarted || requestedRevision !== providerRevision)
+          await release()
+        else publishedBehavior.value = next
       })
       .catch((cause) => {
-        if (!disposed && ticket === generation)
+        if (!shutdownStarted && requestedRevision === providerRevision)
           error.value = isErr(cause)
             ? cause
             : new Error('Unable to open Modeling behavior', { cause })
@@ -89,17 +102,17 @@ export function createModelingBehavior(
       })
   })
   return {
-    selection: computed(() => active.value?.selection.value),
-    presentation: computed(() => active.value?.presentation.value),
-    error: computed(() => error.value ?? active.value?.error.value),
-    closeDialog: () => active.peek()?.closeDialog(),
+    selection: computed(() => publishedBehavior.value?.selection.value),
+    presentation: computed(() => publishedBehavior.value?.presentation.value),
+    error: computed(() => error.value ?? publishedBehavior.value?.error.value),
+    closeDialog: () => publishedBehavior.peek()?.closeDialog(),
     dispose: () => {
       if (closing) return closing
-      disposed = true
-      generation++
+      shutdownStarted = true
+      providerRevision++
       stop()
-      active.value = undefined
-      closing = work.then(release)
+      publishedBehavior.value = undefined
+      closing = replacementQueue.then(release)
       return closing
     },
   }

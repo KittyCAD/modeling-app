@@ -49,11 +49,13 @@ export function createMachineSketchRefresh({
       | ActorRefFrom<typeof sketchSolveMachine>
       | undefined
     if (!sketch || !actor.getSnapshot().matches('sketchSolveMode')) return
-    const previous = sketch.getSnapshot().context
+    const sketchContextBeforeRefresh = sketch.getSnapshot().context
     refreshing.value = true
     document.setPublishingEnabled(false)
-    const ready = (async () => {
-      if (previous.sketchSolveToolName) {
+    // This promise includes tool/drag cleanup and draining the native queue.
+    // Replacement geometry must wait for both before restoring the saved tool.
+    const gestureCleanupComplete = (async () => {
+      if (sketchContextBeforeRefresh.sketchSolveToolName) {
         sketch.send({ type: 'unequip tool' })
         await waitFor(
           sketch,
@@ -63,7 +65,7 @@ export function createMachineSketchRefresh({
       }
       if (
         scene.sceneInfra.selected?.hasBeenDragged &&
-        !previous.sketchSolveToolName
+        !sketchContextBeforeRefresh.sketchSolveToolName
       ) {
         await scene.sceneInfra.onDragEndCallback({
           mouseEvent: new MouseEvent('mouseup'),
@@ -75,14 +77,20 @@ export function createMachineSketchRefresh({
       scene.sceneInfra.areaSelect = null
       await scene.runtime.nativeContextHost.run(async () => {})
     })()
-    pendingRefresh = { sketch, previous, ready }
+    pendingRefresh = {
+      sketch,
+      sketchContextBeforeRefresh,
+      gestureCleanupComplete,
+    }
     return pendingRefresh
   }
   let pendingRefresh:
     | {
         sketch: ActorRefFrom<typeof sketchSolveMachine>
-        previous: SnapshotFrom<typeof sketchSolveMachine>['context']
-        ready: Promise<void>
+        sketchContextBeforeRefresh: SnapshotFrom<
+          typeof sketchSolveMachine
+        >['context']
+        gestureCleanupComplete: Promise<void>
         changes?: ChangeDesc
       }
     | undefined
@@ -92,7 +100,7 @@ export function createMachineSketchRefresh({
       refresh.changes = refresh.changes
         ? refresh.changes.composeDesc(changes)
         : changes
-      void refresh.ready.catch(reportRejection)
+      void refresh.gestureCleanupComplete.catch(reportRejection)
     } else void invalidate().catch(reportRejection)
   }
   const blockStaleInput = (event: Event) => {
@@ -123,7 +131,7 @@ export function createMachineSketchRefresh({
         await invalidate()
         return run()
       }
-      await pending.ready
+      await pending.gestureCleanupComplete
       const code = new TextDecoder().decode(snapshot.files.get(snapshot.src))
       const isCurrent = () => !isClosed() && editor.contents.peek() === code
       let succeeded = false
@@ -161,15 +169,18 @@ export function createMachineSketchRefresh({
                 actor.getSnapshot().matches('sketchSolveMode')
               ) {
                 const selectedIds = retainedSketchSelections(
-                  pending.previous,
+                  pending.sketchContextBeforeRefresh,
                   current.context,
                   code,
                   pending.changes
                 )
-                if (pending.previous.sketchSolveToolName)
+                if (pending.sketchContextBeforeRefresh.sketchSolveToolName)
                   pending.sketch.send({
                     type: 'equip tool',
-                    data: { tool: pending.previous.sketchSolveToolName },
+                    data: {
+                      tool: pending.sketchContextBeforeRefresh
+                        .sketchSolveToolName,
+                    },
                     forceEquip: true,
                   })
                 pending.sketch.send({

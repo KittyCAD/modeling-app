@@ -29,25 +29,28 @@ export function bindMachinePicking({
   scene,
   model,
   actor,
-  state,
-  child,
+  modelingSnapshot,
+  sketchSnapshot,
   commandState,
   readOnly,
   wasm,
-  isClosed,
+  isInputBlocked,
 }: {
   scene: MachineSceneResource
   model: KclManager
   actor: ActorRefFrom<typeof modelingMachine>
-  state: ReadonlySignal<SnapshotFrom<typeof modelingMachine>>
-  child: ReadonlySignal<SnapshotFrom<typeof sketchSolveMachine> | undefined>
+  modelingSnapshot: ReadonlySignal<SnapshotFrom<typeof modelingMachine>>
+  sketchSnapshot: ReadonlySignal<
+    SnapshotFrom<typeof sketchSolveMachine> | undefined
+  >
   commandState: ReadonlySignal<SnapshotFrom<typeof commandBarMachine>>
   readOnly: ReadonlySignal<boolean>
   wasm: ModuleType
-  isClosed: () => boolean
+  /** Block picks during owner shutdown or while external edits refresh its sketch. */
+  isInputBlocked: () => boolean
 }) {
   const clear = () => {
-    if (!isClosed())
+    if (!isInputBlocked())
       actor.send({
         type: 'Set selection',
         data: {
@@ -58,7 +61,8 @@ export function bindMachinePicking({
   }
   const picking = scene.machineInput.handoffPicking({
     enabled: computed(
-      () => !state.value.matches('sketchSolveMode') && !readOnly.value
+      () =>
+        !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
     ),
     dialogOpen: computed(() => {
       const command = commandState.value.context.selectedCommand
@@ -71,7 +75,7 @@ export function bindMachinePicking({
     }),
     clear,
     restore: () => {
-      if (!isClosed())
+      if (!isInputBlocked())
         model.setSelectionFilter(
           [...model.selectionFilter.peek()],
           wasm,
@@ -79,7 +83,7 @@ export function bindMachinePicking({
         )
     },
     setFilter: (filter) => {
-      if (isClosed()) return new Error('The picking owner closed.')
+      if (isInputBlocked()) return new Error('The picking owner closed.')
       model.setSelectionFilter([...filter], wasm)
       return undefined
     },
@@ -88,7 +92,7 @@ export function bindMachinePicking({
     scene.sceneInfra.renderer.domElement
   )
   const send = (event: ModelingMachineEvent) => {
-    if (isClosed()) return
+    if (isInputBlocked()) return
     if (
       scene.selection.internalPicking.peek() &&
       [
@@ -104,7 +108,7 @@ export function bindMachinePicking({
   scene.sceneInfra.setSend(send)
   scene.machineInput.manager.modelingSend = send
   const stopSelection = effect(() => {
-    const snapshot = state.value
+    const snapshot = modelingSnapshot.value
     const filter = model.selectionFilter.value
     void scene.selection.model.value
     picking.observe(
@@ -126,7 +130,7 @@ export function bindMachinePicking({
   })
   const click = (event: PointerEvent) => {
     if (
-      isClosed() ||
+      isInputBlocked() ||
       event.button !== 0 ||
       event.defaultPrevented ||
       scene.sceneInfra.camControls.wasDragging ||
@@ -148,16 +152,18 @@ export function bindMachinePicking({
   const sessionId = Symbol('machine sketch')
   const sketch: SelectionSource = {
     items: computed(() =>
-      (child.value?.context.selectedIds ?? []).map((id) => ({
+      (sketchSnapshot.value?.context.selectedIds ?? []).map((id) => ({
         kind: 'sketch' as const,
         sessionId,
-        sketchId: child.value!.context.sketchId,
+        sketchId: sketchSnapshot.value!.context.sketchId,
         id,
       }))
     ),
-    canClear: computed(() => !!child.value?.context.selectedIds.length),
+    canClear: computed(
+      () => !!sketchSnapshot.value?.context.selectedIds.length
+    ),
     clear: () => {
-      if (!isClosed())
+      if (!isInputBlocked())
         actor.getSnapshot().children.sketchSolveMachine?.send({
           type: 'update selected ids',
           data: { selectedIds: [], replaceExistingSelection: true },
@@ -166,7 +172,8 @@ export function bindMachinePicking({
   }
   const selection: SelectionSource = {
     items: computed<readonly ActiveSelectionItem[]>(() => {
-      if (state.value.matches('sketchSolveMode')) return sketch.items.value
+      if (modelingSnapshot.value.matches('sketchSolveMode'))
+        return sketch.items.value
       const model = scene.selection.model.value
       const references: ActiveSelectionItem[] =
         scene.selection.displayed.value.map((value) => ({
@@ -177,7 +184,7 @@ export function bindMachinePicking({
       // Preserve native primitive identity instead of inventing an incomplete semantic edge/vertex reference.
       return [
         ...references,
-        ...state.value.context.selectionRanges.otherSelections
+        ...modelingSnapshot.value.context.selectionRanges.otherSelections
           .filter(isEnginePrimitiveSelection)
           .map((selection) => ({
             kind: 'engine-primitive' as const,
@@ -187,11 +194,13 @@ export function bindMachinePicking({
       ]
     }),
     canClear: computed(() =>
-      state.value.matches('sketchSolveMode')
+      modelingSnapshot.value.matches('sketchSolveMode')
         ? sketch.canClear.value
         : !!(
-            state.value.context.selectionRanges.graphSelections.length ||
-            state.value.context.selectionRanges.otherSelections.length
+            modelingSnapshot.value.context.selectionRanges.graphSelections
+              .length ||
+            modelingSnapshot.value.context.selectionRanges.otherSelections
+              .length
           )
     ),
     clear: () => {

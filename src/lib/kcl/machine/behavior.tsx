@@ -23,10 +23,10 @@ export function machinePresentation(
   return {
     Component: () => <MachineModelingView owner={owner} context={context} />,
     pickingEnabled: computed(
-      () => !owner.state.value.matches('sketchSolveMode')
+      () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
     defaultPlanes: computed(
-      () => owner.state.value.context.defaultPlaneVisibility
+      () => owner.modelingSnapshot.value.context.defaultPlaneVisibility
     ),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(

@@ -28,7 +28,7 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
-  const state = owner.state.value
+  const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
@@ -45,8 +45,8 @@ export function MachineModelingView({
   return (
     <ModelingMachineContext.Provider
       value={{
-        state,
-        context: state.context,
+        state: modelingSnapshot,
+        context: modelingSnapshot.context,
         send: (event) => owner.actor.send(event),
         actor: owner.actor,
         theProject: project,
@@ -65,8 +65,8 @@ export function MachineModelingView({
       />
       <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
         <ModelingMachineToolbar
-          state={state}
-          context={state.context}
+          state={modelingSnapshot}
+          context={modelingSnapshot.context}
           actor={owner.actor}
           send={(event) => owner.actor.send(event)}
           isExecuting={
@@ -90,7 +90,7 @@ export function MachineModelingView({
             keymapTree: owner.keymapTree.value,
             keymapScopes: owner.keymapScopes.value,
             platform,
-            wasmInstance: state.context.wasmInstance,
+            wasmInstance: modelingSnapshot.context.wasmInstance,
             ast: owner.model.ast,
             artifactGraph: owner.model.artifactGraph,
             editorHasFocus: false,
@@ -118,7 +118,7 @@ export function MachineModelingView({
             commands={owner.commands}
             settings={context.settings}
             wasmPromise={context.wasm}
-            selectionRanges={state.context.selectionRanges}
+            selectionRanges={modelingSnapshot.context.selectionRanges}
             modelingSend={(event) => owner.actor.send(event)}
           />
         </div>

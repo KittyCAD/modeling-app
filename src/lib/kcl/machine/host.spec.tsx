@@ -330,7 +330,7 @@ it('starts the real machine with a borrowed scene and shared document, and relea
     second = await fixture()
   try {
     expect(first.owner.model.sceneInfra).toBe(first.scene.sceneInfra)
-    expect(first.owner.state.peek().matches('idle')).toBe(true)
+    expect(first.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
     expect(first.scene.selection.pickingEnabled.peek()).toBe(true)
     first.owner.actor.send({
       type: 'Set selection',
@@ -356,13 +356,15 @@ it('starts the real machine with a borrowed scene and shared document, and relea
     const dialog = first.scene.selection.beginPicking({ arguments: [] })
     if (dialog instanceof Error) throw dialog
     first.scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
-    expect(first.owner.state.peek().matches('idle')).toBe(true)
+    expect(first.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
     dialog.close()
     first.owner.actor.send({ type: 'Enter sketch' })
-    expect(first.owner.state.peek().matches('Sketch no face')).toBe(true)
-    expect(second.owner.state.peek().matches('idle')).toBe(true)
+    expect(first.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
+      true
+    )
+    expect(second.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
     first.owner.actor.send({ type: 'Cancel' })
-    expect(first.owner.state.peek().matches('idle')).toBe(true)
+    expect(first.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
     first.owner.model.updateCodeEditor(
       '@settings(kclVersion = 3.0)\nanswer = 84',
       { shouldWriteToDisk: false, shouldSyncRust: false }
@@ -405,7 +407,10 @@ it.each(['streamed', 'local'] as const)(
       expect(plane).toBeDefined()
       owner.actor.send({ type: 'Select sketch solve plane', data: plane! })
       await vi.waitFor(
-        () => expect(owner.state.peek().matches('sketchSolveMode')).toBe(true),
+        () =>
+          expect(owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+            true
+          ),
         { timeout: 10000 }
       )
       const before = view.view.context.executor.editor.contents.peek()
@@ -420,7 +425,7 @@ it.each(['streamed', 'local'] as const)(
         })
         Object.defineProperty(mouseEvent, 'which', { value: 1 })
         await click!({
-          wasmInstance: owner.state.peek().context.wasmInstance,
+          wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
           mouseEvent,
           intersectionPoint: {
             twoD: new Vector2(x, 10),
@@ -430,7 +435,7 @@ it.each(['streamed', 'local'] as const)(
         })
         await vi.waitFor(() => {
           expect(
-            owner.child.peek()?.context.childTool?.getSnapshot().value
+            owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
           ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
         })
       }
@@ -620,7 +625,9 @@ async function editExistingSketch(view: Awaited<ReturnType<typeof fixture>>) {
     data: { artifactId: sketch.id },
   })
   await vi.waitFor(() =>
-    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+      true
+    )
   )
   const child = view.owner.actor.getSnapshot().children.sketchSolveMachine
   assert(child)
@@ -670,7 +677,9 @@ it.each(['streamed', 'local'] as const)(
       expect(view.owner.actor.getSnapshot().children.sketchSolveMachine).toBe(
         child
       )
-      expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+      expect(
+        view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+      ).toBe(true)
       expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
       expect(child.getSnapshot().context.selectedIds).toEqual([selected.id])
       expect(view.view.editor.contents.peek()).toBe(updated)
@@ -745,7 +754,9 @@ it('drops removed sketch selections without leaving sketch mode', async () => {
         ''
       )
     )
-    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+      true
+    )
     expect(child.getSnapshot().context.selectedIds).toEqual([segments[0].id])
   } finally {
     await view.dispose()
@@ -784,7 +795,9 @@ it('remaps a retained circle when deletion reuses its previous numeric ID for an
           object.kind.segment.type === 'Circle'
       )!
     expect(child.getSnapshot().context.selectedIds).toEqual([remaining.id])
-    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+      true
+    )
   } finally {
     await view.dispose()
   }
@@ -795,7 +808,7 @@ it('exits sketch mode when an external edit removes the active sketch', async ()
     await editExistingSketch(view)
     await replaceFromCodeView(view, '@settings(kclVersion = 3.0)\nanswer = 84')
     await vi.waitFor(() =>
-      expect(view.owner.state.peek().matches('idle')).toBe(true)
+      expect(view.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
     )
     expect(view.owner.actor.getSnapshot().status).toBe('active')
     expect(view.view.editor.contents.peek()).not.toContain('sketch(')
@@ -840,7 +853,9 @@ it('does not overwrite newer text when a sketch refresh finishes late', async ()
     await replaceFromCodeView(view, newest)
     expect(view.view.editor.contents.peek()).toBe(newest)
     expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
-    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+      true
+    )
   } finally {
     finish.resolve(undefined)
     await refresh?.catch(() => {})
@@ -865,7 +880,9 @@ it.each(['incomplete syntax', 'failed execution'] as const)(
             : refreshSketchCode.replace('answer = 42', 'answer = missingValue')
         )
       ).rejects.toBeDefined()
-      expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+      expect(
+        view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+      ).toBe(true)
       expect(view.owner.refreshing.peek()).toBe(true)
       await replaceFromCodeView(view, refreshSketchCode.replace('42', '84'))
       expect(child.getSnapshot().context.sketchSolveToolName).toBe('circleTool')
@@ -933,7 +950,7 @@ it('cancels an unfinished Circle gesture before applying an external edit', asyn
     const mouseEvent = new MouseEvent('click', { button: 0 })
     Object.defineProperty(mouseEvent, 'which', { value: 1 })
     await view.scene.sceneInfra.onClickCallback({
-      wasmInstance: view.owner.state.peek().context.wasmInstance,
+      wasmInstance: view.owner.modelingSnapshot.peek().context.wasmInstance,
       mouseEvent,
       intersectionPoint: {
         twoD: new Vector2(50, 10),
@@ -1059,7 +1076,9 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
     await act(async () => {
       view.scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
     })
-    expect(host.owner.peek()?.state.peek().matches('idle')).toBe(true)
+    expect(host.owner.peek()?.modelingSnapshot.peek().matches('idle')).toBe(
+      true
+    )
     picking.close()
     fireEvent.pointerDown(
       within(toolbar).getByRole('button', { name: /Start Sketch/i })
@@ -1093,7 +1112,9 @@ it('refreshes existing sketch origin colors when the scene theme changes without
       data: view.owner.rust.defaultPlanes!.xy,
     })
     await vi.waitFor(() =>
-      expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+      expect(
+        view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+      ).toBe(true)
     )
     const origin =
       view.owner.model.sceneEntitiesManager.sketchSolveGroup.getObjectByName(
@@ -1108,7 +1129,9 @@ it('refreshes existing sketch origin colors when the scene theme changes without
     expect(execute).not.toHaveBeenCalled()
     view.scene.sceneInfra.theme = Themes.Light
     expect(origin.material.map).toBe(darkViewportTexture)
-    expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+      true
+    )
   } finally {
     await view.dispose()
   }
@@ -1288,14 +1311,16 @@ profile = sketch(on = XY) {
       await pick(0)
       await vi.waitFor(() =>
         expect(
-          view.owner.state.peek().context.selectionRanges.graphSelections
+          view.owner.modelingSnapshot.peek().context.selectionRanges
+            .graphSelections
         ).toHaveLength(1)
       )
       fireEvent.keyDown(window, { key: 'Shift', shiftKey: true })
       await pick(1)
       await vi.waitFor(() =>
         expect(
-          view.owner.state.peek().context.selectionRanges.graphSelections
+          view.owner.modelingSnapshot.peek().context.selectionRanges
+            .graphSelections
         ).toHaveLength(2)
       )
       expect(
@@ -1304,14 +1329,15 @@ profile = sketch(on = XY) {
       await pick(0)
       await vi.waitFor(() =>
         expect(
-          view.owner.state.peek().context.selectionRanges.graphSelections
+          view.owner.modelingSnapshot.peek().context.selectionRanges
+            .graphSelections
         ).toHaveLength(1)
       )
       fireEvent.keyUp(window, { key: 'Shift' })
       await pick(0)
       await vi.waitFor(() =>
         expect(
-          view.owner.state
+          view.owner.modelingSnapshot
             .peek()
             .context.selectionRanges.graphSelections.map(
               (selection) => selection.entityRef
@@ -1472,11 +1498,13 @@ profile = sketch(on = XY) {
       Object.defineProperty(mouseEvent, 'which', { value: 1 })
       await view.scene.sceneInfra.onClickCallback({
         mouseEvent,
-        wasmInstance: view.owner.state.peek().context.wasmInstance,
+        wasmInstance: view.owner.modelingSnapshot.peek().context.wasmInstance,
         intersects: [],
       })
       await vi.waitFor(() =>
-        expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+        expect(
+          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+        ).toBe(true)
       )
     } finally {
       await view.dispose()
@@ -1496,13 +1524,15 @@ it.each(['streamed', 'local'] as const)(
         data: view.owner.rust.defaultPlanes!.xy,
       })
       await vi.waitFor(() =>
-        expect(view.owner.state.peek().matches('sketchSolveMode')).toBe(true)
+        expect(
+          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
+        ).toBe(true)
       )
       const oldEntities = view.owner.model.sceneEntitiesManager
       const oldCamera = vi.spyOn(oldEntities, 'onCamChange')
       view.owner.actor.send({ type: 'Exit sketch' })
       await vi.waitFor(() =>
-        expect(view.owner.state.peek().matches('idle')).toBe(true)
+        expect(view.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
       )
       await view.owner.dispose()
       expect(
@@ -1530,7 +1560,9 @@ it.each(['streamed', 'local'] as const)(
         data: next.rust.defaultPlanes!.yz,
       })
       await vi.waitFor(() =>
-        expect(next.state.peek().matches('sketchSolveMode')).toBe(true)
+        expect(next.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+          true
+        )
       )
       const rendered =
         view.scene.sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
@@ -1588,7 +1620,7 @@ profile = sketch(on = XY) {
     Object.defineProperty(mouseEvent, 'which', { value: 1 })
     const activation = view.scene.sceneInfra.onClickCallback({
       mouseEvent,
-      wasmInstance: view.owner.state.peek().context.wasmInstance,
+      wasmInstance: view.owner.modelingSnapshot.peek().context.wasmInstance,
       intersects: [],
     })
     await vi.waitFor(() => expect(queried).toHaveBeenCalledOnce())
@@ -1620,8 +1652,8 @@ profile = sketch(on = XY) {
       },
     })
     await activation
-    expect(next.state.peek().matches('idle')).toBe(true)
-    expect(next.child.peek()).toBeUndefined()
+    expect(next.modelingSnapshot.peek().matches('idle')).toBe(true)
+    expect(next.sketchSnapshot.peek()).toBeUndefined()
   } finally {
     response.resolve({ success: false, errors: [] })
     await replacement?.dispose()
@@ -1638,7 +1670,9 @@ it('releases a legacy sketch owner before another native editing owner is acquir
   try {
     view.owner.actor.send({ type: 'Enter sketch' })
     await vi.waitFor(() =>
-      expect(view.owner.state.peek().matches('Sketch no face')).toBe(true)
+      expect(view.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
+        true
+      )
     )
     const planes = view.owner.rust.defaultPlanes
     if (!planes) throw new Error('Default planes were not adopted')
@@ -1653,7 +1687,7 @@ it('releases a legacy sketch owner before another native editing owner is acquir
       },
     })
     await vi.waitFor(() =>
-      expect(view.owner.state.peek().matches('Sketch')).toBe(true)
+      expect(view.owner.modelingSnapshot.peek().matches('Sketch')).toBe(true)
     )
     let closed = false
     const closing = view.owner.dispose().then(() => {
