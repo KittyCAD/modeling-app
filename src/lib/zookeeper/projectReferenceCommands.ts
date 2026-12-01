@@ -25,7 +25,7 @@ const MAX_FILE_BYTES = 256 * 1024
 const READ_CHARS = 8_000
 const MAX_LIST_PAGE_BYTES = 32 * 1024
 const MAX_DEPTH = 16
-const READ_STAT_OPTIONS = { followSymlinks: false, readOnly: true } as const
+const READ_STAT_OPTIONS = { followSymlinks: false } as const
 const READ_FILE_OPTIONS = { maxBytes: MAX_FILE_BYTES }
 
 class ProjectReferenceCommandError extends Error {}
@@ -384,7 +384,6 @@ export function createProjectReferenceCommands(deps: {
           maxDepth: MAX_DEPTH,
           maxEntries: MAX_FILES,
           skipSymlinks: true,
-          statOptions: { readOnly: true },
         }
       )
     } catch (error) {
@@ -448,12 +447,7 @@ export function createProjectReferenceCommands(deps: {
     }
     const root = entry.localProjectPath
     const absolute = fsZds.join(root, path)
-    await assertProjectPathWithoutSymlinks(
-      deps.fileOperations,
-      root,
-      absolute,
-      { readOnly: true }
-    )
+    await assertProjectPathWithoutSymlinks(deps.fileOperations, root, absolute)
     let gitignoreStack = await createInitialGitignoreStackWithFs(
       gitignoreFs,
       root

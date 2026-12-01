@@ -13,7 +13,6 @@ export type OPFSWorkerRequest =
       id: number
       type: 'read-file'
       targetPath: string
-      maxBytes?: number
     }
 
 export type OPFSWorkerResponse =
@@ -98,8 +97,7 @@ const writeFile = async (
 }
 
 const readFile = async (
-  targetPath: string,
-  maxBytes?: number
+  targetPath: string
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const handle = await walk(targetPath)
   if (!handle) return Promise.reject('ENOENT')
@@ -117,10 +115,7 @@ const readFile = async (
     return Promise.reject('OPFS_READ_UNSUPPORTED')
   const access = await create.call(handle)
   try {
-    const size = access.getSize()
-    if (maxBytes !== undefined && size > maxBytes)
-      return Promise.reject('EFBIG')
-    const data = new Uint8Array(size)
+    const data = new Uint8Array(access.getSize())
     let offset = 0
     while (offset < data.byteLength) {
       const count = access.read(data.subarray(offset), { at: offset })
@@ -139,7 +134,7 @@ self.onmessage = (event: MessageEvent<OPFSWorkerRequest>) => {
   const result =
     request.type === 'write-file'
       ? writeFile(targetPath, request.data)
-      : readFile(targetPath, request.maxBytes)
+      : readFile(targetPath)
 
   void result
     .then((data) => {

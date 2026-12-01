@@ -1,4 +1,4 @@
-import { FileNotFound, type StatOptions } from '@src/lib/fileSystem/fileSystem'
+import { FileNotFound } from '@src/lib/fileSystem/fileSystem'
 import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -7,8 +7,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 export async function assertProjectPathWithoutSymlinks(
   operations: Pick<FileOperationsRegistryService, 'stat'>,
   root: string,
-  target: string,
-  options: Omit<StatOptions, 'followSymlinks'> = {}
+  target: string
 ): Promise<void> {
   if (getRelativePathIfContained(root, target) === undefined) {
     return Promise.reject(new Error('File path is outside its project.'))
@@ -18,12 +17,8 @@ export async function assertProjectPathWithoutSymlinks(
   while (true) {
     try {
       if (
-        (
-          await operations.stat(path, {
-            ...options,
-            followSymlinks: false,
-          })
-        ).kind === 'symlink'
+        (await operations.stat(path, { followSymlinks: false })).kind ===
+        'symlink'
       ) {
         return Promise.reject(
           new Error('Project files cannot traverse symbolic links.')

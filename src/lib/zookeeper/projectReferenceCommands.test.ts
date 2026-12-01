@@ -307,7 +307,6 @@ describe('Zookeeper project reference commands', () => {
     await vi.waitFor(() =>
       expect(stat).toHaveBeenCalledWith('/private/library/TRUCK/main.kcl', {
         followSymlinks: false,
-        readOnly: true,
       })
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -371,7 +370,6 @@ describe('Zookeeper project reference commands', () => {
     })
     expect(fileOperations.stat).toHaveBeenCalledWith(absolutePath, {
       followSymlinks: false,
-      readOnly: true,
     })
     expect(fileOperations.writeFile).not.toHaveBeenCalled()
   })

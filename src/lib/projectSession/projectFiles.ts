@@ -5,10 +5,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/paths'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { FILE_EXT } from '@src/lib/constants'
-import {
-  FileNotFound,
-  type StatOptions,
-} from '@src/lib/fileSystem/fileOperations'
+import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
@@ -43,14 +40,12 @@ export async function walkProjectFiles(
     maxDepth?: number
     maxEntries?: number
     skipSymlinks?: boolean
-    statOptions?: Omit<StatOptions, 'followSymlinks'>
   } = {}
 ) {
   await assertProjectPathWithoutSymlinks(
     fileOperations,
     projectRoot,
-    projectRoot,
-    options.statOptions
+    projectRoot
   )
   const gitignoreFs =
     options.gitignoreFs ?? fileOperationsGitignoreFs(fileOperations)
@@ -82,7 +77,6 @@ export async function walkProjectFiles(
       let isDirectory: boolean
       try {
         const stat = await fileOperations.stat(path, {
-          ...options.statOptions,
           followSymlinks: false,
         })
         if (stat.kind === 'symlink') {
