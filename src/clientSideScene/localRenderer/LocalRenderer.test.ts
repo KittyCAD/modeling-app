@@ -611,8 +611,7 @@ describe('local GLB loading', () => {
           storage: 'binary',
           presentation: 'compact',
           tessellation: { mode: 'visual' },
-          include_uuids: true,
-          extras: ['sketches', 'regions'],
+          extras: ['geometry_uuids', 'sketches', 'regions'],
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
