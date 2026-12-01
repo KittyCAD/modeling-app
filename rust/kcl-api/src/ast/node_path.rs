@@ -19,41 +19,68 @@ pub struct NodePath {
 #[ts(export_to = "NodePath.ts")]
 #[serde(tag = "type")]
 pub enum Step {
-    ProgramBodyItem { index: usize },
+    ProgramBodyItem {
+        index: usize,
+    },
     CallCallee,
-    CallArg { index: usize },
+    CallArg {
+        index: usize,
+    },
     CallKwCallee,
     CallKwUnlabeledArg,
-    CallKwArg { index: usize },
+    // Older engines identify the sketch's argument list without an argument index.
+    #[serde(alias = "SketchBlockArgs")]
+    CallKwArgs,
+    CallKwArg {
+        index: usize,
+    },
+    #[serde(alias = "SketchBlockBody")]
     CallKwBlock,
-    BlockItem { index: usize },
+    #[serde(alias = "SketchBlockBodyItem")]
+    BlockItem {
+        index: usize,
+    },
     BinaryLeft,
     BinaryRight,
     UnaryArg,
-    PipeBodyItem { index: usize },
-    ArrayElement { index: usize },
+    PipeBodyItem {
+        index: usize,
+    },
+    ArrayElement {
+        index: usize,
+    },
     ArrayRangeStart,
     ArrayRangeEnd,
-    ObjectProperty { index: usize },
+    ObjectProperty {
+        index: usize,
+    },
     ObjectPropertyKey,
     ObjectPropertyValue,
     ExpressionStatementExpr,
     VariableDeclarationDeclaration,
     VariableDeclarationInit,
     FunctionExpressionName,
-    FunctionExpressionParam { index: usize },
+    FunctionExpressionParam {
+        index: usize,
+    },
     FunctionExpressionBody,
-    FunctionExpressionBodyItem { index: usize },
+    FunctionExpressionBodyItem {
+        index: usize,
+    },
     ReturnStatementArg,
     MemberExpressionObject,
     MemberExpressionProperty,
     IfExpressionCondition,
     IfExpressionThen,
-    IfExpressionElseIf { index: usize },
+    IfExpressionElseIf {
+        index: usize,
+    },
     IfExpressionElseIfCond,
     IfExpressionElseIfBody,
     IfExpressionElse,
-    ImportStatementItem { index: usize },
+    ImportStatementItem {
+        index: usize,
+    },
     ImportStatementItemName,
     ImportStatementItemAlias,
     LabeledExpressionExpr,

@@ -953,6 +953,9 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
       case 'CallKwUnlabeledArg':
         pathToNode.push(['unlabeled', UNLABELED_ARG])
         break
+      case 'CallKwArgs':
+        pathToNode.push(['arguments', 'CallExpressionKw'])
+        break
       case 'CallKwArg':
         pathToNode.push(['arguments', 'CallExpressionKw'])
         pathToNode.push([step.index, ARG_INDEX_FIELD])
