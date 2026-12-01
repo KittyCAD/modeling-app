@@ -360,6 +360,7 @@ test.describe(
       await fileTreeFixture.renameFile(fromFile, toFile)
       await homePage.goToHomePageFromModeling()
       await homePage.openProject(projectName)
+      await scene.settled()
 
       await test.step('Postcondition: editor has same content as before the rename', async () => {
         await editorFixture.expectNormalizedCode(kclCube)
