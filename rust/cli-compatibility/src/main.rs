@@ -1,3 +1,7 @@
+//! Checks the public KCL APIs used by KittyCAD/cli against a modeling-app
+//! checkout. Run this from a disposable CLI checkout because Cargo.toml and
+//! Cargo.lock are updated in place.
+
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -12,6 +16,8 @@ use toml_edit::Item;
 use toml_edit::Table;
 use toml_edit::Value;
 
+// Patch kcl-api and kcl-error for kittycad-modeling-cmds as well, so it shares
+// the same KCL types as the local kcl-lib.
 const PATCHED_CRATES: [&str; 4] = ["kcl-api", "kcl-error", "kcl-lib", "kcl-test-server"];
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -89,6 +95,10 @@ fn read_toml(path: &Path) -> Result<DocumentMut> {
 }
 
 fn align_cli_pins(manifest: &mut DocumentMut, versions: &[(&str, String)]) -> Result<()> {
+    // Cargo patches still have to satisfy the dependency's version requirement.
+    // The CLI pins exact versions, so a local version bump needs a matching
+    // pin.
+    // https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#the-patch-section
     let dependencies = manifest
         .get_mut("dependencies")
         .and_then(Item::as_table_like_mut)
@@ -124,7 +134,9 @@ fn verify_resolved_crates(workspace: &Path, versions: &[(&str, String)]) -> Resu
         .and_then(Item::as_array_of_tables)
         .ok_or("Missing packages in CLI Cargo.lock")?;
 
-    // Cargo can warn about an unused patch and still succeed with a registry crate.
+    // Cargo can warn about an unused patch and still succeed with a registry
+    // crate. Check transitive KCL packages too, since a published copy can
+    // coexist with a local one.
     for package in packages {
         let name = package
             .get("name")
@@ -137,6 +149,7 @@ fn verify_resolved_crates(workspace: &Path, versions: &[(&str, String)]) -> Resu
             return Err(format!("Cargo resolved {name} from {source} instead of local KCL").into());
         }
     }
+    // Cargo leaves source out of lockfile entries for local path packages.
     for (name, version) in versions {
         if !packages.iter().any(|package| {
             package.get("name").and_then(Item::as_str) == Some(name)
