@@ -962,7 +962,11 @@ function ProjectLibraryOverview({
   ) => {
     const rows = libraryRows.filter(({ library }) => library.type === type)
     return (
-      <section key={type} aria-label={title} className="border-t b-4 pt-3">
+      <section
+        key={type}
+        aria-label={title}
+        className="border-t b-4 pt-3 first-of-type:border-t-0"
+      >
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
           <h2 className="text-2xl font-bold">{title}</h2>
           {actions && (
@@ -1012,7 +1016,7 @@ function ProjectLibraryOverview({
                 Element="link"
                 to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
                 aria-label="Manage in Settings"
-                className="text-xs border-primary/10"
+                className="text-xs border-primary/10 dark:border-chalkboard-70"
                 iconStart={{ icon: 'settings', bgClassName: '!bg-transparent' }}
               >
                 Manage in Settings
