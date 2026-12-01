@@ -1384,6 +1384,8 @@ fn kcl(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<kcmc::format::ply::export::Options>()?;
     m.add_class::<kcmc::format::stl::import::Options>()?;
     m.add_class::<kcmc::format::stl::export::Options>()?;
+    m.add_class::<kcmc::format::tessellation::Options>()?;
+    m.add_class::<kcmc::format::tessellation::Mode>()?;
     m.add_class::<kcmc::format::sldprt::import::Options>()?;
 
     // Add our functions to the module.
