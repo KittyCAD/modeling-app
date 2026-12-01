@@ -1727,41 +1727,6 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     )
     return planes
   }
-  const faceIdsBySolidMesh = new Map<number, (number | undefined)[]>()
-
-  for (const solid of brep.solids) {
-    const faceIds = solid.shells.flatMap(
-      ([shellIndex]) =>
-        brep.shells[shellIndex]?.faces.map(([faceIndex]) => faceIndex) ?? []
-    )
-    const primitives: {
-      extras?: { KITTYCAD?: { faceIndex?: number | null } }
-    }[] = gltf.parser.json.meshes?.[solid.mesh]?.primitives ?? []
-    if (primitives.some((p) => p.extras?.KITTYCAD?.faceIndex !== undefined)) {
-      const solidFaces = new Set(faceIds)
-      faceIdsBySolidMesh.set(
-        solid.mesh,
-        primitives.map((p) => {
-          const index = p.extras?.KITTYCAD?.faceIndex
-          return typeof index === 'number' && solidFaces.has(index)
-            ? index
-            : undefined
-        })
-      )
-    } else if (faceIds.length === primitives.length) {
-      // Older engines only provide the one-primitive-per-face ordering.
-      faceIdsBySolidMesh.set(solid.mesh, faceIds)
-    } else {
-      console.warn(
-        'Cannot identify faces on a mesh without per-primitive face indices.',
-        {
-          meshIndex: solid.mesh,
-          faceCount: faceIds.length,
-          primitiveCount: primitives.length,
-        }
-      )
-    }
-  }
 
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
@@ -1773,8 +1738,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
 
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
-    const faceIndex = faceIdsBySolidMesh.get(meshIndex)?.[primitiveIndex]
-    const face = faceIndex === undefined ? undefined : brep.faces[faceIndex]
+    // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
+    const faceIndex: number | null | undefined =
+      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
+        ?.KITTYCAD?.faceIndex
+    const face =
+      typeof faceIndex === 'number' ? brep.faces[faceIndex] : undefined
     const uuid = face?.extras?.KITTYCAD?.uuid
     if (uuid) object.userData.faceUuid = uuid
     const plane = exportedFacePlane(

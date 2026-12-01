@@ -206,7 +206,11 @@ describe('exported face planes', () => {
     const gltf = {
       scene,
       parser: {
-        json: { meshes: [{ primitives: [{}] }] },
+        json: {
+          meshes: [
+            { primitives: [{ extras: { KITTYCAD: { faceIndex: 0 } } }] },
+          ],
+        },
         associations: new Map([[mesh, { meshes: 0, primitives: 0 }]]),
       },
       userData: {
