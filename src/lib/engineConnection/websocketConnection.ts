@@ -1,6 +1,5 @@
 import type {
   ClientMetrics,
-  FailureWebSocketResponse,
   RtcSessionDescription,
   WebSocketRequest,
   WebSocketResponse,
@@ -116,7 +115,6 @@ export const createOnWebSocketMessage = ({
   getConnectionContext,
   tearDownManager,
   requestReconnect,
-  onSessionFailure,
 }: {
   disconnectAll: () => void
   setPong: (pong: number) => void
@@ -141,7 +139,6 @@ export const createOnWebSocketMessage = ({
   }
   tearDownManager: (options: ManagerTearDown) => void
   requestReconnect: () => void
-  onSessionFailure?: (failure: FailureWebSocketResponse) => void
 }) => {
   let pingPongNumber = 0
   const onWebSocketMessage = (event: MessageEvent<any>) => {
@@ -159,9 +156,6 @@ export const createOnWebSocketMessage = ({
     const message: WebSocketResponse = JSON.parse(event.data)
 
     if (!message.success && 'errors' in message) {
-      if (message.request_id === undefined || message.request_id === null) {
-        onSessionFailure?.(message)
-      }
       const backendDisconnectError = message.errors.find(
         (error) => error.message === MODELING_BACKEND_DISCONNECTED_MESSAGE
       )

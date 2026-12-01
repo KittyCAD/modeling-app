@@ -69,7 +69,11 @@ it.each(['success', 'denial'])(
     }
 
     try {
-      const exportResult = rustContext.export({ type: 'sldprt' }, {}, source)
+      const exportResult = rustContext.exportSolidWorks(
+        { type: 'sldprt' },
+        {},
+        source
+      )
       if (outcome === 'success') {
         await expect(exportResult).resolves.toEqual([part])
       } else {

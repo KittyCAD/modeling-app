@@ -560,11 +560,12 @@ describe('DXF Export', () => {
 
       expect(err(result)).toBe(true)
       if (err(result)) {
-        expect(result.message).toBe('Engine error')
+        expect(result.message).toBe('Engine command failed')
       }
-      expect(mockDeps.toast.error).toHaveBeenCalledWith('Engine error', {
-        id: 'toast-id',
-      })
+      expect(mockDeps.toast.error).toHaveBeenCalledWith(
+        'Failed to export sketch to DXF.',
+        { id: 'toast-id' }
+      )
 
       // Test case 2: Network/exception error
       vi.clearAllMocks()
@@ -579,9 +580,10 @@ describe('DXF Export', () => {
       if (err(result)) {
         expect(result.message).toBe('Network error')
       }
-      expect(mockDeps.toast.error).toHaveBeenCalledWith('Network error', {
-        id: 'toast-id',
-      })
+      expect(mockDeps.toast.error).toHaveBeenCalledWith(
+        'Failed to export sketch to DXF.',
+        { id: 'toast-id' }
+      )
     })
 
     it('should handle user cancellation in desktop environment', async () => {

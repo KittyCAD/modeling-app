@@ -21,9 +21,11 @@ import type {
   SketchCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
 import type {
   Export3dFormat,
   KclProject,
+  OutputFormat3d,
 } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
@@ -49,6 +51,7 @@ import { isRecord } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+import toast from 'react-hot-toast'
 
 interface ProjectSnapshot {
   currentFilePath: string | null
@@ -452,11 +455,33 @@ class RustContext {
     }
   }
 
-  /** Export a scene or KCL project to a file. */
+  /** Export a scene to a file. */
   async export(
-    format: DeepPartial<Export3dFormat>,
+    format: DeepPartial<OutputFormat3d>,
     settings: DeepPartial<Configuration>,
-    kclSource?: KclProject
+    toastId?: string
+  ): Promise<ModelingAppFile[] | undefined> {
+    const instance = await this._checkContextInstance()
+
+    try {
+      return await instance.export(
+        JSON.stringify(format),
+        JSON.stringify(settings)
+      )
+    } catch (e: any) {
+      const parsed: RustKclError = JSON.parse(e.toString())
+      if (toastId) {
+        toast.error(parsed.details.msg, { id: toastId })
+      }
+      return
+    }
+  }
+
+  /** Export a KCL project to a SolidWorks part. */
+  async exportSolidWorks(
+    format: Extract<Export3dFormat, { type: 'sldprt' }>,
+    settings: DeepPartial<Configuration>,
+    kclSource: KclProject
   ): Promise<ModelingAppFile[]> {
     const instance = await this.#_checkContextInstance()
 
@@ -464,7 +489,7 @@ class RustContext {
       const files: ModelingAppFile[] = await instance.export(
         JSON.stringify(format),
         JSON.stringify(settings),
-        kclSource === undefined ? undefined : JSON.stringify(kclSource)
+        JSON.stringify(kclSource)
       )
       if (files.length === 0) {
         return Promise.reject(new Error('The export returned no files.'))

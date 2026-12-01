@@ -1,5 +1,4 @@
 import type {
-  FailureWebSocketResponse,
   ModelingCmdReq,
   PostEffectType,
   WebSocketResponse,
@@ -497,11 +496,6 @@ export class ConnectionManager extends EventTarget {
       unitTestWebrtc,
       unitTestGeometryOnly,
       handleMessage,
-      onSessionFailure: (failure) => {
-        if (this.connection === connection) {
-          this.rejectPendingCommandsForSessionFailure(failure)
-        }
-      },
       getCloudProjectId: () =>
         this.systemDeps.settingsActor.getSnapshot().context.currentProject
           ?.cloudProjectId,
@@ -1296,14 +1290,10 @@ export class ConnectionManager extends EventTarget {
       }
 
       if (message.request_id === undefined || message.request_id === null) {
-        // The transport handles text failures without a request ID before teardown.
-        if (
-          event.data instanceof ArrayBuffer &&
-          !message.success &&
-          'errors' in message
-        ) {
-          this.rejectPendingCommandsForSessionFailure(message)
-        }
+        // We only care about messages that have a request id, so we can
+        // ignore the rest.
+
+        // Most likely ping/pong requests here
         return
       }
 
@@ -1730,27 +1720,14 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
-  private rejectPendingCommandsForSessionFailure(
-    failure: FailureWebSocketResponse
-  ) {
-    // The server can request auth headers while they are already in transit.
-    if (
-      failure.errors.some(
-        ({ error_code }) => error_code !== 'auth_token_missing'
-      )
-    ) {
-      this.rejectAllPendingCommands(failure)
-    }
-  }
-
-  rejectAllPendingCommands(failure?: FailureWebSocketResponse) {
+  rejectAllPendingCommands() {
     EngineDebugger.addLog({
       label: 'connectionManager',
       message: 'rejectAllPendingCommands',
     })
     for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
       pending.reject([
-        failure ?? {
+        {
           success: false,
           errors: [
             {

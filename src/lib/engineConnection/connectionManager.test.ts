@@ -12,7 +12,6 @@ import type {
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
-import { encode as msgpackEncode } from '@msgpack/msgpack'
 import {
   EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
   PENDING_COMMAND_TIMEOUT,
@@ -1145,91 +1144,6 @@ describe('ConnectionManager', () => {
       await Promise.all([response, startup])
     }
   })
-
-  it.each([
-    {
-      error: 'modeling service unavailable; please retry',
-      encoding: 'json',
-    },
-    {
-      error: 'modeling connection interrupted; please reconnect and retry',
-      encoding: 'json',
-    },
-    {
-      error: 'modeling service unavailable; please retry',
-      encoding: 'msgpack',
-    },
-  ])(
-    'preserves session failures for in-flight commands ($encoding: $error)',
-    async ({ error, encoding }) => {
-      vi.useFakeTimers()
-      vi.stubGlobal('WebSocket', ReconnectTestWebSocket)
-      const manager = createConnectionManager()
-      const { startup, websocket } = pendingStartup(manager)
-      const id = '00000000-0000-4000-8000-000000000003'
-      const command = {
-        type: 'modeling_cmd_req',
-        cmd_id: id,
-        cmd: { type: 'begin_execution', enable_render: true },
-      } satisfies Extract<WebSocketRequest, { type: 'modeling_cmd_req' }>
-      const modeling = manager.sendModelingCommandFromWasm(
-        id,
-        '[0,0,0]',
-        JSON.stringify(command),
-        '{}'
-      )
-      const batch = sceneCameraBatch()
-      const scene = manager.sendCommand(
-        batch.batch_id,
-        { command: batch, range: [0, 0, 0], idToRangeMap: {} },
-        true
-      )
-      const outcomes = Promise.allSettled([modeling, scene])
-
-      try {
-        websocket.dispatchEvent(
-          message({ success: true, resp: { type: 'pong', data: {} } })
-        )
-        websocket.dispatchEvent(
-          message({
-            success: false,
-            errors: [
-              { error_code: 'auth_token_missing', message: 'Send headers' },
-            ],
-          })
-        )
-        expect(Object.keys(manager.pendingCommands)).toEqual([
-          id,
-          batch.batch_id,
-        ])
-
-        const failure = {
-          success: false,
-          errors: [{ error_code: 'internal_api', message: error }],
-        } satisfies WebSocketResponse
-        websocket.dispatchEvent(
-          encoding === 'msgpack'
-            ? new MessageEvent('message', {
-                data: new Uint8Array(msgpackEncode(failure)).buffer,
-              })
-            : message(failure)
-        )
-        websocket.finishClose(1011)
-
-        await expect(outcomes).resolves.toEqual([
-          { status: 'rejected', reason: JSON.stringify(failure) },
-          { status: 'rejected', reason: [failure] },
-        ])
-        expect(manager.pendingCommands).toEqual({})
-        expect(manager.connection).toBeUndefined()
-      } finally {
-        if (manager.connection) {
-          manager.tearDown({ route: 'user-requested', initiatedBy: 'client' })
-        }
-        await Promise.all([outcomes, startup])
-      }
-    }
-  )
 
   it('removes the early response listener before replacing its connection', async () => {
     vi.useFakeTimers()

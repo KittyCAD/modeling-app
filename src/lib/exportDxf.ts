@@ -11,7 +11,6 @@ import {
   getPlaneFromArtifact,
 } from '@src/lang/std/artifactGraph'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { getResponseErrorMessage } from '@src/lib/engineConnection/utils'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
@@ -141,7 +140,7 @@ export async function exportSketchToDxf(
       blob: Blob,
       filename: string,
       toastId: string
-    ) => Promise<unknown>
+    ) => Promise<void>
   }
 ): Promise<boolean | Error> {
   const {
@@ -259,12 +258,8 @@ export async function exportSketchToDxf(
     const files = extractExportFiles(response)
     if (!files?.length) {
       console.error('DXF export failed:', response)
-      const message = getResponseErrorMessage(
-        isArray(response) || response instanceof Error ? response : [response],
-        'Failed to export sketch to DXF.'
-      )
-      toast.error(message, { id: toastId })
-      return new Error(message)
+      toast.error('Failed to export sketch to DXF.', { id: toastId })
+      return new Error('Engine command failed')
     }
 
     const selectedFile = selectBestFile(files)
@@ -365,17 +360,13 @@ export async function exportSketchToDxf(
       await browserSaveFile(blob, fileName, toastId)
       return true
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('DXF export error:', error)
-    const message = getResponseErrorMessage(
-      error,
-      'Failed to export sketch to DXF.'
-    )
     if (toastId) {
-      toast.error(message, { id: toastId })
+      toast.error('Failed to export sketch to DXF.', { id: toastId })
     } else {
-      toast.error(message)
+      toast.error('Failed to export sketch to DXF.')
     }
-    return new Error(message, { cause: error })
+    return new Error(error?.message ?? 'Unknown error')
   }
 }

@@ -66,7 +66,6 @@ function runtime(
       .fn<NativeContextContract['remove_file']>()
       .mockResolvedValue(undefined)
     get_project = vi.fn(async () => ({ module: label }))
-    export = vi.fn<NativeContextContract['export']>()
     parseForExecution = vi
       .fn<NativeContextContract['parseForExecution']>()
       .mockResolvedValue(parsedPlanes(1))
@@ -108,27 +107,6 @@ function owner(module: Promise<ModuleType>) {
   const manager = new ConnectionManager({ settingsActor })
   return createRustContext(module, manager, settingsActor)
 }
-
-describe('RustContext export failures', () => {
-  const denied = 'SolidWorks export is unavailable. Contact Zoo Support.'
-
-  it.each([
-    [JSON.stringify({ kind: 'engine', details: { msg: denied } }), denied],
-    [
-      new Error('The modeling connection closed.'),
-      'The modeling connection closed.',
-    ],
-    ['Unable to read the export.', 'Unable to read the export.'],
-  ])('preserves the export failure message %#', async (failure, message) => {
-    const native = runtime('export error')
-    const context = owner(Promise.resolve(native.module))
-    await vi.waitFor(() => expect(native.instances).toHaveLength(1))
-    native.instances[0].export.mockRejectedValueOnce(failure)
-
-    await expect(context.export({ type: 'step' }, {})).rejects.toThrow(message)
-    context.destroy()
-  })
-})
 
 const planes: DefaultPlanes = {
   xy: 'xy',

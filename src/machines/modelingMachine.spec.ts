@@ -28,7 +28,6 @@ import {
 } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import * as exportSaveModule from '@src/lib/exportSave'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
@@ -202,12 +201,7 @@ describe('STEP schema export requests', () => {
       .mockReturnValue(program)
     const exportRequest = vi
       .spyOn(world.rustContext, 'export')
-      .mockResolvedValue([
-        { name: 'model.step', contents: new Uint8Array([1]) },
-      ])
-    const save = vi
-      .spyOn(exportSaveModule, 'exportSave')
-      .mockResolvedValue(true)
+      .mockResolvedValue(undefined)
     const loading = vi
       .spyOn(toast, 'loading')
       .mockReturnValue('schema-export-test')
@@ -230,7 +224,6 @@ describe('STEP schema export requests', () => {
       return exportRequest.mock.calls[0]?.[0]
     } finally {
       actor.stop()
-      save.mockRestore()
       loading.mockRestore()
       exportRequest.mockRestore()
       ast.mockRestore()

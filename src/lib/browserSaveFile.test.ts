@@ -74,9 +74,7 @@ describe('browserSaveFile', () => {
   it('uses the download fallback when showSaveFilePicker is unavailable', async () => {
     const blob = new Blob(['contents'])
 
-    await expect(browserSaveFile(blob, 'main.step', 'toast-id')).resolves.toBe(
-      true
-    )
+    await browserSaveFile(blob, 'main.step', 'toast-id')
 
     expect(createObjectURL).toHaveBeenCalledWith(blob)
     expect(clickSpy).toHaveBeenCalledTimes(1)
@@ -100,9 +98,7 @@ describe('browserSaveFile', () => {
         .mockRejectedValue(new DOMException('File picker blocked', name))
       setShowSaveFilePicker(showSaveFilePicker)
 
-      await expect(
-        browserSaveFile(blob, 'main.step', 'toast-id')
-      ).resolves.toBe(true)
+      await browserSaveFile(blob, 'main.step', 'toast-id')
 
       expect(showSaveFilePicker).toHaveBeenCalledWith(
         getShowSaveFilePickerOptions('main.step')
@@ -123,9 +119,7 @@ describe('browserSaveFile', () => {
       .mockRejectedValue(new DOMException('User canceled', 'AbortError'))
     setShowSaveFilePicker(showSaveFilePicker)
 
-    await expect(
-      browserSaveFile(new Blob(['contents']), 'main.step', 'toast-id')
-    ).resolves.toBe(false)
+    await browserSaveFile(new Blob(['contents']), 'main.step', 'toast-id')
 
     expect(createObjectURL).not.toHaveBeenCalled()
     expect(clickSpy).not.toHaveBeenCalled()
