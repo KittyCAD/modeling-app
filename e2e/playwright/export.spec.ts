@@ -415,7 +415,7 @@ profile = sketch(on = XY) {
 part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
 `
   const format = 'SolidWorks (.sldprt)'
-  const tag = ['@web', '@browsers', '@localRenderer']
+  const tag = ['@web', '@localRenderer']
   const disabledMessage =
     'SolidWorks export isn’t enabled for this account or organization. Contact Zoo Support to request access.'
 
