@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+  "cli-compatibility",
   "kcl-api",
   "kcl-bumper",
   "kcl-derive-docs",
