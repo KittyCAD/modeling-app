@@ -178,6 +178,29 @@ pub(super) fn collect_execution_issues(
 }
 
 impl GlobalState {
+    pub(super) fn take_operations_by_module(&mut self) -> OperationsByModule {
+        let mut operations = OperationsByModule::default();
+        operations.insert(
+            ModuleId::default(),
+            std::mem::take(&mut self.root_module_artifacts.operations),
+        );
+        for (module_id, module) in &mut self.module_infos {
+            let rows = match &mut module.repr {
+                ModuleRepr::Kcl(_, Some(outcome)) => match Arc::get_mut(outcome) {
+                    Some(unique) => std::mem::take(&mut unique.artifacts.operations),
+                    // Another execution state still owns this import.
+                    None => outcome.artifacts.operations.clone(),
+                },
+                ModuleRepr::Foreign(_, Some((_, artifacts))) => std::mem::take(&mut artifacts.operations),
+                ModuleRepr::Root | ModuleRepr::Kcl(_, None) | ModuleRepr::Foreign(_, None) | ModuleRepr::Dummy => {
+                    continue;
+                }
+            };
+            operations.insert(*module_id, rows);
+        }
+        operations
+    }
+
     pub(crate) fn operations_by_module(&self) -> OperationsByModule {
         let mut operations = OperationsByModule::default();
         operations.insert(ModuleId::default(), self.root_module_artifacts.operations.clone());
@@ -817,7 +840,7 @@ impl ExecState {
     /// reduce the amount of data that crosses the WASM boundary as much as
     /// possible.
     pub async fn into_exec_outcome(
-        self,
+        mut self,
         main_ref: EnvironmentRef,
         ctx: &ExecutorContext,
     ) -> Result<ExecOutcome, KclError> {
@@ -831,7 +854,7 @@ impl ExecState {
             .map(|(key, value)| (key, KclValueView::from(value)))
             .collect();
         let filenames = self.global.filenames();
-        let operations = self.global.operations_by_module();
+        let operations = self.global.take_operations_by_module();
         let issues = collect_execution_issues(self.global.issues, self.global.named_views.as_ref());
         Ok(ExecOutcome {
             variables,

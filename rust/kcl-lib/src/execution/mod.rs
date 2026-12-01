@@ -5963,6 +5963,45 @@ solid7 = extrude(r7, length = width)
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn exported_operation_history_matches_cached_modules() {
+        let directory = crate::TypedPath::new("/operation-history");
+        let files = [(directory.join("part.kcl").to_string(), b"export side = 2mm".to_vec())]
+            .into_iter()
+            .collect();
+        let ctx = ExecutorContext::new_with_engine_and_fs(
+            Arc::new(EngineManager::new_mock()),
+            crate::fs::new_file_system_handle(crate::InMemoryFiles::new(files)),
+            ExecutorSettings {
+                project_directory: Some(directory),
+                ..Default::default()
+            },
+        );
+        let program =
+            crate::Program::parse_no_errs("@settings(kclVersion = 3.0)\nimport side from \"part.kcl\"\nx = side + 1mm")
+                .unwrap();
+        let fresh = ctx.run_with_caching(program.clone()).await.unwrap();
+        let cache = ctx.cache.read_old_ast().await.unwrap();
+        let expected = cache.exec_state.operations_by_module();
+        assert!(expected.get(&ModuleId::default()).is_some_and(|rows| !rows.is_empty()));
+        assert!(
+            expected
+                .map
+                .iter()
+                .any(|(id, rows)| *id != ModuleId::default() && !rows.is_empty())
+        );
+        assert_eq!(
+            serde_json::to_vec(&fresh.operations).unwrap(),
+            serde_json::to_vec(&expected).unwrap()
+        );
+        let expected_outcome = serde_json::to_vec(&fresh).unwrap();
+        for _ in 0..2 {
+            let hit = ctx.run_with_caching(program.clone()).await.unwrap();
+            assert_eq!(serde_json::to_vec(&hit).unwrap(), expected_outcome);
+        }
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn engine_scene_generation_skips_cache_hits_and_counts_failures() {
         let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
         let program = crate::Program::parse_no_errs("@settings(kclVersion = 3.0)\nx = 2").unwrap();

@@ -286,7 +286,7 @@ impl GlobalState {
         }
     }
 
-    pub async fn into_exec_outcome(self, ctx: &ExecutorContext) -> Result<ExecOutcome, KclError> {
+    pub async fn into_exec_outcome(mut self, ctx: &ExecutorContext) -> Result<ExecOutcome, KclError> {
         // Fields are opt-in so that we don't accidentally leak private internal
         // state when we add more to ExecState.
         let variables = self.main.exec_state.variables(self.main.result_env)?;
@@ -297,7 +297,7 @@ impl GlobalState {
             .map(|(key, value)| (key, KclValueView::from(value)))
             .collect();
         let filenames = self.exec_state.filenames();
-        let operations = self.exec_state.operations_by_module();
+        let operations = self.exec_state.take_operations_by_module();
         let issues = exec_state::collect_execution_issues(self.exec_state.issues, self.exec_state.named_views.as_ref());
         Ok(ExecOutcome {
             variables,
