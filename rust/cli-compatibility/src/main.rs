@@ -18,6 +18,10 @@ use toml_edit::Item;
 use toml_edit::Table;
 use toml_edit::Value;
 
+// Add each direct KittyCAD/cli dependency on a modeling-app KCL crate here.
+// An omitted patch can leave Cargo using a registry copy for the CLI and a
+// local path copy through kcl-lib, even when the versions match.
+//
 // Patch kcl-api and kcl-error for kittycad-modeling-cmds as well, so it shares
 // the same KCL types as the local kcl-lib.
 const PATCHED_CRATES: [&str; 4] = ["kcl-api", "kcl-error", "kcl-lib", "kcl-test-server"];
@@ -206,8 +210,13 @@ fn verify_resolved_crates(workspace: &Path, metadata: &serde_json::Value) -> Res
             .get("manifest_path")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| format!("Missing manifest path for {name} in Cargo metadata"))?;
-        if !expected.is_file() || Path::new(actual).canonicalize()? != expected.canonicalize()? {
-            return Err(format!("Cargo resolved {name} from {actual}, expected {}", expected.display()).into());
+        let has_local_manifest = expected.is_file();
+        if !has_local_manifest || Path::new(actual).canonicalize()? != expected.canonicalize()? {
+            let mut message = format!("Cargo resolved {name} from {actual}, expected {}", expected.display());
+            if has_local_manifest && !PATCHED_CRATES.contains(&name) {
+                message.push_str("\nIf the CLI now depends on this crate directly, add it to PATCHED_CRATES.");
+            }
+            return Err(message.into());
         }
         found_kcl_lib |= name == "kcl-lib";
     }
