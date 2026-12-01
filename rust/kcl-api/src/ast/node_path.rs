@@ -28,7 +28,9 @@ pub enum Step {
     },
     CallKwCallee,
     CallKwUnlabeledArg,
-    // Older engines identify the sketch's argument list without an argument index.
+    // Source lookup selects the whole argument list for a sketch label such as
+    // `on`. Older engines encode this unindexed step as `SketchBlockArgs`. When
+    // retiring that alias, keep `CallKwArgs` for label selection.
     #[serde(alias = "SketchBlockArgs")]
     CallKwArgs,
     CallKwArg {
