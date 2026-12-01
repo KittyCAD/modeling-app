@@ -169,7 +169,7 @@ import {
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
-import { gatherSolidWorksSources } from '@src/lib/exportSolidWorks'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
@@ -4539,7 +4539,7 @@ export const modelingMachine = setup({
         if (data.type === 'sldprt') {
           const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
           try {
-            const source = await gatherSolidWorksSources(kclManager)
+            const source = await gatherKclProjectSource(kclManager)
             signal.throwIfAborted()
             const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
             const files = await rustContext.exportSolidWorks(

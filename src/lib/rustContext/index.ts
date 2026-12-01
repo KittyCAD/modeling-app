@@ -267,8 +267,8 @@ class RustContext {
     if (applied) this.hasOpenedProject = true
   }
 
-  /** Helper to verify the state on the WASM side, useful for testing */
-  async getProjectState() {
+  /** Read the KCL files registered with this WASM project. */
+  async getProjectState(): Promise<ApiFile[]> {
     const context = await this.#_checkContextInstance()
     return context.get_project(this.projectId)
   }
@@ -461,7 +461,7 @@ class RustContext {
     settings: DeepPartial<Configuration>,
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
-    const instance = await this._checkContextInstance()
+    const instance = await this.#_checkContextInstance()
 
     try {
       return await instance.export(

@@ -1791,7 +1791,6 @@ describe('KclManager live operation updates', () => {
         )
         const writeThumbnail = vi.fn(async () => {})
         editor.systemDeps.projectSession = {
-          getProject: () => project,
           storageFor: (path) => app.projectSession.storageFor(path),
           editorChanged: vi.fn(),
           writeThumbnail,
@@ -3697,7 +3696,6 @@ describe('KclManager diagnostics', () => {
       kclManager.systemDeps.projectPath.value = '/tmp/project'
       const storage = app.projectSession.storageFor('/tmp/project')
       kclManager.systemDeps.projectSession = {
-        getProject: app.projectSession.getProject,
         editorChanged: app.projectSession.editorChanged,
         writeThumbnail: app.projectSession.writeThumbnail,
         storageFor: () => ({
@@ -3730,7 +3728,6 @@ describe('KclManager diagnostics', () => {
     const { app, kclManager } = createKclManagerTestHarness('original')
     const storage = app.projectSession.storageFor('/project')
     kclManager.systemDeps.projectSession = {
-      getProject: app.projectSession.getProject,
       editorChanged: app.projectSession.editorChanged,
       writeThumbnail: app.projectSession.writeThumbnail,
       storageFor: () => ({
