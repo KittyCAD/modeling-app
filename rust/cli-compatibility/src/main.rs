@@ -77,8 +77,17 @@ fn run() -> Result<ExitCode> {
     let config_path = ".cargo/kcl-patch.toml";
     fs::write(config_path, config.to_string())?;
 
+    // Cargo metadata includes every workspace member, even outside the default
+    // members.
     let status = Command::new("cargo")
-        .args(["check", "--all-targets", "--all-features", "--config", config_path])
+        .args([
+            "check",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--config",
+            config_path,
+        ])
         .status()?;
     if !status.success() {
         let code = status.code().and_then(|code| u8::try_from(code).ok());
