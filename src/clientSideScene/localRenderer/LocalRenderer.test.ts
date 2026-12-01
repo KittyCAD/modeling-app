@@ -208,7 +208,7 @@ describe('exported face planes', () => {
       parser: {
         json: {
           meshes: [
-            { primitives: [{ extras: { KITTYCAD: { faceIndex: 0 } } }] },
+            { primitives: [{ extras: { KITTYCAD: { faceIndex: 1 } } }] },
           ],
         },
         associations: new Map([[mesh, { meshes: 0, primitives: 0 }]]),
@@ -216,9 +216,12 @@ describe('exported face planes', () => {
       userData: {
         gltfExtensions: {
           KITTYCAD_boundary_representation: {
-            solids: [{ mesh: 0, shells: [[0, 1]] }],
-            shells: [{ faces: [[0, 1]] }],
             faces: [
+              // No triangles, so it has no primitive
+              {
+                surface: [0, 1],
+                extras: { KITTYCAD: { uuid: 'empty-face' } },
+              },
               {
                 surface: [0, 1],
                 extras: { KITTYCAD: { uuid: 'planar-face' } },
