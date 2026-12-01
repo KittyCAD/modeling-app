@@ -1,143 +1,185 @@
-import { computed, signal } from '@preact/signals-core'
-import { Registry, provide, slot } from 'plankton'
+import { effect, signal } from '@preact/signals-core'
 import { expect, expectTypeOf, it, vi } from 'vitest'
 import {
   createModelingBehavior,
   type ModelingBehavior,
+  type ModelingBehaviorFactory,
 } from '@src/lib/kcl/modeling/behavior'
-import {
-  modelingBehaviorService,
-  type ModelingViewContext,
-  type ModelingRuntimeState,
+import type {
+  ModelingViewContext,
+  ModelingRuntimeState,
 } from '@src/lib/kcl/registry/contract'
 import {
   modelingTestContext,
   modelingBehaviorTestContext,
 } from '@src/lib/kcl/modeling/testContext'
 
-function behavior(): ModelingBehavior {
+function behavior() {
   return {
-    selection: signal({
+    selection: signal<ModelingBehavior['selection']['value']>({
       items: signal([]),
       canClear: signal(false),
       clear: vi.fn(),
     }),
-    presentation: signal({
+    presentation: signal<ModelingBehavior['presentation']['value']>({
       Component: () => null,
       pickingEnabled: signal(true),
       defaultPlanes: signal({ xy: false, xz: false, yz: false }),
       attachCommands: () => () => {},
     }),
-    error: signal(undefined),
+    error: signal<Error | undefined>(undefined),
     closeDialog: vi.fn(),
     dispose: vi.fn(async () => {}),
-  }
+  } satisfies ModelingBehavior
 }
 
-it('replaces the contributed implementation only after its previous owner finishes cleanup', async () => {
+it('publishes the chosen behavior’s live controls and releases them when the view closes', async () => {
   const view = modelingTestContext()
-  const registry = new Registry()
-  const first = behavior()
-  const second = behavior()
-  const cleanup = Promise.withResolvers<undefined>()
-  vi.mocked(first.dispose).mockImplementation(() => cleanup.promise)
-  const replacement = { create: vi.fn(async () => second) }
-  const implementation = slot([
-    provide(modelingBehaviorService, { create: async () => first }),
-  ])
-  await registry.configure([implementation])
-  const host = createModelingBehavior(
-    () => modelingBehaviorTestContext(view.context),
-    computed(() => registry.optional(modelingBehaviorService))
-  )
+  const backend = behavior()
+  const context = modelingBehaviorTestContext(view.context)
+  const provider = { create: vi.fn(async () => backend) }
+  const host = createModelingBehavior(context, provider)
+  let stopObserving = () => {}
   try {
     await vi.waitFor(() =>
-      expect(host.presentation.peek()).toBe(first.presentation.peek())
+      expect(host.presentation.peek()).toBe(backend.presentation.peek())
     )
+    expect(provider.create).toHaveBeenCalledExactlyOnceWith(context)
+    expect(host.selection.peek()).toBe(backend.selection.peek())
+    const failure = new Error('A modeling operation failed')
+    backend.error.value = failure
+    expect(host.error.peek()).toBe(failure)
     host.closeDialog()
-    expect(first.closeDialog).toHaveBeenCalledOnce()
-    expect(host.selection.peek()).toBe(first.selection.peek())
-    await registry.replace(implementation, [
-      provide(modelingBehaviorService, replacement),
-    ])
-    expect(host.presentation.peek()).toBeUndefined()
-    await vi.waitFor(() => expect(first.dispose).toHaveBeenCalledOnce())
-    expect(replacement.create).not.toHaveBeenCalled()
-    cleanup.resolve(undefined)
-    await vi.waitFor(() =>
-      expect(host.presentation.peek()).toBe(second.presentation.peek())
-    )
-    host.closeDialog()
-    expect(second.closeDialog).toHaveBeenCalledOnce()
-    expect(host.presentation.peek()).toBe(second.presentation.peek())
-    expect(first.closeDialog).toHaveBeenCalledOnce()
-  } finally {
-    cleanup.resolve(undefined)
-    await host.dispose()
-    await registry.dispose()
-    view.dispose()
-  }
-})
-
-it('disposes a late acquisition after withdrawal without publishing its controls', async () => {
-  const view = modelingTestContext()
-  const registry = new Registry()
-  const acquired = behavior()
-  const pending = Promise.withResolvers<ModelingBehavior>()
-  const provider = { create: vi.fn(() => pending.promise) }
-  const implementation = slot([provide(modelingBehaviorService, provider)])
-  await registry.configure([implementation])
-  const host = createModelingBehavior(
-    () => modelingBehaviorTestContext(view.context),
-    computed(() => registry.optional(modelingBehaviorService))
-  )
-  try {
-    await vi.waitFor(() => expect(provider.create).toHaveBeenCalledOnce())
-    await registry.replace(implementation, [])
+    expect(backend.closeDialog).toHaveBeenCalledOnce()
+    let disposalFromObserver: Promise<void> | undefined
+    stopObserving = effect(() => {
+      if (!host.presentation.value) disposalFromObserver = host.dispose()
+    })
     const closing = host.dispose()
+    expect(disposalFromObserver).toBe(closing)
     expect(host.dispose()).toBe(closing)
-    pending.resolve(acquired)
-    await closing
-    host.closeDialog()
-    expect(acquired.dispose).toHaveBeenCalledOnce()
-    expect(acquired.closeDialog).not.toHaveBeenCalled()
     expect(host.presentation.peek()).toBeUndefined()
     expect(host.selection.peek()).toBeUndefined()
+    host.closeDialog()
+    expect(backend.closeDialog).toHaveBeenCalledOnce()
+    await closing
+    expect(backend.dispose).toHaveBeenCalledOnce()
   } finally {
-    pending.resolve(acquired)
+    stopObserving()
     await host.dispose()
-    await registry.dispose()
     view.dispose()
   }
 })
 
-it('reports failed acquisition and can use a later provider', async () => {
+it('waits for late setup and its cleanup without ever publishing controls after the view closes', async () => {
   const view = modelingTestContext()
-  const registry = new Registry()
-  const failure = new Error('Behavior could not open')
-  const implementation = slot([
-    provide(modelingBehaviorService, {
-      create: async () => Promise.reject(failure),
-    }),
-  ])
-  await registry.configure([implementation])
+  const backend = behavior()
+  const setup = Promise.withResolvers<ModelingBehavior>()
+  const cleanup = Promise.withResolvers<undefined>()
+  backend.dispose.mockReturnValue(cleanup.promise)
+  const provider = { create: vi.fn(() => setup.promise) }
   const host = createModelingBehavior(
-    () => modelingBehaviorTestContext(view.context),
-    computed(() => registry.optional(modelingBehaviorService))
+    modelingBehaviorTestContext(view.context),
+    provider
+  )
+  const presentationChanged = vi.fn()
+  const stopObserving = effect(() => {
+    presentationChanged(host.presentation.value)
+  })
+  try {
+    await vi.waitFor(() => expect(provider.create).toHaveBeenCalledOnce())
+    const closing = host.dispose()
+    expect(host.dispose()).toBe(closing)
+    let closed = false
+    void closing.then(() => {
+      closed = true
+    })
+    setup.resolve(backend)
+    await vi.waitFor(() => expect(backend.dispose).toHaveBeenCalledOnce())
+    expect(closed).toBe(false)
+    expect(presentationChanged).not.toHaveBeenCalledWith(
+      backend.presentation.peek()
+    )
+    host.closeDialog()
+    expect(backend.closeDialog).not.toHaveBeenCalled()
+    expect(host.selection.peek()).toBeUndefined()
+    cleanup.resolve(undefined)
+    await closing
+    expect(closed).toBe(true)
+  } finally {
+    setup.resolve(backend)
+    cleanup.resolve(undefined)
+    stopObserving()
+    await host.dispose()
+    view.dispose()
+  }
+})
+
+it('does not start setup if the view closes before the creation callback runs', async () => {
+  const view = modelingTestContext()
+  const provider = { create: vi.fn(async () => behavior()) }
+  const host = createModelingBehavior(
+    modelingBehaviorTestContext(view.context),
+    provider
   )
   try {
-    await vi.waitFor(() => expect(host.error.peek()).toBe(failure))
-    const next = behavior()
-    await registry.replace(implementation, [
-      provide(modelingBehaviorService, { create: async () => next }),
-    ])
-    await vi.waitFor(() =>
-      expect(host.presentation.peek()).toBe(next.presentation.peek())
-    )
-    expect(host.error.peek()).toBeUndefined()
+    await host.dispose()
+    expect(provider.create).not.toHaveBeenCalled()
+    expect(host.presentation.peek()).toBeUndefined()
   } finally {
     await host.dispose()
-    await registry.dispose()
+    view.dispose()
+  }
+})
+
+it.each(['throws', 'rejects'] as const)(
+  'reports the error when setup %s without retrying',
+  async (failureMode) => {
+    const view = modelingTestContext()
+    const failure = new Error('Behavior could not open')
+    const provider = {
+      create: vi.fn<ModelingBehaviorFactory['create']>(() => {
+        if (failureMode === 'throws') throw failure
+        return Promise.reject(failure)
+      }),
+    }
+    const host = createModelingBehavior(
+      modelingBehaviorTestContext(view.context),
+      provider
+    )
+    try {
+      await vi.waitFor(() => expect(host.error.peek()).toBe(failure))
+      expect(host.presentation.peek()).toBeUndefined()
+      expect(host.selection.peek()).toBeUndefined()
+      await expect(host.dispose()).resolves.toBeUndefined()
+      expect(provider.create).toHaveBeenCalledOnce()
+    } finally {
+      await host.dispose()
+      view.dispose()
+    }
+  }
+)
+
+it('returns the same failed cleanup promise without disposing the behavior twice', async () => {
+  const view = modelingTestContext()
+  const backend = behavior()
+  const failure = new Error('Cleanup failed')
+  backend.dispose.mockRejectedValue(failure)
+  const host = createModelingBehavior(
+    modelingBehaviorTestContext(view.context),
+    { create: async () => backend }
+  )
+  try {
+    await vi.waitFor(() =>
+      expect(host.presentation.peek()).toBe(backend.presentation.peek())
+    )
+    const closing = host.dispose()
+    await expect(closing).rejects.toBe(failure)
+    expect(host.dispose()).toBe(closing)
+    expect(backend.dispose).toHaveBeenCalledOnce()
+    expect(host.presentation.peek()).toBeUndefined()
+  } finally {
+    await host.dispose().catch(() => {})
     view.dispose()
   }
 })

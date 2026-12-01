@@ -1,9 +1,4 @@
-import {
-  computed,
-  effect,
-  signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
@@ -45,75 +40,54 @@ export interface ModelingBehavior {
   dispose: () => Promise<void>
 }
 
+/** Application composition selects the implementation; each view captures one factory for its lifetime. */
 export interface ModelingBehaviorFactory {
   create: (context: ModelingBehaviorContext) => Promise<ModelingBehavior>
 }
 
-/** Replace the selected implementation serially, including acquisitions that finish after withdrawal. */
+/** Start one behavior for this view, disposing any setup result that arrives after the view closes. */
 export function createModelingBehavior(
-  getContext: () => ModelingBehaviorContext,
-  providers: ReadonlySignal<ModelingBehaviorFactory | undefined>
+  context: ModelingBehaviorContext,
+  provider: ModelingBehaviorFactory
 ) {
-  // Withdraw selection and controls immediately when the provider changes,
-  // before the old behavior's asynchronous cleanup has finished.
   const publishedBehavior = signal<ModelingBehavior | undefined>(undefined)
-  const error = signal<Error | undefined>(undefined)
-  // An acquired behavior needs disposal even if its provider was withdrawn
-  // before `create` finished and its controls were never published. `release`
-  // takes this reference while `replacementQueue` waits for its cleanup.
-  let ownedBehavior: ModelingBehavior | undefined
-  // Provider replacement and shutdown invalidate pending acquisitions. Compare
-  // the captured `requestedRevision` after `create` resolves before publishing.
-  let providerRevision = 0
+  const setupError = signal<Error | undefined>(undefined)
   let shutdownStarted = false
-  let replacementQueue = Promise.resolve()
-  let closing: Promise<void> | undefined
-  const release = async () => {
-    const previous = ownedBehavior
-    ownedBehavior = undefined
-    await previous?.dispose()
-  }
-  const stop = effect(() => {
-    const provider = providers.value
-    const requestedRevision = ++providerRevision
-    publishedBehavior.value = undefined
-    error.value = undefined
-    replacementQueue = replacementQueue
-      .then(async () => {
-        await release()
-        if (
-          shutdownStarted ||
-          requestedRevision !== providerRevision ||
-          !provider
-        )
-          return
-        const next = await provider.create(getContext())
-        ownedBehavior = next
-        if (shutdownStarted || requestedRevision !== providerRevision)
-          await release()
-        else publishedBehavior.value = next
-      })
-      .catch((cause) => {
-        if (!shutdownStarted && requestedRevision === providerRevision)
-          error.value = isErr(cause)
-            ? cause
-            : new Error('Unable to open Modeling behavior', { cause })
-        else reportRejection(cause)
-      })
-  })
+  let disposal: Promise<void> | undefined
+  const creation = Promise.resolve()
+    .then(() => (shutdownStarted ? undefined : provider.create(context)))
+    .catch((cause) => {
+      if (shutdownStarted) reportRejection(cause)
+      else
+        setupError.value = isErr(cause)
+          ? cause
+          : new Error('Unable to open Modeling behavior', { cause })
+      return undefined
+    })
+  // Keep the setup result in `creation` for disposal even if it never becomes
+  // visible. Scene reconnection and model refresh belong to the chosen behavior.
+  void creation
+    .then((behavior) => {
+      if (!shutdownStarted) publishedBehavior.value = behavior
+    })
+    .catch(reportRejection)
   return {
     selection: computed(() => publishedBehavior.value?.selection.value),
     presentation: computed(() => publishedBehavior.value?.presentation.value),
-    error: computed(() => error.value ?? publishedBehavior.value?.error.value),
+    error: computed(
+      () => setupError.value ?? publishedBehavior.value?.error.value
+    ),
     closeDialog: () => publishedBehavior.peek()?.closeDialog(),
     dispose: () => {
-      if (closing) return closing
+      if (disposal) return disposal
       shutdownStarted = true
-      providerRevision++
-      stop()
+      // Setup can finish after closure. Store the promise before clearing controls
+      // so subscribers that call `dispose` during that update share the same cleanup.
+      disposal = creation.then(async (behavior) => {
+        await behavior?.dispose()
+      })
       publishedBehavior.value = undefined
-      closing = replacementQueue.then(release)
-      return closing
+      return disposal
     },
   }
 }

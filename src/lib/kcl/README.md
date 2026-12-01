@@ -56,5 +56,9 @@ Regardless of rendering mode, the KCL executor requires establishing a WebSocket
 
 It's kind of impossible to talk about the core modeling user experience for KCL without acknowledging that we are in the midst of a rearchitecture of the app to provide more loosely-couped systems, especially around KCL interaction (see [ADR-002](../../dev-docs/adr/0002-machine-backed-modeling-transition.md)). To support that effort, the registry service `modelingBehaviorService` supplies a Modeling view's interaction implementation, hiding implementation details behind a minimal interface. The default
 [machine provider](registry/machineBehavior.ts) uses `modelingMachine`, its sketch actors, and the existing toolbar and form dialogs.
+Each view captures its provider when it opens and keeps that implementation until
+it closes. Application composition can choose a different implementation for new
+views; existing views do not switch providers. Closing during asynchronous setup
+still disposes the setup result without publishing its controls.
 
 `machineBehavior` is a port of our legacy systems for interacting with KCL, all brought over together to keep their tangled dependencies intact and working while we build a better system around them, in preparation for refactoring them to be smaller and simpler.

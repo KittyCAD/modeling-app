@@ -759,7 +759,7 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
   }
 })
 
-it('uses an alternative contributed behavior in the real Modeling view without installing the machine provider', async () => {
+it('keeps a view’s chosen behavior while new views use the newly contributed implementation', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
   const scene = createTestKclScene()
@@ -822,15 +822,77 @@ it('uses an alternative contributed behavior in the real Modeling view without i
     await act(async () => {
       await registry.replace(behaviorContribution, [])
     })
-    await vi.waitFor(() => expect(backend.dispose).toHaveBeenCalledOnce())
+    expect(backend.dispose).not.toHaveBeenCalled()
     expect(
-      screen.queryByRole('button', { name: 'Independent sketch controls' })
-    ).not.toBeInTheDocument()
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    fireEvent.click(controls)
+    expect(clicked).toHaveBeenCalledTimes(2)
+    const missingProviderView = requireSuccess(
+      editors.createView(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.viewState(missingProviderView).peek().binding.type).toBe(
+        'error'
+      )
+    )
+    const failedBinding = editors.viewState(missingProviderView).peek().binding
+    if (failedBinding.type !== 'error')
+      throw new Error('Expected a missing-provider error')
+    expect(failedBinding.error.message).toContain('modeling-view.behavior')
+    const replacement: ModelingBehavior = {
+      ...backend,
+      presentation: signal({
+        Component: () => <button>Replacement modeling controls</button>,
+        pickingEnabled: signal(true),
+        defaultPlanes: signal({ xy: false, xz: false, yz: false }),
+        attachCommands: () => () => {},
+      }),
+      dispose: vi.fn(async () => {}),
+    }
+    const replacementProvider = { create: vi.fn(async () => replacement) }
+    await registry.replace(behaviorContribution, [
+      provide(modelingBehaviorService, replacementProvider),
+    ])
+    const secondScene = createTestKclScene()
+    vi.mocked(openKclScene).mockResolvedValueOnce(secondScene)
+    const secondInstance = requireSuccess(
+      editors.createView(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.viewState(secondInstance).peek().binding.type).toBe(
+        'ready'
+      )
+    )
+    const secondBinding = editors.viewState(secondInstance).peek().binding
+    if (secondBinding.type !== 'ready')
+      throw new Error('Second Modeling view did not bind')
+    render(
+      <secondBinding.Component
+        editor={editor}
+        instance={secondInstance}
+        active
+      />
+    )
+    expect(
+      await screen.findByRole('button', {
+        name: 'Replacement modeling controls',
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    expect(provider.create).toHaveBeenCalledOnce()
+    expect(replacementProvider.create).toHaveBeenCalledOnce()
+    expect(backend.dispose).not.toHaveBeenCalled()
     expect(scene.dispose).not.toHaveBeenCalled()
     await act(async () => {
       requireSuccess(editors.closeEditor(editor.id))
     })
-    await vi.waitFor(() => expect(backend.dispose).toHaveBeenCalledOnce())
+    await vi.waitFor(() => {
+      expect(backend.dispose).toHaveBeenCalledOnce()
+      expect(replacement.dispose).toHaveBeenCalledOnce()
+    })
   } finally {
     await registry.dispose()
   }

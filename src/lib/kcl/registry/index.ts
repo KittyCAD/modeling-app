@@ -138,6 +138,7 @@ export const kclEditorsExtension = factory({
         ),
     })
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
+      const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
       const lease = executors.acquireExecutor(editor)
       if (isErr(lease)) return lease
@@ -285,7 +286,7 @@ export const kclEditorsExtension = factory({
         statusItems: modelingInput.modelingStatusItemsFacet,
       }
       behavior = createModelingBehavior(
-        () => ({
+        {
           editor,
           scene: session.resource,
           sourceRunning: computed(() => executor.output.value.running),
@@ -295,8 +296,8 @@ export const kclEditorsExtension = factory({
           },
           render: requestRender,
           interactions: context.interactions,
-        }),
-        modelingInput.modelingBehaviorService.current
+        },
+        behaviorProvider
       )
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
