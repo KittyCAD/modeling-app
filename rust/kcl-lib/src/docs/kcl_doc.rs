@@ -703,7 +703,7 @@ impl FnData {
 
     fn to_completion_item(&self) -> CompletionItem {
         CompletionItem {
-            label: self.name.clone(),
+            label: self.preferred_name.clone(),
             label_details: Some(CompletionItemLabelDetails {
                 detail: Some(self.fn_signature()),
                 description: None,
@@ -1294,6 +1294,27 @@ impl TyData {
             data: None,
             tags: None,
         }
+    }
+
+    pub fn variant_completion_items(&self) -> impl Iterator<Item = CompletionItem> {
+        self.variants.iter().map(|variant| {
+            let label = format!("{}::{}", self.preferred_name, variant.name);
+            CompletionItem {
+                label: label.clone(),
+                kind: Some(CompletionItemKind::ENUM_MEMBER),
+                detail: Some(self.qual_name().to_owned()),
+                documentation: variant.docs.as_ref().map(|docs| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: remove_md_links(docs),
+                    })
+                }),
+                deprecated: Some(self.properties.deprecated),
+                insert_text: Some(label),
+                insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+                ..Default::default()
+            }
+        })
     }
 }
 

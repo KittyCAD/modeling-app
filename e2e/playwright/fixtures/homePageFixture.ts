@@ -1,9 +1,10 @@
 import {
   closeOnboardingModalIfPresent,
   waitForAuthentication,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
 
 interface ProjectCardState {
   title: string
@@ -167,4 +168,6 @@ export class HomePageFixture {
       'true'
     )
   }
+
+  goToHomePageFromModeling = () => goToHomePageFromModeling(this.page)
 }

@@ -2349,6 +2349,7 @@ impl ExecutorContext {
             .map_err(|err| exec_state.error_with_outputs(err, None, default_planes.clone()))?
             .into_iter()
         {
+            // Imports own mutable state while sharing parsed modules and completed results.
             #[cfg(not(target_arch = "wasm32"))]
             let mut set = tokio::task::JoinSet::new();
 
@@ -2390,7 +2391,7 @@ impl ExecutorContext {
                                 )
                                 .await;
 
-                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(val)))
+                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(Arc::new(val))))
                         }
                         ModuleRepr::Foreign(geom, _) => {
                             // The concurrent executor starts from a clone of the root module state.
@@ -2565,7 +2566,7 @@ impl ExecutorContext {
         let root_imports = import_graph::import_universe(
             self,
             &ModulePath::Main,
-            &ModuleRepr::Kcl(program.ast.clone(), None),
+            &ModuleRepr::Kcl(Arc::new(program.ast.clone()), None),
             &mut universe,
             exec_state,
         )
@@ -2745,7 +2746,7 @@ impl ExecutorContext {
         }
         for module in exec_state.global.module_infos.values_mut() {
             if let ModuleRepr::Kcl(_, Some(outcome)) = &mut module.repr {
-                for op in &mut outcome.artifacts.operations {
+                for op in &mut Arc::make_mut(outcome).artifacts.operations {
                     op.fill_node_paths(programs, cached_body_items);
                 }
             }
@@ -3026,12 +3027,10 @@ impl ExecTestResults {
 /// but because KCL modules can import each other, we need to traverse multiple programs.
 /// This stores multiple programs, keyed by their module ID for quick access.
 pub struct ProgramLookup {
-    programs: IndexMap<ModuleId, crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>,
+    programs: IndexMap<ModuleId, Arc<crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>>,
 }
 
 impl ProgramLookup {
-    // TODO: Could this store a reference to KCL programs instead of owning them?
-    // i.e. take &state::ModuleInfoMap instead?
     pub fn new(
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
         module_infos: state::ModuleInfoMap,
@@ -3042,7 +3041,7 @@ impl ProgramLookup {
                 programs.insert(id, program);
             }
         }
-        programs.insert(ModuleId::default(), current);
+        programs.insert(ModuleId::default(), Arc::new(current));
         Self { programs }
     }
 
@@ -3050,7 +3049,7 @@ impl ProgramLookup {
         &self,
         module_id: ModuleId,
     ) -> Option<&crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>> {
-        self.programs.get(&module_id)
+        self.programs.get(&module_id).map(Arc::as_ref)
     }
 }
 
