@@ -349,6 +349,14 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
   }
 }
 
+if (process.env.ZOO_TEST062_POST_WASM === '1') {
+  contextBridge.exposeInMainWorld('test062Profile', {
+    start: (run: string) => ipcRenderer.invoke('test062:profile-start', run),
+    point: (run: string, phase: string, ms: number, count?: number) =>
+      ipcRenderer.send('test062:profile-point', run, phase, ms, count),
+    stop: (run: string) => ipcRenderer.invoke('test062:profile-stop', run),
+  })
+}
 if (process.env.ZOO_TEST062_TRACE === '1') {
   setInterval(
     () => ipcRenderer.send('test062:trace', 'renderer.tick', {}, Date.now()),

@@ -1,5 +1,6 @@
 import type { WebSocketResponse } from '@kittycad/lib'
 import { mark, errorReason } from '@src/lib/test062Trace'
+import { phase, profile, startProfile } from '@src/lib/test062Profile'
 
 import { encode as msgpackEncode } from '@msgpack/msgpack'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
@@ -31,6 +32,7 @@ import { type Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import type { ExecCallbacks, ExecState } from '@src/lang/wasm'
 import {
+  countOperations,
   errFromErrWithOutputs,
   execStateFromRust,
   ParseResult,
@@ -200,12 +202,19 @@ export default class RustContext {
         JSON.stringify(settings)
       )
       returned = true
+      const boundary = profile ? performance.now() : 0
       if (traceRun)
         mark('wasm.return', {
           run: traceRun,
           generation: result.exec_outcome.engineSceneGeneration,
         })
+      if (profile && traceRun) {
+        const rows = countOperations(result.exec_outcome.operations)
+        if (rows >= 100_000) await startProfile(traceRun, boundary, rows)
+      }
       const outcome = execStateFromRust(result.exec_outcome)
+      if (profile)
+        phase(traceRun, 'state.converted', outcome.artifactGraph.size)
 
       // Set the default planes, safe to call after execute.
       this.setDefaultPlanes(

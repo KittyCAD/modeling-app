@@ -1,5 +1,6 @@
 import os from 'node:os'
 import { startTest062Trace } from '@src/lib/test062Main'
+import { installPostWasmProfiler } from '@src/lib/test062ProfileMain'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -226,6 +227,8 @@ const persistElectronLifecycleReports = () => {
 
 /// Register our application to handle all "zoo-studio:" protocols.
 const singleInstanceLock = app.requestSingleInstanceLock()
+if (singleInstanceLock && process.env.ZOO_TEST062_POST_WASM === '1')
+  installPostWasmProfiler()
 if (singleInstanceLock && process.env.ZOO_TEST062_TRACE === '1')
   startTest062Trace()
 if (process.defaultApp) {

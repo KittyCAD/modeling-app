@@ -1,5 +1,6 @@
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import { mark, traceId, resultRuns, trace } from '@src/lib/test062Trace'
+import { phase, profile, stopProfile } from '@src/lib/test062Profile'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
 import {
   SceneExecutionEvents as KclManagerEvents,
@@ -2213,9 +2214,10 @@ export class KclManager extends File {
   }
 
   private async updateArtifactGraph(
-    execStateArtifactGraph: ExecState['artifactGraph']
+    execStateArtifactGraph: ExecState['artifactGraph'],
+    run?: string
   ) {
-    this.setArtifactGraphState(execStateArtifactGraph)
+    this.setArtifactGraphState(execStateArtifactGraph, run)
     const publicationVersion = this.artifactGraphPublicationVersion
     const ownershipVersion = this.editorOwnershipVersion
     const path = this.path
@@ -2249,11 +2251,13 @@ export class KclManager extends File {
   }
 
   private setArtifactGraphState(
-    execStateArtifactGraph: ExecState['artifactGraph']
+    execStateArtifactGraph: ExecState['artifactGraph'],
+    run?: string
   ) {
     this.artifactGraphPublicationVersion += 1
     this.artifactGraph = execStateArtifactGraph
     this.artifactIndex = buildArtifactIndex(execStateArtifactGraph)
+    phase(run, 'index.done', this.artifactIndex.length)
 
     // Push the artifact graph into the editor state so annotations/decorations update
     const editorView = this.editorView
@@ -2369,7 +2373,7 @@ export class KclManager extends File {
       this.path === pathThatExecuted
     const connection = this.engineCommandManager.connection
     const path = this.path
-    const run = traceId()
+    const run = traceId() ?? (profile ? crypto.randomUUID() : undefined)
     this.activeTraceRun = run
     mark('execute.start', {
       run,
@@ -2419,7 +2423,9 @@ export class KclManager extends File {
       // Program was not interrupted, setup the scene
       // Do not send send scene commands if the program was interrupted, go to clean up
       if (!isInterrupted) {
+        phase(run, 'lint.start')
         const diagnostics = await lintAst({
+          traceRun: run,
           ast,
           sourceCode: codeThatExecuted,
           instance: await this.systemDeps.wasmInstancePromise,
@@ -2429,6 +2435,7 @@ export class KclManager extends File {
           artifactGraph: execState.artifactGraph,
         })
         if (!isCurrent()) return
+        phase(run, 'lint.done')
         this.addDiagnostics(diagnostics)
         const wasmInstance = await this.systemDeps.wasmInstancePromise
         if (!isCurrent()) return
@@ -2443,6 +2450,7 @@ export class KclManager extends File {
       }
 
       // Check the cancellation token for this execution before applying side effects
+      phase(run, 'selection.done')
       if (this._cancelTokens.get(currentExecutionId)) {
         markOnce('code/endExecuteAst')
         completion = 'cancelled'
@@ -2458,6 +2466,7 @@ export class KclManager extends File {
         fileSettings = {}
       }
       this.fileSettings = fileSettings
+      phase(run, 'settings.done')
 
       this.logs = logs
       this.errors = errors
@@ -2475,6 +2484,7 @@ export class KclManager extends File {
           ? []
           : compilationIssuesToDiagnostics(execState.issues, code)
       )
+      phase(run, 'diagnostics.done')
       this.execState = execState
       const sourceChanged = !isCodeTheSame(
         this.lastSuccessfulCode,
@@ -2485,9 +2495,12 @@ export class KclManager extends File {
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
       }
+      phase(run, 'signals.done')
       this.ast = structuredClone(ast)
+      phase(run, 'ast.done')
       // updateArtifactGraph relies on updated executeState/variables
-      await this.updateArtifactGraph(execState.artifactGraph)
+      await this.updateArtifactGraph(execState.artifactGraph, run)
+      phase(run, 'graph.done')
       if (!isCurrent()) return
       // Failed runs report their generation too. It is null only when no run
       // reached the engine, which leaves the scene as it was.
@@ -2550,6 +2563,7 @@ export class KclManager extends File {
       let publicationChecksFinished = false
       try {
         if (isCurrent() && this.scenePreferencesChangedDuringExecution) {
+          phase(run, 'preferences.start')
           this.scenePreferencesChangedDuringExecution = false
           const ownsSettings = () =>
             isCurrent() &&
@@ -2586,6 +2600,10 @@ export class KclManager extends File {
             ]).catch(reportRejection)
           }
         }
+        if (profile && completedState) {
+          const stopping = stopProfile(run, 'publication.check')
+          if (stopping) await stopping
+        }
         if (
           completedState &&
           isCurrent() &&
@@ -2598,6 +2616,7 @@ export class KclManager extends File {
         publicationChecksFinished = true
       } finally {
         if (this.activeTraceRun === run) this.activeTraceRun = undefined
+        void stopProfile(run, 'aborted')
         mark('execute.end', {
           run,
           connection: connection?.id,

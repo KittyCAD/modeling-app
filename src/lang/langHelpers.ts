@@ -1,4 +1,5 @@
 import type { Diagnostic } from '@codemirror/lint'
+import { phase } from '@src/lib/test062Profile'
 import { lspCodeActionEvent } from '@kittycad/codemirror-lsp-client'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { LegacyAngleRefactorMeta } from '@rust/kcl-lib/bindings/LegacyAngleRefactorMeta'
@@ -57,7 +58,9 @@ export async function executeAst({
       callbacks,
       traceRun
     )
+    phase(traceRun, 'drain.start')
     await rustContext.waitForAllEngineModelingCommands()
+    phase(traceRun, 'drain.done')
     return {
       logs: [],
       errors: [],
@@ -145,6 +148,7 @@ function handleExecuteError(e: unknown): ExecutionResult {
 }
 
 export async function lintAst({
+  traceRun,
   ast,
   sourceCode,
   instance,
@@ -155,6 +159,7 @@ export async function lintAst({
 }: {
   ast: Node<Program>
   sourceCode: string
+  traceRun?: string
   instance: ModuleType
   edgeRefactorMetadata?: EdgeRefactorMeta[]
   directTagFilletMetadata?: DirectTagFilletMeta[]
@@ -163,6 +168,7 @@ export async function lintAst({
 }): Promise<Array<Diagnostic>> {
   try {
     const discovered_findings = await kclLint(ast, instance)
+    phase(traceRun, 'lint.nativeDone', discovered_findings.length)
 
     // Process findings and add any available async refactor actions.
     const z0006RefactorCache: Z0006RefactorCache = {}
