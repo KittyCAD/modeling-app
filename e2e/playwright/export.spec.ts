@@ -417,7 +417,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
   const format = 'SolidWorks (.sldprt)'
   const tag = ['@web', '@localRenderer']
   const disabledMessage =
-    'SolidWorks export isn’t enabled for this account or organization. Contact Zoo Support to request access.'
+    "SolidWorks export isn't enabled for this account or organization. Contact Zoo Support to request access."
 
   async function interceptSolidWorksExport(
     page: Page,
@@ -522,10 +522,10 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await scene.waitForSketchButtonEnabled()
         await toolbar.openPane(DefaultLayoutPaneID.Code)
         await editor.replaceCode('', source)
+        await scene.waitForModelReady()
         await expect(
           await toolbar.getFeatureTreeOperation('exportedPart', 0)
         ).toBeVisible()
-        await scene.settled()
         await page.getByTestId('export-pane-button').click()
         await page.getByRole('option', { name: format }).click()
 
