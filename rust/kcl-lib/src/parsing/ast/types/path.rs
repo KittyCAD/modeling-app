@@ -196,6 +196,12 @@ impl NodePathExt for NodePath {
                         path.push(Step::CallKwArg { index: i });
                         return Self::from_expr(&arg.arg, range, path);
                     }
+                    if node.sketch_block().is_some()
+                        && arg.label.as_ref().is_some_and(|label| label.contains_range(&range))
+                    {
+                        path.push(Step::CallKwArgs);
+                        return Some(path);
+                    }
                 }
                 if let Some(block) = &node.block
                     && block.contains_range(&range)
@@ -535,7 +541,13 @@ fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath) {
         unlabeled_path.push(Step::CallKwUnlabeledArg);
         fill_node_paths_expr(unlabeled, unlabeled_path);
     }
+    let is_sketch = node.sketch_block().is_some();
     for (i, arg) in node.arguments.iter_mut().enumerate() {
+        if is_sketch && let Some(label) = &mut arg.label {
+            let mut label_path = path.clone();
+            label_path.push(Step::CallKwArgs);
+            label.node_path = Some(label_path);
+        }
         let mut arg_path = path.clone();
         arg_path.push(Step::CallKwArg { index: i });
         fill_node_paths_expr(&mut arg.arg, arg_path);
@@ -653,6 +665,31 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange::new(start, end, ModuleId::default())
+    }
+
+    #[test]
+    fn sketch_argument_label_resolves_to_the_argument_list() {
+        let code = "@settings(kclVersion = \"3.0\")\nsketch(on = XY) {}";
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let start = code.find("on = XY").unwrap();
+        let resolved = program
+            .node_path_from_range(0, range(start, start + "on".len()))
+            .unwrap();
+        assert_eq!(
+            resolved.steps,
+            [
+                Step::ProgramBodyItem { index: 0 },
+                Step::ExpressionStatementExpr,
+                Step::CallKwArgs
+            ]
+        );
+        let BodyItem::ExpressionStatement(stmt) = &program.ast.body[0] else {
+            panic!("expected a sketch expression statement")
+        };
+        let Expr::CallExpressionKw(call) = &stmt.expression else {
+            panic!("expected a sketch call")
+        };
+        assert_eq!(call.arguments[0].label.as_ref().unwrap().node_path, Some(resolved));
     }
 
     // Simulation tests cannot call these Rust lookup and traversal functions.
