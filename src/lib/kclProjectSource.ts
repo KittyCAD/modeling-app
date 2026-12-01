@@ -1,7 +1,12 @@
+import type { ImportPath } from '@rust/kcl-lib/bindings/ImportPath'
 import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { KclManager } from '@src/lang/KclManager'
+import { traverse } from '@src/lang/queryAst'
+import { parse, resultIsOk } from '@src/lang/wasm'
 import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
+import { isErr } from '@src/lib/trap'
 
 export async function gatherKclProjectSource(
   kclManager: KclManager
@@ -21,40 +26,62 @@ export async function gatherKclProjectSource(
     )
   }
 
-  const sources = new Map([[entrypoint, kclManager.code]])
-  const imports = Object.entries(kclManager.execState.filenames).flatMap(
-    ([id, module]) =>
-      id !== '0' && module?.type === 'Local' ? [module.value] : []
-  )
-  const projectFiles = new Map<string, string>(
-    imports.length > 0 && kclManager.rustContext.hasOpenedProject
-      ? (await kclManager.rustContext.getProjectState()).map(
-          ({ path, text }) => [path, text]
-        )
-      : []
-  )
-  for (const path of imports) {
+  const entrypointSource = kclManager.code
+  const { rustContext } = kclManager
+  const [instance, projectFiles] = await Promise.all([
+    kclManager.wasmInstancePromise,
+    rustContext.hasOpenedProject ? rustContext.getProjectState() : [],
+  ])
+  const sources = new Map<string, string>()
+  for (const { path, text } of projectFiles) {
     const name = relativePath(path)
-    if (name === entrypoint) continue
-    if (!name?.endsWith(FILE_EXT)) {
-      return Promise.reject(
-        new Error('SolidWorks export supports KCL files inside this project.')
-      )
-    }
-    const source = kclManager.getPendingFileCode(path) ?? projectFiles.get(path)
+    if (name) sources.set(name, text)
+  }
+  sources.set(entrypoint, entrypointSource)
+
+  const encoder = new TextEncoder()
+  const files: KclProject['files'] = []
+  const dependencies = new Set([entrypoint])
+  for (const path of dependencies) {
+    const source = sources.get(path)
     if (source === undefined) {
       return Promise.reject(
-        new Error(`KCL source file ${name} is missing from the project.`)
+        new Error(`KCL source file ${path} is missing from the project.`)
       )
     }
-    sources.set(name, source)
+    const parsed = parse(source, instance)
+    if (isErr(parsed)) return Promise.reject(parsed)
+    if (!resultIsOk(parsed)) {
+      return Promise.reject(
+        new Error(parsed.errors[0]?.message ?? `Unable to parse ${path}.`)
+      )
+    }
+    files.push({ path, contents: Array.from(encoder.encode(source)) })
+    const imports: ImportPath[] = []
+    traverse(parsed.program, {
+      enter(node) {
+        if (node.type === 'ImportStatement') imports.push(node.path)
+      },
+    })
+    for (const dependency of imports) {
+      if (dependency.type === 'Std') continue
+      const name =
+        projectPath && dependency.type === 'Kcl'
+          ? relativePath(
+              fsZds.resolve(
+                projectPath,
+                fsZds.dirname(path),
+                dependency.filename
+              )
+            )
+          : undefined
+      if (!name?.endsWith(FILE_EXT)) {
+        return Promise.reject(
+          new Error('SolidWorks export supports KCL files inside this project.')
+        )
+      }
+      dependencies.add(name)
+    }
   }
-  const encoder = new TextEncoder()
-  return {
-    entrypoint,
-    files: Array.from(sources, ([path, source]) => ({
-      path,
-      contents: Array.from(encoder.encode(source)),
-    })),
-  }
+  return { entrypoint, files }
 }
