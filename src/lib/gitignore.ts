@@ -58,16 +58,11 @@ export function isPathIgnoredByGitignore(
   isDirectory: boolean
 ): boolean {
   const normalizedPath = toPosixPath(pathRelativeToProjectRoot)
+  let ignored = false
 
   for (const { directory, matcher } of stack) {
     if (directory) {
       if (normalizedPath === directory) {
-        if (matcher.ignores('') || matcher.ignores('.')) {
-          return true
-        }
-        if (isDirectory && matcher.ignores(`${directory}/`)) {
-          return true
-        }
         continue
       }
       if (!normalizedPath.startsWith(`${directory}/`)) {
@@ -83,15 +78,14 @@ export function isPathIgnoredByGitignore(
       continue
     }
 
-    if (matcher.ignores(pathFromGitignoreDir)) {
-      return true
-    }
-    if (isDirectory && matcher.ignores(`${pathFromGitignoreDir}/`)) {
-      return true
-    }
+    const result = matcher.test(
+      isDirectory ? `${pathFromGitignoreDir}/` : pathFromGitignoreDir
+    )
+    if (result.ignored) ignored = true
+    else if (result.unignored) ignored = false
   }
 
-  return false
+  return ignored
 }
 
 export function createGitignoreStackFromFiles(
