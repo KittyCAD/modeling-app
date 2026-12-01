@@ -1,10 +1,18 @@
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
-import type { ZDSProject } from '@src/lib/projectSession'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import type { FileEntry, Project } from '@src/lib/project'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  DEFAULT_PROJECT_LIBRARY_ID,
+  DIRECTORY_PROJECT_LIBRARY_TYPE,
+  PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  type ProjectLibrarySetting,
+} from '@src/lib/projectLibraries'
+import type { ZDSProject } from '@src/lib/projectSession'
+import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -33,7 +41,6 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -75,9 +82,11 @@ function createProject(
 
 function createServices({
   apiToken = 'token',
+  librarySettings = [],
   projectPath = '/project',
 }: {
   apiToken?: string
+  librarySettings?: ProjectLibrarySetting[]
   projectPath?: string
 } = {}) {
   const token = signal(apiToken)
@@ -89,6 +98,7 @@ function createServices({
   } as ProjectSessionService
   let settingsProjectPath = projectPath
   const currentSettings = signal({
+    app: { libraries: { current: librarySettings } },
     meta: { id: { current: projectId } },
   } as SettingsRegistryService['current']['value'])
   const settings = {
@@ -176,8 +186,21 @@ async function startRuntime(
 }
 
 describe('Zookeeper runtime', () => {
-  it('provides live Home library projects to the active session', async () => {
-    const { services } = createServices()
+  it('provides only live projects from configured directory libraries', async () => {
+    const { services } = createServices({
+      librarySettings: [
+        {
+          title: 'Local Projects',
+          path: '/library',
+          type: DIRECTORY_PROJECT_LIBRARY_TYPE,
+        },
+        {
+          title: 'Personal Cloud',
+          path: '/cloud',
+          type: CLOUD_PROJECT_LIBRARY_TYPE,
+        },
+      ],
+    })
     const entries = signal<HomeProjectEntryContribution[]>([])
     const { createZookeeperSessionController } = createControllerLoader()
     const registry = new Registry()
@@ -208,9 +231,18 @@ describe('Zookeeper runtime', () => {
         status: 'local',
         name: 'Reference',
         localProjectPath: '/library/reference',
+        libraryIds: [DEFAULT_PROJECT_LIBRARY_ID],
         readWriteAccess: true,
       } satisfies HomeProjectEntryContribution
-      entries.value = [localProject]
+      const cloudRealization = {
+        source: 'local',
+        status: 'local',
+        name: 'Cloud reference',
+        localProjectPath: '/cloud/reference',
+        libraryIds: [PERSONAL_CLOUD_PROJECT_LIBRARY_ID],
+        readWriteAccess: true,
+      } satisfies HomeProjectEntryContribution
+      entries.value = [localProject, cloudRealization]
 
       expect(libraryProjects?.value).toEqual([
         expect.objectContaining(localProject),
