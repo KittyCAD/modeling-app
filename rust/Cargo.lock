@@ -2970,8 +2970,9 @@ dependencies = [
 
 [[package]]
 name = "kittycad-modeling-cmds"
-version = "0.2.266"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0443c51d3b80bc7ecff1a699f918634c445f6b9e#0443c51d3b80bc7ecff1a699f918634c445f6b9e"
+version = "0.2.267"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae53a9912b32911b1a608771a0c62c92ab501f53397f3e3a1c7034ea57c0c123"
 dependencies = [
  "bon",
  "chrono",
@@ -3004,7 +3005,8 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros"
 version = "0.1.14"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0443c51d3b80bc7ecff1a699f918634c445f6b9e#0443c51d3b80bc7ecff1a699f918634c445f6b9e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50c9f1366e47999291754861f2362774f1c98bf478819d3788e70b978381e230"
 dependencies = [
  "kittycad-modeling-cmds-macros-impl",
  "proc-macro2",
@@ -3015,7 +3017,8 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros-impl"
 version = "0.1.15"
-source = "git+https://github.com/KittyCAD/modeling-api.git?rev=0443c51d3b80bc7ecff1a699f918634c445f6b9e#0443c51d3b80bc7ecff1a699f918634c445f6b9e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "101a9b33a3af1c80223b1e34d8d4a28c7e09b61b43fa8ad643efba35bd2cc10e"
 dependencies = [
  "proc-macro2",
  "quote",

@@ -33,7 +33,7 @@ kittycad = { version = "0.7.0", default-features = false, features = [
   "js",
   "requests",
 ] }
-kittycad-modeling-cmds = { version = "0.2.266", features = [
+kittycad-modeling-cmds = { version = "0.2.267", features = [
   "ts-rs",
   "websocket",
 ] }
@@ -112,8 +112,6 @@ debug = "line-tables-only"
 # - Publication: Cargo omits these patches from packaged manifests and removes
 #   dependency paths, keeping the declared registry version requirements.
 [patch.crates-io]
-# Use the shared command PR until it is available in a released crate.
-kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api.git", rev = "0443c51d3b80bc7ecff1a699f918634c445f6b9e" }
 kcl-api = { path = "kcl-api" }
 kcl-error = { path = "kcl-error" }
 
