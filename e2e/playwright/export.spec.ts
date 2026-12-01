@@ -472,16 +472,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
     test(
       'exports the current KCL and its imports through the modeling socket',
       { tag },
-      async ({
-        page,
-        homePage,
-        scene,
-        toolbar,
-        editor,
-        cmdBar,
-        folderSetupFn,
-        fs,
-      }) => {
+      async ({ page, homePage, scene, toolbar, cmdBar, folderSetupFn, fs }) => {
         const dependency = '@settings(kclVersion = 3.0)\nexport depth = -5mm\n'
         const source = part
           .replace('profile =', 'import depth from "depth.kcl"\nprofile =')
@@ -508,7 +499,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
           await fs.mkdir(project, { recursive: true })
           const encoder = new TextEncoder()
           for (const [name, code] of [
-            ['main.kcl', part],
+            ['main.kcl', source],
             ['depth.kcl', dependency],
             ['scratch.kcl', part],
           ]) {
@@ -519,9 +510,6 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
           }
         })
         await homePage.openProject('solidworks-enabled')
-        await scene.waitForSketchButtonEnabled()
-        await toolbar.openPane(DefaultLayoutPaneID.Code)
-        await editor.replaceCode('', source)
         await scene.waitForModelReady()
         await expect(
           await toolbar.getFeatureTreeOperation('exportedPart', 0)
