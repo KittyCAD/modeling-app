@@ -1,7 +1,12 @@
 import { join } from 'path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { createLiteral } from '@src/lang/create'
-import { getNodeFromPath, traverse } from '@src/lang/queryAst'
+import { moveValueIntoNewVariable } from '@src/lang/modifyAst'
+import {
+  getNodeFromPath,
+  isNodeSafeToReplace,
+  traverse,
+} from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { topLevelRange } from '@src/lang/util'
 import type { Expr, Literal, Program } from '@src/lang/wasm'
@@ -146,6 +151,47 @@ describe('sketch block application contracts', () => {
     expect(source.slice(result.node.start, result.node.end)).toBe(
       'point(at = [var 7mm, var 8mm])'
     )
+  })
+
+  it('rejects converting a whole sketch that uses a function-local plane to a variable', () => {
+    const sketch = `sketch(on = localPlane) {
+    marker = point(at = [7mm, 0mm])
+  }`
+    const code = `@settings(kclVersion = "3.0")
+
+fn makeProfile() {
+  localPlane = XY
+  profile = ${sketch}
+  return profile
+}
+`
+    const ast = assertParse(code, instance)
+    const start = code.indexOf(sketch)
+    const range = topLevelRange(start, start + sketch.length)
+    expect(isNodeSafeToReplace(ast, range, instance)).toMatchObject({
+      isSafe: false,
+    })
+    const { modifiedAst } = moveValueIntoNewVariable(
+      ast,
+      {},
+      range,
+      'extracted',
+      instance
+    )
+    expect(recast(modifiedAst, instance)).toBe(code)
+  })
+
+  it('converts a literal inside a sketch to a variable', () => {
+    const { modifiedAst } = moveValueIntoNewVariable(
+      transportedAst(),
+      {},
+      selection('7mm\n'),
+      'width',
+      instance
+    )
+    const edited = recast(modifiedAst, instance)
+    expect(edited).toContain('width = 7mm')
+    expect(edited).toContain('size = width')
   })
 
   it('edits a selected binding without changing the other sketch or its comments', () => {

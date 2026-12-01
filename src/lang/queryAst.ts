@@ -595,6 +595,7 @@ export function isNodeSafeToReplacePath(
       !hasPipeSub &&
       isIdentifierCallee &&
       acceptedNodeTypes.includes((finVal as any)?.type) &&
+      !isSketchBlock(finVal as Expr) &&
       finPath.map(([_, type]) => type).includes('VariableDeclaration'),
     value: finVal as Expr,
     replacer: replaceNodeWithIdentifier,
