@@ -561,10 +561,6 @@ export function createProjectReferenceCommands(deps: {
         return listFiles(parsed.request.arguments)
       case 'projects.read_file':
         return readFile(parsed.request.arguments)
-      default:
-        return Promise.reject(
-          new ProjectReferenceCommandError('Unknown client command.')
-        )
     }
   }
 
