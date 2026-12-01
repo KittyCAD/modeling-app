@@ -2,13 +2,11 @@ import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
-import Fuse from 'fuse.js'
+import {
+  createProjectSearch,
+  type SearchableProject,
+} from '@src/lib/projectSearch'
 import { useMemo, useRef, useState } from 'react'
-
-type SearchableProject = {
-  name?: string
-  title?: string
-}
 
 export function useProjectSearch<T extends SearchableProject>(
   projects: T[] | undefined
@@ -22,14 +20,7 @@ export function useProjectSearch<T extends SearchableProject>(
   const searchKey = JSON.stringify(searchableProjects)
   // biome-ignore lint/correctness/useExhaustiveDependencies: searchKey contains the ordered fields Fuse indexes, excluding metadata-only changes.
   const fuse = useMemo(
-    () =>
-      new Fuse(searchableProjects, {
-        keys: [
-          { name: 'title', weight: 0.8 },
-          { name: 'name', weight: 0.2 },
-        ],
-        includeScore: true,
-      }),
+    () => createProjectSearch(searchableProjects),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- searchKey contains the ordered fields Fuse indexes.
     [searchKey]
   )

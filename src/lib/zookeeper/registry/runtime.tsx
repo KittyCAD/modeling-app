@@ -11,10 +11,12 @@ import env, { getEnvironmentNameFromEnv } from '@src/env'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
+import { isDesktop } from '@src/lib/isDesktop'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
+import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   projectLibrariesFromSettings,
@@ -418,17 +420,23 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const layout = computed(() => layoutInputs.layoutService.current.value)
     const libraryProjects = computed(() => {
       const settings = settingsInputs.settingsService.current.value
-      const directoryLibraryIds = new Set(
-        projectLibrariesFromSettings(
-          settings?.current.value.app.libraries.current ?? []
-        )
-          .filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
-          .map(({ id }) => id)
-      )
+      const directoryLibraries = projectLibrariesFromSettings(
+        settings?.current.value.app.libraries.current ?? []
+      ).filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
       return homeProjectsInputs.homeProjectEntriesFacet.value.filter(
         (project) =>
-          Boolean(project.localProjectPath) &&
-          project.libraryIds?.some((id) => directoryLibraryIds.has(id))
+          project.source === 'local' &&
+          directoryLibraries.some(
+            (library) =>
+              project.localProjectPath &&
+              project.libraryIds?.includes(library.id) &&
+              Boolean(
+                getRelativePathIfContained(
+                  library.path,
+                  project.localProjectPath
+                )
+              )
+          )
       )
     })
     const runtime = createZookeeperRuntime({
@@ -437,7 +445,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       fileOperations: computed(
         () => fileOperationsInputs.fileOperationsService.current.value
       ),
-      libraryProjects,
+      libraryProjects: isDesktop() ? libraryProjects : undefined,
       projectSession: computed(
         () => projectSessionInputs.projectSession.current.value
       ),

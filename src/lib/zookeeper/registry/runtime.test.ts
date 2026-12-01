@@ -3,12 +3,15 @@ import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DEFAULT_PROJECT_LIBRARY_ID,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  projectLibraryFromSetting,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
@@ -42,7 +45,9 @@ import {
   settingsService,
 } from '@src/registry/contracts/settings'
 import { contribute, provide, Registry } from 'plankton'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
 
 const projectId = '24d8709c-8d07-4855-9357-f20d7d35a499'
 const otherProjectId = 'cba9f0c5-5552-4b50-af44-0fa6fb548a3b'
@@ -100,7 +105,7 @@ function createServices({
   const currentSettings = signal({
     app: { libraries: { current: librarySettings } },
     meta: { id: { current: projectId } },
-  } as SettingsRegistryService['current']['value'])
+  })
   const settings = {
     actor: {
       getSnapshot: () => ({
@@ -114,6 +119,7 @@ function createServices({
 
   return {
     currentProject,
+    currentSettings,
     projectFixture,
     services: {
       auth: signal({ isLoggedIn, token } as AuthRegistryService),
@@ -132,7 +138,7 @@ function createServices({
           ...currentSettings.value.meta,
           id: { ...currentSettings.value.meta.id, current: id },
         },
-      } as SettingsRegistryService['current']['value']
+      }
     },
     token,
   }
@@ -186,72 +192,109 @@ async function startRuntime(
 }
 
 describe('Zookeeper runtime', () => {
-  it('provides only live projects from configured directory libraries', async () => {
-    const { services } = createServices({
-      librarySettings: [
-        {
-          title: 'Local Projects',
-          path: '/library',
-          type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-        },
-        {
-          title: 'Personal Cloud',
-          path: '/cloud',
-          type: CLOUD_PROJECT_LIBRARY_TYPE,
-        },
-      ],
-    })
-    const entries = signal<HomeProjectEntryContribution[]>([])
-    const { createZookeeperSessionController } = createControllerLoader()
-    const registry = new Registry()
-    vi.doMock('@src/lib/zookeeper/registry/controller', () => ({
-      createZookeeperSessionController,
-    }))
-
-    try {
-      await registry.configure([
-        zookeeperRuntimeRegistryItem,
-        contribute(homeProjectEntriesFacet, () => entries.value),
-        provide(authService, services.auth.value),
-        provide(billingService, services.billing.value),
-        provide(fileOperationsService, services.fileOperations.value),
-        provide(projectOperationsService, services.projectOperations.value),
-        provide(projectSession, services.projectSession.value),
-        provide(settingsService, services.settings.value),
-      ])
-      await vi.waitFor(() => {
-        expect(createZookeeperSessionController).toHaveBeenCalledOnce()
-      })
-      const libraryProjects =
-        createZookeeperSessionController.mock.calls[0]?.[0].libraryProjects
-      expect(libraryProjects?.value).toEqual([])
-
-      const localProject = {
-        source: 'local',
-        status: 'local',
-        name: 'Reference',
-        localProjectPath: '/library/reference',
-        libraryIds: [DEFAULT_PROJECT_LIBRARY_ID],
-        readWriteAccess: true,
-      } satisfies HomeProjectEntryContribution
-      const cloudRealization = {
-        source: 'local',
-        status: 'local',
-        name: 'Cloud reference',
-        localProjectPath: '/cloud/reference',
-        libraryIds: [PERSONAL_CLOUD_PROJECT_LIBRARY_ID],
-        readWriteAccess: true,
-      } satisfies HomeProjectEntryContribution
-      entries.value = [localProject, cloudRealization]
-
-      expect(libraryProjects?.value).toEqual([
-        expect.objectContaining(localProject),
-      ])
-    } finally {
-      vi.doUnmock('@src/lib/zookeeper/registry/controller')
-      await registry.dispose()
-    }
+  beforeAll(async () => {
+    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   })
+  it.each([true, false])(
+    'only provides configured directory projects on desktop: %s',
+    async (desktop) => {
+      vi.mocked(isDesktop).mockReturnValue(desktop)
+      const otherLibrary = projectLibraryFromSetting({
+        title: 'Other directory',
+        type: DIRECTORY_PROJECT_LIBRARY_TYPE,
+        path: '/other-library',
+      })
+      const { services, currentSettings } = createServices({
+        librarySettings: [
+          {
+            title: 'Local Projects',
+            path: '/library',
+            type: DIRECTORY_PROJECT_LIBRARY_TYPE,
+          },
+          {
+            title: 'Personal Cloud',
+            path: '/cloud',
+            type: CLOUD_PROJECT_LIBRARY_TYPE,
+          },
+          otherLibrary,
+        ],
+      })
+      const entries = signal<HomeProjectEntryContribution[]>([])
+      const { createZookeeperSessionController } = createControllerLoader()
+      const registry = new Registry()
+      vi.doMock('@src/lib/zookeeper/registry/controller', () => ({
+        createZookeeperSessionController,
+      }))
+
+      try {
+        await registry.configure([
+          zookeeperRuntimeRegistryItem,
+          contribute(homeProjectEntriesFacet, () => entries.value),
+          provide(authService, services.auth.value),
+          provide(billingService, services.billing.value),
+          provide(fileOperationsService, services.fileOperations.value),
+          provide(projectOperationsService, services.projectOperations.value),
+          provide(projectSession, services.projectSession.value),
+          provide(settingsService, services.settings.value),
+        ])
+        await vi.waitFor(() => {
+          expect(createZookeeperSessionController).toHaveBeenCalledOnce()
+        })
+        const libraryProjects =
+          createZookeeperSessionController.mock.calls[0]?.[0].libraryProjects
+        expect(libraryProjects?.value).toEqual(desktop ? [] : undefined)
+
+        const localProject = {
+          source: 'local',
+          status: 'local',
+          name: 'Reference',
+          localProjectPath: '/library/reference',
+          libraryIds: [DEFAULT_PROJECT_LIBRARY_ID],
+          readWriteAccess: true,
+        } satisfies HomeProjectEntryContribution
+        const cloudRealization = {
+          source: 'local',
+          status: 'local',
+          name: 'Cloud reference',
+          localProjectPath: '/cloud/reference',
+          libraryIds: [PERSONAL_CLOUD_PROJECT_LIBRARY_ID],
+          readWriteAccess: true,
+        } satisfies HomeProjectEntryContribution
+        const otherLocalProject = {
+          ...localProject,
+          name: 'Other reference',
+          localProjectPath: '/other-library/reference',
+          libraryIds: [otherLibrary.id],
+        }
+        entries.value = [
+          localProject,
+          otherLocalProject,
+          cloudRealization,
+          { ...localProject, localProjectPath: '/elsewhere/reference' },
+          { ...localProject, libraryIds: ['unconfigured'] },
+          { ...localProject, source: 'remote' },
+        ]
+
+        expect(libraryProjects?.value).toEqual(
+          desktop
+            ? [
+                expect.objectContaining(localProject),
+                expect.objectContaining(otherLocalProject),
+              ]
+            : undefined
+        )
+        currentSettings.value = {
+          ...currentSettings.value,
+          app: { libraries: { current: [] } },
+        }
+        expect(libraryProjects?.value).toEqual(desktop ? [] : undefined)
+      } finally {
+        vi.mocked(isDesktop).mockReturnValue(false)
+        vi.doUnmock('@src/lib/zookeeper/registry/controller')
+        await registry.dispose()
+      }
+    }
+  )
 
   it('starts without waiting for the pane once auth is hydrated', async () => {
     const { services, token } = createServices({ apiToken: '' })

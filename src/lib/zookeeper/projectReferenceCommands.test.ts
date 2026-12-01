@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import path from 'node:path'
+import nodePath from 'node:path'
 import { signal } from '@preact/signals-core'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -11,12 +11,14 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
+const projectRoot = nodePath.resolve('/private/library/TRUCK')
+
 const localProject: HomeProjectEntry = {
   id: 'local:/private/library/TRUCK',
   source: 'local',
   status: 'local',
   name: 'TRUCK',
-  localProjectPath: '/private/library/TRUCK',
+  localProjectPath: projectRoot,
   readWriteAccess: true,
 }
 const cloudProject: HomeProjectEntry = {
@@ -53,24 +55,24 @@ function fixture(
     if (ignoreRules !== undefined) {
       return new TextEncoder().encode(ignoreRules)
     }
-    if (path === '/private/library/TRUCK/main.kcl') {
+    if (path === nodePath.join(projectRoot, 'main.kcl')) {
       return new TextEncoder().encode('wheel = circle(10)')
     }
     return new TextEncoder().encode('')
   })
   const readDirectory = vi.fn(
     async (path: string): Promise<readonly string[]> => {
-      if (path === '/private/library/TRUCK') {
+      if (path === projectRoot) {
         return [
           'main.kcl',
           'project.toml',
-          'secrets.toml',
+          'README.md',
           '.env',
           'assets',
           'parts',
         ]
       }
-      if (path === '/private/library/TRUCK/parts') {
+      if (path === nodePath.join(projectRoot, 'parts')) {
         return ['wheel.kcl']
       }
       return []
@@ -78,12 +80,12 @@ function fixture(
   )
   const stat = vi.fn(async (path: string) => ({
     kind:
-      path === '/private/library/TRUCK' ||
-      path.endsWith('/assets') ||
-      path.endsWith('/parts')
+      path === projectRoot ||
+      path.endsWith(`${nodePath.sep}assets`) ||
+      path.endsWith(`${nodePath.sep}parts`)
         ? 'directory'
         : 'file',
-    size: path.endsWith('/.gitignore')
+    size: path.endsWith(`${nodePath.sep}.gitignore`)
       ? (options.gitignoreFiles?.[path]?.length ?? 0)
       : 20,
   }))
@@ -184,6 +186,41 @@ describe('Zookeeper project reference commands', () => {
     const response = await request('projects.search', { query: 'TRUCK' }, 2)
     expect(response.status).toBe('rejected')
     expect(response.error).toBe('The command catalog changed.')
+  })
+
+  it('uses Home fuzzy matching for project titles and names', async () => {
+    const { request } = fixture({
+      initialEntries: [{ ...localProject, title: 'Wheel assembly' }],
+    })
+    for (const query of ['wheal assembly', 'TRUCK']) {
+      expect(
+        (await request('projects.search', { query })).result?.projects
+      ).toHaveLength(1)
+    }
+  })
+
+  it('reads other UTF-8 text files and rejects binary content', async () => {
+    const { request, readFile } = fixture()
+    const projectId = await searchProjectId(request, 'TRUCK')
+    for (const [path, content] of [
+      ['README.md', '# Assembly notes'],
+      ['dimensions.csv', 'width,height\n20,40\n'],
+    ]) {
+      readFile.mockResolvedValueOnce(new TextEncoder().encode(content))
+      expect(
+        (await request('projects.read_file', { project_id: projectId, path }))
+          .result?.content
+      ).toBe(content)
+    }
+    readFile.mockResolvedValueOnce(new Uint8Array([65, 1, 66]))
+    expect(
+      (
+        await request('projects.read_file', {
+          project_id: projectId,
+          path: 'part.bin',
+        })
+      ).status
+    ).toBe('rejected')
   })
 
   it('rejects invalid arguments and unknown command IDs', async () => {
@@ -305,9 +342,12 @@ describe('Zookeeper project reference commands', () => {
 
     finishRead(['main.kcl'])
     await vi.waitFor(() =>
-      expect(stat).toHaveBeenCalledWith('/private/library/TRUCK/main.kcl', {
-        followSymlinks: false,
-      })
+      expect(stat).toHaveBeenCalledWith(
+        nodePath.join(projectRoot, 'main.kcl'),
+        {
+          followSymlinks: false,
+        }
+      )
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sent.some((frame) => frame.request_id === 'in-flight-read')).toBe(
@@ -348,7 +388,7 @@ describe('Zookeeper project reference commands', () => {
 
   it('lists and reads nested KCL without opening or writing the source', async () => {
     const { fileOperations, readFile, request } = fixture()
-    const absolutePath = '/private/library/TRUCK/parts/wheel.kcl'
+    const absolutePath = nodePath.join(projectRoot, 'parts', 'wheel.kcl')
     const content = 'wheel = circle(12)'
     readFile.mockResolvedValueOnce(new TextEncoder().encode(content))
     const projectId = await searchProjectId(request, 'TRUCK')
@@ -359,6 +399,7 @@ describe('Zookeeper project reference commands', () => {
       'main.kcl',
       'parts/wheel.kcl',
       'project.toml',
+      'README.md',
     ])
     const read = await request('projects.read_file', {
       project_id: projectId,
@@ -389,18 +430,18 @@ describe('Zookeeper project reference commands', () => {
   })
 
   it('honors root and nested .gitignore rules in listings and direct reads', async () => {
-    const root = '/private/library/TRUCK'
+    const root = projectRoot
     const { readFile, request } = fixture({
       gitignoreFiles: {
-        [`${root}/.gitignore`]: '/main.kcl\n/assets/\n',
-        [`${root}/parts/.gitignore`]: '/wheel.kcl\n',
+        [nodePath.join(root, '.gitignore')]: '/main.kcl\n/assets/\n',
+        [nodePath.join(root, 'parts', '.gitignore')]: '/wheel.kcl\n',
       },
     })
     const projectId = await searchProjectId(request, 'TRUCK')
     const listing = await request('projects.list_files', {
       project_id: projectId,
     })
-    expect(listing.result?.files).toEqual(['project.toml'])
+    expect(listing.result?.files).toEqual(['project.toml', 'README.md'])
 
     for (const path of ['main.kcl', 'parts/wheel.kcl', 'assets/ignored.kcl']) {
       const read = await request('projects.read_file', {
@@ -409,13 +450,13 @@ describe('Zookeeper project reference commands', () => {
       })
       expect(read.status).toBe('rejected')
       expect(readFile.mock.calls.map(([filePath]) => filePath)).not.toContain(
-        `${root}/${path}`
+        nodePath.join(root, path)
       )
     }
   })
 
   it('rejects listing and direct reads when the bounded rules read fails', async () => {
-    const ignorePath = '/private/library/TRUCK/.gitignore'
+    const ignorePath = nodePath.join(projectRoot, '.gitignore')
     const { readFile, request } = fixture({
       gitignoreFiles: { [ignorePath]: '/main.kcl\n' },
     })
@@ -456,28 +497,36 @@ describe('Zookeeper project reference commands', () => {
     expect(readFile).not.toHaveBeenCalled()
   })
 
-  it('blocks real desktop file and directory symlinks outside the project', async () => {
-    const temp = await mkdtemp(path.join(tmpdir(), 'zds-project-reference-'))
-    const root = path.join(temp, 'project')
-    const outside = path.join(temp, 'outside')
+  it('blocks real desktop symlinks and Windows junctions outside the project', async () => {
+    const temp = await mkdtemp(
+      nodePath.join(tmpdir(), 'zds-project-reference-')
+    )
+    const root = nodePath.join(temp, 'project')
+    const outside = nodePath.join(temp, 'outside')
     const runtime = createFileOperationsScheduler(nodeFileSystem.impl)
     try {
       await mkdir(root)
       await mkdir(outside)
-      await writeFile(path.join(root, 'main.kcl'), 'cube = 1')
-      await writeFile(path.join(outside, 'secret.kcl'), 'secret = 1')
-      await writeFile(path.join(outside, '.gitignore'), '/main.kcl\n')
+      await writeFile(nodePath.join(root, 'main.kcl'), 'cube = 1')
+      await writeFile(nodePath.join(outside, 'secret.kcl'), 'secret = 1')
+      await writeFile(nodePath.join(outside, '.gitignore'), '/main.kcl\n')
       await symlink(
-        path.join(outside, '.gitignore'),
-        path.join(root, '.gitignore'),
-        'file'
+        outside,
+        nodePath.join(root, 'linked'),
+        process.platform === 'win32' ? 'junction' : 'dir'
       )
-      await symlink(outside, path.join(root, 'linked'), 'dir')
-      await symlink(
-        path.join(outside, 'secret.kcl'),
-        path.join(root, 'secret.kcl'),
-        'file'
-      )
+      if (process.platform !== 'win32') {
+        await symlink(
+          nodePath.join(outside, '.gitignore'),
+          nodePath.join(root, '.gitignore'),
+          'file'
+        )
+        await symlink(
+          nodePath.join(outside, 'secret.kcl'),
+          nodePath.join(root, 'secret.kcl'),
+          'file'
+        )
+      }
       const { request } = fixture({
         initialEntries: [{ ...localProject, localProjectPath: root }],
         fileOperations: runtime.operations,
@@ -488,7 +537,11 @@ describe('Zookeeper project reference commands', () => {
         project_id: projectId,
       })
       expect(listing.result?.files).toEqual(['main.kcl'])
-      for (const forbiddenPath of ['secret.kcl', 'linked/secret.kcl']) {
+      const forbiddenPaths =
+        process.platform === 'win32'
+          ? ['linked/secret.kcl']
+          : ['secret.kcl', 'linked/secret.kcl']
+      for (const forbiddenPath of forbiddenPaths) {
         const read = await request('projects.read_file', {
           project_id: projectId,
           path: forbiddenPath,
