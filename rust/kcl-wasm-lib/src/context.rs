@@ -210,9 +210,7 @@ impl Context {
         self.execute_typed(program_ast_json, path, settings)
             .await
             .and_then(|outcome| {
-                JsValue::from_serde(&outcome).map_err(|e| {
-                    // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-                    // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
+                crate::history::serialize_delta(outcome).map_err(|e| {
                     KclErrorWithOutputs::no_outputs(KclError::internal(format!(
                         "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
                     )))

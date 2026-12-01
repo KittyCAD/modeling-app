@@ -11,6 +11,10 @@ publish = false
 crate-type = ["cdylib"]
 bench = false
 
+[[example]]
+name = "history_probe"
+crate-type = ["cdylib"]
+
 [features]
 dhat-heap = ["kcl-lib/dhat-heap"]
 

@@ -5,6 +5,8 @@ mod api;
 #[cfg(target_arch = "wasm32")]
 mod context;
 #[cfg(target_arch = "wasm32")]
+mod history;
+#[cfg(target_arch = "wasm32")]
 mod lsp;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
