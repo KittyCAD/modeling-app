@@ -1,4 +1,5 @@
 import type { ReadonlySignal } from '@preact/signals-core'
+import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
@@ -166,7 +167,8 @@ function isSafeRelativePath(path: string): boolean {
 function isReadableFile(path: string): boolean {
   return (
     isSafeRelativePath(path) &&
-    (path === 'project.toml' || fsZds.extname(path).toLowerCase() === '.kcl')
+    (path === PROJECT_SETTINGS_FILE_NAME ||
+      fsZds.extname(path).toLowerCase() === FILE_EXT)
   )
 }
 
