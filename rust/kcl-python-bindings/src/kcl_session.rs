@@ -4,6 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use kittycad_modeling_cmds::ImageFormat;
+use kittycad_modeling_cmds::format::Export3dFormat;
+use kittycad_modeling_cmds::format::KclExportFormat;
+use kittycad_modeling_cmds::format::SldprtExportOptions;
+use kittycad_modeling_cmds::kcl_project::KclProject;
 use kittycad_modeling_cmds::shared::FileExportFormat;
 use kittycad_modeling_cmds::websocket::RawFile;
 use pyo3::Py;
@@ -24,6 +28,7 @@ use crate::bridge::physical_properties::PhysicalPropertiesRequest;
 use crate::bridge::physical_properties::PhysicalPropertiesResponse;
 use crate::bridge::sketch_constraints::SketchConstraintReport;
 use crate::execute_in_context;
+use crate::into_kcl_exception;
 use crate::into_miette_for_parse;
 use crate::into_rich_error;
 use crate::load_and_parse;
@@ -45,15 +50,26 @@ pub struct KclSession {
 }
 
 struct SessionState {
-    ctx: Mutex<Option<kcl_lib::ExecutorContext>>,
+    connection: Mutex<Option<SessionConnection>>,
     state: Mutex<kcl_lib::ExecState>,
     program: kcl_lib::Program,
     outcome: ExecOutcome,
 }
 
+#[derive(Clone)]
+struct SessionConnection {
+    ctx: kcl_lib::ExecutorContext,
+    // Keep the exact upload for source-based commands until this connection closes.
+    project: Option<Arc<KclProject>>,
+}
+
 impl SessionState {
     async fn context(&self) -> PyResult<kcl_lib::ExecutorContext> {
-        self.ctx
+        Ok(self.connection().await?.ctx)
+    }
+
+    async fn connection(&self) -> PyResult<SessionConnection> {
+        self.connection
             .lock()
             .await
             .clone()
@@ -124,7 +140,7 @@ impl KclSession {
 
     /// After calling this, calling any methods that use the connection will raise an exception.
     pub async fn close(&mut self) -> PyResult<()> {
-        let Some(ctx) = self.executed_kcl.ctx.lock().await.take() else {
+        let Some(SessionConnection { ctx, .. }) = self.executed_kcl.connection.lock().await.take() else {
             return Ok(());
         };
         spawn_py(async move {
@@ -190,6 +206,24 @@ impl KclSession {
                 export_format,
             )
             .await;
+            ctx.engine.take_responses().await;
+            result
+        })
+        .await
+    }
+
+    /// Export the executed KCL project to a native SolidWorks part.
+    /// SolidWorks export must be enabled for the authenticated account or organization.
+    pub async fn export_sldprt(&self) -> PyResult<Vec<RawFile>> {
+        let SessionConnection { ctx, project } = self.executed_kcl.connection().await?;
+        let project =
+            project.ok_or_else(|| PyException::new_err("SolidWorks export requires a hosted modeling session"))?;
+        let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
+        spawn_py(async move {
+            let result = ctx
+                .export_with_source(format, Some(Arc::unwrap_or_clone(project)), None)
+                .await
+                .map_err(into_kcl_exception);
             ctx.engine.take_responses().await;
             result
         })
@@ -311,7 +345,7 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
 
     // Failures here should keep the execution outcome, so that users can still
     // call sketch report or sketch debug visualization.
-    let inner = match execute_in_context(&ctx, &mut state, &program).await {
+    let (inner, project) = match execute_in_context(&ctx, &mut state, &program).await {
         Ok(result) => result,
         Err(err) => {
             ctx.close().await;
@@ -329,7 +363,10 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
 
     // Execution succeeded, return the data.
     let executed_kcl = Arc::new(SessionState {
-        ctx: Mutex::new(Some(ctx)),
+        connection: Mutex::new(Some(SessionConnection {
+            ctx,
+            project: project.map(Arc::new),
+        })),
         state: Mutex::new(state),
         program,
         outcome,
@@ -364,5 +401,25 @@ mod tests {
         session.close().await.unwrap();
         session.executed_kcl.context().await.unwrap_err();
         assert!(session.outcome().report_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn native_export_requires_an_open_hosted_session() {
+        let mut session = new_kcl_session_impl(
+            KclInput::Code("@settings(kclVersion = 3.0)\nvalue = 1".to_owned()),
+            crate::ContextParams {
+                mock: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let error = session.export_sldprt().await.unwrap_err();
+        assert!(error.to_string().contains("requires a hosted modeling session"));
+
+        session.close().await.unwrap();
+        let error = session.export_sldprt().await.unwrap_err();
+        assert!(error.to_string().contains("Connection already closed"));
     }
 }

@@ -122,6 +122,11 @@ pub mod lsp_support {
 
         pub mod cache {
             pub use crate::execution::cache::Cache;
+
+            #[cfg(feature = "lsp-test-util")]
+            pub async fn retained_environment_count(cache: &Cache) -> Option<usize> {
+                Some(cache.read_old_memory().await?.stack.memory.envs_with_bindings())
+            }
         }
 
         pub mod typed_path {
@@ -222,6 +227,9 @@ pub use runtime_flags::KclRuntimeFlags;
 pub use runtime_flags::RuntimeFlag;
 pub use runtime_flags::kcl_runtime_flags;
 pub use runtime_flags::set_kcl_runtime_flags;
+/// E2E fault injection ONLY. NEVER expose this switch in shipped builds.
+#[cfg(feature = "e2e-fault-injection")]
+pub static PANIC_ON_NEXT_PARSE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 pub use settings::types::Configuration;
 pub use settings::types::project::ProjectConfiguration;
 #[cfg(not(target_arch = "wasm32"))]

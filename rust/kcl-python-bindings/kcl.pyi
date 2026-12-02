@@ -51,6 +51,8 @@ __all__ = [
     "PlyStorage",
     "Point3d",
     "RawFile",
+    "RhinoExportOptions",
+    "RhinoImportOptions",
     "SketchConstraintReport",
     "SketchConstraintStatus",
     "SldprtImportOptions",
@@ -64,6 +66,8 @@ __all__ = [
     "StlImportOptions",
     "StlStorage",
     "System",
+    "TessellationMode",
+    "TessellationOptions",
     "UnitAngle",
     "UnitArea",
     "UnitDensity",
@@ -455,6 +459,18 @@ class InputFormat3d:
         def __len__(self) -> builtins.int: ...
         def __getitem__(self, key: builtins.int, /) -> typing.Any: ...
     
+    @typing.final
+    class Rhino(InputFormat3d):
+        r"""
+        Rhino (3dm) file format
+        """
+        __match_args__ = ("_0",)
+        @property
+        def _0(self) -> zooRhinoImportOptions: ...
+        def __new__(cls, _0: zooRhinoImportOptions) -> InputFormat3d.Rhino: ...
+        def __len__(self) -> builtins.int: ...
+        def __getitem__(self, key: builtins.int, /) -> typing.Any: ...
+    
     ...
 
 @typing.final
@@ -532,6 +548,11 @@ class KclSession:
         r"""
         Get 3D files containing this model.
         It is NOT safe to concurrently call methods on this object. Only call one of measure, export, etc at a time.
+        """
+    async def export_sldprt(self) -> builtins.list[RawFile]:
+        r"""
+        Export the executed KCL project to a native SolidWorks part.
+        SolidWorks export must be enabled for the authenticated account or organization.
         """
 
 @typing.final
@@ -686,6 +707,26 @@ class RawFile:
     def name(self) -> builtins.str: ...
 
 @typing.final
+class RhinoExportOptions:
+    r"""
+    Options for exporting 3DM.
+    """
+    def __new__(cls) -> RhinoExportOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
+@typing.final
+class RhinoImportOptions:
+    r"""
+    Options for importing 3DM.
+    """
+    def __new__(cls) -> RhinoImportOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
+@typing.final
 class SketchConstraintReport:
     r"""
     Grouped report of all sketches by constraint status.
@@ -832,6 +873,16 @@ class System:
     ...
 
 @typing.final
+class TessellationOptions:
+    r"""
+    Controls mesh generation for mesh exports.
+    """
+    def __new__(cls) -> TessellationOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
+@typing.final
 class Axis(enum.Enum):
     r"""
     Co-ordinate axis specifier.
@@ -951,6 +1002,10 @@ class FileExportFormat(enum.Enum):
     Stl = ...
     r"""
     The STL file format. <https://en.wikipedia.org/wiki/STL_(file_format)>
+    """
+    Rhino = ...
+    r"""
+    The 3DM file format. <https://deepwiki.com/mcneel/rhino3dm/6.1-3dm-file-format>
     """
 
 @typing.final
@@ -1121,6 +1176,20 @@ class StlStorage(enum.Enum):
     Binary STL encoding.
     
     This is the default setting.
+    """
+
+@typing.final
+class TessellationMode(enum.Enum):
+    r"""
+    Selects the purpose of the generated mesh.
+    """
+    Visual = ...
+    r"""
+    Generate a mesh for visualization.
+    """
+    Accurate = ...
+    r"""
+    Generate a mesh with the accurate tessellation settings.
     """
 
 @typing.final

@@ -1,12 +1,17 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
-
 import {
   checkIfPaneIsOpen,
   closePane,
   openPane,
-  sansWhitespace,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/paneSupport'
+import { sansWhitespace } from '@e2e/playwright/lib/textAssertions'
+import {
+  editorSelector,
+  openKclCodePanel,
+  toNormalizedCode,
+} from '@e2e/playwright/lib/editorSupport'
+import { test } from '@playwright/test'
 
 interface EditorState {
   activeLines: Array<string>
@@ -266,5 +271,30 @@ export class EditorFixture {
     if (!wasPaneOpen) {
       await this.closePane()
     }
+  }
+
+  openPaneAndRevealCode = () => openKclCodePanel(this.page)
+
+  async expectNormalizedCode(code: string) {
+    const editor = this.page.locator(editorSelector)
+    return expect
+      .poll(async () => {
+        try {
+          const text = await editor.textContent()
+          return toNormalizedCode(text ?? '')
+        } catch (e) {
+          console.log(e)
+          return ''
+        }
+      })
+      .toContain(toNormalizedCode(code))
+  }
+
+  pasteCode = async (code: string) => {
+    return test?.step('Paste in KCL code', async () => {
+      const editor = this.page.locator(editorSelector)
+      await editor.fill(code)
+      await this.expectNormalizedCode(code)
+    })
   }
 }

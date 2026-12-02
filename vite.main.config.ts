@@ -15,6 +15,7 @@ import {
   ignoredWatchPathGlobs,
   pluginHotRestart,
 } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
@@ -79,6 +80,7 @@ export default defineConfig((env) => {
       },
     },
     plugins: [
+      wasmFactory(),
       pluginHotRestart('restart'),
       viteJsPluginReact({
         babel: {
@@ -90,7 +92,7 @@ export default defineConfig((env) => {
       lezer(),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
     define,
   }

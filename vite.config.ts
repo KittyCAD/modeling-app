@@ -7,6 +7,7 @@ import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig(({ command, mode }) => {
   return {
@@ -17,6 +18,7 @@ export default defineConfig(({ command, mode }) => {
         process.env.VERCEL_GIT_COMMIT_SHA
       ),
     },
+    optimizeDeps: { include: ['fzstd'] },
     server: {
       open: true,
       port: 3000,
@@ -120,6 +122,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      wasmFactory(),
       nodePolyfills({
         include: ['path'],
       }),
@@ -140,7 +143,8 @@ export default defineConfig(({ command, mode }) => {
       }),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      format: 'es',
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
   }
 })
