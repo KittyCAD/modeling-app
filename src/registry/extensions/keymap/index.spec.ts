@@ -419,6 +419,8 @@ describe('keymap extension', () => {
   it.each([
     '/project/cloud-id/telemetry',
     '/local/%2Fprojects%2Fpart/telemetry',
+    '/project/cloud-id/telemetry?pool=existing',
+    '/local/%2Fprojects%2Fpart/telemetry?pool=existing',
   ])('opens Settings from %s using its project root', async (pathname) => {
     window.history.replaceState(null, '', pathname)
     const registry = await createRegistryWithKeymapItems([
@@ -442,7 +444,13 @@ describe('keymap extension', () => {
         { source: 'global' }
       )
       expect(window.location.pathname).toBe(
-        pathname.replace('/telemetry', '/settings')
+        new URL(pathname, window.location.origin).pathname.replace(
+          '/telemetry',
+          '/settings'
+        )
+      )
+      expect(new URLSearchParams(window.location.search).get('pool')).toBe(
+        new URL(pathname, window.location.origin).searchParams.get('pool')
       )
     } finally {
       await registry.dispose()

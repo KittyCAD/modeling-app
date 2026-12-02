@@ -1,6 +1,6 @@
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import { PATHS } from '@src/lib/routePaths'
+import { getDialogPath, PATHS } from '@src/lib/routePaths'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
@@ -13,18 +13,20 @@ export function projectRouteCommands(projects: ProjectSessionService) {
   return factory({
     dependencies: { router: routerObservations },
     create: ({ router }) => ({
-      items: [
-        {
-          name: 'Go to Settings',
-          path: PATHS.SETTINGS,
-          description: 'Go to the settings page',
-        },
-        {
-          name: 'Go to Telemetry',
-          path: PATHS.TELEMETRY,
-          description: 'View the Telemetry metrics',
-        },
-      ].map(({ name, path, description }) =>
+      items: (
+        [
+          {
+            name: 'Go to Settings',
+            path: PATHS.SETTINGS,
+            description: 'Go to the settings page',
+          },
+          {
+            name: 'Go to Telemetry',
+            path: PATHS.TELEMETRY,
+            description: 'View the Telemetry metrics',
+          },
+        ] as const
+      ).map(({ name, path, description }) =>
         contribute(commandsFacet, () => {
           const session = projects.currentSession.value
           return {
@@ -51,7 +53,9 @@ export function projectRouteCommands(projects: ProjectSessionService) {
                 navigation &&
                 getProjectShellBasePath(navigation.location.value.pathname)
               if (!base) return new Error('No project route is active')
-              return navigation?.navigate(base + path)
+              return navigation?.navigate(
+                getDialogPath(base, path, navigation.location.value.search)
+              )
             },
           } satisfies InputOf<typeof commandsFacet>
         })
