@@ -1,3 +1,6 @@
+import { batch } from '@preact/signals-core'
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import type { Project as NextProject } from '@src/lib/projectSession/next/types'
 import fsZds from '@src/lib/fs-zds'
 import { authService } from '@src/registry/contracts/auth'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -40,6 +43,22 @@ import { openInitialProjectEditor } from '@src/lib/projectSession/next/initialEd
 import { isErr } from '@src/lib/trap'
 import { isDesktop } from '@src/lib/isDesktop'
 import { generateSignInUrl } from '@src/routes/utils'
+
+function prepareOpeningSettings(
+  app: App,
+  project: NextProject,
+  signal: AbortSignal
+) {
+  return app.registry.required(projectSettingsService).prepare(
+    {
+      name: project.contents.name,
+      path: project.contents.path,
+      readWriteAccess: project.metadata.readWriteAccess,
+      cloudProjectId: project.storage?.projectId,
+    },
+    signal
+  )
+}
 
 export const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
@@ -142,9 +161,7 @@ export const projectLoader =
     })
     request.signal.throwIfAborted()
     if (!ownsServices()) return redirect(PATHS.HOME)
-    // Retire the other route's poller before selecting this opening.
-    app.closeProject()
-    const session = projects.openProject({
+    const nextProject: NextProject = {
       ...project,
       storage: { type: 'cloud', projectId: id },
       metadata: {
@@ -153,7 +170,23 @@ export const projectLoader =
           cloud.projects.peek().find((item) => item.id === id)?.title ||
           project.metadata.title,
       },
+    }
+    const prepared = await prepareOpeningSettings(
+      app,
+      nextProject,
+      request.signal
+    )
+    request.signal.throwIfAborted()
+    if (!ownsServices()) return redirect(PATHS.HOME)
+    const session = batch(() => {
+      app.closeProject()
+      const opening = projects.openProject(nextProject)
+      return prepared.publishForOpening(opening.signal) ?? opening
     })
+    if (isErr(session)) {
+      projects.closeProject()
+      return Promise.reject(session)
+    }
     const error = await openInitialProjectEditor(
       app,
       session,
@@ -200,8 +233,17 @@ export const localLoader =
     })
     assertCurrent()
     if (!ownsSession()) return redirect(PATHS.HOME)
-    // Consumers retain this session instead of resolving the global selection again.
-    const session = projectSessions.openProject(project)
+    const prepared = await prepareOpeningSettings(app, project, request.signal)
+    assertCurrent()
+    if (!ownsSession()) return redirect(PATHS.HOME)
+    const session = batch(() => {
+      const opening = projectSessions.openProject(project)
+      return prepared.publishForOpening(opening.signal) ?? opening
+    })
+    if (isErr(session)) {
+      projectSessions.closeProject()
+      return Promise.reject(session)
+    }
     const error = await openInitialProjectEditor(
       app,
       session,

@@ -11,7 +11,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
-let legacyProject: { path: string } | undefined
+let legacyProject:
+  | {
+      projectIORefSignal: ReturnType<
+        typeof signal<{ path: string; readWriteAccess: boolean }>
+      >
+    }
+  | undefined
 let allowLegacyProject = false
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -25,7 +31,10 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/components/Settings/AllSettingsFields', () => ({
   AllSettingsFields: ({ searchParamTab }: { searchParamTab: string }) => (
-    <p>Editing {searchParamTab} settings</p>
+    <div>
+      <p>Editing {searchParamTab} settings</p>
+      <button>Change setting</button>
+    </div>
   ),
 }))
 vi.mock('@src/components/Settings/SettingsSectionsList', () => ({
@@ -48,7 +57,7 @@ afterEach(async () => {
   legacyProject = undefined
 })
 
-it('uses user settings in the new shell without reading a legacy project or modeling singleton', async () => {
+it('uses captured project settings without reading a legacy project or modeling singleton', async () => {
   registry = new Registry()
   const session: OpenProjectSession = {
     signal: new AbortController().signal,
@@ -73,8 +82,11 @@ it('uses user settings in the new shell without reading a legacy project or mode
       <ProjectSettings />
     </MemoryRouter>
   )
-  expect(screen.getByText('Editing user settings')).toBeVisible()
-  expect(screen.queryByText('This project')).not.toBeInTheDocument()
+  expect(screen.getByText('Editing project settings')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Change setting' })).toBeDisabled()
+  expect(screen.getByText('This project')).toBeVisible()
+  fireEvent.click(screen.getByText('User'))
+  expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
   fireEvent.click(screen.getByText('Keybindings'))
   expect(screen.getByText('Custom keybindings')).toBeVisible()
   fireEvent.click(screen.getByText('Plugins'))
@@ -89,7 +101,12 @@ it('uses user settings in the new shell without reading a legacy project or mode
 it('keeps project-level settings available in the legacy file route', () => {
   registry = new Registry()
   allowLegacyProject = true
-  legacyProject = { path: '/projects/Legacy' }
+  legacyProject = {
+    projectIORefSignal: signal({
+      path: '/projects/Legacy',
+      readWriteAccess: true,
+    }),
+  }
   render(
     <MemoryRouter initialEntries={['/file/legacy/settings?tab=project']}>
       <Settings />
