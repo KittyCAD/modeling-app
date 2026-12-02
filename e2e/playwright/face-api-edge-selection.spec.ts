@@ -122,7 +122,15 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickEdge, mv] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 1,
+          // The open edge of the second wall, ending at rectangleSegmentA002
+          // and the third wall. Revolve tags those walls seg01 and seg02.
+          edge: {
+            sideFaces: [{ solid: 'extrude002', wall: 1 }],
+            endFaces: [
+              { solid: 'extrude002', wall: 'rectangleSegmentA002' },
+              { solid: 'extrude002', wall: 2 },
+            ],
+          },
           stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
         })
         await mv()
@@ -251,7 +259,14 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Click on the split edge using ratio clicks to select it first
       const [clickEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
-        index: 7,
+        // The prism's top edge where the subtract cuts it short.
+        edge: {
+          sideFaces: [
+            { solid: 'extrude001', wall: 0 },
+            { solid: 'extrude001', wall: 1 },
+          ],
+          endFaces: [{ solid: 'extrude003', wall: 1 }],
+        },
         stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
       })
       await clickEdge()

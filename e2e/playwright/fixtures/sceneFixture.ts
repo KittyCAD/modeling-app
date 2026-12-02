@@ -23,6 +23,20 @@ import { PNG } from 'pngjs'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
 
+// A face of a KCL solid: a wall, by its segment's tag or its position among
+// the solid's walls, or a cap.
+export type SolidFace =
+  | { solid: string; wall: string | number }
+  | { solid: string; cap: 'start' | 'end' }
+
+// An edge as KCL selects it: the faces it lies between, plus the faces at its
+// ends when that is needed to tell edges apart.
+export type EdgeFaces = { sideFaces: SolidFace[]; endFaces?: SolidFace[] }
+
+function sameIds(a: string[], b: string[]) {
+  return a.length === b.length && a.every((id) => b.includes(id))
+}
+
 type MouseParams = {
   pixelDiff?: number
   shouldDbClick?: boolean
@@ -166,6 +180,7 @@ export class SceneFixture {
     kind,
     index,
     id,
+    edge,
     stream,
     timeout,
     visible,
@@ -173,11 +188,15 @@ export class SceneFixture {
     kind: EntityQueryKind
     index?: number
     id?: string
+    edge?: EdgeFaces
     stream: { x: number; y: number; format: 'pixels' | 'ratio'; steps?: number }
     timeout?: number
     visible?: boolean
   }) => {
     if (await this.usesLocalRenderer()) {
+      if (edge) {
+        return this.findEdge(edge, { timeout, visible })
+      }
       const target = id ?? index
       if (target === undefined) {
         throw new Error('A local entity ID or index is required')
@@ -251,6 +270,118 @@ export class SceneFixture {
       (entity.y - bounds.y) / bounds.height,
       { format: 'ratio' }
     )
+  }
+
+  // Finds the visible edge by the faces the engine places it between, as a
+  // click does, so it doesn't depend on the order the export lists edges in.
+  findEdge = async (
+    edge: EdgeFaces,
+    {
+      timeout = 30_000,
+      visible = true,
+    }: { timeout?: number; visible?: boolean } = {}
+  ) => {
+    const sideFaces = await this.getFaceIds(edge.sideFaces)
+    const endFaces = edge.endFaces && (await this.getFaceIds(edge.endFaces))
+    let match: string | undefined
+    // The model can still be loading, so look until exactly one edge matches.
+    await expect
+      .poll(
+        async () => {
+          const entities = await this.getProjectedEntities({
+            kind: 'edge',
+            visible,
+          })
+          const references = await this.getEdgeReferences(
+            entities.map((entity) => entity.id)
+          )
+          const matches = entities.filter((entity) => {
+            const reference = references[entity.id]
+            return (
+              reference !== undefined &&
+              sameIds(reference.sideFaces, sideFaces) &&
+              (endFaces === undefined || sameIds(reference.endFaces, endFaces))
+            )
+          })
+          match = matches.length === 1 ? matches[0].id : undefined
+          return matches.length
+        },
+        {
+          timeout,
+          message: `Expected one ${visible ? 'visible' : 'hidden'} edge with faces ${JSON.stringify(edge)}`,
+        }
+      )
+      .toBe(1)
+    if (!match) {
+      throw new Error(`No edge with faces ${JSON.stringify(edge)}`)
+    }
+    return this.findEntity('edge', match, { timeout, visible })
+  }
+
+  private getFaceIds = (faces: SolidFace[]) =>
+    this.page.evaluate((faces) => {
+      const { variables } = window.app.singletons.kclManager
+      return faces.map((face) => {
+        const solid = variables[face.solid]
+        if (solid?.type !== 'Solid') {
+          throw new Error(`${face.solid} is not a solid`)
+        }
+        if ('cap' in face) {
+          const capId =
+            face.cap === 'start' ? solid.value.startCapId : solid.value.endCapId
+          if (!capId) {
+            throw new Error(`${face.solid} has no ${face.cap} cap`)
+          }
+          return capId
+        }
+        const walls = solid.value.value.filter(
+          (surface) =>
+            surface.type === 'extrudePlane' || surface.type === 'extrudeArc'
+        )
+        const wall =
+          typeof face.wall === 'number'
+            ? walls[face.wall]
+            : walls.find((surface) => surface.tag?.value === face.wall)
+        if (!wall) {
+          throw new Error(`${face.solid} has no wall ${face.wall}`)
+        }
+        return wall.faceId
+      })
+    }, faces)
+
+  // Asks the engine which faces each edge lies between, like a click does.
+  private getEdgeReferences = async (ids: string[]) => {
+    const responses = await this.page.evaluate(
+      (ids) =>
+        Promise.all(
+          ids.map((id) =>
+            window.engineCommandManager.sendSceneCommand({
+              type: 'modeling_cmd_req',
+              cmd_id: crypto.randomUUID(),
+              cmd: { type: 'query_entity_type', entity_id: id },
+            })
+          )
+        ),
+      ids
+    )
+    const references: Record<
+      string,
+      { sideFaces: string[]; endFaces: string[] }
+    > = {}
+    for (const [i, response] of responses.entries()) {
+      const single = isArray(response) ? response[0] : response
+      if (single && 'resp' in single && single.resp.type === 'modeling') {
+        const modelingResponse = single.resp.data.modeling_response
+        if (
+          modelingResponse.type === 'query_entity_type' &&
+          modelingResponse.data.reference.type === 'edge'
+        ) {
+          const { side_faces, end_faces = [] } = modelingResponse.data.reference
+          references[ids[i]] = { sideFaces: side_faces, endFaces: end_faces }
+        }
+      }
+    }
+    return references
   }
 
   private _serialiseScene = async (): Promise<SceneSerialised> => {

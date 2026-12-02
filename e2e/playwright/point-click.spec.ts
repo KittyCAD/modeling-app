@@ -796,7 +796,12 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Select first edge`, async () => {
         const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 4,
+          edge: {
+            sideFaces: [
+              { solid: 'extrude001', wall: 'line2' },
+              { solid: 'extrude001', cap: 'end' },
+            ],
+          },
           stream: {
             x: firstEdgeLocation.x,
             y: firstEdgeLocation.y,
@@ -879,7 +884,12 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Select second edge`, async () => {
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 0,
+          edge: {
+            sideFaces: [
+              { solid: 'extrude001', wall: 'line2' },
+              { solid: 'extrude001', cap: 'start' },
+            ],
+          },
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,
@@ -1396,7 +1406,12 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Select first edge`, async () => {
         const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 4,
+          edge: {
+            sideFaces: [
+              { solid: 'extrude001', wall: 'line2' },
+              { solid: 'extrude001', cap: 'end' },
+            ],
+          },
           stream: {
             x: firstEdgeLocation.x,
             y: firstEdgeLocation.y,
@@ -1477,7 +1492,12 @@ extrude001 = extrude(region001, length = -12)`
         await editor.closePane()
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 0,
+          edge: {
+            sideFaces: [
+              { solid: 'extrude001', wall: 'line2' },
+              { solid: 'extrude001', cap: 'start' },
+            ],
+          },
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,
