@@ -114,6 +114,17 @@ function owner(module: Promise<ModuleType>) {
 }
 
 describe('RustContext export', () => {
+  it('rejects when the context is unavailable and there is no export toast', async () => {
+    const native = runtime('export')
+    const context = owner(Promise.resolve(native.module))
+    await vi.waitFor(() => expect(native.instances).toHaveLength(1))
+    context.destroy()
+
+    await expect(context.export({ type: 'step' }, {})).rejects.toThrow(
+      'Rust context has been destroyed.'
+    )
+  })
+
   it.each([
     {
       cause: JSON.stringify({ details: { msg: 'No solid body to export.' } }),

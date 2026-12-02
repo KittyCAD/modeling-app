@@ -495,8 +495,9 @@ class RustContext {
         JSON.stringify(settings)
       )
     } catch (cause) {
-      if (toastId) toast.error(exportError(cause).message, { id: toastId })
-      return
+      const error = exportError(cause)
+      if (!toastId) return Promise.reject(error)
+      toast.error(error.message, { id: toastId })
     }
   }
 
