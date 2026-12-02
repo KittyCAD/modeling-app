@@ -134,6 +134,14 @@ export function createZookeeperRuntime(
   const currentProject = computed(
     () => currentZdsProject.value?.projectIORefSignal?.value
   )
+  const readOnly = computed(() => {
+    const project = currentProject.value
+    if (!project) return false
+    return (
+      services.projectSession.value?.storageFor(project.path).readOnly?.value ??
+      project.readWriteAccess === false
+    )
+  })
   let activation: ZookeeperActivation | undefined
   let disposed = false
   let stopObserver: (() => void) | undefined
@@ -198,6 +206,10 @@ export function createZookeeperRuntime(
   }
   const reconcile = () => {
     if (disposed) {
+      return
+    }
+    if (readOnly.value) {
+      deactivate()
       return
     }
     const auth = services.auth.value
@@ -329,6 +341,7 @@ export function createZookeeperRuntime(
   queueMicrotask(observe)
   return {
     currentProject,
+    readOnly,
     session,
     dispose() {
       if (runtimeDisposal) {
@@ -380,17 +393,20 @@ export function ZookeeperPaneOutlet({
   const project = runtime.currentProject.value
   const controller = runtime.session.value
   const projectPath = project?.path
-  if (!project || !controller || controller.projectPath !== projectPath) {
-    return <ZookeeperPaneLoading layout={layout} onClose={onClose} />
-  }
+  const pane =
+    projectPath && runtime.readOnly.value
+      ? { readOnlyProjectPath: projectPath }
+      : controller && controller.projectPath === projectPath
+        ? { controller }
+        : undefined
+  const fallback = <ZookeeperPaneLoading layout={layout} onClose={onClose} />
+  if (!pane) return fallback
   return (
-    <Suspense
-      fallback={<ZookeeperPaneLoading layout={layout} onClose={onClose} />}
-    >
+    <Suspense fallback={fallback}>
       <ZookeeperConversationPaneWrapper
         layout={layout}
         onClose={onClose}
-        controller={controller}
+        {...pane}
       />
     </Suspense>
   )
