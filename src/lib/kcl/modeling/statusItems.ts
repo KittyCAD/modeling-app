@@ -15,6 +15,15 @@ const item = (
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
   {
+    id: 'engine-health',
+    side: 'start',
+    order: -10,
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/kcl/modeling/EngineHealthItem'))
+        .EngineHealthItem,
+    })),
+  },
+  {
     id: 'screenshot',
     side: 'start',
     order: 0,

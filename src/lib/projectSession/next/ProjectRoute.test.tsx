@@ -6,6 +6,8 @@ import {
   projectMenuItemsFacet,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
+import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { settingsStatusBarItem } from '@src/lib/settings/registry'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -20,7 +22,7 @@ import {
 } from '@src/lib/autoUpdate'
 import * as desktop from '@src/lib/isDesktop'
 import { signal } from '@preact/signals-core'
-import { factory, Registry, provide } from 'plankton'
+import { factory, Registry, provide, contribute } from 'plankton'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
@@ -139,6 +141,13 @@ describe('project screen', () => {
       editorsExtension,
       appHeaderExtension,
       appLogoExtension,
+      settingsStatusBarItem,
+      contribute(statusBarGlobalItemsFacet, () => ({
+        id: 'legacy-scene',
+        element: 'text' as const,
+        label: 'Legacy scene control',
+        scopes: ['file'],
+      })),
       markdownExtension,
       provide(routerService, createRouterRegistryService()),
       provide(
@@ -356,6 +365,35 @@ describe('project screen', () => {
       screen.getByRole('link', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
+  it.each(['/project/cloud-id', '/local/%2Fprojects%2FBracket'])(
+    'opens Settings from the global status bar without replacing the project in %s',
+    async (path) => {
+      const projects = services.required(projectSessionService)
+      const loader = vi.fn(() =>
+        projects.openProject(createSession('Bracket').project.value)
+      )
+      const router = createMemoryRouter(
+        createProjectShellRoutes({ project: loader, local: loader }),
+        { initialEntries: [path + '?pool=existing'] }
+      )
+      try {
+        render(<RouterProvider router={router} />)
+        const link = await screen.findByTestId('settings-link')
+        const opening = projects.currentSession.value
+        fireEvent.click(link)
+        expect(
+          await screen.findByRole('dialog', { name: 'Settings' })
+        ).toBeVisible()
+        expect(router.state.location.pathname).toBe(path + '/settings')
+        expect(router.state.location.search).toBe('?pool=existing')
+        expect(projects.currentSession.value).toBe(opening)
+        expect(opening?.signal.aborted).toBe(false)
+        expect(loader).toHaveBeenCalledTimes(1)
+      } finally {
+        router.dispose()
+      }
+    }
+  )
   it('shows update progress and offers a restart when the desktop update is ready', () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     const original = window.electron
@@ -457,9 +495,13 @@ describe('project screen', () => {
     )
     expect(screen.getByText('Read-only')).toBeInTheDocument()
     expect(screen.getByTestId('environment-subdomain-bar')).toBeInTheDocument()
-    expect(screen.queryByTestId('settings-link')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Network health/ }))
-    expect(screen.getByTestId('network-popover')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-link')).toHaveAttribute(
+      'href',
+      '/settings'
+    )
+    expect(screen.queryByText('Legacy scene control')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Internet/ }))
+    expect(screen.getByText(/The browser reports/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Help and resources/ }))
     expect(
       screen.getByRole('link', { name: 'Report a bug' })

@@ -1,6 +1,10 @@
+import {
+  filterStatusBarItemsForScopes,
+  statusBarGlobalItemsFacet,
+} from '@src/registry/contracts/statusBar'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
-import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
+import { useInternetStatusItem } from '@src/components/InternetStatusIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
@@ -48,7 +52,7 @@ export function ProjectView({
 }) {
   useSignals()
   const { registry, commands } = useApp()
-  const networkHealthStatus = useNetworkHealthStatus()
+  const internetStatus = useInternetStatusItem()
   useEffect(() => {
     void window.electron?.createEditorPageMenu?.().catch(reportRejection)
   }, [])
@@ -98,7 +102,7 @@ export function ProjectView({
       </main>
       <StatusBar
         globalItems={[
-          networkHealthStatus,
+          internetStatus,
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
             autoUpdateReady: autoUpdateReadySignal.value,
@@ -106,6 +110,10 @@ export function ProjectView({
               window.electron?.appRestart()
             },
           }),
+          ...filterStatusBarItemsForScopes(
+            registry.observe(statusBarGlobalItemsFacet).value,
+            ['project']
+          ),
           {
             id: 'project-path',
             element: 'text',

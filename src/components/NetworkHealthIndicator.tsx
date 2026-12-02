@@ -1,8 +1,9 @@
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { NetworkStatus } from '@src/hooks/useNetworkStatus'
 import { useNetworkContext, useNetworkPing } from '@src/hooks/useNetworkContext'
-import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
+import { NetworkHealthState } from '@src/lib/engineConnection/health'
 import { reportRejection } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import type { ConnectingTypeGroup } from '@src/lib/engineConnection/utils'
@@ -71,34 +72,69 @@ const overallConnectionStateIcon = {
   [NetworkHealthState.Disconnected]: 'networkCrossedOut',
 } as const
 
-export const useNetworkHealthStatus = (): StatusBarItemType => {
-  const { overallState } = useNetworkContext()
+export const useNetworkHealthStatus = (): StatusBarItemType => ({
+  ...networkHealthStatusItem(useNetworkContext()),
+  popoverContent: <LegacyNetworkHealthPopoverContent />,
+})
 
+function LegacyNetworkHealthPopoverContent() {
+  const status = useNetworkContext()
+  const ping = useNetworkPing()
+  return (
+    <NetworkHealthPopoverContent
+      status={{ ...status, ping }}
+      title="Network health"
+      mediaEnabled
+    />
+  )
+}
+
+/** Both hosts render the same diagnostics; callers supply the connection they own. */
+export function networkHealthStatusItem(
+  current: NetworkStatus & { ping?: number },
+  title = 'Network health',
+  mediaEnabled = true
+): Extract<StatusBarItemType, { element: 'popover' }> {
+  const { overallState } = current
   return {
     id: 'network-health',
     'data-testid': `network-toggle-${
       overallState === NetworkHealthState.Ok ? 'ok' : 'other'
     }`,
-    label: `Network health (${NETWORK_HEALTH_TEXT[overallState]})`,
+    label: `${title} (${NETWORK_HEALTH_TEXT[overallState]})`,
     hideLabel: true,
     element: 'popover',
     className: overallConnectionStateColor[overallState].icon,
     icon: overallConnectionStateIcon[overallState],
-    popoverContent: <NetworkHealthPopoverContent />,
+    popoverContent: (
+      <NetworkHealthPopoverContent
+        status={current}
+        title={title}
+        mediaEnabled={mediaEnabled}
+      />
+    ),
   }
 }
 
-function NetworkHealthPopoverContent() {
+function NetworkHealthPopoverContent({
+  status,
+  title,
+  mediaEnabled,
+}: {
+  status: NetworkStatus & { ping?: number }
+  title: string
+  mediaEnabled: boolean
+}) {
   const {
     overallState,
     internetConnected,
     steps,
     issues,
     error,
+    ping,
     setHasCopied,
     hasCopied,
-  } = useNetworkContext()
-  const ping = useNetworkPing()
+  } = status
 
   return (
     <div
@@ -108,7 +144,7 @@ function NetworkHealthPopoverContent() {
       <div
         className={`flex items-center justify-between p-2 rounded-t-sm ${overallConnectionStateColor[overallState].bg} ${overallConnectionStateColor[overallState].icon}`}
       >
-        <h2 className="text-sm font-sans font-normal">Network health</h2>
+        <h2 className="text-sm font-sans font-normal">{title}</h2>
         <p
           data-testid="network"
           className="font-bold text-xs uppercase px-2 py-1 rounded-sm"
@@ -130,58 +166,65 @@ function NetworkHealthPopoverContent() {
         </p>
       </div>
       <ul className="divide-y divide-chalkboard-20 dark:divide-chalkboard-80">
-        {Object.keys(steps).map((name) => (
-          <li key={name} className={'flex flex-col px-2 py-4 gap-1 last:mb-0 '}>
-            <div className="flex items-center text-left gap-1">
-              <p className="flex-1">{name}</p>
-              {internetConnected ? (
-                <ActionIcon
-                  size="lg"
-                  icon={
-                    hasIssueToIcon[String(issues[name as ConnectingTypeGroup])]
-                  }
-                  iconClassName={
-                    hasIssueToIconColors[
-                      String(issues[name as ConnectingTypeGroup])
-                    ].icon
-                  }
-                  bgClassName={`rounded-sm ${
-                    hasIssueToIconColors[
-                      String(issues[name as ConnectingTypeGroup])
-                    ].bg
-                  }`}
-                />
-              ) : (
-                <ActionIcon
-                  icon={hasIssueToIcon.true}
-                  bgClassName={hasIssueToIconColors.true.bg}
-                  iconClassName={hasIssueToIconColors.true.icon}
-                />
+        {Object.keys(steps)
+          .filter((name) => mediaEnabled || name === 'WebSocket')
+          .map((name) => (
+            <li
+              key={name}
+              className={'flex flex-col px-2 py-4 gap-1 last:mb-0 '}
+            >
+              <div className="flex items-center text-left gap-1">
+                <p className="flex-1">{name}</p>
+                {internetConnected ? (
+                  <ActionIcon
+                    size="lg"
+                    icon={
+                      hasIssueToIcon[
+                        String(issues[name as ConnectingTypeGroup])
+                      ]
+                    }
+                    iconClassName={
+                      hasIssueToIconColors[
+                        String(issues[name as ConnectingTypeGroup])
+                      ].icon
+                    }
+                    bgClassName={`rounded-sm ${
+                      hasIssueToIconColors[
+                        String(issues[name as ConnectingTypeGroup])
+                      ].bg
+                    }`}
+                  />
+                ) : (
+                  <ActionIcon
+                    icon={hasIssueToIcon.true}
+                    bgClassName={hasIssueToIconColors.true.bg}
+                    iconClassName={hasIssueToIconColors.true.icon}
+                  />
+                )}
+              </div>
+              {issues[name as ConnectingTypeGroup] && (
+                <button
+                  type="button"
+                  onClick={toSync(async () => {
+                    await navigator.clipboard.writeText(
+                      JSON.stringify(error, null, 2) || ''
+                    )
+                    setHasCopied(true)
+                    setTimeout(() => setHasCopied(false), 5000)
+                  }, reportRejection)}
+                  className="flex w-fit gap-2 items-center bg-transparent text-sm p-1 py-0 my-0 -mx-1 text-destroy-80 dark:text-destroy-10 hover:bg-transparent border-transparent dark:border-transparent hover:border-destroy-80 dark:hover:border-destroy-80 dark:hover:bg-destroy-80"
+                >
+                  {hasCopied ? 'Copied' : 'Copy Error'}
+                  <ActionIcon
+                    size="lg"
+                    icon={hasCopied ? 'clipboardCheckmark' : 'clipboardPlus'}
+                    iconClassName="text-inherit dark:text-inherit"
+                    bgClassName="!bg-transparent"
+                  />
+                </button>
               )}
-            </div>
-            {issues[name as ConnectingTypeGroup] && (
-              <button
-                type="button"
-                onClick={toSync(async () => {
-                  await navigator.clipboard.writeText(
-                    JSON.stringify(error, null, 2) || ''
-                  )
-                  setHasCopied(true)
-                  setTimeout(() => setHasCopied(false), 5000)
-                }, reportRejection)}
-                className="flex w-fit gap-2 items-center bg-transparent text-sm p-1 py-0 my-0 -mx-1 text-destroy-80 dark:text-destroy-10 hover:bg-transparent border-transparent dark:border-transparent hover:border-destroy-80 dark:hover:border-destroy-80 dark:hover:bg-destroy-80"
-              >
-                {hasCopied ? 'Copied' : 'Copy Error'}
-                <ActionIcon
-                  size="lg"
-                  icon={hasCopied ? 'clipboardCheckmark' : 'clipboardPlus'}
-                  iconClassName="text-inherit dark:text-inherit"
-                  bgClassName="!bg-transparent"
-                />
-              </button>
-            )}
-          </li>
-        ))}
+            </li>
+          ))}
       </ul>
     </div>
   )

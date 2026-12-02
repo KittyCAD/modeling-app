@@ -124,40 +124,7 @@ function StatusBarItem(
         </ActionButton>
       )
     case 'popover':
-      return (
-        <Popover className="relative flex">
-          <Popover.Button
-            as={ActionButton}
-            Element="button"
-            iconStart={
-              'icon' in props
-                ? props.icon && {
-                    icon: props.icon,
-                    iconClassName:
-                      props.icon === 'loading' ? 'animate-spin' : '',
-                    bgClassName: 'bg-transparent dark:bg-transparent',
-                  }
-                : undefined
-            }
-            className={`${defaultStatusBarItemClassNames} ${props.className}`}
-            data-testid={props['data-testid']}
-          >
-            {'label' in props && props.label && !props.hideLabel && (
-              <span>{props.label}</span>
-            )}
-            {(props.toolTip || (props.label && props.hideLabel)) && (
-              <Tooltip
-                {...(props.toolTip || { children: props.label })}
-                wrapperClassName={`${
-                  props.toolTip?.wrapperClassName || ''
-                } ui-open:hidden`}
-                position={tooltipPosition}
-              />
-            )}
-          </Popover.Button>
-          <Popover.Panel>{props.popoverContent}</Popover.Panel>
-        </Popover>
-      )
+      return <StatusBarPopoverItem {...props} position={props.position} />
     case 'text':
       return (
         <div
@@ -219,4 +186,47 @@ function StatusBarItem(
         </ActionButton>
       )
   }
+}
+
+/** Shared popover chrome also works in editor views that do not own a route. */
+export function StatusBarPopoverItem(
+  props: Extract<StatusBarItemType, { element: 'popover' }> & {
+    position: 'left' | 'middle' | 'right'
+  }
+) {
+  const tooltipPosition: TooltipProps['position'] =
+    props.position === 'middle' ? 'top' : `top-${props.position}`
+  return (
+    <Popover className="relative flex">
+      <Popover.Button
+        as={ActionButton}
+        Element="button"
+        iconStart={
+          'icon' in props
+            ? props.icon && {
+                icon: props.icon,
+                iconClassName: props.icon === 'loading' ? 'animate-spin' : '',
+                bgClassName: 'bg-transparent dark:bg-transparent',
+              }
+            : undefined
+        }
+        className={`${defaultStatusBarItemClassNames} ${props.className}`}
+        data-testid={props['data-testid']}
+      >
+        {'label' in props && props.label && !props.hideLabel && (
+          <span>{props.label}</span>
+        )}
+        {(props.toolTip || (props.label && props.hideLabel)) && (
+          <Tooltip
+            {...(props.toolTip || { children: props.label })}
+            wrapperClassName={`${
+              props.toolTip?.wrapperClassName || ''
+            } ui-open:hidden`}
+            position={tooltipPosition}
+          />
+        )}
+      </Popover.Button>
+      <Popover.Panel>{props.popoverContent}</Popover.Panel>
+    </Popover>
+  )
 }

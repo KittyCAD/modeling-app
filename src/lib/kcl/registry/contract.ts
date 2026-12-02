@@ -44,7 +44,12 @@ export interface ModelingRuntimeState {
 /** Contributions can query the displayed model; native ownership and machine inputs stay with the view. */
 export type ModelingSceneAccess = Pick<
   KclSceneResource,
-  'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
+  | 'element'
+  | 'presentation'
+  | 'captureScreenshot'
+  | 'commands'
+  | 'isConnected'
+  | 'engineHealth'
 > & {
   runtime: ModelingRuntimeState
   selection: Pick<
