@@ -149,7 +149,8 @@ export function createSceneSelection(
   })
   const change = (
     reference: EntityReference | undefined,
-    additive: boolean
+    additive: boolean,
+    clearOnMiss = !additive
   ) => {
     const currentModel = model.peek()
     if (!currentModel || !pickingEnabled.peek()) return
@@ -166,9 +167,9 @@ export function createSceneSelection(
       reference &&
       previous.some((item) => entityReferenceKey(item.reference) === key)
     const next = !target
-      ? additive
-        ? previous
-        : []
+      ? clearOnMiss
+        ? []
+        : previous
       : additive && multiple
         ? exists
           ? previous.filter(
@@ -200,6 +201,7 @@ export function createSceneSelection(
     displayed,
     filter,
     pickingEnabled,
+    pickingOwner: () => ownership,
     error,
     dialogOpen: computed(() => !!dialog.value),
     setModel: (next: SelectionModel | null) => {
@@ -211,7 +213,8 @@ export function createSceneSelection(
     invalidate,
     pick: (
       point: Pick<MouseEvent, 'clientX' | 'clientY'>,
-      additive = false
+      additive = false,
+      clearOnMiss = !additive
     ) => {
       const owner = ownership
       const currentModel = model.peek()
@@ -239,7 +242,7 @@ export function createSceneSelection(
             currentFilter === filter.peek() &&
             hit
           )
-            change(hit.reference, additive)
+            change(hit.reference, additive, clearOnMiss)
         } catch (cause) {
           if (!disposed && owner === ownership)
             error.value = isErr(cause)

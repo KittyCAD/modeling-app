@@ -956,6 +956,61 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
+  it.each(['local', 'streamed'])(
+    'keeps selection intent with a %s point-query response',
+    async (renderer) => {
+      const manager = createConnectionManager()
+      const connection = addConnectedState(manager)
+      connection.send = vi.fn()
+      const callback = vi.fn()
+      manager.subscribeTo({ event: 'query_entity_type_with_point', callback })
+      const modelingResponse = {
+        type: 'query_entity_type_with_point' as const,
+        data: {},
+      }
+      const response: WebSocketResponse = {
+        success: true,
+        request_id: 'pick',
+        resp: {
+          type: 'modeling',
+          data: { modeling_response: modelingResponse },
+        },
+      }
+      if (renderer === 'local') {
+        manager.setLocalSelectionCommandHandler(async () => ({
+          modelingResponse,
+          websocketResponse: response,
+        }))
+      }
+      const options = {
+        selectionClick: {
+          intent: { additive: true, clearOnMiss: false },
+          isCurrent: () => true,
+        },
+      }
+      const result = manager.sendSceneCommand(
+        {
+          type: 'modeling_cmd_req',
+          cmd_id: 'pick',
+          cmd: {
+            type: 'query_entity_type_with_point',
+            selected_at_window: { x: 0.5, y: 0.5 },
+            selection_type: 'add',
+          },
+        },
+        false,
+        options
+      )
+      if (renderer === 'streamed')
+        manager.createMessageHandler()(message(response))
+      await expect(result).resolves.toEqual(response)
+      expect(callback).toHaveBeenCalledExactlyOnceWith(
+        modelingResponse,
+        options
+      )
+    }
+  )
+
   it('keeps responses:false scene batches fire-and-forget without pending work', async () => {
     const manager = createConnectionManager()
     const connection = addConnectedState(manager)

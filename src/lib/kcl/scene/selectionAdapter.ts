@@ -9,6 +9,11 @@ import type {
 } from '@src/lib/kcl/scene/selection'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import { reportRejection } from '@src/lib/trap'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
+import {
+  MODE_MODELING_KEYMAP_SCOPE,
+  type ReadClickBindings,
+} from '@src/registry/contracts/keymap'
 import { uuidv4 } from '@src/lib/utils'
 import styles from './selectionAdapter.module.css'
 
@@ -60,19 +65,44 @@ export function sceneSelectionAdapter(
 export function attachSceneSelectionInput(
   canvas: HTMLCanvasElement,
   controls: Pick<CameraControls, 'wasDragging' | 'hoverPickingDisabled'>,
-  selection: SceneSelectionController
+  selection: SceneSelectionController,
+  keymap?: ReadClickBindings
 ) {
   const previousTabIndex = canvas.getAttribute('tabindex')
   const hadFocusStyle = canvas.classList.contains(styles.pickingSurface)
   canvas.classList.add(styles.pickingSurface)
   canvas.tabIndex = 0
-  const down = () => {
+  let press: { pointerId: number; owner: number } | undefined
+  const down = (event: PointerEvent) => {
+    if (
+      event.button !== 0 ||
+      (event.pointerType === 'touch' && !event.isPrimary)
+    )
+      return
     canvas.focus({ preventScroll: true })
+    press = undefined
+    if (!event.defaultPrevented && selection.pickingEnabled.peek()) {
+      press = { pointerId: event.pointerId, owner: selection.pickingOwner() }
+    }
   }
   const up = (event: PointerEvent) => {
-    if (event.button !== 0 || controls.wasDragging || event.defaultPrevented)
-      return
-    void selection.pick(event, event.shiftKey).catch(reportRejection)
+    if (event.button !== 0 || press?.pointerId !== event.pointerId) return
+    const { owner } = press
+    press = undefined
+    if (owner !== selection.pickingOwner() || controls.wasDragging) return
+    const intent = resolveSelectionClick(
+      keymap,
+      event,
+      MODE_MODELING_KEYMAP_SCOPE
+    )
+    if (intent) {
+      void selection
+        .pick(event, intent.additive, intent.clearOnMiss)
+        .catch(reportRejection)
+    }
+  }
+  const cancel = (event: PointerEvent) => {
+    if (press?.pointerId === event.pointerId) press = undefined
   }
   const key = (event: KeyboardEvent) => {
     if (
@@ -87,11 +117,15 @@ export function attachSceneSelectionInput(
   })
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointerup', up)
+  canvas.addEventListener('pointercancel', cancel)
+  canvas.addEventListener('lostpointercapture', cancel)
   canvas.addEventListener('keydown', key)
   return () => {
     stop()
     canvas.removeEventListener('pointerdown', down)
     canvas.removeEventListener('pointerup', up)
+    canvas.removeEventListener('pointercancel', cancel)
+    canvas.removeEventListener('lostpointercapture', cancel)
     canvas.removeEventListener('keydown', key)
     if (!hadFocusStyle) canvas.classList.remove(styles.pickingSurface)
     if (previousTabIndex === null) canvas.removeAttribute('tabindex')

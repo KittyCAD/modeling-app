@@ -10,6 +10,7 @@ import {
 } from '@src/lib/kcl/scene/selectionAdapter'
 import { isRecord } from '@src/lib/utils'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 
 /**
  * Creates selection for one KCL scene. Picks use this scene's connection and
@@ -20,7 +21,8 @@ import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 export function createKclSceneSelection(
   manager: ConnectionManager,
   sceneInfra: SceneInfra,
-  runtime: KclRuntime
+  runtime: KclRuntime,
+  keymap?: ReadClickBindings
 ) {
   const sceneId = Symbol('scene')
   const selection = createSceneSelection(
@@ -30,7 +32,8 @@ export function createKclSceneSelection(
   const stopInput = attachSceneSelectionInput(
     sceneInfra.renderer.domElement,
     sceneInfra.camControls,
-    selection
+    selection,
+    keymap
   )
   // Stop using references as soon as execution starts. `invalidate` clears the
   // view selection and dialog fields and prevents pending picks from updating them.

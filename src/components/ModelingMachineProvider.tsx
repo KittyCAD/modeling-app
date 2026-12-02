@@ -75,6 +75,7 @@ export const ModelingMachineProvider = ({
   theProject.current = project?.projectIORefSignal.value
 
   const streamRef = useRef<HTMLDivElement>(null)
+  const keymap = registry.required(keymapService)
 
   // Settings machine setup
   // const retrievedSettings = useRef(
@@ -96,6 +97,7 @@ export const ModelingMachineProvider = ({
         machineManager,
         engineCommandManager: kclManager.engineCommandManager,
         kclManager,
+        selectionKeymap: () => registry.optional(keymapService),
         rustContext: kclManager.rustContext,
         commandBarActor: commands.actor,
         fileName: file?.name,
@@ -145,7 +147,6 @@ export const ModelingMachineProvider = ({
     modelingMachineStateToToolbarModeName(modelingState)
   const toolbarModeKeymapScope =
     toolbarModeNameToKeymapScope[toolbarConfigurationName]
-  const keymap = registry.required(keymapService)
   useEffect(() => {
     keymap.applyScope(toolbarModeKeymapScope)
     return () => {

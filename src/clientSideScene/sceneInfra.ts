@@ -123,6 +123,7 @@ export class SceneInfra {
   onDragCallback: (arg: OnDragCallbackArgs) => Voidish = () => {}
   onMoveCallback: (arg: OnMoveCallbackArgs) => Voidish = () => {}
   onClickCallback: (arg: OnClickCallbackArgs) => Voidish = () => {}
+  private pressedClickCallback: SceneInfra['onClickCallback'] | undefined
   onMouseDownSelection: (() => boolean) | undefined
   onMouseEnter: (arg: OnMouseEnterLeaveArgs) => Voidish = () => {}
   onMouseLeave: (arg: OnMouseEnterLeaveArgs) => Voidish = () => {}
@@ -205,6 +206,7 @@ export class SceneInfra {
   }
 
   resetMouseListeners = () => {
+    this.pressedClickCallback = undefined
     this.setCallbacks({
       onDragStart: () => {},
       onDragEnd: () => {},
@@ -825,6 +827,7 @@ export class SceneInfra {
       return
     }
 
+    this.pressedClickCallback = this.onClickCallback
     this.updateCurrentMouseVector(event)
 
     const mouseDownVector = this.currentMouseVector.clone()
@@ -878,7 +881,15 @@ export class SceneInfra {
       return
     }
 
+    const pressedClickCallback = this.pressedClickCallback
+    const wasCameraDrag = this.camControls.wasDragging
+    this.pressedClickCallback = undefined
     const wasmInstance = await this.wasmInstancePromise
+    const onClick = (args: OnClickCallbackArgs) => {
+      if (pressedClickCallback === this.onClickCallback && !wasCameraDrag) {
+        return pressedClickCallback(args)
+      }
+    }
     this.updateCurrentMouseVector(mouseEvent)
     const planeIntersectPoint = this.getPlaneIntersectPoint()
     const intersects = this.raycastRing()
@@ -908,7 +919,7 @@ export class SceneInfra {
         }
       } else if (planeIntersectPoint?.twoD && planeIntersectPoint?.threeD) {
         // fire onClick event as there was no drags
-        await this.onClickCallback({
+        await onClick({
           mouseEvent,
           intersectionPoint: {
             twoD: planeIntersectPoint.twoD,
@@ -919,13 +930,13 @@ export class SceneInfra {
           wasmInstance,
         })
       } else if (planeIntersectPoint) {
-        await this.onClickCallback({
+        await onClick({
           mouseEvent,
           intersects,
           wasmInstance,
         })
       } else {
-        await this.onClickCallback({ mouseEvent, intersects, wasmInstance })
+        await onClick({ mouseEvent, intersects, wasmInstance })
       }
       // Clear the selected state whether it was dragged or not
       this.selected = null
@@ -951,7 +962,7 @@ export class SceneInfra {
       } else {
         // If area select didn't drag, treat as a click on empty space
         if (planeIntersectPoint?.twoD && planeIntersectPoint?.threeD) {
-          await this.onClickCallback({
+          await onClick({
             mouseEvent,
             intersectionPoint: {
               twoD: planeIntersectPoint.twoD,
@@ -961,13 +972,13 @@ export class SceneInfra {
             wasmInstance,
           })
         } else {
-          await this.onClickCallback({ mouseEvent, intersects, wasmInstance })
+          await onClick({ mouseEvent, intersects, wasmInstance })
         }
       }
       // Clear the area select state
       this.areaSelect = null
     } else if (planeIntersectPoint?.twoD && planeIntersectPoint?.threeD) {
-      await this.onClickCallback({
+      await onClick({
         mouseEvent,
         intersectionPoint: {
           twoD: planeIntersectPoint.twoD,
@@ -977,7 +988,7 @@ export class SceneInfra {
         wasmInstance,
       })
     } else {
-      await this.onClickCallback({ mouseEvent, intersects, wasmInstance })
+      await onClick({ mouseEvent, intersects, wasmInstance })
     }
   }
   updateOtherSelectionColors = (otherSelections: NonCodeSelection[]) => {

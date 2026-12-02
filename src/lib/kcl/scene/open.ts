@@ -35,6 +35,7 @@ import { isRecord } from '@src/lib/utils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 
 /**
  * Resources created by `openKclScene` for one connection attempt. `KclSession`
@@ -75,12 +76,14 @@ export async function openKclScene({
   signal,
   onDisconnect,
   kclVersion,
+  keymap,
 }: {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
   preferences: ScenePresentationPreferences
   nativeSettings: SceneExecutionSettings
   kclVersion?: KclVersion
+  keymap?: ReadClickBindings
   token: string | undefined
   size: { width: number; height: number }
   presentation: ScenePresentation
@@ -153,7 +156,12 @@ export async function openKclScene({
     stopUnits = effect(() => {
       sceneInfra.baseUnit = preferences.defaultUnit.value
     })
-    const selectionBinding = createKclSceneSelection(manager, sceneInfra, model)
+    const selectionBinding = createKclSceneSelection(
+      manager,
+      sceneInfra,
+      model,
+      keymap
+    )
     picking = selectionBinding
     const view = createSceneViewport(
       {

@@ -5,6 +5,7 @@ import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnection
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import type { WebSocketResponse } from '@kittycad/lib'
 import type * as Selections from '@src/lib/selections'
+import type { SceneCommandOptions } from '@src/lib/engineConnection/utils'
 
 const useModelingContext = vi.hoisted(() => vi.fn())
 const getEventForQueryEntityTypeWithPoint = vi.hoisted(() => vi.fn())
@@ -473,5 +474,56 @@ test('does not overwrite sketch solve segment selection from an engine click', (
   })
   expect(getEventForQueryEntityTypeWithPoint).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
+  unmount()
+})
+
+test('keeps the click intent with its pick and discards a reply after ownership changes', async () => {
+  const callbacks = new Map<
+    string,
+    (event: unknown, options?: SceneCommandOptions) => void
+  >()
+  const unsubscribe = vi.fn()
+  const send = vi.fn()
+  useModelingContext.mockReturnValue({
+    send,
+    state: { matches: () => false },
+    context: {
+      engineCommandManager: {
+        subscribeTo: vi.fn(({ event, callback }) => {
+          callbacks.set(event, callback)
+          return unsubscribe
+        }),
+        subscribeToUnreliable: vi.fn(() => unsubscribe),
+      },
+      kclManager: {},
+      rustContext: { planesCreated: { add: vi.fn(() => unsubscribe) } },
+      wasmInstance: {},
+      store: {},
+    },
+  })
+  const event = {
+    type: 'Set selection',
+    data: { selectionType: 'singleCodeCursor', selection: {} },
+  }
+  const intent = { additive: true, clearOnMiss: false }
+  const { unmount } = renderHook(() => useEngineConnectionSubscriptions())
+  const reply = callbacks.get('query_entity_type_with_point')!
+  const engineReply = { type: 'query_entity_type_with_point', data: {} }
+  getEventForQueryEntityTypeWithPoint.mockResolvedValueOnce(event)
+  await act(async () => {
+    reply(engineReply, { selectionClick: { intent, isCurrent: () => true } })
+  })
+  expect(send).toHaveBeenCalledWith({
+    ...event,
+    click: intent,
+  })
+
+  let current = true
+  const pending = Promise.withResolvers<typeof event>()
+  getEventForQueryEntityTypeWithPoint.mockReturnValueOnce(pending.promise)
+  reply(engineReply, { selectionClick: { intent, isCurrent: () => current } })
+  current = false
+  await act(async () => pending.resolve(event))
+  expect(send).toHaveBeenCalledOnce()
   unmount()
 })

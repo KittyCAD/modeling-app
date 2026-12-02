@@ -45,6 +45,7 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { isNonNullable, isOverlap } from '@src/lib/utils'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import type { InvisibleConstraintDisplayState } from '@src/machines/sketchSolve/constraints/InvisibleConstraintSpriteBuilder'
 import {
   CONSTRAINT_TYPE,
@@ -235,6 +236,7 @@ export const equipTools = Object.freeze({
 type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
 
 export type SketchSolveContext = {
+  selectionKeymap?: ReadClickBindings
   sketchSolveToolName: EquipTool | null
   childTool?: ToolActorRef
   pendingToolName?: EquipTool

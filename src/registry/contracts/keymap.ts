@@ -92,29 +92,42 @@ export type PersistedKeymap = {
   bindings: readonly KeymapBinding[]
 }
 
-export type KeymapItem = KeymapBinding & {
-  id: string
-  title: string
-  source: string
+export type ClickBinding = {
+  kind: 'click'
+  buttons: readonly number[]
 }
 
-export type KeymapItemInput = KeymapBindingInput & {
-  id: string
-  title: string
-  source: string
-}
+// Pointer metadata is contributed by the action owner. User overrides supply
+// the chord strings through the existing keymap file format.
+type KeymapBindingMetadata = { pointer?: ClickBinding }
 
-export type KeymapDocumentBinding = KeymapBinding & {
-  id: string
-  title: string
-  source?: string
-}
+export type KeymapItem = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
 
-export type KeymapDocumentBindingInput = KeymapBindingInput & {
-  id: string
-  title: string
-  source?: string
-}
+export type KeymapItemInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source: string
+  }
+
+export type KeymapDocumentBinding = KeymapBinding &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
+
+export type KeymapDocumentBindingInput = KeymapBindingInput &
+  KeymapBindingMetadata & {
+    id: string
+    title: string
+    source?: string
+  }
 
 export type KeymapDocument = {
   source: string
@@ -153,6 +166,10 @@ export type KeymapItemAvailability = (item: KeymapItem) => boolean
 
 export type KeymapSource = 'global' | 'codeMirror'
 
+export type ReadClickBindings = () =>
+  | Pick<KeymapService, 'matchClick'>
+  | undefined
+
 export type KeymapService = {
   keymap: ReadonlySignal<KeymapTree>
   persistedKeymap: ReadonlySignal<PersistedKeymap>
@@ -171,6 +188,11 @@ export type KeymapService = {
       source: KeymapSource
     }
   ) => boolean
+  matchClick: (
+    event: MouseEvent,
+    scopes: readonly string[],
+    isItemAvailable: KeymapItemAvailability
+  ) => KeymapItem | undefined
   focusScope: (scopeName: string) => {
     onFocus: () => void
     onBlur: () => void
@@ -238,6 +260,29 @@ export function normalizeKeymapChord(chord: string) {
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean)
     .join('+')
+}
+
+const clickChords: Partial<Record<number, string>> = {
+  0: 'click',
+  1: 'middle-click',
+  2: 'right-click',
+}
+
+export function clickEventToKeymapChord(event: MouseEvent) {
+  const click = clickChords[event.button]
+  if (!click) return undefined
+  const modifiers = [
+    event.ctrlKey && 'ctrl',
+    event.metaKey && 'meta',
+    event.altKey && 'alt',
+    event.shiftKey && 'shift',
+  ].filter(Boolean)
+  return [...modifiers, click].join('+')
+}
+
+export function isClickChord(chord: string) {
+  const button = normalizeKeymapChord(chord).split('+').at(-1)
+  return Object.values(clickChords).some((click) => click === button)
 }
 
 type KeyboardEventKeyInput = Pick<
@@ -754,6 +799,7 @@ function normalizeKeymapItemInput(input: KeymapItemInput): KeymapItem {
   const binding = normalizeKeymapBindingInput(input)
   return {
     ...binding,
+    pointer: input.pointer,
     id: input.id,
     title: input.title,
     source: input.source,

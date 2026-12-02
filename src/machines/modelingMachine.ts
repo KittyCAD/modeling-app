@@ -183,6 +183,7 @@ import {
   getPlaneDataFromSketchBlock,
   handleSelectionBatch,
   getEngineTopologyFallbackNormalized,
+  isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
@@ -190,6 +191,7 @@ import {
   updateExtraSegments,
   updateSelections,
 } from '@src/lib/selections'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { err, isErr, reject, reportRejection, trap } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
@@ -435,6 +437,7 @@ export type ModelingMachineEvent =
   | {
       type: 'Set selection'
       data: SetSelections
+      click?: SelectionClickIntent
     }
   | {
       type: 'Delete selection'
@@ -1714,34 +1717,33 @@ export const modelingMachine = setup({
             event.output) ||
           null
         if (!setSelections) return {}
+        const click = event.type === 'Set selection' ? event.click : undefined
+        const additive = click?.additive ?? kclManager.isShiftDown
         let selections: Selections = {
           graphSelections: [],
           otherSelections: [],
         }
         if (setSelections.selectionType === 'singleCodeCursor') {
           const sel = setSelections.selection
+          const clearOnMiss = click?.clearOnMiss ?? !additive
           const isEmpty =
             !sel || (typeof sel === 'object' && !sel.entityRef && !sel.codeRef)
-          if (isEmpty && kclManager.isShiftDown) {
-            // if the user is holding shift, but they didn't select anything
-            // don't nuke their other selections (frustrating to have one bad click ruin your
-            // whole selection)
+          if (isEmpty && !clearOnMiss) {
             selections = {
               graphSelections: selectionRanges.graphSelections || [],
               otherSelections: selectionRanges.otherSelections,
             }
-          } else if (isEmpty && !kclManager.isShiftDown) {
+          } else if (isEmpty) {
             selections = {
               graphSelections: [],
               otherSelections: [],
             }
-          } else if (!isEmpty && !kclManager.isShiftDown) {
+          } else if (!additive) {
             selections = {
               graphSelections: [sel],
               otherSelections: [],
             }
-          } else if (!isEmpty && kclManager.isShiftDown) {
-            // Handle Shift key – compare V2 to V2 via selectionV2Equals
+          } else {
             const newV2 = sel
             const current = selectionRanges.graphSelections || []
             const alreadySelected = current.some((s) =>
@@ -1811,7 +1813,7 @@ export const modelingMachine = setup({
               selection.entityId === setSelections.selection.entityId
           )
 
-          const otherSelections = kclManager.isShiftDown
+          const otherSelections = additive
             ? shouldDeselect
               ? selectionRanges.otherSelections.filter(
                   (selection) =>
@@ -1824,9 +1826,7 @@ export const modelingMachine = setup({
             : [setSelections.selection]
 
           const selections: Selections = {
-            graphSelections: kclManager.isShiftDown
-              ? selectionRanges.graphSelections
-              : [],
+            graphSelections: additive ? selectionRanges.graphSelections : [],
             otherSelections,
           }
           const { engineEvents } = handleSelectionBatch({
@@ -1860,7 +1860,7 @@ export const modelingMachine = setup({
               selection.id === setSelections.selection.id
           )
 
-          const otherSelections = kclManager.isShiftDown
+          const otherSelections = additive
             ? shouldDeselect
               ? selectionRanges.otherSelections.filter(
                   (selection) =>
@@ -1873,9 +1873,7 @@ export const modelingMachine = setup({
             : [setSelections.selection]
 
           const selections: Selections = {
-            graphSelections: kclManager.isShiftDown
-              ? selectionRanges.graphSelections
-              : [],
+            graphSelections: additive ? selectionRanges.graphSelections : [],
             otherSelections,
           }
           const { engineEvents } = handleSelectionBatch({
@@ -1903,7 +1901,20 @@ export const modelingMachine = setup({
           setSelections.selectionType === 'axisSelection' ||
           setSelections.selectionType === 'defaultPlaneSelection'
         ) {
-          if (kclManager.isShiftDown) {
+          if (click?.additive) {
+            const target = setSelections.selection
+            const matches = (other: Selections['otherSelections'][number]) =>
+              typeof target === 'string'
+                ? other === target
+                : isDefaultPlaneSelection(other) && other.id === target.id
+            const current = selectionRanges.otherSelections
+            selections = {
+              graphSelections: selectionRanges.graphSelections,
+              otherSelections: current.some(matches)
+                ? current.filter((other) => !matches(other))
+                : [...current, target],
+            }
+          } else if (additive) {
             selections = {
               graphSelections: selectionRanges.graphSelections || [],
               otherSelections: [setSelections.selection],
@@ -6599,6 +6610,7 @@ export const modelingMachine = setup({
               sketchId: context.sketchSolveId || 0,
               initialSceneGraphDelta: context.initialSceneGraphDelta,
               kclManager: context.kclManager,
+              selectionKeymap: context.selectionKeymap,
             }),
             onDone: {
               target: '#sketchSolveMode.exiting',

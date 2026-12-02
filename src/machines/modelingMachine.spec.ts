@@ -1605,6 +1605,65 @@ p3 = [342.51, 216.38],
           ]
         )
 
+        const edge = {
+          type: 'enginePrimitive' as const,
+          entityId: 'edge-id',
+          parentEntityId: 'body-id',
+          primitiveIndex: 1,
+          primitiveType: 'edge' as const,
+        }
+        const additiveClick = { additive: true, clearOnMiss: false }
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'enginePrimitiveSelection', selection: edge },
+          click: additiveClick,
+        })
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+          click: additiveClick,
+        })
+        expect(actor.getSnapshot().context.selectionRanges).toMatchObject({
+          graphSelections: [
+            { entityRef: { type: 'solid3d', solid3d_id: 'body-id' } },
+          ],
+          otherSelections: [edge],
+        })
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+          click: { additive: true, clearOnMiss: true },
+        })
+        expect(actor.getSnapshot().context.selectionRanges).toEqual({
+          graphSelections: [],
+          otherSelections: [],
+        })
+
+        const clickPlane = (
+          selection: { name: 'XY' | 'XZ'; id: string },
+          additive = true
+        ) =>
+          actor.send({
+            type: 'Set selection',
+            data: { selectionType: 'defaultPlaneSelection', selection },
+            click: { additive, clearOnMiss: true },
+          })
+        const xy = { name: 'XY', id: 'xy-plane-id' } as const
+        const xz = { name: 'XZ', id: 'xz-plane-id' } as const
+        clickPlane(xy)
+        clickPlane(xz)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xy, xz])
+        clickPlane(xy)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xz])
+        clickPlane(xy, false)
+        expect(
+          actor.getSnapshot().context.selectionRanges.otherSelections
+        ).toEqual([xy])
+
         actor.stop()
       })
     })

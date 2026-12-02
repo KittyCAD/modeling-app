@@ -13,6 +13,7 @@ import type { PathToNode } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import type { Project } from '@src/lib/project'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
@@ -271,6 +272,7 @@ export type MoveDesc = { line: number; snippet: string }
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
   kclManager: KclManager
+  selectionKeymap?: ReadClickBindings
   engineCommandManager: ConnectionManager
   rustContext: RustContext
   machineManager: MachineManager
