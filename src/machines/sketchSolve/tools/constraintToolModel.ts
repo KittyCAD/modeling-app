@@ -11,6 +11,7 @@ export const constraintToolNames = [
   'coincidentConstraintTool',
   'midpointConstraintTool',
   'symmetricConstraintTool',
+  'mirrorConstraintTool',
   'tangentConstraintTool',
   'parallelConstraintTool',
   'equalLengthConstraintTool',
@@ -24,6 +25,7 @@ export type ConstraintToolName =
   | 'coincidentConstraintTool'
   | 'midpointConstraintTool'
   | 'symmetricConstraintTool'
+  | 'mirrorConstraintTool'
   | 'tangentConstraintTool'
   | 'parallelConstraintTool'
   | 'equalLengthConstraintTool'
@@ -38,6 +40,7 @@ export type ConstraintSelectionKind =
   | 'line'
   | 'arc'
   | 'circle'
+  | 'spline'
   | 'constraint'
   | 'dimension'
   | 'other'
@@ -286,6 +289,19 @@ export const constraintToolConfigs = {
       },
     ],
   },
+  mirrorConstraintTool: {
+    toolName: 'mirrorConstraintTool',
+    keepEquippedAfterApply: true,
+    modes: [
+      {
+        id: 'mirror-elements',
+        resultingConstraintType: 'Mirror',
+        slots: [['point', 'line', 'arc', 'circle', 'spline']],
+        repeatableLastSlot: true,
+        areaSelectionPolicy: 'consume-all-compatible',
+      },
+    ],
+  },
   parallelConstraintTool: {
     toolName: 'parallelConstraintTool',
     keepEquippedAfterApply: true,
@@ -517,7 +533,7 @@ export function classifyConstraintSelection(
       case 'Circle':
         return { selectionId, kind: 'circle', object }
       case 'ControlPointSpline':
-        break
+        return { selectionId, kind: 'spline', object }
     }
   }
 

@@ -566,17 +566,20 @@ function getPreparedApplyFromClick({
   currentSelectionIds,
   clickedSelectionId,
   objects,
+  modifierKeepSelection,
 }: {
   toolName: ConstraintToolName
   currentSelectionIds: SketchSolveSelectionId[]
   clickedSelectionId: SketchSolveSelectionId | null
   objects: ApiObject[]
+  modifierKeepSelection: boolean
 }) {
   return resolveConstraintToolClickAction(
     toolName,
     currentSelectionIds,
     clickedSelectionId,
-    objects
+    objects,
+    modifierKeepSelection
   )
 }
 
@@ -726,6 +729,7 @@ export function createConstraintToolMachine({
             toolName: context.toolName,
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
+            modifierKeepSelection: event.modifierKeepSelection,
             objects: event.objects,
           }).type === 'apply'
         )
@@ -768,6 +772,7 @@ export function createConstraintToolMachine({
           toolName: context.toolName,
           currentSelectionIds: event.currentSelectionIds,
           clickedSelectionId: event.clickedSelectionId,
+          modifierKeepSelection: event.modifierKeepSelection,
           objects: event.objects,
         })
 
@@ -805,6 +810,7 @@ export function createConstraintToolMachine({
             toolName: context.toolName,
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
+            modifierKeepSelection: event.modifierKeepSelection,
             objects: event.objects,
           })
 
@@ -923,6 +929,16 @@ export function createConstraintToolMachine({
           }
         }) => {
           const settings = jsAppSettings(input.rustContext.settingsActor)
+          if (input.pendingApply.mirror) {
+            return input.rustContext.mirrorSegments(
+              0,
+              input.sketchId,
+              input.pendingApply.mirror.segments,
+              input.pendingApply.mirror.axis,
+              settings,
+              true
+            )
+          }
           let latestResult: ConstraintToolApplyResult | undefined
 
           for (const [
@@ -1120,6 +1136,11 @@ export const symmetricConstraintTool = createConstraintToolMachine({
   toolId: 'Symmetric constraint tool',
 })
 
+export const mirrorConstraintTool = createConstraintToolMachine({
+  toolName: 'mirrorConstraintTool',
+  toolId: 'Mirror constraint tool',
+})
+
 export const parallelConstraintTool = createConstraintToolMachine({
   toolName: 'parallelConstraintTool',
   toolId: 'Parallel constraint tool',
@@ -1155,6 +1176,7 @@ export const constraintToolMachines = Object.freeze({
   midpointConstraintTool,
   tangentConstraintTool,
   symmetricConstraintTool,
+  mirrorConstraintTool,
   parallelConstraintTool,
   equalLengthConstraintTool,
   horizontalConstraintTool,

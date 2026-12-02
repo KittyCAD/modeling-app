@@ -48,7 +48,10 @@ import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import { reportRejection } from '@src/lib/trap'
 import { isArray, type Platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { getSymmetricToolSelectionStep } from '@src/machines/sketchSolve/constraints/constraintUtils'
+import {
+  canBreakMirrorSelection,
+  getSymmetricToolSelectionStep,
+} from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import {
   findKeymapItemForCommand,
@@ -184,6 +187,12 @@ const Toolbar_ = memo(
           return null
         }
 
+        if (snapshot.context.sketchSolveToolName === 'mirrorConstraintTool') {
+          return snapshot.context.selectedIds.length
+            ? 'Select a mirror axis. Ctrl/Cmd-click to add more elements.'
+            : 'Select elements to mirror, then select an axis line.'
+        }
+
         if (
           snapshot.context.sketchSolveToolName !== 'symmetricConstraintTool'
         ) {
@@ -214,6 +223,18 @@ const Toolbar_ = memo(
         }
 
         return null
+      }
+    )
+    const canBreakMirror = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) => {
+        if (!isSketchSolveSnapshot(snapshot)) return false
+        const objects =
+          snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects
+        return canBreakMirrorSelection(
+          snapshot.context.selectedIds,
+          objects ?? []
+        )
       }
     )
 
@@ -808,6 +829,15 @@ const Toolbar_ = memo(
             <div className="mt-2 py-1 px-2 bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 rounded shadow-lg">
               <p className="text-xs">{symmetricToolPrompt}</p>
             </div>
+          )}
+          {canBreakMirror && (
+            <button
+              type="button"
+              className="mt-2 py-1 px-2 bg-2 text-1 border b-4 rounded hover:bg-3"
+              onClick={() => props.send({ type: 'delete selected' })}
+            >
+              Break mirror
+            </button>
           )}
         </div>
       </menu>
