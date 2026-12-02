@@ -1,3 +1,6 @@
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import type { PreparedProjectSettings } from '@src/lib/settings/project'
+import type { CapabilityOf } from 'plankton'
 import { signal } from '@preact/signals-core'
 import type { App } from '@src/lib/app'
 import {
@@ -73,12 +76,22 @@ it.each(['local', 'cloud'] as const)(
       'earlier feature',
       (values: readonly number[]) => values
     )
+    const publishForOpening = vi.fn<
+      PreparedProjectSettings['publishForOpening']
+    >(() => undefined)
+    const prepare = vi.fn<
+      CapabilityOf<typeof projectSettingsService>['prepare']
+    >(async () => ({ publishForOpening }))
     await registry.configure([
       userFeaturesExtension,
       provide(cloudStorageService, cloud as unknown as CloudStorageService),
       withProjectShellFeature(
         contribute(earlier, () => 1),
         'earlier'
+      ),
+      withProjectShellFeature(
+        provide(projectSettingsService, { prepare }),
+        'project-settings'
       ),
       createProjectSessionExtension(files),
       editorsExtension,
@@ -91,23 +104,38 @@ it.each(['local', 'cloud'] as const)(
       closeProject: vi.fn(),
     } as unknown as App
     try {
+      expect(registry.optional(projectSettingsService)).toBeUndefined()
       features.send({ type: UserFeaturesTransition.Load, token: 'test-token' })
       const load = kind === 'local' ? localLoader : projectLoader
       const url =
         kind === 'local'
           ? `https://app.zoo.dev/local/${encodeURIComponent(path)}`
           : 'https://app.zoo.dev/project/example'
+      const request = new Request(url)
       const opening = load({ app })({
-        request: new Request(url),
+        request,
         params: kind === 'local' ? { path } : { id: 'example' },
         context: undefined,
         unstable_pattern: kind === 'local' ? '/local/:path' : '/project/:id',
       })
       grant.resolve({ features: [{ id: PROJECT_SHELL_FEATURE }] })
       const session = await opening
-      expect(session).toBe(
-        registry.required(projectSessionService).currentSession.peek()
+      const current = registry
+        .required(projectSessionService)
+        .currentSession.peek()
+      if (!current)
+        throw new Error('The loader did not publish a project opening')
+      expect(session).toBe(current)
+      expect(prepare).toHaveBeenCalledWith(
+        {
+          name: 'example',
+          path,
+          readWriteAccess: true,
+          cloudProjectId: kind === 'cloud' ? 'example' : undefined,
+        },
+        request.signal
       )
+      expect(publishForOpening).toHaveBeenCalledWith(current.signal)
       const editors = registry.required(editorsService)
       expect(editors.editors.peek()[0].contents.peek()).toBe('opened contents')
       expect(editors.views.peek()[0].editor).toBe(editors.editors.peek()[0])
