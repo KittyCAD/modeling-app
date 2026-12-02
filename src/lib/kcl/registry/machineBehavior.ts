@@ -1,3 +1,4 @@
+import { observations as authInput } from '@src/registry/contracts/auth'
 import { factory, provide } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { observations as commandsInput } from '@src/registry/contracts/commands'
@@ -24,6 +25,7 @@ const machinesInput = inputs({ manager: observeService(machineManagerService) })
 export const machineBehaviorExtension = factory({
   dependencies: {
     commandsInput,
+    authInput,
     featuresInput,
     filesInput,
     projectInput,
@@ -33,6 +35,7 @@ export const machineBehaviorExtension = factory({
   },
   create: ({
     commandsInput,
+    authInput,
     featuresInput,
     filesInput,
     projectInput,
@@ -58,6 +61,15 @@ export const machineBehaviorExtension = factory({
             keymapScopes: keymapInput.scopes,
             fileOperations: filesInput.fileOperationsService.required(),
             userFeatures: featuresInput.userFeaturesService.required(),
+            canExportSolidWorks: () => {
+              const auth = authInput.authService.current.value
+              const features = featuresInput.userFeaturesService.current.value
+              return (
+                !!auth?.isLoggedIn.value &&
+                features?.context.value.token === auth.token.value &&
+                features.has('solidworks_export', false)
+              )
+            },
             machineManager:
               machinesInput.manager.current.value?.manager ??
               new MachineManager(),

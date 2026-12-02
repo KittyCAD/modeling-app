@@ -147,6 +147,7 @@ export async function openMachineTestView(
     Promise.resolve(world.instance),
     {
       engineSessionId: undefined,
+      geometryOnly: presentation === 'local',
       startNewSession: async () => {},
       trackExecution: () => () => {},
       waitForAllModelingCommands: async () => [],

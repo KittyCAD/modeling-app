@@ -33,7 +33,7 @@ import {
   isSketchToolbarTransitioning,
 } from '@src/lib/toolbar'
 import { bindEngineConnectionSubscriptions } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
-import RustContext from '@src/lib/rustContext'
+import { createRustContext } from '@src/lib/rustContext'
 import {
   refreshSketchSolveScale,
   cleanupSketchSolveGroup,
@@ -61,6 +61,7 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
+  canExportSolidWorks?: () => boolean
 }
 
 /**
@@ -100,7 +101,7 @@ export async function openMachineModelingOwner(
     const manager = scene.machineInput.manager
     const commands = deps.commands
     const commandsActor = commands.actor
-    const rust = new RustContext(
+    const rust = createRustContext(
       context.wasm,
       manager,
       context.settings.actor,
@@ -169,6 +170,7 @@ export async function openMachineModelingOwner(
     const actor = createActor(modelingMachine, {
       input: {
         kclManager: model,
+        canExportSolidWorks: deps.canExportSolidWorks,
         engineCommandManager: manager,
         rustContext: rust,
         machineManager: deps.machineManager,
