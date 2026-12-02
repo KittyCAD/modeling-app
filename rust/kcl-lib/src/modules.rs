@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use anyhow::Result;
 use indexmap::IndexMap;
 pub use kcl_api::modules::ModulePath;
@@ -135,11 +137,11 @@ impl ModuleInfo {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum ModuleRepr {
     Root,
-    // AST, memory, exported names
+    // Shared across the execution states of concurrently imported modules.
     Kcl(
-        Node<Program>,
+        Arc<Node<Program>>,
         /// Cached execution outcome.
-        Option<ModuleExecutionOutcome>,
+        Option<Arc<ModuleExecutionOutcome>>,
     ),
     Foreign(PreImportedGeometry, Option<(Option<KclValue>, ModuleArtifactState)>),
     Dummy,

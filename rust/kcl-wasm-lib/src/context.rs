@@ -239,24 +239,6 @@ impl Context {
         guard.engine_execute(&ctx, program).await
     }
 
-    /// Reset the scene and bust the cache.
-    /// ONLY use this if you absolutely need to reset the scene and bust the cache.
-    #[wasm_bindgen(js_name = bustCacheAndResetScene)]
-    pub async fn bust_cache_and_reset_scene(&self, settings: &str, path: Option<String>) -> Result<JsValue, String> {
-        console_error_panic_hook::set_once();
-
-        let (_owner, ctx) = self
-            .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
-            .await
-            .map_err(|error| error.error.to_string())?;
-        match ctx.bust_cache_and_reset_scene().await {
-            // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-            // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
-            Ok(outcome) => JsValue::from_serde(&outcome).map_err(|e| e.to_string()),
-            Err(err) => Err(serde_json::to_string(&err).map_err(|serde_err| serde_err.to_string())?),
-        }
-    }
-
     /// Send a response to kcl lib's engine.
     #[wasm_bindgen(js_name = sendResponse)]
     pub async fn send_response(&self, data: js_sys::Uint8Array) {
@@ -310,21 +292,40 @@ impl Context {
         ctx.run_mock(&program, &mock_config).await
     }
 
-    /// Export a scene to a file.
+    /// Export a scene or KCL project to a file.
     #[wasm_bindgen]
-    pub async fn export(&self, format_json: &str, settings: &str) -> Result<JsValue, String> {
+    pub async fn export(
+        &self,
+        format_json: &str,
+        settings: &str,
+        kcl_source_json: Option<String>,
+    ) -> Result<JsValue, String> {
         console_error_panic_hook::set_once();
 
-        let format: kittycad_modeling_cmds::format::OutputFormat3d =
-            serde_json::from_str(format_json).map_err(|e| e.to_string())?;
+        let format = serde_json::from_str(format_json).map_err(|e| e.to_string())?;
+        let kcl_source = kcl_source_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|e| e.to_string())?;
 
-        let (_owner, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Engine)
-            .await
-            .map_err(|error| error.error.to_string())?;
+        let (_owner, ctx) = if matches!(format, kittycad_modeling_cmds::format::Export3dFormat::Kcl(_)) {
+            // Evaluating the source snapshot remotely does not read or mutate the live scene.
+            (None, self.executor.clone())
+        } else {
+            let (owner, ctx) = self
+                .executor_for_operation(settings, None, ExecutionMode::Engine)
+                .await
+                .map_err(|error| error.error.to_string())?;
+            (Some(owner), ctx)
+        };
 
         match ctx
-            .export_with_compression(format, Some(kittycad_modeling_cmds::shared::CompressionType::Zstd))
+            .export_with_source(
+                format,
+                kcl_source,
+                Some(kittycad_modeling_cmds::shared::CompressionType::Zstd),
+            )
             .await
         {
             Ok(outcome) => {

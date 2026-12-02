@@ -12,6 +12,7 @@ import {
   isIgnoredWatchPath,
   pluginExposeRenderer,
 } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
@@ -56,6 +57,7 @@ export default defineConfig((env) => {
       esbuildOptions: { target: 'es2022' },
     },
     plugins: [
+      wasmFactory(),
       nodePolyfills({
         include: ['path'],
       }),
@@ -72,7 +74,8 @@ export default defineConfig((env) => {
       }),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      format: 'es',
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
     resolve: {
       preserveSymlinks: true,
