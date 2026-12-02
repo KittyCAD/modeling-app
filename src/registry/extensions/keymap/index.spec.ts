@@ -416,6 +416,38 @@ describe('keymap extension', () => {
     ).toBe(true)
     await registry.dispose()
   })
+  it.each([
+    '/project/cloud-id/telemetry',
+    '/local/%2Fprojects%2Fpart/telemetry',
+  ])('opens Settings from %s using its project root', async (pathname) => {
+    window.history.replaceState(null, '', pathname)
+    const registry = await createRegistryWithKeymapItems([
+      {
+        id: 'test.open-settings',
+        title: 'Open settings',
+        command: 'zds.settings.open',
+        source: 'test',
+        keystrokes: ['mod+,'],
+        when: ['base'],
+      },
+    ])
+    try {
+      registry.required(keymapService).handleKeyDown(
+        new KeyboardEvent('keydown', {
+          key: ',',
+          ctrlKey: true,
+          metaKey: true,
+          cancelable: true,
+        }),
+        { source: 'global' }
+      )
+      expect(window.location.pathname).toBe(
+        pathname.replace('/telemetry', '/settings')
+      )
+    } finally {
+      await registry.dispose()
+    }
+  })
   it('uses keybindings as a settings tab argument', async () => {
     window.history.replaceState(null, '', '/settings?tab=user')
     const registry = await createRegistryWithKeymapItems([

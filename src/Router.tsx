@@ -18,13 +18,13 @@ import {
   baseLoader,
   fileLoader,
   homeLoader,
-  localLoader,
   projectLoader,
+  localLoader,
 } from '@src/lib/routeLoaders'
 import Home from '@src/routes/Home'
 import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { Settings } from '@src/routes/Settings'
-import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
@@ -60,30 +60,10 @@ export const Router = () => {
               errorElement: <ErrorPage />,
               loader: baseLoader({ app }),
             },
-            {
-              id: PATHS.PROJECT,
-              path: PATHS.PROJECT.concat('/:id'),
-              errorElement: <ErrorPage />,
-              loader: projectLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
-            {
-              id: PATHS.LOCAL,
-              path: PATHS.LOCAL.concat('/:path'),
-              errorElement: <ErrorPage />,
-              loader: localLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
+            ...createProjectShellRoutes({
+              project: projectLoader({ app }),
+              local: localLoader({ app }),
+            }),
             {
               loader: fileLoader({
                 app,
