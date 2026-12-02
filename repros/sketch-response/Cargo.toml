@@ -1,0 +1,11 @@
+[package]
+name = "sketch-response-repro"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+kcl-api = "=0.2.198"
+kcl-engine-codec = "=0.2.198"
+kittycad-modeling-cmds = { version = "=0.2.262", features = ["exec-kcl"] }
+serde_json = "=1.0.154"
