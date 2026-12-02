@@ -23,10 +23,9 @@ import { PNG } from 'pngjs'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
 
-// A face of a KCL solid: a wall, by its segment's tag or its position among
-// the solid's walls, or a cap.
+// A face of a KCL solid: a wall, by its segment's tag, or a cap.
 export type SolidFace =
-  | { solid: string; wall: string | number }
+  | { solid: string; wall: string }
   | { solid: string; cap: 'start' | 'end' }
 
 // An edge as KCL selects it: the faces it lies between, plus the faces at its
@@ -334,16 +333,14 @@ export class SceneFixture {
           }
           return capId
         }
-        const walls = solid.value.value.filter(
+        const wall = solid.value.value.find(
           (surface) =>
-            surface.type === 'extrudePlane' || surface.type === 'extrudeArc'
+            (surface.type === 'extrudePlane' ||
+              surface.type === 'extrudeArc') &&
+            surface.tag?.value === face.wall
         )
-        const wall =
-          typeof face.wall === 'number'
-            ? walls[face.wall]
-            : walls.find((surface) => surface.tag?.value === face.wall)
         if (!wall) {
-          throw new Error(`${face.solid} has no wall ${face.wall}`)
+          throw new Error(`${face.solid} has no wall tagged ${face.wall}`)
         }
         return wall.faceId
       })

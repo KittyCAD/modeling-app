@@ -34,8 +34,8 @@ sketch001 = startSketchOn(YZ)
     |> close()
     profile003 = startProfile(sketch001, at = [6.11, -13.2])
     |> angledLine(angle = 0deg, length = 10.71, tag = $rectangleSegmentA002)
-    |> angledLine(angle = segAng(rectangleSegmentA002) - 90deg, length = 9.54)
-    |> angledLine(angle = segAng(rectangleSegmentA002), length = -segLen(rectangleSegmentA002))
+    |> angledLine(angle = segAng(rectangleSegmentA002) - 90deg, length = 9.54, tag = $rectangleSegmentB002)
+    |> angledLine(angle = segAng(rectangleSegmentA002), length = -segLen(rectangleSegmentA002), tag = $rectangleSegmentC002)
     |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
     |> close()
     profile004 = circle(sketch001, center = [-1.16, -28.94], radius = 3.16)
@@ -122,13 +122,11 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickEdge, mv] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          // The open edge of the second wall, ending at rectangleSegmentA002
-          // and the third wall. Revolve tags those walls seg01 and seg02.
           edge: {
-            sideFaces: [{ solid: 'extrude002', wall: 1 }],
+            sideFaces: [{ solid: 'extrude002', wall: 'rectangleSegmentB002' }],
             endFaces: [
               { solid: 'extrude002', wall: 'rectangleSegmentA002' },
-              { solid: 'extrude002', wall: 2 },
+              { solid: 'extrude002', wall: 'rectangleSegmentC002' },
             ],
           },
           stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
@@ -144,9 +142,13 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         // Assert code contains revolve
         await editor.expectEditor.toContain(`revolve`)
-        await editor.expectEditor.toContain(`sideFaces = [seg01]`)
         await editor.expectEditor.toContain(
-          `endFaces = [rectangleSegmentA002, seg02]`
+          `sideFaces = [rectangleSegmentB002]`,
+          { shouldNormalise: true }
+        )
+        await editor.expectEditor.toContain(
+          `endFaces = [rectangleSegmentA002, rectangleSegmentC002]`,
+          { shouldNormalise: true }
         )
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
       })
@@ -223,9 +225,9 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         expect(codeAfterSecondRevolveSubmit.replace(/\s/g, '')).toContain(
           'revolve002=revolve(profile005,'
         )
-        expect(codeAfterSecondRevolveSubmit).toContain('axis = seg03')
+        expect(codeAfterSecondRevolveSubmit).toContain('axis = seg01')
         expect(codeAfterSecondRevolveSubmit).toContain('revolve002 = revolve')
-        await editor.expectEditor.toContain(`axis = seg03`)
+        await editor.expectEditor.toContain(`axis = seg01`)
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
 
         // Final sanity check: assert no errors in code pane
