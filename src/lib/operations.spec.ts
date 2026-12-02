@@ -1770,6 +1770,21 @@ clone001 = clone(extrude001)`
   })
 
   describe('variable name of operations', () => {
+    it('finds the sketch binding for a sketch group with a path inside a segment call', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const code = `@settings(kclVersion = "3.0")
+profile = sketch(on = XY) {
+  marker = point(at = [3mm, 4mm])
+}`
+      const op = {
+        ...sketchBlockBegin(),
+        nodePath: await buildNodePath(code, '3mm', instance),
+      }
+      expect(
+        getOperationVariableName(op, assertParse(code, instance), instance)
+      ).toBe('profile')
+    })
+
     it('finds the variable name with simple assignment', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const op = stdlib('gdt::note')
