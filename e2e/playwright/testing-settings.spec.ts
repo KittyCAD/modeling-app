@@ -687,9 +687,7 @@ test.describe(
               local ? localColor : streamColor
             )
           }
-          const toolbar = page
-            .locator('menu')
-            .filter({ hasText: 'Start Sketch' })
+          const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
           await test.step(`Test setup`, async () => {
             await page.emulateMedia({ colorScheme: 'light' })
@@ -753,7 +751,7 @@ test.describe(
         ) => {
           return sceneFixture.getGreatestPixDiff({ x: 1000, y: 200 }, color)
         }
-        const toolbar = page.locator('menu').filter({ hasText: 'Start Sketch' })
+        const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const codeMirrorContent = page
           .locator('.cm-content[data-language="kcl"]')
           .first()
