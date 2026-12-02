@@ -1,0 +1,100 @@
+import { signal } from '@preact/signals-core'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
+import { Settings } from '@src/routes/Settings'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { factory, provide, Registry } from 'plankton'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+
+let registry: Registry
+let legacyProject: { path: string } | undefined
+let allowLegacyProject = false
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({
+    registry,
+    get project() {
+      if (!allowLegacyProject)
+        throw new Error('The new screen accessed the legacy project')
+      return legacyProject
+    },
+  }),
+}))
+vi.mock('@src/components/Settings/AllSettingsFields', () => ({
+  AllSettingsFields: ({ searchParamTab }: { searchParamTab: string }) => (
+    <p>Editing {searchParamTab} settings</p>
+  ),
+}))
+vi.mock('@src/components/Settings/SettingsSectionsList', () => ({
+  SettingsSectionsList: () => null,
+}))
+vi.mock('@src/components/Settings/AllKeybindingsFields', () => ({
+  AllKeybindingsFields: () => <p>Custom keybindings</p>,
+}))
+vi.mock('@src/components/PluginList', () => ({
+  PluginsList: () => <p>Installed plugins</p>,
+}))
+vi.mock('@src/components/Settings/SettingsSearchBar', () => ({
+  SettingsSearchBar: () => null,
+}))
+
+afterEach(async () => {
+  cleanup()
+  await registry?.dispose()
+  allowLegacyProject = false
+  legacyProject = undefined
+})
+
+it('uses user settings in the new shell without reading a legacy project or modeling singleton', async () => {
+  registry = new Registry()
+  const session: OpenProjectSession = {
+    signal: new AbortController().signal,
+    project: signal({
+      contents: { path: '/project', name: 'Part', children: [] },
+      metadata: { title: 'Part', readWriteAccess: false },
+    }),
+    files: { readBytes: vi.fn(), read: vi.fn(), write: vi.fn() },
+  }
+  const selected = signal<OpenProjectSession | undefined>(session)
+  const projects = {
+    ...createProjectSessionService(testFileOperations),
+    currentSession: selected,
+  }
+  await registry.configure([
+    factory({
+      create: () => ({ items: [provide(projectSessionService, projects)] }),
+    }),
+  ])
+  render(
+    <MemoryRouter initialEntries={['/project/part/settings?tab=project']}>
+      <ProjectSettings />
+    </MemoryRouter>
+  )
+  expect(screen.getByText('Editing user settings')).toBeVisible()
+  expect(screen.queryByText('This project')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText('Keybindings'))
+  expect(screen.getByText('Custom keybindings')).toBeVisible()
+  fireEvent.click(screen.getByText('Plugins'))
+  expect(screen.getByText('Installed plugins')).toBeVisible()
+  act(() => {
+    selected.value = undefined
+  })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(session.files.write).not.toHaveBeenCalled()
+})
+
+it('keeps project-level settings available in the legacy file route', () => {
+  registry = new Registry()
+  allowLegacyProject = true
+  legacyProject = { path: '/projects/Legacy' }
+  render(
+    <MemoryRouter initialEntries={['/file/legacy/settings?tab=project']}>
+      <Settings />
+    </MemoryRouter>
+  )
+  expect(screen.getByText('This project')).toBeVisible()
+  expect(screen.getByText('Editing project settings')).toBeVisible()
+})
