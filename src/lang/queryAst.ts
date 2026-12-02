@@ -90,12 +90,17 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 
+type StopAt = SyntaxType | SyntaxType[] | ((node: KCLNode) => boolean)
+
 /**
- * Retrieves a node from a given path within a Program node structure, optionally stopping at a specified node type.
- * This function navigates through the AST (Abstract Syntax Tree) based on the provided path, attempting to locate
- * and return the node at the end of this path.
- * By default it will return the node of the deepest "stopAt" type encountered, or the node at the end of the path if no "stopAt" type is provided.
- * If the "returnEarly" flag is set to true, the function will return as soon as a node of the specified type is found.
+ * Follows an AST path and returns the deepest `stopAt` match, or the first
+ * match with `returnEarly`. A path with no match returns its endpoint.
+ *
+ * A `CallExpressionKw` type search can match a sketch at the end of the path.
+ * When the path enters its arguments or block, the search skips the sketch
+ * even with `returnEarly` so segment edits can target a call inside it.
+ * Pass `isSketchBlock` as the predicate to match the enclosing sketch itself.
+ * Check the result with `isSketchBlock` if the path might lie outside a sketch.
  */
 // The generic type T is used to assert the return type is T instead of `any` or
 // `unknown`. This is unsafe!
@@ -104,7 +109,7 @@ export function getNodeFromPath<T>(
   node: Program,
   path: PathToNode,
   wasmInstance: ModuleType,
-  stopAt?: SyntaxType | SyntaxType[],
+  stopAt?: StopAt,
   returnEarly = false,
   suppressNoise = false,
   replacement?: any
@@ -174,21 +179,19 @@ export function getNodeFromPath<T>(
     if (!stopAtNode) {
       pathsExplored.push(pathItem)
     }
-    // A sketch encloses its argument and segment calls. Stop at those calls when editing inside it.
     const nextField = path[successfulPaths.length]?.[0]
-    if (
-      typeof stopAt !== 'undefined' &&
-      currentNode &&
-      !(
-        (nextField === 'block' || nextField === 'arguments') &&
-        isSketchBlock(currentNode)
-      ) &&
-      (isArray(stopAt)
-        ? stopAt.includes(currentNode.type)
-        : currentNode.type === stopAt)
-    ) {
-      // it will match the deepest node of the type
-      // instead of returning at the first match
+    const matches =
+      typeof stopAt === 'function'
+        ? typeof currentNode.type === 'string' && stopAt(currentNode)
+        : stopAt !== undefined &&
+          (isArray(stopAt)
+            ? stopAt.includes(currentNode.type)
+            : currentNode.type === stopAt) &&
+          !(
+            (nextField === 'block' || nextField === 'arguments') &&
+            isSketchBlock(currentNode)
+          )
+    if (matches) {
       stopAtNode = currentNode
       if (returnEarly) {
         return {
@@ -220,7 +223,7 @@ export function getNodeFromPathCurry(
   // or `unknown`. This is unsafe!
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 ): <T>(
-  stopAt?: SyntaxType | SyntaxType[],
+  stopAt?: StopAt,
   returnEarly?: boolean
 ) =>
   | {
@@ -231,7 +234,7 @@ export function getNodeFromPathCurry(
   // The generic type T is used to assert the return type is T instead of `any`
   // or `unknown`. This is unsafe!
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-  return <T>(stopAt?: SyntaxType | SyntaxType[], returnEarly = false) => {
+  return <T>(stopAt?: StopAt, returnEarly = false) => {
     const _node1 = getNodeFromPath<T>(
       node,
       path,
@@ -1253,6 +1256,22 @@ export function resolveToCodeRef(
   return { codeRef, artifact }
 }
 
+export function getSketchVariableNameFromNodePath(
+  pathToNode: PathToNode,
+  program: Program,
+  wasmInstance: ModuleType
+): string | undefined {
+  const sketch = getNodeFromPath<KCLNode>(
+    program,
+    pathToNode,
+    wasmInstance,
+    isSketchBlock,
+    true
+  )
+  if (err(sketch) || !isSketchBlock(sketch.node)) return undefined
+  return getVariableNameFromNodePath(sketch.shallowPath, program, wasmInstance)
+}
+
 export function getVariableNameFromNodePath(
   pathToNode: PathToNode,
   program: Program,
@@ -1965,17 +1984,17 @@ export function getSketchVariableNameForSegment(
     return null
   }
 
-  const sketchVarDec = getNodeFromPath<VariableDeclaration>(
+  const isSketchDeclaration = (
+    node: KCLNode
+  ): node is Node<VariableDeclaration> =>
+    node.type === 'VariableDeclaration' && isSketchBlock(node.declaration.init)
+  const sketchVarDec = getNodeFromPath<KCLNode>(
     ast,
     sketchPath.codeRef.pathToNode,
     wasmInstance,
-    'VariableDeclaration'
+    isSketchDeclaration
   )
-  if (
-    err(sketchVarDec) ||
-    sketchVarDec.node.type !== 'VariableDeclaration' ||
-    !isSketchBlock(sketchVarDec.node.declaration.init)
-  ) {
+  if (err(sketchVarDec) || !isSketchDeclaration(sketchVarDec.node)) {
     return null
   }
 

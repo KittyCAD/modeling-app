@@ -4,6 +4,7 @@ import { createLiteral } from '@src/lang/create'
 import { moveValueIntoNewVariable } from '@src/lang/modifyAst'
 import {
   getNodeFromPath,
+  getSketchVariableNameFromNodePath,
   isNodeSafeToReplace,
   traverse,
 } from '@src/lang/queryAst'
@@ -148,6 +149,32 @@ describe('sketch block application contracts', () => {
       'point(at = [var 7mm, var 8mm])'
     )
   })
+
+  it.each([
+    ['sketch(on = XZ)', 'CallExpressionKw', 'second'],
+    ['planeArg', 'Name', 'profile'],
+    ['7mm\n', 'Literal', 'second'],
+    ['var 7mm', 'CallExpressionKw', 'second'],
+    ['XY', 'Name', undefined],
+  ] as const)(
+    'distinguishes a call lookup from a sketch ancestor lookup for %s',
+    (text, type, sketchName) => {
+      const ast = transportedAst()
+      const path = getNodePathFromSourceRange(ast, selection(text))
+      const call = getNodeFromPath<Node<Expr>>(
+        ast,
+        path,
+        instance,
+        'CallExpressionKw',
+        true
+      )
+      if (err(call)) throw call
+      expect(call.node.type).toBe(type)
+      expect(getSketchVariableNameFromNodePath(path, ast, instance)).toBe(
+        sketchName
+      )
+    }
+  )
 
   it('rejects converting a whole sketch that uses a function-local plane to a variable', () => {
     const sketch = `sketch(on = localPlane) {

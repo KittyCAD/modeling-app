@@ -1,3 +1,4 @@
+import type { KCLNode } from '@src/lang/queryAst'
 import { filterArtifacts, getFaceCodeRef } from '@src/lang/std/artifactGraph'
 import type {
   ArrayExpression,
@@ -139,7 +140,7 @@ export function isCursorInSketchCommandRange(
       )?.[0] || false
 }
 
-export function isSketchBlock(expr: Expr): expr is Node<CallExpressionKw> & {
+export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
   block: NonNullable<CallExpressionKw['block']>
 } {
   return (
