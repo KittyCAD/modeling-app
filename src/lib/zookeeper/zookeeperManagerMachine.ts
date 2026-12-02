@@ -583,7 +583,6 @@ export interface ZookeeperManagerContext {
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
-  attachmentsLoadedForCurrentPrompt: boolean
   attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
   pendingBackendShutdown: boolean
   defaultMode?: MlCopilotModeId
@@ -621,7 +620,6 @@ export const zookeeperDefaultContext = (args: {
   fileFocusedOnInEditor: undefined,
   projectNameCurrentlyOpened: undefined,
   awaitingResponse: false,
-  attachmentsLoadedForCurrentPrompt: true,
   attachmentFetches: {},
   pendingBackendShutdown: false,
   defaultMode: undefined,
@@ -745,9 +743,7 @@ export function isResponseComplete(response: MlCopilotServerMessage): boolean {
   return 'end_of_stream' in response || 'error' in response
 }
 
-function isAttachmentsLoadedMessage(
-  response: unknown
-): response is { attachments_loaded: object } {
+function isAttachmentsLoadedMessage(response: unknown): boolean {
   return (
     typeof response === 'object' &&
     response !== null &&
@@ -930,7 +926,11 @@ export function appendReplayMessages(
     const responseReplay: unknown = Object.freeze(
       JSON.parse(new TextDecoder().decode(data))
     )
-    if (!isMlCopilotServerMessage(responseReplay)) continue
+    if (
+      !isMlCopilotServerMessage(responseReplay) ||
+      isAttachmentsLoadedMessage(responseReplay)
+    )
+      continue
 
     // Don't show deltas because they are aggregated in the end_of_stream
     if ('delta' in responseReplay) continue
@@ -1146,18 +1146,6 @@ export const zookeeperManagerMachine = setup({
           conversation,
           lastMessageId,
           awaitingResponse: false,
-          attachmentsLoadedForCurrentPrompt: true,
-          pendingBackendShutdown: responseComplete
-            ? false
-            : context.pendingBackendShutdown,
-        }
-      }
-
-      if (isAttachmentsLoadedMessage(event.response)) {
-        return {
-          lastMessageId,
-          attachmentsLoadedForCurrentPrompt: true,
-          awaitingResponse: context.awaitingResponse,
           pendingBackendShutdown: responseComplete
             ? false
             : context.pendingBackendShutdown,
@@ -1222,9 +1210,6 @@ export const zookeeperManagerMachine = setup({
         lastMessageId,
         lastMessageType,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
-        attachmentsLoadedForCurrentPrompt: responseComplete
-          ? true
-          : context.attachmentsLoadedForCurrentPrompt,
         pendingBackendShutdown: responseComplete
           ? false
           : context.pendingBackendShutdown,
@@ -1437,7 +1422,6 @@ export const zookeeperManagerMachine = setup({
         defaultMode: undefined,
         modeOptions: undefined,
         awaitingResponse: false,
-        attachmentsLoadedForCurrentPrompt: true,
         attachmentFetches: {},
         pendingBackendShutdown: false,
         cachedSetup: {
@@ -1776,7 +1760,11 @@ export const zookeeperManagerMachine = setup({
               'zookeeper_recovery_tool_output' in response
             )
               return
-            if (!isMlCopilotServerMessage(response)) return
+            if (
+              !isMlCopilotServerMessage(response) ||
+              isAttachmentsLoadedMessage(response)
+            )
+              return
 
             if ('replay_page' in response) {
               const page = {
@@ -2115,8 +2103,6 @@ export const zookeeperManagerMachine = setup({
         exchange,
         fileFocusedOnInEditor: event.fileSelectedDuringPrompting.entry,
         projectNameCurrentlyOpened: requestData.body.project_name,
-        attachmentsLoadedForCurrentPrompt:
-          !event.additionalFiles || event.additionalFiles.length === 0,
       }
     }),
     [ZookeeperManagerStates.ContinueCheck]: fromPromise(async function (
@@ -2332,7 +2318,6 @@ export const zookeeperManagerMachine = setup({
         return {
           conversation: { ...context.conversation, exchanges },
           awaitingResponse: true,
-          attachmentsLoadedForCurrentPrompt: true,
           lastMessageId: (context.lastMessageId ?? -1) + 1,
           lastMessageType: undefined,
         }
@@ -2470,7 +2455,6 @@ export const zookeeperManagerMachine = setup({
               setupFailureReason: undefined,
               accessDeniedCode: undefined,
               awaitingResponse: false,
-              attachmentsLoadedForCurrentPrompt: true,
               pendingBackendShutdown: false,
             })),
             'clearCacheSetup',
@@ -2756,7 +2740,6 @@ export const zookeeperManagerMachine = setup({
               lastMessageId: undefined,
               lastMessageType: undefined,
               awaitingResponse: false,
-              attachmentsLoadedForCurrentPrompt: true,
               attachmentFetches: {},
               pendingBackendShutdown: false,
               closeReason: undefined,

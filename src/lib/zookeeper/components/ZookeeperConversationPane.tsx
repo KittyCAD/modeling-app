@@ -75,10 +75,6 @@ export const ZookeeperConversationPane = (props: {
   const modeOptions = useSelector(actor, (snapshot) => {
     return snapshot.context.modeOptions
   })
-  const attachmentsLoadedForCurrentPrompt = useSelector(
-    actor,
-    (snapshot) => snapshot.context.attachmentsLoadedForCurrentPrompt
-  )
   const attachmentFetches = useSelector(actor, (snapshot) => {
     return snapshot.context.attachmentFetches
   })
@@ -156,8 +152,6 @@ export const ZookeeperConversationPane = (props: {
   const isClearingChat = controller.isClearingChat.value
   const isResumingInterruptedTurn = controller.isResumingInterruptedTurn.value
   const needsReconnect = abruptlyClosed || showManualConnect
-  const isLoadingAttachments =
-    !attachmentsLoadedForCurrentPrompt && conversation !== undefined
   const initialMlCopilotMode =
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
 
@@ -187,7 +181,6 @@ export const ZookeeperConversationPane = (props: {
       )}
       <ZookeeperConversation
         isLoading={conversation === undefined}
-        isLoadingAttachments={isLoadingAttachments}
         contexts={[{ type: 'selections', data: props.selectionRanges }]}
         conversation={conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}
