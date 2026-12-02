@@ -32,6 +32,17 @@ const READ_FILE_OPTIONS = { maxBytes: MAX_FILE_BYTES }
 
 class ProjectReferenceCommandError extends Error {}
 
+// Matches the SHA-256 version format used by text-to-cad cloud file reads.
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new Uint8Array(bytes).buffer
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
+}
+
 type ClientCommandDefinition = {
   id: string
   title: string
@@ -494,13 +505,7 @@ export function createProjectReferenceCommands(deps: {
       absolute,
       READ_FILE_OPTIONS
     )
-    const digest = await crypto.subtle.digest(
-      'SHA-256',
-      new Uint8Array(bytes).buffer
-    )
-    const currentVersion = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, '0')
-    ).join('')
+    const currentVersion = await sha256Hex(bytes)
     if (version !== undefined && version !== currentVersion) {
       return Promise.reject(
         new ProjectReferenceCommandError(
