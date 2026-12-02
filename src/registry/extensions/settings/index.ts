@@ -1,6 +1,6 @@
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
-import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
+import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
@@ -124,7 +124,7 @@ export const createSettingsExtension = ({
                 target,
                 async () =>
                   (
-                    await loadAndValidateSettings(
+                    await readAndValidateSettings(
                       files.operations,
                       getWasmPromise(),
                       {

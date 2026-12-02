@@ -985,27 +985,20 @@ export interface AppSettings {
   configuration: DeepPartial<Configuration>
 }
 
-/**
- * Finds the TOML settings files for user-level (and project-level if projectPath is provided)
- * settings, deserialize them and validate them, serialize and write the validated TOML back to the locations,
- * and return the settings object and the raw "configuration" object returned from WASM.
- *
- * Relies on WASM for TOML de/serialization.
- */
-export async function loadAndValidateSettings(
+export interface SettingsLoadOptions {
+  defaultProjectLibraries?: readonly ProjectLibrarySetting[]
+  projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
+  extensionSettings?: ResolvedExtensionSettings
+  projectPath?: string
+  projectReadOnly?: boolean
+  projectSignal?: AbortSignal
+}
+
+/** Read and validate settings without creating or rewriting a project's identity. */
+export async function readAndValidateSettings(
   fileOperations: FileOperationsRegistryService,
   initPromise: Promise<ModuleType> | ModuleType,
-  projectPathOrOptions:
-    | string
-    | {
-        defaultProjectLibraries?: readonly ProjectLibrarySetting[]
-        projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
-        extensionSettings?: ResolvedExtensionSettings
-        projectPath?: string
-        projectReadOnly?: boolean
-        projectSignal?: AbortSignal
-      }
-    | undefined = {}
+  projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
 ): Promise<AppSettings> {
   const options =
     typeof projectPathOrOptions === 'string'
@@ -1016,7 +1009,6 @@ export async function loadAndValidateSettings(
     projectLibrarySettingDefaultPolicies = [],
     extensionSettings = {},
     projectPath,
-    projectReadOnly = false,
     projectSignal,
   } = options
   // Make sure we have wasm initialized.
@@ -1065,7 +1057,7 @@ export async function loadAndValidateSettings(
   // Load the project settings if they exist
   if (projectPath) {
     projectSignal?.throwIfAborted()
-    let projectSettings = await readProjectSettingsFile(
+    const projectSettings = await readProjectSettingsFile(
       fileOperations,
       projectPath,
       wasmInstance
@@ -1074,30 +1066,6 @@ export async function loadAndValidateSettings(
     projectSignal?.throwIfAborted()
     if (err(projectSettings)) {
       return Promise.reject(new Error('Invalid project settings'))
-    }
-
-    if (
-      !projectReadOnly &&
-      (!projectSettings.settings?.meta?.id ||
-        projectSettings.settings.meta.id === uuidNIL)
-    ) {
-      projectSettings = setProjectConfigurationId(projectSettings, v4())
-      const projectTomlString = serializeProjectConfiguration(
-        projectSettings,
-        wasmInstance
-      )
-      if (err(projectTomlString)) {
-        return Promise.reject(
-          new Error('Could not serialize project configuration')
-        )
-      }
-
-      projectSignal?.throwIfAborted()
-      await overwriteProjectTomlWithNewSettings(
-        fileOperations,
-        projectPath,
-        projectTomlString
-      )
     }
 
     const projectSettingsPayload = projectSettings
@@ -1120,6 +1088,57 @@ export async function loadAndValidateSettings(
     settings: settingsNext,
     configuration: appSettingsPayload,
   }
+}
+
+/**
+ * Legacy route adapter: keep its existing local-ID initialization while callers
+ * migrate to the reader above. Zookeeper's conversation store currently relies
+ * on that ID being present before it connects.
+ * TODO: initialize identity at explicit remote use in the cloud/Zookeeper concern,
+ * then remove this adapter. Merely reading a local project's settings needs no ID.
+ */
+export async function loadAndValidateSettings(
+  fileOperations: FileOperationsRegistryService,
+  initPromise: Promise<ModuleType> | ModuleType,
+  projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
+): Promise<AppSettings> {
+  const result = await readAndValidateSettings(
+    fileOperations,
+    initPromise,
+    projectPathOrOptions
+  )
+  const options =
+    typeof projectPathOrOptions === 'string'
+      ? { projectPath: projectPathOrOptions }
+      : projectPathOrOptions
+  const { projectPath, projectReadOnly, projectSignal } = options
+  const existingId = result.settings.meta.id.project
+  if (!projectPath || projectReadOnly || (existingId && existingId !== uuidNIL))
+    return result
+  projectSignal?.throwIfAborted()
+  const wasm = await initPromise
+  const configuration = await readProjectSettingsFile(
+    fileOperations,
+    projectPath,
+    wasm
+  )
+  projectSignal?.throwIfAborted()
+  const id = configuration.settings?.meta?.id
+  if (id && id !== uuidNIL) return result
+  const nextId = v4()
+  const contents = serializeProjectConfiguration(
+    setProjectConfigurationId(configuration, nextId),
+    wasm
+  )
+  if (contents instanceof Error) return Promise.reject(contents)
+  projectSignal?.throwIfAborted()
+  await overwriteProjectTomlWithNewSettings(
+    fileOperations,
+    projectPath,
+    contents
+  )
+  result.settings.meta.id.project = nextId
+  return result
 }
 
 /**

@@ -1,9 +1,12 @@
+import { parseProjectSettings } from '@src/lang/wasm'
+import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import * as desktop from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   loadAndValidateSettings,
+  readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
 import type { DeepPartial } from '@src/lib/types'
@@ -69,4 +72,41 @@ it('does not normalize a project file after its navigation is cancelled during l
   finishRead({})
   await expect(loading).rejects.toBeInstanceOf(Error)
   expect(write).not.toHaveBeenCalled()
+})
+
+it('leaves a local project file untouched when reading settings without an identity', async () => {
+  vi.spyOn(desktop, 'readAppSettingsFile').mockResolvedValue({})
+  vi.spyOn(desktop, 'getInitialDefaultDir').mockResolvedValue('/projects')
+  vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({
+    settings: { modeling: { base_unit: 'in' } },
+  })
+  const write = vi
+    .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
+    .mockResolvedValue(undefined)
+  const loaded = await readAndValidateSettings(testFileOperations, wasm, {
+    projectPath: '/projects/first',
+  })
+  expect(loaded.settings.modeling.defaultUnit.current).toBe('in')
+  expect(loaded.settings.meta.id.project).toBeUndefined()
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('keeps identity initialization confined to the legacy settings adapter', async () => {
+  vi.spyOn(desktop, 'readAppSettingsFile').mockResolvedValue({})
+  vi.spyOn(desktop, 'getInitialDefaultDir').mockResolvedValue('/projects')
+  vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({})
+  const write = vi
+    .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
+    .mockResolvedValue(undefined)
+  const loaded = await loadAndValidateSettings(testFileOperations, wasm, {
+    projectPath: '/projects/first',
+  })
+  const identity = loaded.settings.meta.id.project
+  expect(identity).toMatch(REGEXP_UUIDV4)
+  expect(write).toHaveBeenCalledTimes(1)
+  const [, path, contents] = write.mock.calls[0]
+  expect(path).toBe('/projects/first')
+  expect(parseProjectSettings(contents, wasm)).toMatchObject({
+    settings: { meta: { id: identity } },
+  })
 })
