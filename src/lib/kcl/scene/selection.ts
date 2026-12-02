@@ -70,6 +70,15 @@ export interface SelectionAdapter {
   ) => Promise<void>
 }
 
+/** A legacy machine can own picking while existing view consumers borrow its read/clear/filter interface. */
+export interface ExternalSelectionOwner {
+  readonly enabled: ReadonlySignal<boolean>
+  readonly dialogOpen?: ReadonlySignal<boolean>
+  clear: () => void
+  restore?: () => void
+  setFilter: (filter: readonly EntityType[]) => Error | undefined
+}
+
 interface DialogState {
   target: Signal<SelectionModel | null>
   arguments: readonly PickingArgument[]
@@ -92,6 +101,9 @@ export function createSceneSelection(
   const error = signal<Error | undefined>(undefined)
   const dialog = signal<DialogState | undefined>(undefined)
   let disposed = false
+  const externalOwner = signal(false)
+  const externalControls = signal<ExternalSelectionOwner | undefined>(undefined)
+  let externalGeneration = 0
   let ownership = 0
   let projection = 0
   let presents = Promise.resolve()
@@ -116,11 +128,16 @@ export function createSceneSelection(
     () =>
       !disposed &&
       model.value !== null &&
+      (!externalOwner.value || !!externalControls.value?.enabled.value) &&
       (!dialog.value ||
         (dialog.value.target.value === model.value &&
           !!dialog.value.active.value))
   )
   const stop = effect(() => {
+    if (externalOwner.value && !dialog.value) {
+      projection++
+      return
+    }
     const currentModel = model.value
     const values = displayed.value
     const currentFilter = filter.value
@@ -195,13 +212,52 @@ export function createSceneSelection(
     })
   }
   return {
+    /** Machine picking owns engine projection and input; this controller remains a read model for existing consumers. */
+    handoff: (controls?: ExternalSelectionOwner) => {
+      const ticket = ++externalGeneration
+      changeOwner()
+      externalControls.value = controls
+      externalOwner.value = true
+      return {
+        observe: (
+          references: readonly EntityReference[],
+          nextFilter: readonly EntityType[]
+        ) => {
+          const target = model.peek()
+          if (
+            disposed ||
+            ticket !== externalGeneration ||
+            !externalOwner.peek() ||
+            !target
+          )
+            return
+          batch(() => {
+            selected.value = references.map((reference) => ({
+              reference,
+              model: target,
+            }))
+            viewFilter.value = [...nextFilter]
+          })
+        },
+        release: () => {
+          if (disposed || ticket !== externalGeneration) return
+          externalGeneration++
+          changeOwner()
+          externalOwner.value = false
+          externalControls.value = undefined
+        },
+      }
+    },
     model: computed(() => model.value),
     selected: computed(() => selected.value),
     displayed,
     filter,
     pickingEnabled,
     error,
-    dialogOpen: computed(() => !!dialog.value),
+    internalPicking: computed(() => !!dialog.value),
+    dialogOpen: computed(
+      () => !!dialog.value || !!externalControls.value?.dialogOpen?.value
+    ),
     setModel: (next: SelectionModel | null) => {
       if (next !== model.peek()) {
         invalidate()
@@ -214,6 +270,7 @@ export function createSceneSelection(
       additive = false
     ) => {
       const owner = ownership
+      if (externalOwner.peek() && !dialog.peek()) return Promise.resolve()
       const currentModel = model.peek()
       const currentFilter = filter.peek()
       if (!pickingEnabled.peek()) return Promise.resolve()
@@ -250,6 +307,9 @@ export function createSceneSelection(
       return picks
     },
     setFilter: (next: readonly EntityType[]) => {
+      if (disposed) return new Error('This selection owner closed.')
+      if (externalOwner.peek())
+        return externalControls.peek()?.setFilter(next) ?? undefined
       if (disposed || dialog.peek())
         return new Error('A dialog owns the selection filter.')
       changeOwner()
@@ -260,6 +320,11 @@ export function createSceneSelection(
       return undefined
     },
     clear: () => {
+      if (disposed) return
+      if (externalOwner.peek()) {
+        externalControls.peek()?.clear()
+        return
+      }
       changeOwner()
       change(undefined, false)
     },
@@ -356,12 +421,15 @@ export function createSceneSelection(
             session.active.value = undefined
             session.target.value = null
           })
+          externalControls.peek()?.restore?.()
         },
       }
     },
     dispose: () => {
       if (!disposed) {
         disposed = true
+        externalGeneration++
+        externalControls.value = undefined
         invalidate()
         dialog.value = undefined
         projection++
