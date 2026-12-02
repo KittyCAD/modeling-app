@@ -1288,11 +1288,15 @@ impl SketchApi for FrontendState {
                 )
             })
             .collect::<AhashIndexSet<_>>();
-        for mirror_id in mirror_ids {
-            self.break_mirror(&mut new_ast, sketch, mirror_id, &resolved_segment_ids_to_delete)
-                .map_err(KclErrorWithOutputs::no_outputs)?;
-            constraint_ids_set.insert(mirror_id);
-        }
+        self.break_mirrors(
+            &mut new_ast,
+            sketch,
+            &mirror_ids,
+            &resolved_segment_ids_to_delete,
+            &constraint_ids_set,
+        )
+        .map_err(KclErrorWithOutputs::no_outputs)?;
+        constraint_ids_set.extend(mirror_ids);
 
         for constraint_id in referenced_constraint_ids {
             if constraint_ids_set.contains(&constraint_id) {
@@ -4838,11 +4842,12 @@ impl FrontendState {
         let ObjectKind::Segment { segment } = &segment_object.kind else {
             return false;
         };
-        let Segment::Point(point) = segment else {
-            return false;
+        let owner = match segment {
+            Segment::Point(point) => point.owner,
+            Segment::Line(line) => line.owner,
+            _ => None,
         };
-
-        point.owner.is_some_and(|owner_id| segment_ids_set.contains(&owner_id))
+        owner.is_some_and(|owner_id| segment_ids_set.contains(&owner_id))
     }
 
     fn remaining_constraint_segments(
