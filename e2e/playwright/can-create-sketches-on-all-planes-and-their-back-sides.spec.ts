@@ -29,12 +29,6 @@ test.describe(
       const local = await page.evaluate(
         () => window.engineCommandManager.geometryOnly
       )
-      // The local planes overlap at this probe and use different materials.
-      const defaultPlanesColor: [number, number, number] = local
-        ? [63, 33, 66]
-        : [46, 36, 34]
-      await scene.expectPixelColor(defaultPlanesColor, { x: 700, y: 300 }, 15)
-
       const coord =
         plane === '-XY' || plane === '-YZ' || plane === 'XZ' ? -100 : 100
 

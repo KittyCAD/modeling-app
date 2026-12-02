@@ -50,73 +50,90 @@ describe('tryConnecting', () => {
     vi.mocked(getKclLanguageVersion).mockReturnValue('2.0')
   })
 
-  it('uses the latest requested mode and restores camera setup on reconnect', async () => {
-    vi.mocked(preflightEngineVideoCodecSupport).mockResolvedValue(undefined)
-    const manager = {
-      started: false,
-      geometryOnly: false,
-      connection: { mediaStream: {} },
-      start: vi.fn(async ({ geometryOnly }: { geometryOnly: boolean }) => {
-        manager.started = true
-        manager.geometryOnly = geometryOnly
-      }),
-      tearDown: vi.fn(),
-    }
-    const rustContext = {
-      wasmInstancePromise: Promise.resolve({}),
-    }
-    const kclManager = {
-      engineCommandManager: manager,
-      rustContext,
-      code: 'kclVersion 2.0',
-      executeCode: vi.fn().mockResolvedValue(undefined),
-    }
-    vi.mocked(useSingletons).mockReturnValue({
-      kclManager,
-    } as unknown as ReturnType<typeof useSingletons>)
-    const { result, rerender, unmount } = renderHook(
-      ({ geometryOnly }) => useTryConnect({ geometryOnly }),
-      { initialProps: { geometryOnly: true } }
-    )
-    // Simulate a callback retained by an event listener across mode changes.
-    const reconnect = result.current.tryConnecting
-    const sceneInfra = {
-      camControls: { clearOldCameraState: vi.fn() },
-    } as unknown as SceneInfra
-    for (const geometryOnly of [true, false, true]) {
-      rerender({ geometryOnly })
-      manager.started = false
-      vi.mocked(resetCameraPosition).mockClear()
-      // mockReset, unlike mockClear, also drops a once-implementation that a
-      // camera restoration test queued but never used.
-      vi.mocked(reapplyActiveViewAfterReconnect).mockReset()
-      await expect(
-        reconnect({
-          isConnecting: result.current.isConnecting,
-          numberOfConnectionAttempts: result.current.numberOfConnectionAttempts,
-          authToken: 'token',
-          videoWrapperRef: { current: document.createElement('div') },
-          videoRef: { current: { srcObject: null } as HTMLVideoElement },
-          setAppState: vi.fn(),
-          setIsSceneReady: vi.fn(),
-          timeToConnect: 1_000,
-          settingsActor: {} as SettingsActorType,
-          setShowManualConnect: vi.fn(),
-          sceneInfra,
+  it.each([false, true])(
+    'uses the latest requested mode and only fits a populated scene (hasArtifacts=%s)',
+    async (hasArtifacts) => {
+      vi.mocked(preflightEngineVideoCodecSupport).mockResolvedValue(undefined)
+      const manager = {
+        started: false,
+        geometryOnly: false,
+        connection: { mediaStream: {} },
+        start: vi.fn(async ({ geometryOnly }: { geometryOnly: boolean }) => {
+          manager.started = true
+          manager.geometryOnly = geometryOnly
+        }),
+        tearDown: vi.fn(),
+      }
+      const rustContext = {
+        wasmInstancePromise: Promise.resolve({}),
+      }
+      const artifactGraph = new Map<string, undefined>()
+      const kclManager = {
+        engineCommandManager: manager,
+        rustContext,
+        code: 'kclVersion 2.0',
+        artifactGraph,
+        executeCode: vi.fn(async () => {
+          if (hasArtifacts) artifactGraph.set('body', undefined)
+        }),
+      }
+      vi.mocked(useSingletons).mockReturnValue({
+        kclManager,
+      } as unknown as ReturnType<typeof useSingletons>)
+      const { result, rerender, unmount } = renderHook(
+        ({ geometryOnly }) => useTryConnect({ geometryOnly }),
+        { initialProps: { geometryOnly: true } }
+      )
+      // Simulate a callback retained by an event listener across mode changes.
+      const reconnect = result.current.tryConnecting
+      const sceneInfra = {
+        camControls: { clearOldCameraState: vi.fn() },
+      } as unknown as SceneInfra
+      for (const geometryOnly of [true, false, true]) {
+        rerender({ geometryOnly })
+        manager.started = false
+        vi.mocked(resetCameraPosition).mockClear()
+        vi.mocked(startTrackingActiveViewCamera).mockClear()
+        // mockReset, unlike mockClear, also drops a once-implementation that a
+        // camera restoration test queued but never used.
+        vi.mocked(reapplyActiveViewAfterReconnect).mockReset()
+        await expect(
+          reconnect({
+            isConnecting: result.current.isConnecting,
+            numberOfConnectionAttempts:
+              result.current.numberOfConnectionAttempts,
+            authToken: 'token',
+            videoWrapperRef: { current: document.createElement('div') },
+            videoRef: { current: { srcObject: null } as HTMLVideoElement },
+            setAppState: vi.fn(),
+            setIsSceneReady: vi.fn(),
+            timeToConnect: 1_000,
+            settingsActor: {} as SettingsActorType,
+            setShowManualConnect: vi.fn(),
+            sceneInfra,
+          })
+        ).resolves.toBe('connected')
+        expect(manager.start).toHaveBeenLastCalledWith(
+          expect.objectContaining({ geometryOnly, kclVersion: '2.0' })
+        )
+        expect(kclManager.executeCode).toHaveBeenLastCalledWith(undefined, {
+          initializeEmptyCamera: true,
         })
-      ).resolves.toBe('connected')
-      expect(manager.start).toHaveBeenLastCalledWith(
-        expect.objectContaining({ geometryOnly, kclVersion: '2.0' })
-      )
-      expect(resetCameraPosition).toHaveBeenCalledTimes(geometryOnly ? 0 : 1)
-      expect(reapplyActiveViewAfterReconnect).toHaveBeenCalledTimes(
-        geometryOnly ? 0 : 1
-      )
+        expect(resetCameraPosition).toHaveBeenCalledTimes(
+          geometryOnly || !hasArtifacts ? 0 : 1
+        )
+        expect(reapplyActiveViewAfterReconnect).toHaveBeenCalledTimes(
+          geometryOnly ? 0 : 1
+        )
+        expect(startTrackingActiveViewCamera).toHaveBeenCalledTimes(
+          geometryOnly ? 0 : 1
+        )
+      }
+      expect(kclManager.executeCode).toHaveBeenCalledTimes(3)
+      expect(manager.tearDown).not.toHaveBeenCalled()
+      unmount()
     }
-    expect(kclManager.executeCode).toHaveBeenCalledTimes(3)
-    expect(manager.tearDown).not.toHaveBeenCalled()
-    unmount()
-  })
+  )
 
   it.each<{
     source: string
@@ -323,7 +340,9 @@ describe('reconnect camera restoration', () => {
             : ['camera', 'execute', 'named view']
       )
       if (retired === 'none' || retired === 'named')
-        expect(executeCode).toHaveBeenCalledWith()
+        expect(executeCode).toHaveBeenCalledWith(undefined, {
+          initializeEmptyCamera: false,
+        })
       expect(camControls.reconnectCameraState).toBeUndefined()
       expect(
         camControls.overrideOldCameraStateToPreventDesync
