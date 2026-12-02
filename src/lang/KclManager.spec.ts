@@ -4018,7 +4018,9 @@ describe('KclManager diagnostics', () => {
 
     await vi.advanceTimersByTimeAsync(1000)
 
-    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {})
+    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {
+      frameScene: expect.any(Function),
+    })
   })
 
   it('does not overwrite dirty editor state when an external reload resolves later', async () => {
