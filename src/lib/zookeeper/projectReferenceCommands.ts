@@ -299,6 +299,18 @@ function parseRequest(message: unknown): ParsedClientCommand | undefined {
   }
 }
 
+function projectIdForRequest(
+  request: ClientCommandRequest
+): string | undefined {
+  switch (request.command_id) {
+    case 'projects.search':
+      return undefined
+    case 'projects.list_files':
+    case 'projects.read_file':
+      return request.arguments.project_id
+  }
+}
+
 export function createProjectReferenceCommands(deps: {
   entries: ReadonlySignal<readonly HomeProjectEntry[]>
   fileOperations: FileOperationsRegistryService
@@ -582,10 +594,8 @@ export function createProjectReferenceCommands(deps: {
       const request = parsed.request
       const apiToken = deps.getApiToken()
       const projectId =
-        parsed.status === 'valid' &&
-        (parsed.request.command_id === 'projects.list_files' ||
-          parsed.request.command_id === 'projects.read_file')
-          ? parsed.request.arguments.project_id
+        parsed.status === 'valid'
+          ? projectIdForRequest(parsed.request)
           : undefined
       const projectPath =
         projectId === undefined
