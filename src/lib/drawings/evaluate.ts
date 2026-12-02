@@ -1,8 +1,7 @@
-import type { ExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
 import type { ProjectSourceSnapshot } from '@src/lib/projectSession/next/contract'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { parse, resultIsOk } from '@src/lang/wasm'
-import fsZds from '@src/lib/fs-zds'
+import { executeKclMock } from '@src/lib/kcl/execution/runtime'
 import { isErr } from '@src/lib/trap'
 import { isRecord } from '@src/lib/utils'
 
@@ -23,31 +22,10 @@ export async function evaluateDrawings(
       parsed.errors.map(({ message }) => message).join('\n') ||
         'Unsupported KCL version for drawings'
     )
-  const native = new wasm.Context(
-    {},
-    {
-      readFile: async (path: string) => {
-        const bytes = snapshot.files.get(fsZds.join(path))
-        if (!bytes)
-          return Promise.reject(new Error(`KCL file not found: ${path}`))
-        return bytes.slice()
-      },
-      exists: async (path: string) => snapshot.files.has(fsZds.join(path)),
-      getAllFiles: async () => JSON.stringify([...snapshot.files.keys()]),
-    }
-  )
   try {
-    await native.open_project(
-      0,
-      JSON.stringify([{ id: 0, path: snapshot.src, text: contents }]),
-      0
-    )
-    const result: ExecOutcome = await native.executeMock(
-      JSON.stringify(parsed.program),
-      snapshot.src,
-      JSON.stringify({ settings: {} }),
-      false
-    )
+    const result = await executeKclMock(parsed.program, snapshot, wasm, {
+      settings: {},
+    })
     return signal.aborted
       ? new Error('Drawing execution was cancelled')
       : result.variables
@@ -61,7 +39,5 @@ export async function evaluateDrawings(
     )
       return new Error(cause.error.details.msg)
     return new Error('Unable to evaluate drawing sheets', { cause })
-  } finally {
-    native.free()
   }
 }
