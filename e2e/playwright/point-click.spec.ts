@@ -879,7 +879,7 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Select second edge`, async () => {
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 0,
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,
@@ -1477,7 +1477,7 @@ extrude001 = extrude(region001, length = -12)`
         await editor.closePane()
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 0,
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,

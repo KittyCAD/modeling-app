@@ -1531,10 +1531,9 @@ export class LocalRenderer {
         type: 'gltf',
         storage: 'binary',
         presentation: 'compact',
-        // Deployed engines still need this flag to link exported geometry to the artifact graph.
-        // It also stands in for the `geometry_uuids` extra, which older engines reject.
-        include_uuids: true,
-        extras: ['sketches', 'regions'],
+        tessellation: { mode: 'visual' },
+        // UUIDs link the exported geometry to the artifact graph.
+        extras: ['geometry_uuids', 'sketches', 'regions'],
       })
       if (!isCurrent()) return
 
@@ -1726,27 +1725,6 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     )
     return planes
   }
-  const faceIdsBySolidMesh = new Map<number, number[]>()
-
-  for (const solid of brep.solids) {
-    const faceIds = solid.shells.flatMap(
-      ([shellIndex]) =>
-        brep.shells[shellIndex]?.faces.map(([faceIndex]) => faceIndex) ?? []
-    )
-    const primitiveCount =
-      gltf.parser.json.meshes?.[solid.mesh]?.primitives?.length ?? 0
-    if (faceIds.length !== primitiveCount) {
-      console.warn(
-        'B-rep face count does not match glTF mesh primitive count; face UUID assignment may be incorrect.',
-        {
-          meshIndex: solid.mesh,
-          faceCount: faceIds.length,
-          primitiveCount,
-        }
-      )
-    }
-    faceIdsBySolidMesh.set(solid.mesh, faceIds)
-  }
 
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
@@ -1758,8 +1736,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
 
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
-    const faceIndex = faceIdsBySolidMesh.get(meshIndex)?.[primitiveIndex]
-    const face = faceIndex === undefined ? undefined : brep.faces[faceIndex]
+    // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
+    const faceIndex: number | null | undefined =
+      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
+        ?.KITTYCAD?.faceIndex
+    const face =
+      typeof faceIndex === 'number' ? brep.faces[faceIndex] : undefined
     const uuid = face?.extras?.KITTYCAD?.uuid
     if (uuid) object.userData.faceUuid = uuid
     const plane = exportedFacePlane(
