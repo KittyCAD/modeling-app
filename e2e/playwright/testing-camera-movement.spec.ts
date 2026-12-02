@@ -81,6 +81,54 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     }
   }
 
+  test(
+    'Keeps a recorded camera drag when switching presets',
+    { tag: '@localRenderer' },
+    async ({ page, homePage, scene }) => {
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await page.keyboard.press('ControlOrMeta+Shift+,')
+      const keybindings = page.getByRole('radio', { name: 'Keybindings' })
+      await keybindings.click()
+
+      const row = (title: string) =>
+        page.getByRole('row').filter({
+          has: page.getByRole('heading', { name: title, exact: true }),
+        })
+      const pan = row('Pan')
+      await pan.getByRole('button', { name: /Middle drag/ }).click()
+      const recorder = pan.getByRole('button', {
+        name: 'Drag here with any modifiers',
+      })
+      const bounds = await recorder.boundingBox()
+      if (!bounds) throw new Error('Camera drag recorder is hidden')
+      const x = bounds.x + bounds.width / 2
+      const y = bounds.y + bounds.height / 2
+      await page.mouse.move(x, y)
+      await page.keyboard.down('Alt')
+      try {
+        await page.mouse.down({ button: 'right' })
+        await page.mouse.move(x + 30, y)
+        await page.mouse.up({ button: 'right' })
+      } finally {
+        await page.keyboard.up('Alt')
+      }
+      await pan.getByRole('button', { name: 'Save keybinding' }).click()
+      await expect(pan.getByText('User override')).toBeVisible()
+
+      await page.getByRole('radio', { name: /\bUser$/ }).click()
+      await page.locator('#camera-controls').selectOption('AutoCAD')
+      await keybindings.click()
+      await expect(pan.locator('kbd')).toHaveText('Alt+Right drag')
+      await expect(row('Orbit').locator('kbd')).toHaveText('Shift+Middle drag')
+      await pan.getByRole('button', { name: 'Reset to preset' }).click()
+      await expect(pan.locator('kbd')).toHaveText('Middle drag')
+      await expect(
+        page.getByRole('button', { name: 'Reset camera bindings' })
+      ).toBeDisabled()
+    }
+  )
+
   test('Can pan and zoom camera reliably', async ({
     page,
     homePage,
@@ -102,9 +150,9 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.keyboard.down('Shift')
           await page.mouse.move(dragStart.x, dragStart.y)
           await page.mouse.down({ button: 'right' })
-          await scene.waitForCameraDrag('start')
           // Gotcha: remove steps:2 from this 700,200 mouse move. This bricked the test on local host engine.
           await page.mouse.move(dragEnd.x, dragEnd.y)
+          await scene.waitForCameraDrag('start')
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Shift')
           await scene.waitForCameraDrag('end')
@@ -124,8 +172,8 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.keyboard.down('Control')
           await page.mouse.move(dragStart.x, dragStart.y)
           await page.mouse.down({ button: 'right' })
-          await scene.waitForCameraDrag('start')
           await page.mouse.move(dragEnd.x, dragEnd.y)
+          await scene.waitForCameraDrag('start')
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Control')
         },

@@ -72,6 +72,13 @@ export const ClientSideScene = ({
   } = useSingletons()
   const { state, send, context } = useModelingContext()
   const { hideClient, hideRender } = useShouldHideScene()
+  const readPointerBindings = context.selectionKeymap
+  useEffect(() => {
+    sceneInfra.camControls.readPointerBindings = readPointerBindings
+    return () => {
+      sceneInfra.camControls.readPointerBindings = undefined
+    }
+  }, [sceneInfra, readPointerBindings])
 
   const applyCameraInput = useMemo(
     () => createCameraInputApplier(sceneInfra.camControls),

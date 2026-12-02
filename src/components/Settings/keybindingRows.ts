@@ -3,10 +3,12 @@ import {
   type KeymapArguments,
   type KeymapBinding,
   type KeymapItem,
+  type PointerBindingReset,
   USER_KEYMAP_SOURCE,
   areKeymapKeystrokesEqual,
   doesKeymapBindingOverrideItem,
   doesKeymapUnbindBindingMatchItem,
+  getBoundKeymapCommand,
   isUnboundKeymapCommand,
   normalizeKeymapBindingInput,
 } from '@src/registry/contracts/keymap'
@@ -275,4 +277,33 @@ export function normalizeVisibleKeymapWhen(
 
 export function formatKeybindingConflict(conflict: KeybindingConflict) {
   return `Already used by ${conflict.row.title}.`
+}
+
+export function removeKeymapOverrides(
+  bindings: readonly KeymapBinding[],
+  commands: ReadonlySet<string>
+) {
+  return bindings.filter(
+    (binding) => !commands.has(getBoundKeymapCommand(binding.command))
+  )
+}
+
+export function getPointerBindingResetGroups(items: readonly KeymapItem[]) {
+  const groups = new Map<
+    string,
+    { group: PointerBindingReset; commands: Set<string> }
+  >()
+  for (const item of items) {
+    const group =
+      item.pointer?.kind === 'drag' ? item.pointer.resetGroup : undefined
+    if (!group) continue
+
+    const existing = groups.get(group.id)
+    if (existing) {
+      existing.commands.add(item.command)
+    } else {
+      groups.set(group.id, { group, commands: new Set([item.command]) })
+    }
+  }
+  return groups
 }

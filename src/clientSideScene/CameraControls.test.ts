@@ -4,6 +4,7 @@ import type {
   OkModelingCmdResponse,
   WebSocketResponse,
 } from '@kittycad/lib'
+import type { ReadPointerBindings } from '@src/registry/contracts/keymap'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { promiseFactory } from '@src/lib/utils'
 import {
@@ -188,12 +189,18 @@ describe('local canvas spherical orbit', () => {
     expect(controls.camera.position.distanceTo(position)).toBeLessThan(1e-8)
   })
 
-  it('still delegates streamed right-drag to the engine', () => {
+  it('waits for the engine to start orbit before sending preview moves', async () => {
     vi.useFakeTimers()
     const { controls, send } = setup(false)
+    const start = Promise.withResolvers<WebSocketResponse>()
+    send.mockImplementationOnce(() => start.promise)
     const position = controls.camera.position.clone()
     controls.onMouseDown(pointer(512, 100))
     controls.onMouseMove(pointer(512, 130))
+    vi.advanceTimersToNextFrame()
+    expect(sentCommandTypes(send)).toEqual(['camera_drag_start'])
+    start.resolve(cameraResponse({ type: 'camera_drag_start', data: {} }))
+    await start.promise
     vi.advanceTimersToNextFrame()
     expect(controls.camera.position.equals(position)).toBe(true)
     expect(send).toHaveBeenCalledWith(
@@ -202,7 +209,8 @@ describe('local canvas spherical orbit', () => {
           type: 'camera_drag_move',
           interaction: 'rotate',
         }),
-      })
+      }),
+      false
     )
   })
 })
@@ -948,6 +956,62 @@ describe('camera frame ownership', () => {
     expect(cameraChanged).not.toHaveBeenCalled()
   })
 
+  it('keeps an active drag and uses the replacement provider for the next one', () => {
+    vi.useFakeTimers()
+    const canvas = makeCanvas(256, 256)
+    canvas.setPointerCapture = vi.fn()
+    const { manager, controls } = makeCameraControls(canvas)
+    vi.advanceTimersToNextFrame()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
+
+    const provider = (
+      command: string
+    ): NonNullable<ReturnType<ReadPointerBindings>> => ({
+      matchClick: () => undefined,
+      matchDrag: (event) =>
+        event.buttons === 4 ? [{ command, isOverride: true }] : [],
+    })
+    let current = provider('zds.camera.panDrag')
+    controls.readPointerBindings = () => current
+    const down = () =>
+      controls.onMouseDown(
+        new PointerEvent('pointerdown', { clientX: 10, button: 1, buttons: 4 })
+      )
+    const move = (clientX: number) =>
+      controls.onMouseMove(
+        new PointerEvent('pointermove', { clientX, button: -1, buttons: 4 })
+      )
+    const up = () =>
+      controls.onMouseUp(
+        new PointerEvent('pointerup', { clientX: 65, button: 1, buttons: 0 })
+      )
+
+    down()
+    move(40)
+    current = provider('zds.camera.zoomDrag')
+    move(65)
+    up()
+    down()
+    move(65)
+    up()
+
+    expect(
+      send.mock.calls.flatMap(([request]) => {
+        if (request.type !== 'modeling_cmd_req') return []
+        const { cmd } = request
+        return cmd.type === 'camera_drag_start' ||
+          cmd.type === 'camera_drag_end'
+          ? [[cmd.type, cmd.interaction]]
+          : []
+      })
+    ).toEqual([
+      ['camera_drag_start', 'pan'],
+      ['camera_drag_end', 'pan'],
+      ['camera_drag_start', 'zoom'],
+      ['camera_drag_end', 'zoom'],
+    ])
+  })
+
   it('flushes the final drag movement before ending the gesture and never sends it afterward', () => {
     vi.useFakeTimers()
     const canvas = makeCanvas(256, 256)
@@ -958,18 +1022,47 @@ describe('camera frame ownership', () => {
     const { manager, controls } = makeCameraControls(canvas)
     vi.advanceTimersToNextFrame()
     const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
-    vi.spyOn(controls, 'getInteractionType').mockReturnValue('pan')
-
-    controls.onMouseDown(new PointerEvent('pointerdown', { clientX: 10 }))
-    controls.onMouseMove(new PointerEvent('pointermove', { clientX: 20 }))
-    controls.onMouseUpInner(new PointerEvent('pointerup', { clientX: 20 }))
+    controls.onMouseDown(
+      new PointerEvent('pointerdown', { clientX: 10, button: 1, buttons: 4 })
+    )
+    controls.onMouseMove(
+      new PointerEvent('pointermove', { clientX: 20, button: -1, buttons: 4 })
+    )
+    expect(send).not.toHaveBeenCalled()
+    controls.onMouseMove(
+      new PointerEvent('pointermove', { clientX: 40, button: -1, buttons: 4 })
+    )
+    controls.onMouseMove(
+      new PointerEvent('pointermove', {
+        clientX: 55,
+        button: -1,
+        buttons: 4,
+        shiftKey: true,
+      })
+    )
+    controls.onMouseUp(
+      new PointerEvent('pointerup', {
+        clientX: 55,
+        button: 1,
+        buttons: 0,
+        shiftKey: true,
+      })
+    )
     vi.advanceTimersToNextFrame()
 
     expect(
       send.mock.calls.map(([command]) =>
-        command.type === 'modeling_cmd_req' ? command.cmd.type : null
+        command.type === 'modeling_cmd_req' ? command.cmd : null
       )
-    ).toEqual(['camera_drag_start', 'camera_drag_move', 'camera_drag_end'])
+    ).toEqual([
+      expect.objectContaining({
+        type: 'camera_drag_start',
+        interaction: 'pan',
+      }),
+      expect.objectContaining({ type: 'camera_drag_move', interaction: 'pan' }),
+      expect.objectContaining({ type: 'camera_drag_end', interaction: 'pan' }),
+    ])
+    expect(send.mock.calls[1][1]).toBe(true)
   })
 })
 
