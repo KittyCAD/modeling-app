@@ -1,5 +1,3 @@
-import { lazy, Suspense } from 'react'
-
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
 import CommandBarCameraInput from '@src/components/CommandBar/CommandBarCameraInput'
@@ -13,18 +11,12 @@ import CommandBarVector2DInput from '@src/components/CommandBar/CommandBarVector
 import CommandBarVector3DInput from '@src/components/CommandBar/CommandBarVector3DInput'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
-import { isDesktop } from '@src/lib/isDesktop'
-
-const DevelopmentAppearanceInput =
-  import.meta.env.MODE === 'development'
-    ? lazy(() => import('@src/components/CommandBar/CommandBarAppearanceInput'))
-    : undefined
 
 function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
   const commandBarState = commands.useState()
   const {
-    context: { currentArgument, selectedCommand },
+    context: { currentArgument },
   } = commandBarState
 
   function onSubmit(data: unknown) {
@@ -54,10 +46,6 @@ function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
       <CommandBarHeaderFooter stepBack={stepBack} clear={clear}>
         <ArgumentInput
           arg={currentArgument}
-          isAppearanceCommand={
-            selectedCommand?.name === 'Appearance' &&
-            selectedCommand.groupId === 'modeling'
-          }
           stepBack={stepBack}
           onSubmit={onSubmit}
         />
@@ -79,12 +67,10 @@ function NoExecutingEditorWarning() {
 
 function ArgumentInput({
   arg,
-  isAppearanceCommand,
   stepBack,
   onSubmit,
 }: {
   arg: CommandArgument<unknown> & { name: string }
-  isAppearanceCommand: boolean
   stepBack: () => void
   onSubmit: (event: any) => void
 }) {
@@ -198,33 +184,8 @@ function ArgumentInput({
           onSubmit={onSubmit}
         />
       )
-    case 'color':
-      return isAppearanceCommand &&
-        DevelopmentAppearanceInput &&
-        isDesktop() ? (
-        <Suspense
-          fallback={
-            <CommandBarBasicInput
-              arg={arg}
-              stepBack={stepBack}
-              onSubmit={onSubmit}
-            />
-          }
-        >
-          <DevelopmentAppearanceInput
-            arg={arg}
-            stepBack={stepBack}
-            onSubmit={onSubmit}
-          />
-        </Suspense>
-      ) : (
-        <CommandBarBasicInput
-          arg={arg}
-          stepBack={stepBack}
-          onSubmit={onSubmit}
-        />
-      )
     case 'string':
+    case 'color':
     case 'tagDeclarator':
       return (
         <CommandBarBasicInput

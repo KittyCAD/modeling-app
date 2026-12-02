@@ -114,15 +114,6 @@ export type CommandBarMachineEvent =
     }
   | { type: 'Set userFeatures'; data: UserFeaturesService }
   | { type: 'Submit argument'; data: { [x: string]: unknown } }
-  | {
-      type: 'Apply appearance suggestion'
-      data: {
-        color: string
-        metalness: KclCommandValue
-        roughness: KclCommandValue
-        opacity: KclCommandValue
-      }
-    }
   | { type: 'Update argument draft'; data: { name: string; value: string } }
   | {
       type: 'xstate.done.actor.validateSingleArgument'
@@ -403,16 +394,6 @@ export const commandBarMachine = setup({
           ...context.argumentsToSubmit,
           ...event.data.argumentsToSubmit,
         }
-      },
-    }),
-    'Apply appearance suggestion': assign({
-      argumentDrafts: ({ context }) => {
-        const { color: _, ...drafts } = context.argumentDrafts
-        return drafts
-      },
-      argumentsToSubmit: ({ context, event }) => {
-        assertEvent(event, 'Apply appearance suggestion')
-        return { ...context.argumentsToSubmit, ...event.data }
       },
     }),
     'Update argument draft': assign({
@@ -846,14 +827,6 @@ export const commandBarMachine = setup({
       initial: 'Awaiting input',
 
       on: {
-        'Apply appearance suggestion': {
-          target: '#Command Bar.Checking Arguments',
-          guard: ({ context }) =>
-            context.selectedCommand?.name === 'Appearance' &&
-            context.selectedCommand.groupId === 'modeling' &&
-            context.currentArgument?.name === 'color',
-          actions: 'Apply appearance suggestion',
-        },
         'Change current argument': {
           target: 'Gathering arguments',
           internal: true,
