@@ -2299,7 +2299,8 @@ describe('zookeeperManagerMachine', () => {
     }
 
     const createReadyActor = async (
-      setupContext: Partial<ZookeeperManagerContext> = {}
+      setupContext: Partial<ZookeeperManagerContext> = {},
+      waitForResume = false
     ) => {
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
       ws.readyState = WebSocket.OPEN
@@ -2328,48 +2329,53 @@ describe('zookeeperManagerMachine', () => {
         state.matches(ZookeeperManagerStates.WaitForContinueCheck)
       )
 
-      actor.send({
-        type: ZookeeperManagerStates.ContinueCheck,
-        projectName: 'zoo-project',
-        projectFiles: [],
-      })
-      await waitFor(actor, (state) =>
-        state.matches(ZookeeperManagerStates.Ready)
-      )
+      if (!waitForResume) {
+        actor.send({
+          type: ZookeeperManagerStates.ContinueCheck,
+          projectName: 'zoo-project',
+          projectFiles: [],
+        })
+        await waitFor(actor, (state) =>
+          state.matches(ZookeeperManagerStates.Ready)
+        )
+      }
 
       // Only count attachment requests, not setup traffic.
       ws.sentPayloads.length = 0
       return { actor, ws }
     }
 
-    it('requests an attachment once and records its loading state', async () => {
-      const { actor, ws } = await createReadyActor()
+    it.each([false, true])(
+      'requests an attachment once and records its loading state (waiting for resume: %s)',
+      async (waitForResume) => {
+        const { actor, ws } = await createReadyActor({}, waitForResume)
 
-      actor.send({
-        type: ZookeeperManagerTransitions.AttachmentFetch,
-        attachmentRef,
-      })
-      actor.send({
-        type: ZookeeperManagerTransitions.AttachmentFetch,
-        attachmentRef,
-      })
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
 
-      expect(ws.sentPayloads).toHaveLength(1)
-      expect(JSON.parse(ws.sentPayloads[0])).toEqual({
-        type: 'fetch_attachments',
-        prompt_id: attachmentRef.prompt_id,
-        seq: attachmentRef.seq,
-        indices: [attachmentRef.index],
-        supports_attachments_error: true,
-      })
-      expect(
-        actor.getSnapshot().context.attachmentFetches[
-          getZookeeperAttachmentKey(attachmentRef)
-        ]
-      ).toEqual({ status: 'loading' })
+        expect(ws.sentPayloads).toHaveLength(1)
+        expect(JSON.parse(ws.sentPayloads[0])).toEqual({
+          type: 'fetch_attachments',
+          prompt_id: attachmentRef.prompt_id,
+          seq: attachmentRef.seq,
+          indices: [attachmentRef.index],
+          supports_attachments_error: true,
+        })
+        expect(
+          actor.getSnapshot().context.attachmentFetches[
+            getZookeeperAttachmentKey(attachmentRef)
+          ]
+        ).toEqual({ status: 'loading' })
 
-      actor.stop()
-    })
+        actor.stop()
+      }
+    )
 
     it('fails only matching loading attachments without affecting generation', async () => {
       const { actor } = await createReadyActor({
