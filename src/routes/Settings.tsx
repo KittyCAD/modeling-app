@@ -5,6 +5,7 @@ import { PluginsList } from '@src/components/PluginList'
 import { AllKeybindingsFields } from '@src/components/Settings/AllKeybindingsFields'
 import { AllSettingsFields } from '@src/components/Settings/AllSettingsFields'
 import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
+import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
@@ -19,7 +20,8 @@ import {
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { plugins } from 'plankton'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type ComponentType } from 'react'
+import type { Setting } from '@src/lib/settings/Setting'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -34,7 +36,30 @@ function isSettingsTab(tab: string | null): tab is SettingsTab {
   )
 }
 
+/** Legacy routes supply their project settings and engine-restart behavior. */
 export const Settings = () => {
+  const app = useApp()
+  const location = useLocation()
+  return (
+    <SettingsView
+      projectPath={
+        location.pathname.startsWith(`${PATHS.FILE}/`)
+          ? app.project?.path
+          : undefined
+      }
+      RestartButton={SettingRestartButton}
+    />
+  )
+}
+
+/** Shared settings screen; project-level editing is available only for an owned project settings context. */
+export const SettingsView = ({
+  projectPath,
+  RestartButton,
+}: {
+  projectPath: string | undefined
+  RestartButton?: ComponentType<{ setting: Setting<unknown> }>
+}) => {
   useSignals()
   const app = useApp()
   const keymap = app.registry.optional(keymapService)
@@ -48,10 +73,8 @@ export const Settings = () => {
     void navigate(location.pathname.replace(PATHS.SETTINGS, ''))
   }
   const location = useLocation()
-  const isFileSettings = location.pathname.includes(PATHS.FILE)
-  const hasOpenProject = app.project !== undefined
-  const defaultTab: SettingsLevel =
-    isFileSettings && hasOpenProject ? 'project' : 'user'
+  const hasOpenProject = projectPath !== undefined
+  const defaultTab: SettingsLevel = hasOpenProject ? 'project' : 'user'
   const requestedTab = searchParams.get('tab')
   const requestedSettingsTab =
     requestedTab === 'project' && !hasOpenProject
@@ -134,7 +157,7 @@ export const Settings = () => {
         <SettingsTabs
           value={searchParamTab}
           onChange={(v) => setSearchParams((p) => ({ ...p, tab: v }))}
-          showProjectTab={isFileSettings}
+          showProjectTab={hasOpenProject}
         />
         <div
           className="flex-1 grid items-stretch pl-4 pr-5 pb-5 gap-2 overflow-hidden"
@@ -154,7 +177,8 @@ export const Settings = () => {
               />
               <AllSettingsFields
                 searchParamTab={searchParamTab}
-                isFileSettings={isFileSettings}
+                projectPath={projectPath}
+                RestartButton={RestartButton}
                 ref={setScrollContainer}
               />
             </>
