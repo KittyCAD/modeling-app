@@ -75,6 +75,10 @@ export const ZookeeperConversationPane = (props: {
   const modeOptions = useSelector(actor, (snapshot) => {
     return snapshot.context.modeOptions
   })
+  const isLoadingReplayAttachments = useSelector(
+    actor,
+    (snapshot) => snapshot.context.isLoadingReplayAttachments
+  )
   const attachmentFetches = useSelector(actor, (snapshot) => {
     return snapshot.context.attachmentFetches
   })
@@ -181,6 +185,7 @@ export const ZookeeperConversationPane = (props: {
       )}
       <ZookeeperConversation
         isLoading={conversation === undefined}
+        isLoadingReplayAttachments={isLoadingReplayAttachments}
         contexts={[{ type: 'selections', data: props.selectionRanges }]}
         conversation={conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}

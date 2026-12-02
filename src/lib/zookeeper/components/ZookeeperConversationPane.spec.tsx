@@ -74,6 +74,7 @@ type FakeSnapshot = {
   context: {
     abruptlyClosed: boolean
     attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
+    isLoadingReplayAttachments: boolean
     awaitingResponse: boolean
     accessDeniedCode?: 'payment_method_failed'
     closeReason?: string
@@ -104,6 +105,7 @@ const createFakeActor = (
     context: {
       abruptlyClosed: false,
       attachmentFetches: {},
+      isLoadingReplayAttachments: false,
       awaitingResponse: false,
       setupFailed: false,
       ...nextContext,
@@ -292,6 +294,7 @@ describe('ZookeeperConversationPane', () => {
     const fake = createFakeController({
       actorContext: {
         attachmentFetches,
+        isLoadingReplayAttachments: true,
         accessDeniedCode: 'payment_method_failed',
         awaitingResponse: true,
         closeReason: 'Connection lost.',
@@ -325,6 +328,7 @@ describe('ZookeeperConversationPane', () => {
     expect(props.conversation).toBe(completedConversation)
     expect(props.attachmentFetches).toBe(attachmentFetches)
     expect(props.isLoading).toBe(false)
+    expect(props.isLoadingReplayAttachments).toBe(true)
     expect(props.contexts).toEqual([
       {
         type: 'selections',

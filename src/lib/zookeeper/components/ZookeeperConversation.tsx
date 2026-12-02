@@ -86,6 +86,7 @@ export interface ZookeeperConversationProps {
   initialMlCopilotMode?: MlCopilotModeId // resolved from settings/server metadata
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
   isProcessing: boolean
+  isLoadingReplayAttachments?: boolean
   queue: QueuedMessage[]
   onRemoveFromQueue: (id: string) => void
   onSteer: (id: string) => void
@@ -1063,6 +1064,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
+          {props.isLoadingReplayAttachments ? (
+            <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
+              Progressively loading attachments into context...
+            </div>
+          ) : null}
           <div className="shrink-0 border-t b-4">
             <ZookeeperConversationInput
               contexts={props.contexts}

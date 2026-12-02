@@ -263,6 +263,7 @@ export enum ZookeeperManagerTransitions {
   BackendShutdown = 'backend-shutdown',
   SetupProgress = 'setup-progress',
   AttachmentFetch = 'attachment-fetch',
+  ReplayAttachmentLoadingDone = 'replay-attachment-loading-done',
   ReplayPageFetch = 'replay-page-fetch',
   ReplayPageTimeout = 'replay-page-timeout',
   ReplayPageReceive = 'replay-page-receive',
@@ -274,6 +275,7 @@ export const ZOOKEEPER_SETUP_INACTIVITY_TIMEOUT_MS = 60_000
 export const ZOOKEEPER_SETUP_ATTEMPT_TIMEOUT_MS = 120_000
 export const ZOOKEEPER_HEARTBEAT_INTERVAL_MS = 4_000
 export const ZOOKEEPER_HEARTBEAT_TIMEOUT_MS = 30_000
+export const ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS = 30_000
 export const ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS = 30_000
 export const ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE = 4409
 const ZOOKEEPER_HEARTBEAT_TIMER_DRIFT_GRACE_MS = 5_000
@@ -467,6 +469,10 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerTransitions.AttachmentFetch
       attachmentRef: AttachmentRef
     }
+  | {
+      type: ZookeeperManagerTransitions.ReplayAttachmentLoadingDone
+      webSocket: WebSocket
+    }
   | { type: ZookeeperManagerTransitions.ReplayPageFetch }
   | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
   | {
@@ -583,6 +589,7 @@ export interface ZookeeperManagerContext {
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
+  isLoadingReplayAttachments: boolean
   attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
   pendingBackendShutdown: boolean
   defaultMode?: MlCopilotModeId
@@ -620,6 +627,7 @@ export const zookeeperDefaultContext = (args: {
   fileFocusedOnInEditor: undefined,
   projectNameCurrentlyOpened: undefined,
   awaitingResponse: false,
+  isLoadingReplayAttachments: false,
   attachmentFetches: {},
   pendingBackendShutdown: false,
   defaultMode: undefined,
@@ -741,14 +749,6 @@ function isBackendShutdownMessage(
 
 export function isResponseComplete(response: MlCopilotServerMessage): boolean {
   return 'end_of_stream' in response || 'error' in response
-}
-
-function isAttachmentsLoadedMessage(response: unknown): boolean {
-  return (
-    typeof response === 'object' &&
-    response !== null &&
-    'attachments_loaded' in response
-  )
 }
 
 const ZOOKEEPER_ATTACHMENT_READ_ERROR_MESSAGE =
@@ -928,7 +928,7 @@ export function appendReplayMessages(
     )
     if (
       !isMlCopilotServerMessage(responseReplay) ||
-      isAttachmentsLoadedMessage(responseReplay)
+      'attachments_loaded' in responseReplay
     )
       continue
 
@@ -1422,6 +1422,7 @@ export const zookeeperManagerMachine = setup({
         defaultMode: undefined,
         modeOptions: undefined,
         awaitingResponse: false,
+        isLoadingReplayAttachments: false,
         attachmentFetches: {},
         pendingBackendShutdown: false,
         cachedSetup: {
@@ -1529,6 +1530,7 @@ export const zookeeperManagerMachine = setup({
       let maybeModeOptions: MlCopilotModeOption[] | undefined
       let maybeDefaultMode: MlCopilotModeId | undefined
       let setupResolved = false
+      let replayAttachmentsLoaded = false
 
       return await new Promise<Partial<ZookeeperManagerContext>>(
         (onFulfilled, onRejected) => {
@@ -1760,11 +1762,26 @@ export const zookeeperManagerMachine = setup({
               'zookeeper_recovery_tool_output' in response
             )
               return
-            if (
-              !isMlCopilotServerMessage(response) ||
-              isAttachmentsLoadedMessage(response)
-            )
+            if (!isMlCopilotServerMessage(response)) return
+
+            if ('attachments_loaded' in response) {
+              // The API acknowledges individual requests with an ID. The
+              // backend sends the aggregate acknowledgement without one.
+              if (
+                maybeConversationId &&
+                isRecord(response.attachments_loaded) &&
+                response.attachments_loaded.request_id == null
+              ) {
+                replayAttachmentsLoaded = true
+                if (setupResolved) {
+                  theRefParentSend({
+                    type: ZookeeperManagerTransitions.ReplayAttachmentLoadingDone,
+                    webSocket: ws,
+                  })
+                }
+              }
               return
+            }
 
             if ('replay_page' in response) {
               const page = {
@@ -1927,6 +1944,16 @@ export const zookeeperManagerMachine = setup({
                   args.input.context.cachedSetup?.activeExchangeStartedAt
               }
 
+              const isLoadingReplayAttachments =
+                Boolean(maybeConversationId) &&
+                !replayAttachmentsLoaded &&
+                (replayNextCursor !== undefined ||
+                  maybeReplayedExchanges.some(
+                    ({ request }) =>
+                      isMlCopilotUserRequest(request) &&
+                      Boolean(request.additional_files?.length)
+                  ))
+
               setupResolved = true
               args.signal.removeEventListener('abort', cancelSetupAttempt)
               onFulfilled({
@@ -1938,6 +1965,7 @@ export const zookeeperManagerMachine = setup({
                   exchanges: maybeReplayedExchanges,
                 },
                 conversationId: response.conversation_id.conversation_id,
+                isLoadingReplayAttachments,
                 replayNextCursor,
                 defaultMode: maybeDefaultMode,
                 modeOptions: maybeModeOptions,
@@ -2199,6 +2227,14 @@ export const zookeeperManagerMachine = setup({
     closeZookeeperWebSocket(args.context?.ws)
   },
   on: {
+    [ZookeeperManagerTransitions.ReplayAttachmentLoadingDone]: {
+      guard: ({ context, event }) =>
+        context.isLoadingReplayAttachments && context.ws === event.webSocket,
+      actions: [
+        cancel('replay-attachments-timeout'),
+        assign({ isLoadingReplayAttachments: false }),
+      ],
+    },
     [ZookeeperManagerTransitions.ReplayPageFetch]: {
       actions: enqueueActions(({ context, self, enqueue }) => {
         if (
@@ -2457,6 +2493,19 @@ export const zookeeperManagerMachine = setup({
               awaitingResponse: false,
               pendingBackendShutdown: false,
             })),
+            enqueueActions(({ context, enqueue }) => {
+              if (!context.isLoadingReplayAttachments || !context.ws) return
+              enqueue.raise(
+                {
+                  type: ZookeeperManagerTransitions.ReplayAttachmentLoadingDone,
+                  webSocket: context.ws,
+                },
+                {
+                  id: 'replay-attachments-timeout',
+                  delay: ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS,
+                }
+              )
+            }),
             'clearCacheSetup',
           ],
         },
@@ -2717,12 +2766,15 @@ export const zookeeperManagerMachine = setup({
         target: S.Await,
         actions: [
           cancel('replay-page-timeout'),
+          cancel('replay-attachments-timeout'),
           ({ context }) => {
             // Close before clearing context so the live socket is still reachable.
             closeZookeeperWebSocket(context.ws)
           },
           assign(({ context }) => {
-            if (context.abruptlyClosed) return {}
+            if (context.abruptlyClosed) {
+              return { isLoadingReplayAttachments: false }
+            }
             // A clean close should not leak connection state into the next chat.
             return {
               abruptlyClosed: false,
@@ -2740,6 +2792,7 @@ export const zookeeperManagerMachine = setup({
               lastMessageId: undefined,
               lastMessageType: undefined,
               awaitingResponse: false,
+              isLoadingReplayAttachments: false,
               attachmentFetches: {},
               pendingBackendShutdown: false,
               closeReason: undefined,

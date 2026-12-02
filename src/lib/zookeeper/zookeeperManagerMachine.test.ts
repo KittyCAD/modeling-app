@@ -33,6 +33,7 @@ import {
   toMlCopilotFile,
   ZOOKEEPER_HEARTBEAT_INTERVAL_MS,
   ZOOKEEPER_HEARTBEAT_TIMEOUT_MS,
+  ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS,
   ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZOOKEEPER_SETUP_ATTEMPT_TIMEOUT_MS,
   ZOOKEEPER_SETUP_INACTIVITY_TIMEOUT_MS,
@@ -2967,6 +2968,9 @@ describe('mirrored conversation messages', () => {
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
     expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(true)
+    receive({ attachments_loaded: {} })
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(false)
   })
 
   it('loads a 15,601-message history one requested page at a time', async () => {
@@ -3325,32 +3329,56 @@ describe('mirrored conversation messages', () => {
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
   })
 
-  it('ignores replay attachment acknowledgements during setup and generation', async () => {
-    const { actor, socket, receive, ready } = await connect('json')
-    const acknowledgement = { attachments_loaded: {} }
-    receive({
-      replay_page: {
-        conversation_id: 'conversation-id',
-        messages: [user('Saved question'), final, acknowledgement].map(
-          encodeReplayMessage
-        ),
-      },
-    })
-    receive(acknowledgement)
-    await ready()
-    expect(
-      actor.getSnapshot().context.conversation?.exchanges[0].responses
-    ).toEqual([final])
-    expect(socket.sentPayloads).not.toContain(
-      JSON.stringify({ type: 'system', command: 'continue' })
-    )
+  it.each(['early', 'late', 'missing'] as const)(
+    'tracks replay attachment loading with a %s aggregate acknowledgement',
+    async (timing) => {
+      if (timing === 'missing') vi.useFakeTimers()
+      const { actor, socket, receive, ready } = await connect('json')
+      const acknowledgement = { attachments_loaded: {} }
+      receive({
+        replay_page: {
+          conversation_id: 'conversation-id',
+          messages: [
+            {
+              ...user('Saved question'),
+              additional_files: [
+                { name: 'reference.png', mimetype: 'image/png', data: [] },
+              ],
+            },
+            final,
+            acknowledgement,
+          ].map(encodeReplayMessage),
+        },
+      })
+      if (timing === 'early') receive(acknowledgement)
+      await ready()
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges[0].responses
+      ).toEqual([final])
+      expect(socket.sentPayloads).not.toContain(
+        JSON.stringify({ type: 'system', command: 'continue' })
+      )
 
-    receive(user('Follow-up question'))
-    receive(reasoning)
-    const before = actor.getSnapshot().context
-    receive(acknowledgement)
-    expect(actor.getSnapshot().context).toBe(before)
-  })
+      receive(user('Follow-up question'))
+      receive(reasoning)
+      const before = actor.getSnapshot().context
+      expect(before.isLoadingReplayAttachments).toBe(timing !== 'early')
+      receive({ attachments_loaded: { request_id: 'individual-request' } })
+      expect(actor.getSnapshot().context).toBe(before)
+
+      if (timing === 'missing') {
+        await vi.advanceTimersByTimeAsync(
+          ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS
+        )
+      } else {
+        receive(acknowledgement)
+      }
+      expect(actor.getSnapshot().context).toEqual({
+        ...before,
+        isLoadingReplayAttachments: false,
+      })
+    }
+  )
 })
 
 async function completeSetupToReady(
