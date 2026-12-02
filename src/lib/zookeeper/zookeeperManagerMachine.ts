@@ -1222,6 +1222,9 @@ export const zookeeperManagerMachine = setup({
         lastMessageId,
         lastMessageType,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
+        attachmentsLoadedForCurrentPrompt: responseComplete
+          ? true
+          : context.attachmentsLoadedForCurrentPrompt,
         pendingBackendShutdown: responseComplete
           ? false
           : context.pendingBackendShutdown,
