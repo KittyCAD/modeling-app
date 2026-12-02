@@ -21,7 +21,6 @@ import type {
   SketchCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
 import type {
   Export3dFormat,
   KclProject,
@@ -56,6 +55,29 @@ import toast from 'react-hot-toast'
 interface ProjectSnapshot {
   currentFilePath: string | null
   files: ApiFile[]
+}
+
+function exportError(cause: unknown): Error {
+  if (cause instanceof Error) return cause
+
+  let failure: unknown = cause
+  if (typeof cause === 'string') {
+    try {
+      failure = JSON.parse(cause)
+    } catch {
+      // Some Wasm failures, such as invalid input, are plain messages.
+    }
+  }
+  const message =
+    isRecord(failure) && isRecord(failure.details)
+      ? failure.details.msg
+      : failure
+  return new Error(
+    typeof message === 'string' && message.trim()
+      ? message
+      : EXPORT_TOAST_MESSAGES.FAILED,
+    { cause }
+  )
 }
 
 interface PlanePublicationOwner {
@@ -466,19 +488,16 @@ class RustContext {
     settings: DeepPartial<Configuration>,
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
-    const instance = await this.#_checkContextInstance()
-
     try {
+      const instance = await this.#_checkContextInstance()
       return await instance.export(
         JSON.stringify(format),
         JSON.stringify(settings)
       )
-    } catch (e: any) {
-      const parsed: RustKclError = JSON.parse(e.toString())
-      if (toastId) {
-        toast.error(parsed.details.msg, { id: toastId })
-      }
-      return
+    } catch (cause) {
+      const error = exportError(cause)
+      if (!toastId) return Promise.reject(error)
+      toast.error(error.message, { id: toastId })
     }
   }
 
@@ -501,29 +520,7 @@ class RustContext {
       }
       return files
     } catch (cause) {
-      if (cause instanceof Error) {
-        return Promise.reject(cause)
-      }
-      let failure: unknown = cause
-      if (typeof cause === 'string') {
-        try {
-          failure = JSON.parse(cause)
-        } catch {
-          // Some Wasm failures, such as invalid input, are plain messages.
-        }
-      }
-      const message =
-        isRecord(failure) && isRecord(failure.details)
-          ? failure.details.msg
-          : failure
-      return Promise.reject(
-        new Error(
-          typeof message === 'string' && message.trim()
-            ? message
-            : EXPORT_TOAST_MESSAGES.FAILED,
-          { cause }
-        )
-      )
+      return Promise.reject(exportError(cause))
     }
   }
 
