@@ -51,13 +51,17 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { drawingsExtension } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  withProjectShellFeature,
+  withUserFeature,
+} from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -350,6 +354,7 @@ export default [
   withProjectShellFeature(
     [
       kclEditorsExtension,
+      withUserFeature(drawingsExtension, 'drawings'),
       machineBehaviorExtension,
       ...defaultModelingStatusItems.map((item) =>
         contribute(modelingStatusItemsFacet, () => item)

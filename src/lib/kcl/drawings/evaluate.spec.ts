@@ -1,10 +1,22 @@
-import '@src/lib/projectSession/next/testFeature'
+import type { Feature } from '@kittycad/lib'
+import { signal } from '@preact/signals-core'
 import { Registry, provide } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorViewsFacet,
+} from '@src/lib/editors/registry/contract'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
-import drawingsExtension from '@src/lib/kcl/drawings/registry/plugin'
+import kclExtension from '@src/lib/kcl/registry'
+import {
+  PROJECT_SHELL_FEATURE,
+  waitForProjectShellSettled,
+} from '@src/lib/projectSession/next/feature'
+import {
+  type UserFeaturesRegistryService,
+  userFeaturesService,
+} from '@src/registry/contracts/userFeatures'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -69,16 +81,30 @@ custom = drawing::customSheet(width = side, height = 8cm, orientation = drawing:
   })
 })
 
-it('runs the Drawings mode through the composed executor without starting Modeling', async () => {
+it('opens and evaluates Drawings when both feature flags are granted', async () => {
   const registry = new Registry()
+  const flags = signal(new Set<Feature>(['drawings']))
+  const features = {
+    has: (flag: Feature, fallback: boolean) =>
+      flags.value.has(flag) || fallback,
+  } satisfies Pick<UserFeaturesRegistryService, 'has'>
+  const signalForSetup = new AbortController().signal
   try {
     await registry.configure([
       editorsExtension,
       executorsExtension,
-      drawingsExtension,
+      kclExtension,
+      provide(userFeaturesService, features as UserFeaturesRegistryService),
       provide(fileOperationsService, testFileOperations),
       provideWasmPromise(() => Promise.resolve(wasm)),
     ])
+    await waitForProjectShellSettled(registry, signalForSetup)
+    expect(registry.get(editorViewsFacet).map(({ id }) => id)).not.toContain(
+      'drawings.sheet'
+    )
+
+    flags.value = new Set([PROJECT_SHELL_FEATURE])
+    await waitForProjectShellSettled(registry, signalForSetup)
     const editors = registry.required(editorsService)
     const editor = requireSuccess(
       editors.openEditor(
@@ -88,6 +114,15 @@ sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = d
 mixed = drawing::customSheet(width = 8, height = 2in, orientation = drawing::SheetOrientation::Landscape, name = "Mixed units")`
       )
     )
+    expect(registry.get(editorViewsFacet).map(({ id }) => id)).toContain(
+      'kcl.modeling'
+    )
+    expect(registry.get(editorViewsFacet).map(({ id }) => id)).not.toContain(
+      'drawings.sheet'
+    )
+
+    flags.value = new Set([PROJECT_SHELL_FEATURE, 'drawings'])
+    await waitForProjectShellSettled(registry, signalForSetup)
     const view = requireSuccess(editors.createView(editor, 'drawings.sheet'))
     expect(editors.viewState(view).peek().binding.type).toBe('ready')
     await vi.waitFor(() => {
@@ -109,6 +144,15 @@ mixed = drawing::customSheet(width = 8, height = 2in, orientation = drawing::She
         ]),
       })
     })
+
+    flags.value = new Set([PROJECT_SHELL_FEATURE])
+    await waitForProjectShellSettled(registry, signalForSetup)
+    expect(
+      editors
+        .viewState(view)
+        .peek()
+        .available.map(({ id }) => id)
+    ).not.toContain('drawings.sheet')
   } finally {
     await registry.dispose()
   }

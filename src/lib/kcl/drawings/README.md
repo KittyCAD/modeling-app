@@ -5,8 +5,9 @@ pan and zoom controls, and rulers in the sheet's units. It evaluates the documen
 and its working imports locally. Opening this mode does not create an engine
 connection.
 
-Enable the project-shell feature, open a KCL file, and choose **Drawings** from its
-editor mode menu. Drawing sheet declarations require KCL 4.0-preview:
+Enable the project-shell and `drawings` feature flags, open a KCL file, and choose
+**Drawings** from its editor mode menu. Drawing sheet declarations require KCL
+4.0-preview:
 
 ```kcl
 @settings(kclVersion = "4.0-preview")
