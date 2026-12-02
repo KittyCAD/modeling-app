@@ -960,6 +960,36 @@ fn resolved_signature_type<'a>(
     })
 }
 
+/// Coerce the input argument to the type declared for `@input`.
+fn coerce_input_arg(
+    fn_name: Option<&str>,
+    fn_def: &FunctionSource,
+    ty: Option<&Type>,
+    mut arg: Arg,
+    exec_state: &mut ExecState,
+) -> Result<Arg, KclError> {
+    let Some(ty) = ty else {
+        return Ok(arg);
+    };
+    let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
+    arg.value = arg
+        .value
+        .coerce(rty, CoercionMode::implicit(), exec_state)
+        .map_err(|_| {
+            KclError::new_argument(KclErrorDetails::new(
+                format!(
+                    "The input argument of {} requires {}",
+                    fn_name
+                        .map(|n| format!("`{n}`"))
+                        .unwrap_or_else(|| "this function".to_owned()),
+                    type_err_str(ty, &arg.value, &arg.source_range, exec_state),
+                ),
+                vec![arg.source_range],
+            ))
+        })?;
+    Ok(arg)
+}
+
 fn type_check_params_kw(
     fn_name: Option<&str>,
     fn_def: &FunctionSource,
@@ -1041,25 +1071,7 @@ fn type_check_params_kw(
         } else if args.unlabeled.len() == 1
             && let Some(unlabeled_arg) = args.unlabeled.pop()
         {
-            let mut arg = unlabeled_arg.1;
-            if let Some(ty) = ty {
-                let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
-                arg.value = arg
-                    .value
-                    .coerce(rty, CoercionMode::implicit(), exec_state)
-                    .map_err(|_| {
-                        KclError::new_argument(KclErrorDetails::new(
-                            format!(
-                                "The input argument of {} requires {}",
-                                fn_name
-                                    .map(|n| format!("`{n}`"))
-                                    .unwrap_or_else(|| "this function".to_owned()),
-                                type_err_str(ty, &arg.value, &arg.source_range, exec_state),
-                            ),
-                            vec![arg.source_range],
-                        ))
-                    })?;
-            }
+            let arg = coerce_input_arg(fn_name, fn_def, ty.as_ref(), unlabeled_arg.1, exec_state)?;
             result.unlabeled = vec![(None, arg)]
         } else {
             // Multiple unlabelled args
