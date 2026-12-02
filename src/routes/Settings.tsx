@@ -1,3 +1,4 @@
+import { getDialogReturnPath } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -75,7 +76,9 @@ export const SettingsView = ({
     if (document.activeElement instanceof HTMLInputElement) {
       document.activeElement.blur()
     }
-    void navigate(location.pathname.replace(PATHS.SETTINGS, ''))
+    void navigate(
+      getDialogReturnPath(location.pathname, PATHS.SETTINGS, location.search)
+    )
   }
   const location = useLocation()
   const hasOpenProject = projectPath !== undefined

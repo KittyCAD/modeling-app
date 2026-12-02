@@ -1,9 +1,10 @@
+import { getDialogPath, getDialogReturnPath, PATHS } from '@src/lib/routePaths'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 // eslint-disable-next-line zds/no-react-router-hooks -- Exercise the dialog route's real relative close navigation.
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
@@ -33,9 +34,22 @@ function DraftEditor() {
 }
 function Dialog({ name }: { name: string }) {
   const navigate = useNavigate()
+  const location = useLocation()
   return (
     <section role="dialog" aria-label={name}>
-      <button onClick={() => void navigate('..')}>Close {name}</button>
+      <button
+        onClick={() =>
+          void navigate(
+            getDialogReturnPath(
+              location.pathname,
+              name === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+              location.search
+            )
+          )
+        }
+      >
+        Close {name}
+      </button>
     </section>
   )
 }
@@ -47,9 +61,15 @@ afterEach(() => {
   router = undefined
 })
 
-it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
+it.each([
+  '/project/cloud-id',
+  '/local/%2Fprojects%2Fpart',
+  '/project/cloud-id?pool=existing',
+  '/local/%2Fprojects%2Fpart?pool=existing',
+])(
   'retains the editor and loaded project across dialog navigation in %s',
   async (projectUrl) => {
+    const initial = new URL(projectUrl, 'https://app.zoo.dev')
     const loader = vi.fn(() => null)
     router = createMemoryRouter(
       createProjectShellRoutes({ project: loader, local: loader }),
@@ -61,7 +81,12 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
     for (const dialog of ['Settings', 'Telemetry']) {
       await act(() =>
         router!.navigate(
-          `${projectUrl}/${dialog.toLowerCase()}${dialog === 'Settings' ? '?tab=user' : ''}`
+          getDialogPath(
+            initial.pathname,
+            dialog === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+            initial.search,
+            dialog === 'Settings' ? 'user' : undefined
+          )
         )
       )
       expect(screen.getByRole('dialog', { name: dialog })).toBeVisible()
@@ -70,7 +95,9 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
       await act(() => router!.navigate(1))
       fireEvent.click(screen.getByRole('button', { name: `Close ${dialog}` }))
       await vi.waitFor(() =>
-        expect(router!.state.location.pathname).toBe(projectUrl)
+        expect(
+          router!.state.location.pathname + router!.state.location.search
+        ).toBe(projectUrl)
       )
       expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(editor)
       expect(editor).toHaveValue('unsaved code')

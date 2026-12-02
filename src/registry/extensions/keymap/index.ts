@@ -3,8 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS, getDialogPath } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import {
@@ -641,11 +640,20 @@ function openSettings() {
   const pathname = currentPath.endsWith(PATHS.TELEMETRY)
     ? currentPath.slice(0, -PATHS.TELEMETRY.length)
     : currentPath
-  const settingsPath = pathname.includes(PATHS.SETTINGS)
-    ? pathname
-    : webSafeJoin([pathname, makeUrlPathRelative(PATHS.SETTINGS)])
+  const basePath = pathname.endsWith(PATHS.SETTINGS)
+    ? pathname.slice(0, -PATHS.SETTINGS.length)
+    : pathname
+  const search =
+    typeof window === 'undefined'
+      ? ''
+      : (getHashRouterPath()?.search ?? window.location.search)
   pushRouterPath(
-    `${settingsPath}${pathname.includes(PATHS.FILE) ? '?tab=project' : ''}`
+    getDialogPath(
+      basePath,
+      PATHS.SETTINGS,
+      search,
+      pathname.includes(PATHS.FILE) ? 'project' : undefined
+    )
   )
 }
 function updateSettingsTab(tab: SettingsKeymapTab) {
