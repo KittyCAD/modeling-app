@@ -25,6 +25,7 @@ import {
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { EngineConnectionErrorKind } from '@src/lib/engineConnection/utils'
 import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
@@ -134,6 +135,18 @@ for (const localRenderer of [false, true]) {
         root.endsWith(id)
       )
       if (!project) throw new Error('Missing project')
+      if (!localRenderer) {
+        const connection = await page.waitForFunction((unsupportedCodec) => {
+          const engine = window.engineCommandManager
+          if (engine?.lastConnectionError?.kind === unsupportedCodec)
+            return 'unsupported'
+          return engine?.isReady && 'ready'
+        }, EngineConnectionErrorKind.UnsupportedVideoCodec)
+        test.skip(
+          (await connection.jsonValue()) === 'unsupported',
+          'The browser does not offer the video codec required for streaming'
+        )
+      }
       await scene.waitForModelReady()
       const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
       await editThroughUI(page, editedCode)
