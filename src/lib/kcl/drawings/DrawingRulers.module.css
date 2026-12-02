@@ -4,18 +4,13 @@
 .topRuler,
 .rightRuler,
 .rulerUnit {
-  @apply absolute bg-chalkboard-10 text-chalkboard-60;
-}
-:global(.dark) .topRuler,
-:global(.dark) .rightRuler,
-:global(.dark) .rulerUnit {
-  @apply bg-chalkboard-90 text-chalkboard-40;
+  @apply absolute bg-2 text-2;
 }
 .topRuler {
-  @apply left-0 top-0 border-b border-chalkboard-60/30;
+  @apply left-0 top-0 border-b b-3/40;
 }
 .rightRuler {
-  @apply right-0 border-l border-chalkboard-60/30;
+  @apply right-0 border-l b-3/40;
   top: 24px;
 }
 .rulers line {
