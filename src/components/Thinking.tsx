@@ -1281,7 +1281,7 @@ export const Thinking = (
         <Generic content="Thinking" />
       </div>
     ) : (
-      <Generic content={immediateThoughtContent || 'Thinking...'} />
+      <Generic content={immediateThoughtContent} />
     )
 
   const ViewFull = (

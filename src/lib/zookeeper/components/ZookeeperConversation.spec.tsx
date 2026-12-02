@@ -208,7 +208,14 @@ describe('ZookeeperConversation', () => {
     top = 340
     const expanded: Conversation = {
       exchanges: [
-        { ...latest, request: { type: 'user', content: 'Older question' } },
+        {
+          request: { type: 'user', content: 'Older question' },
+          responses: [
+            { reasoning: { type: 'text', content: 'Checking the project.' } },
+            { end_of_stream: { whole_response: 'The project is ready.' } },
+          ],
+          deltasAggregated: 'The project is ready.',
+        },
         updatedLatest,
       ],
     }
@@ -217,6 +224,10 @@ describe('ZookeeperConversation', () => {
     expect(scrollTo).not.toHaveBeenCalled()
     expect(container.querySelectorAll('[data-zookeeper-exchange]')[1]).toBe(
       originalCard
+    )
+    expect(screen.getByText('See reasoning')).toBeVisible()
+    expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
+      'Checking the model.'
     )
     expect(
       screen.getByRole('button', { name: 'Load older messages' })
@@ -947,10 +958,10 @@ describe('ZookeeperConversation', () => {
       const requestBubble = screen.getByTestId('ml-request-chat-bubble')
       expect(requestBubble).toHaveTextContent(promptText)
 
-      expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
-        'Working…'
-      )
-      expect(screen.queryByTestId('ml-response-chat-bubble')).toBeNull()
+      const responseBubble = screen.getByTestId('ml-response-chat-bubble')
+      expect(
+        within(responseBubble).getByTestId('ml-response-chat-bubble-thinking')
+      ).toBeInTheDocument()
 
       const finalResponse = 'Rounded cube generated successfully.'
       latestConversation = {
@@ -1252,16 +1263,21 @@ describe('ZookeeperConversation', () => {
       />
     )
 
-    expect(screen.queryByText(unknownResponseText)).not.toBeInTheDocument()
-    expect(screen.getByTestId('zookeeper-activity-card')).toBeInTheDocument()
-    expect(screen.queryByTestId('ml-response-chat-bubble')).toBeNull()
+    const responseBubble = screen.getByTestId('ml-response-chat-bubble')
+
+    expect(
+      within(responseBubble).queryByText(unknownResponseText)
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByTestId('ml-response-chat-bubble-thinking')
+    ).toBeInTheDocument()
   })
 
   test.each([
     'Manual edits detected since the last Zookeeper state.',
     'Temporary connection issue. Retrying automatically…',
   ])(
-    'keeps activity available for non-terminal info notices: %s',
+    'keeps reasoning expanded for non-terminal info notices: %s',
     async (infoText) => {
       const conversation: Conversation = {
         exchanges: [
@@ -1313,43 +1329,25 @@ describe('ZookeeperConversation', () => {
         ).toHaveTextContent(infoText)
       } else {
         expect(screen.queryByText(infoText)).not.toBeInTheDocument()
-        expect(
-          screen.queryByTestId('zookeeper-manual-edit-notice')
-        ).not.toBeInTheDocument()
       }
       expect(
         screen.queryByTestId('ml-response-info-chat-bubble')
       ).not.toBeInTheDocument()
       expect(
-        screen.queryByTestId('ml-response-chat-bubble-thinking')
-      ).not.toBeInTheDocument()
+        screen.getByTestId('ml-response-chat-bubble-thinking')
+      ).toBeInTheDocument()
 
-      const activityToggle = screen.getByRole('button', {
-        name: /View activity/,
-      })
-      expect(activityToggle).toHaveAttribute('aria-expanded', 'false')
-      fireEvent.click(activityToggle)
       await waitFor(() => {
         expect(
           screen.getByTestId('ml-response-thinking-view')
         ).toBeInTheDocument()
       })
-      if (
-        infoText === 'Manual edits detected since the last Zookeeper state.'
-      ) {
-        expect(
-          screen.getByTestId('zookeeper-manual-edit-notice')
-        ).toHaveTextContent(
-          'Project files changed since Zookeeper last ran. Using the current files.'
-        )
-      }
-      expect(
-        screen.getByRole('button', { name: /Hide activity/ })
-      ).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('Collapse')).toBeInTheDocument()
+      expect(screen.queryByText('See reasoning')).not.toBeInTheDocument()
     }
   )
 
-  test('preserves active working time when its exchange remounts', () => {
+  test('preserves active reasoning time when its exchange remounts', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-07-15T12:20:00.000Z'))
 
@@ -1369,16 +1367,12 @@ describe('ZookeeperConversation', () => {
 
     try {
       const { unmount } = renderExchange()
-      expect(
-        screen.getByRole('button', { name: /Working for 20m 0s/ })
-      ).toBeInTheDocument()
+      expect(screen.getByText('Reasoned for 20 minutes')).toBeInTheDocument()
       unmount()
 
       vi.setSystemTime(new Date('2026-07-15T12:21:00.000Z'))
       renderExchange()
-      expect(
-        screen.getByRole('button', { name: /Working for 21m 0s/ })
-      ).toBeInTheDocument()
+      expect(screen.getByText('Reasoned for 21 minutes')).toBeInTheDocument()
     } finally {
       vi.clearAllTimers()
       vi.useRealTimers()

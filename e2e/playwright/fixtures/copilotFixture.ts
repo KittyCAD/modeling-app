@@ -6,7 +6,7 @@ export class CopilotFixture {
 
   conversationInput!: Locator
   submitButton!: Locator
-  activityCard!: Locator
+  placeHolderResponse!: Locator
   thinkingView!: Locator
   cancelButton!: Locator
   clearChatButton!: Locator
@@ -22,7 +22,9 @@ export class CopilotFixture {
     this.submitButton = this.page.getByTestId(
       'ml-ephant-conversation-input-button'
     )
-    this.activityCard = this.page.getByTestId('zookeeper-activity-card')
+    this.placeHolderResponse = this.page.getByTestId(
+      'ml-response-chat-bubble-thinking'
+    )
     this.thinkingView = this.page.getByTestId('ml-response-thinking-view')
     this.cancelButton = this.page.getByTestId(
       'ml-ephant-conversation-cancel-button'

@@ -167,15 +167,15 @@ export const ExchangeCardStatus = (props: {
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
   onlyShowImmediateThought: boolean
-  maybeError?: MlCopilotServerMessageError
+  isDone?: boolean
+  reasonedForMs?: number
   activityNotice?: ReactElement
 }) => {
-  // Error and info also signal the end of a stream when no end_of_stream arrives.
   const isEndOfStream = isExchangeComplete(props.responses)
   const thinker = (
     <Thinking
       thoughts={props.responses}
-      isDone={isEndOfStream}
+      isDone={props.isDone ?? isEndOfStream}
       attachmentFetches={props.attachmentFetches}
       onFetchAttachment={props.onFetchAttachment}
       onlyShowImmediateThought={props.onlyShowImmediateThought}
@@ -184,12 +184,20 @@ export const ExchangeCardStatus = (props: {
   )
 
   return props.onlyShowImmediateThought ? (
-    <div className="text-xs text-chalkboard-70">
-      {isEndOfStream && <MaybeError />}
+    <div className="text-sm text-chalkboard-70">
       {!isEndOfStream && thinker}
     </div>
   ) : (
-    <div className="relative">{thinker}</div>
+    <div className="relative">
+      {thinker}
+      {props.reasonedForMs !== undefined && (
+        <div className="text-chalkboard-70 p-2 pb-0">
+          {props.reasonedForMs ? (
+            <>Reasoned for {ms(props.reasonedForMs, { long: true })}</>
+          ) : null}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -494,6 +502,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const [updatedAt, setUpdatedAt] = useState<Date | undefined>(undefined)
 
   const [showActivity, setShowActivity] = useState(false)
+  const [showFullReasoning, setShowFullReasoning] = useState(true)
 
   const cssCard = `flex flex-col px-4 py-2 gap-2 justify-between
     overflow-hidden text-sm
@@ -538,22 +547,27 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   useEffect(() => {
     if (isEndOfStream) {
       setShowActivity(false)
+      setShowFullReasoning(false)
     }
   }, [isEndOfStream])
 
   const manualEditsDetected = props.responses.some(isManualEditsInfoResponse)
-  const hasRecordedActivity =
-    manualEditsDetected ||
+  const hasStructuredActivity = props.responses.some(
+    (response) => parseZookeeperActivity(response) !== undefined
+  )
+  const hasReasoningContent =
+    !hasStructuredActivity &&
     props.responses.some(
       (response) =>
-        ('activity' in response &&
-          parseZookeeperActivity(response) !== undefined) ||
         'reasoning' in response ||
         ('files' in response &&
           response.files.files.some((file) => !isExportDownloadFile(file)))
     )
-  const hasActivity =
-    hasRecordedActivity || (!isEndOfStream && props.isLastResponse)
+  const legacyReasoningDone =
+    hasReasoningContent &&
+    props.responses.some((response) => 'delta' in response)
+  const legacyElapsedMs =
+    isEndOfStream && (!responseStartedAt || !completedAt) ? 0 : elapsedMs
   let latestCommentary: string | undefined
   let latestToolLabel: string | undefined
   for (let index = props.responses.length - 1; index >= 0; index--) {
@@ -598,7 +612,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           onFetchAttachment={props.onFetchAttachment}
         />
       )}
-      {hasActivity && (
+      {hasStructuredActivity && (
         <div className="mt-2">
           {!showActivity ? (
             <button
@@ -646,36 +660,32 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
               className={activityCardClass}
               data-testid="zookeeper-activity-card"
             >
-              {hasRecordedActivity ? (
-                <ExchangeCardStatus
-                  responses={props.responses}
-                  attachmentFetches={props.attachmentFetches}
-                  onFetchAttachment={props.onFetchAttachment}
-                  onlyShowImmediateThought={false}
-                  activityNotice={
-                    manualEditsDetected ? (
-                      <div
-                        key="manual-edit-notice"
-                        data-testid="zookeeper-manual-edit-notice"
-                        className="my-2 flex items-start gap-2 rounded bg-chalkboard-20 px-2 py-1.5 text-chalkboard-70 dark:bg-chalkboard-80 dark:text-chalkboard-30"
+              <ExchangeCardStatus
+                responses={props.responses}
+                attachmentFetches={props.attachmentFetches}
+                onFetchAttachment={props.onFetchAttachment}
+                onlyShowImmediateThought={false}
+                activityNotice={
+                  manualEditsDetected ? (
+                    <div
+                      key="manual-edit-notice"
+                      data-testid="zookeeper-manual-edit-notice"
+                      className="my-2 flex items-start gap-2 rounded bg-chalkboard-20 px-2 py-1.5 text-chalkboard-70 dark:bg-chalkboard-80 dark:text-chalkboard-30"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] leading-none"
                       >
-                        <span
-                          aria-hidden="true"
-                          className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] leading-none"
-                        >
-                          i
-                        </span>
-                        <span>
-                          Project files changed since Zookeeper last ran. Using
-                          the current files.
-                        </span>
-                      </div>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <PlaceholderLine />
-              )}
+                        i
+                      </span>
+                      <span>
+                        Project files changed since Zookeeper last ran. Using
+                        the current files.
+                      </span>
+                    </div>
+                  ) : undefined
+                }
+              />
               <button
                 type="button"
                 className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 border-none bg-transparent p-0 text-left hover:bg-transparent"
@@ -689,6 +699,47 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           )}
         </div>
       )}
+      {showFullReasoning && hasReasoningContent && (
+        <div>
+          <ExchangeCardStatus
+            responses={props.responses}
+            attachmentFetches={props.attachmentFetches}
+            onFetchAttachment={props.onFetchAttachment}
+            onlyShowImmediateThought={false}
+            isDone={legacyReasoningDone}
+            reasonedForMs={updatedAt && legacyElapsedMs}
+          />
+        </div>
+      )}
+      {hasReasoningContent && (
+        <div
+          tabIndex={0}
+          role="button"
+          className="pl-8 flex flex-row items-center cursor-pointer justify-start gap-2"
+          onClick={() => setShowFullReasoning((expanded) => !expanded)}
+        >
+          <div>
+            <button className="flex justify-center items-center flex-none pt-1 pb-1">
+              {showFullReasoning ? (
+                <>
+                  Collapse <CustomIcon name="collapse" className="w-5 h-5" />
+                </>
+              ) : (
+                <>See reasoning</>
+              )}
+            </button>
+          </div>
+          {props.isLastResponse && (
+            <ExchangeCardStatus
+              responses={props.responses}
+              attachmentFetches={props.attachmentFetches}
+              onFetchAttachment={props.onFetchAttachment}
+              onlyShowImmediateThought={true}
+              isDone={legacyReasoningDone}
+            />
+          )}
+        </div>
+      )}
       <ResponsesCard
         items={props.responses}
         deltasAggregated={props.deltasAggregated}
@@ -696,7 +747,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         onClickClearChat={props.onClickClearChat}
         attachmentFetches={props.attachmentFetches}
         onFetchAttachment={props.onFetchAttachment}
-        showThinkingPlaceholder={!hasActivity}
+        showThinkingPlaceholder={!hasStructuredActivity}
       />
     </div>
   )

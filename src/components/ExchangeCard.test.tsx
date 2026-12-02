@@ -132,7 +132,6 @@ describe('ExchangeCard replay attachments', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /View activity/ }))
     fireEvent.click(
       screen.getByRole('button', {
         name: 'generated.png: Load attachment',
@@ -199,11 +198,12 @@ describe('ExchangeCard replay attachments', () => {
     )
   })
 
-  test('does not show an activity card for a null payload', () => {
+  test('keeps completed legacy reasoning available after an invalid activity frame', () => {
     render(
       <ExchangeCard
         {...exchangeProps}
         responses={[
+          { reasoning: { type: 'text', content: 'Checking the project.' } },
           { activity: null },
           { end_of_stream: { whole_response: 'Done.' } },
         ]}
@@ -215,6 +215,8 @@ describe('ExchangeCard replay attachments', () => {
     expect(
       screen.queryByTestId('zookeeper-activity-card')
     ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('See reasoning'))
+    expect(screen.getByText('Checking the project.')).toBeVisible()
   })
 
   test('starts running activity collapsed with commentary inside the card', () => {
@@ -382,22 +384,6 @@ describe('ExchangeCard replay attachments', () => {
     )
   })
 
-  test('shows an activity card immediately, before any response arrives', () => {
-    render(
-      <ExchangeCard
-        {...exchangeProps}
-        request={{ type: 'user', content: 'Inspect the project' }}
-      />
-    )
-
-    expect(screen.getByText('Working…')).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /View activity/ })
-    ).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByTestId('ml-response-chat-bubble')).toBeNull()
-    expect(screen.getByRole('button', { name: /Clear chat/ })).toBeVisible()
-  })
-
   test('shows a tool label beneath the placeholder without exposing legacy reasoning', () => {
     render(
       <ExchangeCard
@@ -531,7 +517,11 @@ describe('ExchangeCard replay attachments', () => {
     expect(screen.getByText('Read main.kcl · Running')).toBeVisible()
   })
 
-  test('updates one card through multiple statuses and collapses it on completion', () => {
+  test('switches from legacy reasoning to native activity and collapses it on completion', () => {
+    const legacyResponses = [
+      { reasoning: { type: 'text' as const, content: 'Reading the project.' } },
+      { activity: { kind: 'unknown' } },
+    ]
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const first = activity({
       kind: 'commentary',
@@ -560,19 +550,36 @@ describe('ExchangeCard replay attachments', () => {
       <ExchangeCard {...exchangeProps} request={request} responses={[]} />
     )
 
-    expect(screen.getByText('Working…')).toBeVisible()
+    expect(screen.getByTestId('ml-response-chat-bubble-thinking')).toBeVisible()
     rerender(
-      <ExchangeCard {...exchangeProps} request={request} responses={[first]} />
+      <ExchangeCard
+        {...exchangeProps}
+        request={request}
+        responses={legacyResponses}
+      />
+    )
+    expect(screen.getByTestId('ml-response-thinking-view')).toHaveTextContent(
+      'Reading the project.'
+    )
+    expect(screen.queryByTestId('zookeeper-activity-card')).toBeNull()
+
+    rerender(
+      <ExchangeCard
+        {...exchangeProps}
+        request={request}
+        responses={[...legacyResponses, first]}
+      />
     )
     expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
       'Inspecting the project.'
     )
     expect(screen.queryByTestId('ml-response-chat-bubble-thinking')).toBeNull()
+    expect(screen.queryByTestId('ml-response-thinking-view')).toBeNull()
     rerender(
       <ExchangeCard
         {...exchangeProps}
         request={request}
-        responses={[first, tool]}
+        responses={[...legacyResponses, first, tool]}
       />
     )
     expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
@@ -583,7 +590,7 @@ describe('ExchangeCard replay attachments', () => {
       <ExchangeCard
         {...exchangeProps}
         request={request}
-        responses={[first, tool, second]}
+        responses={[...legacyResponses, first, tool, second]}
       />
     )
     expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
@@ -594,7 +601,7 @@ describe('ExchangeCard replay attachments', () => {
       <ExchangeCard
         {...exchangeProps}
         request={request}
-        responses={[first, tool, second, validation]}
+        responses={[...legacyResponses, first, tool, second, validation]}
       />
     )
 
@@ -626,6 +633,7 @@ describe('ExchangeCard replay attachments', () => {
         {...exchangeProps}
         request={request}
         responses={[
+          ...legacyResponses,
           first,
           tool,
           second,
@@ -670,7 +678,12 @@ describe('ExchangeCard activity after replay', () => {
         <ExchangeCard
           request={{ type: 'user', content: 'Add a hole' }}
           responses={[
-            { reasoning: { type: 'text', content: 'Checking constraints' } },
+            {
+              activity: {
+                kind: 'commentary',
+                text: 'Checking constraints',
+              } satisfies ZookeeperActivity,
+            },
             { end_of_stream: { whole_response: 'Done.', ...timestamps } },
           ]}
           deltasAggregated="Done."
@@ -697,7 +710,12 @@ describe('ExchangeCard activity after replay', () => {
       <ExchangeCard
         request={{ type: 'user', content: 'Add a hole' }}
         responses={[
-          { reasoning: { type: 'text', content: 'Checking constraints' } },
+          {
+            activity: {
+              kind: 'commentary',
+              text: 'Checking constraints',
+            } satisfies ZookeeperActivity,
+          },
           notice,
         ]}
         deltasAggregated=""
