@@ -199,9 +199,9 @@ export const projectLoader =
 
 /**
  * Open the directory identified by `/local/:path` and its initial editor.
- * Reading assembles the full tree and optional TOML metadata without creating files
- * or applying project settings. Files are rejected rather than promoted to their
- * parent directory. Failed or cancelled discovery leaves the selection intact.
+ * Read the tree, TOML metadata, and settings before publishing the opening.
+ * Preparation creates no files. Files are rejected rather than promoted to their
+ * parent directory. Failed or cancelled preparation leaves the selection intact.
  */
 export const localLoader =
   ({ app }: { app: App }): LoaderFunction =>
