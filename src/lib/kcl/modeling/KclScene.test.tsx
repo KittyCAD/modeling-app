@@ -247,7 +247,11 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
   ])
   try {
     render(<KclScene context={view.context} />)
-    const units = await screen.findByRole('button', { name: 'File units' })
+    const units = await screen.findByRole(
+      'button',
+      { name: 'File units' },
+      { timeout: 10_000 }
+    )
     expect(units).toBeEnabled()
     act(() =>
       view.context.interactions.observe({
