@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import { expect, it, vi } from 'vitest'
 import {
   createActiveSelection,
@@ -21,9 +21,23 @@ function sceneSelection() {
   return selection
 }
 
+function selectionSource(
+  scene: ReturnType<typeof sceneSelection>
+): SelectionSource {
+  return {
+    items: computed(() =>
+      scene.displayed.value.map((value) => ({ kind: 'model' as const, value }))
+    ),
+    canClear: computed(
+      () => scene.displayed.value.length > 0 && scene.pickingEnabled.value
+    ),
+    clear: () => scene.clear(),
+  }
+}
+
 it('reads and clears the ordinary scene selection without another selection store', async () => {
   const scene = sceneSelection()
-  const selection = createActiveSelection(() => scene)
+  const selection = createActiveSelection(() => selectionSource(scene))
   try {
     expect(selection.canClear.peek()).toBe(false)
     await scene.pick({ clientX: 1, clientY: 2 })
@@ -42,10 +56,8 @@ it('reads and clears the ordinary scene selection without another selection stor
 it('forwards selection controls to the active owner and restores the unchanged scene selection when it leaves', async () => {
   const scene = sceneSelection()
   const owner = signal<SelectionSource | undefined>(undefined)
-  const selection = createActiveSelection(
-    () => scene,
-    () => owner.value
-  )
+  const modeling = selectionSource(scene)
+  const selection = createActiveSelection(() => owner.value ?? modeling)
   try {
     await scene.pick({ clientX: 1, clientY: 2 })
     const saved = selection.items.peek()
@@ -71,7 +83,9 @@ it('forwards selection controls to the active owner and restores the unchanged s
 it('has no selection controls before a scene opens or after it closes', async () => {
   const scene = sceneSelection()
   const current = signal<typeof scene | undefined>(undefined)
-  const selection = createActiveSelection(() => current.value)
+  const selection = createActiveSelection(
+    () => current.value && selectionSource(current.value)
+  )
   try {
     expect(selection.items.peek()).toEqual([])
     expect(selection.canClear.peek()).toBe(false)

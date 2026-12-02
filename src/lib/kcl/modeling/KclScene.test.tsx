@@ -6,6 +6,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
@@ -236,3 +237,49 @@ it.each(['Measure', 'Physical analysis'])(
     }
   }
 )
+
+it('enables file-unit changes only in a ready Modeling context and follows Sketch selection', async () => {
+  const view = modelingTestContext()
+  const modeling = view.context.interactions.active.peek()
+  if (!modeling) throw new Error('Expected a ready Modeling context')
+  const selected = signal<readonly ActiveSelectionItem[]>([
+    { kind: 'sketch', sessionId: Symbol(), sketchId: 1, id: 2 },
+  ])
+  try {
+    render(<KclScene context={view.context} />)
+    const units = await screen.findByRole('button', { name: 'File units' })
+    expect(units).toBeEnabled()
+    act(() =>
+      view.context.interactions.observe({
+        id: 'kcl.sketch',
+        selection: {
+          items: selected,
+          canClear: signal(true),
+          clear: () => {
+            selected.value = []
+          },
+        },
+        defaultPlanes: signal({ xy: false, xz: false, yz: false }),
+      })
+    )
+    expect(units).toBeDisabled()
+    expect(screen.getByLabelText('Scene selection')).toHaveTextContent(
+      '1 sketch entity selected'
+    )
+    fireEvent.click(screen.getByTestId('selection-status'))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Clear selection' })
+    )
+    expect(selected.peek()).toEqual([])
+    await act(async () => view.context.interactions.observe(modeling, true))
+    expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
+    await act(async () => view.context.interactions.observe(modeling))
+    expect(view.context.interactions.busy.peek()).toBe(false)
+    expect(view.context.interactions.active.peek()?.id).toBe('kcl.modeling')
+    expect(screen.getByRole('button', { name: 'File units' })).toBeEnabled()
+    await act(async () => view.context.interactions.observe(undefined))
+    expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
+  } finally {
+    view.dispose()
+  }
+})

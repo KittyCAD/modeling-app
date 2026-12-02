@@ -2633,7 +2633,10 @@ export class KclManager extends File {
         this.code === codeThatExecuted &&
         this.systemDeps.project.peek()?.path === project?.path &&
         pathThatExecuted === this.systemDeps.project.peek()?.default_file
+      // View-owned managers receive naming metadata, not thumbnail ownership.
+      // Project-level capture is separate from the legacy file-route workflow.
       if (
+        !this.viewHost &&
         args.updateThumbnail !== false &&
         sourceChanged &&
         !isInterrupted &&
