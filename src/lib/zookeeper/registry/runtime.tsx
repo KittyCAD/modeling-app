@@ -10,9 +10,15 @@ import { Spinner } from '@src/components/Spinner'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
+import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
+import {
+  DIRECTORY_PROJECT_LIBRARY_TYPE,
+  projectLibrariesFromSettings,
+} from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type {
   ZookeeperSessionController,
@@ -21,29 +27,29 @@ import type {
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
-  observations as authObservations,
   type AuthRegistryService,
+  observations as authObservations,
 } from '@src/registry/contracts/auth'
-
 import {
-  observations as fileOperationsObservations,
   type FileOperationsRegistryService,
+  observations as fileOperationsObservations,
   type ProjectOperationsService,
 } from '@src/registry/contracts/fileOperations'
+import {
+  type HomeProjectEntry,
+  observations as homeProjectsObservations,
+} from '@src/registry/contracts/homeProjects'
 import { layoutAreaLibraryFacet } from '@src/registry/contracts/layout'
 import {
-  observations as projectSessionObservations,
   type ProjectSessionService,
+  observations as projectSessionObservations,
 } from '@src/registry/contracts/projectSession'
 import {
-  observations as settingsObservations,
   type SettingsRegistryService,
+  observations as settingsObservations,
 } from '@src/registry/contracts/settings'
-import { factory as defineFactory, contribute, type Factory } from 'plankton'
+import { contribute, factory as defineFactory, type Factory } from 'plankton'
 import { lazy, Suspense } from 'react'
-import { observations as billingObservations } from '@src/lib/billing/registry/contract'
-
-import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 
 const ZookeeperConversationPaneWrapper = lazy(async () => {
   const { ZookeeperConversationPaneWrapper } = await import(
@@ -58,6 +64,7 @@ type ZookeeperRuntimeServices = {
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
+  libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
   projectSession: ReadonlySignal<ProjectSessionService | undefined>
   settings: ReadonlySignal<SettingsRegistryService | undefined>
   projectOperations: ReadonlySignal<ProjectOperationsService | undefined>
@@ -287,6 +294,7 @@ export function createZookeeperRuntime(
             getEnvironmentNameFromEnv(env())
           ),
           fileOperations,
+          libraryProjects: services.libraryProjects,
           kclManager: next.kclManager,
           project: next.project,
           projectId: next.projectId,
@@ -393,6 +401,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     auth: authObservations,
     billing: billingObservations,
     fileOperations: fileOperationsObservations,
+    homeProjects: homeProjectsObservations,
     projectSession: projectSessionObservations,
     settings: settingsObservations,
   },
@@ -402,16 +411,33 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     auth: authInputs,
     billing: billingInputs,
     fileOperations: fileOperationsInputs,
+    homeProjects: homeProjectsInputs,
     projectSession: projectSessionInputs,
     settings: settingsInputs,
   }) => {
     const layout = computed(() => layoutInputs.layoutService.current.value)
+    const libraryProjects = computed(() => {
+      const settings = settingsInputs.settingsService.current.value
+      const directoryLibraryIds = new Set(
+        projectLibrariesFromSettings(
+          settings?.current.value.app.libraries.current ?? []
+        )
+          .filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
+          .map(({ id }) => id)
+      )
+      return homeProjectsInputs.homeProjectEntriesFacet.value.filter(
+        (project) =>
+          Boolean(project.localProjectPath) &&
+          project.libraryIds?.some((id) => directoryLibraryIds.has(id))
+      )
+    })
     const runtime = createZookeeperRuntime({
       auth: computed(() => authInputs.authService.current.value),
       billing: computed(() => billingInputs.billingService.current.value),
       fileOperations: computed(
         () => fileOperationsInputs.fileOperationsService.current.value
       ),
+      libraryProjects,
       projectSession: computed(
         () => projectSessionInputs.projectSession.current.value
       ),
