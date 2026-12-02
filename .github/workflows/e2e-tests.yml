@@ -543,6 +543,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Electron binary
+        run: npx --no-install install-electron
+
       - name: Download browser cache
         uses: actions/cache@v6.1.0
         with:
