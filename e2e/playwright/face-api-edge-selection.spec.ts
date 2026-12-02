@@ -28,8 +28,8 @@ sketch001 = startSketchOn(YZ)
     |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
     |> close()
     profile002 = startProfile(sketch001, at = [6.83, -2.24])
-    |> line(end = [8.24, 12.65])
-    |> line(end = [6.49, -12.52])
+    |> line(end = [8.24, 12.65], tag = $prismLeft)
+    |> line(end = [6.49, -12.52], tag = $prismRight)
     |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
     |> close()
     profile003 = startProfile(sketch001, at = [6.11, -13.2])
@@ -45,7 +45,7 @@ sketch001 = startSketchOn(YZ)
     sketch002 = startSketchOn(XZ)
     profile006 = startProfile(sketch002, at = [4.61, 11.1])
     |> line(end = [3.52, -1.94])
-    |> line(end = [4.03, 1.84])
+    |> line(end = [4.03, 1.84], tag = $cutRight)
     |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
     |> close()
     extrude003 = extrude(profile006, length = -100)
@@ -262,10 +262,10 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         // The prism's top edge where the subtract cuts it short.
         edge: {
           sideFaces: [
-            { solid: 'extrude001', wall: 0 },
-            { solid: 'extrude001', wall: 1 },
+            { solid: 'extrude001', wall: 'prismLeft' },
+            { solid: 'extrude001', wall: 'prismRight' },
           ],
-          endFaces: [{ solid: 'extrude003', wall: 1 }],
+          endFaces: [{ solid: 'extrude003', wall: 'cutRight' }],
         },
         stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
       })
