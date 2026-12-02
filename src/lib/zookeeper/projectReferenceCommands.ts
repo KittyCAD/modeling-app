@@ -24,6 +24,7 @@ const MAX_PROJECTS = 20
 const MAX_FILES = 2_000
 const MAX_FILE_BYTES = 256 * 1024
 const READ_CHARS = 8_000
+const MAX_LIST_PAGE_FILES = 100
 const MAX_LIST_PAGE_BYTES = 32 * 1024
 const MAX_DEPTH = 16
 const READ_STAT_OPTIONS = { followSymlinks: false } as const
@@ -413,7 +414,7 @@ export function createProjectReferenceCommands(deps: {
     const page: string[] = []
     let next = offset
     let pageBytes = 0
-    while (next < files.length && page.length < 100) {
+    while (next < files.length && page.length < MAX_LIST_PAGE_FILES) {
       const encoded = new TextEncoder().encode(JSON.stringify(files[next]))
       if (pageBytes + encoded.byteLength > MAX_LIST_PAGE_BYTES) {
         break
