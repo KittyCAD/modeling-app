@@ -38,15 +38,18 @@ function isSettingsTab(tab: string | null): tab is SettingsTab {
 
 /** Legacy routes supply their project settings and engine-restart behavior. */
 export const Settings = () => {
+  useSignals()
   const app = useApp()
   const location = useLocation()
+  const project = app.project?.projectIORefSignal.value
   return (
     <SettingsView
       projectPath={
         location.pathname.startsWith(`${PATHS.FILE}/`)
-          ? app.project?.path
+          ? project?.path
           : undefined
       }
+      projectReadOnly={project?.readWriteAccess === false}
       RestartButton={SettingRestartButton}
     />
   )
@@ -55,9 +58,11 @@ export const Settings = () => {
 /** Shared settings screen; project-level editing is available only for an owned project settings context. */
 export const SettingsView = ({
   projectPath,
+  projectReadOnly = false,
   RestartButton,
 }: {
   projectPath: string | undefined
+  projectReadOnly?: boolean
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }) => {
   useSignals()
@@ -175,12 +180,17 @@ export const SettingsView = ({
                 searchParamTab={searchParamTab}
                 scrollRef={scrollRef}
               />
-              <AllSettingsFields
-                searchParamTab={searchParamTab}
-                projectPath={projectPath}
-                RestartButton={RestartButton}
-                ref={setScrollContainer}
-              />
+              <fieldset
+                className="contents"
+                disabled={searchParamTab === 'project' && projectReadOnly}
+              >
+                <AllSettingsFields
+                  searchParamTab={searchParamTab}
+                  projectPath={projectPath}
+                  RestartButton={RestartButton}
+                  ref={setScrollContainer}
+                />
+              </fieldset>
             </>
           ) : searchParamTab === 'keybindings' ? (
             <AllKeybindingsFields ref={setScrollContainer} />
