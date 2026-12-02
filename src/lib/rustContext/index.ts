@@ -552,6 +552,17 @@ class RustContext {
     return this._defaultPlanes
   }
 
+  /** The executor opened this borrowed native project; adopt its file/plane readiness without opening a second project. */
+  async adoptExecutedProject(
+    planes: DefaultPlanes | null,
+    generation: number | null | undefined
+  ) {
+    const context = await this.#_checkContextInstance()
+    if (this.destroyed) return
+    this.hasOpenedProject = true
+    this.setDefaultPlanes(planes, generation, this.#capturePlaneOwner(context))
+  }
+
   #capturePlaneOwner(context: Context): PlanePublicationOwner {
     return {
       context,
