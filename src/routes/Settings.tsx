@@ -164,7 +164,13 @@ export const SettingsView = ({
         </div>
         <SettingsTabs
           value={searchParamTab}
-          onChange={(v) => setSearchParams((p) => ({ ...p, tab: v }))}
+          onChange={(tab) =>
+            setSearchParams((params) => {
+              const next = new URLSearchParams(params)
+              next.set('tab', tab)
+              return next
+            })
+          }
           showProjectTab={hasOpenProject}
         />
         <div

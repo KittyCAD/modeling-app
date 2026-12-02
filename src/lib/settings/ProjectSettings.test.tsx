@@ -7,7 +7,11 @@ import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
 import { Settings } from '@src/routes/Settings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { factory, provide, Registry } from 'plankton'
-import { MemoryRouter } from 'react-router-dom'
+import {
+  MemoryRouter,
+  createMemoryRouter,
+  RouterProvider,
+} from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
@@ -77,11 +81,11 @@ it('uses captured project settings without reading a legacy project or modeling 
       create: () => ({ items: [provide(projectSessionService, projects)] }),
     }),
   ])
-  render(
-    <MemoryRouter initialEntries={['/project/part/settings?tab=project']}>
-      <ProjectSettings />
-    </MemoryRouter>
+  const router = createMemoryRouter(
+    [{ path: '*', element: <ProjectSettings /> }],
+    { initialEntries: ['/project/part/settings?pool=existing&tab=project'] }
   )
+  render(<RouterProvider router={router} />)
   expect(screen.getByText('Editing project settings')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Change setting' })).toBeDisabled()
   expect(screen.getByText('This project')).toBeVisible()
@@ -89,6 +93,9 @@ it('uses captured project settings without reading a legacy project or modeling 
   expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
   fireEvent.click(screen.getByText('Keybindings'))
   expect(screen.getByText('Custom keybindings')).toBeVisible()
+  expect(new URLSearchParams(router.state.location.search).get('pool')).toBe(
+    'existing'
+  )
   fireEvent.click(screen.getByText('Plugins'))
   expect(screen.getByText('Installed plugins')).toBeVisible()
   act(() => {
@@ -96,6 +103,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(session.files.write).not.toHaveBeenCalled()
+  router.dispose()
 })
 
 it('keeps project-level settings available in the legacy file route', () => {
