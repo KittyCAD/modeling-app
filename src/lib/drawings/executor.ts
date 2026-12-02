@@ -22,6 +22,7 @@ export interface DrawingSheet {
 }
 
 function readSheetLength({ n, ty }: NumericValueView): SheetLength | undefined {
+  if (ty.type === 'Default') return { value: n, unit: ty.value.len }
   if (ty.type === 'Known' && ty.value.type === 'Length') {
     return { value: n, unit: ty.value.value }
   }

@@ -83,8 +83,9 @@ it('runs the Drawings mode through the composed executor without starting Modeli
     const editor = requireSuccess(
       editors.openEditor(
         '/main.kcl',
-        `@settings(kclVersion = "4.0-preview")
-sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = drawing::SheetOrientation::Landscape)`
+        `@settings(kclVersion = "4.0-preview", defaultLengthUnit = cm)
+sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = drawing::SheetOrientation::Landscape)
+mixed = drawing::customSheet(width = 8, height = 2in, orientation = drawing::SheetOrientation::Landscape, name = "Mixed units")`
       )
     )
     const view = requireSuccess(editors.createView(editor, 'drawings.sheet'))
@@ -92,14 +93,20 @@ sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = d
     await vi.waitFor(() => {
       const executor = registry.required(executorsService).executors.peek()[0]
       expect(executor?.output.peek().data['drawings.execute']).toEqual({
-        sheets: [
+        sheets: expect.arrayContaining([
           {
             name: 'sheet',
             size: 'ANSI A',
             width: { value: 11, unit: 'in' },
             height: { value: 8.5, unit: 'in' },
           },
-        ],
+          {
+            name: 'mixed',
+            size: 'Mixed units',
+            width: { value: 8, unit: 'cm' },
+            height: { value: 2, unit: 'in' },
+          },
+        ]),
       })
     })
   } finally {
