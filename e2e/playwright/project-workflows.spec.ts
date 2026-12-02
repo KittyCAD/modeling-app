@@ -1,5 +1,4 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { randomUUID } from 'node:crypto'
 import {
   readEditorCode,
   expandFileTreeFolder,
@@ -12,6 +11,7 @@ import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -25,7 +25,6 @@ import {
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
-import { isRecord } from '@src/lib/utils'
 import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
@@ -111,31 +110,6 @@ async function expectEditor(page: Page, code: string) {
   })
 }
 
-async function holdIsometricFit(page: Page) {
-  const fit = Promise.withResolvers<() => void>()
-  let held = false
-  await page.routeWebSocket('**/ws/modeling/commands**', (socket) => {
-    const server = socket.connectToServer()
-    socket.onMessage((message) => {
-      const request: unknown =
-        typeof message === 'string' ? JSON.parse(message) : undefined
-      if (
-        !held &&
-        isRecord(request) &&
-        request.type === 'modeling_cmd_req' &&
-        isRecord(request.cmd) &&
-        request.cmd.type === 'view_isometric'
-      ) {
-        held = true
-        fit.resolve(() => server.send(message))
-      } else {
-        server.send(message)
-      }
-    })
-  })
-  return fit
-}
-
 for (const localRenderer of [false, true]) {
   test(
     `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
@@ -152,7 +126,10 @@ for (const localRenderer of [false, true]) {
       })
       const scene = new SceneFixture(page, localRenderer)
       const title = 'Thumbnail framing'
-      const root = await storage.seedAndOpen(title, solidCode)
+      const root = await storage.seed(title, solidCode)
+      await storage.refresh()
+      await applyTestSceneMode(page, localRenderer)
+      await storage.home.openProject(title)
       const project = storage.remote.projects.find(({ id }) =>
         root.endsWith(id)
       )
@@ -172,33 +149,7 @@ for (const localRenderer of [false, true]) {
         (key) => localStorage.removeItem(key),
         IS_PLAYWRIGHT_KEY
       )
-      const fit = localRenderer ? undefined : await holdIsometricFit(page)
       await storage.home.openProject(title)
-      if (fit) {
-        const releaseFit = await fit.promise
-        try {
-          // The engine still has its opening camera. A settings query requests
-          // an actual stream frame without moving it, even if the scene is idle.
-          await page.evaluate(async (id) => {
-            const video =
-              document.querySelector<HTMLVideoElement>('#video-stream')
-            if (!video) throw new Error('Missing stream')
-            const nextFrame = new Promise<void>((resolve) => {
-              video.requestVideoFrameCallback(() => resolve())
-            })
-            await Promise.all([
-              nextFrame,
-              window.engineCommandManager.sendSceneCommand({
-                type: 'modeling_cmd_req',
-                cmd_id: id,
-                cmd: { type: 'default_camera_get_settings' },
-              }),
-            ])
-          }, randomUUID())
-        } finally {
-          releaseFit()
-        }
-      }
       await scene.waitForModelReady()
       await expect
         .poll(() => project.revision, { timeout: 15_000 })
