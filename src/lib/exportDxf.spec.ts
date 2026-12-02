@@ -554,18 +554,17 @@ describe('DXF Export', () => {
       vi.mocked(
         // eslint-disable-next-line @typescript-eslint/unbound-method
         mockDeps.engineCommandManager.sendSceneCommand
-      ).mockResolvedValue(mockFailedResponse)
+      ).mockResolvedValue([mockFailedResponse])
 
       let result = await exportSketchToDxf(mockOperation, mockDeps)
 
       expect(err(result)).toBe(true)
       if (err(result)) {
-        expect(result.message).toBe('Engine command failed')
+        expect(result.message).toBe('Engine error')
       }
-      expect(mockDeps.toast.error).toHaveBeenCalledWith(
-        'Failed to export sketch to DXF.',
-        { id: 'toast-id' }
-      )
+      expect(mockDeps.toast.error).toHaveBeenCalledWith('Engine error', {
+        id: 'toast-id',
+      })
 
       // Test case 2: Network/exception error
       vi.clearAllMocks()
