@@ -1,3 +1,4 @@
+import { tryEnterSketchOnDoubleClickFromScene } from '@src/lib/kcl/scene/activateEntity'
 import toast from 'react-hot-toast'
 import { Mesh, Vector2, Vector3 } from 'three'
 import {
@@ -10,7 +11,7 @@ import {
 
 import {
   dummyInitSketchGraphDelta,
-  modelingMachineInitialInternalContext,
+  createModelingMachineInternalContext,
 } from '@src/machines/modelingSharedContext'
 import type {
   DefaultPlane,
@@ -173,7 +174,7 @@ import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
-import type { Project } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import { sanitizeProjectName } from '@src/lib/projectName'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -186,7 +187,6 @@ import {
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
-  tryEnterSketchOnDoubleClickFromScene,
   updateExtraSegments,
   updateSelections,
 } from '@src/lib/selections'
@@ -306,7 +306,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   kclManager: KclManager
   rustContext: RustContext
   engineCommandManager: ConnectionManager
-  projectRef?: { current: Project | undefined }
+  projectRef?: { current: LegacyProjectMetadata | undefined }
   wasmInstance: ModuleType
   signal?: AbortSignal
 }): Promise<{
@@ -354,7 +354,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
   const project = projectRef?.current
-  if (!project) {
+  if (!project && !kclManager.hasDocumentHost) {
     console.warn('No project available for editSketch call')
   }
 
@@ -1035,12 +1035,9 @@ export const modelingMachine = setup({
       currentTool: ({ event }) =>
         event.type === 'change tool' ? event.data.tool || 'none' : 'none',
     }),
-    'reset selections': assign({
-      selectionRanges: {
-        otherSelections: [],
-        graphSelections: [],
-      },
-    }),
+    'reset selections': assign(() => ({
+      selectionRanges: { otherSelections: [], graphSelections: [] },
+    })),
     'set sketchMetadata from pathToNode': assign(
       ({ context: { sketchDetails } }) => {
         if (!sketchDetails?.sketchEntryNodePath || !sketchDetails) return {}
@@ -1063,7 +1060,7 @@ export const modelingMachine = setup({
       sketchEnginePathId: '',
       sketchPlaneId: '',
       showNonVisualConstraints: false,
-      initialSceneGraphDelta: dummyInitSketchGraphDelta,
+      initialSceneGraphDelta: () => structuredClone(dummyInitSketchGraphDelta),
     }),
     'reset camera position': ({ context: { engineCommandManager } }) => {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -1529,7 +1526,7 @@ export const modelingMachine = setup({
       sceneInfra.setCallbacks({
         onClick: (args) => {
           if (args?.mouseEvent?.detail === 2) {
-            void tryEnterSketchOnDoubleClickFromScene(
+            return tryEnterSketchOnDoubleClickFromScene(
               args,
               sceneInfra.renderer.domElement,
               {
@@ -1537,7 +1534,7 @@ export const modelingMachine = setup({
                 kclManager: context.kclManager,
                 sceneInfra,
               }
-            )
+            ).catch(reportRejection)
           }
         },
       })
@@ -3198,7 +3195,7 @@ export const modelingMachine = setup({
               rustContext: RustContext
               engineCommandManager: ConnectionManager
               wasmInstance: ModuleType
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
@@ -3380,7 +3377,9 @@ export const modelingMachine = setup({
 
         // Call newSketch API
         const project = projectRef?.current
-        if (!project) {
+        // A view-owned native runtime has already opened its captured project.
+        // The file route still requires its legacy project owner.
+        if (!project && !kclManager.hasDocumentHost) {
           return reject(new Error('No active project to start a sketch in.'))
         }
 
@@ -3500,7 +3499,7 @@ export const modelingMachine = setup({
               kclManager: KclManager
               rustContext: RustContext
               engineCommandManager: ConnectionManager
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
@@ -4854,10 +4853,9 @@ export const modelingMachine = setup({
   id: 'Modeling',
 
   context: ({ input }) => ({
-    ...modelingMachineInitialInternalContext,
+    ...createModelingMachineInternalContext(),
     ...input,
     store: {
-      ...modelingMachineInitialInternalContext.store,
       ...input.store,
     },
   }),
@@ -5122,9 +5120,9 @@ export const modelingMachine = setup({
       },
 
       entry: [
-        'set modeling idle double-click callback',
         'restore modeling camera controls',
         'reset client scene mouse handlers',
+        'set modeling idle double-click callback',
       ],
 
       states: {

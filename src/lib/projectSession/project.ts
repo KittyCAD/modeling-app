@@ -14,7 +14,11 @@ import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import type { ConnectionManager } from '@src/lib/engineConnection'
 import { getStringAfterLastSeparator } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
-import type { FileEntry, Project } from '@src/lib/project'
+import type {
+  FileEntry,
+  Project,
+  LegacyProjectMetadata,
+} from '@src/lib/project'
 import { File } from '@src/lib/projectSession/file'
 import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
@@ -37,7 +41,7 @@ import {
 // can easily become cyclic. Each will have its own Singletons type.
 export interface ProjectSystemDeps {
   /** Live metadata for the editor owning cloud saves and thumbnails. */
-  project: ReadonlySignal<Project | undefined>
+  project: ReadonlySignal<LegacyProjectMetadata | undefined>
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
