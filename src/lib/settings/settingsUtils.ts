@@ -1003,6 +1003,7 @@ export async function loadAndValidateSettings(
         extensionSettings?: ResolvedExtensionSettings
         projectPath?: string
         projectReadOnly?: boolean
+        projectSignal?: AbortSignal
       }
     | undefined = {}
 ): Promise<AppSettings> {
@@ -1016,6 +1017,7 @@ export async function loadAndValidateSettings(
     extensionSettings = {},
     projectPath,
     projectReadOnly = false,
+    projectSignal,
   } = options
   // Make sure we have wasm initialized.
   const wasmInstance = await initPromise
@@ -1062,12 +1064,14 @@ export async function loadAndValidateSettings(
 
   // Load the project settings if they exist
   if (projectPath) {
+    projectSignal?.throwIfAborted()
     let projectSettings = await readProjectSettingsFile(
       fileOperations,
       projectPath,
       wasmInstance
     )
 
+    projectSignal?.throwIfAborted()
     if (err(projectSettings)) {
       return Promise.reject(new Error('Invalid project settings'))
     }
@@ -1088,6 +1092,7 @@ export async function loadAndValidateSettings(
         )
       }
 
+      projectSignal?.throwIfAborted()
       await overwriteProjectTomlWithNewSettings(
         fileOperations,
         projectPath,
@@ -1173,7 +1178,8 @@ export async function saveSettings(
   initPromise: Promise<ModuleType>,
   allSettings: SettingsType,
   extensionSettings: ResolvedExtensionSettings = {},
-  projectPath?: string
+  projectPath?: string,
+  projectSignal?: AbortSignal
 ) {
   // Make sure we have wasm initialized.
   const wasmInstance = await initPromise
@@ -1206,6 +1212,7 @@ export async function saveSettings(
     return
   }
 
+  projectSignal?.throwIfAborted()
   // Get the project settings.
   const jsProjectSettings = getChangedSettingsAtLevel(allSettings, 'project')
   const existingProjectSettings = await readProjectSettingsFile(
@@ -1229,6 +1236,7 @@ export async function saveSettings(
     return
   }
 
+  projectSignal?.throwIfAborted()
   // Write the project settings.
   await overwriteProjectTomlWithNewSettings(
     fileOperations,
