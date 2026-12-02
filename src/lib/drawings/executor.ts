@@ -1,4 +1,6 @@
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
+import type { NumericValueView } from '@rust/kcl-lib/bindings/NumericValueView'
+import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import {
   defineExecutorCapability,
   type ExecutorRunContext,
@@ -6,12 +8,23 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { isErr } from '@src/lib/trap'
 
-/** Evaluated sheets use physical millimeters, independently of viewport pixels. */
+interface SheetLength {
+  readonly value: number
+  readonly unit: BaseUnit
+}
+
+/** Evaluated sheets retain the physical length and unit of each oriented side. */
 export interface DrawingSheet {
   readonly name: string
   readonly size: string
-  readonly width: number
-  readonly height: number
+  readonly width: SheetLength
+  readonly height: SheetLength
+}
+
+function readSheetLength({ n, ty }: NumericValueView): SheetLength | undefined {
+  if (ty.type === 'Known' && ty.value.type === 'Length') {
+    return { value: n, unit: ty.value.value }
+  }
 }
 
 /** Read the public drawing::Sheet record from typed KCL memory. Other declarations are ignored. */
@@ -20,16 +33,9 @@ function readSheet(
   value: KclValueView
 ): DrawingSheet | undefined {
   if (value.type !== 'Sheet') return
-  const factor = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, yd: 914.4 }
-  const millimeters = (length: typeof value.value.width) => {
-    const ty = length.ty
-    return ty.type === 'Known' && ty.value.type === 'Length'
-      ? length.n * factor[ty.value.value]
-      : undefined
-  }
-  const width = millimeters(value.value.width)
-  const height = millimeters(value.value.height)
-  if (width === undefined || height === undefined) return
+  const width = readSheetLength(value.value.width)
+  const height = readSheetLength(value.value.height)
+  if (!width || !height) return
   return { name, size: value.value.name, width, height }
 }
 

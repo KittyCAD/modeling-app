@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Tabs } from '@kittycad/ui-components'
 import { DrawingRulers } from '@src/lib/drawings/DrawingRulers'
-import { PIXELS_PER_MM } from '@src/lib/drawings/rulers'
+import { pixelsPerUnit } from '@src/lib/drawings/rulers'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type {
   DrawingSheet,
@@ -63,7 +63,7 @@ export function DrawingsView({
       items={sheets.map((sheet) => ({
         id: sheet.name,
         label: sheet.name,
-        title: `${sheet.size}: ${sheet.width} x ${sheet.height} mm`,
+        title: `${sheet.size}: ${sheet.width.value} ${sheet.width.unit} x ${sheet.height.value} ${sheet.height.unit}`,
         renderPanel: () => <SheetCanvas sheet={sheet} />,
       }))}
     />
@@ -72,8 +72,8 @@ export function DrawingsView({
 
 /** Physical paper dimensions become CSS pixels before the viewport's pan and zoom transform. */
 function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
-  const width = sheet.width * PIXELS_PER_MM
-  const height = sheet.height * PIXELS_PER_MM
+  const width = sheet.width.value * pixelsPerUnit(sheet.width.unit)
+  const height = sheet.height.value * pixelsPerUnit(sheet.height.unit)
   const viewport = useRef<HTMLDivElement>(null)
   const transform = useRef<ReactZoomPanPinchRef>(null)
   const fitSheet = useCallback(

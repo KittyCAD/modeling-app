@@ -25,7 +25,7 @@ it('evaluates current native sheets and working imports without an engine connec
   const contents = `@settings(kclVersion = "4.0-preview", defaultLengthUnit = in)
 import side from "parameters.kcl"
 standard = drawing::standardSheet(size = drawing::SheetSize::IsoA4, orientation = drawing::SheetOrientation::Portrait)
-custom = drawing::customSheet(width = side, height = 3in, orientation = drawing::SheetOrientation::Landscape, name = "Detail")`
+custom = drawing::customSheet(width = side, height = 8cm, orientation = drawing::SheetOrientation::Landscape, name = "Detail")`
   const memory = await evaluateDrawings(
     {
       src: '/main.kcl',
@@ -57,8 +57,14 @@ custom = drawing::customSheet(width = side, height = 3in, orientation = drawing:
     value: {
       name: 'Detail',
       orientation: 'Landscape',
-      width: { n: 3 },
-      height: { n: 2 },
+      width: {
+        n: 8,
+        ty: { type: 'Known', value: { type: 'Length', value: 'cm' } },
+      },
+      height: {
+        n: 2,
+        ty: { type: 'Known', value: { type: 'Length', value: 'in' } },
+      },
     },
   })
 })
@@ -90,8 +96,8 @@ sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiA, orientation = d
           {
             name: 'sheet',
             size: 'ANSI A',
-            width: expect.closeTo(279.4),
-            height: expect.closeTo(215.9),
+            width: { value: 11, unit: 'in' },
+            height: { value: 8.5, unit: 'in' },
           },
         ],
       })

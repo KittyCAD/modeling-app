@@ -3,15 +3,16 @@ import {
   useTransformComponent,
   type ReactZoomPanPinchContextState,
 } from 'react-zoom-pan-pinch'
-import { PIXELS_PER_MM, RULER_SIZE, rulerTicks } from '@src/lib/drawings/rulers'
+import { pixelsPerUnit, RULER_SIZE, rulerTicks } from '@src/lib/drawings/rulers'
 import type { DrawingSheet } from '@src/lib/drawings/executor'
+import { baseUnitLabels } from '@src/lib/settings/settingsTypes'
 import styles from './DrawingRulers.module.css'
 
 const readTransform = ({ state }: ReactZoomPanPinchContextState) => ({
   ...state,
 })
 
-const millimeterFormat = new Intl.NumberFormat(undefined, {
+const rulerNumberFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 3,
 })
 
@@ -32,7 +33,7 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const pixelsPerMm = scale * PIXELS_PER_MM
+  const mixedUnits = sheet.width.unit !== sheet.height.unit
   const axes = [
     {
       id: 'horizontal',
@@ -51,19 +52,26 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
     <div ref={root} className={styles.rulers}>
       {axes.map(({ id, length, origin, extent }) => {
         const horizontal = id === 'horizontal'
-        const edges = [0, extent]
-          .map((value) => ({ value, position: origin + value * pixelsPerMm }))
+        const pixelsPerTickUnit = scale * pixelsPerUnit(extent.unit)
+        const formatLabel = (value: number) =>
+          rulerNumberFormat.format(value) +
+          (mixedUnits ? ` ${extent.unit}` : '')
+        const edges = [0, extent.value]
+          .map((value) => ({
+            value,
+            position: origin + value * pixelsPerTickUnit,
+          }))
           .filter((edge) => edge.position >= 0 && edge.position <= length)
         return (
           <svg
             key={id}
             role="img"
-            aria-label={`${horizontal ? 'Top' : 'Right'} ruler in millimeters`}
+            aria-label={`${horizontal ? 'Top' : 'Right'} ruler in ${baseUnitLabels[extent.unit].toLowerCase()}`}
             className={horizontal ? styles.topRuler : styles.rightRuler}
             width={horizontal ? length : RULER_SIZE}
             height={horizontal ? RULER_SIZE : length}
           >
-            {rulerTicks(length, origin, pixelsPerMm).map(
+            {rulerTicks(length, origin, pixelsPerTickUnit).map(
               ({ position, value, major }) => (
                 <g
                   key={value}
@@ -88,7 +96,7 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
                         y={horizontal ? 10 : 3}
                         transform={horizontal ? undefined : 'rotate(90 15 3)'}
                       >
-                        {millimeterFormat.format(value)}
+                        {formatLabel(value)}
                       </text>
                     )}
                 </g>
@@ -120,14 +128,16 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
                       : `rotate(90 15 ${value === 0 ? 3 : -3})`
                   }
                 >
-                  {millimeterFormat.format(value)}
+                  {formatLabel(value)}
                 </text>
               </g>
             ))}
           </svg>
         )
       })}
-      <span className={styles.rulerUnit}>mm</span>
+      <span className={styles.rulerUnit}>
+        {mixedUnits ? 'mixed' : sheet.width.unit}
+      </span>
     </div>
   )
 }

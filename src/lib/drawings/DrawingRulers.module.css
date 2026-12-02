@@ -31,5 +31,5 @@
   @apply text-primary;
 }
 .rulerUnit {
-  @apply right-0 top-0 grid h-6 w-6 place-items-center text-[9px];
+  @apply right-0 top-0 grid h-6 w-6 place-items-center text-[8px];
 }
