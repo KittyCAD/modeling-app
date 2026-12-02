@@ -16,7 +16,14 @@ import {
   executorsService,
 } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 
 function sheet(
@@ -95,10 +102,12 @@ it('shows evaluated sheets as tabs and recovers when an edit removes the selecte
   expect(screen.getByText('mm')).toBeVisible()
 
   fireEvent.click(assembly)
-  expect(screen.getByRole('img', { name: 'Top ruler in inches' })).toBeVisible()
-  expect(
-    screen.getByRole('img', { name: 'Right ruler in centimeters' })
-  ).toBeVisible()
+  const topRuler = screen.getByRole('img', { name: 'Top ruler in inches' })
+  const rightRuler = screen.getByRole('img', {
+    name: 'Right ruler in centimeters',
+  })
+  expect(within(topRuler).getByText('in')).toBeVisible()
+  expect(within(rightRuler).getByText('cm')).toBeVisible()
   expect(screen.getByText('mixed')).toBeVisible()
   expect(assembly).toHaveAttribute('title', 'Assembly: 8.5 in x 25.4 cm')
   expect(

@@ -53,9 +53,8 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
       {axes.map(({ id, length, origin, extent }) => {
         const horizontal = id === 'horizontal'
         const pixelsPerTickUnit = scale * pixelsPerUnit(extent.unit)
-        const formatLabel = (value: number) =>
-          rulerNumberFormat.format(value) +
-          (mixedUnits ? ` ${extent.unit}` : '')
+        const labelClearsUnit = (position: number) =>
+          !mixedUnits || (horizontal ? length - position : position) >= 42
         const edges = [0, extent.value]
           .map((value) => ({
             value,
@@ -88,6 +87,7 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
                     y2={horizontal ? RULER_SIZE - (major ? 9 : 4) : 0}
                   />
                   {major &&
+                    labelClearsUnit(position) &&
                     !edges.some(
                       (edge) => Math.abs(edge.position - position) < 48
                     ) && (
@@ -96,7 +96,7 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
                         y={horizontal ? 10 : 3}
                         transform={horizontal ? undefined : 'rotate(90 15 3)'}
                       >
-                        {formatLabel(value)}
+                        {rulerNumberFormat.format(value)}
                       </text>
                     )}
                 </g>
@@ -118,20 +118,32 @@ export function DrawingRulers({ sheet }: { sheet: DrawingSheet }) {
                   x2={horizontal ? 0 : RULER_SIZE}
                   y2={horizontal ? RULER_SIZE : 0}
                 />
-                <text
-                  x={horizontal ? (value === 0 ? 3 : -3) : 15}
-                  y={horizontal ? 10 : value === 0 ? 3 : -3}
-                  textAnchor={value === 0 ? 'start' : 'end'}
-                  transform={
-                    horizontal
-                      ? undefined
-                      : `rotate(90 15 ${value === 0 ? 3 : -3})`
-                  }
-                >
-                  {formatLabel(value)}
-                </text>
+                {labelClearsUnit(position) && (
+                  <text
+                    x={horizontal ? (value === 0 ? 3 : -3) : 15}
+                    y={horizontal ? 10 : value === 0 ? 3 : -3}
+                    textAnchor={value === 0 ? 'start' : 'end'}
+                    transform={
+                      horizontal
+                        ? undefined
+                        : `rotate(90 15 ${value === 0 ? 3 : -3})`
+                    }
+                  >
+                    {rulerNumberFormat.format(value)}
+                  </text>
+                )}
               </g>
             ))}
+            {mixedUnits && (
+              <text
+                x={horizontal ? Math.max(0, length - 4) : RULER_SIZE / 2 + 2}
+                y={10}
+                textAnchor={horizontal ? 'end' : 'middle'}
+                fontWeight={600}
+              >
+                {extent.unit}
+              </text>
+            )}
           </svg>
         )
       })}

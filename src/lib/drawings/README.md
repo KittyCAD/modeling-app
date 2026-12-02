@@ -30,7 +30,8 @@ detail = drawing::customSheet(
 Each top-level sheet declaration becomes a tab. Paper sizes retain their physical
 dimensions when the file uses a different default length unit. On a mixed-unit
 sheet, each ruler uses the corresponding side's unit after applying the sheet's
-orientation. The ruler corner reads `mixed`.
+orientation. The ruler corner reads `mixed`, with one unit label per axis next
+to the corner.
 
 This prototype shows paper and rulers; geometry projections and drawing
 annotations are not implemented.
