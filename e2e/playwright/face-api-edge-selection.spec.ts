@@ -122,7 +122,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickEdge, mv] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 1,
           stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
         })
         await mv()
@@ -251,7 +251,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Click on the split edge using ratio clicks to select it first
       const [clickEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
-        index: 3,
+        index: 7,
         stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
       })
       await clickEdge()

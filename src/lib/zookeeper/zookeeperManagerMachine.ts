@@ -22,6 +22,7 @@ import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
 import { cleanErrs, isErr } from '@src/lib/trap'
 import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
+import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import { S, transitions, xstateEventError } from '@src/machines/utils'
 import ms from 'ms'
@@ -44,6 +45,7 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
+import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
@@ -561,6 +563,7 @@ export const getZookeeperAttachmentKey = (
 
 export interface ZookeeperManagerContext {
   apiToken: string
+  clientCommands?: ProjectReferenceCommandTransport
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -595,9 +598,11 @@ export interface ZookeeperManagerContext {
 export const zookeeperDefaultContext = (args: {
   input?: {
     apiToken?: string
+    clientCommands?: ProjectReferenceCommandTransport
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
+  clientCommands: args.input?.clientCommands,
   ws: undefined,
   abruptlyClosed: false,
   setupFailed: false,
@@ -800,7 +805,14 @@ export const ZookeeperConversationToMarkdown = (
       }
     }
     for (const response of exchange.responses) {
-      if ('reasoning' in response) {
+      const activity = parseZookeeperActivity(response)
+      let content: string | undefined
+      if (activity) {
+        content =
+          activity.kind === 'tool'
+            ? activity.label || activity.name.replaceAll('_', ' ')
+            : activity.text
+      } else if ('reasoning' in response) {
         if ('content' in response.reasoning) {
           if (
             [
@@ -812,11 +824,7 @@ export const ZookeeperConversationToMarkdown = (
               'deleted_project_file',
             ].includes(response.reasoning.type) === false
           ) {
-            const contentWithoutCode = response.reasoning.content.replace(
-              /```[\s\S]*?```/gm,
-              '~~Code redacted~~'
-            )
-            reason += `${contentWithoutCode}\n\n`
+            content = response.reasoning.content
           }
         } else if ('error' in response.reasoning) {
           reason += `**${response.reasoning.error}**\n\n`
@@ -830,6 +838,9 @@ export const ZookeeperConversationToMarkdown = (
             reason += `* ${step.filepath_to_edit}: ${step.edit_instructions}\n\n`
           }
         }
+      }
+      if (content !== undefined) {
+        reason += `${content.replace(/```[\s\S]*?```/gm, '~~Code redacted~~')}\n\n`
       }
       if ('error' in response) {
         reason += `**${response.error.detail}**\n\n`
@@ -1019,7 +1030,7 @@ type XSInput<T> = {
 export const zookeeperManagerMachine = setup({
   types: {
     context: {} as ZookeeperManagerContext,
-    input: {} as Pick<ZookeeperManagerContext, 'apiToken'>,
+    input: {} as Pick<ZookeeperManagerContext, 'apiToken' | 'clientCommands'>,
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
@@ -1167,6 +1178,11 @@ export const zookeeperManagerMachine = setup({
         // of being included in the responses list.
       } else if ('delta' in event.response) {
         lastExchange.deltasAggregated += event.response.delta.delta
+      } else if ('activity' in event.response) {
+        conversation.exchanges[conversation.exchanges.length - 1] = {
+          ...lastExchange,
+          responses: [...lastExchange.responses, event.response],
+        }
       } else {
         lastExchange.responses.push(event.response)
       }
@@ -1188,6 +1204,7 @@ export const zookeeperManagerMachine = setup({
         'delta',
         'tool_output',
         'reasoning',
+        'activity',
         'files',
         'replay',
       ]
@@ -1205,6 +1222,9 @@ export const zookeeperManagerMachine = setup({
         lastMessageId,
         lastMessageType,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
+        attachmentsLoadedForCurrentPrompt: responseComplete
+          ? true
+          : context.attachmentsLoadedForCurrentPrompt,
         pendingBackendShutdown: responseComplete
           ? false
           : context.pendingBackendShutdown,
@@ -1670,6 +1690,12 @@ export const zookeeperManagerMachine = setup({
               })
             }
 
+            if (
+              args.input.context.clientCommands?.handleRequest(ws, response)
+            ) {
+              return
+            }
+
             // Other sockets' accepted prompts are client frames, not replies.
             if (isRecord(response) && 'type' in response) {
               if (!isMlCopilotUserRequest(response)) return
@@ -1948,6 +1974,7 @@ export const zookeeperManagerMachine = setup({
             type: 'list_modes',
           }
           ws.send(JSON.stringify(listModesRequest))
+          args.input.context.clientCommands?.advertise(ws)
 
           ws.addEventListener('close', function (event: CloseEvent) {
             clearInterval(pingIntervalId)
@@ -2745,10 +2772,11 @@ export const zookeeperManagerMachine = setup({
 export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 
 export function createZookeeperManagerActor(
-  apiToken: string
+  apiToken: string,
+  clientCommands?: ProjectReferenceCommandTransport
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken },
+    input: { apiToken, clientCommands },
   }).start()
 }
 
