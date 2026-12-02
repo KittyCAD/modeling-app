@@ -28,6 +28,9 @@ export const FILE_EXT = '.kcl'
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
+// The SDK's Feature union will include this after the API flag is released.
+export const APPEARANCE_TEXT_HELPER_FEATURE_FLAG =
+  'appearance_text_helper' as Feature
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
   'Editing of KCL 1.0 sketches is no longer supported.'
 /** Default file to open when a project is opened */

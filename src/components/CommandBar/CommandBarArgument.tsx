@@ -1,4 +1,5 @@
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
+import CommandBarAppearanceInput from '@src/components/CommandBar/CommandBarAppearanceInput'
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
 import CommandBarCameraInput from '@src/components/CommandBar/CommandBarCameraInput'
 import CommandBarDivider from '@src/components/CommandBar/CommandBarDivider'
@@ -16,7 +17,7 @@ function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
   const commandBarState = commands.useState()
   const {
-    context: { currentArgument },
+    context: { currentArgument, selectedCommand },
   } = commandBarState
 
   function onSubmit(data: unknown) {
@@ -46,6 +47,10 @@ function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
       <CommandBarHeaderFooter stepBack={stepBack} clear={clear}>
         <ArgumentInput
           arg={currentArgument}
+          isAppearanceCommand={
+            selectedCommand?.name === 'Appearance' &&
+            selectedCommand.groupId === 'modeling'
+          }
           stepBack={stepBack}
           onSubmit={onSubmit}
         />
@@ -67,10 +72,12 @@ function NoExecutingEditorWarning() {
 
 function ArgumentInput({
   arg,
+  isAppearanceCommand,
   stepBack,
   onSubmit,
 }: {
   arg: CommandArgument<unknown> & { name: string }
+  isAppearanceCommand: boolean
   stepBack: () => void
   onSubmit: (event: any) => void
 }) {
@@ -184,8 +191,21 @@ function ArgumentInput({
           onSubmit={onSubmit}
         />
       )
-    case 'string':
     case 'color':
+      return isAppearanceCommand ? (
+        <CommandBarAppearanceInput
+          arg={arg}
+          stepBack={stepBack}
+          onSubmit={onSubmit}
+        />
+      ) : (
+        <CommandBarBasicInput
+          arg={arg}
+          stepBack={stepBack}
+          onSubmit={onSubmit}
+        />
+      )
+    case 'string':
     case 'tagDeclarator':
       return (
         <CommandBarBasicInput
