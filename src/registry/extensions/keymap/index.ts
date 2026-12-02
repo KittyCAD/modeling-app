@@ -654,7 +654,10 @@ function shouldPreserveFocusScope(target: EventTarget | null) {
   )
 }
 function openSettings() {
-  const pathname = getRouterPathname()
+  const currentPath = getRouterPathname()
+  const pathname = currentPath.endsWith(PATHS.TELEMETRY)
+    ? currentPath.slice(0, -PATHS.TELEMETRY.length)
+    : currentPath
   const settingsPath = pathname.includes(PATHS.SETTINGS)
     ? pathname
     : webSafeJoin([pathname, makeUrlPathRelative(PATHS.SETTINGS)])
