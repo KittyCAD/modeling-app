@@ -13,7 +13,7 @@ import { createNativeContext } from '@src/lib/wasmRuntime'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getModule, type ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { settingsMachine } from '@src/machines/settingsMachine'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 import { Actor } from 'xstate'
 
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({
@@ -652,7 +652,9 @@ describe('borrowed native context hosts', () => {
     )
     const settingsActor = new Actor(settingsMachine)
     const manager = new ConnectionManager({ settingsActor })
-    const context = createNativeContext(native.module, manager, {}, undefined)
+    createNativeContext(native.module, manager, {}, undefined)
+    const context = native.instances[0]
+    assert(context, 'Expected the borrowed native fixture to be allocated')
     let tail: Promise<unknown> = Promise.resolve()
     const adapter = createRustContext(
       Promise.resolve(native.module),
