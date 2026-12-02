@@ -20,8 +20,8 @@ cache-mode: none
 
 jobs:
   resolve:
-    # Selected application refs must not update caches used by other workflows.
-    runs-on: namespace-profile-ubuntu-2-cores;overrides.cache-tag=interaction-${{ github.run_id }}-${{ github.run_attempt }}-resolve
+    # Reuse benchmark-only caches across runs, separate from normal CI caches.
+    runs-on: namespace-profile-ubuntu-2-cores;overrides.cache-tag=modeling-app-interaction-linux-resolve-v1
     outputs:
       base_commit: ${{ steps.plan.outputs.base_commit }}
       candidate_commit: ${{ steps.plan.outputs.candidate_commit }}
@@ -55,7 +55,7 @@ jobs:
 
   build-wasm:
     needs: resolve
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=interaction-${{ github.run_id }}-${{ github.run_attempt }}-wasm-${{ matrix.variant }}
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.build_matrix) }}
@@ -75,7 +75,7 @@ jobs:
 
   build-app:
     needs: [resolve, build-wasm]
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=interaction-${{ github.run_id }}-${{ github.run_attempt }}-app-${{ matrix.variant }}
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-app-v1
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.build_matrix) }}
@@ -105,7 +105,7 @@ jobs:
     needs: [resolve, build-wasm, build-app]
     # A failed dependency must fail this check instead of leaving it skipped.
     if: ${{ !cancelled() }}
-    runs-on: namespace-profile-macos-8-cores;overrides.cache-tag=interaction-${{ github.run_id }}-${{ github.run_attempt }}-measure
+    runs-on: namespace-profile-macos-8-cores;overrides.cache-tag=modeling-app-interaction-macos-measure-v1
     timeout-minutes: 15
     steps:
       - name: Require both instrumented builds

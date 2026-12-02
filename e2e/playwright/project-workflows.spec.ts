@@ -11,10 +11,8 @@ import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import {
-  doAndWaitForImageDiff,
-  waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
+import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
 import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { Page } from '@playwright/test'
@@ -701,8 +699,12 @@ for (const kind of storageKinds) {
               (await storage.read(root))?.match(/circle\(/g)?.length ?? 0
           )
           .toBe(1)
-        const undo = page.getByRole('button', { name: /^arrow turn left\b/ })
-        const redo = page.getByRole('button', { name: /^arrow turn right\b/ })
+        const undo = page.getByRole('button', {
+          name: /^arrow turn left\b/,
+        })
+        const redo = page.getByRole('button', {
+          name: /^arrow turn right\b/,
+        })
         await undo.click()
         await expect.poll(code).not.toContain('circle(')
         await expect.poll(() => storage.read(root)).not.toContain('circle(')

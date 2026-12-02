@@ -49,8 +49,8 @@ export const ModelingMachineProvider = ({
   children: React.ReactNode
 }) => {
   useSignals()
-  const { machineManager, commands, settings, layout, project, registry } =
-    useApp()
+  const app = useApp()
+  const { machineManager, commands, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const settingsValues = settings.useSettings()
@@ -100,6 +100,10 @@ export const ModelingMachineProvider = ({
         commandBarActor: commands.actor,
         fileName: file?.name,
         projectRef: theProject,
+        canExportSolidWorks: () =>
+          app.auth.isLoggedIn.value &&
+          app.userFeatures.context.value.token === app.auth.token.value &&
+          app.userFeatures.has('solidworks_export', false),
         // React Suspense will await this
         wasmInstance,
         store: {

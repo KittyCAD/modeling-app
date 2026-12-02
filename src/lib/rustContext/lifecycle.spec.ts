@@ -1,7 +1,105 @@
+import { encode } from '@msgpack/msgpack'
 import type { ApiFile } from '@rust/kcl-lib/bindings/FrontendApi'
 import { assertParse } from '@src/lang/wasm'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { describe, expect, it } from 'vitest'
+import { Connection } from '@src/lib/engineConnection/connection'
+import {
+  buildTheWorldAndConnectToEngine,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
+import { parse as parseUuid } from 'uuid'
+import { describe, expect, it, vi } from 'vitest'
+
+it.each(['success', 'denial'])(
+  'preserves SolidWorks %s through the modeling socket and Wasm',
+  async (outcome) => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    const { engineCommandManager, rustContext } = world
+    const supportMessage =
+      "SolidWorks export isn't enabled for this account or organization. Contact Zoo Support to request access."
+    const part = {
+      name: 'part.sldprt',
+      contents: new Uint8Array([0, 128, 255]),
+    }
+    const handleMessage = engineCommandManager.createMessageHandler()
+    const connection = new Connection({
+      url: 'ws://localhost/modeling-test',
+      token: 'test-token',
+      handleOnDataChannelMessage: vi.fn(),
+      recordShutdownTrigger: () => false,
+      tearDownManager: vi.fn(),
+      rejectPendingCommand: vi.fn(),
+      handleMessage,
+      getCloudProjectId: () => undefined,
+    })
+    const send = vi.spyOn(connection, 'send').mockImplementation((request) => {
+      if (request.type !== 'modeling_cmd_req') {
+        expect.fail('Expected a standalone modeling command')
+      }
+      const request_id = parseUuid(request.cmd_id)
+      const response =
+        outcome === 'success'
+          ? {
+              request_id,
+              success: true,
+              resp: { type: 'export', data: { files: [part] } },
+            }
+          : {
+              request_id,
+              success: false,
+              errors: [
+                { error_code: 'feature_disabled', message: supportMessage },
+              ],
+            }
+      const data = Uint8Array.from(encode(response)).buffer
+      handleMessage(new MessageEvent('message', { data }))
+    })
+    engineCommandManager.connection = connection
+    const source = {
+      entrypoint: 'main.kcl',
+      files: [
+        {
+          path: 'main.kcl',
+          contents: Array.from(
+            new TextEncoder().encode(
+              '@settings(kclVersion = 3.0)\nmodelLength = 5mm\n'
+            )
+          ),
+        },
+      ],
+    }
+
+    try {
+      const exportResult = rustContext.exportSolidWorks(
+        { type: 'sldprt' },
+        {},
+        source
+      )
+      if (outcome === 'success') {
+        await expect(exportResult).resolves.toEqual([part])
+      } else {
+        await expect(exportResult).rejects.toThrow(supportMessage)
+      }
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          cmd: expect.objectContaining({
+            type: 'export3d',
+            format: { type: 'sldprt' },
+            kcl_source: source,
+          }),
+        })
+      )
+    } finally {
+      engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+      world.kclManager.close()
+      rustContext.destroy()
+      world.commandBarActor.stop()
+      world.settingsActor.stop()
+    }
+  }
+)
 
 const modelCode = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 radiusValue = 10mm
