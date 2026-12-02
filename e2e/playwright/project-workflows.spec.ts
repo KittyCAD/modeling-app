@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { randomUUID } from 'node:crypto'
 import {
   readEditorCode,
   expandFileTreeFolder,
@@ -23,6 +24,9 @@ import {
   pauseAppClock,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { isRecord } from '@src/lib/utils'
+import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
 
@@ -105,6 +109,118 @@ async function expectEditor(page: Page, code: string) {
   await expect(page.locator('.cm-content').first()).toHaveText(code, {
     useInnerText: true,
   })
+}
+
+async function holdIsometricFit(page: Page) {
+  const fit = Promise.withResolvers<() => void>()
+  let held = false
+  await page.routeWebSocket('**/ws/modeling/commands**', (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const request: unknown =
+        typeof message === 'string' ? JSON.parse(message) : undefined
+      if (
+        !held &&
+        isRecord(request) &&
+        request.type === 'modeling_cmd_req' &&
+        isRecord(request.cmd) &&
+        request.cmd.type === 'view_isometric'
+      ) {
+        held = true
+        fit.resolve(() => server.send(message))
+      } else {
+        server.send(message)
+      }
+    })
+  })
+  return fit
+}
+
+for (const localRenderer of [false, true]) {
+  test(
+    `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
+    {
+      tag: [
+        '@web',
+        '@browsers',
+        localRenderer ? '@localRenderer' : '@streamRenderer',
+      ],
+    },
+    async ({ page, context }, testInfo) => {
+      const storage = await prepareStorage('cloud', page, context, testInfo, {
+        modeling: true,
+      })
+      const scene = new SceneFixture(page, localRenderer)
+      const title = 'Thumbnail framing'
+      const root = await storage.seedAndOpen(title, solidCode)
+      const project = storage.remote.projects.find(({ id }) =>
+        root.endsWith(id)
+      )
+      if (!project) throw new Error('Missing project')
+      await scene.waitForModelReady()
+      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
+      await editThroughUI(page, editedCode)
+      await expect.poll(() => storage.read(root)).toBe(editedCode)
+      await flushEditorAndThumbnailSaves(page)
+      await expectStoredThumbnail(storage, root)
+      await storage.goHome()
+      const revisionBeforeReopening = project.revision
+
+      // Exercise the same projection and isometric fit as a normal reopen.
+      // The fixture's usual zoom-only path fits the local camera synchronously.
+      await page.evaluate(
+        (key) => localStorage.removeItem(key),
+        IS_PLAYWRIGHT_KEY
+      )
+      const fit = localRenderer ? undefined : await holdIsometricFit(page)
+      await storage.home.openProject(title)
+      if (fit) {
+        const releaseFit = await fit.promise
+        try {
+          // The engine still has its opening camera. A settings query requests
+          // an actual stream frame without moving it, even if the scene is idle.
+          await page.evaluate(async (id) => {
+            const video =
+              document.querySelector<HTMLVideoElement>('#video-stream')
+            if (!video) throw new Error('Missing stream')
+            const nextFrame = new Promise<void>((resolve) => {
+              video.requestVideoFrameCallback(() => resolve())
+            })
+            await Promise.all([
+              nextFrame,
+              window.engineCommandManager.sendSceneCommand({
+                type: 'modeling_cmd_req',
+                cmd_id: id,
+                cmd: { type: 'default_camera_get_settings' },
+              }),
+            ])
+          }, randomUUID())
+        } finally {
+          releaseFit()
+        }
+      }
+      await scene.waitForModelReady()
+      await expect
+        .poll(() => project.revision, { timeout: 15_000 })
+        .not.toBe(revisionBeforeReopening)
+      await storage.goHome()
+
+      const thumbnail = project.files['thumbnail.png']
+      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing reopened PNG')
+      const image = PNG.sync.read(thumbnail)
+      expect([image.width, image.height]).toEqual([1280, 720])
+      let bodyPixels = 0
+      for (let index = 0; index < image.data.length; index += 4) {
+        const red = image.data[index]
+        const green = image.data[index + 1]
+        const blue = image.data[index + 2]
+        const alpha = image.data[index + 3]
+        // Magenta identifies the solid through shading in either renderer.
+        if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
+      }
+      expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
+    }
+  )
 }
 
 for (const cached of [false, true]) {

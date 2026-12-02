@@ -1519,10 +1519,8 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
-      this.loadedSceneGeneration = sceneGeneration
       this.rebuildSelectionTargets()
-      this.resetCameraIfPending()
-      this.onModelLoadSettled?.(true)
+      await this.settleModelLoad(sceneGeneration, isCurrent)
       return
     }
     this.rebuildSelectionTargets()
@@ -1580,11 +1578,10 @@ export class LocalRenderer {
       const bounds = new Box3().setFromObject(gltf.scene)
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
-      this.resetCameraIfPending()
       this.invalidateBaseRender()
-      this.loadedSceneGeneration = sceneGeneration
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.onModelLoadSettled?.(true)
+      await this.settleModelLoad(sceneGeneration, isCurrent)
+      if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
       void applyFaceDepthBiasDeferred(
@@ -1615,13 +1612,29 @@ export class LocalRenderer {
     this.onModelLoadSettled?.()
   }
 
+  private async settleModelLoad(
+    sceneGeneration: number | null,
+    isCurrent: () => boolean
+  ) {
+    let framed = true
+    try {
+      await this.resetCameraIfPending()
+    } catch (error) {
+      reportRejection(error)
+      framed = false
+    }
+    if (!isCurrent()) return
+    this.loadedSceneGeneration = sceneGeneration
+    this.onModelLoadSettled?.(framed)
+  }
+
   /**
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
   resetCameraAfterModelLoad() {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera()
+      this.resetCamera().catch(reportRejection)
     } else {
       this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
     }
@@ -1635,15 +1648,15 @@ export class LocalRenderer {
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
     if (framing.reset === 'requested' || frameInitialModel) {
-      this.resetCamera()
+      return this.resetCamera()
     }
   }
 
   private resetCamera() {
-    resetCameraPosition({
+    return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
-    }).catch(reportRejection)
+    })
   }
 }
 

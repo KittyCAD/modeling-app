@@ -69,7 +69,9 @@ describe('tryConnecting', () => {
       engineCommandManager: manager,
       rustContext,
       code: 'kclVersion 2.0',
-      executeCode: vi.fn().mockResolvedValue(undefined),
+      executeCode: vi.fn<KclManager['executeCode']>(async (_code, options) => {
+        await options?.frameScene?.()
+      }),
     }
     vi.mocked(useSingletons).mockReturnValue({
       kclManager,
@@ -282,10 +284,13 @@ describe('reconnect camera restoration', () => {
         }),
         clearOldCameraState: vi.fn(),
       }
-      const executeCode = vi.fn(async () => {
-        events.push('execute')
-        if (retired === 'execute') manager.connection = { mediaStream: {} }
-      })
+      const executeCode = vi.fn<KclManager['executeCode']>(
+        async (_code, options) => {
+          events.push('execute')
+          if (retired === 'execute') manager.connection = { mediaStream: {} }
+          await options?.frameScene?.()
+        }
+      )
       vi.mocked(reapplyActiveViewAfterReconnect).mockReset()
       vi.mocked(reapplyActiveViewAfterReconnect).mockImplementationOnce(
         async () => {
@@ -323,7 +328,9 @@ describe('reconnect camera restoration', () => {
             : ['camera', 'execute', 'named view']
       )
       if (retired === 'none' || retired === 'named')
-        expect(executeCode).toHaveBeenCalledWith()
+        expect(executeCode).toHaveBeenCalledWith(undefined, {
+          frameScene: expect.any(Function),
+        })
       expect(camControls.reconnectCameraState).toBeUndefined()
       expect(
         camControls.overrideOldCameraStateToPreventDesync
