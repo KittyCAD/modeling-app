@@ -259,10 +259,20 @@ export async function exportSketchToDxf(
     const files = extractExportFiles(response)
     if (!files?.length) {
       console.error('DXF export failed:', response)
-      const message = getResponseErrorMessage(
-        isArray(response) || response instanceof Error ? response : [response],
-        'Failed to export sketch to DXF.'
-      )
+      const responses = isArray(response) ? response : [response]
+      const [failedResponse] = responses
+      const connectionInterrupted =
+        failedResponse &&
+        'errors' in failedResponse &&
+        failedResponse.errors.some(
+          ({ error_code }) => error_code === 'connection_problem'
+        )
+      const message = connectionInterrupted
+        ? 'The modeling connection was interrupted. Reconnect and try again.'
+        : getResponseErrorMessage(
+            response instanceof Error ? response : responses,
+            'Failed to export sketch to DXF.'
+          )
       toast.error(message, { id: toastId })
       return new Error(message)
     }

@@ -566,6 +566,30 @@ describe('DXF Export', () => {
         id: 'toast-id',
       })
 
+      const disconnected: WebSocketResponse = {
+        success: false,
+        errors: [
+          {
+            message:
+              'no connection to send on, connection manager called tearDown(). cmdId: test-uuid',
+            error_code: 'connection_problem',
+          },
+        ],
+      }
+      vi.clearAllMocks()
+      vi.mocked(
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        mockDeps.engineCommandManager.sendSceneCommand
+      ).mockResolvedValue([disconnected])
+      const retryMessage =
+        'The modeling connection was interrupted. Reconnect and try again.'
+      await expect(exportSketchToDxf(mockOperation, mockDeps)).resolves.toEqual(
+        new Error(retryMessage)
+      )
+      expect(mockDeps.toast.error).toHaveBeenCalledWith(retryMessage, {
+        id: 'toast-id',
+      })
+
       // Test case 2: Network/exception error
       vi.clearAllMocks()
       vi.mocked(
