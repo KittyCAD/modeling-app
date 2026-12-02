@@ -12,6 +12,7 @@ import CommandBarVector2DInput from '@src/components/CommandBar/CommandBarVector
 import CommandBarVector3DInput from '@src/components/CommandBar/CommandBarVector3DInput'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
+import { isDesktop } from '@src/lib/isDesktop'
 
 function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
@@ -192,7 +193,9 @@ function ArgumentInput({
         />
       )
     case 'color':
-      return isAppearanceCommand ? (
+      return isAppearanceCommand &&
+        import.meta.env.MODE === 'development' &&
+        isDesktop() ? (
         <CommandBarAppearanceInput
           arg={arg}
           stepBack={stepBack}

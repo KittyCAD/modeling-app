@@ -1,8 +1,8 @@
 # Local Appearance suggestions pilot
 
 The existing Appearance command can accept a complete, opaque, uniform finish
-description in Design Studio Desktop when the API product feature
-`appearance_text_helper` is enabled for the user. The flag is off by default.
+description in Design Studio Desktop development builds. This is a research
+pilot; production builds do not show the helper.
 The helper is a deterministic local preset matcher. It makes no LLM, Zookeeper,
 network, or engine request while interpreting the text, and no raw description
 is logged or sent as telemetry.
@@ -43,9 +43,9 @@ whether each suggested appearance is acceptable before deciding on a model.
 Bundle a model only if human-rated acceptability improves by at least 10
 percentage points over the matcher, it makes no more out-of-scope suggestions,
 warm p95 stays below one second, and its packaged assets are below 50 MB.
-Keep the feature internal and draft until those ratings and a desktop smoke
-test cover creating an Appearance, editing one, reviewing KCL, applying, and
-undoing.
+Keep the PR draft until those ratings and a desktop smoke test cover creating
+an Appearance, editing one, reviewing KCL, applying, and undoing. A separate
+rollout decision is needed before exposing the helper in production builds.
 
 Future local helpers can reuse the bounded pattern: recognize a narrow request,
 produce typed command values, and pass them to the native validation and review
