@@ -1,5 +1,6 @@
+import { lazy, Suspense } from 'react'
+
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
-import CommandBarAppearanceInput from '@src/components/CommandBar/CommandBarAppearanceInput'
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
 import CommandBarCameraInput from '@src/components/CommandBar/CommandBarCameraInput'
 import CommandBarDivider from '@src/components/CommandBar/CommandBarDivider'
@@ -13,6 +14,11 @@ import CommandBarVector3DInput from '@src/components/CommandBar/CommandBarVector
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
+
+const DevelopmentAppearanceInput =
+  import.meta.env.MODE === 'development'
+    ? lazy(() => import('@src/components/CommandBar/CommandBarAppearanceInput'))
+    : undefined
 
 function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
@@ -194,13 +200,23 @@ function ArgumentInput({
       )
     case 'color':
       return isAppearanceCommand &&
-        import.meta.env.MODE === 'development' &&
+        DevelopmentAppearanceInput &&
         isDesktop() ? (
-        <CommandBarAppearanceInput
-          arg={arg}
-          stepBack={stepBack}
-          onSubmit={onSubmit}
-        />
+        <Suspense
+          fallback={
+            <CommandBarBasicInput
+              arg={arg}
+              stepBack={stepBack}
+              onSubmit={onSubmit}
+            />
+          }
+        >
+          <DevelopmentAppearanceInput
+            arg={arg}
+            stepBack={stepBack}
+            onSubmit={onSubmit}
+          />
+        </Suspense>
       ) : (
         <CommandBarBasicInput
           arg={arg}

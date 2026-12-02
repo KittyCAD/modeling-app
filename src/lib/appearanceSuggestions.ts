@@ -160,3 +160,155 @@ export function suggestAppearance(input: string): AppearanceSuggestionResult {
     },
   }
 }
+
+// The model has no confidence score. A small vocabulary keeps unrelated requests
+// out of the color predictor while allowing descriptive color combinations.
+const colorBases = new Set([
+  ...Object.keys(colors),
+  ...Object.keys(metals),
+  'beige',
+  'bronze',
+  'charcoal',
+  'cobalt',
+  'coral',
+  'cream',
+  'crimson',
+  'graphite',
+  'gunmetal',
+  'ivory',
+  'lavender',
+  'maroon',
+  'midnight',
+  'mint',
+  'olive',
+  'pearl',
+  'plum',
+  'rose',
+  'salmon',
+  'sand',
+  'scarlet',
+  'sky',
+  'sunflower',
+  'taupe',
+  'teal',
+  'terra',
+  'cotta',
+  'titanium',
+  'turquoise',
+  'burgundy',
+  'forest',
+])
+const colorModifiers = new Set([
+  'cool',
+  'deep',
+  'dusty',
+  'off',
+  'pale',
+  'soft',
+  'warm',
+])
+const basicColors = new Set(Object.keys(colors))
+const metallicColors = new Set([
+  ...Object.keys(metals),
+  'bronze',
+  'titanium',
+  'gunmetal',
+])
+const materialAliases: Record<string, keyof typeof materials> = {
+  ...Object.fromEntries(Object.keys(materials).map((name) => [name, name])),
+  painted: 'paint',
+  steel: 'metal',
+  aluminum: 'metal',
+  aluminium: 'metal',
+}
+const modelFiller = new Set([...filler, 'colored', 'coloured'])
+
+/** Interpret only a bounded appearance request; use the learned model for its color. */
+export function suggestAppearanceWithModel(
+  input: string,
+  predictColor: (phrase: string) => string
+): AppearanceSuggestionResult {
+  const description = input
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, '')
+  if (!description || description.length > 160)
+    return { status: 'unsupported', reason: unsupportedReason }
+
+  const colorWords: string[] = []
+  let finishName: string | undefined
+  let materialName: keyof typeof materials | undefined
+  let metalMaterialColor: string | undefined
+
+  for (const word of description.split(/\s+/)) {
+    if (modelFiller.has(word)) continue
+    if (Object.hasOwn(finishes, word)) {
+      if (finishName)
+        return { status: 'unsupported', reason: conflictingReason }
+      finishName = word
+      continue
+    }
+    if (Object.hasOwn(materialAliases, word)) {
+      const material = materialAliases[word]
+      if (materialName && materialName !== material)
+        return { status: 'unsupported', reason: conflictingReason }
+      materialName = material
+      if (word === 'steel' || word === 'aluminum' || word === 'aluminium') {
+        metalMaterialColor = word
+      }
+      continue
+    }
+    if (
+      colorBases.has(word) ||
+      colorModifiers.has(word) ||
+      /^#[0-9a-f]{6}$/.test(word)
+    ) {
+      colorWords.push(word)
+      continue
+    }
+    return { status: 'unsupported', reason: unsupportedReason }
+  }
+
+  const colorPhrase = colorWords.join(' ') || metalMaterialColor
+  if (
+    !colorPhrase ||
+    (colorWords.length > 0 &&
+      !colorWords.some((word) => colorBases.has(word) || word.startsWith('#')))
+  ) {
+    return { status: 'unsupported', reason: unsupportedReason }
+  }
+  if (
+    colorWords.filter((word) => basicColors.has(word)).length > 1 ||
+    (colorWords.some((word) => word.startsWith('#')) && colorWords.length !== 1)
+  ) {
+    return { status: 'unsupported', reason: conflictingReason }
+  }
+  const hasMetalColor = colorWords.some((word) => metallicColors.has(word))
+  if (hasMetalColor && materialName && materialName !== 'metal') {
+    return { status: 'unsupported', reason: conflictingReason }
+  }
+  const material =
+    materials[materialName ?? (hasMetalColor ? 'metal' : 'paint')]
+  const color = /^#[0-9a-f]{6}$/.test(colorPhrase)
+    ? colorPhrase.toUpperCase()
+    : predictColor(colorPhrase)
+  if (!/^#[0-9a-f]{6}$/i.test(color))
+    return { status: 'unsupported', reason: unsupportedReason }
+
+  return {
+    status: 'suggested',
+    suggestion: {
+      label: [
+        finishName,
+        colorPhrase,
+        materialName ?? (hasMetalColor ? undefined : 'paint'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      color: color.toUpperCase(),
+      metalness: material.metalness,
+      roughness: finishName ? finishes[finishName] : material.roughness,
+      opacity: 100,
+    },
+  }
+}

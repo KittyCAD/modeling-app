@@ -1,9 +1,17 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { performance } from 'node:perf_hooks'
 
-import { suggestAppearance as baseline } from '../src/lib/appearanceSuggestions.ts'
+import {
+  suggestAppearance as baseline,
+  suggestAppearanceWithModel,
+} from '../src/lib/appearanceSuggestions.ts'
+import {
+  ColorModel,
+  labToRgb,
+  parseMetadata,
+  toHex,
+} from '../src/lib/thirdParty/gpuColor/runtime.ts'
 
 // A fixed, synthetic scope corpus. Human acceptability ratings are required
 // before using this to decide whether to ship a model.
@@ -200,7 +208,6 @@ const option = (name) => {
   const index = args.indexOf(name)
   return index < 0 ? undefined : args[index + 1]
 }
-const candidatePath = option('--candidate')
 const ratingsPath = option('--ratings-out')
 const baselineResult = await evaluate(baseline)
 if (
@@ -209,14 +216,23 @@ if (
 ) {
   throw new Error('Local matcher regressed on the benchmark corpus')
 }
-let candidateResult
-if (candidatePath) {
-  const module = await import(pathToFileURL(resolve(candidatePath)).href)
-  if (typeof module.suggestAppearance !== 'function') {
-    throw new Error('Candidate module must export suggestAppearance(prompt)')
-  }
-  candidateResult = await evaluate(module.suggestAppearance)
-}
+const modelDirectory = new URL(
+  '../src/lib/thirdParty/gpuColor/',
+  import.meta.url
+)
+const metadata = parseMetadata(
+  JSON.parse(await readFile(new URL('model.json', modelDirectory), 'utf8'))
+)
+const bytes = await readFile(new URL('model.bin', modelDirectory))
+const model = new ColorModel(
+  metadata,
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+)
+const modelResult = await evaluate((prompt) =>
+  suggestAppearanceWithModel(prompt, (phrase) =>
+    toHex(labToRgb(model.predict(phrase)))
+  )
+)
 
 if (ratingsPath) {
   const rows = [
@@ -224,15 +240,15 @@ if (ratingsPath) {
       'prompt',
       'scope',
       'baseline_suggestion',
-      'candidate_suggestion',
+      'model_suggestion',
       'baseline_acceptable',
-      'candidate_acceptable',
+      'model_acceptable',
     ],
     ...prompts.map(({ prompt, scope }, index) => [
       prompt,
       scope,
       summary(baselineResult.outputs[index]),
-      candidateResult ? summary(candidateResult.outputs[index]) : '',
+      summary(modelResult.outputs[index]),
       '',
       '',
     ]),
@@ -248,7 +264,7 @@ console.log(
     {
       corpus: { supported: 100, unsupported: 50, kind: 'synthetic' },
       baseline: baselineResult.metrics,
-      ...(candidateResult ? { candidate: candidateResult.metrics } : {}),
+      model: modelResult.metrics,
     },
     null,
     2

@@ -1,12 +1,13 @@
-import { use, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
 import { createLiteral } from '@src/lang/create'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
-import { suggestAppearance } from '@src/lib/appearanceSuggestions'
+import { suggestAppearanceWithModel } from '@src/lib/appearanceSuggestions'
 import type { AppearanceSuggestionResult } from '@src/lib/appearanceSuggestions'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
+import { getLocalColorModel, predictLocalColor } from '@src/lib/localColorModel'
 
 type ColorArgument = CommandArgument<unknown> & {
   inputType: 'string' | 'color' | 'tagDeclarator'
@@ -25,7 +26,39 @@ export default function CommandBarAppearanceInput({
   const { commands, wasmPromise } = useApp()
   const [description, setDescription] = useState('')
   const [result, setResult] = useState<AppearanceSuggestionResult>()
+  const [pending, setPending] = useState(false)
+  const requestId = useRef(0)
   const wasmInstance = use(wasmPromise)
+
+  useEffect(
+    () => () => {
+      requestId.current += 1
+    },
+    []
+  )
+
+  async function runSuggestion() {
+    const currentRequest = ++requestId.current
+    setPending(true)
+    setResult(undefined)
+    try {
+      const model = await getLocalColorModel()
+      const suggestion = suggestAppearanceWithModel(description, (phrase) =>
+        predictLocalColor(model, phrase)
+      )
+      if (currentRequest === requestId.current) setResult(suggestion)
+    } catch {
+      if (currentRequest === requestId.current) {
+        setResult({
+          status: 'unsupported',
+          reason:
+            'The local color model could not load. Set appearance manually.',
+        })
+      }
+    } finally {
+      if (currentRequest === requestId.current) setPending(false)
+    }
+  }
 
   function kclPercent(value: number): KclCommandValue {
     const text = String(value)
@@ -44,7 +77,7 @@ export default function CommandBarAppearanceInput({
           {...noAutofillFormProps}
           onSubmit={(event) => {
             event.preventDefault()
-            setResult(suggestAppearance(description))
+            void runSuggestion()
           }}
           className="flex flex-col gap-2"
         >
@@ -62,15 +95,21 @@ export default function CommandBarAppearanceInput({
               type="text"
               value={description}
               maxLength={160}
-              placeholder="matte black plastic"
+              placeholder="satin dusty rose plastic"
               className="min-w-0 flex-1 px-2 py-1 border b-4 rounded bg-transparent"
               onChange={(event) => {
+                requestId.current += 1
                 setDescription(event.currentTarget.value)
                 setResult(undefined)
+                setPending(false)
               }}
             />
-            <button type="submit" className="px-3 py-1 rounded bg-2 hover:bg-3">
-              Suggest
+            <button
+              type="submit"
+              disabled={pending}
+              className="px-3 py-1 rounded bg-2 hover:bg-3"
+            >
+              {pending ? 'Suggesting...' : 'Suggest'}
             </button>
           </div>
         </form>
