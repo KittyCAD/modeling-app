@@ -4,7 +4,7 @@ import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
-import drawingsExtension from '@src/lib/drawings/registry/plugin'
+import drawingsExtension from '@src/lib/kcl/drawings/registry/plugin'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -13,7 +13,7 @@ import { beforeAll, expect, it, vi } from 'vitest'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { loadWasm } from '@src/unitTestUtils'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { evaluateDrawings } from '@src/lib/drawings/evaluate'
+import { evaluateDrawings } from '@src/lib/kcl/drawings/evaluate'
 
 let wasm: ModuleType
 beforeAll(async () => {

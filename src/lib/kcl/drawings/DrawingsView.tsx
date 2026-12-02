@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Tabs } from '@kittycad/ui-components'
-import { DrawingRulers } from '@src/lib/drawings/DrawingRulers'
-import { pixelsPerUnit } from '@src/lib/drawings/rulers'
+import { DrawingRulers } from '@src/lib/kcl/drawings/DrawingRulers'
+import { pixelsPerUnit } from '@src/lib/kcl/drawings/rulers'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type {
   DrawingSheet,
   DrawingsExecutorCapability,
-} from '@src/lib/drawings/executor'
+} from '@src/lib/kcl/drawings/executor'
 import { reportRejection } from '@src/lib/trap'
 import {
   TransformComponent,

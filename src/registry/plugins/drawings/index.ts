@@ -1,1 +1,1 @@
-export { default } from '@src/lib/drawings/registry/plugin'
+export { default } from '@src/lib/kcl/drawings/registry/plugin'

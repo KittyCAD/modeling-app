@@ -1,4 +1,4 @@
-import drawingsExtension from '@src/lib/drawings/registry/plugin'
+import drawingsExtension from '@src/lib/kcl/drawings/registry/plugin'
 import executorsExtension from '@src/lib/executors/registry'
 import { signal } from '@preact/signals-core'
 import savingExtension from '@src/lib/save/registry'

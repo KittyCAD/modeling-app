@@ -3,8 +3,12 @@ import {
   useTransformComponent,
   type ReactZoomPanPinchContextState,
 } from 'react-zoom-pan-pinch'
-import { pixelsPerUnit, RULER_SIZE, rulerTicks } from '@src/lib/drawings/rulers'
-import type { DrawingSheet } from '@src/lib/drawings/executor'
+import {
+  pixelsPerUnit,
+  RULER_SIZE,
+  rulerTicks,
+} from '@src/lib/kcl/drawings/rulers'
+import type { DrawingSheet } from '@src/lib/kcl/drawings/executor'
 import { baseUnitLabels } from '@src/lib/settings/settingsTypes'
 import styles from './DrawingRulers.module.css'
 

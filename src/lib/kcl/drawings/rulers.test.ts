@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pixelsPerUnit, rulerTicks } from '@src/lib/drawings/rulers'
+import { pixelsPerUnit, rulerTicks } from '@src/lib/kcl/drawings/rulers'
 
 describe('drawing rulers', () => {
   it.each([

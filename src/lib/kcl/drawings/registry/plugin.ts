@@ -11,9 +11,9 @@ import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { readKclFileExtensions } from '@src/lib/kcl/execution/nativeInputs'
-import { createDrawingsExecutorCapability } from '@src/lib/drawings/executor'
-import { evaluateDrawings } from '@src/lib/drawings/evaluate'
-import { DrawingsView } from '@src/lib/drawings/DrawingsView'
+import { createDrawingsExecutorCapability } from '@src/lib/kcl/drawings/executor'
+import { evaluateDrawings } from '@src/lib/kcl/drawings/evaluate'
+import { DrawingsView } from '@src/lib/kcl/drawings/DrawingsView'
 import { isErr } from '@src/lib/trap'
 
 const extension = factory({
