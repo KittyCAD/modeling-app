@@ -1,6 +1,18 @@
-import { JobTracker } from '@src/components/StatusBar/JobTracker'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  JobTracker,
+  type TrackedJob,
+} from '@src/components/StatusBar/JobTracker'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import toast from 'react-hot-toast'
 import { describe, expect, test, vi } from 'vitest'
+
+vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }))
 
 function jobsButton() {
   return screen.getByRole('button', { name: /^Jobs in progress/i })
@@ -158,5 +170,69 @@ describe('Jobs in progress', () => {
     fireEvent.mouseDown(outside)
     fireEvent.click(outside)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('clears only the selected finished job without expanding its details', async () => {
+    const clear = vi.fn().mockResolvedValue(undefined)
+    const states = [
+      'queued',
+      'running',
+      'needs-attention',
+      'completed',
+      'failed',
+    ] as const
+    const jobs: TrackedJob[] = states.map((status) => ({
+      id: status,
+      kind: 'Export',
+      title: status,
+      status,
+      details: <span>Export details for {status}</span>,
+      onClear: () => clear(status),
+    }))
+    jobs.push({
+      id: 'readonly',
+      kind: 'Export',
+      title: 'Read-only',
+      status: 'completed',
+    })
+    const view = render(<JobTracker jobs={jobs} />)
+    const panel = within(openJobs())
+    expect(panel.getAllByRole('button', { name: /^Clear / })).toHaveLength(2)
+    expect(panel.getByRole('button', { name: 'Clear completed' })).toBeVisible()
+    fireEvent.click(panel.getByRole('button', { name: 'Clear failed' }))
+    await waitFor(() => expect(clear).toHaveBeenCalledExactlyOnceWith('failed'))
+    expect(panel.queryByText(/Export details/)).toBeNull()
+
+    view.rerender(
+      <JobTracker jobs={jobs.filter((job) => job.id !== 'failed')} />
+    )
+    expect(panel.queryByRole('button', { name: 'Clear failed' })).toBeNull()
+    expect(panel.getByRole('button', { name: 'Clear completed' })).toBeEnabled()
+    expect(jobsButton()).toHaveAccessibleName(/2 active/)
+  })
+
+  test('keeps a job available after clearing fails', async () => {
+    const clear = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Storage unavailable'))
+      .mockResolvedValue(undefined)
+    render(
+      <JobTracker
+        jobs={[
+          {
+            id: 'export',
+            kind: 'Export',
+            title: 'Housing',
+            status: 'completed',
+            onClear: clear,
+          },
+        ]}
+      />
+    )
+    const panel = within(openJobs())
+    fireEvent.click(panel.getByRole('button', { name: 'Clear Housing' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    fireEvent.click(panel.getByRole('button', { name: 'Clear Housing' }))
+    await waitFor(() => expect(clear).toHaveBeenCalledTimes(2))
   })
 })

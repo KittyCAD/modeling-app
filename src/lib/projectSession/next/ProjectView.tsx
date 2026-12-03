@@ -2,6 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
 import { Logo } from '@src/components/Logo'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
+import { useStepConversionJobs } from '@src/components/StepConversions'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { useApp } from '@src/lib/boot'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
@@ -62,6 +63,7 @@ function ProjectHeader({ title }: { title: string }) {
 export function ProjectView({ session }: { session: OpenProjectSession }) {
   useSignals()
   const { registry, commands } = useApp()
+  const jobs = useStepConversionJobs()
   useEffect(() => {
     void window.electron?.createEditorPageMenu?.().catch(reportRejection)
   }, [])
@@ -108,6 +110,7 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
         />
       </main>
       <StatusBar
+        jobs={jobs}
         globalItems={[
           {
             id: 'project-path',

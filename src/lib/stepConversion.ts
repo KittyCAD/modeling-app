@@ -73,6 +73,13 @@ export function isUnverifiableSource(error?: string) {
   )
 }
 
+export function canClearStepConversion(job: StepConversion) {
+  return (
+    job.status === 'failed' ||
+    (job.status === 'completed' && !needsNativeVerification(job))
+  )
+}
+
 export function canRetryWithZookeeper(job: StepConversion) {
   return (
     !window.electron?.stepCascade &&
@@ -181,7 +188,8 @@ export function validateNativeConversion(files: ConversionFiles) {
 
 export interface ConversionStorage {
   load: (ownerId: string) => Promise<StepConversion[]>
-  put: (job: StepConversion) => Promise<void>
+  put: (job: StepConversion, create?: boolean) => Promise<boolean>
+  clear: (job: StepConversion) => Promise<void>
 }
 export type ConversionRunner = (
   job: StepConversion,
@@ -206,6 +214,7 @@ export class StepConversionQueue {
   private token = ''
   private generation = 0
   private active?: AbortController
+  private clearing = new Map<string, Promise<void>>()
   private loaded = false
   constructor(
     private storage: ConversionStorage,
@@ -225,12 +234,41 @@ export class StepConversionQueue {
     }
   }
   private async update(job: StepConversion) {
-    await this.storage.put(job)
+    const removal = this.clearing.get(job.id)
+    if (
+      removal &&
+      (await removal.then(
+        () => true,
+        () => false
+      ))
+    )
+      return false
+    const updated = await this.storage.put(job)
     if (job.ownerId !== this.ownerId) {
-      return
+      return false
     }
-    this.jobs = this.jobs.map((item) => (item.id === job.id ? job : item))
+    this.jobs = updated
+      ? this.jobs.map((item) => (item.id === job.id ? job : item))
+      : this.jobs.filter((item) => item.id !== job.id)
     this.publish()
+    return updated
+  }
+  async clear(id: string): Promise<void> {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job || !this.token || !canClearStepConversion(job)) return
+    const pending = this.clearing.get(id)
+    if (pending) return pending
+    const removal = this.storage.clear(job).then(() => {
+      if (this.ownerId !== job.ownerId) return
+      this.jobs = this.jobs.filter((item) => item.id !== id)
+      this.publish()
+    })
+    this.clearing.set(id, removal)
+    try {
+      await removal
+    } finally {
+      this.clearing.delete(id)
+    }
   }
   async configure(ownerId: string, token: string) {
     if (ownerId === this.ownerId && this.loaded && token) {
@@ -247,6 +285,7 @@ export class StepConversionQueue {
     if (!ownerId || !token) {
       return
     }
+    if (this.clearing.size) await Promise.allSettled(this.clearing.values())
     const loaded = await this.storage.load(ownerId)
     if (generation !== this.generation) {
       return
@@ -266,6 +305,7 @@ export class StepConversionQueue {
             }
           : job
     )
+    const clearedIds = new Set<string>()
     for (let index = 0; index < jobs.length; index++) {
       if (generation !== this.generation) {
         return
@@ -309,7 +349,10 @@ export class StepConversionQueue {
         continue
       }
       try {
-        await this.storage.put(jobs[index])
+        if (!(await this.storage.put(jobs[index]))) {
+          // Another window cleared this entry while recovery was checking it.
+          clearedIds.add(job.id)
+        }
       } catch {
         jobs[index] = {
           ...jobs[index],
@@ -321,7 +364,7 @@ export class StepConversionQueue {
     if (generation !== this.generation) {
       return
     }
-    this.jobs = jobs
+    this.jobs = jobs.filter((job) => !clearedIds.has(job.id))
     this.loaded = true
     this.publish()
   }
@@ -345,7 +388,7 @@ export class StepConversionQueue {
       status: 'queued',
       attempts: 0,
     }
-    await this.storage.put(job)
+    await this.storage.put(job, true)
     if (job.ownerId !== this.ownerId) {
       return
     }
@@ -492,7 +535,7 @@ export class StepConversionQueue {
       attempts: job.allowFallback ? job.attempts : job.attempts + 1,
     }
     try {
-      await this.update(running)
+      if (!(await this.update(running))) return
       if (controller.signal.aborted) {
         throw new Error('Conversion interrupted. Retry when signed in.')
       }
@@ -592,6 +635,58 @@ function database(): Promise<IDBDatabase> {
   })
 }
 
+async function writeConversion(
+  job: StepConversion,
+  action: 'create' | 'update' | 'clear'
+) {
+  const db = await database()
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const transaction = db.transaction('jobs', 'readwrite')
+      const store = transaction.objectStore('jobs')
+      let applied = false
+      if (action === 'create') {
+        store.add(job)
+        applied = true
+      } else {
+        const request = store.openCursor(job.id)
+        request.onsuccess = () => {
+          const cursor = request.result
+          if (!cursor) {
+            applied = action === 'clear'
+            return
+          }
+          const stored: StepConversion = cursor.value
+          if (stored.ownerId !== job.ownerId) return
+          if (action === 'clear') {
+            if (
+              stored.status !== job.status ||
+              stored.attempts !== job.attempts ||
+              !canClearStepConversion(stored)
+            )
+              return
+            cursor.delete()
+          } else {
+            cursor.update(job)
+          }
+          applied = true
+        }
+      }
+      transaction.oncomplete = () => resolve(applied)
+      transaction.onerror = transaction.onabort = () =>
+        reject(
+          new Error(
+            action === 'clear'
+              ? 'Could not clear the saved conversion. Please try again.'
+              : 'Could not save the conversion. Check available storage and retry.'
+          )
+        )
+    })
+  } finally {
+    db.close()
+  }
+}
+
 export const conversionStorage: ConversionStorage = {
   async load(ownerId) {
     const db = await database()
@@ -611,22 +706,12 @@ export const conversionStorage: ConversionStorage = {
       db.close()
     }
   },
-  async put(job) {
-    const db = await database()
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction('jobs', 'readwrite')
-        transaction.objectStore('jobs').put(job)
-        transaction.oncomplete = () => resolve()
-        transaction.onerror = transaction.onabort = () =>
-          reject(
-            new Error(
-              'Could not save the conversion. Check available storage and retry.'
-            )
-          )
-      })
-    } finally {
-      db.close()
+  put(job, create = false) {
+    return writeConversion(job, create ? 'create' : 'update')
+  },
+  async clear(job) {
+    if (!(await writeConversion(job, 'clear'))) {
+      throw new Error('This conversion has changed and could not be cleared.')
     }
   },
 }

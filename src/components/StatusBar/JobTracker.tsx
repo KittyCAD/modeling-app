@@ -1,6 +1,7 @@
 import { Disclosure, Popover } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useId, useState } from 'react'
+import toast from 'react-hot-toast'
 
 const jobStates = {
   queued: { group: 'In progress', label: 'Queued', dot: 'bg-chalkboard-50' },
@@ -22,6 +23,8 @@ export interface TrackedJob {
   status: keyof typeof jobStates
   statusLabel?: string
   details?: ReactNode
+  onClear?: () => Promise<void>
+  clearConfirmation?: string
 }
 
 type JobGroup = (typeof jobStates)[TrackedJob['status']]['group']
@@ -110,7 +113,23 @@ export function JobTracker({
 function JobRow({ job }: { job: TrackedJob }) {
   const titleId = useId()
   const stateId = useId()
+  const confirmationId = useId()
+  const [confirming, setConfirming] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const state = jobStates[job.status]
+  const canClear = state.group === 'Finished' && !!job.onClear
+  async function clear() {
+    if (!canClear || clearing) return
+    setClearing(true)
+    try {
+      await job.onClear?.()
+    } catch {
+      toast.error('Could not clear the job. Try again.')
+    } finally {
+      setClearing(false)
+      setConfirming(false)
+    }
+  }
   const summary = (
     <span className="block min-w-0 flex-1 text-left">
       <span
@@ -133,27 +152,74 @@ function JobRow({ job }: { job: TrackedJob }) {
       </span>
     </span>
   )
-  if (!job.details) {
-    return <li className="px-3 py-2">{summary}</li>
-  }
   return (
     <Disclosure as="li">
-      <Disclosure.Button
-        aria-labelledby={titleId}
-        aria-describedby={stateId}
-        className="group m-0 flex w-full items-center gap-2 rounded-none border-none bg-transparent px-3 py-2 hover:bg-chalkboard-20 focus-visible:outline-primary dark:hover:bg-chalkboard-80"
-      >
-        {summary}
-        <span aria-hidden="true">
-          <CustomIcon
-            name="caretDown"
-            className="h-4 w-4 -rotate-90 group-aria-expanded:rotate-0"
-          />
-        </span>
-      </Disclosure.Button>
-      <Disclosure.Panel className="space-y-2 px-3 pb-3 text-sm">
-        {job.details}
-      </Disclosure.Panel>
+      <div className="flex items-center">
+        {job.details ? (
+          <Disclosure.Button
+            aria-labelledby={titleId}
+            aria-describedby={stateId}
+            className="group m-0 flex min-w-0 flex-1 items-center gap-2 rounded-none border-none bg-transparent px-3 py-2 hover:bg-chalkboard-20 focus-visible:outline-primary dark:hover:bg-chalkboard-80"
+          >
+            {summary}
+            <span aria-hidden="true">
+              <CustomIcon
+                name="caretDown"
+                className="h-4 w-4 -rotate-90 group-aria-expanded:rotate-0"
+              />
+            </span>
+          </Disclosure.Button>
+        ) : (
+          <div className="min-w-0 flex-1 px-3 py-2">{summary}</div>
+        )}
+        {canClear && (
+          <button
+            type="button"
+            className="mr-2 shrink-0 rounded border-none bg-transparent px-2 py-1 text-xs hover:bg-chalkboard-20 focus-visible:outline-primary dark:hover:bg-chalkboard-80"
+            aria-label={`Clear ${job.title}`}
+            aria-expanded={job.clearConfirmation ? confirming : undefined}
+            aria-controls={
+              confirming && job.clearConfirmation ? confirmationId : undefined
+            }
+            disabled={clearing}
+            onClick={() => {
+              if (job.clearConfirmation) {
+                setConfirming(!confirming)
+              } else {
+                void clear()
+              }
+            }}
+          >
+            {clearing ? 'Clearing…' : 'Clear'}
+          </button>
+        )}
+      </div>
+      {canClear && confirming && job.clearConfirmation && (
+        <div id={confirmationId} className="space-y-2 px-3 pb-3 text-sm">
+          <p>{job.clearConfirmation}</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={() => setConfirming(false)}
+            >
+              Keep job
+            </button>
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={() => void clear()}
+            >
+              Clear job
+            </button>
+          </div>
+        </div>
+      )}
+      {job.details && (
+        <Disclosure.Panel className="space-y-2 px-3 pb-3 text-sm">
+          {job.details}
+        </Disclosure.Panel>
+      )}
     </Disclosure>
   )
 }

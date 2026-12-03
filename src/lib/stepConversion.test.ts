@@ -1,6 +1,9 @@
 import { decode, encode } from '@msgpack/msgpack'
+import { IDBFactory } from 'fake-indexeddb'
 import {
   type ConversionStorage,
+  canClearStepConversion,
+  conversionStorage,
   runStepConversion,
   type StepConversion,
   StepConversionQueue,
@@ -41,13 +44,118 @@ function memory(initial: StepConversion[] = []): ConversionStorage {
     load: vi.fn(async (owner) =>
       [...saved.values()].filter((item) => item.ownerId === owner)
     ),
-    put: vi.fn(async (item) => {
+    put: vi.fn(async (item, create) => {
+      if (!create && saved.get(item.id)?.ownerId !== item.ownerId) return false
       saved.set(item.id, item)
+      return true
+    }),
+    clear: vi.fn(async (item) => {
+      const current = saved.get(item.id)
+      if (!current) return
+      if (
+        current.ownerId !== item.ownerId ||
+        current.status !== item.status ||
+        current.attempts !== item.attempts ||
+        !canClearStepConversion(current)
+      )
+        throw new Error('This conversion has changed and could not be cleared.')
+      saved.delete(item.id)
     }),
   }
 }
 
 describe('application-owned STEP conversion queue', () => {
+  test('clears finished history durably without affecting another account or jobs awaiting approval', async () => {
+    const verified = {
+      ...job('completed'),
+      id: 'finished',
+      savedPath: '/project/converted/main.kcl',
+    }
+    const failed = { ...job('failed'), id: 'failed' }
+    const verify = { ...job('completed'), id: 'verify', allowFallback: true }
+    const waiting = { ...job('needs-credits'), id: 'waiting' }
+    const other = { ...job('failed'), id: 'other', ownerId: 'someone-else' }
+    const storage = memory([verified, failed, verify, waiting, other])
+    const queue = new StepConversionQueue(storage, vi.fn())
+    await queue.configure('owner', 'token')
+    for (const item of [verified, failed, verify, waiting, other])
+      await queue.clear(item.id)
+    expect(queue.getSnapshot()).toEqual([verify, waiting])
+    const reopened = new StepConversionQueue(storage, vi.fn())
+    await reopened.configure('owner', 'token')
+    expect(reopened.getSnapshot()).toEqual([verify, waiting])
+    expect(await storage.load(other.ownerId)).toEqual([other])
+  })
+  test('an unsuccessful clear keeps the result available and can be retried', async () => {
+    const storage = memory([job('completed')])
+    vi.mocked(storage.clear).mockRejectedValueOnce(new Error('Disk busy'))
+    const queue = new StepConversionQueue(storage, vi.fn())
+    await queue.configure('owner', 'token')
+    await expect(queue.clear('job')).rejects.toThrow('Disk busy')
+    expect(queue.getSnapshot()).toHaveLength(1)
+    await queue.clear('job')
+    expect(queue.getSnapshot()).toEqual([])
+  })
+  test('pending clear wins over a retry and late save, including a switch back to the account', async () => {
+    const storage = memory([job('failed')])
+    const deletion = deferred<undefined>()
+    const remove = storage.clear
+    storage.clear = async (item) => {
+      await deletion.promise
+      await remove(item)
+    }
+    const runner = vi.fn()
+    const queue = new StepConversionQueue(storage, runner)
+    await queue.configure('owner', 'token')
+    const clearing = queue.clear('job')
+    const retry = queue.retry('job')
+    const saving = queue.savePath('job', '/project/converted/main.kcl')
+    await queue.configure('', '')
+    const reopening = queue.configure('owner', 'new-token')
+    deletion.resolve(undefined)
+    await Promise.all([clearing, retry, saving, reopening])
+    expect(queue.getSnapshot()).toEqual([])
+    expect(await storage.load('owner')).toEqual([])
+    expect(runner).not.toHaveBeenCalled()
+  })
+  test('a save that started before clearing cannot restore a finished job', async () => {
+    const storage = memory([job('completed')])
+    const write = deferred<undefined>()
+    const put = storage.put
+    storage.put = async (item) => {
+      await write.promise
+      return put(item)
+    }
+    const queue = new StepConversionQueue(storage, vi.fn())
+    await queue.configure('owner', 'token')
+    const saving = queue.savePath('job', '/project/converted/main.kcl')
+    await queue.clear('job')
+    write.resolve(undefined)
+    await saving
+    expect(queue.getSnapshot()).toEqual([])
+    expect(await storage.load('owner')).toEqual([])
+  })
+  test('IndexedDB rejects clearing another window’s active attempt and never recreates a cleared row on update', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    try {
+      const finished = job('failed')
+      await conversionStorage.put(finished, true)
+      await expect(
+        conversionStorage.clear({ ...finished, ownerId: 'someone-else' })
+      ).rejects.toThrow()
+      await conversionStorage.put({ ...finished, status: 'queued' })
+      await expect(conversionStorage.clear(finished)).rejects.toThrow()
+      expect((await conversionStorage.load('owner'))[0].status).toBe('queued')
+      await conversionStorage.put(finished)
+      await conversionStorage.clear(finished)
+      expect(
+        await conversionStorage.put({ ...finished, savedPath: '/stale' })
+      ).toBe(false)
+      expect(await conversionStorage.load('owner')).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   test.each(['failed', 'needs-credits', 'completed'] as const)(
     'retries a saved %s desktop conversion from the original STEP only on explicit hosted approval',
     async (status) => {

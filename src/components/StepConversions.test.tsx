@@ -1,12 +1,13 @@
+import { posix } from 'node:path'
 import { JobTracker } from '@src/components/StatusBar/JobTracker'
 import {
   StepConversionDialog,
   StepConversionSync,
   useStepConversionJobs,
 } from '@src/components/StepConversions'
-import { webSafeJoin } from '@src/lib/paths'
 import type * as ConversionModule from '@src/lib/stepConversion'
 import type { StepConversion } from '@src/lib/stepConversion'
+import type * as ConversionResultModule from '@src/lib/stepConversionResult'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   act,
@@ -28,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   approveFallback: vi.fn().mockResolvedValue(undefined),
   verifyNative: vi.fn().mockResolvedValue(undefined),
   repairNative: vi.fn().mockResolvedValue(undefined),
+  clear: vi.fn().mockResolvedValue(undefined),
+  importToMain: vi.fn().mockResolvedValue(undefined),
   savePath: vi.fn().mockResolvedValue(undefined),
   openFile: vi.fn().mockResolvedValue(undefined),
   mkdir: vi.fn().mockResolvedValue(undefined),
@@ -52,12 +55,11 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({ getModule: vi.fn() }))
 vi.mock('react-hot-toast', () => ({ default: { error: mocks.error } }))
-vi.mock('@src/lib/fs-zds', () => ({
-  default: {
-    join: (...parts: string[]) => webSafeJoin(parts),
-    dirname: (path: string) => path.substring(0, path.lastIndexOf('/')),
-  },
+vi.mock('@src/lib/stepConversionResult', async (original) => ({
+  ...(await original<typeof ConversionResultModule>()),
+  importStepConversionToMain: mocks.importToMain,
 }))
+vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/stepConversion', async (original) => ({
   ...(await original<typeof ConversionModule>()),
   stepConversions: {
@@ -73,6 +75,7 @@ vi.mock('@src/lib/stepConversion', async (original) => ({
     approveFallback: mocks.approveFallback,
     verifyNative: mocks.verifyNative,
     repairNative: mocks.repairNative,
+    clear: mocks.clear,
     savePath: mocks.savePath,
   },
 }))
@@ -389,6 +392,12 @@ describe('background conversion status', () => {
       openStatusPanel()
       expandStepJob()
       expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Import to main.kcl' })
+      ).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: `Clear ${source.name}` })
+      ).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Verify in Zoo' }))
       expect(mocks.verifyNative).toHaveBeenCalledWith(completed.id)
       expect(mocks.retry).not.toHaveBeenCalled()
@@ -410,6 +419,9 @@ describe('background conversion status', () => {
       expandStepJob()
       expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
       expect(
+        screen.queryByRole('button', { name: 'Import to main.kcl' })
+      ).toBeNull()
+      expect(
         screen.getByRole('button', { name: 'Verify in Zoo' })
       ).toBeVisible()
       mocks.jobs = [{ ...mocks.jobs[0], desktopVerified: true }]
@@ -417,6 +429,9 @@ describe('background conversion status', () => {
       const finished = within(screen.getByRole('list', { name: 'Finished' }))
       fireEvent.click(finished.getByRole('button', { name: source.name }))
       expect(screen.getByRole('button', { name: 'Open KCL' })).toBeVisible()
+      expect(
+        screen.getByRole('button', { name: 'Import to main.kcl' })
+      ).toBeEnabled()
     } finally {
       vi.unstubAllGlobals()
     }
@@ -476,6 +491,86 @@ describe('background conversion status', () => {
     await waitFor(() => expect(mocks.openFile).toHaveBeenCalledOnce())
     expect(mocks.writeFile).not.toHaveBeenCalled()
   })
+  test('keeps the only copy of a generated result until clearing is confirmed', async () => {
+    mocks.jobs = [completed]
+    render(<StepJobs />)
+    const panel = within(openStatusPanel())
+    const clearJob = () =>
+      panel.getByRole('button', { name: `Clear ${source.name}` })
+    fireEvent.click(clearJob())
+    expect(panel.getByRole('button', { name: 'Clear job' })).toBeVisible()
+    expect(mocks.clear).not.toHaveBeenCalled()
+    fireEvent.click(panel.getByRole('button', { name: 'Keep job' }))
+    expect(panel.queryByRole('button', { name: 'Clear job' })).toBeNull()
+    expect(panel.getByRole('button', { name: source.name })).toBeVisible()
+    expect(mocks.clear).not.toHaveBeenCalled()
+    fireEvent.click(clearJob())
+    fireEvent.click(panel.getByRole('button', { name: 'Clear job' }))
+    await waitFor(() =>
+      expect(mocks.clear).toHaveBeenCalledExactlyOnceWith(completed.id)
+    )
+  })
+  test('clears a failed conversion from the collapsed row without confirmation', async () => {
+    mocks.jobs = [{ ...completed, status: 'failed', files: undefined }]
+    render(<StepJobs />)
+    const panel = within(openStatusPanel())
+    fireEvent.click(panel.getByRole('button', { name: `Clear ${source.name}` }))
+    await waitFor(() =>
+      expect(mocks.clear).toHaveBeenCalledExactlyOnceWith(completed.id)
+    )
+    expect(panel.queryByRole('button', { name: 'Clear job' })).toBeNull()
+    expect(panel.queryByRole('button', { name: 'Retry…' })).toBeNull()
+  })
+  test('uses the selected conversion for Open KCL, import to main, and clear when two projects have the same filename', async () => {
+    const first = {
+      ...completed,
+      id: 'first',
+      projectPath: '/one',
+      savedPath: '/one/converted-first/main.kcl',
+    }
+    const second = {
+      ...completed,
+      id: 'second',
+      projectPath: '/two',
+      savedPath: '/two/converted-second/main.kcl',
+    }
+    mocks.jobs = [first, second]
+    render(<StepJobs />)
+    const panel = within(openStatusPanel())
+    const rows = panel.getAllByRole('listitem')
+    const firstRow = within(rows[0])
+    const secondRow = within(rows[1])
+    expect(
+      panel.queryByRole('button', { name: 'Import to main.kcl' })
+    ).toBeNull()
+    fireEvent.click(firstRow.getByRole('button', { name: source.name }))
+    fireEvent.click(firstRow.getByRole('button', { name: 'Open KCL' }))
+    await waitFor(() =>
+      expect(mocks.openFile).toHaveBeenCalledExactlyOnceWith(first.savedPath, {
+        projectPath: first.projectPath,
+      })
+    )
+    expect(mocks.importToMain).not.toHaveBeenCalled()
+    fireEvent.click(secondRow.getByRole('button', { name: source.name }))
+    fireEvent.click(
+      secondRow.getByRole('button', { name: 'Import to main.kcl' })
+    )
+    await waitFor(() =>
+      expect(mocks.importToMain).toHaveBeenCalledExactlyOnceWith(
+        second,
+        expect.objectContaining({ openFile: mocks.openFile })
+      )
+    )
+    expect(mocks.openFile).toHaveBeenCalledOnce()
+    expect(mocks.clear).not.toHaveBeenCalled()
+    fireEvent.click(
+      firstRow.getByRole('button', { name: `Clear ${source.name}` })
+    )
+    await waitFor(() =>
+      expect(mocks.clear).toHaveBeenCalledExactlyOnceWith(first.id)
+    )
+    expect(mocks.importToMain).toHaveBeenCalledOnce()
+  })
   test('disk write failure retains the result and lets the user try opening again', async () => {
     mocks.jobs = [completed]
     mocks.writeFile.mockRejectedValueOnce(new Error('disk full'))
@@ -497,5 +592,25 @@ describe('background conversion status', () => {
     expect(mocks.mkdir.mock.calls[0][0]).not.toEqual(
       mocks.mkdir.mock.calls[1][0]
     )
+  })
+  test('shows the reason an import failed and lets the user retry', async () => {
+    mocks.jobs = [completed]
+    mocks.importToMain.mockRejectedValueOnce(
+      new Error('The project is read-only.')
+    )
+    render(<StepJobs />)
+    openStatusPanel()
+    expandStepJob()
+    const importButton = () =>
+      screen.getByRole('button', { name: 'Import to main.kcl' })
+    fireEvent.click(importButton())
+    await waitFor(() =>
+      expect(mocks.error).toHaveBeenCalledWith(
+        expect.stringContaining('The project is read-only.')
+      )
+    )
+    fireEvent.click(importButton())
+    await waitFor(() => expect(mocks.importToMain).toHaveBeenCalledTimes(2))
+    expect(mocks.clear).not.toHaveBeenCalled()
   })
 })

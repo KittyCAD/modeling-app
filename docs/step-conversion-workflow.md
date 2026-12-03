@@ -7,8 +7,15 @@ In hosted mode, confirm reasoning-credit usage to start a separate ZooKeeper con
 Select **Jobs in progress** in the bottom bar to see queued and running jobs,
 requests for approval, and finished jobs. Scroll to a STEP conversion and
 expand its row to see details and available actions. You can hide the tracker
-while a conversion runs and reopen it after switching projects. **Open KCL** saves the
-result in a new folder in the original project and preserves edits on reopening.
+while a conversion runs and reopen it after switching projects.
+
+After a successful conversion, **Open KCL** opens the generated file for editing.
+**Import to main.kcl** adds the converted model to the original project’s root
+`main.kcl` and opens that file. Both actions use the same saved KCL files.
+Importing the same result again reuses its existing reference.
+Choose **Clear** on a finished row to remove it from the tracker. Saved project
+files stay in place. If the result is still only in the tracker, you’ll see a
+confirmation before it’s discarded.
 
 Source files, status, and results are saved locally per account. Conversion runs
 while ZDS is open. For a retryable failure, open the job details and confirm
@@ -59,7 +66,7 @@ isolation, recovery, retry, output validation, and saving/opening KCL:
 npx vitest run --project unit src/desktopStepCascade.test.ts src/preload.test.ts src/lib/stepConversion.test.ts \
   src/components/StatusBar/JobTracker.test.tsx src/components/StepConversions.test.tsx src/hooks/useStepFilePicker.test.tsx \
   src/lib/stepToKcl.test.ts
-npx vitest run --project integration --retry 0 src/lib/stepConversion.spec.ts
+npx vitest run --project integration --retry 0 src/lib/stepConversion.spec.ts src/lib/stepConversionResult.spec.ts
 ```
 
 The native-menu test checks selection and confirmation without starting paid

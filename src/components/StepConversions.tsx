@@ -1,19 +1,19 @@
 import { Dialog } from '@headlessui/react'
 import type { TrackedJob } from '@src/components/StatusBar/JobTracker'
 import { useApp } from '@src/lib/boot'
-import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
-import fsZds from '@src/lib/fs-zds'
-import { webSafePathSplit } from '@src/lib/paths'
 import {
+  canClearStepConversion,
   canRetryWithZookeeper,
   isCascadeJob,
   isUnverifiableSource,
   needsNativeVerification,
   type StepConversion,
   stepConversions,
-  validateConversionFiles,
 } from '@src/lib/stepConversion'
-import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
+import {
+  importStepConversionToMain,
+  saveStepConversionResult,
+} from '@src/lib/stepConversionResult'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
 
@@ -84,38 +84,6 @@ export function StepConversionDialog(props: {
       </Dialog.Panel>
     </Dialog>
   )
-}
-
-async function saveResult(
-  job: StepConversion,
-  session: ProjectSessionService
-): Promise<string> {
-  if (job.savedPath) {
-    return job.savedPath
-  }
-  const files = validateConversionFiles(job.files)
-  // Each save uses a new folder, including after an interrupted disk write.
-  // Existing project files are never replaced by generated output.
-  const directory = fsZds.join(
-    job.projectPath,
-    `converted-${crypto.randomUUID()}`
-  )
-  await session
-    .storageFor(job.projectPath)
-    .batch(job.projectPath, async (operations) => {
-      await operations.createDirectory(directory)
-      for (const [name, code] of Object.entries(files)) {
-        const destination = fsZds.join(directory, ...webSafePathSplit(name))
-        const parent = fsZds.dirname(destination)
-        if (parent !== directory) {
-          await ensureDirectory(operations, parent)
-        }
-        await operations.createFile(destination, code)
-      }
-    })
-  const entrypoint = fsZds.join(directory, 'main.kcl')
-  await stepConversions.savePath(job.id, entrypoint)
-  return entrypoint
 }
 
 function ConversionError({ error }: { error: string }) {
@@ -229,6 +197,13 @@ export function useStepConversionJobs(): TrackedJob[] {
     kind: 'STEP conversion',
     title: job.source.name,
     ...conversionStatus(job),
+    onClear: canClearStepConversion(job)
+      ? () => stepConversions.clear(job.id)
+      : undefined,
+    clearConfirmation:
+      job.status === 'completed' && !job.savedPath
+        ? 'This KCL has not been saved to your project. Clearing the job will discard the result.'
+        : undefined,
     details:
       job.error || (job.status !== 'queued' && job.status !== 'running') ? (
         <StepConversionDetails key={job.id} job={job} />
@@ -238,8 +213,28 @@ export function useStepConversionJobs(): TrackedJob[] {
 
 function StepConversionDetails({ job }: { job: StepConversion }) {
   const { projectSession } = useApp()
-  const [opening, setOpening] = useState(false)
+  const [pending, setPending] = useState<'open' | 'import'>()
   const [retrying, setRetrying] = useState(false)
+  async function handleResult(action: 'open' | 'import') {
+    if (pending) return
+    setPending(action)
+    try {
+      if (action === 'open') {
+        const path = await saveStepConversionResult(job, projectSession)
+        await projectSession.openFile(path, { projectPath: job.projectPath })
+      } else {
+        await importStepConversionToMain(job, projectSession)
+      }
+    } catch (error) {
+      toast.error(
+        action === 'open'
+          ? 'Could not save or open the result. The conversion is retained. Try opening it again.'
+          : `Could not import the result into main.kcl. ${error instanceof Error ? error.message : 'Try again.'}`
+      )
+    } finally {
+      setPending(undefined)
+    }
+  }
   return (
     <div className="space-y-1">
       {job.error && <ConversionError error={job.error} />}
@@ -351,27 +346,22 @@ function StepConversionDetails({ job }: { job: StepConversion }) {
               <p className="whitespace-pre-wrap text-sm">{job.summary}</p>
             </details>
           )}
-          <button
-            type="button"
-            disabled={opening}
-            onClick={() => {
-              setOpening(true)
-              void saveResult(job, projectSession)
-                .then((path) =>
-                  projectSession.openFile(path, {
-                    projectPath: job.projectPath,
-                  })
-                )
-                .catch(() =>
-                  toast.error(
-                    'Could not save or open the result. The conversion is retained; try opening it again.'
-                  )
-                )
-                .finally(() => setOpening(false))
-            }}
-          >
-            {opening ? 'Opening…' : 'Open KCL'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!!pending}
+              onClick={() => void handleResult('open')}
+            >
+              {pending === 'open' ? 'Opening…' : 'Open KCL'}
+            </button>
+            <button
+              type="button"
+              disabled={!!pending}
+              onClick={() => void handleResult('import')}
+            >
+              {pending === 'import' ? 'Importing…' : 'Import to main.kcl'}
+            </button>
+          </div>
         </>
       )}
       {(canRetryWithZookeeper(job) ||
