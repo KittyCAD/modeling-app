@@ -51,6 +51,7 @@ export interface ProjectCardProps
   thumbnailFallback?: ReactNode
   badges?: ReactNode
   details?: ReactNode
+  footer?: ReactNode
   renderContextMenu?: (props: ProjectCardContextMenuRenderProps) => ReactNode
   renameForm?: ReactNode
   dialogs?: ReactNode
@@ -109,6 +110,7 @@ export function ProjectCard({
   thumbnailFallback,
   badges,
   details,
+  footer,
   renderContextMenu,
   renameForm,
   dialogs,
@@ -176,6 +178,7 @@ export function ProjectCard({
       className={joinClassNames(classes.root, className)}
     >
       {openLink}
+      {!isEditing && footer}
       {!isEditing && renderContextMenu?.({ menuTargetElement: rootRef })}
       {dialogs}
     </li>

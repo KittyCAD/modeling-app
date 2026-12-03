@@ -13,9 +13,12 @@ import {
 } from '@src/components/AquariumStatusBadge'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
   getHomeProjectDisplayName,
@@ -23,11 +26,11 @@ import {
 } from '@src/lib/homeProjects'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
-  HomeProjectThumbnail,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -80,74 +83,6 @@ function getDisplayedTime(dateTimeMs: number) {
     : date.toLocaleTimeString()
 }
 
-function useProjectThumbnailUrl(
-  thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-) {
-  const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
-  const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
-
-  useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
-
-    const thumbnailPath = localThumbnailPath
-    let disposed = false
-    let createdImageUrl: string | undefined
-
-    async function setupImageUrl() {
-      try {
-        await fileOperations.stat(thumbnailPath)
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        const blob = new Blob([new Uint8Array(imageData)], {
-          type: 'image/png',
-        })
-
-        if (blob.size === 0) {
-          return
-        }
-
-        createdImageUrl = URL.createObjectURL(blob)
-        if (disposed) {
-          URL.revokeObjectURL(createdImageUrl)
-          return
-        }
-        setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
-      }
-    }
-
-    setImageUrl('')
-    void setupImageUrl()
-
-    return () => {
-      disposed = true
-      if (createdImageUrl) {
-        URL.revokeObjectURL(createdImageUrl)
-      }
-    }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
-
-  return imageUrl
-}
-
 function AppProjectCard({
   project,
   projectActions,
@@ -162,6 +97,9 @@ function AppProjectCard({
   ...props
 }: AppProjectCardProps) {
   useSignals()
+  const app = useApp()
+  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
+  const [prompt, setPrompt] = useState('')
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -534,6 +472,49 @@ function AppProjectCard({
     </>
   )
 
+  function openProject({
+    shiftKey = false,
+    message,
+  }: {
+    shiftKey?: boolean
+    message?: string
+  }) {
+    if (!canOpen || isBusy) return
+    setIsOpening(true)
+    void (async () => {
+      if (projectShellEnabled && shiftKey) {
+        if (project.localProjectPath) {
+          await navigate(
+            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+          )
+          return
+        }
+        if (project.remoteProjectId) {
+          await navigate(
+            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
+          )
+          return
+        }
+      }
+      const result = await projectActions.open(project)
+      if (result?.defaultFile) {
+        // Navigation can finish before React commits the next view. Keep
+        // this card busy until it unmounts after a successful handoff.
+        if (quickPrompt && message) {
+          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        } else {
+          await navigate(getFileRoute(result.defaultFile))
+        }
+      } else {
+        setIsOpening(false)
+      }
+    })().catch((error: unknown) => {
+      setIsOpening(false)
+      if (message) trap(error)
+      else reportRejection(error)
+    })
+  }
+
   return (
     <UiProjectCard
       {...props}
@@ -561,6 +542,39 @@ function AppProjectCard({
       thumbnailUrl={imageUrl}
       badges={badges}
       details={details}
+      footer={
+        showDetails &&
+        quickPrompt &&
+        app.auth.isLoggedIn.value &&
+        project.readWriteAccess &&
+        canOpen && (
+          <form
+            className="flex gap-1 border-t b-4 p-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const message = prompt.trim()
+              if (message) openProject({ message })
+            }}
+          >
+            <input
+              aria-label={`Ask Zookeeper about ${projectName}`}
+              placeholder="Ask Zookeeper"
+              className="min-w-0 flex-1 rounded border b-4 bg-1 px-2 text-xs"
+              value={prompt}
+              disabled={isBusy}
+              onChange={(event) => setPrompt(event.target.value)}
+            />
+            <button
+              type="submit"
+              aria-label={`Send prompt to ${projectName}`}
+              className="m-0 p-1"
+              disabled={isBusy || !prompt.trim()}
+            >
+              <CustomIcon name="arrowRight" className="h-4 w-4" />
+            </button>
+          </form>
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -644,37 +658,9 @@ function AppProjectCard({
         />
       }
       dialogs={dialogs}
-      onOpen={(e) => {
-        e.preventDefault()
-        if (!canOpen || isBusy) return
-        setIsOpening(true)
-        void (async () => {
-          if (projectShellEnabled && e.shiftKey) {
-            if (project.localProjectPath) {
-              await navigate(
-                `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-              )
-              return
-            }
-            if (project.remoteProjectId) {
-              await navigate(
-                `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-              )
-              return
-            }
-          }
-          const result = await projectActions.open(project)
-          if (result?.defaultFile) {
-            // Navigation can finish before React commits the next view. Keep
-            // this card busy until it unmounts after a successful handoff.
-            await navigate(getFileRoute(result.defaultFile))
-          } else {
-            setIsOpening(false)
-          }
-        })().catch((error: unknown) => {
-          setIsOpening(false)
-          reportRejection(error)
-        })
+      onOpen={(event) => {
+        event.preventDefault()
+        openProject({ shiftKey: event.shiftKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link

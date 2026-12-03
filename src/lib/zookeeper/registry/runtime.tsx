@@ -15,11 +15,14 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
+import { getFileRoute } from '@src/lib/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
+import { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -48,8 +51,14 @@ import {
   type SettingsRegistryService,
   observations as settingsObservations,
 } from '@src/registry/contracts/settings'
-import { contribute, factory as defineFactory, type Factory } from 'plankton'
-import { lazy, Suspense } from 'react'
+import { observations as routerObservations } from '@src/registry/contracts/router'
+import {
+  contribute,
+  factory as defineFactory,
+  type Factory,
+  provide,
+} from 'plankton'
+import { lazy, type ReactNode, Suspense } from 'react'
 
 const ZookeeperConversationPaneWrapper = lazy(async () => {
   const { ZookeeperConversationPaneWrapper } = await import(
@@ -417,6 +426,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     homeProjects: homeProjectsObservations,
     projectSession: projectSessionObservations,
+    router: routerObservations,
     settings: settingsObservations,
   },
   key: 'zookeeper.runtime',
@@ -427,6 +437,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     fileOperations: fileOperationsInputs,
     homeProjects: homeProjectsInputs,
     projectSession: projectSessionInputs,
+    router: routerInputs,
     settings: settingsInputs,
   }) => {
     const layout = computed(() => layoutInputs.layoutService.current.value)
@@ -463,6 +474,40 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
+    const ProjectDrawer = ({ paneToggle }: { paneToggle: ReactNode }) => {
+      useSignals()
+      const actions = homeProjectsInputs.homeProjectActionsService.current.value
+      const fileOperations =
+        fileOperationsInputs.fileOperationsService.current.value
+      const router = routerInputs.routerService.current.value
+      if (!actions || !fileOperations || !router) return paneToggle
+      return (
+        <ZookeeperProjectDrawer
+          paneToggle={paneToggle}
+          activeProjectPath={runtime.currentProject.value?.path}
+          projects={homeProjectsInputs.homeProjectEntriesFacet.value}
+          actions={actions}
+          fileOperations={fileOperations}
+          onOpenProject={async (project, active) => {
+            if (active) {
+              layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+              return
+            }
+            const result = await actions.open(project)
+            if (result?.defaultFile) {
+              layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+              await router.navigate(getFileRoute(result.defaultFile))
+            }
+          }}
+        />
+      )
+    }
+    const pendingPrompt = signal<{
+      id: string
+      file: string
+      prompt: string
+      fromKey: string
+    }>()
     const areaLibrary = computed(() => {
       const layoutSystem = layout.value
       const isOpen =
@@ -483,11 +528,72 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               ? ('loading' as const)
               : undefined,
           Component: PaneOutlet,
+          RightToolbar: ProjectDrawer,
         },
       }
     })
     return {
-      items: [contribute(layoutAreaLibraryFacet, () => areaLibrary.value)],
+      items: [
+        contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
+        provide(zookeeperQuickPromptService, {
+          async openWithPrompt(file, prompt) {
+            const router = routerInputs.routerService.required()
+            const request = {
+              id: crypto.randomUUID(),
+              file,
+              prompt,
+              fromKey: router.getLocation().key,
+            }
+            pendingPrompt.value = request
+            try {
+              await router.navigate(getFileRoute(file), {
+                state: { zookeeperQuickPrompt: request.id },
+              })
+            } catch (error) {
+              if (pendingPrompt.peek() === request)
+                pendingPrompt.value = undefined
+              return Promise.reject(error)
+            }
+          },
+        }),
+      ],
+      start: () =>
+        effect(() => {
+          const request = pendingPrompt.value
+          const location =
+            routerInputs.routerService.current.value?.location.value
+          if (!request || !location || location.key === request.fromKey) return
+          const state: unknown = location.state
+          if (
+            typeof state !== 'object' ||
+            state === null ||
+            !('zookeeperQuickPrompt' in state) ||
+            state.zookeeperQuickPrompt !== request.id
+          ) {
+            pendingPrompt.value = undefined
+            return
+          }
+          const project =
+            projectSessionInputs.projectSession.current.value?.project.value
+          const controller = runtime.session.value
+          if (
+            !controller ||
+            controller.projectPath !== runtime.currentProject.value?.path ||
+            project?.executingFileEntry?.value?.path !== request.file
+          ) {
+            return
+          }
+          pendingPrompt.value = undefined
+          layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+          const mode = settingsInputs.settingsService.current
+            .peek()
+            ?.current.peek().app.zookeeperMode
+          controller.sendOrQueue(
+            request.prompt,
+            mode?.project ?? mode?.user,
+            []
+          )
+        }),
       dispose: () => runtime.dispose(),
     }
   },

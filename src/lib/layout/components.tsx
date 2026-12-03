@@ -383,6 +383,15 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
+  const [onlyPane] = layout.children
+  const RightToolbar =
+    layout.side === 'inline-end' &&
+    layout.children.length === 1 &&
+    !layout.actions?.length &&
+    onlyPane?.type === LayoutType.Simple &&
+    !shouldHide(onlyPane)
+      ? areaLibrary[onlyPane.areaType]?.RightToolbar
+      : undefined
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -407,39 +416,53 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
     <div
       className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
     >
-      <ul
-        ref={paneBarRef}
-        className={`flex border-solid b-4 ${sideToTailwindTabDirection(layout.side)}`}
-        style={{ [barBorderWidthProp]: '1px' }}
-        data-pane-toolbar
-      >
-        {layout.children.map((pane, i) =>
-          shouldHide(pane) ? null : (
+      {RightToolbar ? (
+        <RightToolbar
+          paneToggle={
             <PaneButton
-              key={`pane-${pane.id}`}
-              pane={pane}
-              childIndex={i}
+              pane={onlyPane}
+              childIndex={0}
               parentActiveIndices={layout.activeIndices}
               side={layout.side}
-              onChange={(checked) => onToggleItem(checked, pane.id)}
+              onChange={(checked) => onToggleItem(checked, onlyPane.id)}
             />
-          )
-        )}
-        {layout.children.length && layout.actions?.length ? (
-          <hr
-            className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
-          />
-        ) : null}
-        {layout.actions?.map((action) => (
-          <ActionButton key={action.id} action={action} side={layout.side} />
-        ))}
-        {enableContextMenus ? (
-          <PaneLayoutContextMenu
-            layout={layout}
-            menuTargetElement={paneBarRef}
-          />
-        ) : null}
-      </ul>
+          }
+        />
+      ) : (
+        <ul
+          ref={paneBarRef}
+          className={`flex border-solid b-4 ${sideToTailwindTabDirection(layout.side)}`}
+          style={{ [barBorderWidthProp]: '1px' }}
+          data-pane-toolbar
+        >
+          {layout.children.map((pane, i) =>
+            shouldHide(pane) ? null : (
+              <PaneButton
+                key={`pane-${pane.id}`}
+                pane={pane}
+                childIndex={i}
+                parentActiveIndices={layout.activeIndices}
+                side={layout.side}
+                onChange={(checked) => onToggleItem(checked, pane.id)}
+              />
+            )
+          )}
+          {layout.children.length && layout.actions?.length ? (
+            <hr
+              className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
+            />
+          ) : null}
+          {layout.actions?.map((action) => (
+            <ActionButton key={action.id} action={action} side={layout.side} />
+          ))}
+          {enableContextMenus ? (
+            <PaneLayoutContextMenu
+              layout={layout}
+              menuTargetElement={paneBarRef}
+            />
+          ) : null}
+        </ul>
+      )}
       {activePanes.length === 0 ? (
         <></>
       ) : (
