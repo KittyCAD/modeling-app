@@ -24,6 +24,65 @@ import { decode } from '@msgpack/msgpack'
 const projectId = '12902000-0000-4000-8000-000000000091'
 
 test(
+  'opens Import project from the cloud library header context menu',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    test.setTimeout(180_000)
+    await mockClientErrorReports(context)
+    await mockCloudStorage(context)
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: '12902000-0000-4000-8000-000000000092',
+              name: 'Shared Designs',
+              source: 'zds',
+            },
+          ],
+          next_page: null,
+        },
+      })
+    )
+    await setup(context, page, testInfo)
+    await page.goto('/home')
+    await expect(page.getByTestId('home-section')).toBeVisible({
+      timeout: 90_000,
+    })
+    await expect(
+      page
+        .getByTestId('home-sidebar')
+        .getByRole('button', { name: /Import project$/ })
+    ).toBeVisible()
+
+    const importProject = page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Import project$/ })
+    await page
+      .getByTestId('project-library-link')
+      .filter({ hasText: 'Personal Cloud' })
+      .click({ button: 'right' })
+    await expect(importProject).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Delete library' })
+    ).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await page
+      .getByRole('link', { name: 'Open Shared Designs library' })
+      .click()
+    await page
+      .getByRole('heading', { name: 'Shared Designs' })
+      .click({ button: 'right' })
+    await importProject.click()
+    await expect(page.getByTestId('command-name')).toHaveText('Import project')
+    await expect(
+      page.getByTestId('header-arg-value').filter({ hasText: 'Shared Designs' })
+    ).toBeVisible()
+  }
+)
+
+test(
   'opens a read-only cloud project without initializing project metadata',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {

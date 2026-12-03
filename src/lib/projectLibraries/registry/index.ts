@@ -1,4 +1,6 @@
 import { computed, effect, signal } from '@preact/signals-core'
+import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
+import { selectCommand } from '@src/lib/commandUtils'
 import { writeProjectTitleToProjectToml } from '@src/lib/desktop'
 import {
   ExpectedFileOperationError,
@@ -7,6 +9,10 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  canImportProjectToLibrary,
+  IMPORT_PROJECT_COMMAND,
+} from '@src/lib/homeProjects/importProject'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -31,6 +37,7 @@ import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/
 import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/settings/setting'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
+import { observations as commandsObservations } from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectEntry,
@@ -61,6 +68,7 @@ import {
   provide,
   type Factory,
 } from 'plankton'
+import { createElement } from 'react'
 type ProjectLibraryInvalidationGeneration = {
   global: number
   library: number
@@ -606,11 +614,16 @@ function reportDirectoryProjectStatFailures({
 }
 const directoryProjectLibraryType: Factory = defineFactory({
   dependencies: {
+    commands: commandsObservations,
     fileOperations: fileOperationsObservations,
     wasm: wasmObservations,
   },
   key: 'project-libraries.directory-library-type',
-  create: ({ fileOperations: fileOperationsInputs, wasm: wasmInputs }) => {
+  create: ({
+    commands: commandsInputs,
+    fileOperations: fileOperationsInputs,
+    wasm: wasmInputs,
+  }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
     const getWasmPromise = () =>
@@ -753,6 +766,28 @@ const directoryProjectLibraryType: Factory = defineFactory({
       title: 'Directory',
       icon: 'folder',
       order: 0,
+      homeContextMenu: ({ library, menuTargetElement }) =>
+        canImportProjectToLibrary(library, false)
+          ? createElement(ContextMenu, {
+              menuTargetElement,
+              items: [
+                createElement(ContextMenuItem, {
+                  key: 'import-project',
+                  icon: 'importFile',
+                  onClick: () => {
+                    const commands =
+                      commandsInputs.commandSystemService.current.value
+                    if (commands)
+                      selectCommand(commands, {
+                        ...IMPORT_PROJECT_COMMAND,
+                        argDefaultValues: { libraryId: library.id },
+                      })
+                  },
+                  children: 'Import project',
+                }),
+              ],
+            })
+          : null,
       /**
        * Directory libraries return concrete folders on disk. Any cloud
        * project ID found in project metadata is carried as an observation,
