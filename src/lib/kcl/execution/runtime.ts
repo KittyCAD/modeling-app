@@ -7,6 +7,7 @@ import type { Program } from '@src/lang/wasm'
 import { KCLError } from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
+  executionWarningMessages,
   isInterruptedKclExecution,
 } from '@src/lib/kcl/logs/diagnosticMessages'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
@@ -187,6 +188,7 @@ export async function createKclRuntime(
         state.value = result
         program.value = ast.program
         fileSettings.value = isErr(annotation) ? {} : annotation
+        logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
       sources.value = {

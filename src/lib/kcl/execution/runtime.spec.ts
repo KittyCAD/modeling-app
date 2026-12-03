@@ -118,6 +118,23 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports warnings from a successful execution and clears them after a clean run', async () => {
+  const model = await runtime()
+  const answer = await model.execute(
+    snapshot('@settings(kclVersion = 3.0)\nanswer = PI * 2')
+  )
+
+  expect(answer.variables.answer).toMatchObject({
+    type: 'Number',
+    value: 2 * Math.PI,
+  })
+  expect(model.failed.peek()).toBe(false)
+  expect(model.logs.peek()).toEqual([expect.stringMatching(/unit/i)])
+
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  expect(model.logs.peek()).toEqual([])
+})
+
 it('keeps models independent and recovers after invalid source', async () => {
   const first = await runtime()
   const second = await runtime()

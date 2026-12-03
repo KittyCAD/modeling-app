@@ -1,4 +1,5 @@
 import type { KCLError } from '@src/lang/errors'
+import type { ExecState } from '@src/lang/wasm'
 import { EXECUTE_AST_INTERRUPT_ERROR_STRING } from '@src/lib/constants'
 import { REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE } from '@src/lib/engineConnection/utils'
 
@@ -9,6 +10,32 @@ export function executionDiagnosticMessages(
   return diagnostics.map((diagnostic) =>
     'msg' in diagnostic ? diagnostic.msg : diagnostic.message
   )
+}
+
+export function executionWarningMessages(
+  issues: ExecState['issues']
+): string[] {
+  return executionDiagnosticMessages(
+    issues.filter((issue) => issue.severity === 'Warning')
+  )
+}
+
+export function executionResultMessages({
+  logs,
+  errors,
+  execState,
+  isInterrupted,
+}: {
+  logs: string[]
+  errors: readonly KCLError[]
+  execState: Pick<ExecState, 'issues'>
+  isInterrupted: boolean
+}): string[] {
+  if (isInterrupted) return logs
+  const diagnostics = errors.length
+    ? executionDiagnosticMessages(errors)
+    : executionWarningMessages(execState.issues)
+  return [...logs, ...diagnostics]
 }
 
 export function isInterruptedKclExecution(error: KCLError): boolean {

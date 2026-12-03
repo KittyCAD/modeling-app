@@ -24,7 +24,10 @@ import {
   compilationIssuesToDiagnostics,
   kclErrorsToDiagnostics,
 } from '@src/lang/errors'
-import { executionDiagnosticMessages } from '@src/lib/kcl/logs/diagnosticMessages'
+import {
+  executionDiagnosticMessages,
+  executionResultMessages,
+} from '@src/lib/kcl/logs/diagnosticMessages'
 import { executeAst, executeAstMock, lintAst } from '@src/lang/langHelpers'
 import { refactorZ0006Unified } from '@src/lang/modifyAst/edges'
 import {
@@ -2570,9 +2573,12 @@ export class KclManager extends File {
       }
       this.fileSettings = fileSettings
 
-      this.logs = isInterrupted
-        ? logs
-        : [...logs, ...executionDiagnosticMessages(errors)]
+      this.logs = executionResultMessages({
+        logs,
+        errors,
+        execState,
+        isInterrupted,
+      })
       this.errors = errors
       if (!isInterrupted) {
         this.markCodeAsExecuted(codeThatExecuted)
@@ -2831,9 +2837,12 @@ export class KclManager extends File {
       rustContext: this.rustContext,
     })
 
-    this.logs = isInterrupted
-      ? logs
-      : [...logs, ...executionDiagnosticMessages(errors)]
+    this.logs = executionResultMessages({
+      logs,
+      errors,
+      execState,
+      isInterrupted,
+    })
     this.execState = {
       ...execState,
       namedViews: this.execState.namedViews,
