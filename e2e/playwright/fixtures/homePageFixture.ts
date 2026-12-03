@@ -118,7 +118,10 @@ export class HomePageFixture {
     const libraryLink = this.page
       .getByRole('link', { name: /^Open .+ library$/ })
       .first()
-    const projectLink = this.page.getByTestId('project-link').first()
+    const projectLink = this.page
+      .getByTestId('project-link')
+      .filter({ visible: true })
+      .first()
     const noProjects = this.page.getByTestId('projects-none')
     // Initial listing is I/O readiness; use the configured action budget.
     await projectLink.or(noProjects).or(libraryLink).first().waitFor({

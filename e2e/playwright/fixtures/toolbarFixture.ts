@@ -281,14 +281,41 @@ export class ToolbarFixture {
       .click()
   }
 
+  private get zookeeperWorkspace() {
+    return this.page.getByRole('main', { name: 'Conversation workspace' })
+  }
+
   async closePane(paneId: DefaultLayoutPaneID) {
-    return closePane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    if (paneId !== DefaultLayoutPaneID.Zookeeper)
+      return closePane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    if (await this.zookeeperWorkspace.isVisible())
+      await this.zookeeperWorkspace
+        .getByRole('button', { name: 'Close conversation workspace' })
+        .click()
   }
+
   async openPane(paneId: DefaultLayoutPaneID) {
-    return openPane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    if (paneId !== DefaultLayoutPaneID.Zookeeper)
+      return openPane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+
+    const thumbnail = this.page
+      .getByTestId('zookeeper-active-project')
+      .getByRole('button', { name: /^Open / })
+    await expect(this.zookeeperWorkspace.or(thumbnail).first()).toBeVisible()
+    if (await this.zookeeperWorkspace.isVisible()) return
+
+    const hasQuestion =
+      (await thumbnail.getAttribute('data-question-thumbnail')) !== null
+    await thumbnail.click()
+    if (hasQuestion && !(await this.zookeeperWorkspace.isVisible()))
+      await thumbnail.click()
+    await expect(this.zookeeperWorkspace).toBeVisible()
   }
+
   async checkIfPaneIsOpen(paneId: DefaultLayoutPaneID) {
-    return checkIfPaneIsOpen(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    return paneId === DefaultLayoutPaneID.Zookeeper
+      ? this.zookeeperWorkspace.isVisible()
+      : checkIfPaneIsOpen(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
   }
 
   async openFeatureTreePane() {

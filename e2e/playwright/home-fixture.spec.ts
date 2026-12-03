@@ -9,7 +9,7 @@ for (const autoSelect of [false, true]) {
       await page.route('**/__home_fixture__', (route) =>
         route.fulfill({
           contentType: 'text/html',
-          body: '<!doctype html><a href="#/library/projects" aria-label="Open Projects library">Projects</a>',
+          body: '<!doctype html><a data-testid="project-link" href="#/file/hidden.kcl" hidden>Hidden project</a><a href="#/library/projects" aria-label="Open Projects library">Projects</a>',
         })
       )
       await page.goto('/__home_fixture__')
@@ -25,7 +25,9 @@ for (const autoSelect of [false, true]) {
           document.body.innerHTML =
             '<button aria-label="Refresh projects" aria-busy="false">Refresh</button><a data-testid="project-link" href="#/file/main.kcl">Project</a>'
         }
-        const link = document.querySelector('a')
+        const link = document.querySelector(
+          'a[aria-label="Open Projects library"]'
+        )
         link?.addEventListener('click', (event) => {
           event.preventDefault()
           showProjects()
