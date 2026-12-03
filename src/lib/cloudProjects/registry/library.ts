@@ -2,12 +2,14 @@ import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
 } from '@kittycad/lib'
+import { Menu } from '@headlessui/react'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
-import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import {
   canDeleteCloudLibrary,
   createCloudLibraryDeleteCommand,
@@ -69,7 +71,7 @@ import {
 import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
-  type ProjectLibraryHomeContextMenuProps,
+  type ProjectLibraryHomeMenuProps,
 } from '@src/registry/contracts/projectLibraries'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'
@@ -439,10 +441,7 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryHomeContextMenu = ({
-      library,
-      menuTargetElement,
-    }: ProjectLibraryHomeContextMenuProps) => {
+    const CloudLibraryMenu = ({ library }: ProjectLibraryHomeMenuProps) => {
       useSignals()
       const remote = remoteLibraries.value.find(
         (remote) => remote.id === getApiProjectLibraryId(library)
@@ -457,39 +456,48 @@ export default defineFactory({
             argDefaultValues: { library: remote.id },
           })
       }
-      const items = []
-      if (libraryCommandsEnabled() && canManageCloudLibrary(remote))
-        items.push(
-          createElement(ContextMenuItem, {
-            key: 'rename-library',
-            icon: 'sketch',
-            onClick: () => selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND),
-            children: 'Rename library',
-          }),
-          createElement(ContextMenuItem, {
-            key: 'set-library-description',
-            icon: 'text',
-            onClick: () =>
-              selectLibraryCommand(SET_LIBRARY_DESCRIPTION_COMMAND),
-            children: 'Set library description',
-          })
-        )
-      if (
+      const canEdit = libraryCommandsEnabled() && canManageCloudLibrary(remote)
+      const canDelete =
         deletionEnabled() &&
         canDeleteCloudLibrary(remote, cloud().projects.value)
-      )
-        items.push(
-          createElement(ContextMenuItem, {
-            key: 'delete-library',
-            icon: 'trash',
-            'data-testid': 'project-library-context-delete',
-            onClick: () => selectLibraryCommand(DELETE_CLOUD_LIBRARY_COMMAND),
-            children: 'Delete library',
-          })
+      if (!canEdit && !canDelete) return null
+      const menuItem = (label: string, icon: CustomIconName, command: string) =>
+        createElement(
+          Menu.Item,
+          { key: command },
+          createElement(
+            'button',
+            {
+              type: 'button',
+              className: 'menuButton !justify-start',
+              'data-testid':
+                command === DELETE_CLOUD_LIBRARY_COMMAND
+                  ? 'project-library-context-delete'
+                  : undefined,
+              onClick: () => selectLibraryCommand(command),
+            },
+            createElement(CustomIcon, {
+              name: icon,
+              className: 'h-4 w-4',
+              'aria-hidden': true,
+            }),
+            label
+          )
         )
-      return items.length
-        ? createElement(ContextMenu, { menuTargetElement, items })
-        : null
+      return createElement(
+        HeaderMenu,
+        { buttonLabel: `Actions for ${library.title}` },
+        canEdit &&
+          menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
+        canEdit &&
+          menuItem(
+            'Set library description',
+            'text',
+            SET_LIBRARY_DESCRIPTION_COMMAND
+          ),
+        canDelete &&
+          menuItem('Delete library', 'trash', DELETE_CLOUD_LIBRARY_COMMAND)
+      )
     }
     return {
       start: () => {
@@ -597,7 +605,7 @@ export default defineFactory({
         contribute(projectLibraryTypesFacet, () => ({
           ..._projectLibraryTypesContribution,
           libraries: libraries.value,
-          homeContextMenu: CloudLibraryHomeContextMenu,
+          homeMenu: CloudLibraryMenu,
           homeSection: {
             title: 'Cloud Libraries',
             CreateButton: isSignedIn() ? CloudLibraryCreateButton : undefined,
