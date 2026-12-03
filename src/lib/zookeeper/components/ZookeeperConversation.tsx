@@ -44,7 +44,6 @@ import {
   useState,
 } from 'react'
 
-const noop = () => {}
 const MAX_INLINE_PASTE_LENGTH = 5_000
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
@@ -63,7 +62,6 @@ export interface ZookeeperConversationProps {
     attachments: File[]
   ) => void
   onCancel: () => void
-  onClickClearChat: () => void
   onReconnect: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
@@ -862,7 +860,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             userAvatar={props.userAvatarSrc}
             isLastResponse={isLastResponse}
-            onClickClearChat={isLastResponse ? props.onClickClearChat : noop}
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
@@ -911,7 +908,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onReconnect={props.onReconnect}
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
-                  onClickClearChat={props.onClickClearChat}
                 />
               ) : props.isLoading === false ? (
                 <>
