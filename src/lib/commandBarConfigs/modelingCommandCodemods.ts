@@ -1,7 +1,6 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import { getEdgeSelections, isEdgeSelection } from '@src/lang/queryAst'
 
 import {
   addIntersect,
@@ -23,8 +22,7 @@ import {
   addConcentricityGdt,
   addCylindricityGdt,
   addDatumGdt,
-  addDistanceGdt,
-  getDistanceMeasurementMode,
+  prepareDistanceGdt,
   addFlatnessGdt,
   addNoteGdt,
   addParallelismGdt,
@@ -312,24 +310,19 @@ const distanceCodemod = defineModelingCodemod<
 >({
   ...withStdLibExperimentalFeatures('GDT Distance'),
   run: async ({ args, ast, kclManager, wasmInstance }) => {
-    const context = {
-      ast,
-      artifactGraph: kclManager.artifactGraph,
-      wasmInstance,
-    }
-    // Edit selections are display-only; preserve the original arguments and omissions.
-    if (args.nodeToEdit) return addDistanceGdt(addCodemodArgs(args, context))
-    const objects = args.objects
-    const targets = getEdgeSelections(objects)
-    const mode = getDistanceMeasurementMode(
-      targets.map((selection) => ({
-        kind: isEdgeSelection(selection) ? 'edge' : 'face',
-      }))
+    const prepared = prepareDistanceGdt(
+      addCodemodArgs(args, {
+        ast,
+        artifactGraph: kclManager.artifactGraph,
+        wasmInstance,
+      })
     )
-    if (isErr(mode)) return mode
-    const { fontSize, frameDefaults } = await getDistanceFrameDefaults({
+    if (isErr(prepared)) return prepared
+    if (args.nodeToEdit) return prepared.write()
+
+    const { fontSize, measurements } = await getDistanceFrameDefaults({
       data: args,
-      mode,
+      measurements: prepared.measurements,
       engineCommandManager: kclManager.engineCommandManager,
       artifactGraph: kclManager.artifactGraph,
       ast,
@@ -338,11 +331,7 @@ const distanceCodemod = defineModelingCodemod<
       wasmInstance,
       rustContext: kclManager.rustContext,
     })
-    return addDistanceGdt({
-      ...addCodemodArgs({ ...args, fontSize }, context),
-      objects,
-      frameDefaults,
-    })
+    return prepared.write(measurements, fontSize)
   },
 })
 

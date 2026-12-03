@@ -23,7 +23,10 @@ import {
 } from '@src/lang/modifyAst/edges'
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
-import type { DistanceFrameDefaults } from '@src/lib/gdtFramePosition'
+import type {
+  DistanceMeasurement,
+  DistanceSelectionTarget,
+} from '@src/lib/gdtFramePosition'
 import {
   getVariableExprsFromSelection,
   getBodyIndex,
@@ -1223,38 +1226,11 @@ export function addProfileGdt({
   }
 }
 
-export function getDistanceMeasurementMode(
-  targets: ReadonlyArray<{ kind: 'face' | 'edge' }>
-): 'lengths' | 'between' | Error {
-  if (!targets.length) return new Error('No valid distance selections found.')
-  if (targets.length === 2) return 'between'
-  if (targets.every((target) => target.kind === 'edge')) return 'lengths'
-  return new Error(
-    'Select one or more edges for edge lengths, or exactly two faces or edges for a distance.'
-  )
-}
-
-export function addDistanceGdt({
-  ast,
-  artifactGraph,
-  objects,
-  edges,
-  frameDefaults = [],
-  tolerance,
-  wasmInstance,
-  precision,
-  framePosition,
-  framePlane,
-  leaderScale,
-  fontSize,
-  nodeToEdit,
-}: {
+type DistanceGdtArgs = {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
   edges?: Selections
-  /** One default frame per measurement, in selection order (one for a pair). */
-  frameDefaults?: DistanceFrameDefaults[]
   tolerance?: KclCommandValue
   wasmInstance: ModuleType
   precision?: KclCommandValue
@@ -1263,9 +1239,29 @@ export function addDistanceGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
-}):
-  | Error
-  | { modifiedAst: Node<Program>; pathToNode: PathToNode | PathToNode[] } {
+}
+
+type ResolvedDistanceTarget = DistanceSelectionTarget & { expr: Expr }
+
+export function addDistanceGdt(args: DistanceGdtArgs) {
+  const prepared = prepareDistanceGdt(args)
+  return err(prepared) ? prepared : prepared.write()
+}
+
+export function prepareDistanceGdt({
+  ast,
+  artifactGraph,
+  objects,
+  edges,
+  tolerance,
+  wasmInstance,
+  precision,
+  framePosition,
+  framePlane,
+  leaderScale,
+  fontSize,
+  nodeToEdit,
+}: DistanceGdtArgs) {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
   const selections = objects ??
@@ -1274,20 +1270,10 @@ export function addDistanceGdt({
       otherSelections: [],
     }
 
-  const targetSelections = mNodeToEdit
-    ? []
-    : getEdgeSelections(selections).filter(
-        (selection) =>
-          isEnginePrimitiveSelection(selection) ||
-          getEdgeRefPayloadFromSelection(selection) !== null ||
-          isFaceArtifact(
-            selection.artifact ??
-              resolveToCodeRef(selection, artifactGraph)?.artifact
-          )
-      )
+  const targetSelections = mNodeToEdit ? [] : getEdgeSelections(selections)
   if (
     !mNodeToEdit &&
-    (targetSelections.length === 0 ||
+    (!targetSelections.length ||
       targetSelections.length !==
         selections.graphSelections.length + selections.otherSelections.length)
   ) {
@@ -1296,10 +1282,9 @@ export function addDistanceGdt({
     )
   }
 
-  const targets: Array<{
-    kind: 'face' | 'edge'
-    expr: Expr
-  }> = mNodeToEdit ? [{ kind: 'edge', expr: createLocalName('selection') }] : []
+  const targets: ResolvedDistanceTarget[] = mNodeToEdit
+    ? [{ isEdge: true, expr: createLocalName('selection') }]
+    : []
   const unnamedBodies = new Map<number, string>()
   const reservedNames = new Set(
     [
@@ -1376,7 +1361,7 @@ export function addDistanceGdt({
       )
       if (err(result)) return result
       modifiedAst = result.modifiedAst
-      targets.push({ kind: 'face', expr: result.exprs[0] })
+      targets.push({ selection, isEdge: false, expr: result.exprs[0] })
       continue
     }
 
@@ -1414,7 +1399,7 @@ export function addDistanceGdt({
         if (!isErr(result)) {
           bindBody(owner)
           modifiedAst = result.modifiedAst
-          targets.push({ kind: 'edge', expr: result.expr })
+          targets.push({ selection, isEdge: true, expr: result.expr })
           continue
         }
         referenceError = result
@@ -1452,7 +1437,8 @@ export function addDistanceGdt({
     if (err(owner)) return owner
     bindBody(owner)
     targets.push({
-      kind: 'edge',
+      selection,
+      isEdge: true,
       expr: createPrimitiveEdgeExpression(
         owner.expr,
         topology.primitiveIndex,
@@ -1461,8 +1447,11 @@ export function addDistanceGdt({
     })
   }
 
-  const mode = getDistanceMeasurementMode(targets)
-  if (err(mode)) return mode
+  if (targets.length !== 2 && targets.some((target) => !target.isEdge)) {
+    return new Error(
+      'Select one or more edges for edge lengths, or exactly two faces or edges for a distance.'
+    )
+  }
 
   // Name variable-less bodies after tag lookups, before argument insertions shift paths.
   for (const [index, name] of unnamedBodies) {
@@ -1474,72 +1463,92 @@ export function addDistanceGdt({
     modifiedAst.body[index] = declaration
   }
 
-  if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
-    insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
-  }
-  if (precision && 'variableName' in precision && precision.variableName) {
-    insertVariableAndOffsetPathToNode(precision, modifiedAst, mNodeToEdit)
-  }
-
-  const styleResult = processGdtStyleParameters({
-    modifiedAst,
-    nodeToEdit: mNodeToEdit,
-    wasmInstance,
-    framePosition,
-    framePlane,
-    leaderScale,
-    fontSize,
-  })
-  if (err(styleResult)) {
-    return styleResult
-  }
-
-  const targetExprs = targets.map((target) => target.expr)
-  const measurements =
-    mode === 'lengths'
-      ? deduplicateFaceExprs(targetExprs).map((expr) => [expr])
-      : [targetExprs]
-  const paths: PathToNode[] = []
-  const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
-  for (const exprs of measurements) {
-    // Calculated defaults contain no new argument variables; user variables were inserted once above.
-    const defaults = processGdtStyleParameters({
-      modifiedAst,
-      wasmInstance,
-      ...frameDefaults[mode === 'lengths' ? targetExprs.indexOf(exprs[0]) : 0],
-    })
-    if (err(defaults)) return defaults
-    const labeledArgs: LabeledArg[] =
-      mode === 'lengths'
-        ? [createLabeledArg('edges', createArrayExpression(exprs))]
-        : [createLabeledArg('from', exprs[0]), createLabeledArg('to', exprs[1])]
-    if (tolerance !== undefined)
-      labeledArgs.push(
-        createLabeledArg('tolerance', valueOrVariable(tolerance))
-      )
-    if (precision !== undefined)
-      labeledArgs.push(
-        createLabeledArg('precision', valueOrVariable(precision))
-      )
-    labeledArgs.push(...defaults.labeledArgs, ...styleResult.labeledArgs)
-    const call = createCallExpressionStdLibKw(
-      stdLibCall.name,
-      null,
-      labeledArgs,
-      undefined,
-      stdLibCall.modulePath
+  const measurements: DistanceMeasurement<ResolvedDistanceTarget>[] = []
+  if (targets.length === 2) {
+    measurements.push({ targets: [targets[0], targets[1]] })
+  } else {
+    const unique = new Set(
+      deduplicateFaceExprs(targets.map(({ expr }) => expr))
     )
-    const pathToNode = setCallInAst({
-      ast: modifiedAst,
-      call,
-      pathToEdit: mNodeToEdit,
-      pathIfNewPipe: undefined,
-      wasmInstance,
-    })
-    if (err(pathToNode)) return pathToNode
-    paths.push(pathToNode)
+    for (const target of targets) {
+      if (unique.delete(target.expr)) measurements.push({ targets: [target] })
+    }
   }
-  return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
+
+  function write(
+    frames = measurements,
+    resolvedFontSize = fontSize
+  ):
+    | Error
+    | { modifiedAst: Node<Program>; pathToNode: PathToNode | PathToNode[] } {
+    if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
+      insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
+    }
+    if (precision && 'variableName' in precision && precision.variableName) {
+      insertVariableAndOffsetPathToNode(precision, modifiedAst, mNodeToEdit)
+    }
+
+    const styleResult = processGdtStyleParameters({
+      modifiedAst,
+      nodeToEdit: mNodeToEdit,
+      wasmInstance,
+      framePosition,
+      framePlane,
+      leaderScale,
+      fontSize: resolvedFontSize,
+    })
+    if (err(styleResult)) {
+      return styleResult
+    }
+
+    const paths: PathToNode[] = []
+    const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
+    for (const { targets, ...frame } of frames) {
+      const exprs = targets.map((target) => target.expr)
+      // Calculated defaults contain no new argument variables; user variables were inserted once above.
+      const defaults = processGdtStyleParameters({
+        modifiedAst,
+        wasmInstance,
+        ...frame,
+      })
+      if (err(defaults)) return defaults
+      const labeledArgs: LabeledArg[] =
+        exprs.length === 1
+          ? [createLabeledArg('edges', createArrayExpression(exprs))]
+          : [
+              createLabeledArg('from', exprs[0]),
+              createLabeledArg('to', exprs[1]),
+            ]
+      if (tolerance !== undefined)
+        labeledArgs.push(
+          createLabeledArg('tolerance', valueOrVariable(tolerance))
+        )
+      if (precision !== undefined)
+        labeledArgs.push(
+          createLabeledArg('precision', valueOrVariable(precision))
+        )
+      labeledArgs.push(...defaults.labeledArgs, ...styleResult.labeledArgs)
+      const call = createCallExpressionStdLibKw(
+        stdLibCall.name,
+        null,
+        labeledArgs,
+        undefined,
+        stdLibCall.modulePath
+      )
+      const pathToNode = setCallInAst({
+        ast: modifiedAst,
+        call,
+        pathToEdit: mNodeToEdit,
+        pathIfNewPipe: undefined,
+        wasmInstance,
+      })
+      if (err(pathToNode)) return pathToNode
+      paths.push(pathToNode)
+    }
+    return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
+  }
+
+  return { measurements, write }
 }
 
 export function addPerpendicularityGdt({

@@ -2372,16 +2372,6 @@ export function getEdgeSelections(
   ]
 }
 
-export function isEdgeSelection(
-  selection: Selection | EnginePrimitiveSelection
-): boolean {
-  return isEnginePrimitiveSelection(selection)
-    ? selection.primitiveType === 'edge'
-    : selection.entityRef?.type === 'edge' ||
-        selection.artifact?.type === 'segment' ||
-        selection.artifact?.type === 'sweepEdge'
-}
-
 export function getSelectedPlaneAsNode(
   selection: Selections,
   variables: VariableMap,
