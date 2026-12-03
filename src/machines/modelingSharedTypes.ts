@@ -12,7 +12,7 @@ import type { Coords2d } from '@src/lang/util'
 import type { PathToNode } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { DefaultPlaneStr } from '@src/lib/planes'
-import type { Project } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
@@ -277,7 +277,7 @@ export type ModelingMachineInput = {
   wasmInstance: ModuleType
   commandBarActor: CommandBarActorType
   fileName?: string
-  projectRef?: { current: Project | undefined }
+  projectRef?: { current: LegacyProjectMetadata | undefined }
   canExportSolidWorks?: () => boolean
   store?: Store
 }

@@ -1519,10 +1519,8 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
-      this.loadedSceneGeneration = sceneGeneration
       this.rebuildSelectionTargets()
-      this.resetCameraIfPending()
-      this.onModelLoadSettled?.(true)
+      await this.settleModelLoad(sceneGeneration, isCurrent)
       return
     }
     this.rebuildSelectionTargets()
@@ -1531,10 +1529,9 @@ export class LocalRenderer {
         type: 'gltf',
         storage: 'binary',
         presentation: 'compact',
-        // Deployed engines still need this flag to link exported geometry to the artifact graph.
-        // It also stands in for the `geometry_uuids` extra, which older engines reject.
-        include_uuids: true,
-        extras: ['sketches', 'regions'],
+        tessellation: { mode: 'visual' },
+        // UUIDs link the exported geometry to the artifact graph.
+        extras: ['geometry_uuids', 'sketches', 'regions'],
       })
       if (!isCurrent()) return
 
@@ -1581,11 +1578,10 @@ export class LocalRenderer {
       const bounds = new Box3().setFromObject(gltf.scene)
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
-      this.resetCameraIfPending()
       this.invalidateBaseRender()
-      this.loadedSceneGeneration = sceneGeneration
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.onModelLoadSettled?.(true)
+      await this.settleModelLoad(sceneGeneration, isCurrent)
+      if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
       void applyFaceDepthBiasDeferred(
@@ -1616,13 +1612,29 @@ export class LocalRenderer {
     this.onModelLoadSettled?.()
   }
 
+  private async settleModelLoad(
+    sceneGeneration: number | null,
+    isCurrent: () => boolean
+  ) {
+    let framed = true
+    try {
+      await this.resetCameraIfPending()
+    } catch (error) {
+      reportRejection(error)
+      framed = false
+    }
+    if (!isCurrent()) return
+    this.loadedSceneGeneration = sceneGeneration
+    this.onModelLoadSettled?.(framed)
+  }
+
   /**
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
   resetCameraAfterModelLoad() {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera()
+      this.resetCamera().catch(reportRejection)
     } else {
       this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
     }
@@ -1636,15 +1648,15 @@ export class LocalRenderer {
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
     if (framing.reset === 'requested' || frameInitialModel) {
-      this.resetCamera()
+      return this.resetCamera()
     }
   }
 
   private resetCamera() {
-    resetCameraPosition({
+    return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
-    }).catch(reportRejection)
+    })
   }
 }
 
@@ -1726,27 +1738,6 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     )
     return planes
   }
-  const faceIdsBySolidMesh = new Map<number, number[]>()
-
-  for (const solid of brep.solids) {
-    const faceIds = solid.shells.flatMap(
-      ([shellIndex]) =>
-        brep.shells[shellIndex]?.faces.map(([faceIndex]) => faceIndex) ?? []
-    )
-    const primitiveCount =
-      gltf.parser.json.meshes?.[solid.mesh]?.primitives?.length ?? 0
-    if (faceIds.length !== primitiveCount) {
-      console.warn(
-        'B-rep face count does not match glTF mesh primitive count; face UUID assignment may be incorrect.',
-        {
-          meshIndex: solid.mesh,
-          faceCount: faceIds.length,
-          primitiveCount,
-        }
-      )
-    }
-    faceIdsBySolidMesh.set(solid.mesh, faceIds)
-  }
 
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
@@ -1758,8 +1749,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
 
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
-    const faceIndex = faceIdsBySolidMesh.get(meshIndex)?.[primitiveIndex]
-    const face = faceIndex === undefined ? undefined : brep.faces[faceIndex]
+    // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
+    const faceIndex: number | null | undefined =
+      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
+        ?.KITTYCAD?.faceIndex
+    const face =
+      typeof faceIndex === 'number' ? brep.faces[faceIndex] : undefined
     const uuid = face?.extras?.KITTYCAD?.uuid
     if (uuid) object.userData.faceUuid = uuid
     const plane = exportedFacePlane(

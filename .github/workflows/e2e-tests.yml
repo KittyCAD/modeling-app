@@ -280,20 +280,13 @@ jobs:
         if: ${{ always() && steps.git-check.outputs.modified == 'true' }}
         shell: bash
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add e2e/playwright/snapshot-tests.spec.ts-snapshots
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git remote set-url origin https://${GITHUB_ACTOR}:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
-          git fetch origin
-          echo "${GITHUB_HEAD_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_HEAD_REF}:refs/remotes/origin/${GITHUB_HEAD_REF}"
           git checkout "${GITHUB_HEAD_REF}"
-          git commit --message "Update snapshots" || true
-          git push
+          git commit --no-verify --message "Update snapshots" || true
           git push origin "${GITHUB_HEAD_REF}"
 
       - name: Track teardown (snapshots)
@@ -603,6 +596,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Electron binary
+        run: npx --no-install install-electron
 
       - name: Download browser cache
         uses: actions/cache@v6.1.0

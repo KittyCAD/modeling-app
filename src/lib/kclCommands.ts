@@ -8,7 +8,7 @@ import {
   addModuleImport,
   insertVariableAndOffsetPathToNode,
 } from '@src/lang/modifyAst'
-import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
+import { setLegacyExperimentalFeatures } from '@src/lib/kcl/modeling/legacyExperimentalFeatures'
 import { getNodeFromPath } from '@src/lang/queryAst'
 import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
 import {
@@ -161,43 +161,29 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         awaitWasmAndSubmit().catch(reportRejection)
 
         async function awaitWasmAndSubmit() {
-          if (typeof data === 'object' && 'level' in data) {
-            const newAst = setExperimentalFeatures(
-              commandProps.kclManager.code,
-              {
-                type: data.level,
-              },
-              await commandProps.kclManager.wasmInstancePromise
-            )
-            if (err(newAst)) {
-              toast.error(
-                `Failed to set file experimental features level: ${newAst.message}`
-              )
-              return
-            }
-            updateModelingState(
-              newAst,
-              EXECUTION_TYPE_REAL,
-              commandProps.kclManager
-            )
-              .then((result) => {
-                if (err(result)) {
-                  toast.error(
-                    `Failed to set file experimental features level: ${result.message}`
-                  )
-                  return
-                }
-
-                toast.success(
-                  `Updated file experimental features level to ${data.level}.`
-                )
-              })
-              .catch(reportRejection)
-          } else {
+          const level =
+            typeof data === 'object' && data !== null && 'level' in data
+              ? warningLevels.find((level) => level.type === data.level)
+              : undefined
+          if (!level) {
             toast.error(
-              'Failed to set experimental features level: no value provided to submit function. This is a bug.'
+              'Failed to set experimental features level: no valid value provided to submit function. This is a bug.'
             )
+            return
           }
+          const result = await setLegacyExperimentalFeatures(
+            commandProps.kclManager,
+            level
+          )
+          if (err(result)) {
+            toast.error(
+              `Failed to set file experimental features level: ${result.message}`
+            )
+            return
+          }
+          toast.success(
+            `Updated file experimental features level to ${level.type}.`
+          )
         }
       },
     },

@@ -91,11 +91,6 @@ jobs:
       - name: npm run test:browser --workspace=@kittycad/ui-components
         if: ${{ !cancelled() && github.event_name != 'schedule' }}
         run: |-
-          # The standalone browser suite is introduced by the Lit components PR.
-          if ! node -e 'process.exit(require("./packages/ui-components/package.json").scripts["test:browser"] ? 0 : 1)'; then
-            echo "No UI component browser suite is configured on this branch."
-            exit 0
-          fi
           npm exec -- playwright install --with-deps chromium
           rm -f test-results/junit.xml
           npm run test:browser --workspace=@kittycad/ui-components -- --reporter=list,junit || true # let TAB determine failure

@@ -191,7 +191,10 @@ export interface ElectronZooLaunchOptions {
 }
 
 /** Persist the tagged renderer choice; return whether the setting changed. */
-async function applyTestSceneMode(page: Page, localRendererEnabled?: boolean) {
+export async function applyTestSceneMode(
+  page: Page,
+  localRendererEnabled?: boolean
+) {
   if (localRendererEnabled === undefined) return false
   await page.waitForFunction(() =>
     window.app?.settings.actor.getSnapshot().matches('idle')
