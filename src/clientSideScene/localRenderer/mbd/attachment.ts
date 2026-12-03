@@ -1,0 +1,174 @@
+import type {
+  GdtLeaderPosition,
+  GdtTarget,
+} from '@rust/kcl-lib/bindings/Artifact'
+import type {
+  KITTYCAD_GLTF,
+  KITTYCAD_GLTF_BREP,
+} from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
+import { isErr } from '@src/lib/trap'
+import { isArray, isRecord } from '@src/lib/utils'
+import { Vector3 } from 'three'
+
+// Finds where an annotation attaches to its target. Other sources, such as
+// points the engine reports, can implement this later.
+export interface AttachmentResolver {
+  // The point in glTF world space (meters, Y up), or undefined when this
+  // resolver cannot place it.
+  resolve(target: GdtTarget, position: GdtLeaderPosition): Vector3 | undefined
+}
+
+type PlanarFace = {
+  origin: Vector3
+  xAxis: Vector3
+  yAxis: Vector3
+  // The face's extent along xAxis and yAxis, from origin.
+  min: [u: number, v: number]
+  max: [u: number, v: number]
+}
+
+// Places annotations on the B-rep in the exported GLB. Only planar faces so far.
+//
+// The engine evaluates the face's surface at the given fraction of the
+// surface's UV domain. The GLB does not include that domain, so this uses the
+// face's boundary instead, projected onto the surface's axes. The two match
+// when the surface was fitted to the face, but not when the face was trimmed
+// later, for example by a subtract that cut a corner off it.
+export class BrepAttachmentResolver implements AttachmentResolver {
+  private readonly faceIndices = new Map<string, number>()
+  private readonly planarFaces = new Map<number, PlanarFace | undefined>()
+
+  constructor(private readonly brep: KITTYCAD_GLTF_BREP) {
+    brep.faces.forEach((face, index) => {
+      const uuid = face.extras?.KITTYCAD?.uuid
+      if (uuid) {
+        this.faceIndices.set(uuid, index)
+      }
+    })
+  }
+
+  static fromGltf(gltf: KITTYCAD_GLTF): BrepAttachmentResolver | undefined {
+    const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+    return brep ? new BrepAttachmentResolver(brep) : undefined
+  }
+
+  resolve(target: GdtTarget, position: GdtLeaderPosition) {
+    if (target.type !== 'entity') {
+      return undefined
+    }
+    const faceIndex = this.faceIndices.get(target.id)
+    const face =
+      faceIndex === undefined ? undefined : this.planarFace(faceIndex)
+    const fraction = surfaceFraction(position)
+    if (face && fraction) {
+      const u = face.min[0] + fraction[0] * (face.max[0] - face.min[0])
+      const v = face.min[1] + fraction[1] * (face.max[1] - face.min[1])
+      return face.origin
+        .clone()
+        .addScaledVector(face.xAxis, u)
+        .addScaledVector(face.yAxis, v)
+    }
+    return undefined
+  }
+
+  private planarFace(index: number) {
+    if (!this.planarFaces.has(index)) {
+      this.planarFaces.set(index, computePlanarFace(this.brep, index))
+    }
+    return this.planarFaces.get(index)
+  }
+}
+
+// Where on a face's UV domain the engine evaluates it. On a planar face,
+// centroid and auto both use the middle.
+function surfaceFraction(
+  position: GdtLeaderPosition
+): [u: number, v: number] | undefined {
+  if (position.type === 'normalizedPos') {
+    return [clamp01(position.x), clamp01(position.y)]
+  }
+  if (position.type === 'centroid' || position.type === 'auto') {
+    return [0.5, 0.5]
+  }
+  // Step-from only applies to the far end of a dimension.
+  return undefined
+}
+
+function clamp01(value: number) {
+  return Math.min(Math.max(value, 0), 1)
+}
+
+// Export versions write a plane's axes as xAxis and yAxis or as axes.x and
+// axes.y, and its origin as origin or point (see exportedFacePlane). A plane
+// written as a normal and a point has no UV axes, so it can't be used.
+function planeFrame(
+  surface: unknown
+): Pick<PlanarFace, 'origin' | 'xAxis' | 'yAxis'> | undefined {
+  if (
+    isRecord(surface) &&
+    surface.type === 'plane' &&
+    isRecord(surface.plane)
+  ) {
+    const { plane } = surface
+    const axes = isRecord(plane.axes) ? plane.axes : undefined
+    const origin = toVector(plane.origin ?? plane.point)
+    const xAxis = toVector(plane.xAxis ?? axes?.x)
+    const yAxis = toVector(plane.yAxis ?? axes?.y)
+    if (origin && xAxis && yAxis && xAxis.lengthSq() && yAxis.lengthSq()) {
+      return { origin, xAxis: xAxis.normalize(), yAxis: yAxis.normalize() }
+    }
+  }
+  return undefined
+}
+
+function toVector(value: unknown): Vector3 | undefined {
+  const [x, y, z] = isArray(value) && value.length === 3 ? value : []
+  if (
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    typeof z === 'number' &&
+    [x, y, z].every(Number.isFinite)
+  ) {
+    return new Vector3(x, y, z)
+  }
+  return undefined
+}
+
+function computePlanarFace(
+  brep: KITTYCAD_GLTF_BREP,
+  index: number
+): PlanarFace | undefined {
+  const face = brep.faces[index]
+  const frame = face && planeFrame(brep.surfaces[face.surface[0]])
+  if (!frame) {
+    return undefined
+  }
+  const { origin, xAxis, yAxis } = frame
+  const min: [number, number] = [Infinity, Infinity]
+  const max: [number, number] = [-Infinity, -Infinity]
+  const offset = new Vector3()
+  for (const [loopIndex] of face.loops) {
+    for (const [edgeIndex] of brep.loops[loopIndex]?.edges ?? []) {
+      const edge = brep.edges[edgeIndex]
+      const curve = edge && brep.curves3D[edge.curve[0]]
+      const points = curve ? sampleEdge(edge, curve, brep.vertices) : []
+      if (isErr(points)) {
+        continue
+      }
+      for (const point of points) {
+        offset.subVectors(point, origin)
+        const u = offset.dot(xAxis)
+        const v = offset.dot(yAxis)
+        min[0] = Math.min(min[0], u)
+        min[1] = Math.min(min[1], v)
+        max[0] = Math.max(max[0], u)
+        max[1] = Math.max(max[1], v)
+      }
+    }
+  }
+  if (min[0] > max[0]) {
+    return undefined
+  }
+  return { origin, xAxis, yAxis, min, max }
+}

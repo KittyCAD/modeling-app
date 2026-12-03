@@ -32,6 +32,7 @@ import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
+import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import {
   SceneExecutionEvents,
@@ -205,6 +206,7 @@ type GpuResources = {
   planeRenderer: PlaneRenderer
   integerIdPicker: IntegerIdPicker
   selectionHighlightRenderer: SelectionHighlightRenderer
+  mbdRenderer: MbdRenderer
 }
 /** What LocalWebGPUScene last passed in, through the constructor or a setter. */
 type RendererSettings = {
@@ -700,6 +702,7 @@ export class LocalRenderer {
     )
     this.gpu?.planeRenderer.setTheme(theme)
     this.gpu?.sketchLineRenderer.setColor(getSketchLineColor(theme))
+    this.gpu?.mbdRenderer.setTheme(theme)
     this.invalidateBaseRender()
   }
 
@@ -758,6 +761,7 @@ export class LocalRenderer {
       gpu.sketchLineRenderer.dispose()
       gpu.integerIdPicker.dispose()
       gpu.selectionHighlightRenderer.dispose()
+      gpu.mbdRenderer.dispose()
       gpu.envMapLoader.dispose()
       gpu.renderer.domElement.remove()
       // The renderer frees its resources asynchronously, so the device has to outlive that.
@@ -942,6 +946,8 @@ export class LocalRenderer {
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
+    // Annotations can sit well outside the model.
+    depthBounds.union(gpu.mbdRenderer.getBounds())
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -967,6 +973,8 @@ export class LocalRenderer {
       renderer.setDrawingBufferSize(width, height, pixelRatio)
     }
 
+    // Before prepareDepth(), which fits the annotations where they are drawn.
+    gpu.mbdRenderer.updateView(camera)
     this.prepareDepth()
 
     const baseRendered = selectionHighlightRenderer.beginFrame(
@@ -1295,6 +1303,7 @@ export class LocalRenderer {
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
+    gpu?.mbdRenderer.clear()
     if (this.currentModel) {
       gpu?.scene.remove(this.currentModel)
       gpu?.edgeRenderer.removeFromParent()
@@ -1391,6 +1400,9 @@ export class LocalRenderer {
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
     integerIdPicker.setEdgesVisible(shouldHighlightEdges)
+    // Outside the GLB's scene, so annotations don't affect picking or model bounds.
+    const mbdRenderer = new MbdRenderer(theme)
+    mbdRenderer.addTo(scene)
     this.gpu = {
       renderer,
       device: device ?? null,
@@ -1408,6 +1420,7 @@ export class LocalRenderer {
         renderer,
         this.backgroundColor
       ),
+      mbdRenderer,
     }
 
     // updateLocalCamera() below matches this to the shared camera.
@@ -1575,6 +1588,8 @@ export class LocalRenderer {
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }
+      // When a new GLB is accepted: build the face lookup from the B-rep.
+      gpu?.mbdRenderer.setGeometry(gltf)
 
       this.rebuildSelectionTargets()
       const bounds = new Box3().setFromObject(gltf.scene)
@@ -1584,7 +1599,8 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       this.loadedSceneGeneration = sceneGeneration
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.onModelLoadSettled?.(true)
+      // Started before the annotations are awaited, so a newer execution that
+      // keeps this model still gets it.
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
       void applyFaceDepthBiasDeferred(
@@ -1599,6 +1615,17 @@ export class LocalRenderer {
           this.invalidateBaseRender()
         })
         .catch(reportRejection)
+      // Read the annotations, find their anchors in that lookup, lay them out
+      // and build the meshes. Awaited so the project thumbnail includes them.
+      await gpu?.mbdRenderer.update(
+        this.host.artifacts(),
+        this.host.defaultView()
+      )
+      // A newer execution settles its own load.
+      if (isCurrent()) {
+        this.invalidateBaseRender()
+        this.onModelLoadSettled?.(true)
+      }
     } catch (error) {
       if (isCurrent()) this.handleModelLoadError(error)
     }

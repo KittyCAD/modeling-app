@@ -104,6 +104,7 @@ it('mounts from an explicit host without app providers and releases only its ren
     sceneInfra: scene.sceneInfra,
     settingsActor: scene.settingsActor,
     artifacts: () => new Map(),
+    defaultView: () => ({}),
     defaultPlanes: () => ({
       xy: 'xy',
       yz: 'yz',

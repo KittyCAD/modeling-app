@@ -12,6 +12,7 @@ import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { Themes } from '@src/lib/theme'
 import {
+  Box3,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -110,6 +111,15 @@ function fakeGpu() {
       setSelection: vi.fn(),
       setBackgroundColor: vi.fn(),
       clearModel: vi.fn(),
+      dispose: vi.fn(),
+    },
+    mbdRenderer: {
+      setGeometry: vi.fn(),
+      update: vi.fn(() => Promise.resolve()),
+      updateView: vi.fn(),
+      setTheme: vi.fn(),
+      getBounds: vi.fn(() => new Box3()),
+      clear: vi.fn(),
       dispose: vi.fn(),
     },
   }
