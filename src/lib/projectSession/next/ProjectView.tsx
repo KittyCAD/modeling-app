@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderEndItemsFacet } from '@src/registry/contracts/appHeader'
 import { Logo } from '@src/components/Logo'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
@@ -33,10 +33,16 @@ const tempLayout: Layout = {
 }
 
 /** Minimal project chrome while the new route takes shape. */
-function ProjectHeader({ title }: { title: string }) {
+function ProjectHeader({
+  title,
+  session,
+}: {
+  title: string
+  session: OpenProjectSession
+}) {
   useSignals()
   const app = useApp()
-  const items = app.registry.get(appHeaderItemsFacet)
+  const items = app.registry.get(appHeaderEndItemsFacet)
   return (
     <header
       className={`flex shrink-0 select-none items-center gap-3 border-b b-4 py-2 [-webkit-app-region:drag] ${window.electron?.os.isMac ? 'pl-24 pr-3' : 'px-3'}`}
@@ -50,6 +56,7 @@ function ProjectHeader({ title }: { title: string }) {
           <Component
             key={id}
             app={app}
+            context={{ type: 'project', session }}
             className="inline-flex h-6 items-center gap-1.5 rounded border b-4 bg-2 px-2 text-xs text-default"
           />
         ))}
@@ -94,7 +101,7 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
   )
   return (
     <div className="flex h-screen flex-col bg-default text-default">
-      <ProjectHeader title={metadata.title} />
+      <ProjectHeader title={metadata.title} session={session} />
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode
           layout={layout}

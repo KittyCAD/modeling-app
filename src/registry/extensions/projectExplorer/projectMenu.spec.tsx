@@ -3,7 +3,7 @@ import type { App } from '@src/lib/app'
 import type { Project } from '@src/lib/project'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import getDesktopAppExtension from '@src/registry/extensions/getDesktopApp'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { contribute, provide, Registry, type InputOf } from 'plankton'
 import { signal } from '@preact/signals-core'
 import homeProjectsExtension from '@src/registry/extensions/homeProjects'
@@ -152,6 +152,11 @@ describe('project explorer project menu', () => {
       const downloadLink = await screen.findByTestId(
         'project-menu-get-desktop-app'
       )
+      expect(
+        within(screen.getByTestId('project-sidebar-menu')).getAllByRole(
+          'separator'
+        )
+      ).toHaveLength(2)
       expect(downloadLink).toHaveAttribute(
         'href',
         expect.stringContaining('/design-studio/download')
