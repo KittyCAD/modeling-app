@@ -919,6 +919,43 @@ describe('ConnectionManager', () => {
     }
   )
 
+  it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    const connection = addConnectedState(manager)
+    const send = vi.fn<Connection['send']>()
+    connection.send = send
+    const sendResponse = vi.fn(async () => {})
+    const addCommandLog = vi.spyOn(manager, 'addCommandLog')
+    const receive = manager.createMessageHandler({ sendResponse })
+
+    const snapshot = manager.takeSceneSnapshot()
+    const [request] = send.mock.calls[0]
+    if (request.type !== 'modeling_cmd_req') expect.fail('Expected a snapshot')
+    expect(request.cmd).toEqual({ type: 'take_snapshot', format: 'png' })
+    const reply = message({
+      success: true,
+      request_id: request.cmd_id,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'take_snapshot',
+            data: { contents: 'AQ==' },
+          },
+        },
+      },
+    })
+
+    receive(reply)
+    await expect(snapshot).resolves.toBe('AQ==')
+    receive(reply)
+    expect(manager.pendingCommands).toEqual({})
+    expect(manager.responseMap).toEqual({})
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(addCommandLog).toHaveBeenCalledTimes(1)
+  })
+
   it('awaits a scene batch and delivers subscriptions once in request order before completion', async () => {
     vi.useFakeTimers()
     const manager = createConnectionManager()

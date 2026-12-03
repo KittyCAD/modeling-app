@@ -133,41 +133,30 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   })
   // Rebuild from current source instead of replaying a queued execution from previous connection.
   kclManager.executeIsStale = null
-  await kclManager.executeCode()
-  // This prevents an old rebuild from restoring its camera onto a replacement connection.
-  if (engineCommandManager.connection !== connection) {
-    return
-  }
+  await kclManager.executeCode(undefined, {
+    frameScene: async () => {
+      if (engineCommandManager.connection !== connection) return
+      if (engineCommandManager.geometryOnly) {
+        sceneInfra.camControls.clearOldCameraState()
+        return
+      }
 
-  if (engineCommandManager.geometryOnly) {
-    sceneInfra.camControls.clearOldCameraState()
-    return
-  }
-  // TODO: resolve the ~12 remaining dependent playwright tests on this functions isPlaywright() check
-  // Once zoom to fit and view isometric work on empty scenes (only grid planes) we can improve the functions
-  // business logic
+      // A named view outlives the connection that showed it, and the new connection
+      // has neither its visibility nor its camera.
+      const restoredNamedViewCamera = await reapplyActiveViewAfterReconnect(
+        kclManager,
+        { restoreCamera: cameraState === undefined }
+      )
+      if (engineCommandManager.connection !== connection) return
 
-  // A named view outlives the connection that showed it, and the new connection
-  // has neither its visibility nor its camera.
-  const restoredNamedViewCamera = await reapplyActiveViewAfterReconnect(
-    kclManager,
-    { restoreCamera: cameraState === undefined }
-  )
-
-  if (engineCommandManager.connection !== connection) {
-    return
-  }
-
-  if (!cameraState && !restoredNamedViewCamera) {
-    await resetCameraPosition({
-      sceneInfra,
-      settingsActor,
-    })
-  }
-
-  // Since you reconnected you are not idle, clear the old camera state
-  sceneInfra.camControls.clearOldCameraState()
-  startTrackingActiveViewCamera(kclManager)
+      if (!cameraState && !restoredNamedViewCamera) {
+        await resetCameraPosition({ sceneInfra, settingsActor })
+        if (engineCommandManager.connection !== connection) return
+      }
+      sceneInfra.camControls.clearOldCameraState()
+      startTrackingActiveViewCamera(kclManager)
+    },
+  })
 }
 
 /**
