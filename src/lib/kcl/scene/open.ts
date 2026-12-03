@@ -31,6 +31,7 @@ import {
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { isErr } from '@src/lib/trap'
 import { isRecord } from '@src/lib/utils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -261,6 +262,52 @@ export async function openKclScene({
     return isErr(cause)
       ? cause
       : new Error('Unable to open the KCL scene', { cause })
+  }
+}
+
+/** Open a KCL scene without video or a viewport. */
+export async function openHeadlessKclScene({
+  wasm,
+  settings,
+  token,
+  signal,
+  kclVersion,
+  size,
+}: {
+  wasm: Promise<ModuleType>
+  settings: SettingsRegistryService
+  token: string
+  signal: AbortSignal
+  kclVersion: KclVersion
+  size: { width: number; height: number }
+}) {
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const connection = await connectScene({
+    manager,
+    token,
+    size,
+    presentation: 'streamed',
+    receiveVideo: false,
+    signal,
+    timeoutMs: 30_000,
+    kclVersion,
+  })
+  if (isErr(connection)) return connection
+  try {
+    const runtime = await createKclRuntime(wasm, manager, () =>
+      jsAppSettings(settings.current.peek())
+    )
+    return {
+      runtime,
+      send: connection.send,
+      dispose: async () => {
+        connection.dispose()
+        await runtime.dispose()
+      },
+    }
+  } catch (error) {
+    connection.dispose()
+    return Promise.reject(error)
   }
 }
 

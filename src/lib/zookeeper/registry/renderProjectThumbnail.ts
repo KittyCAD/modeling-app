@@ -1,13 +1,10 @@
 import { base64ToBytes } from '@src/lib/base64'
 import { getProjectInfo } from '@src/lib/desktop'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import fsZds from '@src/lib/fs-zds'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
-import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
-import { connectScene } from '@src/lib/kcl/scene/connection'
+import { openHeadlessKclScene } from '@src/lib/kcl/scene/open'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { PROJECT_THUMBNAIL_SIZE } from '@src/lib/screenshot'
-import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -60,28 +57,21 @@ export async function renderProjectThumbnail({
   )
   if (isErr(kclVersion)) return
 
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
-  const scene = await connectScene({
-    manager,
+  const scene = await openHeadlessKclScene({
+    wasm,
+    settings,
     token,
     size: PROJECT_THUMBNAIL_SIZE,
-    presentation: 'streamed',
-    receiveVideo: false,
     signal,
-    timeoutMs: 30_000,
     kclVersion,
   })
   if (isErr(scene)) {
     if (!signal.aborted) return Promise.reject(scene)
     return
   }
-  let runtime: Awaited<ReturnType<typeof createKclRuntime>> | undefined
   try {
-    runtime = await createKclRuntime(wasm, manager, () =>
-      jsAppSettings(settings.current.peek())
-    )
     if (signal.aborted) return
-    await runtime.execute({ src, files })
+    await scene.runtime.execute({ src, files })
     if (signal.aborted) return
     await scene.send({
       type: 'modeling_cmd_req',
@@ -110,7 +100,6 @@ export async function renderProjectThumbnail({
       return
     return base64ToBytes(result.resp.data.modeling_response.data.contents)
   } finally {
-    scene.dispose()
-    await runtime?.dispose()
+    await scene.dispose()
   }
 }

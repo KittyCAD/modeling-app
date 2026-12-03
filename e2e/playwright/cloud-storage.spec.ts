@@ -139,8 +139,14 @@ for (const startEmpty of [false, true]) {
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
+        const sharedProjects = page.getByRole('region', {
+          name: 'Shared Projects',
+        })
+        await sharedProjects
+          .getByRole('button', { name: 'Expand Shared Projects' })
+          .click()
         await expect(
-          cloudLibraries
+          sharedProjects
             .getByRole('region', {
               name: 'Shared Designs library',
               exact: true,

@@ -171,7 +171,7 @@ test.describe(
             return 'sizes' in layout ? layout.sizes : []
           })
         )
-        .toEqual([0, 50, 50])
+        .toEqual([70, 30])
       await cmdBar.expectState({ stage: 'commandBarClosed' })
     })
 

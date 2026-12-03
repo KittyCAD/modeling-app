@@ -257,9 +257,10 @@ test(
   'loads older Zookeeper history and reconnects without changing project files',
   { tag: tags },
   async ({ page, replay, fs, toolbar, editor }) => {
-    await expect(
-      page.getByText('Latest question 9', { exact: true })
-    ).toBeVisible()
+    const latestQuestion = page
+      .getByTestId('zookeeper-conversation-scroll')
+      .getByText('Latest question 9', { exact: true })
+    await expect(latestQuestion).toBeVisible()
     expect(replay.pageRequests).toBe(0)
     const loadOlder = page.getByRole('button', { name: 'Load older messages' })
     await loadOlder.scrollIntoViewIfNeeded()
@@ -280,9 +281,7 @@ test(
       .toBeLessThan(2)
     await expect.poll(() => fs.readFile(replay.mainFilePath, 'utf8')).toBe(code)
     await page.reload()
-    await expect(
-      page.getByText('Latest question 9', { exact: true })
-    ).toBeVisible()
+    await expect(latestQuestion).toBeVisible()
     await expect(loadOlder).toBeAttached()
     await expect(
       page.getByText('Older question', { exact: true })
@@ -313,7 +312,9 @@ test.describe('opt-in replay acceptance', () => {
         expect(sourceBytes).toBeGreaterThan(200_000_000)
         expect(sourceBytes).toBeLessThan(215_000_000)
         await expect(
-          page.getByText('Question 3899', { exact: true })
+          page
+            .getByTestId('zookeeper-conversation-scroll')
+            .getByText('Question 3899', { exact: true })
         ).toBeVisible({ timeout: 30_000 })
         expect(replay.connections).toBe(1)
         expect(replay.pageRequests).toBe(0)
@@ -365,7 +366,9 @@ test.describe('opt-in replay acceptance', () => {
       { tag: tags },
       async ({ page, replay, fs }) => {
         await expect(
-          page.getByText('Latest question 9', { exact: true })
+          page
+            .getByTestId('zookeeper-conversation-scroll')
+            .getByText('Latest question 9', { exact: true })
         ).toBeVisible({ timeout: 60_000 })
         expect(replay.initialDelayMs).toBeGreaterThanOrEqual(slowSetupMs)
         expect(replay.connections).toBe(1)

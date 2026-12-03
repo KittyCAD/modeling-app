@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
 const cloudLibrary = {
   id: 'cloud-personal',

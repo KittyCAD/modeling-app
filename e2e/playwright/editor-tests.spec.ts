@@ -462,7 +462,12 @@ my_var = 1 + 2`.replaceAll('\n', '')
       ).toBeVisible()
 
       // Hover over the line function
-      await page.getByText('line').first().hover()
+      await page.getByTestId('app-header').hover()
+      await expect(page.locator('.hover-tooltip')).toBeHidden()
+      await editor.codeContent
+        .getByText('line', { exact: true })
+        .first()
+        .hover()
       await expect(page.locator('.hover-tooltip')).toBeVisible()
       await expect(
         page.getByText('Extend the current sketch with a new straight line.')
@@ -1169,10 +1174,12 @@ sketch001 = startSketchOn(XZ)
     ) => {
       const initialCode = await editor.getCurrentCode()
       const initialPosition = await cameraPosition()
+      const start = await scene.convertPagePositionToStream(startX, startY)
+      const end = await scene.convertPagePositionToStream(endX, endY)
 
-      await page.mouse.move(startX, startY)
+      await page.mouse.move(start.x, start.y)
       await page.mouse.down({ button: 'middle' })
-      await page.mouse.move(endX, endY, { steps: 10 })
+      await page.mouse.move(end.x, end.y, { steps: 10 })
       await page.mouse.up({ button: 'middle' })
       await expect.poll(cameraPosition).not.toEqual(initialPosition)
 

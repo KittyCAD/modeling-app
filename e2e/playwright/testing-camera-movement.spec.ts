@@ -243,18 +243,20 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
       await sceneFixture.waitForSketchButtonEnabled()
+      const start = await sceneFixture.convertPagePositionToStream(900, 200)
+      const end = await sceneFixture.convertPagePositionToStream(900, 300)
 
       await test.step(`The menu should not show if we drag the mouse`, async () => {
-        await page.mouse.move(900, 200)
+        await page.mouse.move(start.x, start.y)
         await page.mouse.down({ button: 'right' })
-        await page.mouse.move(900, 300)
+        await page.mouse.move(end.x, end.y)
         await page.mouse.up({ button: 'right' })
 
         await expect(page.getByTestId('view-controls-menu')).not.toBeVisible()
       })
 
       await test.step(`The menu should show if we don't drag the mouse`, async () => {
-        await page.mouse.move(900, 200)
+        await page.mouse.move(start.x, start.y)
         await page.mouse.down({ button: 'right' })
         await page.mouse.up({ button: 'right' })
 
