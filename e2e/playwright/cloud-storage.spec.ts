@@ -25,10 +25,14 @@ const projectId = '12902000-0000-4000-8000-000000000091'
 
 test(
   'opens a read-only cloud project without initializing project metadata',
-  { tag: ['@web', '@browsers'] },
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    let zookeeperConnections = 0
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {
+      zookeeperConnections += 1
+    })
     remote.project.files['project.toml'] =
       'default_file = "main.kcl"\n[settings.modeling]\nbase_unit = "cm"\n'
     const originalFiles = { ...remote.project.files }
@@ -65,8 +69,29 @@ test(
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Create an editable copy' })
+      page
+        .getByTestId('app-header')
+        .getByRole('button', { name: 'Create an editable copy' })
     ).toBeVisible()
+
+    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const notice = zookeeper.getByRole('status')
+    await expect(notice.getByText('This project is read-only')).toBeVisible()
+    await expect(zookeeper.getByRole('alert')).toHaveCount(0)
+    await expect(
+      zookeeper.getByTestId('ml-ephant-conversation-input')
+    ).toBeHidden()
+    await notice
+      .getByRole('button', { name: 'Create an editable copy' })
+      .click()
+    await expect(
+      page
+        .getByTestId('command-bar-wrapper')
+        .getByRole('option', { name: 'Personal Cloud', exact: true })
+    ).toBeVisible()
+
+    expect(zookeeperConnections).toBe(0)
     expect(remote.uploads).toEqual([])
     expect(remote.project.files).toEqual(originalFiles)
   }
@@ -105,11 +130,12 @@ for (const startEmpty of [false, true]) {
         await page.goto('/home')
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
-        await expect(loading).toBeVisible()
-        release.resolve(undefined)
         const cloudLibraries = page.getByRole('region', {
           name: 'Cloud Libraries',
         })
+        await expect(loading).toBeVisible()
+        await expect(cloudLibraries).toBeHidden()
+        release.resolve(undefined)
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)

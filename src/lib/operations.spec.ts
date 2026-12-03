@@ -31,6 +31,7 @@ import {
   getOperationVariableName,
   groupNestedOperations,
   groupOperationTypeStreaks,
+  indexHideOperations,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -295,6 +296,21 @@ describe('operations.test.ts', () => {
 
       expect(result).toBeUndefined()
     })
+  })
+
+  it('keeps the first hide for each body across modules', () => {
+    const first = hideOperation('body-a')
+    const grouped = hideOperationOf({
+      type: 'Array',
+      value: [
+        { type: 'Solid', value: { artifactId: 'body-a' } },
+        { type: 'Solid', value: { artifactId: 'body-b' } },
+      ],
+    })
+    const hides = indexHideOperations({ map: { 0: [first], 1: [grouped] } })
+
+    expect(hides.get('body-a')).toBe(first)
+    expect(hides.get('body-b')).toBe(grouped)
   })
 
   // The fixtures have the following sources and purposes:

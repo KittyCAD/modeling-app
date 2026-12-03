@@ -1818,7 +1818,25 @@ describe('KclManager live operation updates', () => {
         })
         editor.addEventListener('execution-done', onExecutionDone)
         edit('@settings(kclVersion = 3.0)\nwidth = 1\n')
-        await editor.executeAst({ ast: createEmptyAst(), executionId: 101 })
+        const framingStarted = Promise.withResolvers<undefined>()
+        const framing = Promise.withResolvers<undefined>()
+        const frameScene = vi.fn(() => {
+          framingStarted.resolve(undefined)
+          return framing.promise
+        })
+        const execution = editor.executeAst({
+          ast: createEmptyAst(),
+          executionId: 101,
+          frameScene,
+        })
+        try {
+          await Promise.race([framingStarted.promise, execution])
+          expect(thumbnail).not.toHaveBeenCalled()
+          expect(frameScene).toHaveBeenCalledOnce()
+        } finally {
+          framing.resolve(undefined)
+          await execution
+        }
         expect(onExecutionDone).toHaveBeenCalledOnce()
         const capture = editor.captureProjectThumbnail
         expect(capture).toEqual(expect.any(Function))
@@ -4059,7 +4077,9 @@ describe('KclManager diagnostics', () => {
 
     await vi.advanceTimersByTimeAsync(1000)
 
-    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {})
+    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {
+      frameScene: expect.any(Function),
+    })
   })
 
   it('does not overwrite dirty editor state when an external reload resolves later', async () => {

@@ -1,4 +1,5 @@
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
+import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
 import {
   SceneExecutionEvents as KclManagerEvents,
@@ -225,6 +226,7 @@ interface ExecuteArgs {
   ast?: Node<Program>
   executionId?: number
   updateThumbnail?: boolean
+  frameScene?: () => Promise<void>
 }
 
 interface EditorFileSave {
@@ -337,6 +339,13 @@ export interface PendingFeatureTreeSourceSelection {
   range: [number, number, number]
 }
 
+/** A Modeling view lends its document and scene; the legacy file route continues to allocate them. */
+export interface KclManagerViewHost {
+  document: ModelingDocumentAdapter
+  sceneInfra: SceneInfra
+  publishState: (state: ExecState) => void
+}
+
 export class KclManager extends File {
   // SYSTEM DEPENDENCIES
 
@@ -374,6 +383,9 @@ export class KclManager extends File {
   }
   private closed = false
   private fileSelectionGeneration = 0
+  get hasDocumentHost() {
+    return this.viewHost !== undefined
+  }
   readonly systemDeps: ProjectSystemDeps
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
   /** React publishes modeling snapshots for consumers such as Named Views. */
@@ -583,8 +595,8 @@ export class KclManager extends File {
   redoDepth = signal(0)
   historyOperationInProgress = signal(false)
   private updateHistoryDepth = (state = this._editorView.state) => {
-    const localUndo = undoDepth(state)
-    const localRedo = redoDepth(state)
+    const localUndo = undoDepth(this.viewHost?.document.state ?? state)
+    const localRedo = redoDepth(this.viewHost?.document.state ?? state)
     const globalUndo = this._globalHistoryView.undoDepth
     const globalRedo = this._globalHistoryView.redoDepth
 
@@ -826,6 +838,29 @@ export class KclManager extends File {
   private set execState(execState) {
     this._execState.value = execState
     this.variables = execState.variables
+    if (!this.closed) this.viewHost?.publishState(execState)
+  }
+
+  /** Adopt the executor's completed model before the view's machine starts handling it. */
+  adoptExecution(code: string, ast: Node<Program>, state: ExecState) {
+    if (this.closed) return
+    this.ast = ast
+    this.execState = state
+    this.lastSuccessfulVariables = state.variables
+    this.lastSuccessfulOperations = state.operations
+    this.lastSuccessfulCode = code
+    this.markCodeAsExecuted(code)
+    this.setArtifactGraphState(state.artifactGraph)
+    this.dispatchUpdateOperations(
+      getOperationsForCurrentFile({
+        operationsByModule: state.operations,
+        filenames: state.filenames,
+        currentPath: this.path,
+      })
+    )
+    this.rustContext
+      .adoptExecutedProject(state.defaultPlanes, state.engineSceneGeneration)
+      .catch(reportRejection)
   }
 
   private clearNamedViews() {
@@ -1070,6 +1105,7 @@ export class KclManager extends File {
     sceneGraphDelta: SceneGraphDelta,
     options: { refreshLintDiagnostics?: boolean } = {}
   ): void {
+    if (this.closed) return
     const execState = execStateFromRust(sceneGraphDelta.exec_outcome)
 
     this.diagnostics = []
@@ -1296,6 +1332,7 @@ export class KclManager extends File {
   }
 
   setEditorAutomaticallyRender(shouldAutomaticallyRender: boolean) {
+    if (this.viewHost) return
     if (this._automaticallyRenderEnabled === shouldAutomaticallyRender) {
       return
     }
@@ -1544,14 +1581,18 @@ export class KclManager extends File {
           })
         }
       } else {
-        await this.executeCode(newCode, executionOptions)
-        if (!isCurrent()) return
-        if (shouldResetCamera) {
-          await resetCameraAfterExecution({
-            sceneInfra: this.sceneInfra,
-            settingsActor: this.systemDeps.settings,
-          })
-        }
+        await this.executeCode(newCode, {
+          ...executionOptions,
+          ...(shouldResetCamera && {
+            frameScene: async () => {
+              if (!isCurrent()) return
+              await resetCameraAfterExecution({
+                sceneInfra: this.sceneInfra,
+                settingsActor: this.systemDeps.settings,
+              })
+            },
+          }),
+        })
       }
     } catch (error) {
       console.error('Error when updating Rust state after user edit:', error)
@@ -1915,7 +1956,9 @@ export class KclManager extends File {
   })()
 
   private createEditorExtensions() {
-    const shouldAutomaticallyRender = this.getAutomaticallyRenderSetting()
+    const shouldAutomaticallyRender = this.viewHost
+      ? true
+      : this.getAutomaticallyRenderSetting()
     this._automaticallyRenderEnabled = shouldAutomaticallyRender
 
     return [
@@ -1966,7 +2009,7 @@ export class KclManager extends File {
       executionCompartment.of(
         this.getExecutionExtension(shouldAutomaticallyRender)
       ),
-      this.writeToFileListener,
+      this.viewHost ? [] : this.writeToFileListener,
       this.sketchModeDirectEditHistoryExtension,
       this.syntheticHistoryCommitExtension,
       this.sketchCheckpointHistoryExtension,
@@ -2080,7 +2123,8 @@ export class KclManager extends File {
     path: string,
     initialCode: string,
     systemDeps: ProjectSystemDeps,
-    fileId = 0
+    fileId = 0,
+    private readonly viewHost?: KclManagerViewHost
   ) {
     super(path, systemDeps.textFileIO, fileId)
     // Remove obsolete persisted drafts, including files not opened this session.
@@ -2097,11 +2141,13 @@ export class KclManager extends File {
       getSettingsFromActorContext(this.systemDeps.settings)
     this.engineCommandManager = this.systemDeps.engineCommandManager
     this.rustContext = this.systemDeps.rustContext
-    this.sceneInfra = new SceneInfra(
-      this.engineCommandManager,
-      systemDeps.wasmInstancePromise,
-      getSettings
-    )
+    this.sceneInfra =
+      viewHost?.sceneInfra ??
+      new SceneInfra(
+        this.engineCommandManager,
+        systemDeps.wasmInstancePromise,
+        getSettings
+      )
     this.sceneEntitiesManager = new SceneEntities(
       this.engineCommandManager,
       this.sceneInfra,
@@ -2115,11 +2161,34 @@ export class KclManager extends File {
       fsHistoryExtension(),
       zookeeperHistoryExtension(),
     ])
-    this._editorView = this.createEditorView(initialCode)
+    this._editorView = viewHost
+      ? viewHost.document.createView(
+          this.createEditorExtensions(),
+          (effect) =>
+            effect.is(sketchCheckpointHistoryEffect) ||
+            effect.is(syntheticHistoryCommitEffect) ||
+            effect.is(directSketchHistoryMarkerEffect),
+          (effect, transaction) => {
+            if (effect.is(syntheticHistoryCommitEffect))
+              return {
+                before: effect.value.undoCode,
+                after: effect.value.redoCode,
+              }
+            if (effect.is(sketchCheckpointHistoryEffect))
+              return {
+                before: this.lastCommittedCode,
+                after: transaction.state.doc.toString(),
+              }
+            return undefined
+          }
+        )
+      : this.createEditorView(initialCode)
     // TODO: Delete this._code, only derive from the editorView's doc
     this._code.value = initialCode
     this.markFileCodeAsSynced(initialCode)
-    this._globalHistoryView.registerLocalHistoryTarget(this._editorView)
+    if (viewHost) this.lastCommittedCode = initialCode
+    if (!viewHost)
+      this._globalHistoryView.registerLocalHistoryTarget(this._editorView)
     this.disposeGlobalHistorySubscription =
       this._globalHistoryView.subscribeToHistoryChanges(() => {
         this.updateHistoryDepth()
@@ -2130,6 +2199,7 @@ export class KclManager extends File {
 
     this.systemDeps.wasmInstancePromise
       .then(async (wasmInstance) => {
+        if (this.closed) return
         this._kclVersion = getKclVersion(wasmInstance)
         if (typeof wasmInstance === 'string') {
           this.wasmInitFailed = true
@@ -2170,6 +2240,10 @@ export class KclManager extends File {
     this.disposeSettings = undefined
     this.disposeGlobalHistorySubscription?.()
     this.unwatch()
+    if (this.viewHost) {
+      this.viewHost.document.suspend()
+      this._globalHistoryView.destroy()
+    }
   }
 
   private cloudSnapshotGeneration = 0
@@ -2414,7 +2488,6 @@ export class KclManager extends File {
     const path = this.path
     let completion: ExecutionCompletionStatus = 'cleanup'
     let completedExecution: KclExecutionDoneDetail | undefined
-    let thumbnailDirectory: string | undefined
     this.scenePreferencesChangedDuringExecution = false
 
     try {
@@ -2559,12 +2632,15 @@ export class KclManager extends File {
       // Cloud thumbnails join the next editor save or flush after inactivity.
       const project = this.systemDeps.project.peek()
       const isCurrentEntrypoint = () =>
-        !this.closed &&
-        this.path === pathThatExecuted &&
+        isCurrent() &&
+        this.engineCommandManager.connection === connection &&
         this.code === codeThatExecuted &&
         this.systemDeps.project.peek()?.path === project?.path &&
         pathThatExecuted === this.systemDeps.project.peek()?.default_file
+      // View-owned managers receive naming metadata, not thumbnail ownership.
+      // Project-level capture is separate from the legacy file-route workflow.
       if (
+        !this.viewHost &&
         args.updateThumbnail !== false &&
         sourceChanged &&
         !isInterrupted &&
@@ -2576,8 +2652,6 @@ export class KclManager extends File {
           if (isCurrentEntrypoint())
             this.requestProjectThumbnail(project.path, renderedCanvas)
         }
-        if (!this.engineCommandManager.geometryOnly)
-          thumbnailDirectory = project.path
       }
 
       completedExecution = {
@@ -2639,29 +2713,35 @@ export class KclManager extends File {
         this.notifyExecutionCompletion(completion)
         finishExecution()
         if (completedExecution && isCurrent()) {
-          // The local renderer only loads a completed scene while execution is idle.
-          this.dispatchEvent(
-            new CustomEvent<KclExecutionDoneDetail>(
-              KclManagerEvents.ExecutionDone,
-              {
-                detail: completedExecution,
-              }
-            )
-          )
+          try {
+            // Request any local camera reset before the renderer loads the model.
+            // Streamed resets finish here before the engine snapshot is requested.
+            if (
+              args.frameScene &&
+              this.engineCommandManager.connection === connection
+            ) {
+              await args.frameScene()
+            }
+          } finally {
+            if (isCurrent()) {
+              this.dispatchEvent(
+                new CustomEvent<KclExecutionDoneDetail>(
+                  KclManagerEvents.ExecutionDone,
+                  { detail: completedExecution }
+                )
+              )
+            }
+          }
         }
       }
     }
-    if (
-      thumbnailDirectory &&
-      this.path === path &&
-      this.engineCommandManager.connection === connection
-    ) {
+    if (!this.engineCommandManager.geometryOnly && isCurrent()) {
       this.captureProjectThumbnail?.()
     }
   }
 
   /** The editor owns pending frame capture across execution, close and file switches. */
-  requestProjectThumbnail(
+  private requestProjectThumbnail(
     directory: string,
     renderedCanvas?: HTMLCanvasElement
   ) {
@@ -2670,6 +2750,7 @@ export class KclManager extends File {
     this.cancelThumbnailCapture?.()
     const path = this.path
     const code = this.code
+    const connection = this.engineCommandManager.connection
     const session = this.engineCommandManager.engineSessionId
     const generation = this._engineSceneGeneration.value
     const localRenderer = this.sceneInfra.localRenderer
@@ -2677,10 +2758,12 @@ export class KclManager extends File {
       fileOperations: this.systemDeps.fileOperations,
       projectDirectoryWithoutEndingSlash: directory,
       writeThumbnail: this.systemDeps.projectSession?.writeThumbnail,
-      renderedCanvas,
+      source:
+        renderedCanvas ?? (() => this.engineCommandManager.takeSceneSnapshot()),
       isCurrent: () =>
         !this.closed &&
         !this.isExecuting &&
+        this.engineCommandManager.connection === connection &&
         this.sceneSettingsActive.peek() &&
         this.path === path &&
         this.code === code &&
@@ -2764,7 +2847,7 @@ export class KclManager extends File {
   }
   async executeCode(
     newCode = this.codeSignal.value,
-    options: Pick<ExecuteArgs, 'updateThumbnail'> = {}
+    options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
     const path = this.path
@@ -2796,6 +2879,7 @@ export class KclManager extends File {
       // By clearing the AST we indicate to our callers that there was an issue with execution and
       // the pre-execution state should be restored.
       this.clearAst()
+      await options.frameScene?.()
       return
     }
     clearTimeout(this.executionTimeoutId)
@@ -3073,7 +3157,7 @@ export class KclManager extends File {
   get modelingState(): StateFrom<typeof modelingMachine> | null {
     return this._modelingState.value
   }
-  set modelingState(state: StateFrom<typeof modelingMachine>) {
+  set modelingState(state: StateFrom<typeof modelingMachine> | null) {
     this._modelingState.value = state
   }
   get highlightRange(): Array<[number, number]> {
@@ -3156,7 +3240,7 @@ export class KclManager extends File {
   }
 
   private startWatchingSettings() {
-    if (this.disposeSettings) return
+    if (this.viewHost || this.disposeSettings) return
     this.disposeSettings = this.watchSettings()
   }
 
@@ -3540,10 +3624,12 @@ export class KclManager extends File {
     )
   }
   undo() {
-    this._globalHistoryView.undo(this._editorView)
+    if (this.viewHost) this.viewHost.document.undo()
+    else this._globalHistoryView.undo(this._editorView)
   }
   redo() {
-    this._globalHistoryView.redo(this._editorView)
+    if (this.viewHost) this.viewHost.document.redo()
+    else this._globalHistoryView.redo(this._editorView)
   }
   synchronizeLocalHistoryAfterDirectGlobalRedo() {
     if (!this.restoredEditorHistoryOnLastFileSwitch) {
@@ -4002,6 +4088,7 @@ export class KclManager extends File {
     options: Partial<UpdateCodeEditorOptions> = KclManager.defaultUpdateCodeEditorOptions,
     additionalSpec?: UpdateCodeEditorAdditionalSpec
   ): void {
+    if (this.closed) return
     const resolvedOptions: UpdateCodeEditorOptions = Object.assign(
       structuredClone(KclManager.defaultUpdateCodeEditorOptions),
       options
@@ -4126,6 +4213,7 @@ export class KclManager extends File {
     requestedDocumentVersion = this._documentVersion,
     options: { suppressConflictToast?: boolean } = {}
   ) {
+    if (this.viewHost) return
     if (this.path !== '') {
       this.systemDeps.projectSession?.editorChanged(this.path)
       // KclManager is reused across file navigation. Bind this save to the

@@ -1,13 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
 import { FileSaveStatus } from '@src/components/FileSaveStatus'
 import type { App } from '@src/lib/app'
-import { selectCommand } from '@src/lib/commandUtils'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import { commandSystemService } from '@src/registry/contracts/commands'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
 import { projectSession } from '@src/registry/contracts/projectSession'
 
 export function SaveStatusHeaderItem({ app }: { app: Pick<App, 'registry'> }) {
@@ -15,37 +9,17 @@ export function SaveStatusHeaderItem({ app }: { app: Pick<App, 'registry'> }) {
   const session = app.registry.optional(projectSession)
   if (!session) return null
   const path = session.project.value?.path
-  const project = path
-    ? findHomeProjectByPath(
-        app.registry.observe(homeProjectEntriesFacet).value,
-        path
-      )
-    : undefined
-  const canCopy =
-    project &&
-    !project.readWriteAccess &&
-    app.registry
-      .optional(homeProjectActionsService)
-      ?.canDuplicateToLibrary(project)
   return (
     <FileSaveStatus
       project={session.project}
       storageFor={session.storageFor}
       retrySave={session.retrySave}
       readOnlyAction={
-        canCopy && (
-          <button
-            type="button"
-            onClick={() =>
-              selectCommand(app.registry.required(commandSystemService), {
-                groupId: 'projects',
-                name: 'Duplicate project',
-                argDefaultValues: { project: project.id },
-              })
-            }
-          >
-            Create an editable copy
-          </button>
+        path && (
+          <CreateEditableCopyButton
+            registry={app.registry}
+            projectPath={path}
+          />
         )
       }
     />

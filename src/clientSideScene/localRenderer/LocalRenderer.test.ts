@@ -206,15 +206,22 @@ describe('exported face planes', () => {
     const gltf = {
       scene,
       parser: {
-        json: { meshes: [{ primitives: [{}] }] },
+        json: {
+          meshes: [
+            { primitives: [{ extras: { KITTYCAD: { faceIndex: 1 } } }] },
+          ],
+        },
         associations: new Map([[mesh, { meshes: 0, primitives: 0 }]]),
       },
       userData: {
         gltfExtensions: {
           KITTYCAD_boundary_representation: {
-            solids: [{ mesh: 0, shells: [[0, 1]] }],
-            shells: [{ faces: [[0, 1]] }],
             faces: [
+              // No triangles, so it has no primitive
+              {
+                surface: [0, 1],
+                extras: { KITTYCAD: { uuid: 'empty-face' } },
+              },
               {
                 surface: [0, 1],
                 extras: { KITTYCAD: { uuid: 'planar-face' } },
@@ -603,8 +610,8 @@ describe('local GLB loading', () => {
           type: 'gltf',
           storage: 'binary',
           presentation: 'compact',
-          include_uuids: true,
-          extras: ['sketches', 'regions'],
+          tessellation: { mode: 'visual' },
+          extras: ['geometry_uuids', 'sketches', 'regions'],
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
@@ -623,6 +630,24 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('reports the new model only after camera framing finishes', async () => {
+    const f = fixture()
+    const framing = Promise.withResolvers<undefined>()
+    vi.mocked(resetCameraPosition).mockReturnValueOnce(framing.promise)
+    try {
+      f.done()
+      await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
+      expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+      framing.resolve(undefined)
+      await vi.waitFor(() =>
+        expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
+      )
+    } finally {
+      framing.resolve(undefined)
+      f.renderer.dispose()
+    }
+  })
 
   it('keeps the scene camera when a local presentation is recreated, while allowing explicit resets', async () => {
     const claimInitialCameraFrame = vi

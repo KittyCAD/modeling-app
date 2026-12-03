@@ -103,6 +103,7 @@
     "build:wasm": "./scripts/build-wasm.sh",
     "build:wasm:windows": "powershell -ExecutionPolicy Bypass -File ./scripts/build-wasm.ps1",
     "build:wasm:dev": "./scripts/build-wasm-dev.sh",
+    "build:wasm:dev:only": "node scripts/build-wasm-dev-only.mjs",
     "build:wasm:dev:windows": "powershell -ExecutionPolicy Bypass -File ./scripts/build-wasm-dev.ps1",
     "bindings:generate": "./scripts/generate-bindings.sh",
     "bindings:update": "npm run bindings:generate && ./scripts/update-expected-bindings.sh",

@@ -457,6 +457,7 @@ describe('settingsMachine', () => {
 
   it('updates the rendering style command when switching renderers', async () => {
     const initialSettings = createSettings()
+    initialSettings.modeling.useLocalRenderer.user = false
     initialSettings.commandBar.includeSettings.user = true
     const wasmInstancePromise = Promise.resolve({} as ModuleType)
     const commandBarActor = createActor(commandBarMachine, {

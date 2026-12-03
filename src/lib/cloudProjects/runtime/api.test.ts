@@ -408,6 +408,34 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
 })
 
 describe('cloud thumbnail HTTP contract (mocked fetch)', () => {
+  test('reads the new thumbnail after a project revision changes', async () => {
+    let storedThumbnail = new Uint8Array([1])
+    let cachedThumbnail: typeof storedThumbnail | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_url, init) => {
+        if (!cachedThumbnail || init?.cache === 'reload') {
+          cachedThumbnail = storedThumbnail
+        }
+        return new Response(cachedThumbnail, {
+          headers: {
+            'content-type': 'image/png',
+            'cache-control': 'private, max-age=60, stale-while-revalidate=600',
+          },
+        })
+      })
+    )
+    const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
+    const project = { id: 'project', revision: '1' }
+    await expect(getRemoteProjectThumbnailUrl(config, project)).resolves.toBe(
+      'data:image/png;base64,AQ=='
+    )
+    storedThumbnail = new Uint8Array([2])
+    await expect(
+      getRemoteProjectThumbnailUrl(config, { ...project, revision: '2' })
+    ).resolves.toBe('data:image/png;base64,Ag==')
+  })
+
   test('fetches protected Zoo thumbnail URLs with cloud auth', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(new Uint8Array([1, 2, 3]), {
