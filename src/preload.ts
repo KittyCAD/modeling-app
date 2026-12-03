@@ -1,5 +1,6 @@
 import path from 'path'
 import fs from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import packageJson from '@root/package.json'
 import type { MachinesListing } from '@src/lib/MachineManager'
@@ -280,7 +281,42 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
   }
 }
 
+function requiresNativeValidation() {
+  try {
+    const config = JSON.parse(
+      readFileSync(process.env.ZDS_STEP_CASCADE_CONFIG || '', 'utf8')
+    )
+    return Boolean(config.native_zoo_cli)
+  } catch {
+    // A missing launch configuration cannot authorize reuse of a locally scored result.
+    return true
+  }
+}
+
 contextBridge.exposeInMainWorld('electron', {
+  stepCascade:
+    process.env.ZDS_STEP_CASCADE_RUNNER || process.env.ZDS_STEP_CASCADE_CONFIG
+      ? {
+          requiresNativeValidation: requiresNativeValidation(),
+          requiresDesktopValidation: true,
+          run: (
+            id: string,
+            attempt: number,
+            mode: import('@root/interface').StepCascadeMode,
+            bytes: Uint8Array,
+            expectedFiles?: Record<string, string>
+          ) =>
+            ipcRenderer.invoke(
+              'step-cascade.run',
+              id,
+              attempt,
+              mode,
+              bytes,
+              expectedFiles
+            ),
+          cancel: (id: string) => ipcRenderer.invoke('step-cascade.cancel', id),
+        }
+      : undefined,
   startDeviceFlow,
   loginWithDeviceFlow,
   // Passing fs directly is not recommended since it gives a lot of power

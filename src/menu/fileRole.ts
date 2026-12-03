@@ -156,7 +156,7 @@ export const modelingFileRole = (
         },
       },
       {
-        label: 'Convert File to Editable KCL… (Experimental)',
+        label: 'Convert',
         id: 'File.Import STEP as editable KCL',
         click: () => {
           typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {

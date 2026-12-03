@@ -48,6 +48,212 @@ function memory(initial: StepConversion[] = []): ConversionStorage {
 }
 
 describe('application-owned STEP conversion queue', () => {
+  test.each(['failed', 'needs-credits', 'completed'] as const)(
+    'retries a saved %s desktop conversion from the original STEP only on explicit hosted approval',
+    async (status) => {
+      const previous = {
+        ...job(status),
+        attempts: 2,
+        backend: 'cascade' as const,
+        allowFallback: true,
+        allowAutoRepair: true,
+        files: { 'main.kcl': 'oldCut = 3mm' },
+        savedPath: '/project/converted-old/main.kcl',
+      }
+      const runner = vi.fn().mockResolvedValue(result)
+      const queue = new StepConversionQueue(memory([previous]), runner)
+      await queue.configure('owner', 'token')
+      await queue.retry(previous.id)
+      expect(runner).not.toHaveBeenCalled()
+      await queue.retryWithZookeeper(previous.id)
+      await vi.waitFor(() => expect(runner).toHaveBeenCalledOnce())
+      await vi.waitFor(() =>
+        expect(queue.getSnapshot()[0].status).toBe('completed')
+      )
+      expect(runner).toHaveBeenCalledTimes(1)
+      const [newJob, token] = runner.mock.calls[0]
+      expect(token).toBe('token')
+      expect(newJob).toMatchObject({
+        id: previous.id,
+        ownerId: previous.ownerId,
+        projectPath: previous.projectPath,
+        backend: 'hosted',
+        attempts: 3,
+        allowAutoRepair: false,
+        allowFallback: false,
+      })
+      expect(newJob.source).toBe(previous.source)
+      expect(newJob.files).toBeUndefined()
+      expect(newJob.savedPath).toBeUndefined()
+      expect(queue.getSnapshot()).toHaveLength(1)
+      expect(queue.getSnapshot()[0].files).toEqual(result.files)
+    }
+  )
+  test('keeps an unverifiable source and a different account’s conversion out of hosted retry', async () => {
+    const runner = vi.fn()
+    const blocked = {
+      ...job('failed'),
+      backend: 'cascade' as const,
+      error:
+        'STEP conversion returned no verified project (source_unverifiable).',
+    }
+    const other = {
+      ...job('failed'),
+      id: 'other',
+      backend: 'cascade' as const,
+      ownerId: 'another-owner',
+    }
+    const queue = new StepConversionQueue(memory([blocked, other]), runner)
+    await queue.configure('owner', 'token')
+    await queue.retryWithZookeeper(blocked.id)
+    await queue.retryWithZookeeper(other.id)
+    expect(queue.getSnapshot()).toEqual([blocked])
+    expect(runner).not.toHaveBeenCalled()
+  })
+  test('an explicitly free verification of a saved result never starts a paid repair', async () => {
+    vi.stubGlobal('electron', {
+      stepCascade: {
+        requiresNativeValidation: true,
+        requiresDesktopValidation: true,
+      },
+    })
+    try {
+      const previous = {
+        ...job('completed'),
+        attempts: 1,
+        backend: 'cascade' as const,
+        allowFallback: true,
+        allowAutoRepair: true,
+        nativeVerified: true,
+        files: result.files,
+      }
+      const runner = vi.fn().mockResolvedValue({
+        repairState: 'available',
+        error: 'Desktop interpreter failed',
+      })
+      const queue = new StepConversionQueue(memory([previous]), runner)
+      await queue.configure('owner', 'token')
+      await queue.verifyNative(previous.id)
+      await vi.waitFor(() =>
+        expect(queue.getSnapshot()[0].status).toBe('failed')
+      )
+      expect(runner).toHaveBeenCalledTimes(1)
+      expect(queue.getSnapshot()[0].repairState).toBe('available')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('reopening an interrupted paid job checks its native failure without spending again', async () => {
+    const inspect = vi.fn().mockResolvedValue({ repairState: 'available' })
+    vi.stubGlobal('electron', { stepCascade: { run: inspect } })
+    try {
+      const interrupted = {
+        ...job('running'),
+        backend: 'cascade' as const,
+        attempts: 1,
+        allowFallback: true,
+        allowAutoRepair: true,
+      }
+      const runner = vi.fn()
+      const queue = new StepConversionQueue(memory([interrupted]), runner)
+      await queue.configure('owner', 'token')
+      expect(inspect).toHaveBeenCalledWith(
+        'job',
+        1,
+        'check-native-repair',
+        expect.any(Uint8Array)
+      )
+      expect(queue.getSnapshot()[0]).toMatchObject({
+        status: 'failed',
+        repairState: 'available',
+        allowAutoRepair: false,
+      })
+      expect(runner).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('a fresh attempt opens the new geometry after an older saved project failed verification', async () => {
+    const stale = {
+      ...job('failed'),
+      files: { 'main.kcl': 'oldCut = 3mm' },
+      savedPath: '/project/converted-old/main.kcl',
+      nativeVerified: true,
+    }
+    const queue = new StepConversionQueue(
+      memory([stale]),
+      vi.fn().mockResolvedValue({ ...result, nativeVerified: true })
+    )
+    await queue.configure('owner', 'token')
+    await queue.retry('job')
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()[0].status).toBe('completed')
+    )
+    expect(queue.getSnapshot()[0].files).toEqual(result.files)
+    expect(queue.getSnapshot()[0].savedPath).toBeUndefined()
+  })
+  test.each([true, false])(
+    'keeps the repair on the same attempt with upfront authorization %s',
+    async (authorize) => {
+      const storage = memory([
+        { ...job('needs-credits'), backend: 'cascade', attempts: 1 },
+      ])
+      const runner = vi
+        .fn()
+        .mockResolvedValueOnce({
+          repairState: 'available',
+          error: 'Cut failed',
+        })
+        .mockResolvedValueOnce({ ...result, nativeVerified: true })
+      const queue = new StepConversionQueue(storage, runner)
+      await queue.configure('owner', 'token')
+      await queue.approveFallback('job', authorize)
+      if (!authorize) {
+        await vi.waitFor(() =>
+          expect(queue.getSnapshot()[0].status).toBe('failed')
+        )
+        expect(runner).toHaveBeenCalledTimes(1)
+        await queue.repairNative('job')
+      }
+      await vi.waitFor(() =>
+        expect(queue.getSnapshot()[0].status).toBe('completed')
+      )
+      expect(runner).toHaveBeenCalledTimes(2)
+      expect(runner.mock.calls[1][0]).toMatchObject({
+        repairNative: true,
+        attempts: 1,
+        allowAutoRepair: false,
+      })
+      expect(queue.getSnapshot()[0].nativeVerified).toBe(true)
+    }
+  )
+  test('resumes the same local attempt only after the user accepts the fallback', async () => {
+    const storage = memory()
+    const runner = vi
+      .fn()
+      .mockResolvedValueOnce({ needsCredits: true, fallbackInput: 'blank' })
+      .mockResolvedValueOnce(result)
+    const first = new StepConversionQueue(storage, runner)
+    await first.configure('owner', 'token')
+    await first.enqueue('/project', source())
+    await vi.waitFor(() =>
+      expect(first.getSnapshot()[0].status).toBe('needs-credits')
+    )
+    const reopened = new StepConversionQueue(storage, runner)
+    await reopened.configure('owner', 'token')
+    const pending = reopened.getSnapshot()[0]
+    expect(pending.fallbackInput).toBe('blank')
+    expect(runner).toHaveBeenCalledTimes(1)
+    await reopened.approveFallback(pending.id)
+    await vi.waitFor(() =>
+      expect(reopened.getSnapshot()[0].status).toBe('completed')
+    )
+    expect(runner.mock.calls[1][0]).toMatchObject({
+      id: pending.id,
+      attempts: 1,
+      allowFallback: true,
+    })
+  })
   test('recovery storage failure does not hide already saved results', async () => {
     const storage = memory([
       job('running'),
@@ -284,6 +490,25 @@ describe('conversion WebSocket lifecycle', () => {
     socket.message({ conversation_id: 'conversation' })
     return { pending, socket, controller }
   }
+  test('a legacy hosted job keeps its route when the cascade preview is active', async () => {
+    const run = vi.fn()
+    vi.stubGlobal('electron', { stepCascade: { run } })
+    const { pending, socket } = await start()
+    socket.message({ error: { detail: 'stop' } })
+    await expect(pending).rejects.toThrow('stop')
+    expect(run).not.toHaveBeenCalled()
+  })
+  test('a saved local job cannot silently dispatch to hosted ZooKeeper', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    await expect(
+      runStepConversion(
+        { ...job(), backend: 'cascade' },
+        'token',
+        new AbortController().signal
+      )
+    ).rejects.toThrow('This attempt cannot resume')
+    expect(FakeSocket.instances).toHaveLength(0)
+  })
   test('sends isolated source bytes and retains the final snapshot and notes', async () => {
     const { pending, socket } = await start()
     expect(socket.sent[0]).toMatchObject({

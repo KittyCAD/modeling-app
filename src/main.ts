@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -29,6 +30,7 @@ import {
   parseCLIArgs,
 } from '@src/commandLineArgs'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
+import { runDesktopStepCascade } from '@src/desktopStepCascade'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
   ZOO_STUDIO_PROTOCOL,
@@ -95,7 +97,6 @@ process.env.VITE_MLEPHANT_WEBSOCKET_URL ??= viteEnv.VITE_MLEPHANT_WEBSOCKET_URL
 process.env.VITE_ZOO_BASE_DOMAIN ??= viteEnv.VITE_ZOO_BASE_DOMAIN
 
 // Likely convenient to keep for debugging
-console.log('Environment vars', process.env)
 console.log('Parsed CLI args', args)
 
 /// Register our application to handle all "zoo-studio:" protocols.
@@ -556,6 +557,75 @@ ipcMain.handle('disable-menu', (event, data) => {
 })
 
 ipcMain.handle('get-path-userdata', () => app.getPath('userData'))
+
+if (
+  process.env.ZDS_STEP_CASCADE_RUNNER ||
+  process.env.ZDS_STEP_CASCADE_CONFIG
+) {
+  const active = new Map<number, { id: string; abort: AbortController }>()
+  const rendererURL =
+    MAIN_WINDOW_VITE_DEV_SERVER_URL ||
+    pathToFileURL(
+      path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME, 'index.html')
+    ).href
+  ipcMain.handle(
+    'step-cascade.run',
+    async (event, id, attempt, mode, bytes, expectedFiles) => {
+      const sender = event.sender
+      const senderId = sender.id
+      const location = new URL(sender.getURL())
+      location.hash = ''
+      location.search = ''
+      if (
+        location.href !== new URL(rendererURL).href ||
+        event.senderFrame !== sender.mainFrame ||
+        !BrowserWindow.fromWebContents(sender) ||
+        active.has(senderId) ||
+        Array.from(active.values()).some((job) => job.id === id)
+      )
+        throw new Error('A desktop conversion cannot start in this window.')
+      const abort = new AbortController()
+      const cancel = () => abort.abort()
+      const onNavigation = (
+        event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+      ) => {
+        if (event.isMainFrame && !event.isSameDocument) cancel()
+      }
+      active.set(senderId, { id, abort })
+      sender.once('destroyed', cancel)
+      sender.once('render-process-gone', cancel)
+      sender.on('did-start-navigation', onNavigation)
+      try {
+        return await runDesktopStepCascade(
+          id,
+          attempt,
+          mode,
+          bytes,
+          app.getPath('userData'),
+          abort.signal,
+          expectedFiles,
+          process.env.ZDS_STEP_PREVIEW_KCL_CHECK ||
+            path.join(
+              app.getAppPath(),
+              'scripts',
+              'check-step-preview-project.mjs'
+            )
+        )
+      } finally {
+        active.delete(senderId)
+        sender.off('destroyed', cancel)
+        sender.off('render-process-gone', cancel)
+        sender.off('did-start-navigation', onNavigation)
+      }
+    }
+  )
+  ipcMain.handle('step-cascade.cancel', (event, id) => {
+    const job = active.get(event.sender.id)
+    if (job && job.id === id) {
+      job.abort.abort()
+    }
+  })
+}
 
 app.on('ready', () => {
   // Disable auto updater on non-versioned builds

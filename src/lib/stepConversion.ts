@@ -4,6 +4,11 @@ import type {
   MlCopilotServerMessage,
 } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
+import type {
+  StepCreditRequest,
+  StepFallbackInput,
+  StepRepairCheck,
+} from '@root/interface'
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 import { getKclVersion } from '@src/lib/kclVersion'
@@ -13,7 +18,12 @@ import { isArray } from '@src/lib/utils'
 import { getModule } from '@src/lib/wasm_lib_wrapper'
 import { withMlephantWebSocketURL } from '@src/lib/withBaseURL'
 
-export type ConversionStatus = 'queued' | 'running' | 'completed' | 'failed'
+export type ConversionStatus =
+  | 'queued'
+  | 'running'
+  | 'needs-credits'
+  | 'completed'
+  | 'failed'
 export type ConversionFiles = Record<string, string>
 export interface StepConversion {
   id: string
@@ -22,10 +32,55 @@ export interface StepConversion {
   source: File
   status: ConversionStatus
   attempts: number
+  backend?: 'hosted' | 'cascade'
+  allowFallback?: boolean
+  fallbackInput?: StepFallbackInput
+  verifyNativeOnly?: boolean
+  allowAutoRepair?: boolean
+  repairNative?: boolean
+  repairState?: StepRepairCheck['repairState']
+  nativeVerified?: boolean
+  desktopVerified?: boolean
   error?: string
   files?: ConversionFiles
   savedPath?: string
   summary?: string
+}
+
+export function isCascadeJob(job: StepConversion) {
+  return (
+    job.backend === 'cascade' ||
+    job.allowFallback === true ||
+    job.status === 'needs-credits'
+  )
+}
+
+export function needsNativeVerification(job: StepConversion) {
+  return (
+    isCascadeJob(job) &&
+    job.allowFallback &&
+    (!job.nativeVerified ||
+      (window.electron?.stepCascade?.requiresDesktopValidation &&
+        !job.desktopVerified)) &&
+    (window.electron?.stepCascade?.requiresNativeValidation ?? true)
+  )
+}
+
+export function isUnverifiableSource(error?: string) {
+  return error?.includes(
+    'STEP conversion returned no verified project (source_unverifiable)'
+  )
+}
+
+export function canRetryWithZookeeper(job: StepConversion) {
+  return (
+    !window.electron?.stepCascade &&
+    isCascadeJob(job) &&
+    !isUnverifiableSource(job.error) &&
+    (job.status === 'failed' ||
+      job.status === 'needs-credits' ||
+      (job.status === 'completed' && needsNativeVerification(job)))
+  )
 }
 
 export function validateConversionFiles(value: unknown): ConversionFiles {
@@ -114,7 +169,16 @@ export type ConversionRunner = (
   job: StepConversion,
   token: string,
   signal: AbortSignal
-) => Promise<{ files: ConversionFiles; summary?: string }>
+) => Promise<
+  | {
+      files: ConversionFiles
+      summary?: string
+      nativeVerified?: boolean
+      desktopVerified?: boolean
+    }
+  | StepCreditRequest
+  | StepRepairCheck
+>
 
 /** App-owned queue. Closing a pane does not own or cancel its work. */
 export class StepConversionQueue {
@@ -169,14 +233,47 @@ export class StepConversionQueue {
           ? {
               ...job,
               status: 'failed',
+              allowAutoRepair: false,
+              repairState: undefined,
               error:
-                'Conversion was interrupted. Retry to start a new attempt using reasoning credits.',
+                'Conversion was interrupted. Retry to start a new attempt.',
             }
           : job
     )
     for (let index = 0; index < jobs.length; index++) {
       if (generation !== this.generation) return
-      if (jobs[index].status === loaded[index].status) continue
+      const job = jobs[index]
+      const cascade = window.electron?.stepCascade
+      if (
+        cascade &&
+        job.status === 'failed' &&
+        isCascadeJob(job) &&
+        job.attempts > 0 &&
+        (job.repairNative ||
+          (job.allowFallback &&
+            (loaded[index].status === 'queued' ||
+              loaded[index].status === 'running')) ||
+          /no verified project \((?:export_error|desktop_execution_error)\)/.test(
+            job.error ?? ''
+          ))
+      ) {
+        try {
+          const check = await cascade.run(
+            job.id,
+            job.attempts,
+            'check-native-repair',
+            new Uint8Array(await job.source.arrayBuffer())
+          )
+          if (generation !== this.generation) return
+          if ('repairState' in check && check.repairState !== job.repairState) {
+            jobs[index] = { ...job, repairState: check.repairState }
+          }
+        } catch {
+          // Eligibility is checked again by the router before any paid repair.
+        }
+      }
+      if (generation !== this.generation) return
+      if (jobs[index] === loaded[index]) continue
       try {
         await this.storage.put(jobs[index])
       } catch {
@@ -207,6 +304,7 @@ export class StepConversionQueue {
       ownerId: this.ownerId,
       projectPath,
       source,
+      backend: window.electron?.stepCascade ? 'cascade' : 'hosted',
       status: 'queued',
       attempts: 0,
     }
@@ -219,7 +317,92 @@ export class StepConversionQueue {
   async retry(id: string) {
     const job = this.jobs.find((item) => item.id === id)
     if (!job || job.status !== 'failed' || !this.token) return
-    await this.update({ ...job, status: 'queued', error: undefined })
+    if (isCascadeJob(job) && !window.electron?.stepCascade) {
+      return
+    }
+    await this.restart(job, isCascadeJob(job) ? 'cascade' : 'hosted')
+  }
+  async retryWithZookeeper(id: string) {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job || !this.token || !canRetryWithZookeeper(job)) {
+      return
+    }
+    await this.restart(job, 'hosted')
+  }
+  private async restart(job: StepConversion, backend: 'cascade' | 'hosted') {
+    await this.update({
+      ...job,
+      backend,
+      status: 'queued',
+      allowFallback: false,
+      files: undefined,
+      savedPath: undefined,
+      nativeVerified: undefined,
+      desktopVerified: undefined,
+      summary: undefined,
+      fallbackInput: undefined,
+      verifyNativeOnly: false,
+      allowAutoRepair: false,
+      repairNative: false,
+      repairState: undefined,
+      error: undefined,
+    })
+    void this.pump()
+  }
+  async approveFallback(id: string, allowAutoRepair = false) {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job || job.status !== 'needs-credits' || !this.token) return
+    await this.update({
+      ...job,
+      backend: 'cascade',
+      status: 'queued',
+      allowFallback: true,
+      allowAutoRepair,
+    })
+    void this.pump()
+  }
+  async repairNative(id: string) {
+    const job = this.jobs.find((item) => item.id === id)
+    if (
+      !job ||
+      job.status !== 'failed' ||
+      !this.token ||
+      (job.repairState !== 'available' && job.repairState !== 'recoverable')
+    )
+      return
+    await this.update({
+      ...job,
+      status: 'queued',
+      backend: 'cascade',
+      allowFallback: true,
+      allowAutoRepair: false,
+      verifyNativeOnly: false,
+      repairNative: true,
+      repairState: undefined,
+      error: undefined,
+    })
+    void this.pump()
+  }
+  async verifyNative(id: string) {
+    const job = this.jobs.find((item) => item.id === id)
+    if (
+      !job ||
+      !job.files ||
+      !this.token ||
+      !needsNativeVerification(job) ||
+      (job.status !== 'completed' &&
+        !(job.status === 'failed' && job.verifyNativeOnly))
+    )
+      return
+    await this.update({
+      ...job,
+      backend: 'cascade',
+      status: 'queued',
+      verifyNativeOnly: true,
+      repairNative: false,
+      allowAutoRepair: false,
+      error: undefined,
+    })
     void this.pump()
   }
   async savePath(id: string, savedPath: string) {
@@ -255,20 +438,49 @@ export class StepConversionQueue {
     const running: StepConversion = {
       ...job,
       status: 'running',
-      attempts: job.attempts + 1,
+      attempts: job.allowFallback ? job.attempts : job.attempts + 1,
     }
     try {
       await this.update(running)
       if (controller.signal.aborted)
         throw new Error('Conversion interrupted. Retry when signed in.')
       const result = await this.runner(running, token, controller.signal)
-      const files = validateConversionFiles(result.files)
       if (controller.signal.aborted)
         throw new Error('Conversion interrupted. Retry when signed in.')
+      if ('needsCredits' in result) {
+        await this.update({
+          ...running,
+          backend: 'cascade',
+          status: 'needs-credits',
+          fallbackInput: result.fallbackInput,
+        })
+        return
+      }
+      if ('repairState' in result) {
+        const startRepair =
+          result.repairState === 'available' &&
+          running.allowAutoRepair === true &&
+          !running.repairNative
+        await this.update({
+          ...running,
+          status: startRepair ? 'queued' : 'failed',
+          verifyNativeOnly: false,
+          allowAutoRepair: false,
+          repairNative: startRepair,
+          repairState: startRepair ? undefined : result.repairState,
+          error: startRepair ? undefined : result.error,
+        })
+        return
+      }
+      const files = validateConversionFiles(result.files)
       const completed: StepConversion = {
         ...running,
+        allowAutoRepair: false,
         files,
+        savedPath: running.repairNative ? undefined : running.savedPath,
         summary: result.summary,
+        nativeVerified: result.nativeVerified,
+        desktopVerified: result.desktopVerified,
         status: 'completed',
       }
       try {
@@ -371,9 +583,61 @@ export const runStepConversion: ConversionRunner = async (
   token,
   signal
 ) => {
-  const data = Array.from(new Uint8Array(await job.source.arrayBuffer()))
+  const bytes = new Uint8Array(await job.source.arrayBuffer())
   if (signal.aborted)
     throw new Error('Conversion interrupted. Retry when signed in.')
+  const cascade = window.electron?.stepCascade
+  if (isCascadeJob(job)) {
+    if (!cascade)
+      throw new Error(
+        'This attempt cannot resume. You can start a new conversion from the saved STEP file.'
+      )
+    const cancel = () => {
+      void cascade.cancel(job.id)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      let expectedFiles: Record<string, string> | undefined
+      if (job.verifyNativeOnly) {
+        expectedFiles = {}
+        for (const [name, text] of Object.entries(
+          validateConversionFiles(job.files)
+        )) {
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(text)
+          )
+          expectedFiles[name] = Array.from(new Uint8Array(digest), (octet) =>
+            octet.toString(16).padStart(2, '0')
+          ).join('')
+        }
+        if (signal.aborted) throw new Error('Verification interrupted.')
+      }
+      const result = await cascade.run(
+        job.id,
+        job.attempts,
+        job.repairNative
+          ? 'repair-native'
+          : job.verifyNativeOnly
+            ? 'verify-native'
+            : job.allowFallback === true,
+        bytes,
+        expectedFiles
+      )
+      if ('needsCredits' in result || 'repairState' in result) return result
+      const files = validateConversionFiles(result.files)
+      validateNativeConversion(files)
+      return {
+        files,
+        summary: result.summary,
+        nativeVerified: result.nativeVerified,
+        desktopVerified: result.desktopVerified,
+      }
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
+  }
+  const data = Array.from(bytes)
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(withMlephantWebSocketURL(''))
     ws.binaryType = 'arraybuffer'

@@ -199,14 +199,7 @@ function ProjectMenuPopover({
           id: 'convertStepToKcl',
           Element: 'button',
           'data-testid': 'step-to-kcl-import-button',
-          children: (
-            <>
-              <span className="flex-1">Convert file…</span>
-              <span className="text-[10px] text-chalkboard-70 dark:text-chalkboard-40">
-                Experimental
-              </span>
-            </>
-          ),
+          children: <span className="flex-1">Convert</span>,
           onClick: () => void pickStepFile(),
         },
         {

@@ -1,7 +1,9 @@
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
+import { JobTracker } from '@src/components/StatusBar/JobTracker'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import { useStepConversionJobs } from '@src/components/StepConversions'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 import { Fragment } from 'react/jsx-runtime'
 
@@ -12,6 +14,7 @@ export function StatusBar({
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
 }) {
+  const conversionJobs = useStepConversionJobs()
   return (
     <footer
       id="statusbar"
@@ -28,6 +31,10 @@ export function StatusBar({
         ))}
       </menu>
       <menu id="statusbar-locals" className="flex items-stretch">
+        <JobTracker
+          jobs={conversionJobs}
+          className={defaultStatusBarItemClassNames}
+        />
         {localItems.map((item, index, arr) => (
           <Fragment key={item.id}>
             <StatusBarItem {...item} position="right" />

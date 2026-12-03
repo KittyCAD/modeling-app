@@ -26,7 +26,7 @@ type FileRoleLabel =
   | 'Share Part via Zoo Link'
   | 'Project Settings'
   | 'Add File to Project'
-  | 'Convert File to Editable KCL… (Experimental)'
+  | 'Convert'
   | 'User Default Units'
 
 type EditRoleLabel =

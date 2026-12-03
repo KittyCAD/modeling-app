@@ -1,0 +1,162 @@
+import { JobTracker } from '@src/components/StatusBar/JobTracker'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, test, vi } from 'vitest'
+
+function jobsButton() {
+  return screen.getByRole('button', { name: /^Jobs in progress/i })
+}
+
+function openJobs() {
+  fireEvent.click(jobsButton())
+  return screen.getByRole('dialog', { name: 'Jobs in progress' })
+}
+
+describe('Jobs in progress', () => {
+  test('only shows the control when there is work or history', () => {
+    const view = render(<JobTracker jobs={[]} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    view.rerender(
+      <JobTracker
+        jobs={[
+          {
+            id: 'finished',
+            kind: 'Export',
+            title: 'Housing',
+            status: 'completed',
+          },
+        ]}
+      />
+    )
+    expect(jobsButton()).toHaveAccessibleName(/0 active/i)
+    expect(jobsButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('Housing')).toBeNull()
+    expect(
+      within(openJobs()).getByRole('heading', { name: 'Finished' })
+    ).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'In progress' })).toBeNull()
+    expect(
+      screen.queryByRole('heading', { name: 'Needs attention' })
+    ).toBeNull()
+    view.rerender(<JobTracker jobs={[]} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  test('groups jobs from different sources and counts queued and running work', () => {
+    render(
+      <JobTracker
+        jobs={[
+          {
+            id: 'export',
+            kind: 'Export',
+            title: 'Extruder',
+            status: 'running',
+            statusLabel: 'Rendering mesh',
+          },
+          {
+            id: 'conversion',
+            kind: 'Conversion',
+            title: 'Shaft',
+            status: 'queued',
+          },
+          {
+            id: 'approval',
+            kind: 'Conversion',
+            title: 'Pump',
+            status: 'needs-attention',
+          },
+          { id: 'archive', kind: 'Export', title: 'Case', status: 'completed' },
+        ]}
+      />
+    )
+    expect(jobsButton()).toHaveAccessibleName(/2 active/i)
+    const panel = within(openJobs())
+    for (const title of ['In progress', 'Needs attention', 'Finished']) {
+      expect(panel.getByRole('heading', { name: title })).toBeVisible()
+    }
+    const active = within(panel.getByRole('list', { name: 'In progress' }))
+    expect(active.getByText('Extruder')).toBeVisible()
+    expect(active.getByText('Shaft')).toBeVisible()
+    expect(active.getByText('Rendering mesh')).toBeVisible()
+    expect(
+      panel.getByRole('list', { name: 'Needs attention' })
+    ).toHaveTextContent('Pump')
+    expect(panel.getByRole('list', { name: 'Finished' })).toHaveTextContent(
+      'Case'
+    )
+  })
+
+  test('keeps actions attached to their job when titles match and the rows reorder', () => {
+    const openExport = vi.fn()
+    const openConversion = vi.fn()
+    const exportJob = {
+      id: 'export',
+      kind: 'Export',
+      title: 'Case',
+      status: 'completed' as const,
+      details: (
+        <button type="button" onClick={openExport}>
+          Download file
+        </button>
+      ),
+    }
+    const conversionJob = {
+      id: 'conversion',
+      kind: 'Conversion',
+      title: 'Case',
+      status: 'completed' as const,
+      details: (
+        <button type="button" onClick={openConversion}>
+          Open model
+        </button>
+      ),
+    }
+    const view = render(<JobTracker jobs={[exportJob, conversionJob]} />)
+    const panel = within(openJobs())
+    const rows = () => panel.getAllByRole('button', { name: 'Case' })
+    expect(rows()).toHaveLength(2)
+    expect(panel.queryByRole('button', { name: 'Download file' })).toBeNull()
+    expect(panel.queryByRole('button', { name: 'Open model' })).toBeNull()
+    fireEvent.click(rows()[0])
+    view.rerender(<JobTracker jobs={[conversionJob, exportJob]} />)
+    expect(rows()[1]).toHaveAttribute('aria-expanded', 'true')
+    expect(rows()[0]).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(panel.getByRole('button', { name: 'Download file' }))
+    expect(openExport).toHaveBeenCalledOnce()
+    expect(openConversion).not.toHaveBeenCalled()
+    fireEvent.click(rows()[0])
+    fireEvent.click(panel.getByRole('button', { name: 'Open model' }))
+    expect(openConversion).toHaveBeenCalledOnce()
+    expect(openExport).toHaveBeenCalledOnce()
+    fireEvent.click(panel.getByRole('button', { name: 'Hide jobs' }))
+    openJobs()
+    expect(screen.queryByRole('button', { name: 'Download file' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open model' })).toBeNull()
+  })
+
+  test('returns focus on Escape and dismisses when another control is clicked', async () => {
+    render(
+      <>
+        <JobTracker
+          jobs={[
+            { id: 'export', kind: 'Export', title: 'Plate', status: 'queued' },
+          ]}
+        />
+        <button type="button">Project menu</button>
+      </>
+    )
+    const hide = within(openJobs()).getByRole('button', { name: 'Hide jobs' })
+    hide.focus()
+    fireEvent.keyDown(hide, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(jobsButton()).toHaveFocus()
+    openJobs()
+    const outside = screen.getByRole('button', { name: 'Project menu' })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    fireEvent.pointerDown(outside)
+    fireEvent.mouseDown(outside)
+    fireEvent.click(outside)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

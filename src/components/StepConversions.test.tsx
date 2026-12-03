@@ -1,18 +1,32 @@
+import { JobTracker } from '@src/components/StatusBar/JobTracker'
 import {
   StepConversionDialog,
-  StepConversions,
+  StepConversionSync,
+  useStepConversionJobs,
 } from '@src/components/StepConversions'
 import { webSafeJoin } from '@src/lib/paths'
 import type { StepConversion } from '@src/lib/stepConversion'
 import type * as ConversionModule from '@src/lib/stepConversion'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   jobs: [] as StepConversion[],
+  listeners: new Set<() => void>(),
   configure: vi.fn().mockResolvedValue(undefined),
   enqueue: vi.fn().mockResolvedValue(undefined),
   retry: vi.fn().mockResolvedValue(undefined),
+  retryWithZookeeper: vi.fn().mockResolvedValue(undefined),
+  approveFallback: vi.fn().mockResolvedValue(undefined),
+  verifyNative: vi.fn().mockResolvedValue(undefined),
+  repairNative: vi.fn().mockResolvedValue(undefined),
   savePath: vi.fn().mockResolvedValue(undefined),
   navigate: vi.fn(),
   mkdir: vi.fn().mockResolvedValue(undefined),
@@ -39,10 +53,17 @@ vi.mock('@src/lib/stepConversion', async (original) => ({
   ...(await original<typeof ConversionModule>()),
   stepConversions: {
     getSnapshot: () => mocks.jobs,
-    subscribe: () => () => {},
+    subscribe: (listener: () => void) => {
+      mocks.listeners.add(listener)
+      return () => mocks.listeners.delete(listener)
+    },
     configure: mocks.configure,
     enqueue: mocks.enqueue,
     retry: mocks.retry,
+    retryWithZookeeper: mocks.retryWithZookeeper,
+    approveFallback: mocks.approveFallback,
+    verifyNative: mocks.verifyNative,
+    repairNative: mocks.repairNative,
     savePath: mocks.savePath,
   },
 }))
@@ -73,7 +94,11 @@ describe('conversion confirmation', () => {
       />
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByText(/uses Zookeeper reasoning credits/)).toBeVisible()
+    expect(
+      screen.getByText(
+        /sends this STEP file to Zookeeper and uses reasoning credits/i
+      )
+    ).toBeVisible()
     expect(
       screen.getByText(/Check the resulting geometry and parameter edits/)
     ).toBeVisible()
@@ -114,25 +139,304 @@ describe('conversion confirmation', () => {
   })
 })
 
+function StepJobs() {
+  return <JobTracker jobs={useStepConversionJobs()} />
+}
+
+function statusButton() {
+  return screen.getByRole('button', { name: /^Jobs in progress/i })
+}
+
+function openStatusPanel() {
+  fireEvent.click(statusButton())
+  return screen.getByRole('dialog', { name: 'Jobs in progress' })
+}
+
+function expandStepJob(filename = source.name) {
+  fireEvent.click(screen.getByRole('button', { name: filename }))
+}
+
 describe('background conversion status', () => {
-  test('shows queued, running, completed, and failed states with explicit credit notice on retry', async () => {
+  test('keeps the conversion service configured while the status bar comes and goes', () => {
+    mocks.jobs = [completed]
+    const view = render(<StepConversionSync />)
+    expect(mocks.configure).toHaveBeenCalledWith('owner', 'token')
+    view.rerender(
+      <>
+        <StepConversionSync />
+        <StepJobs />
+      </>
+    )
+    openStatusPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide jobs' }))
+    view.rerender(<StepConversionSync />)
+    expect(mocks.configure).toHaveBeenCalledTimes(1)
+    view.unmount()
+    expect(mocks.configure).toHaveBeenLastCalledWith('', '')
+  })
+
+  test('keeps details hidden while jobs update and reopens the latest status', () => {
+    mocks.jobs = [
+      { ...completed, id: 'first', status: 'running' },
+      { ...completed, id: 'second', status: 'queued' },
+    ]
+    render(<StepJobs />)
+    expect(statusButton()).toHaveAccessibleName(/2 active/i)
+    expect(statusButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(source.name)).toBeNull()
+
+    const panel = openStatusPanel()
+    expect(statusButton()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Hide jobs' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    act(() => {
+      mocks.jobs = [{ ...mocks.jobs[0], status: 'completed' }, mocks.jobs[1]]
+      for (const notify of mocks.listeners) {
+        notify()
+      }
+    })
+    expect(statusButton()).toHaveAccessibleName(/1 active/i)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    openStatusPanel()
+    expandStepJob()
+    expect(screen.getByRole('button', { name: 'Open KCL' })).toBeVisible()
+  })
+
+  test('shows a request for credit approval in the bar without opening details', () => {
+    mocks.jobs = [{ ...completed, status: 'needs-credits' }]
+    render(<StepJobs />)
+    expect(statusButton()).toHaveAccessibleName(/1 to review/i)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.approveFallback).not.toHaveBeenCalled()
+  })
+
+  test('lets a saved preview job retry with Zookeeper after confirming the credits', () => {
+    mocks.jobs = [{ ...completed, backend: 'cascade', status: 'failed' }]
+    render(<StepJobs />)
+    openStatusPanel()
+    expandStepJob()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry…' }))
+    expect(screen.getByText(/reasoning credits/i)).toBeVisible()
+    expect(mocks.retryWithZookeeper).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(mocks.retryWithZookeeper).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry conversion' }))
+    expect(mocks.retryWithZookeeper).toHaveBeenCalledWith(completed.id)
+    expect(mocks.retry).not.toHaveBeenCalled()
+  })
+  test('shows the engine failure in context when reopening a saved failed conversion', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: { requiresNativeValidation: true },
+    })
+    try {
+      const engine =
+        'KCL execution failed: engine: command BooleanSubtract resulted in errors:'
+      const folder = String.raw`C:\dev\scratch\step-cascade\attempt-1`
+      mocks.jobs = [
+        {
+          ...completed,
+          files: undefined,
+          status: 'failed',
+          allowFallback: true,
+          error: `Error invoking remote method 'step-cascade.run': Error: STEP conversion returned no verified project (export_error). ${engine}. See ${folder}.`,
+        },
+      ]
+      render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(
+        'A cut failed while building the generated KCL.'
+      )
+      expect(alert).not.toHaveTextContent(folder)
+      expect(screen.queryByText(/Error invoking remote method/)).toBeNull()
+      const details = screen.getByText('Technical details').closest('details')
+      expect(details).not.toHaveAttribute('open')
+      expect(details).toHaveTextContent(engine)
+      expect(details).toHaveTextContent(folder)
+      expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Retry…' }))
+      expect(
+        screen.getByText(/asked before Zookeeper uses reasoning credits/i)
+      ).toBeVisible()
+      expect(mocks.retry).not.toHaveBeenCalled()
+      expect(mocks.approveFallback).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('explains fallback time and cost before authorizing the model', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: { requiresNativeValidation: true },
+    })
+    try {
+      const pending = { ...completed, status: 'needs-credits' as const }
+      mocks.jobs = [pending]
+      const view = render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      expect(
+        screen.queryByText(
+          /original STEP file|partial model|partially converted model/
+        )
+      ).toBeNull()
+      mocks.jobs = [{ ...pending, fallbackInput: 'search_pending' }]
+      view.rerender(<StepJobs />)
+      expect(
+        screen.getByText(/use a partial model if one is available/)
+      ).toBeVisible()
+      mocks.jobs = [{ ...pending, fallbackInput: 'kangaroo_partial' }]
+      view.rerender(<StepJobs />)
+      expect(
+        screen.getByText(/start with the partially converted model/)
+      ).toBeVisible()
+      mocks.jobs = [{ ...pending, fallbackInput: 'blank' }]
+      view.rerender(<StepJobs />)
+      expect(
+        screen.getByText(/build the model from the original STEP file/)
+      ).toBeVisible()
+      expect(screen.getByText(/can take several minutes/)).toHaveTextContent(
+        'reasoning credits even if the conversion fails'
+      )
+      expect(mocks.approveFallback).not.toHaveBeenCalled()
+      fireEvent.click(
+        screen.getByRole('button', { name: /continue with zookeeper/i })
+      )
+      expect(screen.getByText(/Continuing includes one repair/)).toBeVisible()
+      expect(mocks.approveFallback).toHaveBeenCalledWith(completed.id, true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('allows an eligible saved native failure to be repaired explicitly', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: { requiresNativeValidation: true },
+    })
+    try {
+      mocks.jobs = [
+        {
+          ...completed,
+          status: 'failed',
+          allowFallback: true,
+          repairState: 'available',
+        },
+      ]
+      render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      expect(
+        screen.getByText(/one repair.*additional reasoning credits/i)
+      ).toBeVisible()
+      fireEvent.click(
+        screen.getByRole('button', { name: /repair with zookeeper/i })
+      )
+      expect(mocks.repairNative).toHaveBeenCalledWith(completed.id)
+      expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('a source mesh that cannot be verified stops locally without offering another attempt', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: { requiresNativeValidation: true },
+    })
+    try {
+      mocks.jobs = [
+        {
+          ...completed,
+          backend: 'cascade',
+          status: 'failed',
+          error:
+            'STEP conversion returned no verified project (source_unverifiable). See C:\\scratch\\attempt-2.',
+        },
+      ]
+      render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Conversion stopped before using Zookeeper credits.'
+      )
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'You can still import the original STEP.'
+      )
+      expect(
+        screen.queryByRole('button', {
+          name: /retry|continue|repair|verify|open kcl/i,
+        })
+      ).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('an older paid result must pass native verification before opening', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: { requiresNativeValidation: true },
+    })
+    try {
+      mocks.jobs = [{ ...completed, allowFallback: true }]
+      render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Verify in Zoo' }))
+      expect(mocks.verifyNative).toHaveBeenCalledWith(completed.id)
+      expect(mocks.retry).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('withholds Open KCL from an old native export until the desktop interpreter checks it', () => {
+    vi.stubGlobal('electron', {
+      stepCascade: {
+        requiresNativeValidation: true,
+        requiresDesktopValidation: true,
+      },
+    })
+    try {
+      mocks.jobs = [{ ...completed, allowFallback: true, nativeVerified: true }]
+      const view = render(<StepJobs />)
+      openStatusPanel()
+      expandStepJob()
+      expect(screen.queryByRole('button', { name: 'Open KCL' })).toBeNull()
+      expect(
+        screen.getByRole('button', { name: 'Verify in Zoo' })
+      ).toBeVisible()
+      mocks.jobs = [{ ...mocks.jobs[0], desktopVerified: true }]
+      view.rerender(<StepJobs />)
+      const finished = within(screen.getByRole('list', { name: 'Finished' }))
+      fireEvent.click(finished.getByRole('button', { name: source.name }))
+      expect(screen.getByRole('button', { name: 'Open KCL' })).toBeVisible()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('shows background status for each STEP file and confirms credits before retrying', async () => {
     mocks.jobs = ['queued', 'running', 'completed', 'failed'].map((status) => ({
       ...completed,
       id: status,
+      source: new File(['STEP'], `${status}.step`),
       status: status as StepConversion['status'],
       error: status === 'failed' ? 'Connection lost' : undefined,
     }))
-    render(<StepConversions />)
-    expect(
-      screen.getAllByRole('status').map((item) => item.textContent)
-    ).toEqual(['queued', 'running', 'completed', 'failed'])
-    expect(screen.getByRole('alert')).toHaveTextContent('Connection lost')
+    render(<StepJobs />)
+    const panel = openStatusPanel()
+    for (const job of mocks.jobs) {
+      expect(within(panel).getByText(job.source.name)).toBeVisible()
+    }
+    expect(screen.queryByRole('alert')).toBeNull()
+    expandStepJob('completed.step')
     expect(
       screen.getByText('The fillets remain approximate.')
     ).toBeInTheDocument()
+    expandStepJob('failed.step')
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection lost')
     fireEvent.click(screen.getByRole('button', { name: 'Retry…' }))
     expect(
-      screen.getByText(/new attempt and uses reasoning credits/)
+      screen.getByText(
+        /sends the saved STEP file to Zookeeper and uses reasoning credits/i
+      )
     ).toBeVisible()
     expect(mocks.retry).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Retry conversion' }))
@@ -140,7 +444,9 @@ describe('background conversion status', () => {
   })
   test('opens results in a new folder in the originally selected project', async () => {
     mocks.jobs = [completed]
-    render(<StepConversions />)
+    render(<StepJobs />)
+    openStatusPanel()
+    expandStepJob()
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
     const path = mocks.savePath.mock.calls[0][1] as string
@@ -157,7 +463,9 @@ describe('background conversion status', () => {
     mocks.jobs = [
       { ...completed, savedPath: '/original-project/converted/result.kcl' },
     ]
-    render(<StepConversions />)
+    render(<StepJobs />)
+    openStatusPanel()
+    expandStepJob()
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
     expect(mocks.writeFile).not.toHaveBeenCalled()
@@ -165,7 +473,9 @@ describe('background conversion status', () => {
   test('disk write failure retains the result and lets the user try opening again', async () => {
     mocks.jobs = [completed]
     mocks.writeFile.mockRejectedValueOnce(new Error('disk full'))
-    render(<StepConversions />)
+    render(<StepJobs />)
+    openStatusPanel()
+    expandStepJob()
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith(

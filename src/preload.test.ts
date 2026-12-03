@@ -1,5 +1,7 @@
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { IElectronAPI } from '@root/interface'
 
 const fsPromisesMock = vi.hoisted(() => ({
   rename: vi.fn(),
@@ -39,6 +41,43 @@ vi.mock('chokidar', () => ({
 }))
 
 import { move } from '@src/preload'
+
+describe('STEP cascade preload bridge', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('exposes only fixed job calls and leaves runtime credentials and paths in the main process', async () => {
+    vi.stubEnv('ZDS_STEP_CASCADE_RUNNER', '/preview/run_cascade.py')
+    vi.stubEnv('ZDS_STEP_CASCADE_CONFIG', '/preview/config.json')
+    vi.stubEnv('OPENAI_API_KEY', 'fixture-only')
+    vi.resetModules()
+    await import('@src/preload')
+    const api = vi.mocked(contextBridge.exposeInMainWorld).mock
+      .lastCall?.[1] as IElectronAPI
+    expect(Object.keys(api.stepCascade ?? {}).sort()).toEqual([
+      'cancel',
+      'requiresDesktopValidation',
+      'requiresNativeValidation',
+      'run',
+    ])
+    expect(api.process.env).not.toHaveProperty('OPENAI_API_KEY')
+    expect(api.process.env).not.toHaveProperty('ZDS_STEP_CASCADE_CONFIG')
+    expect(api.process.env).not.toHaveProperty('ZDS_STEP_CASCADE_RUNNER')
+    const bytes = new Uint8Array([1, 2])
+    await api.stepCascade?.run('job', 1, false, bytes)
+    expect(ipcRenderer.invoke).toHaveBeenLastCalledWith(
+      'step-cascade.run',
+      'job',
+      1,
+      false,
+      bytes,
+      undefined
+    )
+    await api.stepCascade?.cancel('job')
+    expect(ipcRenderer.invoke).toHaveBeenLastCalledWith(
+      'step-cascade.cancel',
+      'job'
+    )
+  })
+})
 
 describe('move', () => {
   beforeEach(() => {

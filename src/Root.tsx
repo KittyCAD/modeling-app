@@ -3,7 +3,7 @@ import { Auth } from '@src/Auth'
 import LspProvider from '@src/components/LspProvider'
 import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
 import { RouteProvider } from '@src/components/RouteProvider'
-import { StepConversions } from '@src/components/StepConversions'
+import { StepConversionSync } from '@src/components/StepConversions'
 import { SystemIOMachineLogicListener } from '@src/components/SystemIOMachineLogicListener'
 import { useApp } from '@src/lib/boot'
 import { MlEphantManagerReactContext } from '@src/machines/mlEphantManagerMachine'
@@ -35,7 +35,7 @@ function RootLayout() {
             <LspProvider>
               <AppStateProvider>
                 <SystemIOMachineLogicListener />
-                <StepConversions />
+                <StepConversionSync />
                 <Outlet />
               </AppStateProvider>
             </LspProvider>

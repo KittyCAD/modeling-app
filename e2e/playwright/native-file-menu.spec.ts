@@ -184,14 +184,16 @@ test.describe(
         }
       )
       expect(nativeMenuItem).toEqual({
-        label: 'Convert File to Editable KCL… (Experimental)',
+        label: 'Convert',
         enabled: true,
         visible: true,
       })
 
       const projectMenuToggle = page.getByTestId('project-sidebar-toggle')
       await projectMenuToggle.click()
-      await expect(page.getByTestId('step-to-kcl-import-button')).toBeVisible()
+      const convertButton = page.getByTestId('step-to-kcl-import-button')
+      await expect(convertButton).toBeVisible()
+      await expect(convertButton).toHaveAccessibleName('Convert')
       await projectMenuToggle.click()
 
       const stepFileName = '1614A11_swinging-bar-latch.stp'
@@ -214,7 +216,9 @@ test.describe(
       })
       await expect(confirmation).toBeVisible()
       await expect(
-        confirmation.getByText(/uses Zookeeper reasoning credits/)
+        confirmation.getByText(
+          /sends this STEP file to Zookeeper and uses reasoning credits/i
+        )
       ).toBeVisible()
       await expect(page.getByText(stepFileName, { exact: true })).toBeVisible()
       await confirmation.getByRole('button', { name: 'Cancel' }).click()
