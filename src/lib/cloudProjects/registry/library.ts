@@ -136,18 +136,12 @@ export default defineFactory({
     const offline = signal(isOffline())
     const changeLibraryEnabled = () =>
       auth.value?.isLoggedIn.value === true && !offline.value
-    const libraryChanges = computed<
-      ReturnType<typeof getCloudProjectLibraryChanges>
-    >(() => {
-      const account = auth.value?.user.value?.id
-      return account
-        ? getCloudProjectLibraryChanges(
-            cloud().projects.value,
-            remoteLibraries.value,
-            account
-          )
-        : new Map()
-    })
+    const libraryChanges = computed(() =>
+      getCloudProjectLibraryChanges(
+        cloud().projects.value,
+        remoteLibraries.value
+      )
+    )
     const openChangeLibrary = (id: string) => {
       const selection = libraryChanges.value.get(id)?.value
       const commands = commandsInputs.commandSystemService.current.value

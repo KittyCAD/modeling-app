@@ -213,7 +213,15 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
       Response.json({
-        items: [{ id: 'dataset', name: 'Dataset', source: 'org_dataset' }],
+        items: [
+          {
+            id: 'dataset',
+            name: 'Dataset',
+            source: 'org_dataset',
+            org_id: 'organization-a',
+            can_manage: false,
+          },
+        ],
         next_page: 'next cursor',
       })
     )
@@ -421,11 +429,16 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     destination
       .options({ argumentsToSubmit: selection })
       .map(({ value }) => value)
-  ).toEqual(['workshop'])
-  await changeLibrary?.onSubmit({ ...selection, destination: 'workshop' })
+      .toSorted()
+  ).toEqual(['dataset', 'future', 'team', 'workshop'])
+  const rejection = new Error('Library owner mismatch')
+  changeProjectLibrary.mockRejectedValueOnce(rejection)
+  await expect(
+    changeLibrary?.onSubmit({ ...selection, destination: 'team' })
+  ).resolves.toBe(rejection)
   expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
     'personal-model',
-    'workshop',
+    'team',
     'metadata-revision'
   )
 

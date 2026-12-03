@@ -1,5 +1,8 @@
 import type { ProjectLibraryResponse } from '@kittycad/lib'
-import { formatCloudLibraryLabel } from '@src/lib/cloudProjects/apiProjectLibraries'
+import {
+  formatCloudLibraryLabel,
+  isVisibleApiProjectLibrary,
+} from '@src/lib/cloudProjects/apiProjectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
@@ -26,31 +29,29 @@ const personalCloud = {
 
 export function getCloudProjectLibraryChanges(
   projects: readonly RemoteProjectSummary[],
-  libraries: readonly ProjectLibraryResponse[],
-  accountId: string
+  libraries: readonly ProjectLibraryResponse[]
 ) {
-  const namedLibraries = libraries.filter((library) => library.source === 'zds')
+  const visibleLibraries = libraries.filter(isVisibleApiProjectLibrary)
+  const destinationOptions = visibleLibraries.map((library) => ({
+    value: library.id,
+    name: formatCloudLibraryLabel(library.name, library.org_id),
+  }))
   const changes = new Map<string, ProjectLibraryChange>()
   for (const project of projects) {
     const { access, metadata_revision: revision } = project
     if (!access?.can_edit || !revision) continue
 
     const personal = access.scope === 'personal'
-    const ownerLibraries = namedLibraries.filter((library) =>
-      personal
-        ? library.user_id === accountId && !library.org_id
-        : access.organization_id && library.org_id === access.organization_id
+    const currentLibrary = visibleLibraries.find(
+      ({ id }) => id === project.library_id
     )
-    const source = ownerLibraries.find(({ id }) => id === project.library_id)
-    if (project.library_id ? !source : !personal) continue
+    if (project.library_id ? currentLibrary?.source !== 'zds' : !personal)
+      continue
 
-    const destinations = ownerLibraries
-      .filter(({ id }) => id !== project.library_id)
-      .map((library) => ({
-        value: library.id,
-        name: formatCloudLibraryLabel(library.name, library.org_id),
-      }))
-    if (personal && source) destinations.unshift(personalCloud)
+    const destinations = destinationOptions.filter(
+      ({ value }) => value !== project.library_id
+    )
+    if (personal && currentLibrary) destinations.unshift(personalCloud)
     if (destinations.length === 0) continue
 
     changes.set(project.id, {
@@ -59,8 +60,8 @@ export function getCloudProjectLibraryChanges(
       // Keep the selection tied to the metadata the user reviewed.
       value: JSON.stringify([project.id, revision]),
       name: project.title ?? 'Untitled',
-      description: source
-        ? formatCloudLibraryLabel(source.name, source.org_id)
+      description: currentLibrary
+        ? formatCloudLibraryLabel(currentLibrary.name, currentLibrary.org_id)
         : personalCloud.name,
       destinations,
     })
@@ -99,7 +100,7 @@ export function createCloudProjectLibraryChangeCommand({
 
   return {
     name: MOVE_PROJECT_COMMAND,
-    description: 'Move a cloud project to another library with the same owner',
+    description: 'Move a cloud project to another library',
     groupId: 'projects',
     scopes: [HOME_COMMAND_SCOPE],
     icon: 'cloud',

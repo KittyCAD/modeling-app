@@ -1299,6 +1299,21 @@ describe.each([
       )
     })
 
+    it('reports the API error when the destination is rejected', async () => {
+      const { fs } = setup()
+      const error = new api.CloudApiError(
+        409,
+        "The destination library must belong to the project's current owner."
+      )
+      vi.mocked(api.updateRemoteProjectLibrary).mockRejectedValueOnce(error)
+      vi.mocked(api.getRemoteProject).mockResolvedValueOnce(original)
+
+      await expect(
+        fs.changeProjectLibrary('one', 'target', 'before')
+      ).rejects.toBe(error)
+      expect(fs.projects.value).toEqual([original])
+    })
+
     it.each(['target', 'source'])(
       'retries a library-only save conflict with the edited bytes (server library: %s)',
       async (libraryId) => {
