@@ -876,6 +876,26 @@ describe('ProjectCard', () => {
     expect(projectActions.duplicate).not.toHaveBeenCalled()
   })
 
+  test.each(['local', 'cloud'] as const)(
+    'shows Move project in the context menu for a %s card',
+    (kind) => {
+      const onMove = vi.fn()
+      const canMove = kind === 'cloud'
+      renderProjectCard({
+        project: {
+          ...cardProject(kind),
+          changeLibrary: canMove ? onMove : undefined,
+        },
+      })
+
+      fireEvent.contextMenu(screen.getByTestId('project-link'))
+      const move = screen.getByRole('button', { name: /Move project/ })
+      expect(move).toHaveProperty('disabled', !canMove)
+      fireEvent.click(move)
+      expect(onMove).toHaveBeenCalledTimes(canMove ? 1 : 0)
+    }
+  )
+
   test('clarifies that deleting a cloud-backed non-cloud library project keeps the cloud version', () => {
     renderProjectCard({
       project: {
