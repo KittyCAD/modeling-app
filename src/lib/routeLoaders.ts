@@ -44,7 +44,7 @@ import { isErr } from '@src/lib/trap'
 import { isDesktop } from '@src/lib/isDesktop'
 import { generateSignInUrl } from '@src/routes/utils'
 
-function prepareOpeningSettings(
+function prepareProjectSessionSettings(
   app: App,
   project: NextProject,
   signal: AbortSignal
@@ -171,7 +171,7 @@ export const projectLoader =
           project.metadata.title,
       },
     }
-    const prepared = await prepareOpeningSettings(
+    const prepared = await prepareProjectSessionSettings(
       app,
       nextProject,
       request.signal
@@ -180,8 +180,8 @@ export const projectLoader =
     if (!ownsServices()) return redirect(PATHS.HOME)
     const session = batch(() => {
       app.closeProject()
-      const opening = projects.openProject(nextProject)
-      return prepared.publishForOpening(opening.signal) ?? opening
+      const projectSession = projects.openProject(nextProject)
+      return prepared.applyToSession(projectSession.signal) ?? projectSession
     })
     if (isErr(session)) {
       projects.closeProject()
@@ -199,7 +199,7 @@ export const projectLoader =
 
 /**
  * Open the directory identified by `/local/:path` and its initial editor.
- * Read the tree, TOML metadata, and settings before publishing the opening.
+ * Read the tree, TOML metadata, and settings before selecting the project session.
  * Preparation creates no files. Files are rejected rather than promoted to their
  * parent directory. Failed or cancelled preparation leaves the selection intact.
  */
@@ -233,12 +233,16 @@ export const localLoader =
     })
     assertCurrent()
     if (!ownsSession()) return redirect(PATHS.HOME)
-    const prepared = await prepareOpeningSettings(app, project, request.signal)
+    const prepared = await prepareProjectSessionSettings(
+      app,
+      project,
+      request.signal
+    )
     assertCurrent()
     if (!ownsSession()) return redirect(PATHS.HOME)
     const session = batch(() => {
-      const opening = projectSessions.openProject(project)
-      return prepared.publishForOpening(opening.signal) ?? opening
+      const projectSession = projectSessions.openProject(project)
+      return prepared.applyToSession(projectSession.signal) ?? projectSession
     })
     if (isErr(session)) {
       projectSessions.closeProject()

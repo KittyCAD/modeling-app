@@ -76,12 +76,12 @@ it.each(['local', 'cloud'] as const)(
       'earlier feature',
       (values: readonly number[]) => values
     )
-    const publishForOpening = vi.fn<
-      PreparedProjectSettings['publishForOpening']
-    >(() => undefined)
+    const applyToSession = vi.fn<PreparedProjectSettings['applyToSession']>(
+      () => undefined
+    )
     const prepare = vi.fn<
       CapabilityOf<typeof projectSettingsService>['prepare']
-    >(async () => ({ publishForOpening }))
+    >(async () => ({ applyToSession }))
     await registry.configure([
       userFeaturesExtension,
       provide(cloudStorageService, cloud as unknown as CloudStorageService),
@@ -112,19 +112,19 @@ it.each(['local', 'cloud'] as const)(
           ? `https://app.zoo.dev/local/${encodeURIComponent(path)}`
           : 'https://app.zoo.dev/project/example'
       const request = new Request(url)
-      const opening = load({ app })({
+      const loadingProject = load({ app })({
         request,
         params: kind === 'local' ? { path } : { id: 'example' },
         context: undefined,
         unstable_pattern: kind === 'local' ? '/local/:path' : '/project/:id',
       })
       grant.resolve({ features: [{ id: PROJECT_SHELL_FEATURE }] })
-      const session = await opening
+      const session = await loadingProject
       const current = registry
         .required(projectSessionService)
         .currentSession.peek()
       if (!current)
-        throw new Error('The loader did not publish a project opening')
+        throw new Error('The loader did not select a project session')
       expect(session).toBe(current)
       expect(prepare).toHaveBeenCalledWith(
         {
@@ -135,7 +135,7 @@ it.each(['local', 'cloud'] as const)(
         },
         request.signal
       )
-      expect(publishForOpening).toHaveBeenCalledWith(current.signal)
+      expect(applyToSession).toHaveBeenCalledWith(current.signal)
       const editors = registry.required(editorsService)
       expect(editors.editors.peek()[0].contents.peek()).toBe('opened contents')
       expect(editors.views.peek()[0].editor).toBe(editors.editors.peek()[0])

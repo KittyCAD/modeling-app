@@ -95,7 +95,7 @@ vi.mock('@src/lib/projectSession/next/utils', () => ({
 }))
 const prepareSettings = vi.fn(
   async (_target: ProjectSettingsTarget, _signal: AbortSignal) => ({
-    publishForOpening: vi.fn((_lifetime: AbortSignal) => undefined),
+    applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
   })
 )
 describe('fileLoader legacy web bookmarks', () => {
@@ -321,10 +321,10 @@ describe('local directory loader', () => {
     const reading = new Promise<void>((resolve) => {
       finishRead = resolve
     })
-    const publishForOpening = vi.fn((_lifetime: AbortSignal) => undefined)
+    const applyToSession = vi.fn((_lifetime: AbortSignal) => undefined)
     prepareSettings.mockImplementationOnce(async () => {
       await reading
-      return { publishForOpening }
+      return { applyToSession }
     })
     const navigation = new AbortController()
     const loading = localLoader({ app })({
@@ -342,7 +342,7 @@ describe('local directory loader', () => {
     await expect(loading).rejects.toBeInstanceOf(Error)
     expect(openProject).toHaveBeenCalledTimes(1)
     expect(previous.signal.aborted).toBe(false)
-    expect(publishForOpening).not.toHaveBeenCalled()
+    expect(applyToSession).not.toHaveBeenCalled()
   })
   it('prepares settings before publishing project data without opening an editor', async () => {
     const { app, openProject, closeProject, data, operations } = await setup()
@@ -370,7 +370,7 @@ describe('local directory loader', () => {
       request.signal
     )
     const prepared = await prepareSettings.mock.results.at(-1)!.value
-    expect(prepared.publishForOpening).toHaveBeenCalledWith(
+    expect(prepared.applyToSession).toHaveBeenCalledWith(
       openProject.mock.results[0].value.signal
     )
     expect(closeProject).not.toHaveBeenCalled()
