@@ -51,6 +51,7 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
@@ -126,16 +127,18 @@ export const kclEditorsExtension = factory({
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
     }, sources.revision)
+    const readTheme = () =>
+      getResolvedTheme(
+        settingsInput.settingsService.current.value?.current.value.app.theme
+          .currentSignal.value ?? Themes.System
+      )
+    const logs = createLogsView(readTheme)
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
-      readTheme: () =>
-        getResolvedTheme(
-          settingsInput.settingsService.current.value?.current.value.app.theme
-            .currentSignal.value ?? Themes.System
-        ),
+      readTheme,
     })
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
@@ -222,6 +225,7 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
+      onDispose(logs.track(editor, viewExecution.state))
       onDispose(freshness.track(instance, viewExecution.state))
       onDispose(
         acquireKclExecutionPolicy(
@@ -329,6 +333,7 @@ export const kclEditorsExtension = factory({
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
+        contribute(editorViewsFacet, () => logs.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,
