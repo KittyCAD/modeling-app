@@ -87,6 +87,44 @@ it('keeps selection changes in one Modeling view separate from its sibling', asy
   }
 })
 
+it('starts a sketch from the selected plane in the originating Modeling view', async () => {
+  const first = await openMachineTestView()
+  const second = await openMachineTestView()
+  try {
+    const plane = first.owner.rust.defaultPlanes?.xy
+    assert(plane)
+    first.owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: [],
+          otherSelections: [{ name: 'XY', id: plane }],
+        },
+      },
+    })
+    const actions = machinePresentation(first.owner, first.behavior)
+      .selectionActions.value
+    assert(actions.startSketch)
+
+    first.view.editor.readOnly.value = true
+    actions.startSketch()
+    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(true)
+
+    first.view.editor.readOnly.value = false
+    second.owner.commandSource.activate()
+    actions.startSketch()
+    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(false)
+    expect(first.owner.actor.getSnapshot().matches('Sketch no face')).toBe(
+      false
+    )
+    expect(second.owner.actor.getSnapshot().matches('idle')).toBe(true)
+  } finally {
+    await first.dispose()
+    await second.dispose()
+  }
+})
+
 it('hands scene picking to a dialog and returns it to the machine when the dialog closes', async () => {
   const first = await openMachineTestView()
   const second = await openMachineTestView()

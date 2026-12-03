@@ -11,6 +11,8 @@ import {
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { defineEditorView } from '@src/lib/editors/views'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { LayoutType } from '@src/lib/layout/types'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import {
@@ -92,6 +94,33 @@ describe('EditorsPane', () => {
     cleanup()
     await registry.dispose()
   })
+  it('reveals the existing Code view and selects the executed source range', async () => {
+    const source = '// résumé\r\nanswer = 42'
+    const document = openView('/project/model.kcl', source)
+    const code = codeSurface(service, document)
+    const other = openView('/project/other.kcl', 'other = 0')
+    render(<EditorsPane editors={service} layout={layout} />)
+    expect(screen.getByRole('tabpanel')).toContainElement(
+      codeSurface(service, other).dom
+    )
+
+    const reveal = createModelingSourceNavigation({
+      editor: document,
+      editors: service,
+      projects: undefined,
+      files: testFileOperations,
+      onDispose: () => {},
+    })
+    await act(() =>
+      reveal({ range: [13, 19, 0], source, isCurrent: () => true })
+    )
+
+    expect(screen.getByRole('tabpanel')).toContainElement(code.dom)
+    const selection = code.state.selection.main
+    expect(code.state.sliceDoc(selection.from, selection.to)).toBe('answer')
+    expect(service.views.peek()).toHaveLength(2)
+  })
+
   it('switches contributed surfaces without replacing the buffer, history, or saved view choice', async () => {
     const editor = openView('/project/notes.md', 'original')
     const destroy = vi.spyOn(codeSurface(service, editor), 'destroy')
