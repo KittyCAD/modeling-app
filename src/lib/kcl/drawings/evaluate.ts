@@ -5,6 +5,13 @@ import { executeKclMock } from '@src/lib/kcl/execution/runtime'
 import { isErr } from '@src/lib/trap'
 import { isRecord } from '@src/lib/utils'
 
+/**
+ * @deprecated Replace this Drawings-only use of mock execution when KCL can
+ * evaluate top-level `Sheet` values and their dependencies without running
+ * unrelated declarations or opening an engine connection.
+ */
+const executeDrawingsMock = executeKclMock
+
 /** Evaluate a captured document without opening an engine connection. Each request owns its native memory. */
 export async function evaluateDrawings(
   snapshot: ProjectSourceSnapshot,
@@ -23,7 +30,7 @@ export async function evaluateDrawings(
         'Unsupported KCL version for drawings'
     )
   try {
-    const result = await executeKclMock(parsed.program, snapshot, wasm, {
+    const result = await executeDrawingsMock(parsed.program, snapshot, wasm, {
       settings: {},
     })
     return signal.aborted
