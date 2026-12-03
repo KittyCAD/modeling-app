@@ -137,10 +137,8 @@ export function createZookeeperRuntime(
   const readOnly = computed(() => {
     const project = currentProject.value
     if (!project) return false
-    return (
-      services.projectSession.value?.storageFor(project.path).readOnly?.value ??
-      project.readWriteAccess === false
-    )
+    const storage = services.projectSession.value?.storageFor(project.path)
+    return storage?.readOnly?.value === true
   })
   let activation: ZookeeperActivation | undefined
   let disposed = false
