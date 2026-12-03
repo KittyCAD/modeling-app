@@ -59,8 +59,12 @@ export function createModelingSourceNavigation({
       const instance =
         editors.views
           .peek()
-          .find((view) => view.editor === target && view.codeView.peek()) ??
-        editors.createView(target, 'editors.code')
+          .find(
+            (view) =>
+              view.editor === target &&
+              editors.viewState(view).peek().selected?.id === 'editors.code' &&
+              view.codeView.peek()
+          ) ?? editors.createView(target, 'editors.code')
       if (isErr(instance)) {
         trap(instance)
         return
