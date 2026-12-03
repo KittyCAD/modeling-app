@@ -76,6 +76,8 @@ async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
                 .build())
         }
     };
+    // A KCL error still arrives in a successful WebSocket response. Clients
+    // decode the partial outputs alongside the error inside ExecKclProject.
     WebSocketResponse::success(
         None,
         OkWebSocketResponseData::ExecKclProject {
@@ -138,8 +140,8 @@ fn assert_paths(wire: &Value, legacy: bool, expect_error: bool) {
     );
     let mut plane_object = sketch_arg.clone();
     if legacy {
-        // AST paths on scene objects continued into the value of a sketch
-        // argument. Range lookup for operations stopped at the argument list.
+        // The plane's stored path reaches offsetPlane through passthrough's
+        // first argument. Its operation's source range resolves to SketchBlockArgs.
         plane_object.push(json!({"type": "CallKwArg", "index": 0}));
     }
     let objects = result["scene_objects"].as_array().unwrap();
@@ -177,11 +179,13 @@ async fn executor_result_paths() {
     }
 }
 
-// Compile the consumers outside the workspace so that its crates.io patches
-// cannot silently substitute the branch's kcl-api for a released decoder.
+// Run the released decoders explicitly from rust/ with the ignored-test flag.
+// cargo test --locked -p kcl-lib --test executor released_clients_decode_remote_result_paths -- --ignored
 #[tokio::test]
 #[ignore = "builds the published WebSocket decoders in a separate Cargo project"]
 async fn released_clients_decode_remote_result_paths() {
+    // This workspace patches kcl-api to the local source. An independent Cargo
+    // project ensures the consumer actually decodes with the published types.
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let sources = root.join("src");
@@ -194,6 +198,9 @@ async fn released_clients_decode_remote_result_paths() {
         std::fs::write(&path, serde_json::to_vec(&frame).unwrap()).unwrap();
         files.push(path);
     }
+    // 0.2.198 rejects CallKwBlock and BlockItem. 0.2.199 recognizes both
+    // and still lacks CallKwArgs. Pair each decoder with the modeling-cmds
+    // version in its release lockfile to decode the full WebSocket response.
     for (kcl, cmds) in [("0.2.198", "0.2.262"), ("0.2.199", "0.2.267")] {
         let manifest = format!(
             r#"

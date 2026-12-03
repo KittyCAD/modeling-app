@@ -28,9 +28,8 @@ pub enum Step {
     },
     CallKwCallee,
     CallKwUnlabeledArg,
-    // Source lookup selects the whole argument list for a sketch label such as
-    // `on`. Older engines encode this unindexed step as `SketchBlockArgs`. When
-    // retiring that alias, keep `CallKwArgs` for label selection.
+    // In the current AST, selecting a sketch argument label such as `on`
+    // selects the whole argument list. Selecting its value uses `CallKwArg`.
     #[serde(alias = "SketchBlockArgs")]
     CallKwArgs,
     CallKwArg {
@@ -42,8 +41,10 @@ pub enum Step {
     BlockItem {
         index: usize,
     },
-    // Output-only steps for historical ExecKclProject responses. The aliases
-    // above still decode those responses into the current representation.
+    // The engine writes these tags for older ExecKclProject clients. On read,
+    // the aliases above map the same tags to the steps current clients traverse.
+    // Keep the aliases as long as supported servers can send historical paths,
+    // even after the engine retires these output variants.
     #[serde(skip_deserializing)]
     #[ts(skip)]
     SketchBlockArgs,

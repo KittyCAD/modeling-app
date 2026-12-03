@@ -1232,8 +1232,13 @@ impl ExecutorContext {
         self
     }
 
-    /// Use the sketch node paths understood by released ExecKclProject clients.
-    /// The engine selects this on the executor it creates for each remote request.
+    /// Use historical sketch paths for an `ExecKclProject` response.
+    ///
+    /// Released Python and CLI clients decode the entire response. One unknown
+    /// step can make a successful execution unreadable. Local executors also
+    /// use the `engine` Cargo feature, so the server opts in per request.
+    /// Retire this mode once all supported remote clients can read and traverse
+    /// the indexed paths.
     pub fn with_legacy_result_paths(mut self) -> Self {
         self.node_path_format = NodePathFormat::LegacySketch;
         self
@@ -2709,9 +2714,10 @@ impl ExecutorContext {
         // Don't early return!  We need to build other outputs regardless of
         // whether execution failed.
 
-        // Scene objects and geometry copy paths directly from the AST. Use a
-        // request-local copy of the entry point. Imports receive the format
-        // when they are parsed by open_module.
+        // The caller supplies an already parsed entry point. Scene objects copy
+        // paths from that AST during execution, so rebuild them on a private
+        // copy to preserve the caller's indexed paths. open_module applies the
+        // request's format when it parses imports.
         let mut legacy_program;
         let program = if self.node_path_format == NodePathFormat::LegacySketch {
             legacy_program = program.clone();
@@ -2759,7 +2765,9 @@ impl ExecutorContext {
                 (err, env_ref)
             });
 
-        // Fill in NodePath for operations.
+        // Operations and artifact code references resolve paths from source
+        // ranges. Share the lookup so both use the request's format, including
+        // for partial outputs after a KCL error.
         let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
         for op in exec_state
