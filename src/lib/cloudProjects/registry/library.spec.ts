@@ -388,27 +388,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   })
   view.unmount()
 
-  const changeLibraryCommand = () =>
-    registry
-      ?.get(commandsFacet)
-      .find(({ name }) => name === MOVE_PROJECT_COMMAND)
-  const online = vi.spyOn(navigator, 'onLine', 'get')
-  try {
-    for (const connected of [false, true]) {
-      online.mockReturnValue(connected)
-      window.dispatchEvent(new Event(connected ? 'online' : 'offline'))
-      expect(changeLibraryCommand()?.disabled).toBe(!connected)
-      expect(
-        Boolean(registry.get(homeProjectEntriesFacet)[1].changeLibrary)
-      ).toBe(connected)
-    }
-  } finally {
-    online.mockRestore()
-  }
-  const changeLibrary = changeLibraryCommand()
-  const selection = {
-    project: JSON.stringify(['personal-model', 'metadata-revision']),
-  }
+  const changeLibrary = registry
+    .get(commandsFacet)
+    .find(({ name }) => name === MOVE_PROJECT_COMMAND)
+  const selection = { project: 'personal-model' }
   expect(entries[0].changeLibrary).toBeUndefined()
   entries[1].changeLibrary?.()
   expect(send).toHaveBeenLastCalledWith({

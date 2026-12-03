@@ -878,7 +878,7 @@ describe.each([
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
   })
 
-  it('cancels delayed thumbnail uploads before deleting a cloud project', async () => {
+  it('blocks moves and cancels delayed thumbnails during project deletion', async () => {
     const { fs } = setup()
     const root = await fs.openProject('one')
     vi.useFakeTimers()
@@ -887,12 +887,19 @@ describe.each([
     await fs.stageThumbnail(root, new Uint8Array([1]))
     const deleted = vi.fn()
     const deleting = fs.deleteProject('one').then(deleted)
-    await vi.advanceTimersByTimeAsync(7_000)
-    expect(api.deleteRemoteProject).toHaveBeenCalledOnce()
-    expect(api.updateRemoteProject).not.toHaveBeenCalled()
-    expect(deleted).not.toHaveBeenCalled()
-    gate.resolve(undefined)
-    await deleting
+    try {
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(api.deleteRemoteProject).toHaveBeenCalledOnce()
+      expect(api.updateRemoteProject).not.toHaveBeenCalled()
+      expect(deleted).not.toHaveBeenCalled()
+      await expect(
+        fs.changeProjectLibrary('one', 'target', 'before')
+      ).rejects.toThrow('being deleted')
+      expect(api.updateRemoteProjectLibrary).not.toHaveBeenCalled()
+    } finally {
+      gate.resolve(undefined)
+      await deleting
+    }
     expect(deleted).toHaveBeenCalledOnce()
   })
 
@@ -1314,49 +1321,29 @@ describe.each([
       expect(fs.projects.value).toEqual([original])
     })
 
-    it.each(['target', 'source'])(
-      'retries a library-only save conflict with the edited bytes (server library: %s)',
-      async (libraryId) => {
-        const { fs } = setup()
-        const current = { ...moved, library_id: libraryId }
-        vi.mocked(api.getRemoteProject)
-          .mockResolvedValueOnce(original)
-          .mockResolvedValue(current)
-        const root = await fs.openProject('one')
-        vi.mocked(api.updateRemoteProject)
-          .mockRejectedValueOnce(new api.CloudApiError(409, 'Library changed'))
-          .mockResolvedValueOnce({ ...current, revision: '2' })
-
-        const file = paths.join(root, 'main.kcl')
-        const edit = encoder.encode('unsaved edit')
-        await fs.writeFile(file, edit)
-
-        expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
-        expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            expectedRevision: '1',
-            files: [{ relativePath: 'main.kcl', data: edit }],
-          })
-        )
-        expect(await fs.readFile(file, 'utf8')).toBe('unsaved edit')
-      }
-    )
-
-    it('blocks a library change while removing the project root', async () => {
+    it('retries a metadata-only save conflict with the edited bytes', async () => {
       const { fs } = setup()
+      const current = { ...original, metadata_revision: 'after' }
+      vi.mocked(api.getRemoteProject)
+        .mockResolvedValueOnce(original)
+        .mockResolvedValue(current)
       const root = await fs.openProject('one')
-      const response = Promise.withResolvers<undefined>()
-      vi.mocked(api.deleteRemoteProject).mockReturnValueOnce(response.promise)
-      const removing = fs.rm(root, { recursive: true })
-      try {
-        await expect(
-          fs.changeProjectLibrary('one', 'target', 'before')
-        ).rejects.toThrow('being deleted')
-        expect(api.updateRemoteProjectLibrary).not.toHaveBeenCalled()
-      } finally {
-        response.resolve(undefined)
-        await removing
-      }
+      vi.mocked(api.updateRemoteProject)
+        .mockRejectedValueOnce(new api.CloudApiError(409, 'Library changed'))
+        .mockResolvedValueOnce({ ...current, revision: '2' })
+
+      const file = paths.join(root, 'main.kcl')
+      const edit = encoder.encode('unsaved edit')
+      await fs.writeFile(file, edit)
+
+      expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+      expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          expectedRevision: '1',
+          files: [{ relativePath: 'main.kcl', data: edit }],
+        })
+      )
+      expect(await fs.readFile(file, 'utf8')).toBe('unsaved edit')
     })
   })
 

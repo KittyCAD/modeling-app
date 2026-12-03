@@ -18,12 +18,6 @@ export function formatCloudLibraryLabel(name: string, organizationId?: string) {
   return `${name} (${organizationId ? 'Organization' : 'Personal'})`
 }
 
-export function isVisibleApiProjectLibrary(
-  library: Pick<ProjectLibraryResponse, 'source'>
-) {
-  return library.source !== 'factory_portal'
-}
-
 export function apiProjectLibraries(
   libraries: readonly Pick<
     ProjectLibraryResponse,
@@ -41,7 +35,7 @@ export function apiProjectLibraries(
       type: CLOUD_PROJECT_LIBRARY_TYPE,
       source: `${API_LIBRARY_SOURCE_PREFIX}${library.id}`,
       path: `zoo://project-libraries/${library.id}`,
-      hiddenByDefault: !isVisibleApiProjectLibrary(library),
+      hiddenByDefault: library.source === 'factory_portal',
       organizationId: library.org_id,
     }))
 }
