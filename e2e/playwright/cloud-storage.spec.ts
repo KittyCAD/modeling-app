@@ -130,11 +130,12 @@ for (const startEmpty of [false, true]) {
         await page.goto('/home')
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
-        await expect(loading).toBeVisible()
-        release.resolve(undefined)
         const cloudLibraries = page.getByRole('region', {
           name: 'Cloud Libraries',
         })
+        await expect(loading).toBeVisible()
+        await expect(cloudLibraries).toBeHidden()
+        release.resolve(undefined)
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
