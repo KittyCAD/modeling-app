@@ -318,6 +318,7 @@ describe('completed live edit retention', () => {
       applicationProjectDirectory: '/',
       fileSelectedDuringPrompting: currentFile,
       projectFiles: [],
+      additionalFiles: [new File(['reference'], 'reference.txt')],
       selections: null,
       artifactGraph: new Map(),
       kclManager,
@@ -341,6 +342,7 @@ describe('completed live edit retention', () => {
     )
     expect.soft(exchange()?.responses).toEqual([final])
     expect(actor.getSnapshot().context.conversation?.exchanges).toHaveLength(2)
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(false)
     expect(
       actor.getSnapshot().context.conversation?.exchanges[1]
     ).toMatchObject({
@@ -2770,6 +2772,7 @@ describe('mirrored conversation messages', () => {
   })
   afterEach(() => {
     for (const actor of actors.splice(0)) actor.stop()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
