@@ -797,9 +797,11 @@ function distanceSourcePlane(
   graph: ArtifactGraph | undefined
 ): GdtFramePlane | undefined {
   if (!selections || !graph) return undefined
-  const artifacts = selections.graphSelections.flatMap((selection) => {
+  const targets = getEdgeSelections(selections)
+  const artifacts = targets.flatMap((selection) => {
     if (selection.entityRef?.type === 'edge')
       return selection.entityRef.side_faces.map((id) => graph.get(id))
+    if (isEnginePrimitiveSelection(selection)) return []
     return [
       selection.artifact ??
         (selection.entityRef?.type === 'face'
@@ -807,7 +809,7 @@ function distanceSourcePlane(
           : undefined),
     ]
   })
-  const parents = getEdgeSelections(selections).map((s) =>
+  const parents = targets.map((s) =>
     graph.get(
       (isEnginePrimitiveSelection(s)
         ? s.parentEntityId
@@ -1004,15 +1006,33 @@ async function getDistanceTargets(
           ? point(endpoints.data.end)
           : undefined
       let center = bounds?.center
-      if (
-        isEdge &&
-        id &&
-        start &&
-        end &&
-        Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <=
+      if (id && start && end) {
+        if (
+          Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <=
           1e-6 / scale
-      )
-        center = (await distanceCircleCenter(engine, id, scale)) ?? center
+        ) {
+          center = (await distanceCircleCenter(engine, id, scale)) ?? center
+        } else if (!center && picked.length === 2) {
+          const curve = await queryModelingCommand(engine, {
+            type: 'curve_get_type',
+            curve_id: id,
+          })
+          if (
+            curve?.type === 'curve_get_type' &&
+            curve.data.curve_type === 'line' &&
+            AXES.every(
+              (axis) =>
+                Number.isFinite(start[axis]) && Number.isFinite(end[axis])
+            )
+          ) {
+            center = {
+              x: (start.x + end.x) / 2,
+              y: (start.y + end.y) / 2,
+              z: (start.z + end.z) / 2,
+            }
+          }
+        }
+      }
       if (!isEdge && id) {
         const face = await queryModelingCommand(engine, {
           type: 'face_get_center',
@@ -1083,7 +1103,6 @@ async function getDistanceFramePlane(
 async function getDistanceSetback({
   targets,
   modelBounds,
-  selectedBounds,
   plane,
   fontHeight,
   engine,
@@ -1091,7 +1110,6 @@ async function getDistanceSetback({
 }: {
   targets: DistanceTarget[]
   modelBounds?: BoundingBox
-  selectedBounds?: BoundingBox
   plane: string
   fontHeight?: number
   engine: ConnectionManager
@@ -1115,8 +1133,6 @@ async function getDistanceSetback({
         : undefined
     bounds = bodyBounds ?? modelBounds ?? (await boundingBox([]))
   }
-  if (!bounds && distanceSetback(selectedBounds) === undefined)
-    bounds = await boundingBox([])
   const margin =
     targets.length === 1
       ? 2 *
@@ -1130,7 +1146,18 @@ async function getDistanceSetback({
     from && to && bounds
       ? getOutsideDistanceSetback(from, to, plane, bounds, margin)
       : undefined
-  return outside ?? distanceSetback(selectedBounds) ?? distanceSetback(bounds)
+  if (outside !== undefined) return outside
+  const ids = deduplicateArtifactIds(
+    targets.flatMap((target) => (target.id ? [target.id] : []))
+  )
+  const selectedBounds =
+    ids.length > 1
+      ? await boundingBox(ids)
+      : targets.find((target) => target.bounds)?.bounds
+  return (
+    distanceSetback(selectedBounds) ??
+    distanceSetback(bounds ?? (await boundingBox([])))
+  )
 }
 
 export async function getDistanceFrameDefaults({
@@ -1200,15 +1227,6 @@ export async function getDistanceFrameDefaults({
         outputUnit,
         boundingBox
       )
-      const ids = [
-        ...new Set(targets.flatMap((target) => (target.id ? [target.id] : []))),
-      ]
-      const selectedBounds =
-        ids.length === 1
-          ? targets[0]?.bounds
-          : ids.length
-            ? await boundingBox(ids)
-            : undefined
       const preferred = distanceSourcePlane(objects, graph)
       const framePlane =
         data.framePlane ??
@@ -1221,7 +1239,6 @@ export async function getDistanceFrameDefaults({
           await getDistanceSetback({
             targets,
             modelBounds,
-            selectedBounds,
             plane: framePlane,
             fontHeight,
             engine,
