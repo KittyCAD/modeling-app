@@ -20,7 +20,7 @@ export type AppHeaderContext =
       onHomeNavigate: () => void
       projectMenuChildren?: ReactNode
     }
-  | { type: 'project'; session: OpenProjectSession }
+  | { type: 'project'; session: OpenProjectSession; settingsBasePath: string }
 
 export interface AppHeaderItemProps {
   className: string

@@ -3,9 +3,19 @@ import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { ProjectHomeMenuItem } from '@src/lib/projectSession/next/ProjectHomeMenuItem'
+import {
+  projectMenuItemsFacet,
+  type ProjectMenuItem,
+} from '@src/lib/projectSession/next/projectMenu'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import { factory as defineFactory, provide, type Factory } from 'plankton'
+import {
+  factory as defineFactory,
+  contribute,
+  provide,
+  type Factory,
+} from 'plankton'
 
 const id = 'project-session-next-extension'
 export const createProjectSessionExtension = (
@@ -23,6 +33,15 @@ export const createProjectSessionExtension = (
           items: [
             provide(projectSessionService, service),
             projectRouteCommands(service),
+            contribute(
+              projectMenuItemsFacet,
+              (): ProjectMenuItem => ({
+                id: 'project.home',
+                group: 'navigation',
+                order: 1000,
+                Component: ProjectHomeMenuItem,
+              })
+            ),
           ],
           dispose: service.closeProject,
         }

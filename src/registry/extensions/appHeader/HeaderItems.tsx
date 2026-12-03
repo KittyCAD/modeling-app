@@ -1,4 +1,5 @@
 import ProjectSidebarMenu from '@src/components/ProjectSidebarMenu'
+import { ProjectSessionMenu } from '@src/components/ProjectSessionMenu'
 import UserSidebarMenu from '@src/components/UserSidebarMenu'
 import { APP_NAME } from '@src/lib/constants'
 import { PATHS } from '@src/lib/paths'
@@ -7,7 +8,7 @@ import { type AppHeaderItemProps } from '@src/registry/contracts/appHeader'
 export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
   switch (context.type) {
     case 'project':
-      return null
+      return <ProjectSessionMenu app={app} session={context.session} />
     case 'legacy-project':
       return (
         <ProjectSidebarMenu app={app} enableMenu {...context}>
@@ -23,12 +24,7 @@ export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
   }
 }
 
-export function AccountHeaderItem(props: AppHeaderItemProps) {
-  if (props.context.type === 'project') return null
-  return <AccountMenu {...props} />
-}
-
-function AccountMenu({ app, context }: AppHeaderItemProps) {
+export function AccountHeaderItem({ app, context }: AppHeaderItemProps) {
   const user = app.auth.useUser()
   return (
     <UserSidebarMenu
@@ -39,7 +35,9 @@ function AccountMenu({ app, context }: AppHeaderItemProps) {
       settingsBasePath={
         context.type === 'legacy-project'
           ? (context.absoluteFilePath ?? PATHS.HOME)
-          : PATHS.HOME
+          : context.type === 'project'
+            ? context.settingsBasePath
+            : PATHS.HOME
       }
     />
   )

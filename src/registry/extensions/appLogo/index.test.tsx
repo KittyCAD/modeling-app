@@ -1,4 +1,5 @@
-import { APP_NAME } from '@src/lib/constants'
+import { signal } from '@preact/signals-core'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { appHeaderStartItemsFacet } from '@src/registry/contracts/appHeader'
@@ -22,19 +23,33 @@ afterEach(async () => {
   await registry.dispose()
 })
 
-it('can omit or replace the logo without removing header identity or account actions', async () => {
+it('can omit or replace the logo without removing the project and account menus', async () => {
   registry = new Registry()
   const branding = slot([])
   await registry.configure([appHeaderExtension, branding])
+  const session: OpenProjectSession = {
+    signal: new AbortController().signal,
+    project: signal({
+      contents: { name: 'Bracket', path: '/project', children: [] },
+      metadata: { title: 'Bracket', readWriteAccess: false },
+    }),
+    files: { readBytes: vi.fn(), read: vi.fn(), write: vi.fn() },
+  }
   render(
     <MemoryRouter>
-      <AppHeaderFrame context={{ type: 'home' }} />
+      <AppHeaderFrame
+        context={{
+          type: 'project',
+          session,
+          settingsBasePath: '/project/part',
+        }}
+      />
     </MemoryRouter>
   )
   expect(
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
-  expect(screen.getByText(APP_NAME)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Bracket' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
 
   await act(async () => {
@@ -58,6 +73,6 @@ it('can omit or replace the logo without removing header identity or account act
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Customer workspace' })).toBeVisible()
-  expect(screen.getByText(APP_NAME)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Bracket' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
 })
