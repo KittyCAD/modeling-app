@@ -22,6 +22,8 @@ export type ConversionStatus =
   | 'running'
   | 'needs-credits'
   | 'completed'
+  | 'canceling'
+  | 'canceled'
   | 'failed'
 export type ConversionFiles = Record<string, string>
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Generated module paths must reject control bytes on every platform.
@@ -33,6 +35,10 @@ export interface StepConversion {
   source: File
   status: ConversionStatus
   attempts: number
+  /** Increments on each persisted transition so stale windows cannot undo it. */
+  revision?: number
+  /** Web Lock held by the window responsible for queued or running work. */
+  worker?: string
   backend?: 'hosted' | 'cascade'
   allowFallback?: boolean
   fallbackInput?: StepFallbackInput
@@ -75,9 +81,31 @@ export function isUnverifiableSource(error?: string) {
 
 export function canClearStepConversion(job: StepConversion) {
   return (
+    job.status === 'canceled' ||
     job.status === 'failed' ||
     (job.status === 'completed' && !needsNativeVerification(job))
   )
+}
+
+export function canRemoveStepConversion(job: StepConversion) {
+  return job.status === 'queued' || job.status === 'needs-credits'
+}
+
+const lostCancellation =
+  'Zoo closed before the stop was confirmed. Check the original run before starting another conversion.'
+
+function stoppedJob(job: StepConversion, error?: string): StepConversion {
+  // Verification acts on a previously generated result. Stopping the check
+  // must leave that result available for another verification.
+  const keepResult = job.verifyNativeOnly && job.files
+  return {
+    ...job,
+    status: keepResult ? 'completed' : 'canceled',
+    verifyNativeOnly: false,
+    files: keepResult ? job.files : undefined,
+    savedPath: keepResult ? job.savedPath : undefined,
+    error,
+  }
 }
 
 export function canRetryWithZookeeper(job: StepConversion) {
@@ -188,8 +216,14 @@ export function validateNativeConversion(files: ConversionFiles) {
 
 export interface ConversionStorage {
   load: (ownerId: string) => Promise<StepConversion[]>
-  put: (job: StepConversion, create?: boolean) => Promise<boolean>
-  clear: (job: StepConversion) => Promise<void>
+  get: (id: string, ownerId: string) => Promise<StepConversion | undefined>
+  put: (
+    job: StepConversion,
+    create?: boolean,
+    expected?: StepConversion
+  ) => Promise<boolean>
+  clear: (job: StepConversion, removeWaiting?: boolean) => Promise<void>
+  connect?: typeof connectQueueWindow
 }
 export type ConversionRunner = (
   job: StepConversion,
@@ -213,8 +247,12 @@ export class StepConversionQueue {
   private ownerId = ''
   private token = ''
   private generation = 0
-  private active?: AbortController
+  private active?: { id: string; ownerId: string; controller: AbortController }
+  private connection?: Awaited<ReturnType<typeof connectQueueWindow>>
   private clearing = new Map<string, Promise<void>>()
+  private stopWatchers = new Map<string, AbortController>()
+  private reads = new Map<string, symbol>()
+  private persistedBase = new WeakMap<StepConversion, StepConversion>()
   private loaded = false
   constructor(
     private storage: ConversionStorage,
@@ -233,7 +271,96 @@ export class StepConversionQueue {
       listener()
     }
   }
-  private async update(job: StepConversion) {
+  /** Retain the on-disk version for a later retry after a storage failure. */
+  private keepInMemory(next: StepConversion, previous: StepConversion) {
+    this.persistedBase.set(next, this.persistedBase.get(previous) ?? previous)
+    return next
+  }
+  private async synchronize(id: string, owner: string, generation: number) {
+    const read = Symbol()
+    this.reads.set(id, read)
+    const stored = await this.storage.get(id, owner)
+    if (this.reads.get(id) !== read) {
+      return
+    }
+    this.reads.delete(id)
+    if (generation !== this.generation || owner !== this.ownerId) {
+      return
+    }
+    const current = this.jobs.find((item) => item.id === id)
+    const base = current && this.persistedBase.get(current)
+    if (
+      stored &&
+      base &&
+      stored.status === base.status &&
+      stored.revision === base.revision
+    ) {
+      return
+    }
+    if (current && stored && (current.revision ?? 0) > (stored.revision ?? 0)) {
+      return
+    }
+    if (
+      !stored ||
+      stored.status === 'canceling' ||
+      stored.status === 'canceled'
+    ) {
+      this.abortJob(id, owner)
+    }
+    if (!stored) {
+      this.jobs = this.jobs.filter((item) => item.id !== id)
+    } else if (current) {
+      this.jobs = this.jobs.map((item) => (item.id === id ? stored : item))
+    } else {
+      this.jobs = [...this.jobs, stored]
+    }
+    if (stored) {
+      this.watchStop(stored)
+    }
+    if (this.loaded) {
+      this.publish()
+    }
+  }
+  private abortJob(id: string, ownerId: string) {
+    if (this.active?.id === id && this.active.ownerId === ownerId) {
+      this.active.controller.abort()
+    }
+  }
+  private watchStop(job: StepConversion) {
+    const watcher = this.stopWatchers.get(job.id)
+    if (job.status !== 'canceling') {
+      watcher?.abort()
+      this.stopWatchers.delete(job.id)
+      return
+    }
+    const connection = this.connection
+    if (!connection || !job.worker || job.worker === connection.id || watcher) {
+      return
+    }
+    const controller = new AbortController()
+    this.stopWatchers.set(job.id, controller)
+    // If the owner disappears before acknowledging the stop, settle its request
+    // even when the observing window remains open throughout.
+    void connection
+      .waitForClose(job.worker, controller.signal)
+      .then(async () => {
+        if (controller.signal.aborted || this.connection !== connection) {
+          return
+        }
+        await this.update(stoppedJob(job, lostCancellation), job)
+      })
+      .catch(() => {
+        // Closing the observer aborts its wait. A reload also recovers the request.
+      })
+      .finally(() => {
+        if (this.stopWatchers.get(job.id) === controller) {
+          this.stopWatchers.delete(job.id)
+        }
+      })
+  }
+  private async update(changes: StepConversion, previous: StepConversion) {
+    const expected = this.persistedBase.get(previous) ?? previous
+    const job = { ...changes, revision: (expected.revision ?? 0) + 1 }
     const removal = this.clearing.get(job.id)
     if (
       removal &&
@@ -241,33 +368,101 @@ export class StepConversionQueue {
         () => true,
         () => false
       ))
-    )
-      return false
-    const updated = await this.storage.put(job)
-    if (job.ownerId !== this.ownerId) {
+    ) {
       return false
     }
-    this.jobs = updated
-      ? this.jobs.map((item) => (item.id === job.id ? job : item))
-      : this.jobs.filter((item) => item.id !== job.id)
+    const generation = this.generation
+    const updated = await this.storage.put(job, false, expected)
+    if (job.ownerId !== this.ownerId || generation !== this.generation) {
+      return false
+    }
+    if (!updated) {
+      await this.synchronize(job.id, job.ownerId, generation)
+      return false
+    }
+    this.connection?.notify(job.id)
+    this.reads.delete(job.id)
+    this.jobs = this.jobs.map((item) =>
+      item.id === job.id && (item.revision ?? 0) <= job.revision ? job : item
+    )
+    this.watchStop(job)
     this.publish()
     return updated
   }
-  async clear(id: string): Promise<void> {
+  clear(id: string): Promise<void> {
+    return this.deleteJob(id, false)
+  }
+  remove(id: string): Promise<void> {
+    return this.deleteJob(id, true)
+  }
+  private async deleteJob(id: string, removeWaiting: boolean): Promise<void> {
     const job = this.jobs.find((item) => item.id === id)
-    if (!job || !this.token || !canClearStepConversion(job)) return
+    if (
+      !job ||
+      !this.token ||
+      !(removeWaiting
+        ? canRemoveStepConversion(job)
+        : canClearStepConversion(job))
+    ) {
+      return
+    }
     const pending = this.clearing.get(id)
-    if (pending) return pending
-    const removal = this.storage.clear(job).then(() => {
-      if (this.ownerId !== job.ownerId) return
-      this.jobs = this.jobs.filter((item) => item.id !== id)
-      this.publish()
-    })
+    if (pending) {
+      return pending
+    }
+    if (this.persistedBase.has(job)) {
+      if (await this.update(job, job)) {
+        await this.deleteJob(id, removeWaiting)
+      }
+      return
+    }
+    const generation = this.generation
+    const removal =
+      removeWaiting && job.verifyNativeOnly && job.files
+        ? this.update(stoppedJob(job), job).then((updated) => {
+            if (!updated) {
+              throw new Error(
+                'This conversion has changed. Check its current status.'
+              )
+            }
+          })
+        : this.storage.clear(job, removeWaiting).then(() => {
+            if (
+              this.ownerId !== job.ownerId ||
+              generation !== this.generation
+            ) {
+              return
+            }
+            this.connection?.notify(id)
+            this.reads.delete(id)
+            this.jobs = this.jobs.filter((item) => item.id !== id)
+            this.publish()
+          })
     this.clearing.set(id, removal)
     try {
       await removal
+    } catch (error) {
+      await this.synchronize(id, job.ownerId, generation)
+      throw error
     } finally {
       this.clearing.delete(id)
+      void this.pump()
+    }
+  }
+  async cancel(id: string): Promise<void> {
+    const job = this.jobs.find((item) => item.id === id)
+    if (!job || !this.token || job.status !== 'running') {
+      return
+    }
+    const canceling: StepConversion = {
+      ...job,
+      status: 'canceling',
+      allowAutoRepair: false,
+      repairState: undefined,
+      error: undefined,
+    }
+    if (await this.update(canceling, job)) {
+      this.abortJob(id, job.ownerId)
     }
   }
   async configure(ownerId: string, token: string) {
@@ -276,7 +471,14 @@ export class StepConversionQueue {
       return
     }
     const generation = ++this.generation
-    this.active?.abort()
+    this.active?.controller.abort()
+    for (const watcher of this.stopWatchers.values()) {
+      watcher.abort()
+    }
+    this.stopWatchers.clear()
+    this.reads.clear()
+    this.connection?.close()
+    this.connection = undefined
     this.ownerId = ownerId
     this.token = token
     this.loaded = false
@@ -285,26 +487,53 @@ export class StepConversionQueue {
     if (!ownerId || !token) {
       return
     }
-    if (this.clearing.size) await Promise.allSettled(this.clearing.values())
+    const changesDuringLoad = new Set<string>()
+    const connection = this.storage.connect
+      ? await this.storage.connect(ownerId, (id) => {
+          if (generation !== this.generation) {
+            return
+          }
+          if (!this.loaded) {
+            changesDuringLoad.add(id)
+            return
+          }
+          // A later mutation also reconciles against storage if this read fails.
+          void this.synchronize(id, ownerId, generation).catch(() => {})
+        })
+      : undefined
+    if (generation !== this.generation) {
+      connection?.close()
+      return
+    }
+    this.connection = connection
+    if (this.clearing.size) {
+      await Promise.allSettled(this.clearing.values())
+    }
     const loaded = await this.storage.load(ownerId)
+    const workers = await connection?.liveWorkers()
     if (generation !== this.generation) {
       return
     }
     // A closed app cannot attest whether a remote turn finished. Never restart
     // paid inference automatically; keep the source for an explicit retry.
-    const jobs = loaded.map(
-      (job): StepConversion =>
-        job.status === 'running' || job.status === 'queued'
-          ? {
-              ...job,
-              status: 'failed',
-              allowAutoRepair: false,
-              repairState: undefined,
-              error:
-                'Conversion was interrupted. Retry to start a new attempt.',
-            }
-          : job
-    )
+    const jobs = loaded.map((job): StepConversion => {
+      if (job.worker && workers?.has(job.worker)) {
+        return job
+      }
+      if (job.status === 'canceling') {
+        return stoppedJob(job, lostCancellation)
+      }
+      if (job.status !== 'running' && job.status !== 'queued') {
+        return job
+      }
+      return {
+        ...job,
+        status: 'failed',
+        allowAutoRepair: false,
+        repairState: undefined,
+        error: 'Conversion was interrupted. Retry to start a new attempt.',
+      }
+    })
     const clearedIds = new Set<string>()
     for (let index = 0; index < jobs.length; index++) {
       if (generation !== this.generation) {
@@ -349,22 +578,48 @@ export class StepConversionQueue {
         continue
       }
       try {
-        if (!(await this.storage.put(jobs[index]))) {
-          // Another window cleared this entry while recovery was checking it.
-          clearedIds.add(job.id)
-        }
-      } catch {
         jobs[index] = {
           ...jobs[index],
-          error:
-            'Conversion was interrupted and recovery status could not be saved. Check available storage before retrying.',
+          revision: (loaded[index].revision ?? 0) + 1,
         }
+        if (await this.storage.put(jobs[index], false, loaded[index])) {
+          connection?.notify(job.id)
+        } else {
+          const current = await this.storage.get(job.id, ownerId)
+          if (current) {
+            jobs[index] = current
+          } else {
+            clearedIds.add(job.id)
+          }
+        }
+      } catch {
+        jobs[index] = this.keepInMemory(
+          {
+            ...jobs[index],
+            error:
+              'Conversion was interrupted and recovery status could not be saved. Check available storage before retrying.',
+          },
+          loaded[index]
+        )
       }
     }
     if (generation !== this.generation) {
       return
     }
     this.jobs = jobs.filter((job) => !clearedIds.has(job.id))
+    for (const job of this.jobs) {
+      this.watchStop(job)
+    }
+    while (changesDuringLoad.size) {
+      const ids = [...changesDuringLoad]
+      changesDuringLoad.clear()
+      await Promise.all(
+        ids.map((id) => this.synchronize(id, ownerId, generation))
+      )
+      if (generation !== this.generation) {
+        return
+      }
+    }
     this.loaded = true
     this.publish()
   }
@@ -387,12 +642,15 @@ export class StepConversionQueue {
       backend: window.electron?.stepCascade ? 'cascade' : 'hosted',
       status: 'queued',
       attempts: 0,
+      worker: this.connection?.id,
     }
+    const generation = this.generation
     await this.storage.put(job, true)
-    if (job.ownerId !== this.ownerId) {
+    if (job.ownerId !== this.ownerId || generation !== this.generation) {
       return
     }
     this.jobs = [...this.jobs, job]
+    this.connection?.notify(job.id)
     this.publish()
     void this.pump()
   }
@@ -414,23 +672,27 @@ export class StepConversionQueue {
     await this.restart(job, 'hosted')
   }
   private async restart(job: StepConversion, backend: 'cascade' | 'hosted') {
-    await this.update({
-      ...job,
-      backend,
-      status: 'queued',
-      allowFallback: false,
-      files: undefined,
-      savedPath: undefined,
-      nativeVerified: undefined,
-      desktopVerified: undefined,
-      summary: undefined,
-      fallbackInput: undefined,
-      verifyNativeOnly: false,
-      allowAutoRepair: false,
-      repairNative: false,
-      repairState: undefined,
-      error: undefined,
-    })
+    await this.update(
+      {
+        ...job,
+        backend,
+        status: 'queued',
+        worker: this.connection?.id,
+        allowFallback: false,
+        files: undefined,
+        savedPath: undefined,
+        nativeVerified: undefined,
+        desktopVerified: undefined,
+        summary: undefined,
+        fallbackInput: undefined,
+        verifyNativeOnly: false,
+        allowAutoRepair: false,
+        repairNative: false,
+        repairState: undefined,
+        error: undefined,
+      },
+      job
+    )
     void this.pump()
   }
   async approveFallback(id: string, allowAutoRepair = false) {
@@ -438,13 +700,17 @@ export class StepConversionQueue {
     if (!job || job.status !== 'needs-credits' || !this.token) {
       return
     }
-    await this.update({
-      ...job,
-      backend: 'cascade',
-      status: 'queued',
-      allowFallback: true,
-      allowAutoRepair,
-    })
+    await this.update(
+      {
+        ...job,
+        backend: 'cascade',
+        status: 'queued',
+        worker: this.connection?.id,
+        allowFallback: true,
+        allowAutoRepair,
+      },
+      job
+    )
     void this.pump()
   }
   async repairNative(id: string) {
@@ -457,17 +723,21 @@ export class StepConversionQueue {
     ) {
       return
     }
-    await this.update({
-      ...job,
-      status: 'queued',
-      backend: 'cascade',
-      allowFallback: true,
-      allowAutoRepair: false,
-      verifyNativeOnly: false,
-      repairNative: true,
-      repairState: undefined,
-      error: undefined,
-    })
+    await this.update(
+      {
+        ...job,
+        status: 'queued',
+        worker: this.connection?.id,
+        backend: 'cascade',
+        allowFallback: true,
+        allowAutoRepair: false,
+        verifyNativeOnly: false,
+        repairNative: true,
+        repairState: undefined,
+        error: undefined,
+      },
+      job
+    )
     void this.pump()
   }
   async verifyNative(id: string) {
@@ -482,60 +752,98 @@ export class StepConversionQueue {
     ) {
       return
     }
-    await this.update({
-      ...job,
-      backend: 'cascade',
-      status: 'queued',
-      verifyNativeOnly: true,
-      repairNative: false,
-      allowAutoRepair: false,
-      error: undefined,
-    })
+    await this.update(
+      {
+        ...job,
+        backend: 'cascade',
+        status: 'queued',
+        worker: this.connection?.id,
+        verifyNativeOnly: true,
+        repairNative: false,
+        allowAutoRepair: false,
+        error: undefined,
+      },
+      job
+    )
     void this.pump()
   }
   async savePath(id: string, savedPath: string) {
     const job = this.jobs.find((item) => item.id === id)
-    if (!job) {
+    if (!job || job.status !== 'completed') {
       return
     }
     const saved = { ...job, savedPath }
     try {
-      await this.update(saved)
+      await this.update(saved, job)
     } catch {
       // The KCL has already been written to disk. Do not block opening it
       // merely because the browser cannot retain the destination metadata.
       if (job.ownerId === this.ownerId) {
         this.jobs = this.jobs.map((item) =>
-          item.id === id
-            ? {
-                ...saved,
-                error:
-                  'KCL was saved, but its location could not be saved for recovery.',
-              }
+          item === job
+            ? this.keepInMemory(
+                {
+                  ...saved,
+                  error:
+                    'KCL was saved, but its location could not be saved for recovery.',
+                },
+                item
+              )
             : item
         )
         this.publish()
       }
     }
   }
+  private async finishStop(running: StepConversion, error?: string) {
+    const current = this.jobs.find(
+      (item) => item.id === running.id && item.ownerId === running.ownerId
+    )
+    const requested =
+      current?.status === 'canceling'
+        ? current
+        : await this.storage.get(running.id, running.ownerId)
+    if (
+      requested?.status !== 'canceling' ||
+      requested.worker !== running.worker ||
+      requested.attempts !== running.attempts
+    ) {
+      return
+    }
+    try {
+      await this.update(stoppedJob(requested, error), requested)
+    } catch {
+      // Retry a transient commit failure after the transport has already stopped.
+      await this.update(stoppedJob(requested, error), requested)
+    }
+  }
   private async pump() {
     if (this.active || !this.loaded || !this.token) {
       return
     }
-    const job = this.jobs.find((item) => item.status === 'queued')
+    const job = this.jobs.find(
+      (item) =>
+        item.status === 'queued' &&
+        item.worker === this.connection?.id &&
+        !this.clearing.has(item.id)
+    )
     if (!job) {
       return
     }
     const controller = new AbortController()
     const token = this.token
-    this.active = controller
+    this.active = { id: job.id, ownerId: job.ownerId, controller }
     const running: StepConversion = {
       ...job,
       status: 'running',
       attempts: job.allowFallback ? job.attempts : job.attempts + 1,
+      revision: (job.revision ?? 0) + 1,
     }
+    let cancellationError: string | undefined
     try {
-      if (!(await this.update(running))) return
+      if (!(await this.update(running, job))) {
+        return
+      }
       if (controller.signal.aborted) {
         throw new Error('Conversion interrupted. Retry when signed in.')
       }
@@ -544,12 +852,15 @@ export class StepConversionQueue {
         throw new Error('Conversion interrupted. Retry when signed in.')
       }
       if ('needsCredits' in result) {
-        await this.update({
-          ...running,
-          backend: 'cascade',
-          status: 'needs-credits',
-          fallbackInput: result.fallbackInput,
-        })
+        await this.update(
+          {
+            ...running,
+            backend: 'cascade',
+            status: 'needs-credits',
+            fallbackInput: result.fallbackInput,
+          },
+          running
+        )
         return
       }
       if ('repairState' in result) {
@@ -557,15 +868,18 @@ export class StepConversionQueue {
           result.repairState === 'available' &&
           running.allowAutoRepair === true &&
           !running.repairNative
-        await this.update({
-          ...running,
-          status: startRepair ? 'queued' : 'failed',
-          verifyNativeOnly: false,
-          allowAutoRepair: false,
-          repairNative: startRepair,
-          repairState: startRepair ? undefined : result.repairState,
-          error: startRepair ? undefined : result.error,
-        })
+        await this.update(
+          {
+            ...running,
+            status: startRepair ? 'queued' : 'failed',
+            verifyNativeOnly: false,
+            allowAutoRepair: false,
+            repairNative: startRepair,
+            repairState: startRepair ? undefined : result.repairState,
+            error: startRepair ? undefined : result.error,
+          },
+          running
+        )
         return
       }
       const files = validateConversionFiles(result.files)
@@ -580,24 +894,33 @@ export class StepConversionQueue {
         status: 'completed',
       }
       try {
-        await this.update(completed)
+        await this.update(completed, running)
       } catch {
         // Keep the paid result available for an immediate disk save even if
         // browser storage runs out of space at the end of the attempt.
         if (job.ownerId === this.ownerId) {
           this.jobs = this.jobs.map((item) =>
-            item.id === job.id
-              ? {
-                  ...completed,
-                  error:
-                    'Conversion finished, but could not be saved for recovery. Open KCL before closing ZDS.',
-                }
+            item.id === job.id && item.status === 'running'
+              ? this.keepInMemory(
+                  {
+                    ...completed,
+                    error:
+                      'Conversion finished, but could not be saved for recovery. Open KCL before closing ZDS.',
+                  },
+                  item
+                )
               : item
           )
           this.publish()
         }
       }
     } catch (error) {
+      if (controller.signal.aborted) {
+        if (error instanceof StepCancellationUnconfirmedError) {
+          cancellationError = error.message
+        }
+        return
+      }
       const failed: StepConversion = {
         ...running,
         status: 'failed',
@@ -608,19 +931,99 @@ export class StepConversionQueue {
       }
       // Preserve failed state even if saving to IndexedDB itself failed.
       try {
-        await this.update(failed)
+        const previous = this.jobs.find((item) => item.id === job.id)
+        // A storage error during the initial claim leaves the job queued.
+        await this.update(failed, previous === job ? job : running)
       } catch {
         if (job.ownerId === this.ownerId) {
           this.jobs = this.jobs.map((item) =>
-            item.id === job.id ? failed : item
+            item.id === job.id &&
+            (item.status === 'running' || item.status === 'queued')
+              ? this.keepInMemory(failed, item)
+              : item
           )
           this.publish()
         }
       }
     } finally {
-      this.active = undefined
-      void this.pump()
+      try {
+        if (controller.signal.aborted) {
+          await this.finishStop(running, cancellationError)
+        }
+      } catch {
+        if (this.ownerId === job.ownerId) {
+          this.jobs = this.jobs.map((item) =>
+            item.id === job.id && item.status === 'canceling'
+              ? this.keepInMemory(
+                  stoppedJob(
+                    item,
+                    cancellationError ??
+                      'The stop finished, but its status could not be saved. Check available storage.'
+                  ),
+                  item
+                )
+              : item
+          )
+          this.publish()
+        }
+      } finally {
+        this.active = undefined
+        void this.pump()
+      }
     }
+  }
+}
+
+/** The browser releases the window's lock automatically on close or reload. */
+async function connectQueueWindow(
+  ownerId: string,
+  changed: (id: string) => void
+) {
+  if (!navigator.locks || typeof BroadcastChannel === 'undefined') {
+    return
+  }
+  const id = `zds-step-worker-${crypto.randomUUID()}`
+  const channel = new BroadcastChannel('zds-step-conversion-changes')
+  channel.onmessage = ({ data }) => {
+    if (data?.ownerId === ownerId && typeof data.id === 'string') {
+      changed(data.id)
+    }
+  }
+  const lifetime = Promise.withResolvers<undefined>()
+  const ready = Promise.withResolvers<undefined>()
+  void navigator.locks
+    .request(id, () => {
+      ready.resolve(undefined)
+      return lifetime.promise
+    })
+    .catch(ready.reject)
+  try {
+    await ready.promise
+  } catch (error) {
+    channel.close()
+    throw error
+  }
+  return {
+    id,
+    async waitForClose(worker: string, signal: AbortSignal) {
+      await navigator.locks.request(
+        worker,
+        { mode: 'shared', signal },
+        () => {}
+      )
+    },
+    async liveWorkers() {
+      return new Set(
+        (await navigator.locks.query()).held?.map((lock) => lock.name)
+      )
+    },
+    notify(jobId: string) {
+      channel.postMessage({ ownerId, id: jobId })
+    },
+    close() {
+      channel.close()
+      lifetime.resolve(undefined)
+    },
   }
 }
 
@@ -637,7 +1040,8 @@ function database(): Promise<IDBDatabase> {
 
 async function writeConversion(
   job: StepConversion,
-  action: 'create' | 'update' | 'clear'
+  action: 'create' | 'update' | 'clear' | 'remove',
+  expected?: StepConversion
 ) {
   const db = await database()
   try {
@@ -653,18 +1057,29 @@ async function writeConversion(
         request.onsuccess = () => {
           const cursor = request.result
           if (!cursor) {
-            applied = action === 'clear'
+            applied = action === 'clear' || action === 'remove'
             return
           }
           const stored: StepConversion = cursor.value
-          if (stored.ownerId !== job.ownerId) return
-          if (action === 'clear') {
+          if (stored.ownerId !== job.ownerId) {
+            return
+          }
+          if (
+            expected &&
+            (stored.status !== expected.status ||
+              stored.attempts !== expected.attempts ||
+              (stored.revision ?? 0) !== (expected.revision ?? 0))
+          ) {
+            return
+          }
+          if (action === 'clear' || action === 'remove') {
             if (
-              stored.status !== job.status ||
-              stored.attempts !== job.attempts ||
-              !canClearStepConversion(stored)
-            )
+              !(action === 'clear'
+                ? canClearStepConversion(stored)
+                : canRemoveStepConversion(stored))
+            ) {
               return
+            }
             cursor.delete()
           } else {
             cursor.update(job)
@@ -676,9 +1091,11 @@ async function writeConversion(
       transaction.onerror = transaction.onabort = () =>
         reject(
           new Error(
-            action === 'clear'
-              ? 'Could not clear the saved conversion. Please try again.'
-              : 'Could not save the conversion. Check available storage and retry.'
+            action === 'remove'
+              ? 'Could not remove the saved conversion. Please try again.'
+              : action === 'clear'
+                ? 'Could not clear the saved conversion. Please try again.'
+                : 'Could not save the conversion. Check available storage and retry.'
           )
         )
     })
@@ -688,6 +1105,25 @@ async function writeConversion(
 }
 
 export const conversionStorage: ConversionStorage = {
+  connect: connectQueueWindow,
+  async get(id, ownerId) {
+    const db = await database()
+    try {
+      return await new Promise<StepConversion | undefined>(
+        (resolve, reject) => {
+          const request = db.transaction('jobs').objectStore('jobs').get(id)
+          request.onsuccess = () => {
+            const job: StepConversion | undefined = request.result
+            resolve(job?.ownerId === ownerId ? job : undefined)
+          }
+          request.onerror = () =>
+            reject(new Error('Could not read the saved conversion.'))
+        }
+      )
+    } finally {
+      db.close()
+    }
+  },
   async load(ownerId) {
     const db = await database()
     try {
@@ -706,12 +1142,14 @@ export const conversionStorage: ConversionStorage = {
       db.close()
     }
   },
-  put(job, create = false) {
-    return writeConversion(job, create ? 'create' : 'update')
+  put(job, create = false, expected) {
+    return writeConversion(job, create ? 'create' : 'update', expected)
   },
-  async clear(job) {
-    if (!(await writeConversion(job, 'clear'))) {
-      throw new Error('This conversion has changed and could not be cleared.')
+  async clear(job, removeWaiting = false) {
+    if (
+      !(await writeConversion(job, removeWaiting ? 'remove' : 'clear', job))
+    ) {
+      throw new Error('This conversion has changed. Check its current status.')
     }
   },
 }
@@ -721,6 +1159,7 @@ export const runStepConversion: ConversionRunner = async (
   token,
   signal
 ) => {
+  signal.throwIfAborted()
   const bytes = new Uint8Array(await job.source.arrayBuffer())
   if (signal.aborted) {
     throw new Error('Conversion interrupted. Retry when signed in.')
@@ -732,40 +1171,73 @@ export const runStepConversion: ConversionRunner = async (
         'This attempt cannot resume. You can start a new conversion from the saved STEP file.'
       )
     }
+    let expectedFiles: Record<string, string> | undefined
+    if (job.verifyNativeOnly) {
+      expectedFiles = {}
+      for (const [name, text] of Object.entries(
+        validateConversionFiles(job.files)
+      )) {
+        const digest = await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(text)
+        )
+        signal.throwIfAborted()
+        expectedFiles[name] = Array.from(new Uint8Array(digest), (octet) =>
+          octet.toString(16).padStart(2, '0')
+        ).join('')
+      }
+    }
+    const cancellationFailure = Promise.withResolvers<never>()
+    let cancelTimeout: ReturnType<typeof setTimeout> | undefined
+    const requestCancel = async () => {
+      cancelTimeout = setTimeout(() => {
+        cancellationFailure.reject(
+          new StepCancellationUnconfirmedError(
+            'The desktop conversion did not confirm that its workers stopped.'
+          )
+        )
+      }, 15000)
+      try {
+        await cascade.cancel(job.id)
+      } catch {
+        cancellationFailure.reject(
+          new StepCancellationUnconfirmedError(
+            'The desktop conversion could not be reached to confirm cancellation.'
+          )
+        )
+      }
+    }
     const cancel = () => {
-      void cascade.cancel(job.id)
+      void requestCancel()
     }
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      let expectedFiles: Record<string, string> | undefined
-      if (job.verifyNativeOnly) {
-        expectedFiles = {}
-        for (const [name, text] of Object.entries(
-          validateConversionFiles(job.files)
-        )) {
-          const digest = await crypto.subtle.digest(
-            'SHA-256',
-            new TextEncoder().encode(text)
-          )
-          expectedFiles[name] = Array.from(new Uint8Array(digest), (octet) =>
-            octet.toString(16).padStart(2, '0')
-          ).join('')
-        }
-        if (signal.aborted) {
-          throw new Error('Verification interrupted.')
-        }
-      }
-      const result = await cascade.run(
-        job.id,
-        job.attempts,
-        job.repairNative
-          ? 'repair-native'
-          : job.verifyNativeOnly
-            ? 'verify-native'
-            : job.allowFallback === true,
-        bytes,
-        expectedFiles
-      )
+      const run = cascade
+        .run(
+          job.id,
+          job.attempts,
+          job.repairNative
+            ? 'repair-native'
+            : job.verifyNativeOnly
+              ? 'verify-native'
+              : job.allowFallback === true,
+          bytes,
+          expectedFiles
+        )
+        .catch((error: unknown) => {
+          if (
+            signal.aborted &&
+            !String(error).endsWith('STEP conversion interrupted.')
+          ) {
+            throw new StepCancellationUnconfirmedError(
+              'The desktop conversion did not confirm that its workers stopped.',
+              { cause: error }
+            )
+          }
+          throw error
+        })
+      const result = await Promise.race([run, cancellationFailure.promise])
+      signal.throwIfAborted()
       if ('needsCredits' in result || 'repairState' in result) {
         return result
       }
@@ -778,6 +1250,7 @@ export const runStepConversion: ConversionRunner = async (
         desktopVerified: result.desktopVerified,
       }
     } finally {
+      clearTimeout(cancelTimeout)
       signal.removeEventListener('abort', cancel)
     }
   }
@@ -789,25 +1262,43 @@ export const runStepConversion: ConversionRunner = async (
     let summary: string | undefined
     let submitted = false
     let settled = false
-    const finish = (error?: string) => {
+    let waitingForCancel = false
+    let cancelTimeout: ReturnType<typeof setTimeout> | undefined
+    const interrupted = 'Conversion interrupted.'
+    const unconfirmed = new StepCancellationUnconfirmedError(
+      'Zookeeper did not confirm cancellation. The conversion may still be running.'
+    )
+    const sendCancel = () =>
+      ws.send(
+        JSON.stringify({
+          type: 'system',
+          command: 'cancel',
+        } satisfies MlCopilotClientMessage)
+      )
+    const finish = (error?: string | Error) => {
       if (settled) {
         return
       }
       settled = true
+      clearTimeout(cancelTimeout)
       clearTimeout(timeout)
       clearInterval(heartbeat)
       signal.removeEventListener('abort', abort)
-      if (error && submitted && ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'system',
-            command: 'cancel',
-          } satisfies MlCopilotClientMessage)
-        )
+      if (
+        error &&
+        submitted &&
+        !waitingForCancel &&
+        ws.readyState === WebSocket.OPEN
+      ) {
+        try {
+          sendCancel()
+        } catch {
+          // Connection errors can prevent even the final cancel frame.
+        }
       }
       ws.close()
       if (error) {
-        reject(new Error(error))
+        reject(typeof error === 'string' ? new Error(error) : error)
       } else if (files) {
         resolve({ files, summary })
       } else {
@@ -818,29 +1309,57 @@ export const runStepConversion: ConversionRunner = async (
         )
       }
     }
-    const abort = () =>
-      finish('Conversion interrupted. Retry to start a new attempt.')
+    const abort = () => {
+      if (!submitted) {
+        finish(interrupted)
+        return
+      }
+      waitingForCancel = true
+      clearTimeout(timeout)
+      if (ws.readyState === WebSocket.OPEN) {
+        cancelTimeout = setTimeout(() => finish(unconfirmed), 5000)
+        try {
+          sendCancel()
+          return
+        } catch {
+          // The connection might have closed since the ready-state check.
+        }
+      }
+      finish(unconfirmed)
+    }
     const timeout = setTimeout(
       () => finish('Conversion timed out. Retry to start a new attempt.'),
       20 * 60 * 1000
     )
     const heartbeat = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (!waitingForCancel && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping' }))
       }
     }, 4000)
     signal.addEventListener('abort', abort, { once: true })
-    ws.onopen = () =>
+    ws.onopen = () => {
+      if (settled) {
+        return
+      }
       ws.send(
         JSON.stringify({
           type: 'headers',
           headers: { Authorization: `Bearer ${token}` },
         })
       )
+    }
     ws.onerror = () =>
-      finish('Could not connect to Zookeeper. Check your connection and retry.')
+      finish(
+        waitingForCancel
+          ? unconfirmed
+          : 'Could not connect to Zookeeper. Check your connection and retry.'
+      )
     ws.onclose = () =>
-      finish('Connection to Zookeeper was lost. Retry to start a new attempt.')
+      finish(
+        waitingForCancel
+          ? unconfirmed
+          : 'Connection to Zookeeper was lost. Retry to start a new attempt.'
+      )
     ws.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
       try {
         const message = (
@@ -849,6 +1368,20 @@ export const runStepConversion: ConversionRunner = async (
             : decode(new Uint8Array(event.data))
         ) as MlCopilotServerMessage
         if (settled || !message || typeof message !== 'object') {
+          return
+        }
+        if (waitingForCancel) {
+          if (
+            'info' in message &&
+            message.info.text === 'Message canceled by user.'
+          ) {
+            finish(interrupted)
+          } else if ('end_of_stream' in message) {
+            // A turn that finished as cancellation arrived has also stopped.
+            finish(interrupted)
+          } else if ('error' in message || 'backend_shutdown' in message) {
+            finish(unconfirmed)
+          }
           return
         }
         if ('error' in message) {
@@ -920,14 +1453,18 @@ export const runStepConversion: ConversionRunner = async (
         }
       } catch (error) {
         finish(
-          error instanceof Error
-            ? error.message
-            : 'The conversion returned an unreadable result. Please retry.'
+          waitingForCancel
+            ? unconfirmed
+            : error instanceof Error
+              ? error.message
+              : 'The conversion returned an unreadable result. Please retry.'
         )
       }
     }
   })
 }
+
+export class StepCancellationUnconfirmedError extends Error {}
 
 export const stepConversions = new StepConversionQueue(
   conversionStorage,

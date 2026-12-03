@@ -9,6 +9,15 @@ requests for approval, and finished jobs. Scroll to a STEP conversion and
 expand its row to see details and available actions. You can hide the tracker
 while a conversion runs and reopen it after switching projects.
 
+Choose **Remove from queue** to drop a waiting conversion, including one
+waiting for credit approval. Choose **Cancel job** on a running conversion
+to stop the attempt. If Zookeeper has already started, the app requests
+cancellation and work already performed may use credits. The tracker shows
+**Canceling…** while the worker stops. If the app loses contact before it can
+confirm the stop, expand **Cancellation unconfirmed** for details. A canceled
+conversion stays under **Finished** until you choose **Clear**. Stopping a
+verification check preserves the earlier KCL so you can verify it again.
+
 After a successful conversion, **Open KCL** opens the generated file for editing.
 **Import to main.kcl** adds the converted model to the original project’s root
 `main.kcl` and opens that file. Both actions use the same saved KCL files.

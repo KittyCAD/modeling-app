@@ -97,6 +97,9 @@ describe('Jobs in progress', () => {
     expect(panel.getByRole('list', { name: 'Finished' })).toHaveTextContent(
       'Case'
     )
+    expect(
+      panel.queryByRole('button', { name: /Cancel job|Remove from queue/ })
+    ).toBeNull()
   })
 
   test('keeps actions attached to their job when titles match and the rows reorder', () => {
@@ -177,9 +180,11 @@ describe('Jobs in progress', () => {
     const states = [
       'queued',
       'running',
+      'canceling',
       'needs-attention',
       'completed',
       'failed',
+      'canceled',
     ] as const
     const jobs: TrackedJob[] = states.map((status) => ({
       id: status,
@@ -197,7 +202,7 @@ describe('Jobs in progress', () => {
     })
     const view = render(<JobTracker jobs={jobs} />)
     const panel = within(openJobs())
-    expect(panel.getAllByRole('button', { name: /^Clear / })).toHaveLength(2)
+    expect(panel.getAllByRole('button', { name: /^Clear / })).toHaveLength(3)
     expect(panel.getByRole('button', { name: 'Clear completed' })).toBeVisible()
     fireEvent.click(panel.getByRole('button', { name: 'Clear failed' }))
     await waitFor(() => expect(clear).toHaveBeenCalledExactlyOnceWith('failed'))
@@ -208,8 +213,60 @@ describe('Jobs in progress', () => {
     )
     expect(panel.queryByRole('button', { name: 'Clear failed' })).toBeNull()
     expect(panel.getByRole('button', { name: 'Clear completed' })).toBeEnabled()
-    expect(jobsButton()).toHaveAccessibleName(/2 active/)
+    expect(jobsButton()).toHaveAccessibleName(/3 active/)
   })
+
+  test.each([
+    {
+      status: 'queued',
+      callback: 'onRemove',
+      label: 'Remove from queue',
+      pendingLabel: 'Removing…',
+      error: 'Could not remove the job from the queue. Try again.',
+    },
+    {
+      status: 'running',
+      callback: 'onCancel',
+      label: 'Cancel job',
+      pendingLabel: 'Canceling…',
+      error: 'Could not cancel the job. Try again.',
+    },
+  ] as const)(
+    'offers "$label" directly and lets the user retry on failure',
+    async ({ status, callback, label, pendingLabel, error }) => {
+      const pending = Promise.withResolvers<undefined>()
+      const run = vi
+        .fn()
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(undefined)
+      const job: TrackedJob = {
+        id: 'export:one',
+        kind: 'Export',
+        title: 'Case',
+        status,
+        details: <span>Export settings</span>,
+        [callback]: run,
+      }
+      render(<JobTracker jobs={[job]} />)
+      const panel = within(openJobs())
+      const button = panel.getByRole('button', {
+        name: label,
+        description: job.title,
+      })
+      expect(button).toBeVisible()
+      expect(panel.queryByText('Export settings')).toBeNull()
+      fireEvent.click(button)
+      expect(button).toBeDisabled()
+      expect(button).toHaveTextContent(pendingLabel)
+      fireEvent.click(button)
+      expect(run).toHaveBeenCalledOnce()
+      pending.reject(new Error('Storage unavailable'))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(error))
+      expect(button).toBeEnabled()
+      fireEvent.click(button)
+      await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    }
+  )
 
   test('keeps a job available after clearing fails', async () => {
     const clear = vi

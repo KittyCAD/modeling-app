@@ -3,6 +3,7 @@ import type { TrackedJob } from '@src/components/StatusBar/JobTracker'
 import { useApp } from '@src/lib/boot'
 import {
   canClearStepConversion,
+  canRemoveStepConversion,
   canRetryWithZookeeper,
   isCascadeJob,
   isUnverifiableSource,
@@ -139,6 +140,9 @@ function ConversionError({ error }: { error: string }) {
 function conversionStatus(
   job: StepConversion
 ): Pick<TrackedJob, 'status' | 'statusLabel'> {
+  if (job.status === 'canceled' && job.error) {
+    return { status: 'canceled', statusLabel: 'Cancellation unconfirmed' }
+  }
   if (job.status === 'needs-credits') {
     return { status: 'needs-attention', statusLabel: 'Waiting for approval' }
   }
@@ -197,6 +201,13 @@ export function useStepConversionJobs(): TrackedJob[] {
     kind: 'STEP conversion',
     title: job.source.name,
     ...conversionStatus(job),
+    onRemove: canRemoveStepConversion(job)
+      ? () => stepConversions.remove(job.id)
+      : undefined,
+    onCancel:
+      job.status === 'running'
+        ? () => stepConversions.cancel(job.id)
+        : undefined,
     onClear: canClearStepConversion(job)
       ? () => stepConversions.clear(job.id)
       : undefined,
@@ -205,7 +216,10 @@ export function useStepConversionJobs(): TrackedJob[] {
         ? 'This KCL has not been saved to your project. Clearing the job will discard the result.'
         : undefined,
     details:
-      job.error || (job.status !== 'queued' && job.status !== 'running') ? (
+      (job.status !== 'canceling' && job.error) ||
+      job.status === 'completed' ||
+      job.status === 'failed' ||
+      job.status === 'needs-credits' ? (
         <StepConversionDetails key={job.id} job={job} />
       ) : undefined,
   }))
@@ -216,7 +230,9 @@ function StepConversionDetails({ job }: { job: StepConversion }) {
   const [pending, setPending] = useState<'open' | 'import'>()
   const [retrying, setRetrying] = useState(false)
   async function handleResult(action: 'open' | 'import') {
-    if (pending) return
+    if (pending) {
+      return
+    }
     setPending(action)
     try {
       if (action === 'open') {

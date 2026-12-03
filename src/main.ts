@@ -1000,6 +1000,16 @@ if (stepCascadeEnabled) {
               'check-step-preview-project.mjs'
             )
         )
+      } catch (error) {
+        // Electron serializes IPC errors as messages, including native AbortErrors.
+        if (
+          abort.signal.aborted &&
+          (error === abort.signal.reason ||
+            (error instanceof Error && error.name === 'AbortError'))
+        ) {
+          return Promise.reject(new Error('STEP conversion interrupted.'))
+        }
+        return Promise.reject(error)
       } finally {
         active.delete(senderId)
         sender.off('destroyed', cancel)

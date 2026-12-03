@@ -25,6 +25,7 @@ export async function runDesktopStepCascade(
   expectedFiles?: Record<string, string>,
   previewChecker?: string
 ) {
+  signal.throwIfAborted()
   const runner = process.env.ZDS_STEP_CASCADE_RUNNER
   const config = process.env.ZDS_STEP_CASCADE_CONFIG
   if (
@@ -153,6 +154,9 @@ export async function runDesktopStepCascade(
     typeof mode === 'string' ? 'a' : 'wx'
   )
   try {
+    // Opening the log yields. A canceled fallback must never launch its runner.
+    signal.throwIfAborted()
+    let stoppingTree: Promise<Error | undefined> | undefined
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
         python,
@@ -175,32 +179,43 @@ export async function runDesktopStepCascade(
         }
       )
       const stop = () => {
-        if (!child.pid || child.exitCode !== null) {
+        if (
+          !child.pid ||
+          child.exitCode !== null ||
+          child.signalCode !== null
+        ) {
           return
         }
         if (windows) {
-          spawn('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], {
-            windowsHide: true,
-            stdio: 'ignore',
-          }).once('error', () => child.kill())
+          stoppingTree = promisify(execFile)(
+            'taskkill.exe',
+            ['/pid', String(child.pid), '/t', '/f'],
+            { windowsHide: true }
+          ).then(
+            () => undefined,
+            (error: Error) => {
+              if (child.exitCode === null && child.signalCode === null) {
+                child.kill()
+              }
+              return error
+            }
+          )
         } else {
           try {
-            process.kill(-child.pid, 'SIGTERM')
-          } catch {
-            /* Already exited. */
+            // The detached router and all of its workers share a process group.
+            process.kill(-child.pid, 'SIGKILL')
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+              stoppingTree = Promise.resolve(error as Error)
+            }
           }
         }
       }
       signal.addEventListener('abort', stop, { once: true })
-      if (signal.aborted) {
-        stop()
-      }
       child.once('error', reject)
       child.once('close', (code) => {
         signal.removeEventListener('abort', stop)
-        if (signal.aborted) {
-          reject(new Error('STEP conversion interrupted.'))
-        } else if (code !== 0) {
+        if (code !== 0 && !signal.aborted) {
           reject(
             new Error(
               `STEP conversion stopped. See ${attempt} for the router log.`
@@ -211,6 +226,18 @@ export async function runDesktopStepCascade(
         }
       })
     })
+    const stopError = await stoppingTree
+    if (stopError) {
+      throw new Error(
+        'Could not confirm that all STEP conversion processes stopped.',
+        {
+          cause: stopError,
+        }
+      )
+    }
+    if (signal.aborted) {
+      throw new Error('STEP conversion interrupted.')
+    }
   } finally {
     await log.close()
   }
@@ -257,6 +284,7 @@ export async function runDesktopStepCascade(
       const state = await checkRepair().catch(() => ({
         repairState: 'unavailable' as const,
       }))
+      signal.throwIfAborted()
       return { ...state, error }
     }
     throw new Error(error)

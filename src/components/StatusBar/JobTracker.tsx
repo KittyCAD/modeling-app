@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 const jobStates = {
   queued: { group: 'In progress', label: 'Queued', dot: 'bg-chalkboard-50' },
   running: { group: 'In progress', label: 'Running', dot: 'bg-river-60' },
+  canceling: { group: 'In progress', label: 'Canceling…', dot: 'bg-river-60' },
   'needs-attention': {
     group: 'Needs attention',
     label: 'Needs attention',
@@ -13,6 +14,7 @@ const jobStates = {
   },
   completed: { group: 'Finished', label: 'Completed', dot: 'bg-succeed-50' },
   failed: { group: 'Finished', label: 'Failed', dot: 'bg-destroy-50' },
+  canceled: { group: 'Finished', label: 'Canceled', dot: 'bg-chalkboard-50' },
 } as const
 
 /** A job source supplies a source-qualified ID and owns its detail actions. */
@@ -23,6 +25,8 @@ export interface TrackedJob {
   status: keyof typeof jobStates
   statusLabel?: string
   details?: ReactNode
+  onRemove?: () => Promise<void>
+  onCancel?: () => Promise<void>
   onClear?: () => Promise<void>
   clearConfirmation?: string
 }
@@ -110,23 +114,57 @@ export function JobTracker({
   )
 }
 
+function getRowAction(job: TrackedJob) {
+  if (
+    job.onRemove &&
+    (job.status === 'queued' || job.status === 'needs-attention')
+  ) {
+    return {
+      run: job.onRemove,
+      label: 'Remove from queue',
+      pendingLabel: 'Removing…',
+      error: 'Could not remove the job from the queue. Try again.',
+    }
+  }
+  if (job.onCancel && job.status === 'running') {
+    return {
+      run: job.onCancel,
+      label: 'Cancel job',
+      pendingLabel: 'Canceling…',
+      error: 'Could not cancel the job. Try again.',
+    }
+  }
+  if (job.onClear && jobStates[job.status].group === 'Finished') {
+    return {
+      run: job.onClear,
+      label: 'Clear',
+      accessibleLabel: `Clear ${job.title}`,
+      pendingLabel: 'Clearing…',
+      error: 'Could not clear the job. Try again.',
+      confirmation: job.clearConfirmation,
+    }
+  }
+}
+
 function JobRow({ job }: { job: TrackedJob }) {
   const titleId = useId()
   const stateId = useId()
   const confirmationId = useId()
   const [confirming, setConfirming] = useState(false)
-  const [clearing, setClearing] = useState(false)
+  const [pendingLabel, setPendingLabel] = useState<string>()
   const state = jobStates[job.status]
-  const canClear = state.group === 'Finished' && !!job.onClear
-  async function clear() {
-    if (!canClear || clearing) return
-    setClearing(true)
+  const action = getRowAction(job)
+  async function runAction() {
+    if (!action || pendingLabel) {
+      return
+    }
+    setPendingLabel(action.pendingLabel)
     try {
-      await job.onClear?.()
+      await action.run()
     } catch {
-      toast.error('Could not clear the job. Try again.')
+      toast.error(action.error)
     } finally {
-      setClearing(false)
+      setPendingLabel(undefined)
       setConfirming(false)
     }
   }
@@ -172,43 +210,45 @@ function JobRow({ job }: { job: TrackedJob }) {
         ) : (
           <div className="min-w-0 flex-1 px-3 py-2">{summary}</div>
         )}
-        {canClear && (
+        {action && (
           <button
             type="button"
             className="mr-2 shrink-0 rounded border-none bg-transparent px-2 py-1 text-xs hover:bg-chalkboard-20 focus-visible:outline-primary dark:hover:bg-chalkboard-80"
-            aria-label={`Clear ${job.title}`}
-            aria-expanded={job.clearConfirmation ? confirming : undefined}
+            aria-label={action.accessibleLabel}
+            aria-describedby={action.accessibleLabel ? undefined : titleId}
+            aria-busy={!!pendingLabel}
+            aria-expanded={action.confirmation ? confirming : undefined}
             aria-controls={
-              confirming && job.clearConfirmation ? confirmationId : undefined
+              confirming && action.confirmation ? confirmationId : undefined
             }
-            disabled={clearing}
+            disabled={!!pendingLabel}
             onClick={() => {
-              if (job.clearConfirmation) {
+              if (action.confirmation) {
                 setConfirming(!confirming)
               } else {
-                void clear()
+                void runAction()
               }
             }}
           >
-            {clearing ? 'Clearing…' : 'Clear'}
+            {pendingLabel ?? action.label}
           </button>
         )}
       </div>
-      {canClear && confirming && job.clearConfirmation && (
+      {confirming && action?.confirmation && (
         <div id={confirmationId} className="space-y-2 px-3 pb-3 text-sm">
-          <p>{job.clearConfirmation}</p>
+          <p>{action.confirmation}</p>
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={clearing}
+              disabled={!!pendingLabel}
               onClick={() => setConfirming(false)}
             >
               Keep job
             </button>
             <button
               type="button"
-              disabled={clearing}
-              onClick={() => void clear()}
+              disabled={!!pendingLabel}
+              onClick={() => void runAction()}
             >
               Clear job
             </button>

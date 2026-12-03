@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
+import { connect } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -18,7 +19,7 @@ const python = ['python3', 'python'].find(
 // The same child-process boundary as a live job, with a deterministic router
 // that records whether the desktop gave it permission to spend.
 const fixture = `
-import argparse, hashlib, json
+import argparse, hashlib, json, subprocess, sys
 from pathlib import Path
 p = argparse.ArgumentParser()
 for key in ('config', 'source', 'output'):
@@ -33,6 +34,18 @@ root = a.output
 decisions = root / 'decisions'
 decisions.mkdir(parents=True, exist_ok=True)
 config = json.loads(a.config.read_text())
+if config.get('wait_for_cancel'):
+    subprocess.run([sys.executable, '-c', """
+import socket, sys
+from pathlib import Path
+with socket.socket() as server:
+    server.bind(('127.0.0.1', 0))
+    server.listen()
+    server.settimeout(15)
+    Path(sys.argv[1]).write_text(str(server.getsockname()[1]))
+    while True:
+        server.accept()[0].close()
+""", str(root / 'worker-port')], check=True)
 if a.check_native_repair:
     saved = json.loads((decisions / 'input.json').read_text())
     print(json.dumps({'can_repair': saved['status'] == 'export_error'}))
@@ -103,6 +116,45 @@ describe.skipIf(!python)('desktop STEP cascade process boundary', () => {
     await expect(run(true)).rejects.toThrow('not awaiting ZooKeeper')
     expect((await calls()).trim()).toBe('local')
   })
+  test('canceling stops the router and its running child before releasing the conversion', async () => {
+    await fs.writeFile(config, '{"wait_for_cancel":true}')
+    const controller = new AbortController()
+    const pending = runDesktopStepCascade(
+      id,
+      1,
+      false,
+      bytes,
+      root,
+      controller.signal
+    )
+    const rejected = expect(pending).rejects.toThrow('interrupted')
+    const portFile = path.join(root, `${id}-1`, 'run', 'worker-port')
+    const port = await vi.waitFor(
+      async () => {
+        const port = Number(await fs.readFile(portFile, 'utf8'))
+        expect(port).toBeGreaterThan(0)
+        return port
+      },
+      { timeout: 5000 }
+    )
+    const connectToWorker = () =>
+      new Promise<void>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.destroy()
+          resolve()
+        })
+        socket.once('error', reject)
+      })
+    try {
+      await connectToWorker()
+    } finally {
+      controller.abort()
+    }
+    await rejected
+    await expect(connectToWorker()).rejects.toMatchObject({
+      code: 'ECONNREFUSED',
+    })
+  })
   test('resumes only the same pending source and permits one paid dispatch', async () => {
     await fs.writeFile(config, '{"partial":true}')
     expect(await run(false)).toEqual({ needsCredits: true })
@@ -115,6 +167,27 @@ describe.skipIf(!python)('desktop STEP cascade process boundary', () => {
     })
     await expect(run(true)).rejects.toThrow('not awaiting ZooKeeper')
     expect((await calls()).trim().split(/\r?\n/)).toEqual(['local', 'paid'])
+  })
+  test('blocks paid dispatch when cancellation arrives while opening its log', async () => {
+    await fs.writeFile(config, '{"partial":true}')
+    await run(false)
+    const controller = new AbortController()
+    const open = fs.open.bind(fs)
+    const logOpen = vi
+      .spyOn(fs, 'open')
+      .mockImplementationOnce(async (file, flags, mode) => {
+        const handle = await open(file, flags, mode)
+        controller.abort()
+        return handle
+      })
+    try {
+      await expect(
+        runDesktopStepCascade(id, 1, true, bytes, root, controller.signal)
+      ).rejects.toMatchObject({ name: 'AbortError' })
+      expect((await calls()).trim()).toBe('local')
+    } finally {
+      logOpen.mockRestore()
+    }
   })
   test.each(['blank', 'kangaroo_partial', 'search_pending'])(
     'reports %s at the credit prompt without dispatching',

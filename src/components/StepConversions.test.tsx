@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   approveFallback: vi.fn().mockResolvedValue(undefined),
   verifyNative: vi.fn().mockResolvedValue(undefined),
   repairNative: vi.fn().mockResolvedValue(undefined),
+  remove: vi.fn().mockResolvedValue(undefined),
+  cancel: vi.fn().mockResolvedValue(undefined),
   clear: vi.fn().mockResolvedValue(undefined),
   importToMain: vi.fn().mockResolvedValue(undefined),
   savePath: vi.fn().mockResolvedValue(undefined),
@@ -75,6 +77,8 @@ vi.mock('@src/lib/stepConversion', async (original) => ({
     approveFallback: mocks.approveFallback,
     verifyNative: mocks.verifyNative,
     repairNative: mocks.repairNative,
+    remove: mocks.remove,
+    cancel: mocks.cancel,
     clear: mocks.clear,
     savePath: mocks.savePath,
   },
@@ -221,6 +225,82 @@ describe('background conversion status', () => {
     expect(statusButton()).toHaveAccessibleName(/1 to review/i)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(mocks.approveFallback).not.toHaveBeenCalled()
+  })
+
+  test('removes queued or waiting conversions and cancels the running conversion from its row', async () => {
+    mocks.jobs = [
+      { ...completed, id: 'queued', status: 'queued' },
+      { ...completed, id: 'running', status: 'running' },
+      { ...completed, id: 'approval', status: 'needs-credits' },
+    ]
+    render(<StepJobs />)
+    const panel = within(openStatusPanel())
+    const inProgress = within(panel.getByRole('list', { name: 'In progress' }))
+    const waiting = within(panel.getByRole('list', { name: 'Needs attention' }))
+    fireEvent.click(
+      inProgress.getByRole('button', { name: 'Remove from queue' })
+    )
+    fireEvent.click(waiting.getByRole('button', { name: 'Remove from queue' }))
+    fireEvent.click(inProgress.getByRole('button', { name: 'Cancel job' }))
+    await waitFor(() => {
+      expect(mocks.remove.mock.calls).toEqual([['queued'], ['approval']])
+      expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('running')
+    })
+    expect(mocks.approveFallback).not.toHaveBeenCalled()
+    expect(mocks.clear).not.toHaveBeenCalled()
+
+    act(() => {
+      mocks.jobs = [{ ...completed, id: 'running', status: 'canceling' }]
+      for (const notify of mocks.listeners) {
+        notify()
+      }
+    })
+    expect(statusButton()).toHaveAccessibleName(/1 active/)
+    expect(inProgress.getByText('Canceling…')).toBeVisible()
+    expect(inProgress.queryByRole('button')).toBeNull()
+    act(() => {
+      mocks.jobs = [{ ...completed, id: 'running', status: 'canceled' }]
+      for (const notify of mocks.listeners) {
+        notify()
+      }
+    })
+    expect(statusButton()).toHaveAccessibleName(/0 active/)
+    expect(panel.queryByRole('list', { name: 'In progress' })).toBeNull()
+    expect(panel.queryByRole('list', { name: 'Needs attention' })).toBeNull()
+    const finished = within(panel.getByRole('list', { name: 'Finished' }))
+    expect(finished.getByText('Canceled')).toBeVisible()
+    expect(finished.queryByRole('button', { name: source.name })).toBeNull()
+    expect(finished.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(
+      finished.getByRole('button', { name: `Clear ${source.name}` })
+    )
+    await waitFor(() =>
+      expect(mocks.clear).toHaveBeenCalledExactlyOnceWith('running')
+    )
+  })
+
+  test('explains an unconfirmed cancellation without offering result or retry actions', async () => {
+    const error = 'Zookeeper did not confirm cancellation.'
+    mocks.jobs = [{ ...completed, status: 'canceled', error }]
+    render(<StepJobs />)
+    const finished = within(
+      within(openStatusPanel()).getByRole('list', { name: 'Finished' })
+    )
+    expect(finished.getByText('Cancellation unconfirmed')).toBeVisible()
+    expect(finished.queryByText(error)).toBeNull()
+    fireEvent.click(finished.getByRole('button', { name: source.name }))
+    expect(finished.getByRole('alert')).toHaveTextContent(error)
+    expect(
+      finished.queryByRole('button', {
+        name: /retry|import|open kcl|cancel job/i,
+      })
+    ).toBeNull()
+    fireEvent.click(
+      finished.getByRole('button', { name: `Clear ${source.name}` })
+    )
+    await waitFor(() =>
+      expect(mocks.clear).toHaveBeenCalledExactlyOnceWith(completed.id)
+    )
   })
 
   test('lets a saved preview job retry with Zookeeper after confirming the credits', () => {
@@ -397,6 +477,9 @@ describe('background conversion status', () => {
       ).toBeNull()
       expect(
         screen.queryByRole('button', { name: `Clear ${source.name}` })
+      ).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: /Remove from queue|Cancel job/ })
       ).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Verify in Zoo' }))
       expect(mocks.verifyNative).toHaveBeenCalledWith(completed.id)
