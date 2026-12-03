@@ -574,19 +574,15 @@ function AppProjectCard({
             >
               Duplicate project
             </ContextMenuItem>,
-            ...(project.changeLibrary
-              ? [
-                  <ContextMenuItem
-                    key="change-library"
-                    icon="cloud"
-                    disabled={isBusy}
-                    data-testid="project-card-context-change-library"
-                    onClick={project.changeLibrary}
-                  >
-                    Move project
-                  </ContextMenuItem>,
-                ]
-              : []),
+            <ContextMenuItem
+              key="change-library"
+              icon="cloud"
+              disabled={!project.changeLibrary || isBusy}
+              data-testid="project-card-context-change-library"
+              onClick={project.changeLibrary}
+            >
+              Move project
+            </ContextMenuItem>,
             <ContextMenuItem
               key="rename"
               icon="sketch"
