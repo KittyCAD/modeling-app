@@ -1,6 +1,7 @@
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { base64ToBytes } from '@src/lib/base64'
 import { writeProjectThumbnailFile } from '@src/lib/desktop'
+import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
 import { getVisibleElementRect } from '@src/lib/viewportElement'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
@@ -292,10 +293,15 @@ export function createProjectThumbnail({
   state.cancel?.()
   if (!projectDirectoryWithoutEndingSlash || !isCurrent()) return
 
+  const finish = beginProjectThumbnailGeneration(
+    projectDirectoryWithoutEndingSlash
+  )
   let cancelled = false
   let cleanupStream: (() => void) | undefined
   const cancel = () => {
+    if (cancelled) return
     cancelled = true
+    finish()
     cleanupStream?.()
     window.removeEventListener('pagehide', cancel)
     if (state.cancel === cancel) state.cancel = undefined

@@ -49,6 +49,7 @@ export interface ProjectCardProps
   thumbnailUrl?: string
   thumbnailAlt?: string
   thumbnailFallback?: ReactNode
+  thumbnailOverlay?: ReactNode
   badges?: ReactNode
   details?: ReactNode
   renderContextMenu?: (props: ProjectCardContextMenuRenderProps) => ReactNode
@@ -107,6 +108,7 @@ export function ProjectCard({
   thumbnailUrl,
   thumbnailAlt = '',
   thumbnailFallback,
+  thumbnailOverlay,
   badges,
   details,
   renderContextMenu,
@@ -150,6 +152,7 @@ export function ProjectCard({
           ) : (
             thumbnailFallback
           )}
+          {thumbnailOverlay}
         </div>
         <div className={classes.body}>
           {isEditing ? (

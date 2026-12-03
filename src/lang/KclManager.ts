@@ -2638,7 +2638,7 @@ export class KclManager extends File {
       if (
         !this.viewHost &&
         args.updateThumbnail !== false &&
-        sourceChanged &&
+        (sourceChanged || args.updateThumbnail === true) &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&
