@@ -1,61 +1,62 @@
-import { signal } from '@preact/signals-core'
+import { batch, signal } from '@preact/signals-core'
 import { describe, expect, it } from 'vitest'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { createExecutionLogs } from '@src/lib/kcl/logs/model'
 
 function modelingExecution() {
-  return signal<KclViewExecutionState>({ running: false, stale: false })
+  const executing = signal(false)
+  const logs = signal<string[]>([])
+  return {
+    source: signal({ executing, logs }),
+    start: () =>
+      batch(() => {
+        logs.value = []
+        executing.value = true
+      }),
+    finish: (messages: string[]) =>
+      batch(() => {
+        logs.value = messages
+        executing.value = false
+      }),
+  }
 }
 
 describe('Logs for a KCL document', () => {
-  it('keeps the last failure when switching views and clears it on the next run', () => {
+  it('keeps execution logs when switching views and clears them on the next run', () => {
     const logs = createExecutionLogs()
     const editor = {} as Editor
     const first = modelingExecution()
-    const stop = logs.track(editor, first)
+    const stop = logs.track(editor, first.source)
 
-    first.value = { running: true, stale: false }
-    first.value = {
-      running: false,
-      stale: false,
-      error: new Error('Broken KCL'),
-    }
+    first.start()
+    first.finish(['Unexpected engine response'])
     stop()
 
-    expect(logs.messages(editor).value).toEqual(['Broken KCL'])
+    expect(logs.messages(editor).value).toEqual(['Unexpected engine response'])
     expect(logs.messages({} as Editor).value).toEqual([])
     const second = modelingExecution()
-    const stopSecond = logs.track(editor, second)
-    expect(logs.messages(editor).value).toEqual(['Broken KCL'])
+    const stopSecond = logs.track(editor, second.source)
+    expect(logs.messages(editor).value).toEqual(['Unexpected engine response'])
 
-    second.value = { running: true, stale: false }
+    second.start()
     expect(logs.messages(editor).value).toEqual([])
     stopSecond()
   })
 
-  it('ignores an older Modeling execution that finishes after a newer run', () => {
+  it('ignores logs from an older Modeling execution that finishes after a newer run', () => {
     const logs = createExecutionLogs()
     const editor = {} as Editor
     const first = modelingExecution()
     const second = modelingExecution()
-    const stopFirst = logs.track(editor, first)
-    const stopSecond = logs.track(editor, second)
+    const stopFirst = logs.track(editor, first.source)
+    const stopSecond = logs.track(editor, second.source)
 
-    first.value = { running: true, stale: false }
-    second.value = { running: true, stale: false }
-    second.value = {
-      running: false,
-      stale: false,
-      error: new Error('Missing import'),
-    }
-    first.value = {
-      running: false,
-      stale: false,
-      error: new Error('Old failure'),
-    }
+    first.start()
+    second.start()
+    second.finish(['Unexpected engine response'])
+    first.finish(['Old response'])
 
-    expect(logs.messages(editor).value).toEqual(['Missing import'])
+    expect(logs.messages(editor).value).toEqual(['Unexpected engine response'])
     stopFirst()
     stopSecond()
   })

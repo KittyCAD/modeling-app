@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
+import { KCLError } from '@src/lang/errors'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
@@ -66,6 +67,7 @@ export async function createKclRuntime(
   const sources = signal<KclSourceSnapshot | undefined>(undefined)
   const state = signal<ExecState>(emptyExecState())
   const executing = signal(false)
+  const logs = signal<string[]>([])
   const program = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
@@ -163,7 +165,16 @@ export async function createKclRuntime(
       const delta: SceneGraphDelta = yield* fromPromise(() =>
         native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
       )
-      yield* fromPromise(() => engine.waitForAllModelingCommands())
+      yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
+        // The legacy execution wrapper reports unexpected command-drain
+        // rejections in Logs. Parsing and KCL execution errors are diagnostics.
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!disposed && !(error instanceof KCLError))
+              logs.value = [String(error)]
+          })
+        )
+      )
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
@@ -214,7 +225,10 @@ export async function createKclRuntime(
           Effect.sync(() => {
             const stopTracking = engine.trackExecution()
             executionRevision.value++
-            executing.value = true
+            batch(() => {
+              logs.value = []
+              executing.value = true
+            })
             const started = performance.now()
             executionElapsedMs.value = 0
             elapsedTimer = setInterval(() => {
@@ -320,6 +334,7 @@ export async function createKclRuntime(
     executionRevision,
     executionElapsedMs,
     executing,
+    logs,
     failed,
     events,
     execute: async (

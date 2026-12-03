@@ -5,7 +5,9 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
+import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
+
+type ExecutionLogSource = Pick<KclRuntime, 'executing' | 'logs'>
 
 /** Keep the latest run with the document so changing editor views preserves its messages. */
 export function createExecutionLogs() {
@@ -23,13 +25,13 @@ export function createExecutionLogs() {
       documentLog(editor).messages,
     track: (
       editor: Editor,
-      execution: ReadonlySignal<KclViewExecutionState>
+      source: ReadonlySignal<ExecutionLogSource | undefined>
     ) => {
       const log = documentLog(editor)
       const owner = Symbol()
       const progress = computed(() => {
-        const state = execution.value
-        return state.running ? 'running' : (state.error ?? state.result)
+        const runtime = source.value
+        return runtime?.executing.value ? 'running' : runtime?.logs.value
       })
       return effect(() => {
         const update = progress.value
@@ -37,7 +39,7 @@ export function createExecutionLogs() {
           log.owner = owner
           log.messages.value = []
         } else if (update && log.owner === owner) {
-          log.messages.value = update instanceof Error ? [update.message] : []
+          log.messages.value = update
         }
       })
     },

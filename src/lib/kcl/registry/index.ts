@@ -225,7 +225,12 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
-      onDispose(logs.track(editor, viewExecution.state))
+      onDispose(
+        logs.track(
+          editor,
+          computed(() => session.resource.value?.runtime)
+        )
+      )
       onDispose(freshness.track(instance, viewExecution.state))
       onDispose(
         acquireKclExecutionPolicy(
