@@ -1,7 +1,10 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { MlCopilotServerMessage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import {
+  DefaultLayoutPaneID,
+  defaultLayoutConfig,
+} from '@src/lib/layout/configs/default'
 import { createTwoFilesPatch } from 'diff'
 
 // See zookeeper/text_to_cad/zookeeper_magic_bypass.py
@@ -13,6 +16,63 @@ test.describe(
   'Zookeeper tests',
   { tag: [...ZOOKEEPER_TEST_TAGS, '@localRenderer'] },
   () => {
+    test('A project card sends a prompt and the project drawer switches projects', async ({
+      page,
+      homePage,
+    }) => {
+      await page.setBodyDimensions({ width: 1500, height: 1000 })
+      await homePage.goToModelingScene('Drawer first project')
+      await page.getByTestId('app-logo').click()
+      await homePage.goToModelingScene('Drawer second project')
+      await page.getByTestId('app-logo').click()
+      await homePage.projectsLoaded()
+      await page.evaluate((layout) => {
+        window.app.layout.set(layout)
+        window.app.layout.togglePane('ttc')
+      }, defaultLayoutConfig)
+
+      const prompt = `Quick prompt from the first project [${ZK_MOCK_REPLY_MARKER}]`
+      await page
+        .getByRole('textbox', {
+          name: 'Ask Zookeeper about Drawer first project',
+        })
+        .fill(prompt)
+      await page
+        .getByRole('button', { name: 'Send prompt to Drawer first project' })
+        .click()
+
+      await page.waitForURL('**/file/**')
+      await expect(page.getByTestId('ml-request-chat-bubble')).toContainText(
+        prompt,
+        {
+          timeout: 20_000,
+        }
+      )
+      const drawer = page.getByRole('complementary', {
+        name: 'Project drawer',
+      })
+      await expect(
+        drawer.getByRole('button', { name: 'Open Drawer first project' })
+      ).toHaveAttribute('aria-current', 'true')
+
+      const chat = await page
+        .getByTestId('ml-ephant-conversation-input')
+        .boundingBox()
+      const projects = await drawer.boundingBox()
+      expect(chat && projects && projects.x > chat.x).toBe(true)
+
+      await drawer
+        .getByRole('button', { name: 'Expand project drawer' })
+        .click()
+      const second = drawer.getByRole('button', {
+        name: 'Open Drawer second project',
+      })
+      await expect(second).toHaveText('Drawer second project')
+      await second.click()
+      await expect(second).toHaveAttribute('aria-current', 'true')
+      await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(0)
+    })
+
     test('Happy path: new project, easy prompt, good result', async ({
       page,
       editor,
