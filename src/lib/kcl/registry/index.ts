@@ -3,6 +3,8 @@ import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
+import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
@@ -141,6 +143,14 @@ export const kclEditorsExtension = factory({
             .currentSignal.value ?? Themes.System
         ),
     })
+    function openModeling(
+      instance: import('@src/lib/editors/registry/contract').EditorViewInstance
+    ) {
+      const editors = editorsInput.editorsService.required()
+      const result = editors.setView(instance.id, 'kcl.modeling')
+      if (isErr(result)) reportRejection(result)
+    }
+    const featureTree = createFeatureTreeEditorMode(openModeling)
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -305,6 +315,8 @@ export const kclEditorsExtension = factory({
             files: context.fileOperations,
             onDispose,
           }),
+          featureTreeFiles: context.fileOperations,
+          openModeling: () => openModeling(instance),
           interactions: context.interactions,
         },
         behaviorProvider
@@ -312,6 +324,18 @@ export const kclEditorsExtension = factory({
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })
+      const featureExecution = observeFeatureTreeExecution({
+        editor,
+        scene: session.resource,
+        execution: viewExecution.state,
+      })
+      onDispose(featureExecution.dispose)
+      onDispose(
+        featureTree.attach(instance, {
+          execution: featureExecution.state,
+          tree: computed(() => behavior.presentation.value?.FeatureTree),
+        })
+      )
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {
@@ -340,6 +364,7 @@ export const kclEditorsExtension = factory({
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
+        contribute(editorViewsFacet, () => featureTree.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

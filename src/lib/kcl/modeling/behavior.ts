@@ -1,6 +1,8 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
@@ -25,6 +27,8 @@ export interface ModelingBehaviorContext {
   wasm: Promise<ModuleType>
   render: () => Promise<void>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  featureTreeFiles?: FileOperationsRegistryService
+  openModeling?: () => void
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'
@@ -36,6 +40,7 @@ export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
   attachCommands: (viewport: HTMLElement) => () => void
 }
 
