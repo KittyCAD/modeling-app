@@ -17,6 +17,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1249,6 +1250,99 @@ describe.each([
     expect(fs.projects.value.map((project) => project.id)).toEqual([
       'second-project',
     ])
+  })
+
+  describe('changing cloud libraries', () => {
+    const original = {
+      ...remote,
+      library_id: 'source',
+      metadata_revision: 'before',
+      access: {
+        scope: 'personal' as const,
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: false,
+      },
+    }
+    const moved = {
+      ...original,
+      library_id: 'target',
+      metadata_revision: 'after',
+    }
+
+    it('publishes the new assignment before saving a queued edit', async () => {
+      const { fs } = setup()
+      vi.mocked(api.getRemoteProject).mockResolvedValueOnce(original)
+      const root = await fs.openProject('one')
+      const response = Promise.withResolvers<typeof moved>()
+      vi.mocked(api.updateRemoteProjectLibrary).mockReturnValueOnce(
+        response.promise
+      )
+      vi.mocked(api.updateRemoteProject).mockImplementationOnce(async () => {
+        expect(fs.projects.value).toEqual([moved])
+        return { ...moved, revision: '2' }
+      })
+
+      vi.useFakeTimers()
+      const changing = fs.changeProjectLibrary('one', 'target', 'before')
+      const file = paths.join(root, 'main.kcl')
+      const saving = fs.writeFile(file, encoder.encode('queued edit'))
+      await vi.advanceTimersByTimeAsync(0)
+      const savesBeforeMove = vi.mocked(api.updateRemoteProject).mock.calls
+        .length
+      response.resolve(moved)
+      await Promise.all([changing, saving])
+
+      expect(savesBeforeMove).toBe(0)
+      expect(api.updateRemoteProject).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedRevision: '1', project: moved })
+      )
+    })
+
+    it.each(['target', 'source'])(
+      'retries a library-only save conflict with the edited bytes (server library: %s)',
+      async (libraryId) => {
+        const { fs } = setup()
+        const current = { ...moved, library_id: libraryId }
+        vi.mocked(api.getRemoteProject)
+          .mockResolvedValueOnce(original)
+          .mockResolvedValue(current)
+        const root = await fs.openProject('one')
+        vi.mocked(api.updateRemoteProject)
+          .mockRejectedValueOnce(new api.CloudApiError(409, 'Library changed'))
+          .mockResolvedValueOnce({ ...current, revision: '2' })
+
+        const file = paths.join(root, 'main.kcl')
+        const edit = encoder.encode('unsaved edit')
+        await fs.writeFile(file, edit)
+
+        expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+        expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            expectedRevision: '1',
+            files: [{ relativePath: 'main.kcl', data: edit }],
+          })
+        )
+        expect(await fs.readFile(file, 'utf8')).toBe('unsaved edit')
+      }
+    )
+
+    it('blocks a library change while removing the project root', async () => {
+      const { fs } = setup()
+      const root = await fs.openProject('one')
+      const response = Promise.withResolvers<undefined>()
+      vi.mocked(api.deleteRemoteProject).mockReturnValueOnce(response.promise)
+      const removing = fs.rm(root, { recursive: true })
+      try {
+        await expect(
+          fs.changeProjectLibrary('one', 'target', 'before')
+        ).rejects.toThrow('being deleted')
+        expect(api.updateRemoteProjectLibrary).not.toHaveBeenCalled()
+      } finally {
+        response.resolve(undefined)
+        await removing
+      }
+    })
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

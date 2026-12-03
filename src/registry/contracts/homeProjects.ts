@@ -64,6 +64,7 @@ export interface HomeProjectEntry {
   projectPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
   watchThumbnail?: () => () => void
+  changeLibrary?: () => void
   localProjectPath?: string
   localProjectName?: string
   remoteProjectId?: string

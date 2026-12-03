@@ -36,6 +36,9 @@ import { isOffline } from '@src/lib/networkStatus'
 const offlineError = () =>
   new Error('Cloud projects are read-only while offline. Reconnect to edit.')
 
+const sameRequestScope = (a: CloudApiConfig, b: CloudApiConfig) =>
+  a.accountId === b.accountId && a.baseUrl === b.baseUrl && a.token === b.token
+
 export interface CloudFileChange {
   readonly path: string
   readonly eventType: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'
@@ -106,6 +109,8 @@ export function createCloudProjectRuntime(
     pendingThumbnails.delete(id)
   }
   const opening = new Map<string, Promise<string>>()
+  const moving = new Map<string, Promise<void>>()
+  const deleting = new Map<string, Promise<void>>()
   const reconciliationListeners = new Set<
     (root: string, files: readonly ProjectArchiveFile[]) => void
   >()
@@ -251,6 +256,29 @@ export function createCloudProjectRuntime(
         recursive: true,
       })
   }
+  const upsertProject = (remote: RemoteProject) => {
+    listGeneration += 1
+    projectIndex.value = {
+      owner: config().accountId,
+      items: [...projects.peek().filter(({ id }) => id !== remote.id), remote],
+    }
+  }
+  const acknowledgeLibraryChange = (remote: RemoteProject) => {
+    const project = opened.get(remote.id)
+    if (project && project.owner === config().accountId) {
+      // Keep the content revision tied to the mounted bytes.
+      project.remote = {
+        ...project.remote,
+        library_id: remote.library_id,
+        metadata_revision:
+          remote.revision === project.remote.revision
+            ? remote.metadata_revision
+            : project.remote.metadata_revision,
+      }
+      incrementMapCounter(projectChangeCounters, remote.id)
+    }
+    upsertProject(remote)
+  }
   const acknowledge = (
     id: string,
     remote: RemoteProject,
@@ -266,18 +294,15 @@ export function createCloudProjectRuntime(
       needsReconciliation: false,
       observedRevision: remote.revision,
     })
-    listGeneration += 1
-    projectIndex.value = {
-      owner: config().accountId,
-      items: [...projects.peek().filter((item) => item.id !== id), remote],
-    }
+    upsertProject(remote)
     state(id, { state: 'saved' })
     if (project?.remote.revision !== remote.revision) recordProjectChange(id)
   }
   const reconcile = async (
     id: string,
     requestConfig: CloudApiConfig,
-    submitted?: readonly ProjectArchiveFile[]
+    submitted?: readonly ProjectArchiveFile[],
+    latest?: Promise<RemoteProject>
   ) => {
     const project = opened.get(id)!
     const alreadyInvalidated = project.needsReconciliation
@@ -289,7 +314,7 @@ export function createCloudProjectRuntime(
     let remote: RemoteProject
     let archive: ProjectArchiveFile[]
     try {
-      remote = await api.getRemoteProject(requestConfig, id)
+      remote = await (latest ?? api.getRemoteProject(requestConfig, id))
       archive = await downloadArchive(
         requestConfig,
         id,
@@ -360,22 +385,46 @@ export function createCloudProjectRuntime(
         { relativePath: PROJECT_IMAGE_NAME, data: thumbnail.bytes },
       ]
     const currentPaths = new Set(archive.map((f) => f.relativePath))
-    let remote: RemoteProject
-    try {
-      remote = await api.updateRemoteProject({
+    const save = (remote: RemoteProject) =>
+      api.updateRemoteProject({
         config: requestConfig,
         projectPath: pathFor(id),
-        project: project.remote,
+        project: remote,
         files: archive,
         expectedRevision: String(revision),
         deletedPaths: [...project.acknowledgedPaths].filter(
           (path) => !currentPaths.has(path)
         ),
       })
+    let remote: RemoteProject
+    try {
+      remote = await save(project.remote)
     } catch (error) {
-      if (error instanceof api.CloudApiError && error.status === 409)
-        return reconcile(id, requestConfig, archive)
-      return Promise.reject(error)
+      if (!(error instanceof api.CloudApiError) || error.status !== 409)
+        return Promise.reject(error)
+      const latest = api.getRemoteProject(requestConfig, id)
+      const current = await latest.catch(() => undefined)
+      // A move can change the metadata revision even if the project returns to
+      // the same library. The content revision still identifies the saved files.
+      if (
+        current &&
+        current.revision === revision &&
+        ((current.library_id ?? null) !== (project.remote.library_id ?? null) ||
+          (current.metadata_revision &&
+            project.remote.metadata_revision &&
+            current.metadata_revision !== project.remote.metadata_revision)) &&
+        current.access?.can_edit &&
+        current.access.scope === project.remote.access?.scope &&
+        current.access.organization_id === project.remote.access.organization_id
+      ) {
+        if (!sameRequestScope(config(), requestConfig))
+          return Promise.reject(new Error('Cloud account changed during save.'))
+        if (isOffline()) return Promise.reject(offlineError())
+        acknowledgeLibraryChange(current)
+        remote = await save(current)
+      } else {
+        return reconcile(id, requestConfig, archive, latest)
+      }
     }
     if (config().accountId !== requestConfig.accountId)
       return Promise.reject(new Error('Cloud account changed during save.'))
@@ -721,6 +770,7 @@ export function createCloudProjectRuntime(
     detach: async () => {
       for (const request of projectListRequests.peek().keys()) request.abort()
       await Promise.allSettled([...polling.values()])
+      await Promise.allSettled([...moving.values(), ...deleting.values()])
       await Promise.all(
         [...pendingThumbnails.keys()].map((id) => {
           clearTimeout(pendingThumbnails.get(id)?.timer)
@@ -748,7 +798,9 @@ export function createCloudProjectRuntime(
     const pending = opening.get(id)
     if (pending) return pending
     const requestConfig = config()
+    const pendingMove = moving.get(id)
     const result = (async () => {
+      await pendingMove?.catch(() => undefined)
       await ready
       const remote = await api.getRemoteProject(requestConfig, id)
       const archive = await downloadArchive(
@@ -767,9 +819,82 @@ export function createCloudProjectRuntime(
     opening.set(id, result)
     return result
   }
-  const deleteProject = async (id: string) => {
+  const changeProjectLibrary = (
+    id: string,
+    libraryId: string | undefined,
+    expectedRevision: string
+  ): Promise<void> => {
+    if (deleting.has(id))
+      return Promise.reject(new Error('This project is being deleted.'))
+    if (moving.has(id))
+      return Promise.reject(new Error('This project is already being moved.'))
+    const requestConfig = config()
+    const isCurrent = () => sameRequestScope(config(), requestConfig)
+    const accountChanged = () =>
+      new Error('Cloud account changed while moving the project.')
+    const move = async () => {
+      if (!isCurrent()) return Promise.reject(accountChanged())
+      if (isOffline()) return Promise.reject(offlineError())
+      let remote: RemoteProject
+      let moveError: unknown
+      try {
+        remote = await api.updateRemoteProjectLibrary(
+          requestConfig,
+          id,
+          libraryId,
+          expectedRevision
+        )
+      } catch (error) {
+        if (!isCurrent()) return Promise.reject(accountChanged())
+        if (
+          error instanceof api.CloudApiError &&
+          error.status < 500 &&
+          error.status !== 408 &&
+          error.status !== 409
+        )
+          return Promise.reject(error)
+        // The server may have committed a move even if the response was lost.
+        const current = await api
+          .getRemoteProject(requestConfig, id)
+          .catch(() => undefined)
+        if (!current) return Promise.reject(error)
+        remote = current
+        moveError = error
+      }
+      if (!isCurrent()) return Promise.reject(accountChanged())
+      acknowledgeLibraryChange(remote)
+      if (
+        (remote.library_id ?? undefined) !== libraryId ||
+        (!libraryId && remote.access?.scope === 'organization')
+      )
+        return Promise.reject(
+          new Error('Project changed. Check its library and try again.', {
+            cause: moveError,
+          })
+        )
+    }
+    const enqueueMove = () => {
+      const project = opened.get(id)
+      if (!project) return move()
+      if (project.owner !== requestConfig.accountId)
+        return Promise.reject(accountChanged())
+      const queued = project.queue.catch(() => undefined).then(move)
+      project.queue = queued
+      return queued
+    }
+    const pendingOpen = opening.get(id)
+    const result = (
+      pendingOpen
+        ? pendingOpen.catch(() => undefined).then(enqueueMove)
+        : enqueueMove()
+    ).finally(() => moving.delete(id))
+    moving.set(id, result)
+    return result
+  }
+  const removeProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = config()
+    await moving.get(id)?.catch(() => undefined)
     const project = opened.get(id)
     if (project && project.owner !== requestConfig.accountId)
       return Promise.reject(
@@ -799,6 +924,13 @@ export function createCloudProjectRuntime(
       items: projects.peek().filter((project) => project.id !== id),
     }
     notify([{ path: pathFor(id), eventType: 'unlinkDir' }])
+  }
+  const deleteProject = (id: string) => {
+    const pending = deleting.get(id)
+    if (pending) return pending
+    const result = removeProject(id).finally(() => deleting.delete(id))
+    deleting.set(id, result)
+    return result
   }
   const createProject = async (
     title: string,
@@ -1089,6 +1221,7 @@ export function createCloudProjectRuntime(
       )
     },
     deleteProject,
+    changeProjectLibrary,
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],
