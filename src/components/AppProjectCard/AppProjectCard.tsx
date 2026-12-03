@@ -13,7 +13,6 @@ import {
 } from '@src/components/AquariumStatusBadge'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
@@ -106,7 +105,6 @@ function AppProjectCard({
   const app = useApp()
   const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
   const homeConversations = app.registry.optional(zookeeperHomeService)
-  const [prompt, setPrompt] = useState('')
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -561,47 +559,20 @@ function AppProjectCard({
       details={details}
       footer={
         showDetails &&
-        app.auth.isLoggedIn.value && (
-          <>
-            {homeConversations && (
-              <HomeProjectConversations
-                project={project}
-                service={homeConversations}
-                editor={app.singletons.kclManager}
-                onOpen={(conversationId) => openProject({ conversationId })}
-              />
-            )}
-            {!homeConversations?.conversationsFor(project).length &&
-              quickPrompt &&
-              project.readWriteAccess &&
-              canOpen && (
-                <form
-                  className="flex gap-1 border-t b-4 p-2"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const message = prompt.trim()
-                    if (message) openProject({ message })
-                  }}
-                >
-                  <input
-                    aria-label={`Ask Zookeeper about ${projectName}`}
-                    placeholder="Ask Zookeeper"
-                    className="min-w-0 flex-1 rounded border b-4 bg-1 px-2 text-xs"
-                    value={prompt}
-                    disabled={isBusy}
-                    onChange={(event) => setPrompt(event.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    aria-label={`Send prompt to ${projectName}`}
-                    className="m-0 p-1"
-                    disabled={isBusy || !prompt.trim()}
-                  >
-                    <CustomIcon name="arrowRight" className="h-4 w-4" />
-                  </button>
-                </form>
-              )}
-          </>
+        app.auth.isLoggedIn.value &&
+        homeConversations && (
+          <HomeProjectConversations
+            project={project}
+            service={homeConversations}
+            editor={app.singletons.kclManager}
+            onOpen={(conversationId) => openProject({ conversationId })}
+            onStart={
+              quickPrompt && project.readWriteAccess && canOpen
+                ? (message) => openProject({ message })
+                : undefined
+            }
+            disabled={isBusy}
+          />
         )
       }
       renderContextMenu={({ menuTargetElement }) => (

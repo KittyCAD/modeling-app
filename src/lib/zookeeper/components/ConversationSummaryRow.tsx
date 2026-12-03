@@ -10,11 +10,14 @@ export function ConversationSummaryRow({
   accessibleLabel,
   status,
   statusLabel,
+  queuedPromptCount,
   question,
   selected,
   previewing,
   composing,
   conversationKey,
+  wrapLabel = false,
+  workingActions,
   className = '',
   onSelect,
   onPreview,
@@ -26,11 +29,14 @@ export function ConversationSummaryRow({
   accessibleLabel: string
   status: ConversationStatus | 'unknown'
   statusLabel?: string
+  queuedPromptCount?: number
   question?: string
   selected?: boolean
   previewing?: boolean
   composing?: boolean
   conversationKey?: string
+  wrapLabel?: boolean
+  workingActions?: { queueLabel: string; cancelLabel: string }
   className?: string
   onSelect: () => void
   onPreview: (anchor: HTMLButtonElement, force?: boolean) => void
@@ -41,6 +47,9 @@ export function ConversationSummaryRow({
   const summary = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState<string>()
   const interrupted = status === 'interrupted'
+  const visibleWorkingActions =
+    status === 'working' ? workingActions : undefined
+  const replyIcon = visibleWorkingActions ? 'plus' : 'sketch'
   const preview = (force = false) => {
     const anchor = summary.current
     if (anchor) onPreview(anchor, force)
@@ -75,21 +84,35 @@ export function ConversationSummaryRow({
             title={statusLabel}
             className="grid h-4 w-4 shrink-0 place-items-center"
           >
-            <ConversationStatusMark status={status} />
+            <ConversationStatusMark
+              status={status}
+              queuedPromptCount={queuedPromptCount}
+            />
           </span>
-          <span className="truncate" title={label}>
+          <span
+            className={
+              wrapLabel ? 'line-clamp-2 min-w-0 leading-3' : 'truncate'
+            }
+            title={label}
+          >
             {label}
           </span>
         </button>
-        <div className="invisible absolute right-1 top-1/2 -translate-y-1/2 flex items-center group-hover/summary:visible group-focus-within/summary:visible">
+        <div
+          className={`absolute right-1 top-1/2 -translate-y-1/2 flex items-center ${visibleWorkingActions ? '' : 'invisible group-hover/summary:visible group-focus-within/summary:visible'}`}
+        >
           <button
             type="button"
-            hidden={composing && !interrupted}
-            aria-label={`${interrupted ? 'Resume' : 'Reply to'} ${label}`}
+            hidden={composing && !interrupted && !visibleWorkingActions}
+            aria-label={
+              visibleWorkingActions?.queueLabel ??
+              `${interrupted ? 'Resume' : 'Reply to'} ${label}`
+            }
             title={
-              interrupted
+              visibleWorkingActions?.queueLabel ??
+              (interrupted
                 ? 'Resume interrupted request'
-                : 'Reply to conversation'
+                : 'Reply to conversation')
             }
             onClick={() => {
               if (!interrupted) {
@@ -104,7 +127,7 @@ export function ConversationSummaryRow({
             className="m-0 rounded border-none bg-transparent p-0.5 text-inherit hover:bg-primary/10 hover:text-primary focus-visible:outline focus-visible:outline-primary"
           >
             <CustomIcon
-              name={interrupted ? 'play' : 'sketch'}
+              name={interrupted ? 'play' : replyIcon}
               aria-hidden="true"
               className="h-4 w-4"
             />
@@ -112,7 +135,9 @@ export function ConversationSummaryRow({
           {status === 'working' && (
             <button
               type="button"
-              aria-label={`Cancel ${label}`}
+              aria-label={
+                visibleWorkingActions?.cancelLabel ?? `Cancel ${label}`
+              }
               title="Cancel running response"
               onClick={() => setError(onCancel()?.message)}
               className="m-0 rounded border-none bg-transparent p-0.5 text-inherit hover:bg-primary/10 hover:text-primary focus-visible:outline focus-visible:outline-primary"

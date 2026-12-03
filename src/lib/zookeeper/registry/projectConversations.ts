@@ -26,6 +26,7 @@ export interface ProjectConversationSummary {
   status: ConversationStatus | 'unknown'
   question?: string
   preparing: boolean
+  queuedPromptCount: number
   updatedAt: number
 }
 
@@ -49,6 +50,7 @@ export function listProjectConversations({
 
   const details = controller?.conversationDetails.value
   const quickPrompt = controller?.quickPromptPreview.value
+  const queuedPromptCounts = controller?.queuedPromptCounts.value
   return ids
     .flatMap((id, index) => {
       const isCurrent = id === currentId
@@ -94,6 +96,7 @@ export function listProjectConversations({
           status,
           question,
           preparing: quickPromptPending,
+          queuedPromptCount: queuedPromptCounts?.get(id) ?? 0,
           updatedAt:
             live?.updatedAt ?? savedState?.updatedAt ?? remote?.updatedAt ?? 0,
         },

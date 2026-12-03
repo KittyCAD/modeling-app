@@ -145,6 +145,7 @@ export interface ZookeeperSessionController {
   readonly isResumingInterruptedTurn: ReadonlySignal<boolean>
   readonly projectPath: string
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
+  readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
@@ -214,6 +215,22 @@ class SessionController implements ZookeeperSessionController {
   })
 
   private readonly queueSignal = signal<QueuedPrompt[]>([])
+  readonly queuedPromptCounts = computed(() => {
+    const counts = new Map<string, number>()
+    const currentId = this.currentConversationIdSignal.value
+    const pendingId = this.pendingTurn.value?.messageId
+    for (const message of this.queueSignal.value) {
+      const conversationId = message.quickConversationId ?? currentId
+      if (
+        !conversationId ||
+        message.preparationFailed ||
+        message.id === pendingId
+      )
+        continue
+      counts.set(conversationId, (counts.get(conversationId) ?? 0) + 1)
+    }
+    return counts
+  })
   private readonly switchingQuickPrompt = signal<QuickPromptPreview>()
   readonly quickPromptPreview = computed(() => {
     const queued = this.queueSignal.value.findLast(
