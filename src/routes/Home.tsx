@@ -82,7 +82,7 @@ import {
   ProjectCardList,
   type ProjectLibraryDragController,
   type ProjectLibraryDropTargetProps,
-  ProjectLibraryHomeContextMenuSlot,
+  ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
 import {
@@ -777,17 +777,13 @@ const Home = () => {
           library={selectedProjectLibrary}
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          libraryContextMenu={
-            selectedProjectLibrary
-              ? (menuTargetElement) => (
-                  <ProjectLibraryHomeContextMenuSlot
-                    library={selectedProjectLibrary}
-                    projects={scopedHomeProjectEntries}
-                    projectLibraryTypes={projectLibraryTypes}
-                    menuTargetElement={menuTargetElement}
-                  />
-                )
-              : undefined
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
           }
           setQuery={setQuery}
           sort={sort}
