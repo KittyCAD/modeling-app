@@ -55,6 +55,10 @@ the app then reads the new metadata revision and assigns that library. If
 assignment fails, retry from **Personal Cloud**. A move preserves the project ID
 and history.
 
+Share opens **Move project** for the current project with destinations in the
+active organization. From Share, local and personal projects use the existing
+copy operation, which creates a new link and leaves the original in its library.
+
 ## Autosave and concurrent writes
 
 The new project shell forces autosave for cloud projects, using the same 1.5-second

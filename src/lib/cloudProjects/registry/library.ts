@@ -39,10 +39,15 @@ import {
   getCloudProjectMoveDestinations,
   UNASSIGNED_ORG_LIBRARY_ID,
   UNASSIGNED_ORG_LIBRARY_TITLE,
+  type ShareProjectMove,
+  type ShareProjectMoveRequest,
 } from '@src/lib/cloudProjects/projectLibraryChange'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
-import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
+import {
+  observations as cloudProjectsObservations,
+  shareProjectMoveService,
+} from '@src/lib/cloudProjects/registry/contract'
 import {
   CloudApiError,
   listRemoteProjectLibraries,
@@ -56,7 +61,10 @@ import {
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  findHomeProjectByPath,
+  getHomeProjectDisplayName,
+} from '@src/lib/homeProjects'
 import { isOffline } from '@src/lib/networkStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -76,10 +84,12 @@ import {
 } from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
+  type HomeProjectEntry,
   type HomeProjectEntryContribution,
   homeProjectEntriesFacet,
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
+  observations as homeProjectsObservations,
 } from '@src/registry/contracts/homeProjects'
 import {
   projectLibrarySettingDefaultPoliciesFacet,
@@ -93,6 +103,7 @@ import { observeService } from '@src/registry/inputs'
 import {
   factory as defineFactory,
   contribute,
+  provide,
   type InputOf,
   type Factory,
 } from 'plankton'
@@ -107,6 +118,7 @@ export default defineFactory({
     router: routerObservations,
     runtime: observeService(runtimeService),
     commands: commandsObservations,
+    homeProjects: homeProjectsObservations,
   },
   key: 'cloud-projects-library',
   create: ({
@@ -117,6 +129,7 @@ export default defineFactory({
     router: routerInputs,
     runtime: runtimeInput,
     commands: commandsInputs,
+    homeProjects: homeProjectsInputs,
   }) => {
     const cloud = () => cloudProjectsInputs.cloudStorageService.required()
     const operations = () =>
@@ -245,6 +258,104 @@ export default defineFactory({
         })
       } finally {
         await storage.listProjects().catch(reportRejection)
+      }
+    }
+    const findShareProject = (path: string) =>
+      findHomeProjectByPath(
+        homeProjectsInputs.homeProjectEntriesFacet.value,
+        path
+      )
+    const remoteForShare = (project: HomeProjectEntry | undefined) =>
+      project?.source === 'remote'
+        ? cloud().projects.value.find(
+            ({ id }) => id === project.remoteProjectId
+          )
+        : undefined
+    const getShareMove = (value: unknown): ShareProjectMove | undefined => {
+      const request = value as ShareProjectMoveRequest | undefined
+      const accountId = auth.value?.user.value?.id
+      const organizationId = organization.value?.id
+      if (
+        !auth.value?.isLoggedIn.value ||
+        isOffline() ||
+        !accountId ||
+        !organizationId ||
+        typeof request?.projectPath !== 'string' ||
+        request.accountId !== accountId ||
+        request.organizationId !== organizationId
+      )
+        return
+
+      const project = findShareProject(request.projectPath)
+      if (!project) return
+      const remote = remoteForShare(project)
+      const organizationLibraryIds = remoteLibraries.value.flatMap(
+        ({ id, org_id, source }) =>
+          org_id === request.organizationId && source === 'zds' ? [id] : []
+      )
+      if (request.moveRevision) {
+        const visibleDestinations = moveDestinations.value
+        if (
+          !remote ||
+          remote.access?.organization_id !== request.organizationId ||
+          remote.metadata_revision !== request.moveRevision ||
+          !canMoveCloudProject(remote, visibleDestinations)
+        )
+          return
+        const destinations = visibleDestinations.filter(
+          ({ value }) =>
+            value !== remote.library_id &&
+            organizationLibraryIds.includes(value)
+        )
+        return destinations.length
+          ? { project: remote, destinations }
+          : undefined
+      }
+      if (project.source === 'remote' && remote?.access?.scope !== 'personal')
+        return
+
+      const actions = homeProjectsInputs.homeProjectActionsService.current.value
+      if (!actions) return
+      const targets = actions
+        .getDuplicateToLibraryTargets(project)
+        .flatMap((target) => {
+          const id = getApiProjectLibraryId(target.library)
+          return id && organizationLibraryIds.includes(id)
+            ? [{ ...target, id }]
+            : []
+        })
+      const [first] = targets
+      if (!first) return
+      return {
+        name: getHomeProjectDisplayName(project),
+        description: first.sourceLibrary.title,
+        destinations: targets.map(({ id, library }) => ({
+          name: library.commandLabel ?? library.title,
+          value: id,
+          description: 'Create a copy',
+        })),
+        copyToLibrary: async (libraryId) => {
+          const target = targets.find(({ id }) => id === libraryId)
+          if (!target)
+            return Promise.reject(new Error('Select an organization library.'))
+          const { library, sourceLibrary } = target
+          const currentRouter = router.peek()
+          const startingPath = currentRouter?.location.peek().pathname
+          const result = await actions.duplicateToLibrary(project, library.id, {
+            successMessage: `Copied to "${library.title}". You can delete the original from "${sourceLibrary.title}" when you're ready.`,
+          })
+          if (
+            result?.localProjectPath &&
+            auth.peek()?.user.peek()?.id === request.accountId &&
+            organization.peek()?.id === request.organizationId &&
+            currentRouter?.location.peek().pathname === startingPath
+          ) {
+            const id = cloud().idFor(result.localProjectPath)
+            await currentRouter?.navigate(
+              `${PATHS.PROJECT}/${encodeURIComponent(id)}`
+            )
+          }
+        },
       }
     }
     const openChangeLibrary = (id: string) => {
@@ -734,9 +845,37 @@ export default defineFactory({
                 : [],
               destinations: moveDestinations.value,
               changeLibrary: moveProject,
+              getShareMove,
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
+        provide(shareProjectMoveService, {
+          getMoveAction: (projectPath) => {
+            const accountId = auth.value?.user.value?.id
+            const organizationId = organization.value?.id
+            const commands = commandsInputs.commandSystemService.current.value
+            if (!accountId || !organizationId || !commands) return
+            const remote = remoteForShare(findShareProject(projectPath))
+            const sharing: ShareProjectMoveRequest = {
+              projectPath,
+              accountId,
+              organizationId,
+            }
+            if (remote?.access?.organization_id === organizationId)
+              sharing.moveRevision = remote.metadata_revision
+            const move = getShareMove(sharing)
+            if (!move) return
+            return {
+              copy: 'copyToLibrary' in move,
+              open: () =>
+                selectCommand(commands, {
+                  groupId: 'projects',
+                  name: MOVE_PROJECT_COMMAND,
+                  argDefaultValues: { sharing },
+                }),
+            }
+          },
+        }),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {

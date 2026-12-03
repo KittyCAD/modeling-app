@@ -18,6 +18,27 @@ export type ProjectOwnershipTransfer = {
   organizationId?: string
 }
 
+type MovableProject = RemoteProjectSummary & { metadata_revision: string }
+
+export type ShareProjectMoveRequest = {
+  projectPath: string
+  accountId: string
+  organizationId: string
+  moveRevision?: string
+}
+
+export type ShareProjectMove =
+  | {
+      project: MovableProject
+      destinations: readonly CommandArgumentOption<string>[]
+    }
+  | {
+      name: string
+      description: string
+      destinations: readonly CommandArgumentOption<string>[]
+      copyToLibrary: (libraryId: string) => Promise<void>
+    }
+
 type MoveDestination = CommandArgumentOption<string> & {
   organizationId?: string
 }
@@ -52,7 +73,7 @@ function currentMoveLibraryId(project: RemoteProjectSummary) {
 export function canMoveCloudProject(
   project: RemoteProjectSummary,
   destinations: readonly CommandArgumentOption<string>[]
-): project is RemoteProjectSummary & { metadata_revision: string } {
+): project is MovableProject {
   if (!project.access?.can_edit || !project.metadata_revision) return false
 
   const currentLibraryId = currentMoveLibraryId(project)
@@ -75,6 +96,7 @@ export function createCloudProjectLibraryChangeCommand({
   projects,
   destinations,
   changeLibrary,
+  getShareMove,
 }: {
   projects: readonly RemoteProjectSummary[]
   destinations: readonly MoveDestination[]
@@ -84,10 +106,11 @@ export function createCloudProjectLibraryChangeCommand({
     expectedRevision: string,
     transfer?: ProjectOwnershipTransfer
   ) => Promise<void>
+  getShareMove: (request: unknown) => ShareProjectMove | undefined
 }): Command<
   AnyStateMachine,
   typeof MOVE_PROJECT_COMMAND,
-  { project?: string; destination?: string }
+  { project?: string; destination?: string; sharing?: ShareProjectMoveRequest }
 > {
   // Keep the metadata revision from when the command opened.
   const movable = projects.filter((project) =>
@@ -118,22 +141,31 @@ export function createCloudProjectLibraryChangeCommand({
     groupId: 'projects',
     scopes: [HOME_COMMAND_SCOPE],
     icon: 'cloud',
-    disabled: movable.length === 0,
+    hideFromSearch: movable.length === 0,
     needsReview: true,
     reviewMessage: ({ argumentsToSubmit }) => {
-      const transfer = getOwnershipTransfer(
-        findProject(argumentsToSubmit.project),
-        argumentsToSubmit.destination
+      const { project, destination, sharing } = argumentsToSubmit
+      if (!sharing) {
+        const transfer = getOwnershipTransfer(findProject(project), destination)
+        if (transfer?.scope === 'personal')
+          return 'Moving this project to personal ownership will remove access for the organization.'
+        if (transfer?.scope === 'organization')
+          return 'Moving this project will transfer ownership to the destination organization.'
+        return
+      }
+      const move = getShareMove(sharing)
+      if (!move || !('copyToLibrary' in move)) return
+      const target = move.destinations.find(
+        ({ value }) => value === destination
       )
-      if (transfer?.scope === 'personal')
-        return 'Moving this project to personal ownership will remove access for the organization.'
-      if (transfer?.scope === 'organization')
-        return 'Moving this project will transfer ownership to the destination organization.'
+      if (target)
+        return `Copy "${move.name}" to "${target.name}"? Share the new link with your organization. The original stays in "${move.description}".`
     },
     args: {
       project: {
         inputType: 'options',
-        required: true,
+        required: ({ argumentsToSubmit }) => !argumentsToSubmit.sharing,
+        hidden: ({ argumentsToSubmit }) => Boolean(argumentsToSubmit.sharing),
         valueSummary: (value) => findProject(value)?.title ?? 'Untitled',
         options: movable.map((project) => ({
           name: project.title ?? 'Untitled',
@@ -149,6 +181,8 @@ export function createCloudProjectLibraryChangeCommand({
         valueSummary: (value) =>
           findDestination(value)?.name ?? 'Unavailable library',
         options: ({ argumentsToSubmit }) => {
+          if (argumentsToSubmit.sharing)
+            return getShareMove(argumentsToSubmit.sharing)?.destinations ?? []
           const project = findProject(argumentsToSubmit.project)
           if (!project) return []
           const currentLibraryId = currentMoveLibraryId(project)
@@ -157,20 +191,31 @@ export function createCloudProjectLibraryChangeCommand({
       },
     },
     onSubmit: async (data) => {
-      const project = findProject(data?.project)
-      if (!project || !data?.destination)
+      const destination = data?.destination
+      const sharing = data?.sharing ? getShareMove(data.sharing) : undefined
+      if (
+        !destination ||
+        (data?.sharing &&
+          !sharing?.destinations.some(({ value }) => value === destination))
+      )
         return new Error('Select a project and destination library.')
-      const { destination } = data
-      const libraryId =
-        destination === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
-          ? undefined
-          : destination
+
       try {
+        if (sharing && 'copyToLibrary' in sharing) {
+          await sharing.copyToLibrary(destination)
+          return
+        }
+        const project = sharing?.project ?? findProject(data?.project)
+        if (!project) return new Error('Select a project.')
+        const libraryId =
+          destination === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+            ? undefined
+            : destination
         await changeLibrary(
           project.id,
           libraryId,
           project.metadata_revision,
-          getOwnershipTransfer(project, destination)
+          sharing ? undefined : getOwnershipTransfer(project, destination)
         )
       } catch (error) {
         if (error instanceof Error) return error
