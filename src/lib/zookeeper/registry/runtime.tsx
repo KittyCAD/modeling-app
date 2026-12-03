@@ -845,7 +845,27 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
-        return listProjectConversations(projectConversationInputs(path))
+        return listProjectConversations(
+          projectConversationInputs(path),
+          replays.pending.value
+        )
+      },
+      isPreviewLoading(project) {
+        const path = conversationProjectPath(project)
+        const auth = authInputs.authService.current.value
+        if (
+          !path ||
+          !auth?.isLoggedIn.value ||
+          !auth.user.value?.id ||
+          !fileOperationsInputs.fileOperationsService.current.value
+        )
+          return false
+        const ids = overviews.entries.value.get(path)
+        const pending = replays.pending.value
+        const settled = catalog.settled.value
+        return (
+          ids === undefined || ids.some((id) => !settled || pending.has(id))
+        )
       },
       cancelConversation: runtime.cancelConversation,
       runConversationAction: (project, id, editor, action) =>

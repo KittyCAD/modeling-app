@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 /** Shared summary controls for Home and the modeling project column. */
 export function ConversationSummaryRow({
   label,
+  summaryLoading,
   accessibleLabel,
   status,
   queuedPromptCount,
@@ -25,6 +26,7 @@ export function ConversationSummaryRow({
   onResume,
 }: {
   label: string
+  summaryLoading?: boolean
   accessibleLabel: string
   status: ConversationStatus | 'unknown'
   queuedPromptCount?: number
@@ -73,9 +75,10 @@ export function ConversationSummaryRow({
           data-conversation-key={conversationKey}
           data-testid="zookeeper-conversation-row"
           aria-label={accessibleLabel}
+          aria-busy={summaryLoading || undefined}
           aria-pressed={selected}
           onClick={onSelect}
-          className={`m-0 flex min-w-0 flex-1 items-center gap-1.5 self-stretch border-none bg-transparent pl-0 py-0 text-left hover:bg-transparent focus-visible:outline focus-visible:outline-primary ${status === 'working' ? 'pr-10' : 'pr-5'}`}
+          className={`m-0 flex min-w-0 flex-1 items-center gap-1.5 self-stretch border-none bg-transparent pl-0 py-0 text-left hover:bg-transparent focus-visible:outline focus-visible:outline-primary aria-busy:pr-0 ${status === 'working' ? 'pr-10' : 'pr-5'}`}
         >
           <span className="grid h-4 w-4 shrink-0 place-items-center">
             <ConversationStatusMark
@@ -83,14 +86,21 @@ export function ConversationSummaryRow({
               queuedPromptCount={queuedPromptCount}
             />
           </span>
-          <span
-            className={
-              wrapLabel ? 'line-clamp-2 min-w-0 leading-3' : 'truncate'
-            }
-            title={label}
-          >
-            {label}
-          </span>
+          {summaryLoading ? (
+            <span
+              aria-hidden="true"
+              className="animate-shimmer h-3 w-full rounded-md bg-4/25 motion-reduce:animate-none"
+            />
+          ) : (
+            <span
+              className={
+                wrapLabel ? 'line-clamp-2 min-w-0 leading-3' : 'truncate'
+              }
+              title={label}
+            >
+              {label}
+            </span>
+          )}
         </button>
         <div
           className={`absolute right-1 top-1/2 -translate-y-1/2 flex items-center ${visibleWorkingActions ? '' : 'invisible group-hover/summary:visible group-focus-within/summary:visible'}`}

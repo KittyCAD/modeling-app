@@ -21,6 +21,7 @@ export interface ZookeeperHomeService {
   conversationsFor(
     project: HomeProjectEntry
   ): readonly ProjectConversationSummary[]
+  isPreviewLoading(project: HomeProjectEntry): boolean
   cancelConversation(
     project: HomeProjectEntry,
     conversationId: string

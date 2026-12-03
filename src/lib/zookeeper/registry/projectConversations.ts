@@ -21,6 +21,7 @@ export function conversationProjectPath(project: HomeProjectEntry) {
 export interface ProjectConversationSummary {
   id: string
   label: string
+  summaryLoading: boolean
   status: ConversationStatus | 'unknown'
   question?: string
   preparing: boolean
@@ -46,7 +47,8 @@ function conversationRows(
     replays,
     preparingPrompts,
   }: ProjectConversationInputs,
-  catalogSettled = false
+  catalogSettled = false,
+  pendingReplays?: ReadonlyMap<string, number>
 ) {
   const liveIds = controller?.conversationIds.value
   const ids = (liveIds?.length ? liveIds : (savedIds ?? [])).toReversed()
@@ -110,6 +112,7 @@ function conversationRows(
               summary ||
               remote?.summary ||
               `Conversation ${ids.length - index}`,
+            summaryLoading: !summary && pendingReplays?.get(id) === remoteAt,
             status,
             question,
             preparing: quickPromptPending,
@@ -129,8 +132,13 @@ function conversationRows(
     .toSorted((a, b) => b.summary.updatedAt - a.summary.updatedAt)
 }
 
-export function listProjectConversations(inputs: ProjectConversationInputs) {
-  return conversationRows(inputs).map(({ summary }) => summary)
+export function listProjectConversations(
+  inputs: ProjectConversationInputs,
+  pendingReplays: ReadonlyMap<string, number>
+) {
+  return conversationRows(inputs, false, pendingReplays).map(
+    ({ summary }) => summary
+  )
 }
 
 export function addConversationReplayCandidates(
@@ -220,7 +228,10 @@ export function createProjectConversationOverviews() {
           entries.value = new Map(entries.peek()).set(path, ids)
         })
         .catch(() => {
-          if (requests.get(path) === request) requests.delete(path)
+          if (requests.get(path) !== request) return
+          requests.delete(path)
+          const loaded = entries.peek()
+          if (!loaded.has(path)) entries.value = new Map(loaded).set(path, [])
         })
     }
     for (const path of requests.keys()) {

@@ -28,11 +28,21 @@ export function createConversationReplays(read = readConversationReplay) {
   const entries = signal<ReadonlyMap<string, ConversationReplayEntry>>(
     new Map()
   )
+  const pending = signal<ReadonlyMap<string, number>>(new Map())
   const attempted = new Map<string, number>()
   const active = new Map<string, AbortController>()
   let wanted: ReadonlyMap<string, number> = new Map()
   let token = ''
   let scope = ''
+
+  function updatePending() {
+    const next = new Map<string, number>()
+    for (const [id, updatedAt] of wanted) {
+      if (active.has(id) || attempted.get(id) !== updatedAt)
+        next.set(id, updatedAt)
+    }
+    pending.value = next
+  }
 
   function drain() {
     for (const [id, updatedAt] of wanted) {
@@ -58,6 +68,7 @@ export function createConversationReplays(read = readConversationReplay) {
           active.delete(id)
           if (abort.signal.aborted) attempted.delete(id)
           drain()
+          updatePending()
         })
     }
   }
@@ -68,10 +79,12 @@ export function createConversationReplays(read = readConversationReplay) {
     active.clear()
     attempted.clear()
     entries.value = new Map()
+    pending.value = new Map()
   }
 
   return {
     entries,
+    pending,
     clear,
     refresh(
       nextScope: string,
@@ -86,6 +99,7 @@ export function createConversationReplays(read = readConversationReplay) {
         if (wanted.get(id) !== attempted.get(id)) abort.abort()
       }
       drain()
+      updatePending()
     },
   }
 }

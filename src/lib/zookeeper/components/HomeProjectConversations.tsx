@@ -22,6 +22,8 @@ const statusLabels: Partial<Record<ConversationStatus | 'unknown', string>> = {
   interrupted: 'Interrupted',
 }
 
+const taskRowClass = 'flex h-11 items-center gap-1 border-t px-2'
+
 export function HomeProjectConversations({
   project,
   service,
@@ -90,10 +92,16 @@ export function HomeProjectConversations({
     if (isNextTask) input.current?.focus()
   }, [isNextTask])
   const canSubmit = !disabled && !submitting && Boolean(task.trim())
+  const previewLoading =
+    !isNextTask &&
+    !task &&
+    !submitting &&
+    !error &&
+    (item?.summaryLoading || service.isPreviewLoading(project))
   return (
     <>
       {item && rowLabel ? (
-        <div className="px-2 pb-2 text-xs text-2">
+        <div className="grid min-h-11 content-center border-t border-transparent px-2 text-xs text-2">
           <ConversationSummaryRow
             key={item.id}
             label={rowLabel}
@@ -122,7 +130,9 @@ export function HomeProjectConversations({
           />
         </div>
       ) : item?.status === 'complete' && !isNextTask ? (
-        <div className="flex min-h-9 items-center justify-between gap-2 px-2 pb-2 text-xs text-2">
+        <div
+          className={`${taskRowClass} justify-between border-transparent text-xs text-2`}
+        >
           <button
             type="button"
             className="m-0 flex items-center gap-1.5 rounded border-none bg-transparent px-1 py-0.5 text-left hover:bg-3"
@@ -155,9 +165,19 @@ export function HomeProjectConversations({
             </button>
           )}
         </div>
+      ) : onStart && previewLoading ? (
+        <div
+          role="status"
+          aria-label={`Loading task for ${projectName}`}
+          className={`${taskRowClass} b-4`}
+        >
+          <span
+            aria-hidden="true"
+            className="animate-shimmer h-5 w-full rounded-md bg-4/25 motion-reduce:animate-none"
+          />
+        </div>
       ) : onStart ? (
         <form
-          className="flex flex-wrap gap-1 border-t b-4 p-2"
           onSubmit={(event) => {
             event.preventDefault()
             if (!canSubmit) return
@@ -184,25 +204,27 @@ export function HomeProjectConversations({
               .finally(() => setSubmitting(false))
           }}
         >
-          <input
-            ref={input}
-            aria-label={`Task for ${projectName}`}
-            placeholder="Task"
-            className="min-w-0 flex-1 rounded border b-4 bg-1 px-2 text-xs"
-            value={task}
-            disabled={disabled || submitting}
-            onChange={(event) => setTask(event.target.value)}
-          />
-          <button
-            type="submit"
-            aria-label={`Send prompt to ${projectName}`}
-            className="m-0 p-1"
-            disabled={!canSubmit}
-          >
-            <CustomIcon name="arrowRight" className="h-4 w-4" />
-          </button>
+          <div className={`${taskRowClass} b-4`}>
+            <input
+              ref={input}
+              aria-label={`Task for ${projectName}`}
+              placeholder="Task"
+              className="min-w-0 flex-1 self-stretch my-2 rounded border b-4 bg-1 px-2 text-xs"
+              value={task}
+              disabled={disabled || submitting}
+              onChange={(event) => setTask(event.target.value)}
+            />
+            <button
+              type="submit"
+              aria-label={`Send prompt to ${projectName}`}
+              className="m-0 p-1"
+              disabled={!canSubmit}
+            >
+              <CustomIcon name="arrowRight" className="h-4 w-4" />
+            </button>
+          </div>
           {error && (
-            <p role="alert" className="w-full text-xs text-2">
+            <p role="alert" className="px-2 pb-2 text-xs text-2">
               {error}
             </p>
           )}

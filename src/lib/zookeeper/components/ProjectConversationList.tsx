@@ -183,6 +183,7 @@ function ProjectRow({
             key={conversation.key}
             conversationKey={conversation.key}
             label={conversation.label}
+            summaryLoading={conversation.summaryLoading}
             accessibleLabel={`${title}: ${conversation.label}, ${conversation.status}`}
             status={conversation.status}
             queuedPromptCount={conversation.queuedPromptCount}
