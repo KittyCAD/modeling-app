@@ -33,6 +33,7 @@ import {
   toMlCopilotFile,
   ZOOKEEPER_HEARTBEAT_INTERVAL_MS,
   ZOOKEEPER_HEARTBEAT_TIMEOUT_MS,
+  ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS,
   ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZOOKEEPER_SETUP_ATTEMPT_TIMEOUT_MS,
   ZOOKEEPER_SETUP_INACTIVITY_TIMEOUT_MS,
@@ -317,6 +318,7 @@ describe('completed live edit retention', () => {
       applicationProjectDirectory: '/',
       fileSelectedDuringPrompting: currentFile,
       projectFiles: [],
+      additionalFiles: [new File(['reference'], 'reference.txt')],
       selections: null,
       artifactGraph: new Map(),
       kclManager,
@@ -340,6 +342,7 @@ describe('completed live edit retention', () => {
     )
     expect.soft(exchange()?.responses).toEqual([final])
     expect(actor.getSnapshot().context.conversation?.exchanges).toHaveLength(2)
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(false)
     expect(
       actor.getSnapshot().context.conversation?.exchanges[1]
     ).toMatchObject({
@@ -2282,74 +2285,6 @@ describe('zookeeperManagerMachine', () => {
     })
   })
 
-  describe('attachment loading status', () => {
-    it.each([
-      {
-        name: 'successful completion without an attachment acknowledgement',
-        response: { end_of_stream: { whole_response: 'Done.' } },
-        awaitingResponse: false,
-      },
-      {
-        name: 'an error',
-        response: { error: { detail: 'Interrupted' } },
-        awaitingResponse: false,
-      },
-      {
-        name: 'an attachment acknowledgement before completion',
-        response: { attachments_loaded: {} },
-        awaitingResponse: true,
-      },
-    ] satisfies {
-      name: string
-      response: MlCopilotServerMessage
-      awaitingResponse: boolean
-    }[])(
-      'clears pending attachment loading on $name',
-      ({ response, awaitingResponse }) => {
-        const actor = createActor(zookeeperManagerMachine, {
-          input: { apiToken: 'token' },
-          snapshot: zookeeperManagerMachine.resolveState({
-            value: ZookeeperManagerStates.Ready,
-            context: {
-              ...zookeeperDefaultContext({}),
-              conversation: {
-                exchanges: [{ responses: [], deltasAggregated: '' }],
-              },
-              awaitingResponse: true,
-              attachmentsLoadedForCurrentPrompt: false,
-            },
-          }),
-        }).start()
-        try {
-          for (const progress of [
-            { reasoning: { type: 'text', content: 'Reading the image.' } },
-            { delta: { delta: 'Done' } },
-            { files: { files: [] } },
-          ] satisfies MlCopilotServerMessage[]) {
-            actor.send({
-              type: ZookeeperManagerTransitions.ResponseReceive,
-              response: progress,
-            })
-            expect(actor.getSnapshot().context).toMatchObject({
-              awaitingResponse: true,
-              attachmentsLoadedForCurrentPrompt: false,
-            })
-          }
-          actor.send({
-            type: ZookeeperManagerTransitions.ResponseReceive,
-            response,
-          })
-          expect(actor.getSnapshot().context).toMatchObject({
-            awaitingResponse,
-            attachmentsLoadedForCurrentPrompt: true,
-          })
-        } finally {
-          actor.stop()
-        }
-      }
-    )
-  })
-
   describe('attachment fetching', () => {
     const attachmentRef: AttachmentRef = {
       prompt_id: '00000000-0000-4000-8000-000000000001',
@@ -2499,9 +2434,6 @@ describe('zookeeperManagerMachine', () => {
         expect(after.conversation).toBe(before.conversation)
         expect(after.lastMessageId).toBe(before.lastMessageId)
         expect(after.awaitingResponse).toBe(true)
-        expect(after.attachmentsLoadedForCurrentPrompt).toBe(
-          before.attachmentsLoadedForCurrentPrompt
-        )
         expect(after.pendingBackendShutdown).toBe(before.pendingBackendShutdown)
       } finally {
         actor.stop()
@@ -2840,6 +2772,7 @@ describe('mirrored conversation messages', () => {
   })
   afterEach(() => {
     for (const actor of actors.splice(0)) actor.stop()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -3038,6 +2971,9 @@ describe('mirrored conversation messages', () => {
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
     expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(true)
+    receive({ attachments_loaded: {} })
+    expect(actor.getSnapshot().context.isLoadingReplayAttachments).toBe(false)
   })
 
   it('loads a 15,601-message history one requested page at a time', async () => {
@@ -3395,6 +3331,57 @@ describe('mirrored conversation messages', () => {
     ])
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
   })
+
+  it.each(['early', 'late', 'missing'] as const)(
+    'tracks replay attachment loading with a %s aggregate acknowledgement',
+    async (timing) => {
+      if (timing === 'missing') vi.useFakeTimers()
+      const { actor, socket, receive, ready } = await connect('json')
+      const acknowledgement = { attachments_loaded: {} }
+      receive({
+        replay_page: {
+          conversation_id: 'conversation-id',
+          messages: [
+            {
+              ...user('Saved question'),
+              additional_files: [
+                { name: 'reference.png', mimetype: 'image/png', data: [] },
+              ],
+            },
+            final,
+            acknowledgement,
+          ].map(encodeReplayMessage),
+        },
+      })
+      if (timing === 'early') receive(acknowledgement)
+      await ready()
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges[0].responses
+      ).toEqual([final])
+      expect(socket.sentPayloads).not.toContain(
+        JSON.stringify({ type: 'system', command: 'continue' })
+      )
+
+      receive(user('Follow-up question'))
+      receive(reasoning)
+      const before = actor.getSnapshot().context
+      expect(before.isLoadingReplayAttachments).toBe(timing !== 'early')
+      receive({ attachments_loaded: { request_id: 'individual-request' } })
+      expect(actor.getSnapshot().context).toBe(before)
+
+      if (timing === 'missing') {
+        await vi.advanceTimersByTimeAsync(
+          ZOOKEEPER_REPLAY_ATTACHMENT_TIMEOUT_MS
+        )
+      } else {
+        receive(acknowledgement)
+      }
+      expect(actor.getSnapshot().context).toEqual({
+        ...before,
+        isLoadingReplayAttachments: false,
+      })
+    }
+  )
 })
 
 async function completeSetupToReady(

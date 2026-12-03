@@ -1007,11 +1007,11 @@ describe('ZookeeperConversation', () => {
     rendersRequestBubbleThenDisplayResponse('standard')
   })
 
-  test('shows an attachments loading indicator while attachment processing is in progress', () => {
+  test('shows the attachment loading banner while restoring replay context', () => {
     render(
       <ZookeeperConversation
         isLoading={false}
-        isLoadingAttachments={true}
+        isLoadingReplayAttachments={true}
         conversation={{
           exchanges: [
             {
