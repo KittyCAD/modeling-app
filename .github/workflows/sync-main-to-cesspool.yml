@@ -29,8 +29,8 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: '3572563'
-          private-key: ${{ secrets.PATCH_GOBLIN_APP_PRIVATE_KEY }}
+          app-id: '6049076'
+          private-key: ${{ secrets.MIRROR_MODELING_APP_PRIVATE_KEY }}
           owner: KittyCAD
           repositories: patchy-modeling-app-cesspool
           permission-contents: write
