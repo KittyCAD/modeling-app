@@ -39,6 +39,7 @@ import {
 } from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
+  type EditorViewInstance,
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
   editorViewsFacet,
@@ -143,9 +144,7 @@ export const kclEditorsExtension = factory({
             .currentSignal.value ?? Themes.System
         ),
     })
-    function openModeling(
-      instance: import('@src/lib/editors/registry/contract').EditorViewInstance
-    ) {
+    function openModeling(instance: EditorViewInstance) {
       const editors = editorsInput.editorsService.required()
       const result = editors.setView(instance.id, 'kcl.modeling')
       if (isErr(result)) reportRejection(result)

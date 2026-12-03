@@ -1,6 +1,7 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { ComponentType } from 'react'
+import { isArray } from '@src/lib/utils'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
@@ -26,7 +27,7 @@ interface FeatureTreeEditorContext {
 }
 
 function ReferenceNode({ node }: { node: OperationTreeNode }) {
-  if (Array.isArray(node))
+  if (isArray(node))
     return (
       <li>
         <ul className="ml-3">
