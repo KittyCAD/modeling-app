@@ -34,7 +34,12 @@ sketch(on = XY) {
 async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
     let project = TypedPath::new("/result-paths");
     let files = [(project.join("part.kcl").to_string(), PART.as_bytes().to_vec())];
-    let mut ctx = ExecutorContext::new_with_engine_and_fs(
+    let new_context = if legacy {
+        ExecutorContext::new_with_engine_and_fs
+    } else {
+        ExecutorContext::new_with_indexed_result_paths
+    };
+    let ctx = new_context(
         Arc::new(EngineManager::new_mock()),
         kcl_lib::new_file_system_handle(InMemoryFiles::new(files.into_iter().collect())),
         ExecutorSettings {
@@ -43,9 +48,6 @@ async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
             ..Default::default()
         },
     );
-    if legacy {
-        ctx = ctx.with_legacy_result_paths();
-    }
     let mut state = ExecState::new(&ctx);
     let run = ctx.run(program, &mut state).await;
     let result = match run {

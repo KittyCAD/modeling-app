@@ -1232,22 +1232,36 @@ impl ExecutorContext {
         self
     }
 
-    /// Use the sketch paths that older `ExecKclProject` clients can decode.
-    ///
-    /// Released Python and CLI clients decode the entire response. An unknown
-    /// path step can make the response unreadable even when execution succeeds.
-    /// The server opts in per request because local executors also use the
-    /// `engine` Cargo feature.
-    ///
-    /// Retire this mode once all supported remote clients can decode and
-    /// traverse indexed sketch paths.
-    pub fn with_legacy_result_paths(mut self) -> Self {
-        self.node_path_format = NodePathFormat::LegacySketch;
-        self
+    /// Create a live executor with the legacy sketch paths used by
+    /// `ExecKclProject`. The engine calls this constructor directly. Released
+    /// CLI and Python clients deserialize the entire response, including paths
+    /// in partial results on error.
+    pub fn new_with_engine_and_fs(
+        engine: Arc<EngineManager>,
+        fs: FileSystemHandle,
+        settings: ExecutorSettings,
+    ) -> Self {
+        let mut ctxt = Self::new_with_indexed_result_paths(engine, fs, settings);
+
+        // Use the sketch paths that older `ExecKclProject` clients can decode.
+        //
+        // Released Python and CLI clients decode the entire response. An
+        // unknown path step can make the response unreadable even when
+        // execution succeeds. The server opts in per request because local
+        // executors also use the `engine` Cargo feature.
+        //
+        // Retire this mode once all supported remote clients can decode and
+        // traverse indexed sketch paths.
+        ctxt.node_path_format = NodePathFormat::LegacySketch;
+
+        ctxt
     }
 
-    /// Create a new live executor context from an engine and file manager.
-    pub fn new_with_engine_and_fs(
+    /// Create a live executor whose result paths index the caller's parsed AST.
+    ///
+    /// IMPORTANT: This should not be used for server-side responses since old
+    /// clients will fail to deserialize new enum variants.
+    pub fn new_with_indexed_result_paths(
         engine: Arc<EngineManager>,
         fs: FileSystemHandle,
         settings: ExecutorSettings,
@@ -1260,7 +1274,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Live,
             execution_callbacks: Default::default(),
-            node_path_format: Default::default(),
+            node_path_format: NodePathFormat::Current,
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1286,7 +1300,7 @@ impl ExecutorContext {
     /// Create a new live executor context from an engine using the local file manager.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_with_engine(engine: Arc<EngineManager>, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
+        Self::new_with_indexed_result_paths(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
     }
 
     /// Toggle on engine graphics.
@@ -1398,7 +1412,7 @@ impl ExecutorContext {
 
     #[cfg(target_arch = "wasm32")]
     pub fn new(engine: Arc<EngineManager>, fs: FileSystemHandle, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, fs, settings)
+        Self::new_with_indexed_result_paths(engine, fs, settings)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
