@@ -1,3 +1,15 @@
+use kcl_api::artifact::GdtAnnotationDefinition;
+use kcl_api::artifact::GdtAnnotationKind;
+use kcl_api::artifact::GdtCharacteristic;
+use kcl_api::artifact::GdtControlFrame;
+use kcl_api::artifact::GdtDimension;
+use kcl_api::artifact::GdtDimensionEnd;
+use kcl_api::artifact::GdtEdgeTarget;
+use kcl_api::artifact::GdtFeatureControl;
+use kcl_api::artifact::GdtFeatureTag;
+use kcl_api::artifact::GdtLeaderPosition;
+use kcl_api::artifact::GdtLeaderType;
+use kcl_api::artifact::GdtTarget;
 use kcl_error::SourceRange;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -31,6 +43,7 @@ use crate::execution::Metadata;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Plane;
 use crate::execution::TagIdentifier;
+use crate::execution::artifact_plane_info;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types as ast;
@@ -124,7 +137,7 @@ enum GdtEdgeReference {
 struct DistanceEndpoint {
     entity_id: Option<uuid::Uuid>,
     edge_reference: Option<kcmc::shared::EdgeSpecifier>,
-    entity_pos: AnnotationMbdLeaderPosition,
+    entity_pos: GdtLeaderPosition,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -203,6 +216,24 @@ impl GdtFeatureControlKind {
         }
     }
 
+    fn characteristic(self) -> GdtCharacteristic {
+        match self {
+            Self::Flatness => GdtCharacteristic::Flatness,
+            Self::Straightness => GdtCharacteristic::Straightness,
+            Self::Circularity => GdtCharacteristic::Circularity,
+            Self::Cylindricity => GdtCharacteristic::Cylindricity,
+            Self::Concentricity => GdtCharacteristic::Concentricity,
+            Self::Symmetry => GdtCharacteristic::Symmetry,
+            Self::Runout => GdtCharacteristic::Runout,
+            Self::ProfileLine => GdtCharacteristic::ProfileLine,
+            Self::ProfileSurface => GdtCharacteristic::ProfileSurface,
+            Self::Position => GdtCharacteristic::Position,
+            Self::Angularity => GdtCharacteristic::Angularity,
+            Self::Perpendicularity => GdtCharacteristic::Perpendicularity,
+            Self::Parallelism => GdtCharacteristic::Parallelism,
+        }
+    }
+
     fn diameter_symbol(self) -> Option<MbdSymbol> {
         match self {
             Self::Concentricity => Some(MbdSymbol::Diameter),
@@ -215,12 +246,79 @@ impl GdtFeatureControlKind {
     }
 }
 
-fn add_gdt_annotation_artifact(exec_state: &mut ExecState, args: &Args, annotation_id: uuid::Uuid) {
+fn add_gdt_annotation_artifact(
+    exec_state: &mut ExecState,
+    args: &Args,
+    annotation_id: uuid::Uuid,
+    definition: GdtAnnotationDefinition,
+) {
     exec_state.add_artifact(Artifact::GdtAnnotation(GdtAnnotationArtifact {
         id: ArtifactId::new(annotation_id),
         code_ref: CodeRef::placeholder(args.source_range),
         consumed: false,
+        definition: Box::new(definition),
     }));
+}
+
+fn gdt_definition(
+    frame_plane: &Plane,
+    offset: KPoint2d<f64>,
+    font_scale: f32,
+    exec_state: &ExecState,
+    kind: GdtAnnotationKind,
+) -> GdtAnnotationDefinition {
+    GdtAnnotationDefinition {
+        plane: artifact_plane_info(&frame_plane.info),
+        offset: [offset.x, offset.y],
+        font_scale: f64::from(font_scale),
+        font_point_size: GDT_FONT_TEXTURE_POINT_SIZE,
+        units: exec_state.length_unit(),
+        kind,
+    }
+}
+
+// Datums, frames and notes default to 100 mm right and 100 mm up.
+fn gdt_frame_offset(frame_position: Option<&[TyF64; 2]>) -> KPoint2d<f64> {
+    match frame_position {
+        Some(offset) => KPoint2d {
+            x: offset[0].unwrap_to_mm(),
+            y: offset[1].unwrap_to_mm(),
+        },
+        None => KPoint2d { x: 100.0, y: 100.0 },
+    }
+}
+
+fn gdt_target(
+    entity_id: Option<uuid::Uuid>,
+    edge_reference: Option<&kcmc::shared::EdgeSpecifier>,
+    args: &Args,
+) -> Result<GdtTarget, KclError> {
+    // The engine uses the edge reference when both are given.
+    match (edge_reference, entity_id) {
+        (Some(edge), _) => Ok(GdtTarget::Edge(GdtEdgeTarget {
+            side_faces: edge.side_faces.iter().copied().map(ArtifactId::new).collect(),
+            end_faces: edge.end_faces.iter().copied().map(ArtifactId::new).collect(),
+            index: edge.index,
+        })),
+        (None, Some(id)) => Ok(GdtTarget::Entity {
+            id: ArtifactId::new(id),
+        }),
+        (None, None) => Err(KclError::new_internal(KclErrorDetails::new(
+            "GD&T annotation has no face or edge to attach to".to_owned(),
+            vec![args.source_range],
+        ))),
+    }
+}
+
+fn engine_leader_position(position: GdtLeaderPosition) -> AnnotationMbdLeaderPosition {
+    match position {
+        GdtLeaderPosition::NormalizedPos { x, y } => {
+            AnnotationMbdLeaderPosition::NormalizedPos { pos: KPoint2d { x, y } }
+        }
+        GdtLeaderPosition::Centroid => AnnotationMbdLeaderPosition::Centroid {},
+        GdtLeaderPosition::StepFrom => AnnotationMbdLeaderPosition::StepFrom {},
+        GdtLeaderPosition::Auto => AnnotationMbdLeaderPosition::Auto {},
+    }
 }
 
 impl DistanceEntity {
@@ -229,22 +327,22 @@ impl DistanceEntity {
             DistanceEntity::Face(face) => Ok(DistanceEndpoint {
                 entity_id: Some(face.id),
                 edge_reference: None,
-                entity_pos: AnnotationMbdLeaderPosition::Centroid {},
+                entity_pos: GdtLeaderPosition::Centroid,
             }),
             DistanceEntity::TaggedFace(face) => Ok(DistanceEndpoint {
                 entity_id: Some(args.get_adjacent_face_to_tag(exec_state, face, false).await?),
                 edge_reference: None,
-                entity_pos: AnnotationMbdLeaderPosition::Centroid {},
+                entity_pos: GdtLeaderPosition::Centroid,
             }),
             DistanceEntity::Edge(edge) => Ok(DistanceEndpoint {
                 entity_id: Some(edge.get_engine_id(exec_state, args)?),
                 edge_reference: None,
-                entity_pos: AnnotationMbdLeaderPosition::Centroid {},
+                entity_pos: GdtLeaderPosition::Centroid,
             }),
             DistanceEntity::Specifier(edge_reference) => Ok(DistanceEndpoint {
                 entity_id: None,
                 edge_reference: Some(edge_reference.clone()),
-                entity_pos: AnnotationMbdLeaderPosition::Centroid {},
+                entity_pos: GdtLeaderPosition::Centroid,
             }),
         }
     }
@@ -399,6 +497,9 @@ async fn inner_datum(
     let face_id = args.get_adjacent_face_to_tag(exec_state, &face, false).await?;
     let meta = vec![Metadata::from(args.source_range)];
     let annotation_id = exec_state.next_uuid();
+    let offset = gdt_frame_offset(frame_position.as_ref());
+    let font_scale = gdt_font_scale(font_size.as_ref(), args)?;
+    let leader_scale = gdt_dot_leader_scale(leader_scale.as_ref(), font_size.as_ref(), args)?;
     let feature_control = AnnotationFeatureControl::builder()
         .maybe_entity_id(Some(face_id))
         // Point to the center of the face.
@@ -406,19 +507,30 @@ async fn inner_datum(
         .leader_type(AnnotationLineEnd::Dot)
         .defined_datum(name_char)
         .plane_id(frame_plane.id)
-        .offset(if let Some(offset) = &frame_position {
-            KPoint2d {
-                x: offset[0].unwrap_to_mm(),
-                y: offset[1].unwrap_to_mm(),
-            }
-        } else {
-            KPoint2d { x: 100.0, y: 100.0 }
-        })
+        .offset(offset)
         .precision(0)
-        .font_scale(gdt_font_scale(font_size.as_ref(), args)?)
+        .font_scale(font_scale)
         .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
-        .leader_scale(gdt_dot_leader_scale(leader_scale.as_ref(), font_size.as_ref(), args)?)
+        .leader_scale(leader_scale)
         .build();
+    let definition = gdt_definition(
+        &frame_plane,
+        offset,
+        font_scale,
+        exec_state,
+        GdtAnnotationKind::FeatureControl(GdtFeatureControl {
+            target: GdtTarget::Entity {
+                id: ArtifactId::new(face_id),
+            },
+            leader_position: GdtLeaderPosition::NormalizedPos { x: 0.5, y: 0.5 },
+            leader_type: GdtLeaderType::Dot,
+            leader_scale: f64::from(leader_scale),
+            control_frame: None,
+            defined_datum: Some(name_char),
+            prefix: None,
+            precision: 0,
+        }),
+    );
     let annotation_name = gdt_annotation_name(exec_state, args)?;
     let options = AnnotationOptions::builder()
         .feature_control(feature_control)
@@ -436,7 +548,7 @@ async fn inner_datum(
             ),
         )
         .await?;
-    add_gdt_annotation_artifact(exec_state, args, annotation_id);
+    add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
     Ok(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -480,6 +592,25 @@ async fn inner_note(
     .await?;
     let meta = vec![Metadata::from(args.source_range)];
     let annotation_id = exec_state.next_uuid();
+    let offset = gdt_frame_offset(frame_position.as_ref());
+    let font_scale = gdt_font_scale(font_size.as_ref(), args)?;
+    let definition = gdt_definition(
+        &frame_plane,
+        offset,
+        font_scale,
+        exec_state,
+        GdtAnnotationKind::FeatureTag(GdtFeatureTag {
+            target: GdtTarget::Entity {
+                id: ArtifactId::new(frame_plane.id),
+            },
+            leader_position: GdtLeaderPosition::NormalizedPos { x: 0.0, y: 0.0 },
+            leader_type: GdtLeaderType::None,
+            leader_scale: 1.0,
+            key: String::new(),
+            value: note.clone(),
+            show_key: false,
+        }),
+    );
     // A note does not attach to a face. Passing the plane as the entity tells the engine to
     // place the note inline on that plane with no leader (an MBD free note).
     let feature_tag = AnnotationFeatureTag::builder()
@@ -490,15 +621,8 @@ async fn inner_note(
         .value(note)
         .show_key(false)
         .plane_id(frame_plane.id)
-        .offset(if let Some(offset) = &frame_position {
-            KPoint2d {
-                x: offset[0].unwrap_to_mm(),
-                y: offset[1].unwrap_to_mm(),
-            }
-        } else {
-            KPoint2d { x: 100.0, y: 100.0 }
-        })
-        .font_scale(gdt_font_scale(font_size.as_ref(), args)?)
+        .offset(offset)
+        .font_scale(font_scale)
         .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
         .leader_scale(1.0)
         .build();
@@ -519,7 +643,7 @@ async fn inner_note(
             ),
         )
         .await?;
-    add_gdt_annotation_artifact(exec_state, args, annotation_id);
+    add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
     Ok(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -1042,7 +1166,7 @@ async fn inner_distance(
             &tolerance,
             precision,
             frame_position.as_ref(),
-            frame_plane.id,
+            &frame_plane,
             leader_scale.as_ref(),
             font_size.as_ref(),
             exec_state,
@@ -1070,21 +1194,17 @@ async fn inner_distance(
             DistanceEndpoint {
                 entity_id,
                 edge_reference: edge_reference.clone(),
-                entity_pos: AnnotationMbdLeaderPosition::NormalizedPos {
-                    pos: KPoint2d { x: 0.0, y: 0.0 },
-                },
+                entity_pos: GdtLeaderPosition::NormalizedPos { x: 0.0, y: 0.0 },
             },
             DistanceEndpoint {
                 entity_id,
                 edge_reference,
-                entity_pos: AnnotationMbdLeaderPosition::NormalizedPos {
-                    pos: KPoint2d { x: 1.0, y: 0.0 },
-                },
+                entity_pos: GdtLeaderPosition::NormalizedPos { x: 1.0, y: 0.0 },
             },
             &tolerance,
             precision,
             frame_position.as_ref(),
-            frame_plane.id,
+            &frame_plane,
             leader_scale.as_ref(),
             font_size.as_ref(),
             exec_state,
@@ -1168,7 +1288,7 @@ async fn create_basic_distance_annotation(
     tolerance: &Option<TyF64>,
     precision: u32,
     frame_position: Option<&[TyF64; 2]>,
-    frame_plane_id: uuid::Uuid,
+    frame_plane: &Plane,
     leader_scale: Option<&TyF64>,
     font_size: Option<&TyF64>,
     exec_state: &mut ExecState,
@@ -1189,29 +1309,46 @@ async fn create_basic_distance_annotation(
             y: default_distance_setback(from.entity_id, to.entity_id, exec_state, args).await?,
         }
     };
+    let tolerance = tolerance.as_ref().map(|tol| tol.unwrap_to_length_units(display_units));
+    let font_scale = gdt_font_scale(font_size, args)?;
+    let arrow_scale = gdt_dimension_leader_scale(leader_scale, args)?;
+    let definition = gdt_definition(
+        frame_plane,
+        offset,
+        font_scale,
+        exec_state,
+        GdtAnnotationKind::Dimension(GdtDimension {
+            from: GdtDimensionEnd {
+                target: gdt_target(from.entity_id, from.edge_reference.as_ref(), args)?,
+                position: from.entity_pos,
+            },
+            to: GdtDimensionEnd {
+                target: gdt_target(to.entity_id, to.edge_reference.as_ref(), args)?,
+                position: to.entity_pos,
+            },
+            tolerance,
+            precision,
+            arrow_scale: f64::from(arrow_scale),
+        }),
+    );
     let dimension = AnnotationBasicDimension::builder()
         .maybe_from_entity_id(from.entity_id)
         .maybe_from_edge_reference(from.edge_reference)
-        .from_entity_leader_pos(from.entity_pos)
+        .from_entity_leader_pos(engine_leader_position(from.entity_pos))
         .maybe_to_entity_id(to.entity_id)
         .maybe_to_edge_reference(to.edge_reference)
-        .to_entity_leader_pos(to.entity_pos)
+        .to_entity_leader_pos(engine_leader_position(to.entity_pos))
         .dimension(
             AnnotationMbdBasicDimension::builder()
-                .tolerance(
-                    tolerance
-                        .as_ref()
-                        .map(|tol| tol.unwrap_to_length_units(display_units))
-                        .unwrap_or_default(),
-                )
+                .tolerance(tolerance.unwrap_or_default())
                 .build(),
         )
-        .plane_id(frame_plane_id)
+        .plane_id(frame_plane.id)
         .offset(offset)
         .precision(precision)
-        .font_scale(gdt_font_scale(font_size, args)?)
+        .font_scale(font_scale)
         .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
-        .arrow_scale(gdt_dimension_leader_scale(leader_scale, args)?)
+        .arrow_scale(arrow_scale)
         .build();
     let annotation_name = gdt_annotation_name(exec_state, args)?;
     let options = AnnotationOptions::builder()
@@ -1228,7 +1365,7 @@ async fn create_basic_distance_annotation(
     );
     let cmd_meta = ModelingCmdMeta::from_args_id(exec_state, args, annotation_id);
     exec_state.batch_modeling_cmd(cmd_meta, annotation_cmd).await?;
-    add_gdt_annotation_artifact(exec_state, args, annotation_id);
+    add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
     annotations.push(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -1432,7 +1569,7 @@ async fn inner_annotation(
             None,
             &annotation,
             frame_position.as_ref(),
-            frame_plane.id,
+            &frame_plane,
             leader_scale.as_ref(),
             font_size.as_ref(),
             exec_state,
@@ -1449,7 +1586,7 @@ async fn inner_annotation(
                     None,
                     &annotation,
                     frame_position.as_ref(),
-                    frame_plane.id,
+                    &frame_plane,
                     leader_scale.as_ref(),
                     font_size.as_ref(),
                     exec_state,
@@ -1464,7 +1601,7 @@ async fn inner_annotation(
                     Some(edge_reference.clone()),
                     &annotation,
                     frame_position.as_ref(),
-                    frame_plane.id,
+                    &frame_plane,
                     leader_scale.as_ref(),
                     font_size.as_ref(),
                     exec_state,
@@ -1550,8 +1687,6 @@ async fn create_feature_control_annotations(
         )));
     }
     let frame_plane = resolve_gdt_frame_plane(frame_plane, exec_state, args).await?;
-    let symbol = kind.symbol();
-    let diameter_symbol = kind.diameter_symbol();
 
     let mut annotations = Vec::with_capacity(faces.len() + edges.len());
     for face in &faces {
@@ -1559,13 +1694,12 @@ async fn create_feature_control_annotations(
         create_feature_control_annotation(
             Some(face_id),
             None,
-            symbol,
-            diameter_symbol,
+            kind,
             &tolerance,
             &datums,
             precision,
             frame_position.as_ref(),
-            frame_plane.id,
+            &frame_plane,
             leader_scale.as_ref(),
             font_size.as_ref(),
             exec_state,
@@ -1580,13 +1714,12 @@ async fn create_feature_control_annotations(
                 create_feature_control_annotation(
                     Some(edge.get_engine_id(exec_state, args)?),
                     None,
-                    symbol,
-                    diameter_symbol,
+                    kind,
                     &tolerance,
                     &datums,
                     precision,
                     frame_position.as_ref(),
-                    frame_plane.id,
+                    &frame_plane,
                     leader_scale.as_ref(),
                     font_size.as_ref(),
                     exec_state,
@@ -1599,13 +1732,12 @@ async fn create_feature_control_annotations(
                 create_feature_control_annotation(
                     None,
                     Some(edge_reference.clone()),
-                    symbol,
-                    diameter_symbol,
+                    kind,
                     &tolerance,
                     &datums,
                     precision,
                     frame_position.as_ref(),
-                    frame_plane.id,
+                    &frame_plane,
                     leader_scale.as_ref(),
                     font_size.as_ref(),
                     exec_state,
@@ -1624,13 +1756,12 @@ async fn create_feature_control_annotations(
 async fn create_feature_control_annotation(
     entity_id: Option<uuid::Uuid>,
     edge_reference: Option<kcmc::shared::EdgeSpecifier>,
-    symbol: MbdSymbol,
-    diameter_symbol: Option<MbdSymbol>,
+    kind: GdtFeatureControlKind,
     tolerance: &TyF64,
     datums: &[char],
     precision: u32,
     frame_position: Option<&[TyF64; 2]>,
-    frame_plane_id: uuid::Uuid,
+    frame_plane: &Plane,
     leader_scale: Option<&TyF64>,
     font_size: Option<&TyF64>,
     exec_state: &mut ExecState,
@@ -1640,11 +1771,31 @@ async fn create_feature_control_annotation(
     let meta = vec![Metadata::from(args.source_range)];
     let annotation_id = exec_state.next_uuid();
     let display_units = exec_state.length_unit();
-    let control_frame = gdt_control_frame(
-        symbol,
-        diameter_symbol,
-        tolerance.unwrap_to_length_units(display_units),
-        datums,
+    let tolerance = tolerance.unwrap_to_length_units(display_units);
+    let control_frame = gdt_control_frame(kind.symbol(), kind.diameter_symbol(), tolerance, datums);
+    let offset = gdt_frame_offset(frame_position);
+    let font_scale = gdt_font_scale(font_size, args)?;
+    let leader_scale = gdt_dot_leader_scale(leader_scale, font_size, args)?;
+    let definition = gdt_definition(
+        frame_plane,
+        offset,
+        font_scale,
+        exec_state,
+        GdtAnnotationKind::FeatureControl(GdtFeatureControl {
+            target: gdt_target(entity_id, edge_reference.as_ref(), args)?,
+            leader_position: GdtLeaderPosition::NormalizedPos { x: 0.5, y: 0.5 },
+            leader_type: GdtLeaderType::Dot,
+            leader_scale: f64::from(leader_scale),
+            control_frame: Some(GdtControlFrame {
+                characteristic: kind.characteristic(),
+                diameter: kind.diameter_symbol().is_some(),
+                tolerance,
+                datums: datums.to_vec(),
+            }),
+            defined_datum: None,
+            prefix: None,
+            precision,
+        }),
     );
     let feature_control = AnnotationFeatureControl::builder()
         .maybe_entity_id(entity_id)
@@ -1652,19 +1803,12 @@ async fn create_feature_control_annotation(
         .entity_pos(KPoint2d { x: 0.5, y: 0.5 })
         .leader_type(AnnotationLineEnd::Dot)
         .control_frame(control_frame)
-        .plane_id(frame_plane_id)
-        .offset(if let Some(offset) = frame_position {
-            KPoint2d {
-                x: offset[0].unwrap_to_mm(),
-                y: offset[1].unwrap_to_mm(),
-            }
-        } else {
-            KPoint2d { x: 100.0, y: 100.0 }
-        })
+        .plane_id(frame_plane.id)
+        .offset(offset)
         .precision(precision)
-        .font_scale(gdt_font_scale(font_size, args)?)
+        .font_scale(font_scale)
         .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
-        .leader_scale(gdt_dot_leader_scale(leader_scale, font_size, args)?)
+        .leader_scale(leader_scale)
         .build();
     let annotation_name = gdt_annotation_name(exec_state, args)?;
     let options = AnnotationOptions::builder()
@@ -1683,7 +1827,7 @@ async fn create_feature_control_annotation(
             ),
         )
         .await?;
-    add_gdt_annotation_artifact(exec_state, args, annotation_id);
+    add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
     annotations.push(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -1734,7 +1878,7 @@ async fn create_annotation(
     edge_reference: Option<kcmc::shared::EdgeSpecifier>,
     annotation: &str,
     frame_position: Option<&[TyF64; 2]>,
-    frame_plane_id: uuid::Uuid,
+    frame_plane: &Plane,
     leader_scale: Option<&TyF64>,
     font_size: Option<&TyF64>,
     exec_state: &mut ExecState,
@@ -1743,25 +1887,37 @@ async fn create_annotation(
 ) -> Result<(), KclError> {
     let meta = vec![Metadata::from(args.source_range)];
     let annotation_id = exec_state.next_uuid();
+    let offset = gdt_frame_offset(frame_position);
+    let font_scale = gdt_font_scale(font_size, args)?;
+    let leader_scale = gdt_dot_leader_scale(leader_scale, font_size, args)?;
+    let definition = gdt_definition(
+        frame_plane,
+        offset,
+        font_scale,
+        exec_state,
+        GdtAnnotationKind::FeatureControl(GdtFeatureControl {
+            target: gdt_target(entity_id, edge_reference.as_ref(), args)?,
+            leader_position: GdtLeaderPosition::NormalizedPos { x: 0.5, y: 0.5 },
+            leader_type: GdtLeaderType::Dot,
+            leader_scale: f64::from(leader_scale),
+            control_frame: None,
+            defined_datum: None,
+            prefix: Some(annotation.to_owned()),
+            precision: 0,
+        }),
+    );
     let feature_control = AnnotationFeatureControl::builder()
         .maybe_entity_id(entity_id)
         .maybe_edge_reference(edge_reference)
         .entity_pos(KPoint2d { x: 0.5, y: 0.5 })
         .leader_type(AnnotationLineEnd::Dot)
         .prefix(annotation.to_owned())
-        .plane_id(frame_plane_id)
-        .offset(if let Some(offset) = frame_position {
-            KPoint2d {
-                x: offset[0].unwrap_to_mm(),
-                y: offset[1].unwrap_to_mm(),
-            }
-        } else {
-            KPoint2d { x: 100.0, y: 100.0 }
-        })
+        .plane_id(frame_plane.id)
+        .offset(offset)
         .precision(0)
-        .font_scale(gdt_font_scale(font_size, args)?)
+        .font_scale(font_scale)
         .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
-        .leader_scale(gdt_dot_leader_scale(leader_scale, font_size, args)?)
+        .leader_scale(leader_scale)
         .build();
     let annotation_name = gdt_annotation_name(exec_state, args)?;
     let options = AnnotationOptions::builder()
@@ -1780,7 +1936,7 @@ async fn create_annotation(
             ),
         )
         .await?;
-    add_gdt_annotation_artifact(exec_state, args, annotation_id);
+    add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
     annotations.push(GdtAnnotation {
         id: annotation_id,
         meta,
