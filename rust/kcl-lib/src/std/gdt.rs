@@ -256,7 +256,7 @@ fn add_gdt_annotation_artifact(
         id: ArtifactId::new(annotation_id),
         code_ref: CodeRef::placeholder(args.source_range),
         consumed: false,
-        definition: Box::new(definition),
+        definition: Some(Box::new(definition)),
     }));
 }
 
@@ -1309,7 +1309,11 @@ async fn create_basic_distance_annotation(
             y: default_distance_setback(from.entity_id, to.entity_id, exec_state, args).await?,
         }
     };
-    let tolerance = tolerance.as_ref().map(|tol| tol.unwrap_to_length_units(display_units));
+    // The engine draws no tolerance when it is zero.
+    let tolerance = tolerance
+        .as_ref()
+        .map(|tol| tol.unwrap_to_length_units(display_units))
+        .filter(|tol| *tol != 0.0);
     let font_scale = gdt_font_scale(font_size, args)?;
     let arrow_scale = gdt_dimension_leader_scale(leader_scale, args)?;
     let definition = gdt_definition(

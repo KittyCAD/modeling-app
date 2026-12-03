@@ -170,9 +170,10 @@ export type EdgeCutSubType = "fillet" | "chamfer" | "custom";
 
 export type GdtAnnotationArtifact = { id: ArtifactId, codeRef: CodeRef, consumed: boolean, 
 /**
- * The annotation KCL asked the engine to create.
+ * The annotation KCL asked the engine to create. Absent in artifact graphs
+ * from engines whose KCL predates this field.
  */
-definition: GdtAnnotationDefinition, };
+definition?: GdtAnnotationDefinition | null, };
 
 /**
  * A GD&T annotation as KCL sent it to the engine: evaluated arguments with
@@ -222,7 +223,8 @@ datums: Array<string>, };
 
 export type GdtDimension = { from: GdtDimensionEnd, to: GdtDimensionEnd, 
 /**
- * Tolerance in the definition's units.
+ * Tolerance in the definition's units. Absent when zero, which the engine
+ * does not draw.
  */
 tolerance?: number | null, 
 /**
@@ -238,8 +240,8 @@ export type GdtEdgeTarget = { sideFaces: Array<ArtifactId>,
  */
 endFaces?: Array<ArtifactId>, 
 /**
- * Picks one edge when several match. When absent, every matching edge is
- * used.
+ * Picks one edge when several match. When absent, the engine uses the
+ * first matching edge.
  */
 index?: number | null, };
 

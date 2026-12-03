@@ -610,8 +610,10 @@ pub struct GdtAnnotationArtifact {
     pub code_ref: CodeRef,
     #[serde(default)]
     pub consumed: bool,
-    /// The annotation KCL asked the engine to create.
-    pub definition: Box<GdtAnnotationDefinition>,
+    /// The annotation KCL asked the engine to create. Absent in artifact graphs
+    /// from engines whose KCL predates this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Box<GdtAnnotationDefinition>>,
 }
 
 /// A GD&T annotation as KCL sent it to the engine: evaluated arguments with
@@ -689,7 +691,8 @@ pub struct GdtFeatureTag {
 pub struct GdtDimension {
     pub from: GdtDimensionEnd,
     pub to: GdtDimensionEnd,
-    /// Tolerance in the definition's units.
+    /// Tolerance in the definition's units. Absent when zero, which the engine
+    /// does not draw.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerance: Option<f64>,
     /// Decimal places for tolerance values.
@@ -724,8 +727,8 @@ pub struct GdtEdgeTarget {
     /// Picks one edge when several lie between the side faces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub end_faces: Vec<ArtifactId>,
-    /// Picks one edge when several match. When absent, every matching edge is
-    /// used.
+    /// Picks one edge when several match. When absent, the engine uses the
+    /// first matching edge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<u32>,
 }
@@ -1010,5 +1013,15 @@ mod tests {
             serde_json::to_string(&ArtifactSweepMethod::Merge).unwrap(),
             r#""merge""#
         );
+    }
+
+    #[test]
+    fn gdt_annotation_without_definition_decodes() {
+        // Engines running older KCL send GD&T artifacts without a definition.
+        let json = r#"{"type":"gdtAnnotation","id":"00000000-0000-0000-0000-000000000000","codeRef":{"range":[0,0,0],"nodePath":{"steps":[]}},"consumed":false}"#;
+        let Artifact::GdtAnnotation(annotation) = serde_json::from_str::<Artifact>(json).unwrap() else {
+            panic!("expected a GD&T annotation");
+        };
+        assert!(annotation.definition.is_none());
     }
 }

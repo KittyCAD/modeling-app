@@ -1069,7 +1069,10 @@ fn remap_artifact_for_clone(
             id: remap_id_for_clone(source.id, entity_id_map),
             code_ref: clone_code_ref.clone(),
             consumed: source.consumed,
-            definition: Box::new(remap_gdt_definition_for_clone(&source.definition, entity_id_map)),
+            definition: source
+                .definition
+                .as_deref()
+                .map(|definition| Box::new(remap_gdt_definition_for_clone(definition, entity_id_map))),
         }),
         // A named view has no engine entity, so it can never appear in a
         // clone's id map, and `clone()` takes only a sketch, solid or imported

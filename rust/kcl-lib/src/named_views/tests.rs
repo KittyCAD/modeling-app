@@ -223,7 +223,7 @@ fn identity_kinds_use_their_artifact_ids_without_visibility_filtering() {
             id: id(6),
             code_ref: Default::default(),
             consumed: true,
-            definition: Box::new(gdt_definition_for_tests()),
+            definition: Some(Box::new(gdt_definition_for_tests())),
         }),
         Artifact::Helix(Helix {
             id: id(7),
@@ -440,7 +440,7 @@ fn eligible_artifacts() -> Vec<Artifact> {
             id: id(4),
             code_ref: Default::default(),
             consumed: false,
-            definition: Box::new(gdt_definition_for_tests()),
+            definition: Some(Box::new(gdt_definition_for_tests())),
         }),
         Artifact::Helix(Helix {
             id: id(5),
