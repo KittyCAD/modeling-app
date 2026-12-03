@@ -131,7 +131,9 @@ it('keeps models independent and recovers after invalid source', async () => {
     Error
   )
   expect(first.failed.peek()).toBe(true)
-  expect(first.logs.peek()).toEqual([])
+  expect(first.logs.peek()).toEqual([
+    expect.stringMatching(/Unexpected end of file/),
+  ])
   expect(first.executing.peek()).toBe(false)
   expect(done.mock.calls[0][0].detail).toMatchObject({
     successful: false,
@@ -140,6 +142,7 @@ it('keeps models independent and recovers after invalid source', async () => {
   await first.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 3'))
   expect(first.state.peek().variables.answer).toMatchObject({ value: 3 })
   expect(first.failed.peek()).toBe(false)
+  expect(first.logs.peek()).toEqual([])
 })
 
 it('serializes native exports with execution and waits for borrowed memory before freeing', async () => {
@@ -348,6 +351,7 @@ it('retains partial native error output while releasing execution tracking', asy
   })
   expect(model.executing.peek()).toBe(false)
   expect(model.failed.peek()).toBe(true)
+  expect(model.logs.peek()).toEqual([expect.stringContaining('missingValue')])
   expect(stopTracking).toHaveBeenCalledOnce()
 })
 

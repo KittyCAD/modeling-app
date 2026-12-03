@@ -5,6 +5,10 @@ import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
 import { KCLError } from '@src/lang/errors'
+import {
+  executionDiagnosticMessages,
+  isInterruptedKclExecution,
+} from '@src/lib/kcl/logs/diagnosticMessages'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
@@ -158,16 +162,17 @@ export async function createKclRuntime(
         )
       const ast = parse(new TextDecoder().decode(source), wasm)
       if (isErr(ast)) return yield* Effect.fail(ast)
-      if (!resultIsOk(ast))
+      if (!resultIsOk(ast)) {
+        if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
         return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+      }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
         native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
-        // The legacy execution wrapper reports unexpected command-drain
-        // rejections in Logs. Parsing and KCL execution errors are diagnostics.
+        // Unexpected command-drain rejections use the legacy Logs fallback.
         Effect.tapError((error) =>
           Effect.sync(() => {
             if (!disposed && !(error instanceof KCLError))
@@ -207,6 +212,16 @@ export async function createKclRuntime(
               engineSceneGeneration: error.engineSceneGeneration,
             }
           return Effect.fail(error)
+        })
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (
+            !disposed &&
+            error instanceof KCLError &&
+            !isInterruptedKclExecution(error)
+          )
+            logs.value = executionDiagnosticMessages([error])
         })
       )
     )

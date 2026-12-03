@@ -8,7 +8,7 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { KCLError } from '@src/lang/errors'
 import type { ExecCallbacks, ExecState, Program } from '@src/lang/wasm'
 import { emptyExecState } from '@src/lang/wasm'
-import { EXECUTE_AST_INTERRUPT_ERROR_STRING } from '@src/lib/constants'
+import { isInterruptedKclExecution } from '@src/lib/kcl/logs/diagnosticMessages'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { isArray } from '@src/lib/utils'
@@ -47,16 +47,7 @@ function handleExecuteError(e: unknown): ExecutionResultMock {
   let isInterrupted = false
 
   if (e instanceof KCLError) {
-    if (
-      e.msg.includes(EXECUTE_AST_INTERRUPT_ERROR_STRING) ||
-      e.msg.includes('Failed to wait for promise from send modeling command') ||
-      e.msg.includes(
-        'no connection to send on, connection manager called tearDown()'
-      ) ||
-      e.msg.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE)
-    ) {
-      isInterrupted = true
-    }
+    isInterrupted = isInterruptedKclExecution(e)
     const execState = emptyExecState()
     execState.variables = e.variables
     execState.operations = e.operations
