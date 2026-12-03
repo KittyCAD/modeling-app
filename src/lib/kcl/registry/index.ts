@@ -272,6 +272,9 @@ export const kclEditorsExtension = factory({
         get behavior() {
           return behavior
         },
+        get behaviorError() {
+          return behavior.error
+        },
         selection: createActiveSelection(
           () => context.interactions.active.value?.selection
         ),

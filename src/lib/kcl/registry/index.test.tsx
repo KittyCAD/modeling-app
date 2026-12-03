@@ -33,6 +33,8 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
@@ -411,9 +413,11 @@ it.each([false, true])(
         <binding.Component editor={editor} instance={view} active />
       )
       try {
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          'Missing WASM promise registry value.'
-        )
+        expect(
+          await screen.findByRole('status', {
+            name: 'Missing WASM promise registry value.',
+          })
+        ).toBeVisible()
         await vi.waitFor(() => {
           const executions = registry
             .required(executorsService)
@@ -434,6 +438,24 @@ it.each([false, true])(
     }
   }
 )
+
+it('reports execution failures in the status bar of a ready scene', async () => {
+  const view = modelingTestContext()
+  view.viewState.value = {
+    ...view.viewState.peek(),
+    error: new Error('Model failed to execute'),
+  }
+  const mounted = render(<KclScene context={view.context} />)
+  try {
+    expect(
+      await screen.findByRole('status', { name: 'Model failed to execute' })
+    ).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  } finally {
+    mounted.unmount()
+    view.dispose()
+  }
+})
 
 it('keeps a pending shared capture alive when one Modeling view closes', async () => {
   vi.clearAllMocks()

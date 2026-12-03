@@ -67,6 +67,7 @@ export type ModelingSceneAccess = Pick<
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
   settings: SettingsRegistryService
+  behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
   interactions: ModelingInteractionAccess
 
