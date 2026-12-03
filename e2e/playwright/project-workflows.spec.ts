@@ -124,6 +124,10 @@ for (const localRenderer of [false, true]) {
       const title = 'Thumbnail framing'
       const root = await storage.seed(title, solidCode)
       await storage.refresh()
+      const cardThumbnail = storage.home.projectCard
+        .filter({ hasText: title })
+        .locator('img')
+      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
       await applyTestSceneMode(page, localRenderer)
       await storage.home.openProject(title)
       const project = storage.remote.projects.find(({ id }) =>
@@ -154,6 +158,11 @@ for (const localRenderer of [false, true]) {
 
       const thumbnail = project.files['thumbnail.png']
       if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing reopened PNG')
+      await expect(cardThumbnail).toHaveAttribute(
+        'src',
+        `data:image/png;base64,${thumbnail.toString('base64')}`
+      )
+      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
       const image = PNG.sync.read(thumbnail)
       expect([image.width, image.height]).toEqual([1280, 720])
       let bodyPixels = 0
