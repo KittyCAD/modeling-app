@@ -1232,13 +1232,15 @@ impl ExecutorContext {
         self
     }
 
-    /// Use historical sketch paths for an `ExecKclProject` response.
+    /// Use the sketch paths that older `ExecKclProject` clients can decode.
     ///
-    /// Released Python and CLI clients decode the entire response. One unknown
-    /// step can make a successful execution unreadable. Local executors also
-    /// use the `engine` Cargo feature, so the server opts in per request.
-    /// Retire this mode once all supported remote clients can read and traverse
-    /// the indexed paths.
+    /// Released Python and CLI clients decode the entire response. An unknown
+    /// path step can make the response unreadable even when execution succeeds.
+    /// The server opts in per request because local executors also use the
+    /// `engine` Cargo feature.
+    ///
+    /// Retire this mode once all supported remote clients can decode and
+    /// traverse indexed sketch paths.
     pub fn with_legacy_result_paths(mut self) -> Self {
         self.node_path_format = NodePathFormat::LegacySketch;
         self
@@ -2714,10 +2716,10 @@ impl ExecutorContext {
         // Don't early return!  We need to build other outputs regardless of
         // whether execution failed.
 
-        // The caller supplies an already parsed entry point. Scene objects copy
-        // paths from that AST during execution, so rebuild them on a private
-        // copy to preserve the caller's indexed paths. open_module applies the
-        // request's format when it parses imports.
+        // Scene objects copy paths from the AST during execution. The caller
+        // supplies a parsed entry point, so rebuild paths on a copy in legacy
+        // mode to preserve the caller's indexed paths. `open_module` applies
+        // the request's path format when it parses imports.
         let mut legacy_program;
         let program = if self.node_path_format == NodePathFormat::LegacySketch {
             legacy_program = program.clone();
@@ -2765,9 +2767,9 @@ impl ExecutorContext {
                 (err, env_ref)
             });
 
-        // Operations and artifact code references resolve paths from source
-        // ranges. Share the lookup so both use the request's format, including
-        // for partial outputs after a KCL error.
+        // Use the same source-range lookup for operation paths and artifact
+        // code references so both follow the request's path format, even when a
+        // KCL error leaves partial outputs.
         let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
         for op in exec_state

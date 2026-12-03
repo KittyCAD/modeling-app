@@ -10,13 +10,14 @@ use crate::execution::ProgramLookup;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 
-/// The enclosing call determines whether a historical argument path keeps its
-/// index. Sketches and ordinary calls both use `CallKwArg` in the current format.
+/// Both formats use indexed `CallKwArg` steps for labeled argument values in
+/// ordinary calls. For sketch argument values, the current format uses
+/// `CallKwArg` and the legacy format uses the unindexed `SketchBlockArgs`.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NodePathFormat {
     #[default]
     Current,
-    /// Preserves the path targets and wire tags of the [0.2.199 sketch AST].
+    /// Match the path targets and wire tags of the [0.2.199 sketch AST].
     ///
     /// [0.2.199 sketch AST]: https://github.com/KittyCAD/modeling-app/blob/8002797e38dfb30f8f96f03b9e6503525b2bbf74/rust/kcl-lib/src/parsing/ast/types/path.rs#L318-L335
     LegacySketch,
@@ -221,9 +222,10 @@ impl NodePathFormat {
                 if self == Self::LegacySketch
                     && let Some(block) = node.sketch_block()
                 {
-                    // The old AST represented the `sketch` keyword as part of the
-                    // sketch node itself. A range anywhere inside an argument,
-                    // including a nested call, selected the whole argument list.
+                    // The old AST treated the `sketch` keyword as part of the
+                    // sketch node, so its range resolves to the sketch's path.
+                    // Looking up a range within an argument label or value ends
+                    // at `SketchBlockArgs`, even inside a nested call.
                     if node.iter_arguments().any(|(label, arg)| {
                         label.is_some_and(|label| label.contains_range(&range)) || arg.contains_range(&range)
                     }) {
@@ -392,7 +394,7 @@ impl NodePathFormat {
     }
 }
 
-/// Store current-format paths on the program's AST nodes.
+/// Store node paths on the program's AST using the current format.
 pub(crate) fn fill_node_paths(program: &mut Node<Program>) {
     fill_node_paths_in_format(program, NodePathFormat::Current);
 }
@@ -582,9 +584,9 @@ fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath, f
     node.node_path = Some(path.clone());
     if format == NodePathFormat::LegacySketch && node.sketch_block().is_some() {
         node.callee.node_path = Some(path.clone());
-        // Under each sketch, the old parser stored SketchBlockArgs for every
-        // argument and continued into its value. Scene objects inherit those
-        // deeper paths. Source-range lookup stops at the argument list.
+        // The old parser added `SketchBlockArgs` for every sketch argument,
+        // then descended into its value. Scene objects inherit those deeper
+        // paths. Source-range lookup stops at `SketchBlockArgs`.
         for (label, arg) in node.iter_arguments_mut() {
             let mut arg_path = path.clone();
             arg_path.push(Step::SketchBlockArgs);
@@ -604,8 +606,8 @@ fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath, f
         }
         return;
     }
-    // Keep current-format steps in sync with lookup_expr, including for calls
-    // used as binary operands.
+    // Match the current-format steps in `lookup_expr`, including for calls used
+    // as binary operands.
     let mut callee_path = path.clone();
     callee_path.push(Step::CallKwCallee);
     node.callee.node_path = Some(callee_path);

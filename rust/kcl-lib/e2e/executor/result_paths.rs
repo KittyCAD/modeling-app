@@ -76,8 +76,9 @@ async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
                 .build())
         }
     };
-    // A KCL error still arrives in a successful WebSocket response. Clients
-    // decode the partial outputs alongside the error inside ExecKclProject.
+    // The WebSocket response reports success even when KCL execution fails.
+    // Clients decode the error and any partial outputs from the
+    // `ExecKclProject` payload.
     WebSocketResponse::success(
         None,
         OkWebSocketResponseData::ExecKclProject {
@@ -140,8 +141,9 @@ fn assert_paths(wire: &Value, legacy: bool, expect_error: bool) {
     );
     let mut plane_object = sketch_arg.clone();
     if legacy {
-        // The plane's stored path reaches offsetPlane through passthrough's
-        // first argument. Its operation's source range resolves to SketchBlockArgs.
+        // The scene object's path reaches `offsetPlane` through `passthrough`'s
+        // first argument. Looking up the operation by source range stops at
+        // `SketchBlockArgs`.
         plane_object.push(json!({"type": "CallKwArg", "index": 0}));
     }
     let objects = result["scene_objects"].as_array().unwrap();
@@ -179,13 +181,14 @@ async fn executor_result_paths() {
     }
 }
 
-// Run the released decoders explicitly from rust/ with the ignored-test flag.
-// cargo test --locked -p kcl-lib --test executor released_clients_decode_remote_result_paths -- --ignored
+// Run this ignored test from `rust/`.
+// cargo test --locked -p kcl-lib --test executor \
+//   released_clients_decode_remote_result_paths -- --ignored
 #[tokio::test]
 #[ignore = "builds the published WebSocket decoders in a separate Cargo project"]
 async fn released_clients_decode_remote_result_paths() {
-    // This workspace patches kcl-api to the local source. An independent Cargo
-    // project ensures the consumer actually decodes with the published types.
+    // Build outside the workspace so its `kcl-api` patch cannot replace the
+    // published decoder with the local source.
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let sources = root.join("src");
@@ -198,9 +201,9 @@ async fn released_clients_decode_remote_result_paths() {
         std::fs::write(&path, serde_json::to_vec(&frame).unwrap()).unwrap();
         files.push(path);
     }
-    // 0.2.198 rejects CallKwBlock and BlockItem. 0.2.199 recognizes both
-    // and still lacks CallKwArgs. Pair each decoder with the modeling-cmds
-    // version in its release lockfile to decode the full WebSocket response.
+    // 0.2.198 rejects `CallKwBlock` and `BlockItem`. 0.2.199 accepts both and
+    // still rejects `CallKwArgs`. Use the `modeling-cmds` version from each
+    // release's lockfile to decode the full WebSocket response.
     for (kcl, cmds) in [("0.2.198", "0.2.262"), ("0.2.199", "0.2.267")] {
         let manifest = format!(
             r#"
