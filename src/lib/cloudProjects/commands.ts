@@ -1,10 +1,12 @@
-import type { ProjectLibraryScope, UserOrgInfo } from '@kittycad/lib'
+import type {
+  ProjectLibraryResponse,
+  ProjectLibraryScope,
+  UserOrgInfo,
+} from '@kittycad/lib'
+import { formatCloudLibraryLabel } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 import type { Command } from '@src/lib/commandTypes'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  HOME_COMMAND_SCOPE,
-} from '@src/registry/contracts/commands'
+import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
 import type { AnyStateMachine } from 'xstate'
 
@@ -93,9 +95,21 @@ export function createCloudLibraryCommand({
   }
 }
 
+export function canRenameCloudLibrary(library: ProjectLibraryResponse) {
+  return (
+    library.can_manage === true &&
+    Boolean(library.revision) &&
+    library.source !== 'factory_portal'
+  )
+}
+
 export function createCloudLibraryRenameCommand({
+  enabled,
+  libraries,
   renameLibrary,
 }: {
+  enabled: boolean
+  libraries: readonly ProjectLibraryResponse[]
   renameLibrary: (
     id: string,
     name: string,
@@ -104,8 +118,16 @@ export function createCloudLibraryRenameCommand({
 }): Command<
   AnyStateMachine,
   typeof RENAME_CLOUD_LIBRARY_COMMAND,
-  { library?: string; revision?: string; name?: string }
+  { library?: string; name?: string }
 > {
+  // Keep the displayed name and expected revision from the same catalog read.
+  const renamableLibraries = libraries.filter(canRenameCloudLibrary)
+  const getLibrary = (id: unknown) =>
+    renamableLibraries.find((library) => library.id === id)
+  const options = renamableLibraries.map((library) => ({
+    name: formatCloudLibraryLabel(library.name, library.org_id),
+    value: library.id,
+  }))
   const validationMessage = 'Enter a library name between 1 and 255 characters.'
   const validName = (name: string) => {
     const length = Array.from(name).length
@@ -113,20 +135,27 @@ export function createCloudLibraryRenameCommand({
   }
   return {
     name: RENAME_CLOUD_LIBRARY_COMMAND,
+    description: 'Change the name of a cloud library you manage',
     groupId: 'projects',
-    scopes: [HOME_COMMAND_SCOPE],
+    scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'sketch',
-    hideFromSearch: true,
+    disabled: !enabled || options.length === 0,
     needsReview: false,
     args: {
+      library: {
+        inputType: 'options',
+        required: true,
+        options,
+        valueSummary: (id) =>
+          options.find((option) => option.value === id)?.name ??
+          'Unavailable library',
+      },
       name: {
         displayName: 'Library name',
         inputType: 'string',
         required: true,
         defaultValue: ({ argumentsToSubmit }) =>
-          typeof argumentsToSubmit.currentName === 'string'
-            ? argumentsToSubmit.currentName
-            : '',
+          getLibrary(argumentsToSubmit.library)?.name ?? '',
         validation: async ({ data }) =>
           validName(String(data.name ?? '').trim()) || validationMessage,
       },
@@ -134,9 +163,9 @@ export function createCloudLibraryRenameCommand({
     onSubmit: async (data) => {
       const name = data?.name?.trim() ?? ''
       if (!validName(name)) return new Error(validationMessage)
-      if (!data?.library || !data.revision)
-        return new Error('Reopen Rename library and try again.')
-      return renameLibrary(data.library, name, data.revision)
+      const library = getLibrary(data?.library)
+      if (!library) return new Error('Reopen Rename library and try again.')
+      return renameLibrary(library.id, name, library.revision)
     },
   }
 }

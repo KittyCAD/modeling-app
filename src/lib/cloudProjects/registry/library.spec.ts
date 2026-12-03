@@ -37,8 +37,10 @@ import {
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
 import {
+  BASE_COMMAND_SCOPE,
   commandSystemService,
   commandsFacet,
+  isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { DELETE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/libraryDeletion'
@@ -223,15 +225,37 @@ it.each(['success', 'failure'] as const)(
         type: 'Add commands',
         data: { commands: [...registry.get(commandsFacet)] },
       })
+      const expectPrefilledName = () => {
+        const { context } = commandBar.getSnapshot()
+        const name = context.currentArgument
+        expect(name?.name).toBe('name')
+        expect(
+          name?.inputType === 'string' &&
+            typeof name.defaultValue === 'function' &&
+            name.defaultValue(context)
+        ).toBe('Designs')
+      }
       fireEvent.click(screen.getByRole('button', { name: /Rename library/ }))
-      const { context } = commandBar.getSnapshot()
-      const name = context.currentArgument
-      expect(name?.name).toBe('name')
+      expectPrefilledName()
+
+      const renameCommand = commandBar.getSnapshot().context.selectedCommand!
       expect(
-        name?.inputType === 'string' &&
-          typeof name.defaultValue === 'function' &&
-          name.defaultValue(context)
-      ).toBe('Designs')
+        isCommandSearchable(renameCommand, new Set([BASE_COMMAND_SCOPE]))
+      ).toBe(true)
+      commandBar.send({ type: 'Close' })
+      commandBar.send({ type: 'Open' })
+      commandBar.send({
+        type: 'Select command',
+        data: { command: renameCommand },
+      })
+      const libraryArg = commandBar.getSnapshot().context.currentArgument
+      expect(libraryArg?.name).toBe('library')
+      expect(
+        libraryArg?.inputType === 'options' && libraryArg.options
+      ).toMatchObject([{ name: 'Designs (Personal)', value: 'empty' }])
+      commandBar.send({ type: 'Submit argument', data: { library: 'empty' } })
+      await vi.waitFor(expectPrefilledName)
+
       commandBar.send({ type: 'Submit argument', data: { name: renamedTitle } })
       await vi.waitFor(() =>
         expect(libraries()).toContainEqual(

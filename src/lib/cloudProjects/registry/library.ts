@@ -17,6 +17,7 @@ import {
   getApiProjectLibraryId,
 } from '@src/lib/cloudProjects/apiProjectLibraries'
 import {
+  canRenameCloudLibrary,
   createCloudLibraryCommand,
   createCloudLibraryRenameCommand,
   RENAME_CLOUD_LIBRARY_COMMAND,
@@ -110,6 +111,7 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
+    const offline = signal(isOffline())
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
       ...getDefaultCloudProjectLibrarySetting(),
@@ -386,13 +388,16 @@ export default defineFactory({
       })
     const renameLibraryCommand = () =>
       createCloudLibraryRenameCommand({
+        enabled: auth.value?.isLoggedIn.value === true && !offline.value,
+        libraries: remoteLibraries.value,
         renameLibrary: async (id, name, revision) => {
           if (isOffline()) return new Error(RENAME_LIBRARY_OFFLINE_MESSAGE)
           const library = remoteLibraries.peek().find((item) => item.id === id)
           const requestAuth = auth.peek()
           if (
             !requestAuth?.isLoggedIn.peek() ||
-            !library?.can_manage ||
+            !library ||
+            !canRenameCloudLibrary(library) ||
             library.revision !== revision
           )
             return new Error(
@@ -492,11 +497,7 @@ export default defineFactory({
           selectCommand(commands, {
             groupId: 'projects',
             name: RENAME_CLOUD_LIBRARY_COMMAND,
-            argDefaultValues: {
-              library: remote.id,
-              revision: remote.revision,
-              currentName: remote.name,
-            },
+            argDefaultValues: { library: remote.id },
           })
       }
       const onDelete = () => {
@@ -509,7 +510,7 @@ export default defineFactory({
           })
       }
       const items = []
-      if (remote.can_manage && remote.revision)
+      if (canRenameCloudLibrary(remote))
         items.push(
           createElement(ContextMenuItem, {
             key: 'rename-library',
@@ -537,9 +538,14 @@ export default defineFactory({
     }
     return {
       start: () => {
+        const updateOffline = () => {
+          offline.value = isOffline()
+        }
         const onVisibilityChange = () => {
           if (!document.hidden) refreshCatalog.value += 1
         }
+        window.addEventListener('online', updateOffline)
+        window.addEventListener('offline', updateOffline)
         document.addEventListener('visibilitychange', onVisibilityChange)
         let scope: string | undefined
         const stopCatalog = effect(() => {
@@ -591,6 +597,8 @@ export default defineFactory({
         return () => {
           stopCatalog()
           stopProjects()
+          window.removeEventListener('online', updateOffline)
+          window.removeEventListener('offline', updateOffline)
           document.removeEventListener('visibilitychange', onVisibilityChange)
         }
       },
