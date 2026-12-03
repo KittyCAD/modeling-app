@@ -1787,7 +1787,7 @@ describe('KclManager live operation updates', () => {
         const editor = await project.openEditor(
           metadata.default_file,
           undefined,
-          '',
+          '@settings(kclVersion = 3.0)\nwidth = 0\n',
           false
         )
         const writeThumbnail = vi.fn(async () => {})
@@ -1811,6 +1811,36 @@ describe('KclManager live operation updates', () => {
           const renderer = vi.mockObject(LocalRenderer.prototype)
           renderer.isLoadedSceneCurrent.mockReturnValue(true)
           editor.sceneInfra.localRenderer = renderer
+        }
+        if (cloud) {
+          const reopenWithSavedThumbnail = () =>
+            KclManager.fromFile(
+              new File(editor.path, editor.textFileIO, editor.id),
+              {
+                ...editor.systemDeps,
+                fileOperations: {
+                  ...editor.systemDeps.fileOperations,
+                  exists: async () => true,
+                },
+              },
+              editor,
+              editor.code,
+              { shouldSyncRustOnOpen: false }
+            )
+          await reopenWithSavedThumbnail()
+          await editor.executeAst({ ast: createEmptyAst() })
+          expect(editor.captureProjectThumbnail).toBeUndefined()
+          expect(thumbnail).not.toHaveBeenCalled()
+
+          await reopenWithSavedThumbnail()
+          await editor.executeAst({
+            ast: createEmptyAst(),
+            updateThumbnail: true,
+          })
+          if (localRenderer)
+            editor.captureProjectThumbnail?.(document.createElement('canvas'))
+          expect(thumbnail).toHaveBeenCalledOnce()
+          thumbnail.mockClear()
         }
         const edit = (code: string) => setEditorBuffer(editor, code)
         const onExecutionDone = vi.fn(() => {
