@@ -28,7 +28,6 @@ export default function BillOfMaterialsView({
       ? billOfMaterials(parsed.program)
       : null
   }, [code, wasm])
-  const total = bom?.parts.reduce((sum, p) => sum + p.quantity, 0) ?? 0
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
     if (!printing) {
@@ -48,14 +47,18 @@ export default function BillOfMaterialsView({
         <p>Fix the assembly’s KCL syntax to update the BOM.</p>
       ) : (
         <>
-          {bom.partial && (
+          {bom.total === null && (
             <p className="mb-3 text-2">
-              Partial count. This file uses operations outside the spike’s
-              supported imports, clones and patterns.
+              <strong>Partial BOM.</strong> Some parts or quantities could not
+              be determined from this file.
             </p>
           )}
           {bom.parts.length === 0 ? (
-            <p>No whole-file KCL part imports in this file.</p>
+            <p>
+              {bom.total === null
+                ? 'No parts could be identified.'
+                : 'No whole-file KCL part imports in this file.'}
+            </p>
           ) : (
             <>
               <table
@@ -80,17 +83,18 @@ export default function BillOfMaterialsView({
                         </span>
                       </td>
                       <td className="text-right align-middle tabular-nums">
-                        {part.quantity}
+                        {part.quantity ?? 'Unknown'}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="mt-3 text-2">
-                {bom.parts.length} {bom.parts.length === 1 ? 'part' : 'parts'} ·{' '}
-                {total} {total === 1 ? 'piece' : 'pieces'}
-                {bom.partial ? ' counted' : ''}
-              </p>
+              {bom.total !== null && (
+                <p className="mt-3 text-2">
+                  {bom.parts.length} {bom.parts.length === 1 ? 'part' : 'parts'}{' '}
+                  · {bom.total} {bom.total === 1 ? 'piece' : 'pieces'}
+                </p>
+              )}
             </>
           )}
         </>
