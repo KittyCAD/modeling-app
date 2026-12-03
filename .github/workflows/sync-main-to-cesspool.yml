@@ -47,5 +47,8 @@ jobs:
       - name: Push source main to cesspool
         working-directory: cesspool
         run: |
+          expected_cesspool_main=$(git rev-parse HEAD)
           git fetch --no-tags ../source HEAD
-          git push --no-follow-tags origin FETCH_HEAD:refs/heads/main
+          git push --no-follow-tags \
+            --force-with-lease="refs/heads/main:${expected_cesspool_main}" \
+            origin FETCH_HEAD:refs/heads/main
