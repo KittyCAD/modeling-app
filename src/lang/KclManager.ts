@@ -69,7 +69,9 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
+  PROJECT_IMAGE_NAME,
 } from '@src/lib/constants'
+import fsZds from '@src/lib/fs-zds'
 import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
@@ -437,6 +439,7 @@ export class KclManager extends File {
   private lastExecutedCode: string = ''
   private sketchSourceNeedsRefresh = false
   lastSuccessfulCode: string = ''
+  private sourceWithSavedThumbnail?: string
   captureProjectThumbnail?: (renderedCanvas?: HTMLCanvasElement) => void
   get code(): string {
     return this.editorView.state.doc.toString()
@@ -2107,6 +2110,14 @@ export class KclManager extends File {
       providedEditor.saveOutgoingFile()
     const pendingBeforeRead = providedEditor?.fileSwitchSaves.get(file.path)
     const diskCode = normalizeLineEndings(providedCode ?? (await file.read()))
+    const project = systemDeps.project.peek()
+    const hasSavedThumbnail =
+      project?.cloudProjectId &&
+      project.default_file === file.path &&
+      (await systemDeps.fileOperations
+        .exists(fsZds.join(project.path, PROJECT_IMAGE_NAME))
+        .catch(() => false))
+    const sourceWithSavedThumbnail = hasSavedThumbnail ? diskCode : undefined
     options.assertCurrent?.()
     const pendingSave =
       providedEditor?.fileSwitchSaves.get(file.path) ?? pendingBeforeRead
@@ -2114,6 +2125,7 @@ export class KclManager extends File {
 
     if (!providedEditor) {
       const editor = new KclManager(file.path, initialCode, systemDeps, file.id)
+      editor.sourceWithSavedThumbnail = sourceWithSavedThumbnail
       if (!isCodeTheSame(initialCode, diskCode)) {
         editor.markFileCodeAsSynced(diskCode)
       }
@@ -2145,6 +2157,7 @@ export class KclManager extends File {
     providedEditor.cancelThumbnailCapture = undefined
     providedEditor.path = file.path
     providedEditor.id = file.id
+    providedEditor.sourceWithSavedThumbnail = sourceWithSavedThumbnail
     providedEditor.codeSignal.value = initialCode
     const savedEditorState = providedEditor.editorStatesByPath.get(file.path)
     const canRestoreEditorState =
@@ -2647,7 +2660,13 @@ export class KclManager extends File {
         this.lastSuccessfulCode,
         codeThatExecuted
       )
+      const hasSavedThumbnailForSource =
+        this.sourceWithSavedThumbnail !== undefined &&
+        isCodeTheSame(this.sourceWithSavedThumbnail, codeThatExecuted)
+      const updateThumbnail =
+        args.updateThumbnail ?? (sourceChanged && !hasSavedThumbnailForSource)
       if (!isInterrupted && !errors.length) {
+        this.sourceWithSavedThumbnail = undefined
         this.lastSuccessfulVariables = execState.variables
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
@@ -2688,8 +2707,7 @@ export class KclManager extends File {
       // Project-level capture is separate from the legacy file-route workflow.
       if (
         !this.viewHost &&
-        args.updateThumbnail !== false &&
-        (sourceChanged || args.updateThumbnail === true) &&
+        updateThumbnail &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&
