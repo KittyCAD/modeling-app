@@ -1,10 +1,17 @@
 import { signal } from '@preact/signals-core'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
-import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
+import type {
+  KclGeometryResource,
+  KclSceneResource,
+  OpenKclScene,
+} from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createTestKclScene } from '@src/lib/kcl/testFixtures'
+import {
+  createTestKclRuntime,
+  createTestKclScene,
+} from '@src/lib/kcl/testFixtures'
 
 let resize: () => void
 beforeEach(() => {
@@ -65,6 +72,45 @@ it('disposes the scene only once when cleanup repeats', async () => {
   } finally {
     session.dispose()
   }
+})
+
+it('runs and reconnects a geometry-only session without a viewport', async () => {
+  const first = createTestKclRuntime()
+  const second = createTestKclRuntime()
+  const resource = (runtime: typeof first): KclGeometryResource => ({
+    presentation: 'geometry-only',
+    runtime,
+    isConnected: () => true,
+    dispose: runtime.dispose,
+  })
+  let disconnect = (_error: Error) => {}
+  const open = vi
+    .fn<OpenKclScene<KclGeometryResource>>()
+    .mockImplementationOnce(async (_size, _signal, onDisconnect) => {
+      disconnect = onDisconnect
+      return resource(first)
+    })
+    .mockResolvedValueOnce(resource(second))
+  const session = createKclSession(open, undefined, undefined, {
+    width: 256,
+    height: 256,
+  })
+  try {
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    disconnect(new SceneDisconnected('Connection lost', false))
+    expect(session.state.peek().type).toBe('error')
+    session.reconnect()
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    expect(first.dispose).toHaveBeenCalledOnce()
+    expect(second.execute).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+  expect(second.dispose).toHaveBeenCalledOnce()
 })
 
 it.each(['local', 'streamed'] as const)(

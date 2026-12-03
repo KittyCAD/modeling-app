@@ -2,8 +2,9 @@
 
 The Drawings editor mode displays paper sheets declared in KCL, with sheet tabs,
 pan and zoom controls, and rulers in the sheet's units. It evaluates the document
-and its working imports locally. Opening this mode does not create an engine
-connection.
+and its working imports using a geometry-only engine connection. Sign in to
+open the view. Drawings follows the Automatically Render setting and the
+**Render code** command.
 
 Enable the project-shell and `drawings` feature flags, open a KCL file, and choose
 **Drawings** from its editor mode menu. Drawing sheet declarations require KCL

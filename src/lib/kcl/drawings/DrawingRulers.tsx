@@ -8,7 +8,7 @@ import {
   RULER_SIZE,
   rulerTicks,
 } from '@src/lib/kcl/drawings/rulers'
-import type { DrawingSheet } from '@src/lib/kcl/drawings/executor'
+import type { DrawingSheet } from '@src/lib/kcl/drawings/sheets'
 import { baseUnitLabels } from '@src/lib/settings/settingsTypes'
 import styles from './DrawingRulers.module.css'
 

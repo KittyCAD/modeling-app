@@ -2,7 +2,6 @@ import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
-import type { ExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
@@ -383,20 +382,6 @@ export async function evaluateVariables(
   if (ast instanceof Error) return ast
   if (!resultIsOk(ast)) return new Error('Fix KCL syntax to inspect variables')
 
-  try {
-    const result = await executeKclMock(ast.program, snapshot, wasm, settings)
-    return { variables: execStateFromRust(result).variables, wasm }
-  } catch (cause) {
-    return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
-  }
-}
-
-export async function executeKclMock(
-  program: Node<Program>,
-  { src, files }: KclSourceSnapshot,
-  wasm: ModuleType,
-  settings: object
-): Promise<ExecOutcome> {
   // Mock execution uses the captured imports but does not send engine commands.
   const context = createNativeContext(
     wasm,
@@ -417,12 +402,15 @@ export async function executeKclMock(
     }
   )
   try {
-    return await context.executeMock(
-      JSON.stringify(program),
+    const result = await context.executeMock(
+      JSON.stringify(ast.program),
       src,
       JSON.stringify(settings),
       false
     )
+    return { variables: execStateFromRust(result).variables, wasm }
+  } catch (cause) {
+    return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
   } finally {
     context.free()
   }

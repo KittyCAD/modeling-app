@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { Tabs } from '@kittycad/ui-components'
 import { DrawingRulers } from '@src/lib/kcl/drawings/DrawingRulers'
 import { pixelsPerUnit } from '@src/lib/kcl/drawings/rulers'
-import type { Executor } from '@src/lib/executors/registry/contract'
-import type {
-  DrawingSheet,
-  DrawingsExecutorCapability,
-} from '@src/lib/kcl/drawings/executor'
+import {
+  getDrawingSheets,
+  type DrawingSheet,
+} from '@src/lib/kcl/drawings/sheets'
+import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
+import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { reportRejection } from '@src/lib/trap'
 import {
   TransformComponent,
@@ -18,55 +21,68 @@ import styles from './DrawingsView.module.css'
 
 /** One tab per top-level Sheet declaration in the bound file's evaluated output. */
 export function DrawingsView({
-  executor,
-  capability,
+  execution,
+  session,
 }: {
-  executor: Executor
-  capability: DrawingsExecutorCapability
+  execution: ReadonlySignal<KclViewExecutionState>
+  session: Pick<KclSession, 'state' | 'reconnect'>
 }) {
   useSignals()
   const [selectedName, setSelectedName] = useState<string | null>(null)
-  const output = executor.result(capability).value
-  const drawings = output.data
-  const sheets = drawings?.sheets ?? []
+  const output = execution.value
+  const sheets = output.result ? getDrawingSheets(output.result.variables) : []
   const error = output.error
   const selectedId = sheets.some((sheet) => sheet.name === selectedName)
     ? selectedName
     : (sheets[0]?.name ?? null)
+  const connection = session.state.value.type
+  if (connection === 'error' || (connection === 'connecting' && !error))
+    return (
+      <div className="relative h-full w-full">
+        <KclConnectionStatus session={session} />
+      </div>
+    )
   if (error)
     return (
       <p role="alert" className="p-4">
         {error.message}
       </p>
     )
-  if (output.running && !drawings)
+  if (output.running && !output.result)
     return (
       <p role="status" className="p-4">
         Loading drawings...
       </p>
     )
   return (
-    <Tabs
-      label="Drawing sheets"
-      selectedId={selectedId}
-      onChange={setSelectedName}
-      emptyState={
-        <p className="p-4 text-sm">
-          No drawing sheets in this file. Create one with{' '}
-          <code>
-            drawing::standardSheet(size = drawing::SheetSize::IsoA4, orientation
-            = drawing::SheetOrientation::Portrait)
-          </code>
-          .
+    <div className="flex h-full min-h-0 w-full flex-col">
+      {output.stale && !output.running && (
+        <p role="status" className="px-3 py-1 text-xs text-2">
+          Drawings are out of date. Use Render code to update them.
         </p>
-      }
-      items={sheets.map((sheet) => ({
-        id: sheet.name,
-        label: sheet.name,
-        title: `${sheet.size}: ${sheet.width.value} ${sheet.width.unit} x ${sheet.height.value} ${sheet.height.unit}`,
-        renderPanel: () => <SheetCanvas sheet={sheet} />,
-      }))}
-    />
+      )}
+      <Tabs
+        label="Drawing sheets"
+        selectedId={selectedId}
+        onChange={setSelectedName}
+        emptyState={
+          <p className="p-4 text-sm">
+            No drawing sheets in this file. Create one with{' '}
+            <code>
+              drawing::standardSheet(size = drawing::SheetSize::IsoA4,
+              orientation = drawing::SheetOrientation::Portrait)
+            </code>
+            .
+          </p>
+        }
+        items={sheets.map((sheet) => ({
+          id: sheet.name,
+          label: sheet.name,
+          title: `${sheet.size}: ${sheet.width.value} ${sheet.width.unit} x ${sheet.height.value} ${sheet.height.unit}`,
+          renderPanel: () => <SheetCanvas sheet={sheet} />,
+        }))}
+      />
+    </div>
   )
 }
 

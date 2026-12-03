@@ -1,12 +1,6 @@
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
 import type { NumericValueView } from '@rust/kcl-lib/bindings/NumericValueView'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
-import {
-  defineExecutorCapability,
-  type ExecutorRunContext,
-  type ExecutorCapability,
-} from '@src/lib/executors/registry/contract'
-import { isErr } from '@src/lib/trap'
 
 interface SheetLength {
   readonly value: number
@@ -40,30 +34,14 @@ function readSheet(
   return { name, size: value.value.name, width, height }
 }
 
-/** Evaluate declarations so computed sizes and imported constructors behave like ordinary KCL. */
-export function createDrawingsExecutorCapability(
-  evaluate: (
-    contents: string,
-    context: ExecutorRunContext
-  ) => Promise<Record<string, KclValueView> | Error>,
-  revision?: ExecutorCapability['revision']
+export function getDrawingSheets(
+  variables: Record<string, KclValueView | undefined>
 ) {
-  return defineExecutorCapability({
-    id: 'drawings.execute',
-    revision,
-    matches: '.kcl',
-    execute: async (contents: string, context: ExecutorRunContext) => {
-      const variables = await evaluate(contents, context)
-      if (isErr(variables)) return variables
-      const sheets: DrawingSheet[] = []
-      for (const [name, value] of Object.entries(variables)) {
-        const sheet = readSheet(name, value)
-        if (sheet) sheets.push(sheet)
-      }
-      return { sheets }
-    },
-  })
+  const sheets: DrawingSheet[] = []
+  for (const [name, value] of Object.entries(variables)) {
+    if (!value) continue
+    const sheet = readSheet(name, value)
+    if (sheet) sheets.push(sheet)
+  }
+  return sheets
 }
-export type DrawingsExecutorCapability = ReturnType<
-  typeof createDrawingsExecutorCapability
->
