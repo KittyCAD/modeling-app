@@ -27,6 +27,10 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       reviewValidationDetails,
     },
   } = commandBarState
+  const reviewMessage =
+    typeof selectedCommand?.reviewMessage === 'function'
+      ? selectedCommand.reviewMessage(commandBarState.context)
+      : selectedCommand?.reviewMessage
 
   useHotkeys('backspace+meta', stepBack, {
     enableOnFormTags: true,
@@ -116,13 +120,9 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       stepBack={stepBack}
       submitDisabled={!!reviewValidationError}
     >
-      {selectedCommand?.reviewMessage && (
+      {reviewMessage && (
         <>
-          <p className="px-4 py-2 text-sm">
-            {selectedCommand.reviewMessage instanceof Function
-              ? selectedCommand.reviewMessage(commandBarState.context)
-              : selectedCommand.reviewMessage}
-          </p>
+          <p className="px-4 py-2 text-sm">{reviewMessage}</p>
           <CommandBarDivider />
         </>
       )}

@@ -48,6 +48,9 @@ cloud persistence policy into the editor or filesystem coordinator.
 permissions and requires the destination to have the project's current owner.
 A successful move updates membership using the project's metadata revision,
 preserves its ID and history, and refreshes the cloud project list.
+Share opens that command for the current project with destinations in the active
+organization. Local and personal projects use the existing copy operation, which
+creates a new shareable link and leaves the original in its library.
 
 ## Autosave and concurrent writes
 
