@@ -3,7 +3,10 @@ import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import type { Project as NextProject } from '@src/lib/projectSession/next/types'
 import fsZds from '@src/lib/fs-zds'
 import { authService } from '@src/registry/contracts/auth'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import {
+  cloudStorageService,
+  type CloudStorageService,
+} from '@src/lib/cloudProjects/registry/contract'
 
 import { resolveProjectLocation } from '@src/lib/fileSystem/mounts'
 import { reportRejection } from '@src/lib/trap'
@@ -140,69 +143,10 @@ export const projectLoader =
       return redirect(
         getFileRoute(cloud.pathFor(id)) + new URL(request.url).search
       )
-    const projects = app.registry.required(projectSessionService)
-    const ownsServices = () =>
-      hasProjectShellFeature(app.userFeatures) &&
-      app.registry.optional(projectSessionService) === projects &&
-      app.registry.optional(cloudStorageService) === cloud
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    const path = await cloud.openProject(id)
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    const fileOperations = app.registry.required(fileOperationsService)
-    const library = await getProjectLibraryOwnership(
-      app.settings.get().app.libraries.current,
-      path
-    )
-    const project = await readProject(fileOperations, path, {
-      signal: request.signal,
-      library,
-    })
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    const nextProject: NextProject = {
-      ...project,
-      storage: { type: 'cloud', projectId: id },
-      metadata: {
-        ...project.metadata,
-        title:
-          cloud.projects.peek().find((item) => item.id === id)?.title ||
-          project.metadata.title,
-      },
-    }
-    const prepared = await prepareProjectSessionSettings(
-      app,
-      nextProject,
-      request.signal
-    )
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    const session = batch(() => {
-      app.closeProject()
-      const projectSession = projects.openProject(nextProject)
-      return prepared.applyToSession(projectSession.signal) ?? projectSession
-    })
-    if (isErr(session)) {
-      projects.closeProject()
-      return Promise.reject(session)
-    }
-    const error = await openInitialProjectEditor(
-      app,
-      session,
-      request.signal,
-      fileOperations
-    )
-    if (isErr(error)) return Promise.reject(error)
-    return session
+    return loadProjectSession(app, request, { kind: 'cloud', id, cloud })
   }
 
-/**
- * Open the directory identified by `/local/:path` and its initial editor.
- * Read the tree, TOML metadata, and settings before selecting the project session.
- * Preparation creates no files. Files are rejected rather than promoted to their
- * parent directory. Failed or cancelled preparation leaves the selection intact.
- */
+/** Open a local directory through the same preparation and session lifetime as a cloud project. */
 export const localLoader =
   ({ app }: { app: App }): LoaderFunction =>
   async ({ request, params }) => {
@@ -211,52 +155,85 @@ export const localLoader =
     const { path } = params
     if (!path)
       return Promise.reject(new Error('No local directory path provided'))
-
-    const assertCurrent = () => request.signal.throwIfAborted()
-    const fileOperations = app.registry.required(fileOperationsService)
-    const projectSessions = app.registry.required(projectSessionService)
-    // A grant can be revoked (and granted again) while discovery is awaiting IO.
-    // Never publish through a captured service that the registry has disposed.
-    const ownsSession = () =>
-      hasProjectShellFeature(app.userFeatures) &&
-      app.registry.optional(projectSessionService) === projectSessions
-
-    const library = await getProjectLibraryOwnership(
-      app.settings.get().app.libraries.current,
-      path
-    )
-    assertCurrent()
-    if (!ownsSession()) return redirect(PATHS.HOME)
-    const project = await readProject(fileOperations, path, {
-      signal: request.signal,
-      library,
-    })
-    assertCurrent()
-    if (!ownsSession()) return redirect(PATHS.HOME)
-    const prepared = await prepareProjectSessionSettings(
-      app,
-      project,
-      request.signal
-    )
-    assertCurrent()
-    if (!ownsSession()) return redirect(PATHS.HOME)
-    const session = batch(() => {
-      const projectSession = projectSessions.openProject(project)
-      return prepared.applyToSession(projectSession.signal) ?? projectSession
-    })
-    if (isErr(session)) {
-      projectSessions.closeProject()
-      return Promise.reject(session)
-    }
-    const error = await openInitialProjectEditor(
-      app,
-      session,
-      request.signal,
-      fileOperations
-    )
-    if (isErr(error)) return Promise.reject(error)
-    return session
+    return loadProjectSession(app, request, { kind: 'local', path })
   }
+
+/** Cloud sources resolve an API ID to a mount and retain its API identity; local sources already identify a directory. */
+type ProjectRouteSource =
+  | { kind: 'local'; path: string }
+  | { kind: 'cloud'; id: string; cloud: CloudStorageService }
+
+/** Prepare the project and its settings before replacing the active session or opening an editor. */
+async function loadProjectSession(
+  app: App,
+  request: Request,
+  source: ProjectRouteSource
+) {
+  const fileOperations = app.registry.required(fileOperationsService)
+  const projects = app.registry.required(projectSessionService)
+  const ownsServices = () =>
+    hasProjectShellFeature(app.userFeatures) &&
+    app.registry.optional(projectSessionService) === projects &&
+    (source.kind === 'local' ||
+      app.registry.optional(cloudStorageService) === source.cloud)
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const path =
+    source.kind === 'cloud'
+      ? await source.cloud.openProject(source.id)
+      : source.path
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const library = await getProjectLibraryOwnership(
+    app.settings.get().app.libraries.current,
+    path
+  )
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const loadedProject = await readProject(fileOperations, path, {
+    signal: request.signal,
+    library,
+  })
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const project: NextProject =
+    source.kind === 'cloud'
+      ? {
+          ...loadedProject,
+          storage: { type: 'cloud', projectId: source.id },
+          metadata: {
+            ...loadedProject.metadata,
+            title:
+              source.cloud.projects.peek().find((item) => item.id === source.id)
+                ?.title || loadedProject.metadata.title,
+          },
+        }
+      : loadedProject
+  const prepared = await prepareProjectSessionSettings(
+    app,
+    project,
+    request.signal
+  )
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const session = batch(() => {
+    if (source.kind === 'cloud') app.closeProject()
+    const projectSession = projects.openProject(project)
+    return prepared.applyToSession(projectSession.signal) ?? projectSession
+  })
+  if (isErr(session)) {
+    projects.closeProject()
+    return Promise.reject(session)
+  }
+  const error = await openInitialProjectEditor(
+    app,
+    session,
+    request.signal,
+    fileOperations
+  )
+  if (isErr(error)) return Promise.reject(error)
+  return session
+}
 
 export const fileLoader =
   ({ app }: { app: App }): LoaderFunction =>
