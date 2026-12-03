@@ -154,8 +154,6 @@ export default defineFactory({
       if (!disposed && auth.peek()?.user.peek()?.id === id)
         settledAccount.value = { id, projectsLoaded }
     }
-    const changeLibraryEnabled = () =>
-      auth.value?.isLoggedIn.value === true && !isOffline()
     const libraryChanges = computed<
       ReturnType<typeof getCloudProjectLibraryChanges>
     >(() =>
@@ -165,7 +163,7 @@ export default defineFactory({
     )
     const openChangeLibrary = (id: string) => {
       const commands = commandsInputs.commandSystemService.current.value
-      if (commands && libraryChanges.value.has(id))
+      if (commands)
         selectCommand(commands, {
           groupId: 'projects',
           name: MOVE_PROJECT_COMMAND,
@@ -175,6 +173,7 @@ export default defineFactory({
     const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
+      const moves = libraryChanges.value
       return cloud()
         .projects.value.filter(
           (project) =>
@@ -193,10 +192,9 @@ export default defineFactory({
             ? fsZds.join(cloud().root, project.id, project.project_toml_path)
             : undefined,
           watchThumbnail: () => cloud().watchThumbnail(project.id),
-          changeLibrary:
-            changeLibraryEnabled() && libraryChanges.value.has(project.id)
-              ? () => openChangeLibrary(project.id)
-              : undefined,
+          changeLibrary: moves.has(project.id)
+            ? () => openChangeLibrary(project.id)
+            : undefined,
           thumbnail: thumbnails.has(project.id)
             ? {
                 type: 'remote',
@@ -644,7 +642,6 @@ export default defineFactory({
           commandsFacet,
           () =>
             createCloudProjectLibraryChangeCommand({
-              enabled: changeLibraryEnabled,
               changes: libraryChanges.value,
               changeLibrary: (id, libraryId, revision) =>
                 cloud().changeProjectLibrary(id, libraryId, revision),

@@ -63,11 +63,9 @@ export function getCloudProjectLibraryChanges(
 }
 
 export function createCloudProjectLibraryChangeCommand({
-  enabled,
   changes,
   changeLibrary,
 }: {
-  enabled: () => boolean
   changes: ReadonlyMap<string, ProjectLibraryChange>
   changeLibrary: (
     projectId: string,
@@ -98,7 +96,7 @@ export function createCloudProjectLibraryChangeCommand({
     groupId: 'projects',
     scopes: [HOME_COMMAND_SCOPE],
     icon: 'cloud',
-    disabled: !enabled() || changes.size === 0,
+    disabled: changes.size === 0,
     needsReview: true,
     reviewMessage: ({ argumentsToSubmit }) => {
       const change = selectedChange(argumentsToSubmit)
@@ -127,8 +125,6 @@ export function createCloudProjectLibraryChangeCommand({
       },
     },
     onSubmit: async (data) => {
-      if (!enabled())
-        return new Error('Sign in and connect to change cloud libraries.')
       const change = selectedChange(data)
       if (!change) return new Error(unavailable)
       const { project, destination } = change
