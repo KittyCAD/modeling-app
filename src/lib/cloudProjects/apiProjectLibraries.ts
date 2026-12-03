@@ -29,6 +29,12 @@ export function canManageCloudLibrary({
   return can_manage === true && Boolean(revision) && source !== 'factory_portal'
 }
 
+export function isVisibleApiProjectLibrary(
+  library: Pick<ProjectLibraryResponse, 'source'>
+) {
+  return library.source !== 'factory_portal'
+}
+
 export function apiProjectLibraries(
   libraries: readonly Pick<
     ProjectLibraryResponse,
@@ -47,7 +53,7 @@ export function apiProjectLibraries(
       icon: library.org_id ? 'cloudShared' : undefined,
       source: `${API_LIBRARY_SOURCE_PREFIX}${library.id}`,
       path: `zoo://project-libraries/${library.id}`,
-      hiddenByDefault: library.source === 'factory_portal',
+      hiddenByDefault: !isVisibleApiProjectLibrary(library),
       organizationId: library.org_id,
       presentation: describeCloudLibrary(
         { organizationId: library.org_id },

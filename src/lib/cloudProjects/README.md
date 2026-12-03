@@ -44,9 +44,10 @@ protocol, such as library entries, routes, publishing, and Zookeeper tool result
 Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
 
-**Move project** moves a cloud project between libraries with the same owner.
-It updates library membership using the project's metadata revision and keeps the
-project ID, contents, and history. Home and the Command Bar use the same action.
+**Move project** lists named cloud libraries visible on Home. The API checks
+permissions and requires the destination to have the project's current owner.
+A successful move updates membership using the project's metadata revision and
+keeps its ID, contents, and history. Home and the Command Bar use the same action.
 
 ## Autosave and concurrent writes
 

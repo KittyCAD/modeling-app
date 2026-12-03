@@ -920,9 +920,11 @@ export function createCloudProjectRuntime(
         (!libraryId && remote.access?.scope === 'organization')
       )
         return Promise.reject(
-          new Error('Project changed. Check its library and try again.', {
-            cause: moveError,
-          })
+          moveError instanceof api.CloudApiError && moveError.status === 409
+            ? moveError
+            : new Error('Project changed. Check its library and try again.', {
+                cause: moveError,
+              })
         )
     }
     const enqueueMove = () => {
