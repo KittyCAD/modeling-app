@@ -6,6 +6,8 @@ import type {
   Editor,
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -30,6 +32,8 @@ export interface ModelingBehaviorContext {
   wasm: Promise<ModuleType>
   render: () => Promise<void>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  featureTreeFiles?: FileOperationsRegistryService
+  openModeling?: () => void
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'
@@ -42,6 +46,7 @@ export interface ModelingBehaviorPresentation {
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
   attachCommands: (viewport: HTMLElement) => () => void
 }
 
