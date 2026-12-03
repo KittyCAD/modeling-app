@@ -74,8 +74,10 @@ export function ConversationQuestionPreview({
     if (!anchor.isConnected || !popup) return
     const rect = anchor.getBoundingClientRect()
     const left =
-      side === 'left' ? rect.left - popup.offsetWidth - 6 : rect.right + 6
-    popup.style.left = `${Math.max(8, Math.min(left, window.innerWidth - popup.offsetWidth - 8))}px`
+      side === 'left'
+        ? `calc(${rect.left - popup.offsetWidth}px - 1ch)`
+        : `${rect.right + 6}px`
+    popup.style.left = `clamp(8px, ${left}, ${window.innerWidth - popup.offsetWidth - 8}px)`
     popup.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - popup.offsetHeight - 8))}px`
   }, [anchor, side])
 
@@ -133,7 +135,7 @@ export function ConversationQuestionPreview({
       ref={dialog}
       role="dialog"
       aria-label={`${pendingQuestion ? 'Question' : 'Conversation'} from ${projectName}`}
-      className="pointer-events-none fixed z-50 grid max-h-[calc(100vh-1rem)] w-[min(22rem,calc(100vw-1rem))] grid-cols-[2.25rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] sm:-translate-x-9"
+      className={`pointer-events-none fixed z-50 grid max-h-[calc(100vh-1rem)] w-[min(22rem,calc(100vw-1rem))] grid-cols-[2.25rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] ${side === 'right' ? 'sm:-translate-x-9' : ''}`}
       onMouseEnter={onOpen}
       onMouseLeave={(event) => {
         if (isReplyOnly && event.currentTarget.contains(document.activeElement))
@@ -151,13 +153,15 @@ export function ConversationQuestionPreview({
         }
       }}
     >
-      <div className="pointer-events-none col-start-2 row-start-1 row-end-3 rounded-tr-md rounded-b-md shadow-lg" />
+      <div
+        className={`pointer-events-none col-start-2 row-start-1 row-end-3 rounded-b-md shadow-lg ${side === 'left' && pendingQuestion ? 'rounded-tl-md' : 'rounded-tr-md'}`}
+      />
       {pendingQuestion && (
         <div className="pointer-events-auto col-start-2 row-start-1 min-h-0 overflow-auto">
           <ChatBubble
             side="left"
             wfull
-            className="py-3 !rounded-tl-none !rounded-br-none !shadow-none"
+            className={`py-3 !rounded-br-none !shadow-none ${side === 'left' ? '!rounded-tr-none' : '!rounded-tl-none'}`}
           >
             {pendingQuestion.prompt && (
               <MarkdownText

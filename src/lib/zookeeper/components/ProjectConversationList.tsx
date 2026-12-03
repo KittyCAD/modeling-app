@@ -11,7 +11,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
 export interface RailConversation extends ProjectConversationSummary {
@@ -84,12 +84,20 @@ function ProjectRow({
       ? { id: project.remoteProjectId, watch: watchRemoteThumbnail }
       : undefined
   )
-  const [expanded, setExpanded] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const conversationList = useRef<HTMLDivElement>(null)
+  const hasMore = row.conversations.length > 3
+  useLayoutEffect(() => {
+    if (!showAll) return
+    conversationList.current
+      ?.querySelectorAll<HTMLButtonElement>('[data-conversation-key]')[3]
+      ?.focus({ preventScroll: true })
+  }, [showAll])
   const visiblePreview = row.conversations.find(
     (item) => item.key === previewKey
   )
   const initial = row.conversations.slice(0, 3)
-  const shown = expanded
+  const shown = showAll
     ? row.conversations
     : visiblePreview && !initial.includes(visiblePreview)
       ? [...initial.slice(0, 2), visiblePreview]
@@ -102,71 +110,76 @@ function ProjectRow({
       role="group"
       aria-label={`${title} conversations`}
       data-testid={row.active ? 'zookeeper-active-project' : undefined}
-      className={`grid grid-cols-[minmax(0,1fr)_7rem] gap-2 border-b b-4 pl-2 pr-3 py-3 last:border-b-0 ${row.active ? 'bg-primary/10' : ''}`}
+      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] grid-rows-[1.25rem_4.5rem] gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
     >
-      <div className="col-start-2 row-start-1 w-28">
-        <h3 className="mb-2 truncate text-xs font-semibold" title={title}>
-          {title}
-        </h3>
-        <div className="relative h-28">
-          <button
-            type="button"
-            aria-label={`Open ${title}`}
-            aria-current={row.active ? true : undefined}
-            aria-pressed={row.active ? paneOpen : undefined}
-            data-question-thumbnail={pendingQuestion ? '' : undefined}
-            onMouseEnter={(event) => {
-              if (pendingQuestion)
-                onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
-              else onThumbnailEnter()
-            }}
-            onMouseLeave={() => {
-              if (pendingQuestion) onQuestionLeave()
-            }}
-            onClick={() => onOpenProject(row)}
-            className="relative h-28 w-28 overflow-hidden rounded-sm bg-3 focus-visible:outline focus-visible:outline-primary"
-          >
-            {thumbnail ? (
-              <img
-                src={thumbnail}
-                alt={title}
-                className="h-full w-full object-cover"
+      <h3
+        className="col-start-2 row-start-1 h-4 self-center truncate text-xs font-semibold leading-4"
+        title={title}
+      >
+        {title}
+      </h3>
+      {!compact && (
+        <button
+          type="button"
+          aria-label={`New conversation in ${title}`}
+          onClick={() => onNewConversation(row)}
+          className="col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
+        >
+          + New
+        </button>
+      )}
+      <div className="relative col-start-2 row-start-2 aspect-square self-start">
+        <button
+          type="button"
+          aria-label={`Open ${title}`}
+          aria-current={row.active ? true : undefined}
+          aria-pressed={row.active ? paneOpen : undefined}
+          data-question-thumbnail={pendingQuestion ? '' : undefined}
+          onMouseEnter={(event) => {
+            if (pendingQuestion)
+              onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
+            else onThumbnailEnter()
+          }}
+          onMouseLeave={() => {
+            if (pendingQuestion) onQuestionLeave()
+          }}
+          onClick={() => onOpenProject(row)}
+          className="relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent bg-3 p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary"
+        >
+          {thumbnail ? (
+            <img
+              src={thumbnail}
+              alt={title}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span className="grid h-full w-full place-items-center text-2">
+              <CustomIcon name="folder" className="size-7" />
+            </span>
+          )}
+          {isWorking && (
+            <span
+              aria-label="In progress"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary animate-pulse motion-reduce:animate-none"
+            />
+          )}
+          {compact && row.conversations[0] && (
+            <span className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-1 text-2">
+              <ConversationStatusMark
+                status={row.conversations[0].status}
+                queuedPromptCount={row.conversations[0].queuedPromptCount}
               />
-            ) : (
-              <span className="grid h-full w-full place-items-center text-2">
-                <CustomIcon name="folder" className="h-9 w-9" />
-              </span>
-            )}
-            {isWorking && (
-              <span
-                aria-label="In progress"
-                className="pointer-events-none absolute inset-0 rounded-sm border-2 border-primary animate-pulse motion-reduce:animate-none"
-              />
-            )}
-            {compact && row.conversations[0] && (
-              <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-1 text-2">
-                <ConversationStatusMark status={row.conversations[0].status} />
-              </span>
-            )}
-          </button>
-          {isProjectThumbnailGenerating(path) && <ProjectThumbnailProgress />}
-        </div>
+            </span>
+          )}
+        </button>
+        {isProjectThumbnailGenerating(path) && <ProjectThumbnailProgress />}
       </div>
       <div
-        className={`col-start-1 row-start-1 min-w-0 ${compact ? 'invisible' : ''}`}
+        ref={conversationList}
+        className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden ${hasMore ? 'overflow-y-scroll' : 'overflow-y-auto'} ${compact ? 'invisible' : ''}`}
         aria-hidden={compact}
         inert={compact}
       >
-        <div className="mb-1 flex h-5 items-center justify-end">
-          <button
-            type="button"
-            aria-label={`New conversation in ${title}`}
-            onClick={() => onNewConversation(row)}
-            className="whitespace-nowrap rounded px-1 text-xs text-2 hover:bg-3"
-          >
-            + New
-          </button>
-        </div>
         {shown.map((conversation) => (
           <ConversationSummaryRow
             key={conversation.key}
@@ -174,6 +187,7 @@ function ProjectRow({
             label={conversation.label}
             accessibleLabel={`${title}: ${conversation.label}, ${conversation.status}`}
             status={conversation.status}
+            queuedPromptCount={conversation.queuedPromptCount}
             question={
               conversation.status === 'question'
                 ? conversation.question
@@ -182,7 +196,8 @@ function ProjectRow({
             selected={selectedKey === conversation.key}
             previewing={previewKey === conversation.key}
             composing={composingKey === conversation.key}
-            className="h-7 px-1"
+            wrapLabel
+            className="h-6 px-0.5 text-[11px]"
             onSelect={() => onSelect(conversation)}
             onPreview={(anchor, force) =>
               onPreview(conversation, anchor, force ? 'compose' : 'summary')
@@ -192,16 +207,14 @@ function ProjectRow({
             onResume={() => onResume(conversation)}
           />
         ))}
-        {row.conversations.length > 3 && (
+        {hasMore && !showAll && (
           <button
             type="button"
-            aria-label={
-              expanded ? 'Show fewer conversations' : 'Show more conversations'
-            }
-            onClick={() => setExpanded(!expanded)}
-            className="px-1 py-1 text-xs text-primary hover:underline"
+            aria-label="Show more conversations"
+            onClick={() => setShowAll(true)}
+            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
           >
-            {expanded ? 'Show fewer' : 'Show more'}
+            Show more
           </button>
         )}
       </div>
@@ -214,7 +227,7 @@ export function ProjectConversationList({
   ...rowProps
 }: ProjectConversationListProps) {
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="scrollbar-hide h-full overflow-x-hidden overflow-y-auto">
       {rows.map((row) => (
         <ProjectRow key={row.project.id} row={row} {...rowProps} />
       ))}

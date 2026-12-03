@@ -164,11 +164,11 @@ export function ZookeeperProjectDrawer({
 
   return (
     <>
-      <div className="relative w-36 shrink-0">
+      <div className="relative w-[5.5rem] shrink-0">
         <aside
           ref={railRef}
           aria-label="Project drawer"
-          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[23rem]' : 'w-36'}`}
+          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`}
           onMouseEnter={() => {
             railHovered.current = true
           }}
