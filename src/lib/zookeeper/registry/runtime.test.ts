@@ -654,6 +654,38 @@ describe('Zookeeper runtime', () => {
     await runtime.dispose()
   })
 
+  it('keeps a pending session with its original project after navigation', async () => {
+    const { services, currentProject, setSettingsProject } = createServices({
+      projectPath: '/first',
+    })
+    const { loadController, controllers } = createControllerLoader()
+    const loading =
+      Promise.withResolvers<Awaited<ReturnType<typeof loadController>>>()
+    const runtime = createZookeeperRuntime(services, () => loading.promise)
+    try {
+      runtime.start()
+      setSettingsProject('/second', otherProjectId)
+      currentProject.value = createProject(
+        '/second',
+        true,
+        undefined,
+        otherProjectId
+      ).project
+      loading.resolve(await loadController())
+
+      await vi.waitFor(() => {
+        expect(
+          runtime.sessions.value.map(
+            (session) => session.controller.projectPath
+          )
+        ).toEqual(['/first', '/second'])
+        expect(runtime.session.value).toBe(controllers[1]?.controller)
+      })
+    } finally {
+      await runtime.dispose()
+    }
+  })
+
   it('does not create a controller when disposed during its lazy load', async () => {
     const { services } = createServices()
     const controllerModule = Promise.withResolvers<{
