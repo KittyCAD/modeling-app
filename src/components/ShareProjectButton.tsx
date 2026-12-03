@@ -5,7 +5,10 @@ import { ActionButton } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import {
+  cloudStorageService,
+  shareProjectMoveService,
+} from '@src/lib/cloudProjects/registry/contract'
 import type { CloudStorageService } from '@src/lib/cloudProjects/service'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -47,19 +50,19 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
     .value
   const project = app.projectSignal.value?.projectIORefSignal.value
   let projectId: string | undefined
-  let localProjectPath: string | undefined
+  let projectPath: string | undefined
   if (onProjectRoute && nextProject?.storage?.type === 'cloud') {
     projectId = nextProject.storage.projectId
+    projectPath = nextProject.contents.path
   } else if (onLocalRoute && !nextProject?.storage) {
-    localProjectPath = nextProject?.contents.path
+    projectPath = nextProject?.contents.path
   } else if (onFileRoute && project) {
+    projectPath = project.path
     if (
       project.cloudProjectId &&
       project.path === cloud?.pathFor(project.cloudProjectId)
     ) {
       projectId = project.cloudProjectId
-    } else {
-      localProjectPath = project.path
     }
   }
 
@@ -74,7 +77,7 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
           cloud,
         }
       : undefined
-  const projectKey = sharing?.url ?? localProjectPath
+  const projectKey = sharing?.url ?? (projectId ? undefined : projectPath)
   return (
     <Popover
       className="flex"
@@ -82,7 +85,7 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
         projectKey ? `${projectKey}:${auth.user.value?.id ?? ''}` : undefined
       }
     >
-      {({ open }) => (
+      {(popover) => (
         <>
           <Popover.Button
             type="button"
@@ -92,8 +95,13 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
             <CustomIcon name="link" className="h-5 w-5" aria-hidden="true" />
             Share
           </Popover.Button>
-          {open && projectKey && (
-            <ShareProjectDialog sharing={sharing} registry={registry} />
+          {popover.open && projectKey && projectPath && (
+            <ShareProjectDialog
+              sharing={sharing}
+              projectPath={projectPath}
+              registry={registry}
+              onClose={() => popover.close()}
+            />
           )}
         </>
       )}
@@ -103,10 +111,14 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
 
 function ShareProjectDialog({
   sharing,
+  projectPath,
   registry,
+  onClose,
 }: {
   sharing?: ProjectSharing
+  projectPath: string
   registry: Registry
+  onClose: () => void
 }) {
   useSignals()
   const { url, projectId, cloud } = sharing ?? {}
@@ -119,6 +131,10 @@ function ShareProjectDialog({
     libraryId?: string
   } | null>()
   const access = details?.access
+  const moveAction =
+    isLocal || access
+      ? registry.optional(shareProjectMoveService)?.getMoveAction(projectPath)
+      : undefined
   const organization =
     registry.optional(authService)?.organization.current.value
   const organizationName =
@@ -177,13 +193,31 @@ function ShareProjectDialog({
   }
 
   const sharingGuidance = (
-    <p
-      id={accessNoteId}
-      className={`text-xs leading-5 text-2${isPersonal ? ' mt-2' : ''}`}
-    >
-      {isPersonal && 'Only you can open this project link. '}
-      Sharing this project requires an organization library.
-    </p>
+    <div className={isPersonal ? 'mt-2' : undefined}>
+      <p id={accessNoteId} className="text-xs leading-5 text-2">
+        {isPersonal && 'Only you can open this project link. '}
+        {moveAction?.copy
+          ? 'Copy this project to an organization library to share it. The original stays in place and the copy has a new link.'
+          : moveAction
+            ? 'Moving this project within your organization keeps the same link.'
+            : 'Sharing this project requires an organization library.'}
+      </p>
+      {moveAction && (
+        <ActionButton
+          Element="button"
+          type="button"
+          tabIndex={0}
+          iconStart={{ icon: 'folder', bgClassName: '!bg-transparent' }}
+          className="mt-2 w-fit !rounded"
+          onClick={() => {
+            onClose()
+            moveAction.open()
+          }}
+        >
+          Move project
+        </ActionButton>
+      )}
+    </div>
   )
 
   return (
@@ -199,9 +233,11 @@ function ShareProjectDialog({
         <h2 id={`${id}-title`} className="text-base font-medium leading-none">
           Share project
         </h2>
-        <p className="mt-2 text-xs leading-5 text-2">
-          Copy a link to this project.
-        </p>
+        {url && (
+          <p className="mt-2 text-xs leading-5 text-2">
+            Copy a link to this project.
+          </p>
+        )}
       </div>
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4">
         {url && (
@@ -285,7 +321,7 @@ function ShareProjectDialog({
             )}
           </section>
         )}
-        {isLocal && sharingGuidance}
+        {!isPersonal && (isLocal || moveAction) && sharingGuidance}
       </div>
     </Popover.Panel>
   )

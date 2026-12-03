@@ -390,7 +390,8 @@ const homeProjectActions = defineFactory({
           requestedProjectTitle: options?.title,
         })
         toast.success(
-          `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
+          options?.successMessage ??
+            `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
         )
         return result?.defaultFile
           ? {

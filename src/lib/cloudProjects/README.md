@@ -51,6 +51,10 @@ ownership first, then assigns the library using the revision from the transfer.
 If assignment fails, the project appears in **Unassigned projects** so its
 library can be selected again. A move preserves the project ID and history.
 
+Share opens **Move project** for the current project with destinations in the
+active organization. From Share, local and personal projects use the existing
+copy operation, which creates a new link and leaves the original in its library.
+
 ## Autosave and concurrent writes
 
 The new project shell forces autosave for cloud projects, using the same 1.5-second
