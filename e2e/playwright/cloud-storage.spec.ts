@@ -5,7 +5,6 @@ import {
 } from '@e2e/playwright/lib/editorTestUtils'
 import {
   installPausedClock,
-  pauseAppClock,
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
@@ -354,7 +353,12 @@ test(
       `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
     )
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await pauseAppClock(page)
+    // Keep the browser clock from passing the target before `pauseAt` reaches it.
+    const pauseTime = await page.evaluate(() => Date.now())
+    await page.clock.setFixedTime(pauseTime)
+    await page.clock.pauseAt(pauseTime)
+    // Let `runFor` advance the date along with the timers.
+    await page.clock.setSystemTime(pauseTime)
     const probes = await page.evaluateHandle((projectId) => {
       const originalFetch = window.fetch
       let started = 0
