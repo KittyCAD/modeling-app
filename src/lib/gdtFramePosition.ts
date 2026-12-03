@@ -803,7 +803,7 @@ function distanceSourcePlane(
 ): GdtFramePlane | undefined {
   if (!graph) return undefined
   const selections = targets.flatMap(({ selection }) => selection ?? [])
-  const artifacts = selections.flatMap((selection) => {
+  const artifacts = selections.map((selection) => {
     if (selection.entityRef?.type === 'edge')
       return selection.entityRef.side_faces.map((id) => graph.get(id))
     if (isEnginePrimitiveSelection(selection)) return []
@@ -821,7 +821,7 @@ function distanceSourcePlane(
         : s.engineTopologyFallback?.parentId) ?? ''
     )
   )
-  const sketches = [...artifacts, ...parents]
+  const sketches = [...artifacts.flat(), ...parents]
     .map((a) => getSketchBlockForArtifact(a, graph, true))
     .filter((s) => s !== undefined)
   const planes = sketches.map((sketch) => {
@@ -834,9 +834,22 @@ function distanceSourcePlane(
   const plane = planes[0]
   if (plane !== 'XY' && plane !== 'XZ' && plane !== 'YZ') return undefined
   if (planes.some((p) => p !== plane)) return undefined
-  const caps = artifacts.filter((a) => a?.type === 'cap')
-  if (caps.length >= 2 && caps.some((a) => a?.id !== caps[0]?.id))
+  const [first, second] = artifacts
+  if (
+    artifacts.length === 2 &&
+    first.some(
+      (a) =>
+        a?.type === 'cap' &&
+        second.some(
+          (b) =>
+            b?.type === 'cap' &&
+            b.sweepId === a.sweepId &&
+            b.subType !== a.subType
+        )
+    )
+  ) {
     return getFramePlaneForFeaturePlane(plane)
+  }
   return plane
 }
 
@@ -932,6 +945,18 @@ async function getDistanceParentId(
   return parent?.type === 'entity_get_parent_id' ? parent.data.entity_id : null
 }
 
+function getDistanceEntityId(
+  selection: DistanceSelectionTarget['selection']
+): string | undefined {
+  if (!selection) return undefined
+  return isEnginePrimitiveSelection(selection)
+    ? selection.entityId
+    : getEngineEntityIdsForGdtSelections({
+        graphSelections: [selection],
+        otherSelections: [],
+      })[0]
+}
+
 async function getDistanceEdge(
   selection: DistanceSelectionTarget['selection'],
   engine: ConnectionManager,
@@ -939,12 +964,7 @@ async function getDistanceEdge(
 ): Promise<DistanceEdge> {
   if (!selection) return { sides: [], findIdByFaces: false }
   const primitive = isEnginePrimitiveSelection(selection)
-  const id = primitive
-    ? selection.entityId
-    : getEngineEntityIdsForGdtSelections({
-        graphSelections: [selection],
-        otherSelections: [],
-      })[0]
+  const id = getDistanceEntityId(selection)
   const reference =
     selection.entityRef?.type === 'edge' ? selection.entityRef : undefined
   let sides =
@@ -1072,12 +1092,36 @@ async function getSharedDistancePlane(
   return undefined
 }
 
-function getDistanceEdgePlane(
-  [first, second]: DistanceEdgeGeometry[],
+async function getDistanceTargetCenter(
+  { selection, isEdge }: DistanceSelectionTarget,
+  engine: ConnectionManager,
+  outputUnit: UnitLength,
+  boundingBox: DistanceBoundsQuery
+): Promise<Point3d | undefined> {
+  if (isEdge) {
+    const edge = await getDistanceEdge(selection, engine, false)
+    return (
+      await getDistanceEdgeGeometry(edge, engine, outputUnit, boundingBox, true)
+    ).center
+  }
+  const id = getDistanceEntityId(selection)
+  if (!id) return undefined
+  const face = await queryModelingCommand(engine, {
+    type: 'face_get_center',
+    object_id: id,
+  })
+  if (face?.type !== 'face_get_center') return undefined
+  const { x, y, z } = face.data.pos
+  if (![x, y, z].every(Number.isFinite)) return undefined
+  const scale = baseUnitToMm(outputUnit)
+  return { x: x / scale, y: y / scale, z: z / scale }
+}
+
+function getDistancePlane(
+  from: Point3d | undefined,
+  to: Point3d | undefined,
   preferred: GdtFramePlane | undefined
 ): GdtFramePlane | undefined {
-  const from = second ? first.center : first.start
-  const to = second ? second.center : first.end
   if (!from || !to) return undefined
   const direction = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
   return preferred && planeContainsDirection(preferred, direction)
@@ -1205,10 +1249,19 @@ export async function getDistanceFrameDefaults<
       const preferred = data.framePlane
         ? undefined
         : distanceSourcePlane(targets, graph)
-      // The face query returns the trimmed boundary center. The dimension's
-      // leader uses the underlying surface, so leave its setback to KCL.
       if (targets.some(({ isEdge }) => !isEdge)) {
-        return { ...measurement, framePlane: preferred }
+        if (data.framePlane) return measurement
+        const [from, to] = await Promise.all(
+          targets.map((target) =>
+            getDistanceTargetCenter(target, engine, outputUnit, boundingBox)
+          )
+        )
+        // Face centers are a direction hint. The renderer anchors leaders on
+        // the underlying surface, so leave the setback to KCL.
+        return {
+          ...measurement,
+          framePlane: getDistancePlane(from, to, preferred) ?? preferred,
+        }
       }
 
       const between = targets.length === 2
@@ -1237,9 +1290,14 @@ export async function getDistanceFrameDefaults<
           )
         )
       )
+      const [first, second] = geometry
       const plane =
         knownPlane ??
-        getDistanceEdgePlane(geometry, preferred) ??
+        getDistancePlane(
+          second ? first.center : first.start,
+          second ? second.center : first.end,
+          preferred
+        ) ??
         preferred ??
         KCL_PLANE_XY
       return {
