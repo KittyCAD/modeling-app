@@ -571,7 +571,6 @@ function AppProjectCard({
               key="change-library"
               icon="cloud"
               disabled={!project.changeLibrary || isBusy}
-              data-testid="project-card-context-change-library"
               onClick={project.changeLibrary}
             >
               Move project

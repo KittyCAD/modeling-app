@@ -407,15 +407,13 @@ export function createCloudProjectRuntime(
         return Promise.reject(error)
       const latest = api.getRemoteProject(requestConfig, id)
       const current = await latest.catch(() => undefined)
-      // A move can change the metadata revision even if the project returns to
-      // the same library. The content revision still identifies the saved files.
+      // Library membership is part of the metadata revision, separate from the saved files.
       if (
         current &&
         current.revision === revision &&
-        ((current.library_id ?? null) !== (project.remote.library_id ?? null) ||
-          (current.metadata_revision &&
-            project.remote.metadata_revision &&
-            current.metadata_revision !== project.remote.metadata_revision)) &&
+        current.metadata_revision &&
+        project.remote.metadata_revision &&
+        current.metadata_revision !== project.remote.metadata_revision &&
         current.access?.can_edit &&
         current.access.scope === project.remote.access?.scope &&
         current.access.organization_id === project.remote.access.organization_id
@@ -850,9 +848,8 @@ export function createCloudProjectRuntime(
     const pending = opening.get(id)
     if (pending) return pending
     const requestConfig = config()
-    const pendingMove = moving.get(id)
     const result = (async () => {
-      await pendingMove?.catch(() => undefined)
+      await moving.get(id)?.catch(() => undefined)
       await ready
       const remote = await api.getRemoteProject(requestConfig, id)
       const archive = await downloadArchive(
@@ -920,11 +917,8 @@ export function createCloudProjectRuntime(
         (!libraryId && remote.access?.scope === 'organization')
       )
         return Promise.reject(
-          moveError instanceof api.CloudApiError && moveError.status === 409
-            ? moveError
-            : new Error('Project changed. Check its library and try again.', {
-                cause: moveError,
-              })
+          moveError ??
+            new Error('Project changed. Check its library and try again.')
         )
     }
     const enqueueMove = () => {

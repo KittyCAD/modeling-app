@@ -154,23 +154,22 @@ export default defineFactory({
       if (!disposed && auth.peek()?.user.peek()?.id === id)
         settledAccount.value = { id, projectsLoaded }
     }
-    const offline = signal(isOffline())
     const changeLibraryEnabled = () =>
-      auth.value?.isLoggedIn.value === true && !offline.value
-    const libraryChanges = computed(() =>
-      getCloudProjectLibraryChanges(
-        cloud().projects.value,
-        remoteLibraries.value
-      )
+      auth.value?.isLoggedIn.value === true && !isOffline()
+    const libraryChanges = computed<
+      ReturnType<typeof getCloudProjectLibraryChanges>
+    >(() =>
+      auth.value?.isLoggedIn.value
+        ? getCloudProjectLibraryChanges(cloud().projects.value, libraries.value)
+        : new Map()
     )
     const openChangeLibrary = (id: string) => {
-      const selection = libraryChanges.value.get(id)?.value
       const commands = commandsInputs.commandSystemService.current.value
-      if (selection && commands && changeLibraryEnabled())
+      if (commands && libraryChanges.value.has(id))
         selectCommand(commands, {
           groupId: 'projects',
           name: MOVE_PROJECT_COMMAND,
-          argDefaultValues: { project: selection },
+          argDefaultValues: { project: id },
         })
     }
     const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
@@ -575,12 +574,6 @@ export default defineFactory({
     }
     return {
       start: () => {
-        const updateNetwork = () => {
-          offline.value = isOffline()
-        }
-        window.addEventListener('offline', updateNetwork)
-        window.addEventListener('online', updateNetwork)
-        updateNetwork()
         const onVisibilityChange = () => {
           if (!document.hidden) refreshCatalog.value += 1
         }
@@ -631,8 +624,6 @@ export default defineFactory({
         return () => {
           stopCatalog()
           stopProjects()
-          window.removeEventListener('offline', updateNetwork)
-          window.removeEventListener('online', updateNetwork)
           document.removeEventListener('visibilitychange', onVisibilityChange)
         }
       },
@@ -654,7 +645,7 @@ export default defineFactory({
           () =>
             createCloudProjectLibraryChangeCommand({
               enabled: changeLibraryEnabled,
-              changes: () => libraryChanges.value,
+              changes: libraryChanges.value,
               changeLibrary: (id, libraryId, revision) =>
                 cloud().changeProjectLibrary(id, libraryId, revision),
             }),

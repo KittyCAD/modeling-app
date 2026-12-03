@@ -1,13 +1,10 @@
-import type { ProjectLibraryResponse } from '@kittycad/lib'
-import {
-  formatCloudLibraryLabel,
-  isVisibleApiProjectLibrary,
-} from '@src/lib/cloudProjects/apiProjectLibraries'
+import { getApiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
   PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
+  type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
@@ -16,7 +13,6 @@ import type { AnyStateMachine } from 'xstate'
 export const MOVE_PROJECT_COMMAND = 'Move project'
 
 type ProjectLibraryChange = CommandArgumentOption<string> & {
-  id: string
   revision: string
   description: string
   destinations: CommandArgumentOption<string>[]
@@ -29,24 +25,25 @@ const personalCloud = {
 
 export function getCloudProjectLibraryChanges(
   projects: readonly RemoteProjectSummary[],
-  libraries: readonly ProjectLibraryResponse[]
+  libraries: readonly ProjectLibrary[]
 ) {
-  const visibleLibraries = libraries.filter(isVisibleApiProjectLibrary)
-  const destinationOptions = visibleLibraries.map((library) => ({
-    value: library.id,
-    name: formatCloudLibraryLabel(library.name, library.org_id),
-  }))
+  const destinationOptions = libraries.flatMap((library) => {
+    if (library.hiddenByDefault) return []
+    const id = getApiProjectLibraryId(library)
+    return id
+      ? [{ value: id, name: library.commandLabel ?? library.title }]
+      : []
+  })
   const changes = new Map<string, ProjectLibraryChange>()
   for (const project of projects) {
     const { access, metadata_revision: revision } = project
     if (!access?.can_edit || !revision) continue
 
     const personal = access.scope === 'personal'
-    const currentLibrary = visibleLibraries.find(
-      ({ id }) => id === project.library_id
+    const currentLibrary = destinationOptions.find(
+      ({ value }) => value === project.library_id
     )
-    if (project.library_id ? currentLibrary?.source !== 'zds' : !personal)
-      continue
+    if (project.library_id ? !currentLibrary : !personal) continue
 
     const destinations = destinationOptions.filter(
       ({ value }) => value !== project.library_id
@@ -55,14 +52,10 @@ export function getCloudProjectLibraryChanges(
     if (destinations.length === 0) continue
 
     changes.set(project.id, {
-      id: project.id,
       revision,
-      // Keep the selection tied to the metadata the user reviewed.
-      value: JSON.stringify([project.id, revision]),
+      value: project.id,
       name: project.title ?? 'Untitled',
-      description: currentLibrary
-        ? formatCloudLibraryLabel(currentLibrary.name, currentLibrary.org_id)
-        : personalCloud.name,
+      description: currentLibrary?.name ?? personalCloud.name,
       destinations,
     })
   }
@@ -75,7 +68,7 @@ export function createCloudProjectLibraryChangeCommand({
   changeLibrary,
 }: {
   enabled: () => boolean
-  changes: () => ReadonlyMap<string, ProjectLibraryChange>
+  changes: ReadonlyMap<string, ProjectLibraryChange>
   changeLibrary: (
     projectId: string,
     libraryId: string | undefined,
@@ -86,9 +79,10 @@ export function createCloudProjectLibraryChangeCommand({
   typeof MOVE_PROJECT_COMMAND,
   { project?: string; destination?: string }
 > {
-  const projectOptions = () => [...changes().values()]
-  const findProject = (value: unknown) =>
-    projectOptions().find((project) => project.value === value)
+  // Keep the metadata revision from when the command opened.
+  const projectOptions = [...changes.values()]
+  const findProject = (id: unknown) =>
+    typeof id === 'string' ? changes.get(id) : undefined
   const selectedChange = (args?: Record<string, unknown>) => {
     const project = findProject(args?.project)
     const destination = project?.destinations.find(
@@ -104,7 +98,7 @@ export function createCloudProjectLibraryChangeCommand({
     groupId: 'projects',
     scopes: [HOME_COMMAND_SCOPE],
     icon: 'cloud',
-    disabled: !enabled() || changes().size === 0,
+    disabled: !enabled() || changes.size === 0,
     needsReview: true,
     reviewMessage: ({ argumentsToSubmit }) => {
       const change = selectedChange(argumentsToSubmit)
@@ -114,7 +108,6 @@ export function createCloudProjectLibraryChangeCommand({
     },
     args: {
       project: {
-        displayName: 'Project',
         inputType: 'options',
         required: true,
         valueSummary: (value) =>
@@ -122,11 +115,10 @@ export function createCloudProjectLibraryChangeCommand({
         options: projectOptions,
       },
       destination: {
-        displayName: 'Destination library',
         inputType: 'options',
         required: true,
         valueSummary: (value) =>
-          projectOptions()
+          projectOptions
             .flatMap(({ destinations }) => destinations)
             .find((library) => library.value === value)?.name ??
           'Unavailable library',
@@ -145,7 +137,7 @@ export function createCloudProjectLibraryChangeCommand({
           ? undefined
           : destination.value
       try {
-        await changeLibrary(project.id, libraryId, project.revision)
+        await changeLibrary(project.value, libraryId, project.revision)
       } catch (error) {
         if (error instanceof Error) return error
         return Promise.reject(error)
