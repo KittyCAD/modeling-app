@@ -1,6 +1,7 @@
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { appHeaderGlobalItemsFacet } from '@src/registry/contracts/appHeader'
+import { getSettingsPath } from '@src/lib/settings/settingsPath'
 import { factory, Registry } from 'plankton'
-import type { Location } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import settingsRegistryItem, { createSettingsExtension } from '.'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -20,49 +21,28 @@ vi.mock('@src/registry/extensions/commands/toolbarCommands', () => ({
 }))
 
 describe('settings extension', () => {
-  it('contributes the settings status bar item', async () => {
+  it('contributes Settings beside the app controls without a duplicate footer item', async () => {
     const registry = new Registry()
     await registry.configure([settingsRegistryItem])
-    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([
+    expect(registry.get(appHeaderGlobalItemsFacet)).toEqual([
       expect.objectContaining({
         id: 'settings',
-        element: 'link',
-        icon: 'settings',
-        label: 'Settings',
-        'data-testid': 'settings-link',
+        Component: expect.any(Function),
       }),
     ])
+    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
     await registry.dispose()
   })
   it('builds a stable settings link for project file routes', async () => {
-    const registry = new Registry()
-    await registry.configure([settingsRegistryItem])
-    const [settingsItem] = registry.get(statusBarGlobalItemsFacet)
-
-    if (
-      !settingsItem ||
-      'component' in settingsItem ||
-      settingsItem.element !== 'link' ||
-      typeof settingsItem.href !== 'function'
-    ) {
-      throw new Error('Expected the settings item to provide a link function')
-    }
-
     const filePath = '/file/%2Fdocuments%2Fdemo-project%2Fmain.kcl'
-    const location = (pathname: string) => ({ pathname }) as Location
-
-    expect(settingsItem.href(location(filePath))).toBe(
+    expect(getSettingsPath(filePath)).toBe(`${filePath}/settings?tab=project`)
+    expect(getSettingsPath(`${filePath}/settings`)).toBe(
       `${filePath}/settings?tab=project`
     )
-    expect(settingsItem.href(location(`${filePath}/settings`))).toBe(
+    expect(getSettingsPath('/file/%2Fdocuments%2Fdemo-project', filePath)).toBe(
       `${filePath}/settings?tab=project`
     )
-    expect(
-      settingsItem.href(location('/file/%2Fdocuments%2Fdemo-project'), {
-        activeFileRoutePath: filePath,
-      })
-    ).toBe(`${filePath}/settings?tab=project`)
-    await registry.dispose()
+    expect(getSettingsPath('/home')).toBe('/home/settings')
   })
   it('constructs its actor from injected commands and files without global service providers', async () => {
     const registry = new Registry()

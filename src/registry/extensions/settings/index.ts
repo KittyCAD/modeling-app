@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals-core'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { SettingsHeaderLink } from '@src/lib/settings/SettingsHeaderLink'
+import { appHeaderGlobalItemsFacet } from '@src/registry/contracts/appHeader'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
@@ -18,7 +18,6 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
 import {
@@ -123,29 +122,13 @@ export const createSettingsExtension = ({
 export const settingsExtension = createSettingsExtension()
 const settingsRegistryItem = [
   contribute(
-    statusBarGlobalItemsFacet,
-    (): InputOf<typeof statusBarGlobalItemsFacet> =>
+    appHeaderGlobalItemsFacet,
+    (): InputOf<typeof appHeaderGlobalItemsFacet> =>
       ({
         id: 'settings',
-        element: 'link',
-        icon: 'settings',
-        href: (location, { activeFileRoutePath } = {}) => {
-          const pathname = location.pathname
-          const routePath =
-            !pathname.includes(PATHS.SETTINGS) &&
-            pathname.includes(PATHS.FILE) &&
-            activeFileRoutePath
-              ? activeFileRoutePath
-              : pathname
-          const settingsPath = pathname.includes(PATHS.SETTINGS)
-            ? pathname
-            : webSafeJoin([routePath, makeUrlPathRelative(PATHS.SETTINGS)])
-          return `${settingsPath}${routePath.includes(PATHS.FILE) ? '?tab=project' : ''}`
-        },
-        'data-testid': 'settings-link',
+        Component: SettingsHeaderLink,
         order: 1,
-        label: 'Settings',
-      }) satisfies InputOf<typeof statusBarGlobalItemsFacet>
+      }) satisfies InputOf<typeof appHeaderGlobalItemsFacet>
   ),
   settingsExtension,
 ]

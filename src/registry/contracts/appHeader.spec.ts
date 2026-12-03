@@ -1,6 +1,7 @@
 import {
   appHeaderItemsFacet,
   appHeaderLeftItemsFacet,
+  appHeaderGlobalItemsFacet,
 } from '@src/registry/contracts/appHeader'
 import {
   factory as defineFactory,
@@ -17,6 +18,7 @@ describe('app header registry contract', () => {
   it.each([
     ['right', appHeaderItemsFacet],
     ['left', appHeaderLeftItemsFacet],
+    ['global', appHeaderGlobalItemsFacet],
   ] as const)(
     'allows extensions to contribute ordered %s header items',
     async (_, facet) => {

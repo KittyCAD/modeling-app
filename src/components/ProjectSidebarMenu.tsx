@@ -37,6 +37,7 @@ import {
 } from '@src/registry/contracts/projectExplorer'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-menu navigation (useNavigate).
 import { Link, useNavigate } from 'react-router-dom'
 import type { SnapshotFrom } from 'xstate'
@@ -49,6 +50,7 @@ interface ProjectSidebarMenuProps extends React.PropsWithChildren {
   absoluteFilePath?: string
   onProjectClose?: ProjectCloseHandler
   onHomeNavigate?: () => void
+  appControls?: ReactNode
 }
 
 type ProjectCloseHandler = (
@@ -111,22 +113,25 @@ const ProjectSidebarMenu = ({
   onProjectClose = noopProjectClose,
   onHomeNavigate = noopHomeNavigate,
   children,
+  appControls,
 }: ProjectSidebarMenuProps) => {
   // Make room for traffic lights on desktop left side.
   // TODO: make sure this doesn't look like shit on Linux or Windows
   const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
-  const projectDisplayName = project ? getProjectDisplayName(project) : APP_NAME
 
   return (
     <div className={`!no-underline flex min-w-0 gap-2 ${trafficLightsOffset}`}>
-      <div className="relative group/home">
-        <AppLogoLink
-          project={project}
-          file={file}
-          onProjectClose={onProjectClose}
-          onHomeNavigate={onHomeNavigate}
-        />
-        <Tooltip position="bottom-left">Go home</Tooltip>
+      <div className="flex shrink-0 items-center gap-2 border-r b-4 pr-3">
+        <div className="relative h-full group/home">
+          <AppLogoLink
+            project={project}
+            file={file}
+            onProjectClose={onProjectClose}
+            onHomeNavigate={onHomeNavigate}
+          />
+          <Tooltip position="bottom-left">Go home</Tooltip>
+        </div>
+        {appControls}
       </div>
       {enableMenu ? (
         app ? (
@@ -139,14 +144,14 @@ const ProjectSidebarMenu = ({
             onHomeNavigate={onHomeNavigate}
           />
         ) : null
-      ) : (
+      ) : project ? (
         <span
           className="hidden self-center px-2 select-none cursor-default text-sm text-chalkboard-110 dark:text-chalkboard-20 whitespace-nowrap lg:block"
           data-testid="project-name"
         >
-          {projectDisplayName}
+          {getProjectDisplayName(project)}
         </span>
-      )}
+      ) : null}
       {children}
     </div>
   )

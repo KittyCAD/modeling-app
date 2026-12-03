@@ -16,6 +16,10 @@ export interface AppHeaderItem {
 const sortByOrderProperty = (inputs: readonly AppHeaderItem[]) =>
   inputs.toSorted((a, b) => (a.order || 0) - (b.order || 0))
 export const appHeaderContract = contract({
+  appHeaderGlobalItemsFacet: new Facet<AppHeaderItem, AppHeaderItem[]>(
+    'app-header-global-items',
+    (inputs) => sortByOrderProperty(inputs)
+  ),
   appHeaderLeftItemsFacet: new Facet<AppHeaderItem, AppHeaderItem[]>(
     'app-header-left-items',
     (inputs) => sortByOrderProperty(inputs)
@@ -26,5 +30,8 @@ export const appHeaderContract = contract({
   ),
 })
 
-export const { appHeaderItemsFacet, appHeaderLeftItemsFacet } =
-  appHeaderContract
+export const {
+  appHeaderItemsFacet,
+  appHeaderLeftItemsFacet,
+  appHeaderGlobalItemsFacet,
+} = appHeaderContract

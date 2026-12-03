@@ -239,13 +239,13 @@ const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
             className="w-4 h-4 text-chalkboard-70 dark:text-chalkboard-40 ui-open:rotate-180"
           />
         </div>
-        <Tooltip position="bottom-right" hoverOnly>
+        <Tooltip position="bottom-left" hoverOnly>
           User menu
         </Tooltip>
       </Popover.Button>
       <Popover.Panel
         data-testid="user-dropdown"
-        className={`z-10 absolute top-full right-0 mt-1 pb-1 w-48 bg-chalkboard-10 dark:bg-chalkboard-90
+        className={`z-10 absolute top-full left-0 mt-1 pb-1 w-48 bg-chalkboard-10 dark:bg-chalkboard-90
           border border-solid border-chalkboard-20 dark:border-chalkboard-90 rounded
           shadow-lg`}
       >
