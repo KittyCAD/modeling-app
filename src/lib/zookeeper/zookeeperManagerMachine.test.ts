@@ -2282,6 +2282,74 @@ describe('zookeeperManagerMachine', () => {
     })
   })
 
+  describe('attachment loading status', () => {
+    it.each([
+      {
+        name: 'successful completion without an attachment acknowledgement',
+        response: { end_of_stream: { whole_response: 'Done.' } },
+        awaitingResponse: false,
+      },
+      {
+        name: 'an error',
+        response: { error: { detail: 'Interrupted' } },
+        awaitingResponse: false,
+      },
+      {
+        name: 'an attachment acknowledgement before completion',
+        response: { attachments_loaded: {} },
+        awaitingResponse: true,
+      },
+    ] satisfies {
+      name: string
+      response: MlCopilotServerMessage
+      awaitingResponse: boolean
+    }[])(
+      'clears pending attachment loading on $name',
+      ({ response, awaitingResponse }) => {
+        const actor = createActor(zookeeperManagerMachine, {
+          input: { apiToken: 'token' },
+          snapshot: zookeeperManagerMachine.resolveState({
+            value: ZookeeperManagerStates.Ready,
+            context: {
+              ...zookeeperDefaultContext({}),
+              conversation: {
+                exchanges: [{ responses: [], deltasAggregated: '' }],
+              },
+              awaitingResponse: true,
+              attachmentsLoadedForCurrentPrompt: false,
+            },
+          }),
+        }).start()
+        try {
+          for (const progress of [
+            { reasoning: { type: 'text', content: 'Reading the image.' } },
+            { delta: { delta: 'Done' } },
+            { files: { files: [] } },
+          ] satisfies MlCopilotServerMessage[]) {
+            actor.send({
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: progress,
+            })
+            expect(actor.getSnapshot().context).toMatchObject({
+              awaitingResponse: true,
+              attachmentsLoadedForCurrentPrompt: false,
+            })
+          }
+          actor.send({
+            type: ZookeeperManagerTransitions.ResponseReceive,
+            response,
+          })
+          expect(actor.getSnapshot().context).toMatchObject({
+            awaitingResponse,
+            attachmentsLoadedForCurrentPrompt: true,
+          })
+        } finally {
+          actor.stop()
+        }
+      }
+    )
+  })
+
   describe('attachment fetching', () => {
     const attachmentRef: AttachmentRef = {
       prompt_id: '00000000-0000-4000-8000-000000000001',

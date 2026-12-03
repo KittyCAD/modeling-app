@@ -39,6 +39,7 @@ import {
   viewportRenderingOptions,
   type ViewportRendering,
 } from '@src/lib/settings/viewportRendering'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 const MS_IN_MINUTE = 1000 * 60
 
@@ -268,7 +269,7 @@ function createCoreSettings() {
        * needs its own kind of engine session.
        */
       useLocalRenderer: new Setting<boolean>({
-        defaultValue: false,
+        defaultValue: IS_STAGING_OR_DEBUG,
         hideOnLevel: 'project',
         description:
           'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',

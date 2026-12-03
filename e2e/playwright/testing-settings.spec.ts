@@ -687,9 +687,7 @@ test.describe(
               local ? localColor : streamColor
             )
           }
-          const toolbar = page
-            .locator('menu')
-            .filter({ hasText: 'Start Sketch' })
+          const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
           await test.step(`Test setup`, async () => {
             await page.emulateMedia({ colorScheme: 'light' })
@@ -733,7 +731,7 @@ test.describe(
 
     test(
       `Changing system theme preferences should not override fixed light theme`,
-      { tag: ['@macos', '@windows'] },
+      { tag: ['@macos', '@windows', '@streamRenderer'] },
       async ({ page, homePage, tronApp, scene: sceneFixture }) => {
         if (!tronApp) throwTronAppMissing()
 
@@ -753,7 +751,7 @@ test.describe(
         ) => {
           return sceneFixture.getGreatestPixDiff({ x: 1000, y: 200 }, color)
         }
-        const toolbar = page.locator('menu').filter({ hasText: 'Start Sketch' })
+        const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const codeMirrorContent = page
           .locator('.cm-content[data-language="kcl"]')
           .first()
@@ -818,6 +816,7 @@ test.describe(
 
     liveEngineTest(
       'Imported model scale grid toggles on off on in live video without executing KCL',
+      { tag: '@streamRenderer' },
       async ({ page, homePage, scene, cmdBar, tronApp, folderSetupFn }) => {
         test.setTimeout(90_000)
         if (!tronApp) throwTronAppMissing()
@@ -952,6 +951,7 @@ test.describe(
 
     liveEngineTest(
       'Changing backface color setting sends updated backface command to engine',
+      { tag: '@streamRenderer' },
       async ({ page, homePage, scene, editor, cmdBar }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
