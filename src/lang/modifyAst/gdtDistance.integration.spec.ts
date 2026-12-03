@@ -851,3 +851,137 @@ it('uses cylindrical face centers when face bounds point to the other side of th
     mock.mockRestore()
   }
 })
+
+it('uses endpoint midpoints for two vertically separated straight edges when edge bounds are unavailable', async () => {
+  const { instance, engineCommandManager, rustContext } =
+    await buildTheWorldAndNoEngineConnection()
+  const query = vi
+    .spyOn(engineCommandManager, 'sendSceneCommand')
+    .mockImplementation(async (req) => {
+      if (req.type !== 'modeling_cmd_req') throw new Error('Unexpected request')
+      const { cmd } = req
+      let response: OkModelingCmdResponse
+      if (cmd.type === 'curve_get_end_points') {
+        const z = cmd.curve_id === 'upper' ? 20 : 0
+        response = {
+          type: cmd.type,
+          data: { start: { x: -10, y: 0, z }, end: { x: 10, y: 0, z } },
+        }
+      } else if (cmd.type === 'curve_get_type') {
+        response = { type: cmd.type, data: { curve_type: 'line' } }
+      } else if (cmd.type === 'entity_get_parent_id') {
+        response = { type: cmd.type, data: { entity_id: 'body' } }
+      } else if (
+        cmd.type === 'bounding_box' &&
+        !cmd.entity_ids.some((id) => id === 'upper' || id === 'lower')
+      ) {
+        response = {
+          type: cmd.type,
+          data: {
+            center: { x: 0, y: 0, z: 10 },
+            dimensions: { x: 20, y: 5, z: 20 },
+          },
+        }
+      } else {
+        throw new Error('Individual edge bounds unavailable')
+      }
+      return {
+        success: true,
+        request_id: 'test',
+        resp: { type: 'modeling', data: { modeling_response: response } },
+      }
+    })
+  try {
+    const { frameDefaults } = await getDistanceFrameDefaults({
+      data: {
+        objects: {
+          graphSelections: ['lower', 'upper'].map((id) => ({
+            engineEntityId: id,
+            entityRef: {
+              type: 'edge',
+              side_faces: [`${id}-cap`, `${id}-wall`],
+            },
+          })),
+          otherSelections: [],
+        },
+      },
+      mode: 'between',
+      engineCommandManager,
+      wasmInstance: instance,
+      rustContext,
+    })
+    expect(frameDefaults[0].framePlane).toBe('XZ')
+    expect(query).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: {
+          type: 'bounding_box',
+          entity_ids: ['lower', 'upper'],
+          output_unit: 'mm',
+        },
+      })
+    )
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it('infers the same plane for graph and viewport references to opposite caps', async () => {
+  const { instance, engineCommandManager, rustContext } =
+    await buildTheWorldAndNoEngineConnection()
+  const ast = assertParse(
+    `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
+    instance
+  )
+  const { artifactGraph } = await enginelessExecutor(ast, rustContext)
+  const sweep = [...artifactGraph.values()].find((a) => a.type === 'sweep')
+  if (!sweep?.pathId) throw new Error('Missing sweep')
+  const graph: Selections = { graphSelections: [], otherSelections: [] }
+  const viewport: Selections = { graphSelections: [], otherSelections: [] }
+  for (const subType of ['start', 'end'] as const) {
+    artifactGraph.set(subType, {
+      type: 'cap',
+      id: subType,
+      subType,
+      sweepId: sweep.id,
+      pathIds: [sweep.pathId],
+      faceCodeRef: sweep.codeRef,
+      cmdId: sweep.id,
+      edgeCutEdgeIds: [],
+    })
+    const entityRef = { type: 'edge' as const, side_faces: [subType, 'wall'] }
+    const entityId = `${subType}-rim`
+    graph.graphSelections.push({ entityRef, engineEntityId: entityId })
+    viewport.otherSelections.push({
+      type: 'enginePrimitive',
+      entityId,
+      entityRef,
+      parentEntityId: sweep.id,
+      primitiveIndex: subType === 'start' ? 0 : 1,
+      primitiveType: 'edge',
+    })
+  }
+  const query = vi
+    .spyOn(engineCommandManager, 'sendSceneCommand')
+    .mockRejectedValue(new Error('Engine geometry unavailable'))
+  try {
+    const plane = async (objects: Selections) =>
+      (
+        await getDistanceFrameDefaults({
+          data: { objects },
+          mode: 'between',
+          artifactGraph,
+          engineCommandManager,
+          wasmInstance: instance,
+          rustContext,
+        })
+      ).frameDefaults[0].framePlane
+    expect(await plane(graph)).toBe('XZ')
+    expect(await plane(viewport)).toBe('XZ')
+  } finally {
+    query.mockRestore()
+  }
+})
