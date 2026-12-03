@@ -7,7 +7,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'shared SSAO and cloud rendering styles persist across reloads',
-  { tag: '@web' },
+  { tag: ['@web', '@browsers'] },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
     // Web settings live in OPFS; localStorage alone cannot select the renderer.
     // Start in stream mode with SSAO on; this test toggles local mid-run, so it
