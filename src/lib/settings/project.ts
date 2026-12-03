@@ -17,9 +17,12 @@ export interface ProjectSettingsTarget {
   readonly signal?: AbortSignal
 }
 
-/** Prepared values are published together with the project opening that supplies their lifetime. */
+/**
+ * Settings read before a project becomes active. `applyToSession` applies them
+ * to the settings actor and clears them when the project session ends.
+ */
 export interface PreparedProjectSettings {
-  publishForOpening: (lifetime: AbortSignal) => Error | undefined
+  applyToSession: (sessionLifetime: AbortSignal) => Error | undefined
 }
 
 /** Read the next project's settings without changing those used by the currently displayed project. */
@@ -33,18 +36,18 @@ export async function prepareProjectSettings(
   const settings = await load()
   await waitFor(actor, (state) => state.matches('idle'), { signal })
   signal.throwIfAborted()
-  let published = false
+  let applied = false
   return {
-    publishForOpening(lifetime) {
+    applyToSession(sessionLifetime) {
       if (
-        published ||
+        applied ||
         signal.aborted ||
-        lifetime.aborted ||
+        sessionLifetime.aborted ||
         actor.getSnapshot().status !== 'active' ||
         !actor.getSnapshot().matches('idle')
       )
         return new Error('Prepared project settings are no longer available')
-      published = true
+      applied = true
       // User edits may have finished saving during the project read. Keep those
       // values instead of restoring the user configuration read at its start.
       clearSettingsAtLevel(settings, 'user')
@@ -56,9 +59,9 @@ export async function prepareProjectSettings(
           'user'
         )
       )
-      const project = { ...target, signal: lifetime }
+      const project = { ...target, signal: sessionLifetime }
       actor.send({ type: 'Apply project settings', project, settings })
-      lifetime.addEventListener(
+      sessionLifetime.addEventListener(
         'abort',
         () => {
           if (actor.getSnapshot().context.currentProject === project)

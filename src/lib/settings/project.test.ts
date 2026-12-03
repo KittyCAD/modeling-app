@@ -56,7 +56,7 @@ async function setup() {
 }
 const target = { name: 'Part', path: '/projects/part', readWriteAccess: true }
 
-it('publishes the loaded project settings with an opening while keeping newer user edits', async () => {
+it('applies loaded settings to a project session while keeping newer user edits', async () => {
   const actor = await setup()
   let finishRead!: (settings: ReturnType<typeof createSettings>) => void
   const reading = new Promise<ReturnType<typeof createSettings>>((resolve) => {
@@ -78,18 +78,18 @@ it('publishes the loaded project settings with an opening while keeping newer us
   expect(
     actor.getSnapshot().context.modeling.defaultUnit.project
   ).toBeUndefined()
-  const opening = new AbortController()
-  expect(pending.publishForOpening(opening.signal)).toBeUndefined()
+  const session = new AbortController()
+  expect(pending.applyToSession(session.signal)).toBeUndefined()
   expect(actor.getSnapshot().context.app.theme.user).toBe('dark')
   expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
-  opening.abort()
+  session.abort()
   expect(
     actor.getSnapshot().context.modeling.defaultUnit.project
   ).toBeUndefined()
   expect(actor.getSnapshot().context.app.theme.user).toBe('dark')
 })
 
-it('does not publish settings whose navigation was cancelled during the read', async () => {
+it('does not apply settings whose navigation was cancelled during the read', async () => {
   const actor = await setup()
   const navigation = new AbortController()
   let finishRead!: (settings: ReturnType<typeof createSettings>) => void
@@ -108,7 +108,7 @@ it('does not publish settings whose navigation was cancelled during the read', a
   expect(actor.getSnapshot().context.currentProject).toBeUndefined()
 })
 
-it('keeps a replacement project when the previous opening closes', async () => {
+it('keeps a replacement project when the previous project session closes', async () => {
   const actor = await setup()
   const first = new AbortController()
   const second = new AbortController()
@@ -118,7 +118,7 @@ it('keeps a replacement project when the previous opening closes', async () => {
     async () => createSettings(),
     new AbortController().signal
   )
-  initial.publishForOpening(first.signal)
+  initial.applyToSession(first.signal)
   const loaded = createSettings()
   loaded.modeling.defaultUnit.project = 'ft'
   const replacement = await prepareProjectSettings(
@@ -127,7 +127,7 @@ it('keeps a replacement project when the previous opening closes', async () => {
     async () => loaded,
     new AbortController().signal
   )
-  replacement.publishForOpening(second.signal)
+  replacement.applyToSession(second.signal)
   first.abort()
   expect(actor.getSnapshot().context.currentProject?.path).toBe(
     '/projects/second'
@@ -135,16 +135,16 @@ it('keeps a replacement project when the previous opening closes', async () => {
   expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('ft')
 })
 
-it('saves project edits against the captured path and revocable opening', async () => {
+it('saves project edits using the captured path and project session lifetime', async () => {
   const actor = await setup()
-  const opening = new AbortController()
+  const session = new AbortController()
   const prepared = await prepareProjectSettings(
     actor,
     target,
     async () => createSettings(),
     new AbortController().signal
   )
-  prepared.publishForOpening(opening.signal)
+  prepared.applyToSession(session.signal)
   actor.send({
     type: 'set.modeling.defaultUnit',
     data: { level: 'project', value: 'in' },
@@ -160,7 +160,7 @@ it('saves project edits against the captured path and revocable opening', async 
     }),
     {},
     '/projects/part',
-    opening.signal
+    session.signal
   )
 })
 
@@ -174,7 +174,7 @@ it('loads read-only project values without allowing project edits or resets', as
     async () => loaded,
     new AbortController().signal
   )
-  prepared.publishForOpening(new AbortController().signal)
+  prepared.applyToSession(new AbortController().signal)
   actor.send({
     type: 'set.modeling.defaultUnit',
     data: { level: 'project', value: 'mm' },
@@ -195,7 +195,7 @@ it('rejects prepared settings after their settings actor has been disposed', asy
     new AbortController().signal
   )
   actor.stop()
-  expect(
-    prepared.publishForOpening(new AbortController().signal)
-  ).toBeInstanceOf(Error)
+  expect(prepared.applyToSession(new AbortController().signal)).toBeInstanceOf(
+    Error
+  )
 })

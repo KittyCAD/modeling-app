@@ -19,7 +19,7 @@ beforeAll(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-it('does not write project settings if their opening closes while its existing TOML is read', async () => {
+it('does not write settings after the project session closes during a TOML read', async () => {
   vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
   let finishRead!: (value: DeepPartial<ProjectConfiguration>) => void
   const reading = new Promise<DeepPartial<ProjectConfiguration>>((resolve) => {
@@ -31,7 +31,7 @@ it('does not write project settings if their opening closes while its existing T
   const write = vi
     .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
     .mockResolvedValue(undefined)
-  const opening = new AbortController()
+  const session = new AbortController()
   const settings = createSettings()
   settings.modeling.defaultUnit.project = 'in'
   const saving = saveSettings(
@@ -40,10 +40,10 @@ it('does not write project settings if their opening closes while its existing T
     settings,
     {},
     '/projects/first',
-    opening.signal
+    session.signal
   )
   await vi.waitFor(() => expect(read).toHaveBeenCalled())
-  opening.abort()
+  session.abort()
   finishRead({})
   await expect(saving).rejects.toBeInstanceOf(Error)
   expect(write).not.toHaveBeenCalled()
