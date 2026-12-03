@@ -85,13 +85,11 @@ function mockGeometry(
         throw new Error('Unexpected request')
       const response = respond(request.cmd)
       return response
-        ? [
-            {
-              success: true,
-              request_id: 'test',
-              resp: { type: 'modeling', data: { modeling_response: response } },
-            },
-          ]
+        ? {
+            success: true,
+            request_id: 'test',
+            resp: { type: 'modeling', data: { modeling_response: response } },
+          }
         : null
     })
 }
@@ -477,32 +475,79 @@ extrude(profileRegion, length = 10mm, tagEnd = $end)`,
   }
 })
 
-it('defers face setback to KCL even when the face center query has data', async () => {
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndNoEngineConnection()
-  const query = mockGeometry(engineCommandManager, (cmd) =>
-    cmd.type === 'face_get_center'
-      ? { type: cmd.type, data: { pos: { x: 10, y: 0, z: 0 } } }
-      : undefined
-  )
-  const target = (face_id: string): DistanceSelectionTarget => ({
-    isEdge: false,
-    selection: { entityRef: { type: 'face', face_id } },
-  })
-  try {
-    const { measurements } = await getDistanceFrameDefaults({
-      data: { fontSize: variableZero('label', instance) },
-      measurements: [{ targets: [target('from'), target('to')] }],
-      engineCommandManager,
-      wasmInstance: instance,
-      rustContext,
+it.each([
+  { kind: 'side-by-side top caps', y: 12, z: 0, plane: 'XY' },
+  { kind: 'stacked cylindrical walls', y: 0, z: 12, plane: 'XZ' },
+])(
+  'infers the plane for $kind and leaves the setback to KCL',
+  async ({ kind, y, z, plane }) => {
+    const { instance, rustContext, kclManager, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    const ast = assertParse(
+      `@settings(kclVersion = 3.0)
+profile1 = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+support = offsetPlane(XY, offset = ${z}mm)
+profile2 = sketch(on = support) {
+  circle2 = circle(center = [0mm, ${y}mm], start = [4mm, ${y}mm])
+}
+region1 = region(segments = [profile1.circle1])
+region2 = region(segments = [profile2.circle2])
+extrude(region1, length = 5mm)
+extrude(region2, length = 5mm)`,
+      instance
+    )
+    const { artifactGraph } = await enginelessExecutor(ast, rustContext)
+    const caps = kind === 'side-by-side top caps'
+    const faces = [...artifactGraph.values()]
+      .filter((a) => a.type === 'sweep')
+      .map((sweep, index) => {
+        if (caps) return cap(artifactGraph, sweep, 'end')
+        const segment = [...artifactGraph.values()].find(
+          (a) =>
+            a.type === 'segment' &&
+            getSketchSegmentName(ast, a.id, artifactGraph, instance) ===
+              'circle' + (index + 1)
+        )
+        if (!segment) throw new Error('Missing cylinder wall')
+        return wall(artifactGraph, sweep, segment)
+      })
+    expect(faces).toHaveLength(2)
+    kclManager.artifactGraph = artifactGraph
+    const height = caps ? 5 : 2.5
+    const query = mockGeometry(engineCommandManager, (cmd) => {
+      if (cmd.type === 'face_get_center') {
+        const pos =
+          cmd.object_id === faces[0]
+            ? { x: 0, y: 0, z: height }
+            : { x: 0, y, z: height + z }
+        return { type: cmd.type, data: { pos } }
+      }
     })
-    expect(measurements[0].framePosition).toBeUndefined()
-    expect(query).not.toHaveBeenCalled()
-  } finally {
-    query.mockRestore()
+    try {
+      const result = await modelingCommandCodemods['GDT Distance'].run({
+        ast,
+        kclManager,
+        wasmInstance: instance,
+        args: {
+          objects: {
+            graphSelections: faces.map((face_id) => ({
+              entityRef: { type: 'face', face_id },
+            })),
+            otherSelections: [],
+          },
+        },
+      })
+      if (result instanceof Error) throw result
+      const code = recast(result.modifiedAst, instance)
+      expect(code).toContain('framePlane = ' + plane)
+      expect(code).not.toContain('framePosition =')
+    } finally {
+      query.mockRestore()
+    }
   }
-})
+)
 
 it('uses endpoint midpoints to infer the plane when straight edge bounds are missing', async () => {
   const { instance, engineCommandManager, rustContext } =

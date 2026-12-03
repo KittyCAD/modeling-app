@@ -8,7 +8,6 @@ import type {
   RegionGetResolvableIntersectionInfo,
   WebSocketRequest,
 } from '@kittycad/lib'
-import { queryModelingCommand } from '@src/lib/engineConnection/utils'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import type { Object3D } from 'three'
 import { Mesh } from 'three'
@@ -176,13 +175,18 @@ async function getParentEntityIdForEntity(
   entityId: string,
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<string | undefined> {
-  const response = await queryModelingCommand(engineCommandManager, {
-    type: 'entity_get_parent_id',
-    entity_id: entityId,
+  const parentResponse = await engineCommandManager.sendSceneCommand({
+    type: 'modeling_cmd_req',
+    cmd_id: uuidv4(),
+    cmd: {
+      type: 'entity_get_parent_id',
+      entity_id: entityId,
+    },
   })
-  return response?.type === 'entity_get_parent_id'
-    ? response.data.entity_id
-    : undefined
+  if (!isModelingResponse(parentResponse)) return undefined
+  const parentIdResponse = parentResponse.resp.data.modeling_response
+  if (parentIdResponse.type !== 'entity_get_parent_id') return undefined
+  return parentIdResponse.data.entity_id
 }
 
 /**
@@ -400,12 +404,21 @@ export async function getPrimitiveSelectionForEntity(
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   artifactGraph: ArtifactGraph
 ): Promise<EnginePrimitiveSelection | null> {
-  const response = await queryModelingCommand(engineCommandManager, {
-    type: 'entity_get_primitive_index',
-    entity_id: entityId,
+  const websocketResponse = await engineCommandManager.sendSceneCommand({
+    type: 'modeling_cmd_req',
+    cmd_id: uuidv4(),
+    cmd: {
+      type: 'entity_get_primitive_index',
+      entity_id: entityId,
+    },
   })
-  if (response?.type !== 'entity_get_primitive_index') return null
-  const entityGetPrimitiveIndex = response.data
+
+  if (!isModelingResponse(websocketResponse)) return null
+
+  const primitiveIndexResponse = websocketResponse.resp.data.modeling_response
+  if (primitiveIndexResponse?.type !== 'entity_get_primitive_index') return null
+
+  const entityGetPrimitiveIndex = primitiveIndexResponse.data
 
   const parentEntityId = await resolveSweepParentEntityIdForEdge(
     entityId,
