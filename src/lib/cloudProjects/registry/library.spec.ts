@@ -47,6 +47,7 @@ import {
   type RouterRegistryService,
 } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -163,20 +164,27 @@ it.each(['success', 'failure'] as const)(
     const libraryTypes = registry.observe(projectLibraryTypesFacet)
     const libraries = () => libraryTypes.value.get('cloud')?.libraries ?? []
     await vi.waitFor(() => expect(libraries()).toHaveLength(2))
+    const personalCloud = libraries().find(
+      ({ id }) => id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+    )!
     const library = libraries().find(
       (library) => library.id === 'cloud-library-empty'
     )!
     const Menu = registry.get(projectLibraryTypesFacet).get('cloud')!
       .homeContextMenu!
     const menuTargetElement = createRef<HTMLDivElement>()
-    const view = render(
+    const libraryMenu = (library: typeof personalCloud) =>
       createElement(
         Fragment,
         null,
-        createElement('div', { ref: menuTargetElement }, 'Designs'),
+        createElement('div', { ref: menuTargetElement }, library.title),
         createElement(Menu, { library, projects: [], menuTargetElement })
       )
-    )
+    const view = render(libraryMenu(personalCloud))
+    fireEvent.contextMenu(screen.getByText(personalCloud.title))
+    expect(screen.queryByRole('button', { name: /Rename library/ })).toBeNull()
+
+    view.rerender(libraryMenu(library))
     fireEvent.contextMenu(screen.getByText('Designs'))
     expect(screen.queryByRole('button', { name: /Delete library/ })).toBeNull()
     await act(async () => {

@@ -77,6 +77,9 @@ import {
   type Factory,
 } from 'plankton'
 
+const RENAME_LIBRARY_OFFLINE_MESSAGE =
+  'Connect to the internet to rename this library.'
+
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
   dependencies: {
@@ -384,8 +387,7 @@ export default defineFactory({
     const renameLibraryCommand = () =>
       createCloudLibraryRenameCommand({
         renameLibrary: async (id, name, revision) => {
-          if (isOffline())
-            return new Error('Connect to the internet to rename this library.')
+          if (isOffline()) return new Error(RENAME_LIBRARY_OFFLINE_MESSAGE)
           const library = remoteLibraries.peek().find((item) => item.id === id)
           const requestAuth = auth.peek()
           if (
@@ -427,7 +429,10 @@ export default defineFactory({
             toast.success(`Renamed library to "${updated.name}".`)
           } catch (error) {
             if (!isCurrentAccount()) return
-            if (error instanceof CloudApiError && error.status === 409)
+            if (
+              error instanceof CloudApiError &&
+              [403, 404, 409].includes(error.status)
+            )
               refreshCatalog.value += 1
             return isErr(error)
               ? error
@@ -478,6 +483,10 @@ export default defineFactory({
       )
       if (!remote) return null
       const onRename = () => {
+        if (isOffline()) {
+          toast.error(RENAME_LIBRARY_OFFLINE_MESSAGE)
+          return
+        }
         const commands = commandsInputs.commandSystemService.current.value
         if (commands)
           selectCommand(commands, {
