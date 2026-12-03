@@ -74,8 +74,9 @@ test(
         .getByRole('button', { name: 'Create an editable copy' })
     ).toBeVisible()
 
-    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
-    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const zookeeper = page.getByRole('main', {
+      name: 'Conversation workspace',
+    })
     const notice = zookeeper.getByRole('status')
     await expect(notice.getByText('This project is read-only')).toBeVisible()
     await expect(zookeeper.getByRole('alert')).toHaveCount(0)

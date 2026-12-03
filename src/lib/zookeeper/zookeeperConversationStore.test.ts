@@ -22,7 +22,7 @@ import {
   jsonToZookeeperConversations,
   makeProjectZookeeperConversationStore,
 } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { getZookeeperConversationMetadataFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
+import { getZookeeperConversationDetailsFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
 
 beforeEach(() => {
   fsMocks.readFile.mockReset()
@@ -74,12 +74,18 @@ describe('project-backed Zookeeper conversations', () => {
   const initialToml = `title = "Bracket"\n[settings.meta]\nid = "${projectId}"\n`
   let files: Map<string, string>
 
-  const store = (environment = 'zoo.dev') =>
-    makeProjectZookeeperConversationStore(
+  const store = (environment = 'zoo.dev') => {
+    const conversations = makeProjectZookeeperConversationStore(
       fsMocks as unknown as FileOperationsRegistryService,
       projectPath,
       environment
     )
+    return {
+      ...conversations,
+      getProjectConversationId: async (projectId: string) =>
+        (await conversations.readHistory(projectId)).latestId,
+    }
+  }
 
   beforeEach(() => {
     files = new Map([
@@ -105,7 +111,7 @@ describe('project-backed Zookeeper conversations', () => {
     const syncedToml = files.get(projectTomlPath)!
     expect(syncedToml).toContain('[zookeeper."zoo.dev"]')
     expect(
-      getZookeeperConversationMetadataFromProjectTomlContents(
+      getZookeeperConversationDetailsFromProjectTomlContents(
         syncedToml,
         'zoo.dev'
       )
@@ -162,45 +168,32 @@ describe('project-backed Zookeeper conversations', () => {
     }
   )
 
-  it.each([false, true])(
-    'keeps cleared history cleared on another device, with existing metadata: %s',
-    async (hasSavedConversation) => {
-      if (hasSavedConversation) {
-        await store().saveProjectConversationId({ projectId, conversationId })
-      }
-      await store().deleteProjectConversationId(projectId)
-      const clearedToml = files.get(projectTomlPath)!
-      expect(clearedToml).toContain('conversation_ids = []')
+  it('keeps persisted cleared history from restoring the legacy conversation', async () => {
+    const clearedToml = `${initialToml}
+[zookeeper."zoo.dev"]
+conversation_ids = []
+`
+    // Another device still has its own legacy mapping after receiving the TOML.
+    const legacy = JSON.stringify({ [projectId]: conversationId })
+    files.set(projectTomlPath, clearedToml)
+    files.set('/tmp/ml-conversations.json', legacy)
 
-      // Another device still has its own legacy mapping after receiving the TOML.
-      const legacy = JSON.stringify({ [projectId]: conversationId })
-      files = new Map([
-        [projectTomlPath, clearedToml],
-        ['/tmp/ml-conversations.json', legacy],
-      ])
-      fsMocks.writeFile.mockClear()
-      await expect(
-        store().getProjectConversationId(projectId)
-      ).resolves.toBeUndefined()
-      await store().deleteProjectConversationId(projectId)
-      expect(fsMocks.writeFile).not.toHaveBeenCalled()
+    await expect(
+      store().getProjectConversationId(projectId)
+    ).resolves.toBeUndefined()
+    expect(fsMocks.readFile.mock.calls).toEqual([[projectTomlPath]])
+    expect(fsMocks.writeFile).not.toHaveBeenCalled()
 
-      await store().saveProjectConversationId({
-        projectId,
-        conversationId: replacementId,
-      })
-      await expect(store().getProjectConversationId(projectId)).resolves.toBe(
-        replacementId
-      )
-      expect(
-        getZookeeperConversationMetadataFromProjectTomlContents(
-          files.get(projectTomlPath)!,
-          'zoo.dev'
-        )
-      ).toMatchObject({ conversationIds: [replacementId] })
-      expect(files.get('/tmp/ml-conversations.json')).toBe(legacy)
-    }
-  )
+    await store().saveProjectConversationId({
+      projectId,
+      conversationId: replacementId,
+    })
+    await expect(store().readHistory(projectId)).resolves.toMatchObject({
+      ids: [replacementId],
+      latestId: replacementId,
+    })
+    expect(files.get('/tmp/ml-conversations.json')).toBe(legacy)
+  })
 
   it('keeps environments separate without migrating an unscoped mapping into a second environment', async () => {
     files.set(
@@ -222,18 +215,11 @@ describe('project-backed Zookeeper conversations', () => {
       store('dev.zoo.dev').getProjectConversationId(projectId)
     ).resolves.toBe(replacementId)
     expect(
-      getZookeeperConversationMetadataFromProjectTomlContents(
+      getZookeeperConversationDetailsFromProjectTomlContents(
         files.get(projectTomlPath)!,
         'dev.zoo.dev'
       )
     ).toMatchObject({ conversationIds: [replacementId] })
-    await store('dev.zoo.dev').deleteProjectConversationId(projectId)
-    await expect(
-      store('dev.zoo.dev').getProjectConversationId(projectId)
-    ).resolves.toBeUndefined()
-    await expect(store().getProjectConversationId(projectId)).resolves.toBe(
-      conversationId
-    )
   })
 
   it('appends new IDs without duplicating or reordering existing conversations', async () => {
@@ -244,7 +230,7 @@ describe('project-backed Zookeeper conversations', () => {
     })
     const contents = files.get(projectTomlPath)!
     expect(
-      getZookeeperConversationMetadataFromProjectTomlContents(
+      getZookeeperConversationDetailsFromProjectTomlContents(
         contents,
         'zoo.dev'
       )
@@ -263,7 +249,7 @@ describe('project-backed Zookeeper conversations', () => {
     expect(fsMocks.writeFile).not.toHaveBeenCalled()
   })
 
-  it('serializes saves and clear so a pending save cannot restore cleared history', async () => {
+  it('serializes overlapping saves so both conversations remain available', async () => {
     const write = deferred<undefined>()
     fsMocks.writeFile.mockImplementationOnce(
       async (path: string, contents: string) => {
@@ -276,24 +262,16 @@ describe('project-backed Zookeeper conversations', () => {
       conversationId,
     })
     await vi.waitFor(() => expect(fsMocks.writeFile).toHaveBeenCalledOnce())
-    const clearing = store().deleteProjectConversationId(projectId)
-    const cleared = store().getProjectConversationId(projectId)
     const nextChat = store().saveProjectConversationId({
       projectId,
       conversationId: replacementId,
     })
     write.resolve(undefined)
-    await Promise.all([saving, clearing, nextChat])
-    await expect(cleared).resolves.toBeUndefined()
-    await expect(store().getProjectConversationId(projectId)).resolves.toBe(
-      replacementId
-    )
-    expect(
-      getZookeeperConversationMetadataFromProjectTomlContents(
-        files.get(projectTomlPath)!,
-        'zoo.dev'
-      )
-    ).toMatchObject({ conversationIds: [replacementId] })
+    await Promise.all([saving, nextChat])
+    await expect(store().readHistory(projectId)).resolves.toMatchObject({
+      ids: [conversationId, replacementId],
+      latestId: replacementId,
+    })
   })
 
   it('resumes the legacy conversation even when writing project.toml fails', async () => {
@@ -318,21 +296,20 @@ describe('project-backed Zookeeper conversations', () => {
     }
   })
 
-  it('keeps the saved conversation when clearing fails and supports retry', async () => {
+  it('keeps the saved conversation when an append fails and supports retry', async () => {
     await store().saveProjectConversationId({ projectId, conversationId })
     const contents = files.get(projectTomlPath)
+    const next = { projectId, conversationId: replacementId }
     fsMocks.writeFile.mockRejectedValueOnce(new Error('Permission denied'))
-    await expect(
-      store().deleteProjectConversationId(projectId)
-    ).rejects.toThrow('Permission denied')
-    expect(files.get(projectTomlPath)).toBe(contents)
-    await expect(store().getProjectConversationId(projectId)).resolves.toBe(
-      conversationId
+    await expect(store().saveProjectConversationId(next)).rejects.toThrow(
+      'Permission denied'
     )
-    await store().deleteProjectConversationId(projectId)
-    await expect(
-      store().getProjectConversationId(projectId)
-    ).resolves.toBeUndefined()
+    expect(files.get(projectTomlPath)).toBe(contents)
+    await store().saveProjectConversationId(next)
+    await expect(store().readHistory(projectId)).resolves.toMatchObject({
+      ids: [conversationId, replacementId],
+      latestId: replacementId,
+    })
   })
 
   it.each(['missing', 'unreadable', 'corrupt'])(

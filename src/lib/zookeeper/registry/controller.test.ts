@@ -130,7 +130,12 @@ function createSnapshot(
     },
     matches: (expected: unknown) => {
       if (typeof expected === 'object' && expected !== null) {
-        return state === 'ready-await'
+        const request = (expected as { ready?: { request?: string } }).ready
+          ?.request
+        return (
+          request !== ZookeeperManagerTransitions.MessageSend &&
+          state === 'ready-await'
+        )
       }
       if (expected === S.Await) {
         return state === 'await'
@@ -213,9 +218,11 @@ function createHarness({
 
   const billingSend = vi.fn()
   const conversationStore: ZookeeperConversationStore = {
-    deleteProjectConversationId: vi.fn().mockResolvedValue(undefined),
-    getProjectConversationId: vi.fn().mockReturnValue(storeGet),
+    readHistory: vi.fn(() =>
+      storeGet.then((latestId) => ({ ids: [], summaries: new Map(), latestId }))
+    ),
     saveProjectConversationId: vi.fn().mockResolvedValue(undefined),
+    saveProjectConversationSummary: vi.fn().mockResolvedValue(undefined),
   }
   const project: Project = createProjectForTest(projectPath, {
     default_file: `${projectPath}/main.kcl`,
@@ -1006,32 +1013,18 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
-  it('deletes persisted state before closing and starts one fresh conversation', async () => {
+  it('starts one fresh conversation while preserving saved history', async () => {
     const lookup = Promise.withResolvers<string | undefined>()
-    const deletion = Promise.withResolvers<undefined>()
     const { actor, controller, conversationStore } = createHarness({
       actorContext: { awaitingResponse: true },
       storeGet: lookup.promise,
     })
-    vi.mocked(
-      conversationStore.deleteProjectConversationId
-    ).mockReturnValueOnce(deletion.promise)
-    controller.sendOrQueue('queued before clear', undefined, [])
-
-    const clearPromise = controller.clearConversation()
-
-    expect(controller.isClearingChat.value).toBe(true)
-    expect(
-      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
-    ).toHaveLength(0)
-
-    deletion.resolve(undefined)
-    await clearPromise
+    controller.sendOrQueue('queued before switching', undefined, [])
+    await controller.startConversation()
     lookup.resolve(undefined)
 
-    expect(conversationStore.deleteProjectConversationId).toHaveBeenCalledWith(
-      projectId
-    )
+    expect(controller.isClearingChat.value).toBe(true)
+    expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
     ).toHaveLength(1)
@@ -1053,14 +1046,9 @@ describe('Zookeeper session controller', () => {
     ])
   })
 
-  it('does not let an old-conversation snapshot cancel a clear', async () => {
-    const deletion = Promise.withResolvers<undefined>()
+  it('does not let an old-conversation snapshot cancel a switch', async () => {
     const { actor, controller, conversationStore } = createHarness()
-    vi.mocked(
-      conversationStore.deleteProjectConversationId
-    ).mockReturnValueOnce(deletion.promise)
-
-    const clearPromise = controller.clearConversation()
+    await controller.startConversation()
     actor.emit('other', {
       conversation: { exchanges: [] },
       conversationId: 'old-conversation',
@@ -1068,28 +1056,18 @@ describe('Zookeeper session controller', () => {
 
     expect(controller.isClearingChat.value).toBe(true)
     expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
-
-    deletion.resolve(undefined)
-    await clearPromise
-
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
     ).toHaveLength(1)
   })
 
-  it('cancels a prompt being collected when clear starts', async () => {
+  it('cancels a prompt being collected when a conversation switch starts', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
-    const deletion = Promise.withResolvers<undefined>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
-    const { actor, controller, conversationStore } = createHarness({
-      actorState: 'ready-await',
-    })
-    vi.mocked(
-      conversationStore.deleteProjectConversationId
-    ).mockReturnValueOnce(deletion.promise)
+    const { actor, controller } = createHarness({ actorState: 'ready-await' })
 
     controller.sendOrQueue('do not send this', undefined, [])
-    const clearPromise = controller.clearConversation()
+    await controller.startConversation()
     collectedFiles.resolve([])
     await flushPromises()
 
@@ -1097,8 +1075,6 @@ describe('Zookeeper session controller', () => {
       sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
     ).toHaveLength(0)
 
-    deletion.resolve(undefined)
-    await clearPromise
     actor.emit('await')
     await flushPromises()
 
@@ -1114,7 +1090,7 @@ describe('Zookeeper session controller', () => {
     const { actor, controller } = createHarness({ actorState: 'ready-await' })
 
     controller.sendOrQueue('old prompt', undefined, [])
-    await controller.clearConversation()
+    await controller.startConversation()
     actor.emit('await')
     await flushPromises()
     actor.emit('ready-await')
@@ -1129,29 +1105,22 @@ describe('Zookeeper session controller', () => {
     })
   })
 
-  it('cancels an interrupted-turn collection when clear starts', async () => {
+  it('cancels an interrupted-turn collection when a conversation switch starts', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
-    const deletion = Promise.withResolvers<undefined>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
-    const { actor, controller, conversationStore } = createHarness()
-    vi.mocked(
-      conversationStore.deleteProjectConversationId
-    ).mockReturnValueOnce(deletion.promise)
+    const { actor, controller } = createHarness()
     actor.emit('wait-for-continue-check', {
       conversation: interruptedConversation,
     })
     controller.resumeInterruptedTurn()
 
-    const clearPromise = controller.clearConversation()
+    await controller.startConversation()
     collectedFiles.resolve([])
     await flushPromises()
 
     expect(
       sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
     ).toHaveLength(0)
-
-    deletion.resolve(undefined)
-    await clearPromise
   })
 
   it('drops a stale ContinueCheck after project ownership changes', async () => {
@@ -1563,29 +1532,23 @@ describe('Zookeeper session controller', () => {
 
   it('drains pending conversation persistence on dispose', async () => {
     const save = Promise.withResolvers<undefined>()
-    const deletion = Promise.withResolvers<undefined>()
     const { actor, controller, conversationStore } = createHarness()
     vi.mocked(conversationStore.saveProjectConversationId).mockReturnValueOnce(
       save.promise
     )
-    vi.mocked(
-      conversationStore.deleteProjectConversationId
-    ).mockReturnValueOnce(deletion.promise)
 
     actor.emit('other', { conversationId: 'conversation-id' })
-    const clear = controller.clearConversation()
     const disposal = controller.dispose()
     let disposed = false
     void disposal.then(() => {
       disposed = true
     })
 
-    save.resolve(undefined)
     await flushPromises()
     expect(disposed).toBe(false)
 
-    deletion.resolve(undefined)
-    await Promise.all([clear, disposal])
+    save.resolve(undefined)
+    await disposal
     expect(disposed).toBe(true)
   })
 
@@ -1598,8 +1561,8 @@ describe('Zookeeper session controller', () => {
       awaitingResponse: true,
       conversationId: 'active-conversation',
     })
-    const lookupCount = vi.mocked(conversationStore.getProjectConversationId)
-      .mock.calls.length
+    const lookupCount = vi.mocked(conversationStore.readHistory).mock.calls
+      .length
     actor.send.mockClear()
     billingSend.mockClear()
 
@@ -1617,9 +1580,7 @@ describe('Zookeeper session controller', () => {
     expect(workerMocks.histories[0].dispose).toHaveBeenCalledOnce()
     expect(workerMocks.processors[0].dispose).toHaveBeenCalledOnce()
     expect(actor.send).not.toHaveBeenCalled()
-    expect(conversationStore.getProjectConversationId).toHaveBeenCalledTimes(
-      lookupCount
-    )
+    expect(conversationStore.readHistory).toHaveBeenCalledTimes(lookupCount)
     expect(billingSend.mock.calls.map(([event]) => event)).toEqual([
       { type: BillingTransition.UsageEnded },
       { type: BillingTransition.Update, apiToken: 'initial-token' },

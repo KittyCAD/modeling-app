@@ -3,10 +3,8 @@ import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButt
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
 import {
   ZookeeperNotice,
@@ -18,30 +16,30 @@ import {
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
-export function ZookeeperConversationPaneWrapper(
-  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
-    (
-      | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
-      | { controller?: never; readOnlyProjectPath: string }
-    )
-) {
+export function ZookeeperConversationPanel({
+  controller,
+  title,
+  onClose,
+  readOnlyProjectPath,
+}: {
+  title: string
+  onClose?: () => void
+} & (
+  | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
+  | { controller?: never; readOnlyProjectPath: string }
+)) {
   const { auth, settings, registry } = useApp()
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
-  const { context: contextModeling } = useModelingContext()
-  const { controller } = props
 
   return (
-    <LayoutPanel
-      title={props.layout.label}
-      id={`${props.layout.id}-pane`}
-      className="border-none"
-    >
+    <LayoutPanel title={title} id="zookeeper-app-pane" className="border-none">
       <LayoutPanelHeader
-        id={props.layout.id}
+        id="zookeeper-app"
         icon="sparkles"
         title="Zookeeper"
-        onClose={props.onClose}
+        onClose={onClose}
+        closeLabel="Close conversation workspace"
         Menu={
           controller && <ZookeeperConversationMenu actor={controller.actor} />
         }
@@ -49,7 +47,7 @@ export function ZookeeperConversationPaneWrapper(
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
-          selectionRanges={contextModeling.selectionRanges}
+          selectionRanges={null}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}
           onMlCopilotModeChange={(mode) => {
@@ -68,7 +66,7 @@ export function ZookeeperConversationPaneWrapper(
           >
             <CreateEditableCopyButton
               registry={registry}
-              projectPath={props.readOnlyProjectPath}
+              projectPath={readOnlyProjectPath}
               className={getActionButtonClasses({
                 className: zookeeperNoticeActionClassName,
               })}

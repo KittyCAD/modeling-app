@@ -1,5 +1,4 @@
 import { defaultLayoutConfig } from '@src/lib/layout/configs/default'
-import { zookeeperFocusConfig } from '@src/lib/layout/configs/zookeeperFocus'
 
 /**
  * Layouts that can be loaded by the user at runtime
@@ -7,8 +6,9 @@ import { zookeeperFocusConfig } from '@src/lib/layout/configs/zookeeperFocus'
  */
 const userLoadableLayouts = Object.freeze({
   default: defaultLayoutConfig,
-  zookeeper: zookeeperFocusConfig,
-  ttc: zookeeperFocusConfig,
+  /** Legacy layout name; Zookeeper now opens from the app rail. */
+  zookeeper: defaultLayoutConfig,
+  ttc: defaultLayoutConfig,
 })
 
 function isUserLoadableLayoutKey(

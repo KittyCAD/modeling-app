@@ -31,7 +31,7 @@ import { capitaliseFC, isArray, throttle } from '@src/lib/utils'
 import type React from 'react'
 
 /** Most recent layout system version */
-export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v5'
+export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v6'
 
 export const defaultLayout = defaultLayoutConfig
 
@@ -1156,6 +1156,63 @@ function getLayoutMigrations(): LayoutMigrationMap {
                   })
                 }
                 return layout
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'v5',
+      {
+        newVersion: 'v6',
+        transformationSets: [
+          {
+            matcher: (layout) =>
+              layout.type === LayoutType.Simple &&
+              layout.areaType === AreaType.Zookeeper,
+            transformations: [() => null],
+          },
+          {
+            matcher: (layout) => layout.type === LayoutType.Panes,
+            transformations: [
+              (layout) => {
+                if (layout.type !== LayoutType.Panes) return layout
+                if (layout.id === DefaultLayoutToolbarID.Left)
+                  return { ...layout, side: 'inline-end' }
+                if (
+                  layout.id === DefaultLayoutToolbarID.Right &&
+                  !layout.children.length
+                )
+                  return null
+                return layout
+              },
+            ],
+          },
+          {
+            matcher: (layout) =>
+              layout.type === LayoutType.Splits &&
+              layout.id === 'default' &&
+              layout.children.length === 2,
+            transformations: [
+              (layout) => {
+                if (layout.type !== LayoutType.Splits) {
+                  return layout
+                }
+                const scene = layout.children.find(
+                  (child) => child.id === 'modeling-scene'
+                )
+                const tools = layout.children.find(
+                  (child) => child.id === DefaultLayoutToolbarID.Left
+                )
+                if (!scene || !tools) {
+                  return layout
+                }
+                return {
+                  ...layout,
+                  children: [scene, tools],
+                  sizes: layout.orientation === 'inline' ? [70, 30] : [50, 50],
+                }
               },
             ],
           },

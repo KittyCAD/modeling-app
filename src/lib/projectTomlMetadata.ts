@@ -7,6 +7,7 @@ import {
 } from 'smol-toml'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { isErr } from '@src/lib/trap'
+import type { SavedConversationState } from '@src/lib/zookeeper/conversationStatus'
 
 function parseProjectToml(contents: string): TomlTable | undefined {
   try {
@@ -191,18 +192,20 @@ export function setProjectIdInProjectTomlContents(
   return stringifyProjectToml(table)
 }
 
-export function getZookeeperConversationMetadataFromProjectTomlContents(
-  contents: string,
+interface ConversationMetadata {
+  conversationIds: string[]
+  canMigrateLegacyConversation: boolean
+  environment?: TomlTable
+}
+
+function readConversationMetadata(
+  table: TomlTable | undefined,
   environmentName: string
-):
-  | { conversationIds: string[]; canMigrateLegacyConversation: boolean }
-  | Error {
-  const table = parseProjectToml(contents)
-  if (!table) {
+): ConversationMetadata | Error {
+  if (!table)
     return new Error(
       'Unable to parse project.toml while reading Zookeeper conversation'
     )
-  }
   if (table.zookeeper === undefined) {
     return { conversationIds: [], canMigrateLegacyConversation: true }
   }
@@ -229,7 +232,8 @@ export function getZookeeperConversationMetadataFromProjectTomlContents(
   }
   return {
     conversationIds,
-    // An explicit list, including [], is authoritative over the legacy JSON mapping.
+    environment,
+    // Keep an empty list so another device cannot restore the cleared legacy mapping.
     canMigrateLegacyConversation:
       environment.conversation_ids === undefined &&
       Object.keys(zookeeper).length === 1,
@@ -239,23 +243,17 @@ export function getZookeeperConversationMetadataFromProjectTomlContents(
 export function setZookeeperConversationInProjectTomlContents(
   contents: string,
   environmentName: string,
-  conversationId: string | undefined
+  conversationId: string
 ): string | Error {
-  const current = getZookeeperConversationMetadataFromProjectTomlContents(
-    contents,
-    environmentName
-  )
-  if (isErr(current)) {
-    return current
-  }
-  if (conversationId !== undefined && !REGEXP_UUIDV4.test(conversationId)) {
-    return new Error('Invalid Zookeeper conversation ID')
-  }
   const table = parseProjectToml(contents)
-  if (!table) {
+  if (!table)
     return new Error(
-      'Unable to parse project.toml while saving Zookeeper conversation'
+      'Unable to parse project.toml while reading Zookeeper conversation'
     )
+  const current = readConversationMetadata(table, environmentName)
+  if (isErr(current)) return current
+  if (!REGEXP_UUIDV4.test(conversationId)) {
+    return new Error('Invalid Zookeeper conversation ID')
   }
   if (!isTomlTable(table.zookeeper)) {
     table.zookeeper = {}
@@ -266,17 +264,123 @@ export function setZookeeperConversationInProjectTomlContents(
   }
   const environment = zookeeper[environmentName]
   const { conversationIds } = current
-  const alreadySaved =
-    conversationId === undefined
-      ? conversationIds.length === 0
-      : conversationIds.includes(conversationId)
-  if (alreadySaved && environment.conversation_ids !== undefined) {
-    return contents
-  }
-  // Keep an empty list so another device cannot restore the cleared legacy mapping.
-  environment.conversation_ids =
-    conversationId === undefined ? [] : [...conversationIds, conversationId]
+  if (conversationIds.includes(conversationId)) return contents
+  environment.conversation_ids = [...conversationIds, conversationId]
   return stringifyProjectToml(table)
+}
+
+function readConversationSummaries(metadata: ConversationMetadata) {
+  const summaries = metadata.environment?.conversation_summaries
+  if (summaries === undefined) return new Map()
+  if (!isTomlTable(summaries)) {
+    return new Error('Invalid Zookeeper conversation summaries in project.toml')
+  }
+  const savedIds = new Set(metadata.conversationIds)
+  const result = new Map<string, string>()
+  for (const [id, summary] of Object.entries(summaries)) {
+    if (savedIds.has(id) && typeof summary === 'string' && summary.trim()) {
+      result.set(id, summary)
+    }
+  }
+  return result
+}
+
+export function setZookeeperConversationSummaryInProjectTomlContents(
+  contents: string,
+  environmentName: string,
+  conversationId: string,
+  summary: string,
+  state: SavedConversationState
+): string | Error {
+  const table = parseProjectToml(contents)
+  if (!table)
+    return new Error(
+      'Unable to parse project.toml while reading Zookeeper conversation'
+    )
+  const metadata = readConversationMetadata(table, environmentName)
+  if (isErr(metadata)) return metadata
+  if (!metadata.conversationIds.includes(conversationId)) {
+    return new Error('Cannot summarize an unsaved Zookeeper conversation')
+  }
+  const shortSummary = summary.trim().slice(0, 140)
+  if (!shortSummary) return new Error('Zookeeper summary is empty')
+  const environment = metadata.environment
+  if (!environment) return new Error('Unable to update Zookeeper summaries')
+  const summaries = environment.conversation_summaries
+  if (summaries !== undefined && !isTomlTable(summaries)) {
+    return new Error('Invalid Zookeeper conversation summaries in project.toml')
+  }
+  const states = environment.conversation_states
+  if (states !== undefined && !isTomlTable(states)) {
+    return new Error('Invalid Zookeeper conversation states in project.toml')
+  }
+  environment.conversation_summaries = {
+    ...(summaries ?? {}),
+    [conversationId]: shortSummary,
+  }
+  environment.conversation_states = {
+    ...(states ?? {}),
+    [conversationId]: {
+      status: state.status,
+      updated_at: state.updatedAt,
+      ...(state.status === 'question' && state.question
+        ? { question: state.question }
+        : {}),
+    },
+  }
+  return stringifyProjectToml(table)
+}
+
+function readConversationStates(metadata: ConversationMetadata) {
+  const states = metadata.environment?.conversation_states
+  const result = new Map<string, SavedConversationState>()
+  if (states === undefined) return result
+  if (!isTomlTable(states))
+    return new Error('Invalid Zookeeper conversation states in project.toml')
+  for (const id of metadata.conversationIds) {
+    const state = states[id]
+    if (!isTomlTable(state)) continue
+    const status = state.status
+    if (
+      status !== 'idle' &&
+      status !== 'working' &&
+      status !== 'complete' &&
+      status !== 'question' &&
+      status !== 'interrupted' &&
+      status !== 'error'
+    )
+      continue
+    if (
+      typeof state.updated_at !== 'number' ||
+      !Number.isFinite(state.updated_at)
+    )
+      continue
+    result.set(id, {
+      status,
+      updatedAt: state.updated_at,
+      ...(status === 'question' && typeof state.question === 'string'
+        ? { question: state.question }
+        : {}),
+    })
+  }
+  return result
+}
+
+export function getZookeeperConversationDetailsFromProjectTomlContents(
+  contents: string,
+  environmentName: string
+) {
+  const metadata = readConversationMetadata(
+    parseProjectToml(contents),
+    environmentName
+  )
+  if (isErr(metadata)) return metadata
+  return {
+    conversationIds: metadata.conversationIds,
+    canMigrateLegacyConversation: metadata.canMigrateLegacyConversation,
+    summaries: readConversationSummaries(metadata),
+    states: readConversationStates(metadata),
+  }
 }
 
 export function setProjectTitleInProjectTomlContents(

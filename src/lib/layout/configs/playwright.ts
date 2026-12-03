@@ -3,12 +3,11 @@ import type { Layout } from '@src/lib/layout/types'
 
 /**
  * The Playwright testing layout has:
- * - a left (in LTR languages) sidebar with:
+ * - a right (in LTR languages) sidebar with:
  *   - Feature tree (open)
  *   - code
  *   - variables
  *   - debug
- *   - Zookeeper
  * - the modeling view
  */
 export const playwrightLayoutConfig = {
@@ -17,13 +16,19 @@ export const playwrightLayoutConfig = {
   type: 'split',
   orientation: 'inline',
   /** Chosen merely to match existing snapshots as closely as possible */
-  sizes: [46, 54],
+  sizes: [54, 46],
   children: [
+    {
+      id: 'modeling-scene',
+      label: 'Modeling scene',
+      type: 'simple',
+      areaType: 'modeling',
+    },
     {
       id: 'left-toolbar',
       label: 'left-toolbar',
       type: 'panes',
-      side: 'inline-start',
+      side: 'inline-end',
       activeIndices: [1],
       sizes: [100],
       splitOrientation: 'block',
@@ -86,13 +91,6 @@ export const playwrightLayoutConfig = {
           areaType: 'debug',
         },
         {
-          id: 'ttc',
-          label: 'Zookeeper',
-          type: 'simple',
-          areaType: 'ttc',
-          icon: 'sparkles',
-        },
-        {
           id: 'named-views',
           label: 'Views',
           type: 'simple',
@@ -115,12 +113,6 @@ export const playwrightLayoutConfig = {
           actionType: 'make',
         },
       ],
-    },
-    {
-      id: 'modeling-scene',
-      label: 'Modeling scene',
-      type: 'simple',
-      areaType: 'modeling',
     },
   ],
 } as unknown as Layout

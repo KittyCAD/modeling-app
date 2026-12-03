@@ -1,12 +1,10 @@
-import { AreaType, LayoutType } from '@src/lib/layout/types'
-import { ZookeeperConversationPaneWrapper } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
+import { ZookeeperConversationPanel } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   browserSaveFile: vi.fn(async () => undefined),
-  contextModeling: { selectionRanges: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
   paneProps: undefined as Record<string, unknown> | undefined,
@@ -80,10 +78,6 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversationPane', () => ({
   },
 }))
 
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({ context: mocks.contextModeling }),
-}))
-
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     auth: {
@@ -118,21 +112,16 @@ function renderWrapper(onClose = vi.fn()) {
   return {
     onClose,
     ...render(
-      <ZookeeperConversationPaneWrapper
+      <ZookeeperConversationPanel
         controller={controller}
-        layout={{
-          areaType: AreaType.Zookeeper,
-          id: 'zookeeper',
-          label: 'Zookeeper',
-          type: LayoutType.Simple,
-        }}
+        title="Zookeeper"
         onClose={onClose}
       />
     ),
   }
 }
 
-describe('ZookeeperConversationPaneWrapper', () => {
+describe('ZookeeperConversationPanel', () => {
   beforeEach(() => {
     mocks.browserSaveFile.mockClear()
     mocks.markdown.mockClear()
@@ -145,7 +134,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
 
     expect(screen.getByTestId('layout-panel')).toMatchObject({
       className: 'border-none',
-      id: 'zookeeper-pane',
+      id: 'zookeeper-app-pane',
       title: 'Zookeeper',
     })
     expect(screen.getByTestId('layout-panel-header')).toHaveAttribute(
@@ -158,7 +147,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
 
     expect(mocks.paneProps).toMatchObject({
       controller,
-      selectionRanges: mocks.contextModeling.selectionRanges,
+      selectionRanges: null,
       zookeeperMode: mocks.settings.app.zookeeperMode,
       userAvatarSrc: mocks.user.image,
     })

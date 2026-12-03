@@ -22,7 +22,10 @@ export const LayoutPanelHeader = ({
   title,
   Menu,
   onClose,
-}: Pick<LayoutPanelProps, 'id' | 'icon' | 'title' | 'Menu' | 'onClose'>) => {
+  closeLabel,
+}: Pick<LayoutPanelProps, 'id' | 'icon' | 'title' | 'Menu' | 'onClose'> & {
+  closeLabel?: string
+}) => {
   return (
     <div className={styles.header}>
       <div className="flex gap-2 items-center flex-1">
@@ -47,6 +50,7 @@ export const LayoutPanelHeader = ({
           }}
           className="!p-0 !bg-transparent hover:text-primary border-transparent dark:!border-transparent hover:!border-primary dark:hover:!border-chalkboard-70 !outline-none"
           onClick={onClose}
+          aria-label={closeLabel}
         >
           <Tooltip position="bottom-right">Close</Tooltip>
         </ActionButton>

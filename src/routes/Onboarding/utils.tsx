@@ -47,6 +47,7 @@ import {
 import { err, reportRejection, trap } from '@src/lib/trap'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import toast from 'react-hot-toast'
 
 // Get the 1-indexed step number of the current onboarding step
@@ -616,24 +617,28 @@ export function useOnboardingPanes(
   onMount: DefaultLayoutPaneID[] | undefined = [],
   onUnmount: DefaultLayoutPaneID[] | undefined = []
 ) {
-  const { layout } = useApp()
+  const { layout, registry } = useApp()
   useEffect(() => {
-    layout.set(
-      setOpenPanes(structuredClone(layout.get() || defaultLayout), onMount)
-    )
-
-    return () =>
+    const zookeeper = registry.optional(zookeeperHomeService)
+    const applyPanes = (panes: DefaultLayoutPaneID[]) => {
+      zookeeper?.setPaneOpen(panes.includes(DefaultLayoutPaneID.Zookeeper))
       layout.set(
-        setOpenPanes(structuredClone(layout.get() || defaultLayout), onUnmount)
+        setOpenPanes(
+          structuredClone(layout.get() || defaultLayout),
+          panes.filter((pane) => pane !== DefaultLayoutPaneID.Zookeeper)
+        )
       )
-  }, [onMount, onUnmount, layout])
+    }
+    applyPanes(onMount)
+    return () => applyPanes(onUnmount)
+  }, [onMount, onUnmount, layout, registry])
 }
 
 export function useApplyRememberedOnboardingWorkflow(
   pathname: string,
   onboardingStatus: OnboardingStatus
 ) {
-  const { layout } = useApp()
+  const { layout, registry } = useApp()
 
   useEffect(() => {
     if (!shouldApplyRememberedOnboardingWorkflow(pathname, onboardingStatus)) {
@@ -645,15 +650,21 @@ export function useApplyRememberedOnboardingWorkflow(
       return
     }
 
+    if (preferredOpenPanes.includes(DefaultLayoutPaneID.Zookeeper)) {
+      registry.optional(zookeeperHomeService)?.setPaneOpen(true)
+    }
+
     // Apply after onboarding is fully closed so step unmount cleanups cannot
     // overwrite the remembered workflow layout.
     layout.set(
       setOpenPanes(
         structuredClone(layout.get() || defaultLayout),
-        preferredOpenPanes
+        preferredOpenPanes.filter(
+          (pane) => pane !== DefaultLayoutPaneID.Zookeeper
+        )
       )
     )
-  }, [layout, onboardingStatus, pathname])
+  }, [layout, onboardingStatus, pathname, registry])
 }
 
 export function isModelingCmdGroupReady(

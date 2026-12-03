@@ -1,26 +1,44 @@
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { PROJECT_SETTINGS_FILE_NAME, REGEXP_UUIDV4 } from '@src/lib/constants'
-import { getAppSettingsFilePath } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   getProjectIdFromProjectTomlContents,
-  getZookeeperConversationMetadataFromProjectTomlContents,
+  getZookeeperConversationDetailsFromProjectTomlContents,
   setZookeeperConversationInProjectTomlContents,
+  setZookeeperConversationSummaryInProjectTomlContents,
 } from '@src/lib/projectTomlMetadata'
 import { isErr, reportRejection } from '@src/lib/trap'
+import type { SavedConversationState } from '@src/lib/zookeeper/conversationStatus'
 
 const ZOOKEEPER_CONVERSATIONS_FILE_NAME = 'ml-conversations.json'
 
 export type ZookeeperConversations = Map<string, string>
 
+export interface ProjectConversationOverview {
+  ids: readonly string[]
+  summaries: ReadonlyMap<string, string>
+  states: ReadonlyMap<string, SavedConversationState>
+}
+
+export interface ProjectConversationHistory {
+  ids: string[]
+  summaries: ReadonlyMap<string, string>
+  latestId: string | undefined
+}
+
 export interface ZookeeperConversationStore {
-  getProjectConversationId: (projectId: string) => Promise<string | undefined>
+  readHistory: (projectId: string) => Promise<ProjectConversationHistory>
   saveProjectConversationId: (args: {
     projectId: string
     conversationId: string
   }) => Promise<void>
-  deleteProjectConversationId: (projectId: string) => Promise<void>
+  saveProjectConversationSummary: (args: {
+    projectId: string
+    conversationId: string
+    summary: string
+    state: SavedConversationState
+  }) => Promise<void>
 }
 
 export const jsonToZookeeperConversations = (
@@ -47,14 +65,16 @@ export const jsonToZookeeperConversations = (
   return conversations
 }
 
-const getZookeeperConversationsFilePath = async () =>
-  fsZds.join(
+const getZookeeperConversationsFilePath = async () => {
+  const { getAppSettingsFilePath } = await import('@src/lib/desktop')
+  return fsZds.join(
     fsZds.dirname(await getAppSettingsFilePath()),
     ZOOKEEPER_CONVERSATIONS_FILE_NAME
   )
+}
 
 const readZookeeperConversations = async (
-  fileOperations: FileOperationsRegistryService
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
 ): Promise<ZookeeperConversations> => {
   try {
     const json = await readTextFile(
@@ -62,10 +82,55 @@ const readZookeeperConversations = async (
       await getZookeeperConversationsFilePath()
     )
     return jsonToZookeeperConversations(json ?? '')
-  } catch (error) {
-    console.warn('Cannot get Zookeeper conversations', error)
+  } catch {
     return new Map()
   }
+}
+
+async function readConversationData(
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
+  contents: string,
+  environment: string,
+  projectId?: string
+) {
+  const details = getZookeeperConversationDetailsFromProjectTomlContents(
+    contents,
+    environment
+  )
+  if (isErr(details)) return Promise.reject(details)
+  let legacy: string | undefined
+  if (environment && details.canMigrateLegacyConversation) {
+    const id = projectId ?? getProjectIdFromProjectTomlContents(contents)
+    if (id) legacy = (await readZookeeperConversations(fileOperations)).get(id)
+  }
+  return {
+    ids: legacy ? [legacy] : details.conversationIds,
+    summaries: details.summaries,
+    states: details.states,
+    legacy,
+  }
+}
+
+export async function readProjectConversationOverview(
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
+  projectPath: string,
+  environment: string,
+  readProjectSettings?: () => Promise<string>
+): Promise<ProjectConversationOverview> {
+  const contents = await (readProjectSettings
+    ? readProjectSettings()
+    : readTextFile(
+        fileOperations,
+        fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+      ))
+  const { ids, summaries, states } = await readConversationData(
+    fileOperations,
+    contents,
+    environment
+  )
+  if (isErr(summaries)) return Promise.reject(summaries)
+  if (isErr(states)) return Promise.reject(states)
+  return { ids, summaries, states }
 }
 
 let pendingOperation = Promise.resolve<unknown>(undefined)
@@ -81,9 +146,9 @@ const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
 export const makeProjectZookeeperConversationStore = (
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  environmentName: string | undefined
+  environmentName: string | undefined,
+  projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
 ): ZookeeperConversationStore => {
-  const projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
   const environment = environmentName ?? ''
 
   const readProjectToml = async (projectId: string) => {
@@ -99,10 +164,7 @@ export const makeProjectZookeeperConversationStore = (
     return contents
   }
 
-  const saveConversation = async (
-    contents: string,
-    conversationId: string | undefined
-  ) => {
+  const saveConversation = async (contents: string, conversationId: string) => {
     const next = setZookeeperConversationInProjectTomlContents(
       contents,
       environment,
@@ -117,27 +179,32 @@ export const makeProjectZookeeperConversationStore = (
   }
 
   return {
-    getProjectConversationId(projectId) {
+    readHistory(projectId) {
       return serialize(async () => {
         const contents = await readProjectToml(projectId)
-        const saved = getZookeeperConversationMetadataFromProjectTomlContents(
+        const { ids, summaries, states, legacy } = await readConversationData(
+          fileOperations,
           contents,
-          environment
-        )
-        if (isErr(saved)) {
-          return Promise.reject(saved)
-        }
-        const conversationId = saved.conversationIds.at(-1)
-        if (!saved.canMigrateLegacyConversation) {
-          return conversationId
-        }
-        const legacy = (await readZookeeperConversations(fileOperations)).get(
+          environment,
           projectId
         )
-        if (legacy !== undefined) {
+        if (legacy)
           await saveConversation(contents, legacy).catch(reportRejection)
+        if (isErr(summaries)) reportRejection(summaries)
+        if (isErr(states)) reportRejection(states)
+        return {
+          ids,
+          summaries: isErr(summaries) ? new Map() : summaries,
+          latestId: isErr(states)
+            ? undefined
+            : ids
+                .toReversed()
+                .toSorted(
+                  (a, b) =>
+                    (states.get(b)?.updatedAt ?? 0) -
+                    (states.get(a)?.updatedAt ?? 0)
+                )[0],
         }
-        return legacy
       })
     },
     saveProjectConversationId({ projectId, conversationId }) {
@@ -145,9 +212,24 @@ export const makeProjectZookeeperConversationStore = (
         await saveConversation(await readProjectToml(projectId), conversationId)
       })
     },
-    deleteProjectConversationId(projectId) {
+    saveProjectConversationSummary({
+      projectId,
+      conversationId,
+      summary,
+      state,
+    }) {
       return serialize(async () => {
-        await saveConversation(await readProjectToml(projectId), undefined)
+        const contents = await readProjectToml(projectId)
+        const next = setZookeeperConversationSummaryInProjectTomlContents(
+          contents,
+          environment,
+          conversationId,
+          summary,
+          state
+        )
+        if (isErr(next)) return Promise.reject(next)
+        if (next !== contents)
+          await fileOperations.writeFile(projectTomlPath, next)
       })
     },
   }
