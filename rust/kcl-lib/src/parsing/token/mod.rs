@@ -1,134 +1,55 @@
 // Clippy does not agree with rustc here for some reason.
 #![allow(clippy::needless_lifetimes)]
 
-use std::fmt;
 use std::iter::Enumerate;
 use std::num::NonZeroUsize;
-use std::str::FromStr;
 
 use anyhow::Result;
+use kcl_api::NumericSuffix;
 use parse_display::Display;
-use serde::Deserialize;
-use serde::Serialize;
-use tokeniser::Input;
 use tower_lsp::lsp_types::SemanticTokenType;
-use winnow::error::ParseError;
 use winnow::stream::ContainsToken;
 use winnow::stream::Stream;
 use winnow::{self};
 
-use crate::CompilationIssue;
 use crate::ModuleId;
 use crate::SourceRange;
 use crate::errors::KclError;
 use crate::parsing::ast::types::ItemVisibility;
 use crate::parsing::ast::types::VariableKind;
 
-mod tokeniser;
+#[doc(hidden)]
+pub mod adapter;
 
-pub(crate) use tokeniser::RESERVED_SKETCH_BLOCK_WORDS;
-pub(crate) use tokeniser::RESERVED_WORDS;
+pub use kcl_syntax::keywords::KEYWORDS as RESERVED_WORDS;
 
 // Note the ordering, it's important that `m` comes after `mm` and `cm`.
 pub const NUM_SUFFIXES: [&str; 10] = ["mm", "cm", "m", "inch", "in", "ft", "yd", "deg", "rad", "?"];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, ts_rs::TS)]
-#[repr(u32)]
-pub enum NumericSuffix {
-    None,
-    Count,
-    Length,
-    Angle,
-    Mm,
-    Cm,
-    M,
-    Inch,
-    Ft,
-    Yd,
-    Deg,
-    Rad,
-    Unknown,
-}
-
-impl NumericSuffix {
-    #[allow(dead_code)]
-    pub fn is_none(self) -> bool {
-        self == Self::None
-    }
-
-    pub fn is_some(self) -> bool {
-        self != Self::None
-    }
-
-    pub fn digestable_id(&self) -> &[u8] {
-        match self {
-            NumericSuffix::None => &[],
-            NumericSuffix::Count => b"_",
-            NumericSuffix::Unknown => b"?",
-            NumericSuffix::Length => b"Length",
-            NumericSuffix::Angle => b"Angle",
-            NumericSuffix::Mm => b"mm",
-            NumericSuffix::Cm => b"cm",
-            NumericSuffix::M => b"m",
-            NumericSuffix::Inch => b"in",
-            NumericSuffix::Ft => b"ft",
-            NumericSuffix::Yd => b"yd",
-            NumericSuffix::Deg => b"deg",
-            NumericSuffix::Rad => b"rad",
-        }
-    }
-}
-
-impl FromStr for NumericSuffix {
-    type Err = CompilationIssue;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "_" | "Count" => Ok(NumericSuffix::Count),
-            "Length" => Ok(NumericSuffix::Length),
-            "Angle" => Ok(NumericSuffix::Angle),
-            "mm" | "millimeters" => Ok(NumericSuffix::Mm),
-            "cm" | "centimeters" => Ok(NumericSuffix::Cm),
-            "m" | "meters" => Ok(NumericSuffix::M),
-            "inch" | "in" => Ok(NumericSuffix::Inch),
-            "ft" | "feet" => Ok(NumericSuffix::Ft),
-            "yd" | "yards" => Ok(NumericSuffix::Yd),
-            "deg" | "degrees" => Ok(NumericSuffix::Deg),
-            "rad" | "radians" => Ok(NumericSuffix::Rad),
-            "?" => Ok(NumericSuffix::Unknown),
-            _ => Err(CompilationIssue::err(SourceRange::default(), "invalid unit of measure")),
-        }
-    }
-}
-
-impl fmt::Display for NumericSuffix {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            NumericSuffix::None => Ok(()),
-            NumericSuffix::Count => write!(f, "_"),
-            NumericSuffix::Unknown => write!(f, "_?"),
-            NumericSuffix::Length => write!(f, "Length"),
-            NumericSuffix::Angle => write!(f, "Angle"),
-            NumericSuffix::Mm => write!(f, "mm"),
-            NumericSuffix::Cm => write!(f, "cm"),
-            NumericSuffix::M => write!(f, "m"),
-            NumericSuffix::Inch => write!(f, "in"),
-            NumericSuffix::Ft => write!(f, "ft"),
-            NumericSuffix::Yd => write!(f, "yd"),
-            NumericSuffix::Deg => write!(f, "deg"),
-            NumericSuffix::Rad => write!(f, "rad"),
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TokenStream {
+pub struct TokenStream {
     tokens: Vec<Token>,
 }
 
 impl TokenStream {
     fn new(tokens: Vec<Token>) -> Self {
         Self { tokens }
+    }
+
+    /// Allow the parser to read `use` as an identifier until the module's KCL
+    /// version is known. Return the original keyword ranges for validation.
+    pub(super) fn allow_use_identifiers(&mut self) -> Vec<SourceRange> {
+        self.tokens
+            .iter_mut()
+            .filter_map(|token| {
+                if token.token_type == TokenType::Keyword && token.value == "use" {
+                    token.token_type = TokenType::Word;
+                    Some(token.as_source_range())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     pub(super) fn remove_unknown(&mut self) -> Vec<Token> {
@@ -174,7 +95,7 @@ impl IntoIterator for TokenStream {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct TokenSlice<'a> {
+pub struct TokenSlice<'a> {
     stream: &'a TokenStream,
     /// Current position of the leading Token in the stream
     start: usize,
@@ -306,8 +227,8 @@ impl<'a> Stream for TokenSlice<'a> {
         self.end = checkpoint.1;
     }
 
-    fn raw(&self) -> &dyn fmt::Debug {
-        self
+    fn trace(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{self:?}")
     }
 }
 
@@ -585,35 +506,329 @@ impl From<&Token> for SourceRange {
     }
 }
 
+/// Tokenizes source using `kcl-syntax`.
 pub fn lex(s: &str, module_id: ModuleId) -> Result<TokenStream, KclError> {
-    tokeniser::lex(s, module_id).map_err(From::from)
+    let result = adapter::lex_with_diagnostics(s, module_id);
+    match result.to_lexical_error() {
+        Some(err) => Err(err),
+        None => Ok(result.tokens),
+    }
 }
 
-impl From<ParseError<Input<'_>, winnow::error::ContextError>> for KclError {
-    fn from(err: ParseError<Input<'_>, winnow::error::ContextError>) -> Self {
-        let (input, offset): (Vec<char>, usize) = (err.input().chars().collect(), err.offset());
-        let module_id = err.input().state.module_id;
+#[cfg(test)]
+mod tests {
+    use super::Token;
+    use super::TokenSlice;
+    use super::TokenType;
+    use super::lex;
+    use crate::ModuleId;
 
-        if offset >= input.len() {
-            // From the winnow docs:
-            //
-            // This is an offset, not an index, and may point to
-            // the end of input (input.len()) on eof errors.
+    #[test]
+    fn lex_uses_syntax_lexer() {
+        let module_id = ModuleId::default();
+        let tokens = lex("x = 1", module_id).expect("valid input should produce tokens");
+        assert!(!tokens.is_empty());
 
-            return KclError::new_lexical(crate::errors::KclErrorDetails::new(
-                "unexpected EOF while parsing".to_owned(),
-                vec![SourceRange::new(offset, offset, module_id)],
-            ));
+        let err = lex("\"abc", module_id).expect_err("unterminated string is a lexical error");
+        assert_eq!(err.error_type(), "lexical");
+        assert_eq!(err.message(), "unterminated string literal");
+    }
+
+    #[test]
+    fn test_program2() {
+        let program = r#"const part001 = startSketchOn(XY)
+    |> startProfileAt([0.0000000000, 5.0000000000], %)
+    |> line([0.4900857016, -0.0240763666], %)
+
+const part002 = "part002"
+const things = [part001, 0.0]
+let blah = 1
+const foo = false
+let baz = {a: 1, part001: "thing"}
+
+fn ghi = (part001) => {
+  return part001
+}
+
+show(part001)"#;
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex(program, module_id).unwrap();
+        insta::assert_debug_snapshot!(actual.tokens);
+    }
+
+    #[track_caller]
+    fn assert_tokens(expected: &[(TokenType, usize, usize)], actual: TokenSlice) {
+        let mut e = 0;
+        let mut issues = vec![];
+        for a in actual {
+            if expected[e].0 != a.token_type {
+                if a.token_type == TokenType::Whitespace {
+                    continue;
+                }
+                issues.push(format!(
+                    "Type mismatch: expected `{}`, found `{}` (`{a:?}`), at index {e}",
+                    expected[e].0, a.token_type
+                ));
+            }
+
+            if expected[e].1 != a.start || expected[e].2 != a.end {
+                issues.push(format!(
+                    "Source range mismatch: expected {}-{}, found {}-{} (`{a:?}`), at index {e}",
+                    expected[e].1, expected[e].2, a.start, a.end
+                ));
+            }
+
+            e += 1;
         }
+        if e < expected.len() {
+            issues.push(format!("Expected `{}` tokens, found `{e}`", expected.len()));
+        }
+        assert!(issues.is_empty(), "{}", issues.join("\n"));
+    }
 
-        // TODO: Add the Winnow tokenizer context to the error.
-        // See https://github.com/KittyCAD/modeling-app/issues/784
-        let bad_token = &input[offset];
-        // TODO: Add the Winnow parser context to the error.
-        // See https://github.com/KittyCAD/modeling-app/issues/784
-        KclError::new_lexical(crate::errors::KclErrorDetails::new(
-            format!("found unknown token '{bad_token}'"),
-            vec![SourceRange::new(offset, offset + 1, module_id)],
-        ))
+    #[test]
+    fn test_program0() {
+        let program = "const a=5";
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex(program, module_id).unwrap();
+
+        use TokenType::*;
+        assert_tokens(
+            &[(Keyword, 0, 5), (Word, 6, 7), (Operator, 7, 8), (Number, 8, 9)],
+            actual.as_slice(),
+        );
+    }
+
+    #[test]
+    fn test_program1() {
+        let program = "54 + 22500 + 6";
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex(program, module_id).unwrap();
+
+        use TokenType::*;
+        assert_tokens(
+            &[
+                (Number, 0, 2),
+                (Operator, 3, 4),
+                (Number, 5, 10),
+                (Operator, 11, 12),
+                (Number, 13, 14),
+            ],
+            actual.as_slice(),
+        );
+    }
+
+    #[test]
+    fn test_program3() {
+        let program = r#"
+// this is a comment
+const yo = { a: { b: { c: '123' } } }
+
+const key = 'c'
+const things = "things"
+
+// this is also a comment"#;
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex(program, module_id).unwrap();
+
+        use TokenType::*;
+        assert_tokens(
+            &[
+                (Whitespace, 0, 1),
+                (LineComment, 1, 21),
+                (Whitespace, 21, 22),
+                (Keyword, 22, 27),
+                (Whitespace, 27, 28),
+                (Word, 28, 30),
+                (Whitespace, 30, 31),
+                (Operator, 31, 32),
+                (Whitespace, 32, 33),
+                (Brace, 33, 34),
+                (Whitespace, 34, 35),
+                (Word, 35, 36),
+                (Colon, 36, 37),
+                (Whitespace, 37, 38),
+                (Brace, 38, 39),
+                (Whitespace, 39, 40),
+                (Word, 40, 41),
+                (Colon, 41, 42),
+                (Whitespace, 42, 43),
+                (Brace, 43, 44),
+                (Whitespace, 44, 45),
+                (Word, 45, 46),
+                (Colon, 46, 47),
+                (Whitespace, 47, 48),
+                (String, 48, 53),
+                (Whitespace, 53, 54),
+                (Brace, 54, 55),
+                (Whitespace, 55, 56),
+                (Brace, 56, 57),
+                (Whitespace, 57, 58),
+                (Brace, 58, 59),
+                (Whitespace, 59, 61),
+                (Keyword, 61, 66),
+                (Whitespace, 66, 67),
+                (Word, 67, 70),
+                (Whitespace, 70, 71),
+                (Operator, 71, 72),
+                (Whitespace, 72, 73),
+                (String, 73, 76),
+                (Whitespace, 76, 77),
+                (Keyword, 77, 82),
+                (Whitespace, 82, 83),
+                (Word, 83, 89),
+                (Whitespace, 89, 90),
+                (Operator, 90, 91),
+                (Whitespace, 91, 92),
+                (String, 92, 100),
+                (Whitespace, 100, 102),
+                (LineComment, 102, 127),
+            ],
+            actual.as_slice(),
+        );
+    }
+
+    #[test]
+    fn test_program4() {
+        let program = "const myArray = [0..10]";
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex(program, module_id).unwrap();
+
+        use TokenType::*;
+        assert_tokens(
+            &[
+                (Keyword, 0, 5),
+                (Word, 6, 13),
+                (Operator, 14, 15),
+                (Brace, 16, 17),
+                (Number, 17, 18),
+                (DoublePeriod, 18, 20),
+                (Number, 20, 22),
+                (Brace, 22, 23),
+            ],
+            actual.as_slice(),
+        );
+    }
+
+    #[test]
+    fn test_lexer_negative_word() {
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex("-legX", module_id).unwrap();
+
+        use TokenType::*;
+        assert_tokens(&[(Operator, 0, 1), (Word, 1, 5)], actual.as_slice());
+    }
+
+    #[test]
+    fn not_eq() {
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex("!=", module_id).unwrap();
+        let expected = vec![Token {
+            token_type: TokenType::Operator,
+            value: "!=".to_owned(),
+            start: 0,
+            end: 2,
+            module_id,
+        }];
+        assert_eq!(actual.tokens, expected);
+    }
+
+    #[test]
+    fn import_keyword() {
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex("import foo", module_id).unwrap();
+        let expected = Token {
+            token_type: TokenType::Keyword,
+            value: "import".to_owned(),
+            start: 0,
+            end: 6,
+            module_id,
+        };
+        assert_eq!(actual.tokens[0], expected);
+    }
+
+    #[test]
+    fn import_function() {
+        let module_id = ModuleId::from_usize(1);
+        let actual = lex("import(3)", module_id).unwrap();
+        let expected = Token {
+            token_type: TokenType::Word,
+            value: "import".to_owned(),
+            start: 0,
+            end: 6,
+            module_id,
+        };
+        assert_eq!(actual.tokens[0], expected);
+    }
+
+    #[test]
+    fn use_keyword_and_function_name() {
+        let module_id = ModuleId::default();
+        for (source, expected_type) in [
+            ("use", TokenType::Keyword),
+            ("use = 1", TokenType::Keyword),
+            ("use(3)", TokenType::Word),
+            ("use (3)", TokenType::Keyword),
+            ("useful", TokenType::Word),
+        ] {
+            let tokens = lex(source, module_id).unwrap();
+            assert_eq!(tokens.tokens[0].token_type, expected_type, "{source}");
+        }
+    }
+
+    #[test]
+    fn test_is_code_token() {
+        let module_id = ModuleId::default();
+        let actual = lex("foo (4/* comment */ +,2,\"sdfsdf\") // comment", module_id).unwrap();
+        let non_code = [1, 4, 5, 12, 13];
+        assert_eq!(actual.tokens.len(), 14);
+        for (i, token) in actual.tokens.iter().enumerate() {
+            if non_code.contains(&i) {
+                assert!(!token.is_code_token(), "failed test {i}: {token:?}");
+            } else {
+                assert!(token.is_code_token(), "failed test {i}: {token:?}");
+            }
+        }
+    }
+    #[test]
+    fn test_boolean_literal() {
+        let module_id = ModuleId::default();
+        let actual = lex("true", module_id).unwrap();
+        let expected = Token {
+            token_type: TokenType::Keyword,
+            value: "true".to_owned(),
+            start: 0,
+            end: 4,
+            module_id,
+        };
+        assert_eq!(actual.tokens[0], expected);
+    }
+
+    #[test]
+    fn test_word_starting_with_keyword() {
+        let module_id = ModuleId::default();
+        let actual = lex("truee", module_id).unwrap();
+        let expected = Token {
+            token_type: TokenType::Word,
+            value: "truee".to_owned(),
+            start: 0,
+            end: 5,
+            module_id,
+        };
+        assert_eq!(actual.tokens[0], expected);
+    }
+
+    #[test]
+    fn non_english_identifiers() {
+        let module_id = ModuleId::default();
+        let actual = lex("亞當", module_id).unwrap();
+        let expected = Token {
+            token_type: TokenType::Word,
+            value: "亞當".to_owned(),
+            start: 0,
+            end: 6,
+            module_id,
+        };
+        assert_eq!(actual.tokens[0], expected);
     }
 }

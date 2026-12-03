@@ -1,20 +1,39 @@
 import { Combobox } from '@headlessui/react'
+import type { Feature } from '@kittycad/lib'
+import { useSignalEffect } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { getKeybindingRows } from '@src/components/Settings/keybindingRows'
+import { noAutofillInputProps } from '@src/lib/autofill'
+import { useApp } from '@src/lib/boot'
+import { settingsSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
+import {
+  formatSettingsLabel,
+  shouldHideSetting,
+} from '@src/lib/settings/settingsUtils'
+import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
+import {
+  type CommandScope,
+  commandScopesFacet,
+} from '@src/registry/contracts/commands'
+import {
+  getKeymapItemWhen,
+  KEYMAP_SCHEMA_VERSION,
+  keymapFacet,
+  keymapService,
+} from '@src/registry/contracts/keymap'
 import Fuse from 'fuse.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useHotkeys } from 'react-hotkeys-hook'
+import { useCallback, useMemo, useRef, useState } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useNavigate).
 import { useNavigate } from 'react-router-dom'
 
-import { CustomIcon } from '@src/components/CustomIcon'
-import { isDesktop } from '@src/lib/isDesktop'
-import { interactionMap } from '@src/lib/settings/initialKeybindings'
-import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
-import { useApp } from '@src/lib/boot'
-import {
-  hiddenOnPlatform,
-  formatSettingsLabel,
-} from '@src/lib/settings/settingsUtils'
-
 type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
+
+interface SettingsSearchBarProps {
+  keybinding?: string
+  hasOpenProject: boolean
+}
 
 export type SettingsSearchItem = {
   name: string
@@ -24,67 +43,99 @@ export type SettingsSearchItem = {
   level: ExtendedSettingsLevel
 }
 
-export function SettingsSearchBar() {
-  const { settings } = useApp()
-  const inputRef = useRef<HTMLInputElement>(null)
-  useHotkeys(
-    'Ctrl+.',
-    (e) => {
-      e.preventDefault()
-      inputRef.current?.focus()
-    },
-    { enableOnFormTags: true }
+export function SettingsSearchBar({
+  keybinding,
+  hasOpenProject,
+}: SettingsSearchBarProps) {
+  useSignals()
+  const { settings, registry, userFeatures } = useApp()
+  const keymap = registry.optional(keymapService)
+  const contributedKeymap = registry.observe(keymapFacet).value
+  const persistedKeymap = keymap?.persistedKeymap.value ?? {
+    version: KEYMAP_SCHEMA_VERSION,
+    bindings: [],
+  }
+  const keybindingRows = useMemo(
+    () => getKeybindingRows(contributedKeymap.items, persistedKeymap.bindings),
+    [contributedKeymap.items, persistedKeymap.bindings]
   )
+  const commandScopes = registry.observe(commandScopesFacet).value
+  const inputRef = useRef<HTMLInputElement>(null)
+  const lastHandledFocusRequest = useRef(settingsSearchFocusRequest.value)
+  useSignalEffect(() => {
+    const request = settingsSearchFocusRequest.value
+    if (request === lastHandledFocusRequest.current) {
+      return
+    }
+    lastHandledFocusRequest.current = request
+    inputRef.current?.focus()
+  })
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const settingsValues = settings.useSettings()
+  const userFeaturesContext = userFeatures.useContext()
+  const hasFeature = useCallback(
+    (feature: Feature) =>
+      userFeaturesContextHas(userFeaturesContext, feature, false),
+    [userFeaturesContext]
+  )
   const settingsAsSearchable: SettingsSearchItem[] = useMemo(
     () => [
       ...Object.entries(settingsValues).flatMap(
         ([category, categorySettings]) =>
           Object.entries(categorySettings).flatMap(([settingName, setting]) => {
             const s = setting
-            return (['project', 'user'] satisfies SettingsLevel[])
+            return (
+              hasOpenProject
+                ? (['project', 'user'] satisfies SettingsLevel[])
+                : (['user'] satisfies SettingsLevel[])
+            )
               .filter(
-                (l) => s.hideOnLevel !== l && !hiddenOnPlatform(s, isDesktop())
+                (l) => !shouldHideSetting(s, l, settingsValues, hasFeature)
               )
               .map((l) => ({
                 category: formatSettingsLabel(category),
                 name: settingName,
                 description: s.description ?? '',
-                displayName: formatSettingsLabel(settingName),
+                displayName: s.title ?? formatSettingsLabel(settingName),
                 level: l,
               }))
           })
       ),
-      ...Object.entries(interactionMap).flatMap(
-        ([category, categoryKeybindings]) =>
-          categoryKeybindings.map((keybinding) => ({
-            name: keybinding.name,
+      ...keybindingRows.map(
+        (keybinding) =>
+          ({
+            name: keybinding.id,
             displayName: keybinding.title,
-            description: keybinding.description,
-            category: category,
-            level: 'keybindings' as ExtendedSettingsLevel,
-          }))
+            description:
+              keybinding.state === 'unbound'
+                ? `Unbound - ${keybinding.command}`
+                : keybinding.command,
+            category: formatKeymapSearchCategory(keybinding, commandScopes),
+            level: 'keybindings',
+          }) satisfies SettingsSearchItem
       ),
     ],
-    [settingsValues]
+    [settingsValues, keybindingRows, commandScopes, hasOpenProject, hasFeature]
   )
-  const [searchResults, setSearchResults] = useState(settingsAsSearchable)
-
-  const fuse = new Fuse(settingsAsSearchable, {
-    keys: ['category', 'displayName', 'description'],
-    includeScore: true,
-  })
-
-  useEffect(() => {
-    const results = fuse.search(query).map((result) => result.item)
-    setSearchResults(query.length > 0 ? results : settingsAsSearchable)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [query])
+  const fuse = useMemo(
+    () =>
+      new Fuse(settingsAsSearchable, {
+        keys: ['category', 'displayName', 'description'],
+        includeScore: true,
+      }),
+    [settingsAsSearchable]
+  )
+  const searchResults = useMemo(
+    () =>
+      query.length > 0
+        ? fuse.search(query).map((result) => result.item)
+        : settingsAsSearchable,
+    [fuse, query, settingsAsSearchable]
+  )
 
   function handleSelection({ level, name }: SettingsSearchItem) {
-    void navigate(`?tab=${level}#${name}`)
+    void navigate(`?tab=${level}#${encodeURIComponent(name)}`)
   }
 
   return (
@@ -92,14 +143,13 @@ export function SettingsSearchBar() {
       <div className="relative group">
         <div className="flex items-center gap-2 py-0.5 pr-1 pl-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
           <Combobox.Input
+            {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
             className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
-            placeholder="Search settings (Ctrl+.)"
-            autoCapitalize="off"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck="false"
+            placeholder={
+              keybinding ? `Search settings (${keybinding})` : 'Search settings'
+            }
             autoFocus
           />
           <CustomIcon
@@ -128,4 +178,17 @@ export function SettingsSearchBar() {
       </div>
     </Combobox>
   )
+}
+
+function formatKeymapSearchCategory(
+  keybinding: Parameters<typeof getKeymapItemWhen>[0],
+  commandScopes: readonly CommandScope[]
+) {
+  const commandScopesById = new Map(
+    commandScopes.map((scope) => [scope.id, scope.displayName])
+  )
+
+  return getKeymapItemWhen(keybinding)
+    .map((scope) => commandScopesById.get(scope) ?? formatSettingsLabel(scope))
+    .join(', ')
 }

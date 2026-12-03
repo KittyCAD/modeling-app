@@ -1,16 +1,28 @@
 //! Wasm bindings for `kcl`.
 
 use gloo_utils::format::JsValueSerdeExt;
-use kcl_lib::CoreDump;
+use kcl_api::NumericSuffix;
+use kcl_lib::KclRuntimeFlags;
 use kcl_lib::Program;
 use kcl_lib::SourceRange;
 use kcl_lib::exec::NumericType;
+use kcl_lib::exec::UnitAngle;
+use kcl_lib::exec::UnitLength;
 use kcl_lib::exec::UnitType;
 use kcl_lib::exec::WarningLevel;
-use kcl_lib::pretty::NumericSuffix;
-use kittycad_modeling_cmds::units::UnitAngle;
-use kittycad_modeling_cmds::units::UnitLength;
+use kittycad_modeling_cmds::KclVersion;
+use kittycad_modeling_cmds::units::UnitLength as KcmcUnitLength;
 use wasm_bindgen::prelude::*;
+
+// E2E fault injection ONLY. NEVER expose this export in shipped builds.
+// The Cargo feature is compile-time opt-in, not a runtime/debug setting.
+#[cfg(feature = "e2e-fault-injection")]
+#[wasm_bindgen]
+pub fn e2e_panic() {
+    console_error_panic_hook::set_once();
+    kcl_lib::PANIC_ON_NEXT_PARSE.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = Program::parse("x = 1");
+}
 
 // wasm_bindgen wrapper for lint
 #[wasm_bindgen]
@@ -48,6 +60,15 @@ pub fn parse_wasm(kcl_program_source: &str) -> Result<JsValue, String> {
     JsValue::from_serde(&(program, errs)).map_err(|e| e.to_string())
 }
 
+#[wasm_bindgen]
+pub fn set_kcl_runtime_flags(flags_json: &str) -> Result<(), String> {
+    console_error_panic_hook::set_once();
+
+    let flags: KclRuntimeFlags = serde_json::from_str(flags_json).map_err(|e| e.to_string())?;
+    kcl_lib::set_kcl_runtime_flags(flags);
+    Ok(())
+}
+
 // wasm_bindgen wrapper for recast
 // test for this function and by extension the recaster are done in javascript land src/lang/recast.test.ts
 #[wasm_bindgen]
@@ -71,11 +92,11 @@ pub fn format_number_literal(value: f64, suffix_json: &str, decimals: Option<usi
 pub fn format_number_value(value: f64, numeric_type_json: &str) -> Result<String, String> {
     console_error_panic_hook::set_once();
 
-    // ts-rs can't handle tuple types, so it mashes all of these types together.
-    if let Ok(ty) = serde_json::from_str::<NumericType>(numeric_type_json) {
-        if let Ok(formatted) = kcl_lib::pretty::format_number_value(value, ty) {
-            return Ok(formatted);
-        }
+    // Accept unit-only inputs as well as complete numeric types.
+    if let Ok(ty) = serde_json::from_str::<NumericType>(numeric_type_json)
+        && let Ok(formatted) = kcl_lib::pretty::format_number_value(value, ty)
+    {
+        return Ok(formatted);
     }
     if let Ok(unit_type) = serde_json::from_str::<UnitType>(numeric_type_json) {
         let ty = NumericType::Known(unit_type);
@@ -102,7 +123,7 @@ pub fn format_number_value(value: f64, numeric_type_json: &str) -> Result<String
 pub fn human_display_number(value: f64, ty_json: &str) -> Result<String, String> {
     console_error_panic_hook::set_once();
 
-    // ts-rs can't handle tuple types, so it mashes all of these types together.
+    // Accept unit-only inputs as well as complete numeric types.
     if let Ok(ty) = serde_json::from_str::<NumericType>(ty_json) {
         return Ok(kcl_lib::pretty::human_display_number(value, ty));
     }
@@ -190,19 +211,6 @@ pub fn get_tangential_arc_to_info(
         ccw: result.ccw,
         arc_length: result.arc_length,
     }
-}
-
-/// Get a coredump.
-#[wasm_bindgen]
-pub async fn coredump(core_dump_manager: kcl_lib::wasm_engine::CoreDumpManager) -> Result<JsValue, String> {
-    console_error_panic_hook::set_once();
-
-    let core_dumper = kcl_lib::wasm_engine::CoreDumper::new(core_dump_manager);
-    let dump = core_dumper.dump().await.map_err(|e| e.to_string())?;
-
-    // The serde-wasm-bindgen does not work here because of weird HashMap issues so we use the
-    // gloo-serialize crate instead.
-    JsValue::from_serde(&dump).map_err(|e| e.to_string())
 }
 
 /// Get the default app settings.
@@ -336,15 +344,49 @@ pub fn kcl_settings(program_json: &str) -> Result<JsValue, String> {
     JsValue::from_serde(&settings).map_err(|e| e.to_string())
 }
 
+/// Resolve the entrypoint language version before connecting to the engine.
+#[wasm_bindgen]
+pub fn kcl_language_version(program_json: &str) -> Result<JsValue, String> {
+    let program: Program = serde_json::from_str(program_json).map_err(|e| e.to_string())?;
+    let version = program.language_version().map_err(|e| e.to_string())?;
+    JsValue::from_serde(&version).map_err(|e| e.to_string())
+}
+
+/// Check argument availability using the same version rules as the executor.
+#[wasm_bindgen]
+pub fn is_kcl_version_available(
+    version: &str,
+    added_in: Option<String>,
+    removed_in: Option<String>,
+) -> Result<bool, String> {
+    let version = version.parse::<KclVersion>().map_err(|e| e.to_string())?;
+    kcl_lib::is_kcl_version_available(version, added_in.as_deref(), removed_in.as_deref()).map_err(|e| e.to_string())
+}
+
 /// Takes a kcl string and Meta settings and changes the meta settings in the kcl string.
 #[wasm_bindgen]
 pub fn change_default_units(code: &str, len_str: &str) -> Result<String, String> {
     console_error_panic_hook::set_once();
 
-    let len: Option<UnitLength> = serde_json::from_str(len_str).map_err(|e| e.to_string())?;
+    let len: Option<KcmcUnitLength> = serde_json::from_str(len_str).map_err(|e| e.to_string())?;
     let program = Program::parse_no_errs(code).map_err(|e| e.to_string())?;
 
     let new_program = program.change_default_units(len).map_err(|e| e.to_string())?;
+
+    let formatted = new_program.recast();
+
+    Ok(formatted)
+}
+
+/// Takes a kcl string and changes the KCL version in the kcl string.
+#[wasm_bindgen]
+pub fn change_kcl_version(code: &str, version_str: &str) -> Result<String, String> {
+    console_error_panic_hook::set_once();
+
+    let version: Option<KclVersion> = serde_json::from_str(version_str).map_err(|e| e.to_string())?;
+    let program = Program::parse_no_errs(code).map_err(|e| e.to_string())?;
+
+    let new_program = program.change_kcl_version(version).map_err(|e| e.to_string())?;
 
     let formatted = new_program.recast();
 
@@ -383,6 +425,12 @@ pub fn get_kcl_version() -> String {
     console_error_panic_hook::set_once();
 
     kcl_lib::version().to_string()
+}
+
+/// Returns the reserved name of the default KCL view.
+#[wasm_bindgen]
+pub fn kcl_default_view_name() -> String {
+    kcl_lib::named_views::default_view_name().to_string()
 }
 
 /// Get the allowed import file extensions.

@@ -1,14 +1,14 @@
 ---
 title: "solver::vertical"
 subtitle: "Function in std::solver"
-excerpt: "Constrain a line to be vertical."
+excerpt: "Constrain a line, or a list of points, to be vertical."
 layout: manual
 ---
 
-Constrain a line to be vertical.
+Constrain a line, or a list of points, to be vertical.
 
 ```kcl
-solver::vertical(@input: Segment)
+solver::vertical(@input: Segment | [Segment | Point2d; 2+])
 ```
 
 
@@ -17,7 +17,7 @@ solver::vertical(@input: Segment)
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `input` | [`Segment`](/docs/kcl-std/types/std-types-Segment) | The line segment that should remain vertical. | Yes |
+| `input` | [`Segment`](/docs/kcl-std/types/std-types-Segment) or [[`Segment`](/docs/kcl-std/types/std-types-Segment) or [`Point2d`](/docs/kcl-std/types/std-types-Point2d); 2+] | Either - A single line segment that should remain vertical. - A list of points which should all be vertical. | Yes |
 
 
 ### Examples
@@ -35,7 +35,7 @@ profile = sketch(on = XY) {
   vertical(edge2)
 }
 
-solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.edge1, profile.edge2]), length = 2)
 
 ```
 
@@ -43,7 +43,7 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::vertical function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-vertical0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-vertical0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-vertical0.png"
@@ -52,5 +52,26 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
   touch-action="pan-y"
 >
 </model-viewer>
+
+```kcl
+profile = sketch(on = XY) {
+  p0 = [var 0mm, var 0mm]
+  p1 = [var 4mm, var 0mm]
+  vertical([p0, p1])
+}
+
+```
+
+
+
+```kcl
+sketch001 = sketch(on = XY) {
+  p0 = point(at = [var 2.1mm, var -0.03mm])
+  vertical([p0, ORIGIN])
+}
+
+```
+
+
 
 

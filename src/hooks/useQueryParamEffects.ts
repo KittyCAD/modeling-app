@@ -1,25 +1,36 @@
-import { useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { getFileRoute } from '@src/lib/paths'
+import { selectCommand } from '@src/lib/commandUtils'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
 import { base64ToString } from '@src/lib/base64'
-import type { ProjectsCommandSchema } from '@src/lib/commandBarConfigs/projectsCommandConfig'
+import type { App } from '@src/lib/app'
+import { useApp } from '@src/lib/boot'
+import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
 import {
   ASK_TO_OPEN_QUERY_PARAM,
   CMD_GROUP_QUERY_PARAM,
   CMD_NAME_QUERY_PARAM,
   CODE_QUERY_PARAM,
   CREATE_FILE_URL_PARAM,
-  DEFAULT_FILE_NAME,
   FILE_NAME_QUERY_PARAM,
   POOL_QUERY_PARAM,
   PROJECT_ENTRYPOINT,
+  PROJECT_ID_QUERY_PARAM,
+  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
-import { isDesktop } from '@src/lib/isDesktop'
-import type { FileLinkParams } from '@src/lib/links'
 import fsZds from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
+import { downloadKclSample } from '@src/lib/kclSamples'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
+import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { DEFAULT_WEB_PROJECT_NAME } from '@src/lib/routeLoaders'
-import { useApp } from '@src/lib/boot'
-import type { KclManager } from '@src/lang/KclManager'
+import { err } from '@src/lib/trap'
+import { useEffect } from 'react'
+import toast from 'react-hot-toast'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven imports, project creation, and command dispatch (useNavigate, useSearchParams).
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { waitFor } from 'xstate'
 
 // For initializing the command arguments, we actually want `method` to be undefined
 // so that we don't skip it in the command palette.
@@ -30,17 +41,47 @@ export type CreateFileSchemaMethodOptional = Omit<
   method?: 'newProject' | 'existingProject'
 }
 
+let pendingWebLayoutProjectCreation: Promise<string> | undefined
+
+async function createFreshWebLayoutProject(app: App) {
+  await app.projectLibraries.refreshProjects()
+  await waitFor(app.settings.actor, (state) => state.matches('idle'))
+
+  const targets = app.getCreateProjectLibraryTargets()
+  const projectLibraryTarget =
+    targets.find(
+      (target) => target.library.id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+    ) ?? targets[0]
+  if (!projectLibraryTarget) {
+    return Promise.reject(
+      new Error('No writable project library is available.')
+    )
+  }
+
+  const project = await projectLibraryTarget.createProject.run({
+    library: projectLibraryTarget.library,
+    requestedProjectName: DEFAULT_WEB_PROJECT_NAME,
+    requestedProjectTitle: DEFAULT_WEB_PROJECT_NAME,
+  })
+  if (!project?.default_file) {
+    return Promise.reject(new Error('Unable to create a blank project.'))
+  }
+
+  return project.default_file
+}
+
 /**
  * A set of hooks that watch for query parameters and dispatch a callback.
  * Currently watches for:
  * `?createFile`
  * "?cmd=<some-command-name>&groupId=<some-group-id>"
  */
-export function useQueryParamEffects(kclManager: KclManager) {
+export function useQueryParamEffects() {
   const app = useApp()
   const { auth, commands } = app
   const authState = auth.useAuthState()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const hasAskToOpen = !isDesktop() && searchParams.has(ASK_TO_OPEN_QUERY_PARAM)
   // Let hasAskToOpen be handled by the OpenInDesktopAppHandler component first to avoid racing with it,
   // only deal with other params after user decided to open in desktop or web.
@@ -48,6 +89,8 @@ export function useQueryParamEffects(kclManager: KclManager) {
   // to different timings.
   const shouldInvokeCreateFile =
     !hasAskToOpen && searchParams.has(CREATE_FILE_URL_PARAM)
+  const shouldOpenProjectId =
+    !hasAskToOpen && searchParams.has(PROJECT_ID_QUERY_PARAM)
   const shouldInvokeGenericCmd =
     !hasAskToOpen &&
     searchParams.has(CMD_NAME_QUERY_PARAM) &&
@@ -58,14 +101,18 @@ export function useQueryParamEffects(kclManager: KclManager) {
    */
   useEffect(() => {
     if (shouldInvokeCreateFile && authState.matches('loggedIn')) {
-      const argDefaultValues = buildCreateFileCommandArgs(searchParams)
-      commands.send({
-        type: 'Find and select command',
-        data: {
-          groupId: 'projects',
-          name: 'Import file from URL',
-          argDefaultValues,
-        },
+      const webProjectName = !isDesktop()
+        ? (app.settings.actor.getSnapshot().context.currentProject?.name ??
+          DEFAULT_WEB_PROJECT_NAME)
+        : undefined
+      const argDefaultValues = buildCreateFileCommandArgs(
+        searchParams,
+        webProjectName
+      )
+      selectCommand(commands, {
+        groupId: 'projects',
+        name: 'Import file from URL',
+        argDefaultValues,
       })
 
       // Delete the query params after the command has been invoked.
@@ -77,6 +124,103 @@ export function useQueryParamEffects(kclManager: KclManager) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [shouldInvokeCreateFile, setSearchParams, authState])
 
+  useEffect(() => {
+    if (!shouldOpenProjectId || !authState.matches('loggedIn')) return
+
+    const projectId = searchParams.get(PROJECT_ID_QUERY_PARAM)
+    if (!projectId) {
+      return
+    }
+
+    let cancelled = false
+    const clearProjectIdSearchParam = () => {
+      const nextSearchParams = new URLSearchParams(searchParams)
+      nextSearchParams.delete(PROJECT_ID_QUERY_PARAM)
+      setSearchParams(nextSearchParams)
+    }
+
+    void (async () => {
+      // File navigation removes the project-id param while preserving the new
+      // file route. Calling setSearchParams here can re-navigate from the
+      // original query-param route and reopen the project default file.
+      await app.projectLibraries.refreshProjects()
+      if (cancelled) {
+        return
+      }
+
+      await waitFor(app.settings.actor, (state) => state.matches('idle'))
+      if (cancelled) {
+        return
+      }
+
+      const projectLibraryTarget = app.getCreateProjectLibraryTargets()[0]
+      if (!projectLibraryTarget) {
+        return Promise.reject(
+          new Error('No writable project library is available.')
+        )
+      }
+
+      const projectName = await app.registry
+        .required(cloudStorageService)
+        .getProjectNameById(projectId)
+      if (err(projectName)) {
+        return Promise.reject(projectName)
+      }
+      if (cancelled) {
+        return
+      }
+
+      const downloadedProject = await app.registry
+        .required(cloudStorageService)
+        .downloadProjectById(projectId)
+      if (err(downloadedProject)) {
+        return Promise.reject(downloadedProject)
+      }
+      if (cancelled) {
+        return
+      }
+
+      const importedProject = await projectLibraryTarget.createProject.run({
+        library: projectLibraryTarget.library,
+        requestedProjectName: getProjectDirectoryNameFromTitle(
+          projectName,
+          'shared-project'
+        ),
+        requestedProjectTitle: projectName,
+        initialProject: {
+          files: downloadedProject.files,
+          entrypointFilePath:
+            downloadedProject.entrypointFilePath ?? PROJECT_ENTRYPOINT,
+        },
+      })
+      if (!importedProject?.default_file) {
+        return Promise.reject(new Error('Unable to create the shared project.'))
+      }
+      if (cancelled) {
+        return
+      }
+      if (cancelled) {
+        return
+      }
+
+      void navigate(getFileRoute(importedProject.default_file))
+    })().catch((error) => {
+      if (cancelled) {
+        return
+      }
+
+      clearProjectIdSearchParam()
+      toast.error(
+        err(error) ? error.message : 'Failed to open the shared project.'
+      )
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
+  }, [shouldOpenProjectId, setSearchParams, authState])
+
   /**
    * Generic commands are triggered by query parameters
    * with the pattern: `?cmd=<command-name>&groupId=<group-id>`
@@ -87,12 +231,131 @@ export function useQueryParamEffects(kclManager: KclManager) {
     const rawCommandData = buildGenericCommandArgs(searchParams)
     if (!rawCommandData) return
     const commandData = rawCommandData
+    const shouldCreateWebLayoutProject =
+      !isDesktop() &&
+      commandData.groupId === 'application' &&
+      commandData.name === 'set-layout' &&
+      !app.project
+
+    if (shouldCreateWebLayoutProject) {
+      let cancelled = false
+      pendingWebLayoutProjectCreation ??= createFreshWebLayoutProject(app)
+
+      void pendingWebLayoutProjectCreation
+        .then((defaultFile) => {
+          if (cancelled) {
+            return
+          }
+
+          void navigate(
+            {
+              pathname: getFileRoute(defaultFile),
+              search: searchParams.toString(),
+            },
+            { replace: true }
+          )
+        })
+        .catch((error) => {
+          pendingWebLayoutProjectCreation = undefined
+          if (!cancelled) {
+            toast.error(
+              err(error) ? error.message : 'Failed to create a blank project.'
+            )
+          }
+        })
+
+      return () => {
+        cancelled = true
+      }
+    }
+
+    if (
+      !isDesktop() &&
+      commandData.groupId === 'application' &&
+      commandData.name === 'set-layout'
+    ) {
+      pendingWebLayoutProjectCreation = undefined
+    }
+
+    let shouldCreateDefaultWebProject = false
+    const samplePath = commandData.argDefaultValues?.sample
+    const requestedProjectName = commandData.argDefaultValues?.projectName
+    const shouldCreateWebSampleProject =
+      !isDesktop() &&
+      commandData.name === 'add-kcl-file-to-project' &&
+      commandData.groupId === 'application' &&
+      commandData.argDefaultValues?.source === 'kcl-samples' &&
+      typeof samplePath === 'string' &&
+      (requestedProjectName === 'browser' ||
+        requestedProjectName === DEFAULT_WEB_PROJECT_NAME)
+
+    if (shouldCreateWebSampleProject) {
+      let cancelled = false
+
+      void (async () => {
+        await app.projectLibraries.refreshProjects()
+        if (cancelled) {
+          return
+        }
+
+        await waitFor(app.settings.actor, (state) => state.matches('idle'))
+        if (cancelled) {
+          return
+        }
+
+        const projectLibraryTarget = app.getCreateProjectLibraryTargets()[0]
+        if (!projectLibraryTarget) {
+          return Promise.reject(
+            new Error('No writable project library is available.')
+          )
+        }
+
+        const downloadedSample = await downloadKclSample(samplePath)
+        if (cancelled) {
+          return
+        }
+
+        const importedProject = await projectLibraryTarget.createProject.run({
+          library: projectLibraryTarget.library,
+          requestedProjectName: downloadedSample.requestedProjectName,
+          requestedProjectTitle: downloadedSample.sample.title,
+          initialProject: downloadedSample.initialProject,
+        })
+        if (!importedProject?.default_file) {
+          return Promise.reject(
+            new Error('Unable to create the sample project.')
+          )
+        }
+        if (cancelled) {
+          return
+        }
+
+        void navigate(getFileRoute(importedProject.default_file))
+      })().catch((error) => {
+        if (cancelled) {
+          return
+        }
+
+        cleanupQueryParams()
+        toast.error(
+          err(error) ? error.message : 'Failed to open the KCL sample.'
+        )
+      })
+
+      return () => {
+        cancelled = true
+      }
+    }
 
     // Web-only: prefill command data to automatically add to the demo project
     if (!isDesktop() && commandData.name === 'add-kcl-file-to-project') {
-      if (commandData.argDefaultValues?.projectName === 'browser') {
-        const currentProjectName =
-          app.settings.actor.getSnapshot().context.currentProject?.name
+      const currentProjectName =
+        app.settings.actor.getSnapshot().context.currentProject?.name
+      const requestedBrowserProject =
+        commandData.argDefaultValues?.projectName === 'browser' ||
+        commandData.argDefaultValues?.projectName === DEFAULT_WEB_PROJECT_NAME
+      if (requestedBrowserProject) {
+        shouldCreateDefaultWebProject = !currentProjectName
         commandData.argDefaultValues.projectName =
           currentProjectName ?? DEFAULT_WEB_PROJECT_NAME
       }
@@ -106,10 +369,7 @@ export function useQueryParamEffects(kclManager: KclManager) {
     function sendCommand() {
       if (sent) return
       sent = true
-      commands.send({
-        type: 'Find and select command',
-        data: commandData,
-      })
+      selectCommand(commands, commandData)
       cleanupQueryParams()
     }
 
@@ -122,22 +382,35 @@ export function useQueryParamEffects(kclManager: KclManager) {
       const projectNameArg = String(commandData.argDefaultValues.projectName)
       const projectFolderName = fsZds.basename(projectNameArg)
 
-      const systemIO = app.systemIOActor
-      const foldersIncludeProject = (folders: { name: string }[] | undefined) =>
-        (folders ?? []).some((f) => f.name === projectFolderName)
-
-      if (foldersIncludeProject(systemIO.getSnapshot().context.folders)) {
-        sendCommand()
-        return
-      }
-
-      const subscription = systemIO.subscribe((snapshot) => {
-        if (foldersIncludeProject(snapshot.context.folders)) {
-          subscription.unsubscribe()
-          sendCommand()
+      let cancelled = false
+      void (async () => {
+        await app.projectLibraries.refreshProjects()
+        if (cancelled) return
+        if (
+          !app.projectOperations.projects
+            .peek()
+            .some((project) => project.name === projectFolderName) &&
+          shouldCreateDefaultWebProject &&
+          projectFolderName === DEFAULT_WEB_PROJECT_NAME
+        ) {
+          await app.projectOperations.createProject({
+            directory: app.projectLibraries.projectDirectoryPath,
+            name: DEFAULT_WEB_PROJECT_NAME,
+          })
+          await app.projectLibraries.refreshProjects()
         }
+        if (!cancelled) sendCommand()
+      })().catch((error) => {
+        if (!cancelled)
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Could not prepare the project.'
+          )
       })
-      return () => subscription.unsubscribe()
+      return () => {
+        cancelled = true
+      }
     }
 
     sendCommand()
@@ -155,6 +428,8 @@ export function useQueryParamEffects(kclManager: KclManager) {
             CMD_GROUP_QUERY_PARAM,
             CREATE_FILE_URL_PARAM,
             POOL_QUERY_PARAM,
+            SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+            LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
           ]
 
           return !reservedKeys.includes(key)
@@ -169,16 +444,17 @@ export function useQueryParamEffects(kclManager: KclManager) {
   }, [shouldInvokeGenericCmd, setSearchParams, authState])
 }
 
-function buildCreateFileCommandArgs(searchParams: URLSearchParams) {
-  const params: Omit<FileLinkParams, 'isRestrictedToOrg'> = {
-    code: base64ToString(decodeURIComponent(searchParams.get('code') ?? '')),
-    name: searchParams.get('name') ?? DEFAULT_FILE_NAME,
-  }
-
+function buildCreateFileCommandArgs(
+  searchParams: URLSearchParams,
+  webProjectName?: string
+) {
   const argDefaultValues: CreateFileSchemaMethodOptional = {
     name: PROJECT_ENTRYPOINT,
-    code: params.code || '',
+    code: base64ToString(decodeURIComponent(searchParams.get('code') ?? '')),
     method: isDesktop() ? undefined : 'existingProject',
+  }
+  if (!isDesktop()) {
+    argDefaultValues.projectName = webProjectName ?? DEFAULT_WEB_PROJECT_NAME
   }
 
   return argDefaultValues

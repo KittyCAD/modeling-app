@@ -40,8 +40,8 @@ import { findClosestApiObjects } from '@src/machines/sketchSolve/interaction/int
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import {
-  getCoincidentSegmentsForSnapTarget,
   type SnapTarget,
+  applyConstraintsForSnapTarget,
 } from '@src/machines/sketchSolve/snapping'
 import {
   clearToolSnappingState,
@@ -199,6 +199,9 @@ function getArcTangentDirection({
   if (arcObj.kind.segment.start === tangentPointId) {
     tangentDirection = scaleVec(tangentDirection, -1)
   }
+  if (arcObj.kind.segment.direction === 'cw') {
+    tangentDirection = scaleVec(tangentDirection, -1)
+  }
 
   tangentDirection = normalizeVec(tangentDirection)
   if (isInvalidUnitVector(tangentDirection)) {
@@ -241,24 +244,14 @@ export function findTangentialArcCenter({
   return addVec(startPoint, scaleVec(normal, t))
 }
 
-// Swap start/end when the endpoint is on the right side of the tangent
-// because sketch-solve arcs are interpreted CCW from start to end.
-export function resolveTangentialArcEndpoints(
+// A point on the right side of the tangent needs a clockwise arc.
+export function resolveTangentialArcDirection(
   tangentStartPoint: Coords2d,
   endPoint: Coords2d,
   tangentDirection: Coords2d
-): {
-  start: Coords2d
-  end: Coords2d
-  swapped: boolean
-} {
+): 'ccw' | 'cw' {
   const chord = subVec(endPoint, tangentStartPoint)
-  const swapped = cross2d(tangentDirection, chord) < -EPSILON
-  return {
-    swapped,
-    start: swapped ? endPoint : tangentStartPoint,
-    end: swapped ? tangentStartPoint : endPoint,
-  }
+  return cross2d(tangentDirection, chord) < -EPSILON ? 'cw' : 'ccw'
 }
 
 export function resolveTangentInfoFromClick({
@@ -424,7 +417,7 @@ export function addFirstPointListener({ self, context }: ToolActionArgs) {
       sendHoveredSnappingCandidate(self, {
         target: {
           type: 'point',
-          pointId: tangentTarget.apiObject.id,
+          id: tangentTarget.apiObject.id,
         },
         distance: 0,
         position: pointToCoords2d(tangentTarget.apiObject),
@@ -434,7 +427,7 @@ export function addFirstPointListener({ self, context }: ToolActionArgs) {
         target: {
           target: {
             type: 'point',
-            pointId: tangentTarget.apiObject.id,
+            id: tangentTarget.apiObject.id,
           },
           distance: 0,
           position: tangentTarget.tangentInfo.tangentStart.position,
@@ -475,24 +468,25 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
       }
       if (isEditInProgress) return
 
+      const mousePosition = [twoD.x, twoD.y] as Coords2d
       const snappingCandidate = getBestSnappingCandidate({
         self,
         sceneInfra: context.sceneInfra,
         sketchId: context.sketchId,
-        mousePosition: [twoD.x, twoD.y],
+        mousePosition,
         mouseEvent: args.mouseEvent,
         excludedPointIds: [
           context.arcStartPointId,
           context.arcEndPointId,
         ].filter((id): id is number => id !== undefined),
       })
+      const endPoint = snappingCandidate?.position ?? mousePosition
       sendHoveredSnappingCandidate(self, snappingCandidate)
       updateToolSnappingPreview({
         sceneInfra: context.sceneInfra,
         target: snappingCandidate,
       })
 
-      const endPoint: Coords2d = [twoD.x, twoD.y]
       const centerPoint = findTangentialArcCenter({
         startPoint: context.tangentInfo.tangentStart.position,
         endPoint,
@@ -501,7 +495,7 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
       if (!centerPoint) {
         return
       }
-      const arcEndpoints = resolveTangentialArcEndpoints(
+      const direction = resolveTangentialArcDirection(
         context.tangentInfo.tangentStart.position,
         endPoint,
         context.tangentInfo.tangentDirection
@@ -533,31 +527,39 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
                 start: {
                   x: {
                     type: 'Var',
-                    value: roundOff(arcEndpoints.start[0]),
+                    value: roundOff(
+                      context.tangentInfo.tangentStart.position[0]
+                    ),
                     units,
                   },
                   y: {
                     type: 'Var',
-                    value: roundOff(arcEndpoints.start[1]),
+                    value: roundOff(
+                      context.tangentInfo.tangentStart.position[1]
+                    ),
                     units,
                   },
                 },
                 end: {
                   x: {
                     type: 'Var',
-                    value: roundOff(arcEndpoints.end[0]),
+                    value: roundOff(endPoint[0]),
                     units,
                   },
                   y: {
                     type: 'Var',
-                    value: roundOff(arcEndpoints.end[1]),
+                    value: roundOff(endPoint[1]),
                     units,
                   },
                 },
+                direction,
               },
             },
           ],
-          settings
+          settings,
+          false,
+          [],
+          false
         )
 
         const sendData: SketchSolveMachineEvent = {
@@ -777,6 +779,7 @@ export async function createArcActor({
       },
     }
 
+    await rustContext.prepareForSketchInsertion()
     return await rustContext.addSegment(
       0,
       sketchId,
@@ -846,7 +849,7 @@ export async function finalizeArcActor({
       error: 'Could not solve a tangential arc center for this endpoint',
     }
   }
-  const arcEndpoints = resolveTangentialArcEndpoints(
+  const direction = resolveTangentialArcDirection(
     startPoint,
     endPoint,
     tangentDirection
@@ -873,27 +876,28 @@ export async function finalizeArcActor({
             start: {
               x: {
                 type: 'Var',
-                value: roundOff(arcEndpoints.start[0]),
+                value: roundOff(startPoint[0]),
                 units,
               },
               y: {
                 type: 'Var',
-                value: roundOff(arcEndpoints.start[1]),
+                value: roundOff(startPoint[1]),
                 units,
               },
             },
             end: {
               x: {
                 type: 'Var',
-                value: roundOff(arcEndpoints.end[0]),
+                value: roundOff(endPoint[0]),
                 units,
               },
               y: {
                 type: 'Var',
-                value: roundOff(arcEndpoints.end[1]),
+                value: roundOff(endPoint[1]),
                 units,
               },
             },
+            direction,
           },
         },
       ],
@@ -905,31 +909,20 @@ export async function finalizeArcActor({
       return { error: 'Failed to find arc after final edit' }
     }
 
-    const tangentArcPointId = arcEndpoints.swapped
-      ? arcObj.kind.segment.end
-      : arcObj.kind.segment.start
-
-    const freeArcPointId = arcEndpoints.swapped
-      ? arcObj.kind.segment.start
-      : arcObj.kind.segment.end
+    const tangentArcPointId = arcObj.kind.segment.start
+    const freeArcPointId = arcObj.kind.segment.end
 
     const newObjects = [...arcEditResult.sceneGraphDelta.new_objects]
 
-    const freePointCoincidentSegments = getCoincidentSegmentsForSnapTarget(
-      freeArcPointId,
-      endSnapTarget
-    )
-    if (freePointCoincidentSegments !== null) {
-      const snapResult = await rustContext.addConstraint(
-        0,
-        sketchId,
-        {
-          type: 'Coincident',
-          segments: freePointCoincidentSegments,
-        },
-        settings
-      )
-      newObjects.push(...snapResult.sceneGraphDelta.new_objects)
+    const freePointSnapResult = await applyConstraintsForSnapTarget({
+      segmentId: freeArcPointId,
+      target: endSnapTarget,
+      rustContext,
+      sketchId,
+      settings,
+    })
+    if (freePointSnapResult.result !== null) {
+      newObjects.push(...freePointSnapResult.newObjectIds)
     }
 
     const tangentCoincidentResult = await rustContext.addConstraint(

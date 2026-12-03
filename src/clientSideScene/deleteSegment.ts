@@ -25,11 +25,11 @@ import {
   updateExtraSegments,
 } from '@src/lib/selections'
 
-import { getPathsFromArtifact } from '@src/lang/std/artifactGraph'
-import type { KclManager } from '@src/lang/KclManager'
-import type RustContext from '@src/lib/rustContext'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import type { KclManager } from '@src/lang/KclManager'
+import { getPathsFromArtifact } from '@src/lang/std/artifactGraph'
+import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 export async function deleteSegmentsOrProfiles({
@@ -137,7 +137,8 @@ function updateSketchDetails(
   wasmInstance: ModuleType
 ): SketchDetails {
   const planeNodePath = stringifyPathToNode(sketchDetails.planeNodePath)
-  let planeArtifact = artifactGraph.values().find((artifact) => {
+  const artifacts = Array.from(artifactGraph.values())
+  let planeArtifact = artifacts.find((artifact) => {
     return (
       artifact.type === 'plane' &&
       stringifyPathToNode(artifact.codeRef.pathToNode) === planeNodePath
@@ -148,7 +149,7 @@ function updateSketchDetails(
       'Could not find plane artifact for sketch with path',
       planeNodePath
     )
-    planeArtifact = artifactGraph.values().find((artifact) => {
+    planeArtifact = artifacts.find((artifact) => {
       return artifact.type === 'plane'
     })
   }
@@ -170,7 +171,7 @@ function updateSketchDetails(
     if (isErr(entryNode)) {
       // sketchEntryNodePath is not valid anymore in the new AST (could have been deleted just now) -> find a valid path
       sketchEntryNodePath =
-        artifactGraph.values().find((artifact) => {
+        artifacts.find((artifact) => {
           return artifact.type === 'path'
         })?.codeRef.pathToNode || []
     }

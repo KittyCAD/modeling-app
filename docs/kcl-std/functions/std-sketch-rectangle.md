@@ -5,6 +5,8 @@ excerpt: "Sketch a rectangle."
 layout: manual
 ---
 
+**WARNING:** This function is deprecated as of KCL 2.0.
+
 Sketch a rectangle.
 
 ```kcl
@@ -16,6 +18,12 @@ rectangle(
   corner?: Point2d,
 ): Sketch
 ```
+
+This is part of sketch v1 and is deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver).
+Legacy sketch functions cannot be used with constraints; strongly prefer
+[`solver::line`](/docs/kcl-std/functions/std-solver-line) segments inside a
+`sketch` block instead.
 
 A rectangle can be defined by its width, height, and location. Either the center or corner must be provided, but not both, to specify its location.
 
@@ -43,18 +51,7 @@ exampleSketch = startSketchOn(-XZ)
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the rectangle function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-rectangle0_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-rectangle0.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of rectangle 0](/kcl-test-outputs/serial_test_example_fn_std-sketch-rectangle0.png)
 
 ```kcl
 exampleSketch = startSketchOn(-XZ)
@@ -63,17 +60,6 @@ exampleSketch = startSketchOn(-XZ)
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the rectangle function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-rectangle1_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-rectangle1.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of rectangle 1](/kcl-test-outputs/serial_test_example_fn_std-sketch-rectangle1.png)
 
 

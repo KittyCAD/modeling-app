@@ -99,110 +99,6 @@ description: Result of parsing multi-axis-robot.kcl
         "start": 0,
         "type": "ImportStatement",
         "type": "ImportStatement"
-      },
-      {
-        "commentStart": 0,
-        "end": 0,
-        "expression": {
-          "abs_path": false,
-          "commentStart": 0,
-          "end": 0,
-          "moduleId": 0,
-          "name": {
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
-            "name": "robotArmBase",
-            "start": 0,
-            "type": "Identifier"
-          },
-          "path": [],
-          "start": 0,
-          "type": "Name",
-          "type": "Name"
-        },
-        "moduleId": 0,
-        "start": 0,
-        "type": "ExpressionStatement",
-        "type": "ExpressionStatement"
-      },
-      {
-        "commentStart": 0,
-        "end": 0,
-        "expression": {
-          "abs_path": false,
-          "commentStart": 0,
-          "end": 0,
-          "moduleId": 0,
-          "name": {
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
-            "name": "rotatingBase",
-            "start": 0,
-            "type": "Identifier"
-          },
-          "path": [],
-          "start": 0,
-          "type": "Name",
-          "type": "Name"
-        },
-        "moduleId": 0,
-        "start": 0,
-        "type": "ExpressionStatement",
-        "type": "ExpressionStatement"
-      },
-      {
-        "commentStart": 0,
-        "end": 0,
-        "expression": {
-          "abs_path": false,
-          "commentStart": 0,
-          "end": 0,
-          "moduleId": 0,
-          "name": {
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
-            "name": "j2RobotArm",
-            "start": 0,
-            "type": "Identifier"
-          },
-          "path": [],
-          "start": 0,
-          "type": "Name",
-          "type": "Name"
-        },
-        "moduleId": 0,
-        "start": 0,
-        "type": "ExpressionStatement",
-        "type": "ExpressionStatement"
-      },
-      {
-        "commentStart": 0,
-        "end": 0,
-        "expression": {
-          "abs_path": false,
-          "commentStart": 0,
-          "end": 0,
-          "moduleId": 0,
-          "name": {
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
-            "name": "j3RobotArm",
-            "start": 0,
-            "type": "Identifier"
-          },
-          "path": [],
-          "start": 0,
-          "type": "Name",
-          "type": "Name"
-        },
-        "moduleId": 0,
-        "start": 0,
-        "type": "ExpressionStatement",
-        "type": "ExpressionStatement"
       }
     ],
     "commentStart": 0,
@@ -223,7 +119,7 @@ description: Result of parsing multi-axis-robot.kcl
         "preComments": [
           "// Robot Arm",
           "// A 4 axis robotic arm for industrial use. These machines can be used for assembly, packaging, organization of goods, and quality inspection processes",
-          "// Categories: Manufacturing, Automotive",
+          "// Categories: Robotics & Automation; Industrial & Manufacturing",
           "",
           "",
           "// Set Units"
@@ -296,34 +192,7 @@ description: Result of parsing multi-axis-robot.kcl
       }
     ],
     "moduleId": 0,
-    "nonCodeMeta": {
-      "nonCodeNodes": {
-        "3": [
-          {
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
-            "start": 0,
-            "type": "NonCodeNode",
-            "value": {
-              "type": "newLine"
-            }
-          }
-        ]
-      },
-      "startNodes": [
-        {
-          "commentStart": 0,
-          "end": 0,
-          "moduleId": 0,
-          "start": 0,
-          "type": "NonCodeNode",
-          "value": {
-            "type": "newLine"
-          }
-        }
-      ]
-    },
-    "start": 0
+    "start": 0,
+    "type": "Program"
   }
 }

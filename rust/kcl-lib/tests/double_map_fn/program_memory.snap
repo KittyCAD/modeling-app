@@ -4,8 +4,7 @@ description: Variables in memory after executing double_map_fn.kcl
 ---
 {
   "increment": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "xs": {
     "type": "HomArray",
@@ -15,8 +14,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 0.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       {
@@ -24,8 +25,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 1.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       {
@@ -33,8 +36,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 2.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       }
     ]
@@ -47,8 +52,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 2.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       {
@@ -56,8 +63,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 3.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       },
       {
@@ -65,8 +74,10 @@ description: Variables in memory after executing double_map_fn.kcl
         "value": 4.0,
         "ty": {
           "type": "Default",
-          "len": "mm",
-          "angle": "degrees"
+          "value": {
+            "len": "mm",
+            "angle": "degrees"
+          }
         }
       }
     ]

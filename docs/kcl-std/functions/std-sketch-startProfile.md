@@ -5,6 +5,8 @@ excerpt: "Start a new profile at a given point."
 layout: manual
 ---
 
+**WARNING:** This function is deprecated as of KCL 2.0.
+
 Start a new profile at a given point.
 
 ```kcl
@@ -15,7 +17,10 @@ startProfile(
 ): Sketch
 ```
 
-
+This is part of sketch v1 and is deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver).
+Legacy sketch functions cannot be used with constraints; strongly prefer
+a [`sketch` block](/docs/kcl-lang/sketches) instead.
 
 ### Arguments
 
@@ -48,7 +53,7 @@ example = extrude(exampleSketch, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startProfile function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startProfile0.png"
@@ -74,7 +79,7 @@ example = extrude(exampleSketch, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startProfile function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startProfile1.png"
@@ -100,7 +105,7 @@ example = extrude(exampleSketch, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startProfile function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startProfile2.png"
@@ -131,17 +136,6 @@ squareProfile2 = startProfile(mySketch, at = [20, 0])
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the startProfile function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startProfile3_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startProfile3.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of startProfile 3](/kcl-test-outputs/serial_test_example_fn_std-sketch-startProfile3.png)
 
 

@@ -1,16 +1,16 @@
-import { encode } from '@msgpack/msgpack'
+import { decode, encode } from '@msgpack/msgpack'
 import {
   type ConversionStorage,
+  runStepConversion,
   type StepConversion,
   StepConversionQueue,
-  runStepConversion,
   validateConversionFiles,
 } from '@src/lib/stepConversion'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 // The unit job deliberately has no built WASM. Real parser coverage is in .spec.ts.
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({
-  getModule: () => ({ parse_wasm: () => [{ body: [] }, []] }),
+  parse_wasm: () => [{ body: [] }, []],
 }))
 
 function deferred<T>() {
@@ -459,8 +459,12 @@ class FakeSocket {
   constructor() {
     FakeSocket.instances.push(this)
   }
-  send(data: string) {
-    this.sent.push(JSON.parse(data))
+  send(data: string | Uint8Array) {
+    this.sent.push(
+      typeof data === 'string'
+        ? JSON.parse(data)
+        : (decode(data) as Record<string, unknown>)
+    )
   }
   close() {
     this.readyState = 3
@@ -480,14 +484,16 @@ describe('conversion WebSocket lifecycle', () => {
     vi.useRealTimers()
     FakeSocket.instances = []
   })
-  async function start() {
+  async function start(assignConversation = true) {
     vi.stubGlobal('WebSocket', FakeSocket)
     const controller = new AbortController()
     const pending = runStepConversion(job(), 'token', controller.signal)
     await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
     const socket = FakeSocket.instances[0]
     socket.onopen?.()
-    socket.message({ conversation_id: 'conversation' })
+    if (assignConversation) {
+      socket.message({ conversation_id: { conversation_id: 'conversation' } })
+    }
     return { pending, socket, controller }
   }
   test('a legacy hosted job keeps its route when the cascade preview is active', async () => {
@@ -509,31 +515,66 @@ describe('conversion WebSocket lifecycle', () => {
     ).rejects.toThrow('This attempt cannot resume')
     expect(FakeSocket.instances).toHaveLength(0)
   })
-  test('sends isolated source bytes and retains the final snapshot and notes', async () => {
-    const { pending, socket } = await start()
-    expect(socket.sent[0]).toMatchObject({
-      type: 'headers',
-      headers: { Authorization: 'Bearer token' },
-    })
-    expect(socket.sent[1]).toMatchObject({
-      type: 'user',
-      current_files: { 'main.kcl': [] },
-      additional_files: [{ name: 'part.step' }],
-    })
-    socket.message(
-      {
-        tool_output: {
-          result: {
-            type: 'edit_kcl_code',
-            status_code: 200,
-            outputs: result.files,
+  test('waits for conversation assignment and submits exactly one prompt', async () => {
+    const { pending, socket, controller } = await start(false)
+    socket.message({ session_data: { api_call_id: 'call' } })
+    socket.message({ modes_response: { default_mode: 'deep', modes: [] } })
+    socket.message({ conversation_id: {} })
+    socket.message({ end_of_stream: {} })
+    expect(socket.sent).toHaveLength(1)
+    const assigned = { conversation_id: { conversation_id: 'conversation' } }
+    socket.message(assigned, true)
+    socket.message(assigned)
+    expect(socket.sent).toHaveLength(2)
+    const rejected = expect(pending).rejects.toThrow('interrupted')
+    controller.abort()
+    await rejected
+  })
+  test.each(['edit_kcl_code', 'text_to_cad'])(
+    'sends isolated source bytes and retains the final %s snapshot and notes',
+    async (tool) => {
+      const { pending, socket } = await start()
+      expect(socket.sent[0]).toMatchObject({
+        type: 'headers',
+        headers: { Authorization: 'Bearer token' },
+      })
+      expect(socket.sent[1]).toMatchObject({
+        type: 'user',
+        project_id: 'local:step-conversion-job-0',
+        correlation_id: expect.any(String),
+        active_file: 'main.kcl',
+        current_files: { 'main.kcl': [] },
+        additional_files: [
+          {
+            name: 'part.step',
+            mimetype: 'model/step',
+            data: Array.from(new TextEncoder().encode('ISO-10303-21;')),
+          },
+        ],
+      })
+      expect(socket.sent[1]).not.toHaveProperty('mode')
+      socket.message(
+        {
+          tool_output: {
+            result: {
+              type: tool,
+              status_code: 200,
+              outputs: result.files,
+            },
           },
         },
-      },
-      true
-    )
-    socket.message({ end_of_stream: { whole_response: result.summary } })
-    await expect(pending).resolves.toEqual(result)
+        true
+      )
+      socket.message({ end_of_stream: { whole_response: result.summary } })
+      await expect(pending).resolves.toEqual(result)
+      expect(socket.readyState).toBe(3)
+    }
+  )
+  test('a server shutdown interrupts the job before an end-of-stream response', async () => {
+    const { pending, socket } = await start()
+    const rejected = expect(pending).rejects.toThrow('disconnected')
+    socket.message({ backend_shutdown: { reason: 'restart' } })
+    await rejected
     expect(socket.readyState).toBe(3)
   })
   test('a dropped connection fails instead of treating partial output as complete', async () => {

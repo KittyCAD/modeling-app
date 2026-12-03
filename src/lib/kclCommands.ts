@@ -1,65 +1,82 @@
 import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
 
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
-import { addModuleImport, insertNamedConstant } from '@src/lang/modifyAst'
 import {
-  changeDefaultUnits,
-  isPathToNode,
-  pathToNodeFromRustNodePath,
+  addModuleImport,
+  insertVariableAndOffsetPathToNode,
+} from '@src/lang/modifyAst'
+import { setLegacyExperimentalFeatures } from '@src/lib/kcl/modeling/legacyExperimentalFeatures'
+import { getNodeFromPath } from '@src/lang/queryAst'
+import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
+import {
   type PathToNode,
   type VariableDeclarator,
+  changeDefaultUnits,
+  getAllOperations,
+  isPathToNode,
+  pathToNodeFromRustNodePath,
+  recast,
 } from '@src/lang/wasm'
+import { relevantFileExtensions } from '@src/lang/wasmUtils'
+import { clearActiveTextFile } from '@src/lib/activeTextFile'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
-  DEFAULT_EXPERIMENTAL_FEATURES,
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  DEFAULT_EXPERIMENTAL_FEATURES,
   EXECUTION_TYPE_REAL,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
-import { copyFileShareLink } from '@src/lib/links'
+import { isStepFile } from '@src/lib/fileExtensions'
+import fsZds from '@src/lib/fs-zds'
+import { toWebSafePath } from '@src/lib/paths'
+import type { Project } from '@src/lib/project'
 import { baseUnitsUnion, warningLevels } from '@src/lib/settings/settingsTypes'
-import type { KclManager } from '@src/lang/KclManager'
 import { err, reportRejection } from '@src/lib/trap'
 import type { IndexLoaderData } from '@src/lib/types'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
-import { getNodeFromPath } from '@src/lang/queryAst'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
-import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
-import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
-import { listAllImportFilesWithinProject } from '@src/machines/systemIO/snapshotContext'
-import type { Project } from '@src/lib/project'
-import { relevantFileExtensions } from '@src/lang/wasmUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import fsZds from '@src/lib/fs-zds'
-import type { SystemIOActor } from '@src/machines/systemIO/utils'
+import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
+import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
 interface KclCommandConfig {
   // TODO: find a different approach that doesn't require
   // special props for a single command
   specialPropsForInsertCommand: {
-    providedOptions: CommandArgumentOption<string>[]
+    providedOptions: ReadonlyArray<CommandArgumentOption<string>>
   }
   kclManager: KclManager
-  systemIOActor: SystemIOActor
   wasmInstance: ModuleType
   projectData: IndexLoaderData
-  authToken: string
   settings: {
     defaultUnit: UnitLength
   }
-  isRestrictedToOrg?: boolean
-  password?: string
-  project?: Project
+  getProject: () => Project | undefined
 }
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 const EXECUTING_MESSAGE =
   'Cannot run command while code is executing. Please try again later.'
+const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
 
 export function kclCommands(commandProps: KclCommandConfig): Command[] {
+  const getImportPath = (projectRelativePath: string) => {
+    const project = commandProps.getProject()
+    const currentFilePath = commandProps.kclManager.path
+    if (!project || !currentFilePath) return projectRelativePath
+    return toWebSafePath(
+      fsZds.relative(
+        fsZds.dirname(currentFilePath),
+        fsZds.join(project.path, projectRelativePath)
+      )
+    )
+  }
+
   return [
     {
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'set-file-units',
       displayName: 'Set file units',
       description:
@@ -111,6 +128,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       },
     },
     {
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'set-file-experimental-features',
       displayName: 'Set experimental features flag',
       description: 'Set the experimental features flag in the current file.',
@@ -143,52 +161,41 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         awaitWasmAndSubmit().catch(reportRejection)
 
         async function awaitWasmAndSubmit() {
-          if (typeof data === 'object' && 'level' in data) {
-            const newAst = setExperimentalFeatures(
-              commandProps.kclManager.code,
-              {
-                type: data.level,
-              },
-              await commandProps.kclManager.wasmInstancePromise
-            )
-            if (err(newAst)) {
-              toast.error(
-                `Failed to set file experimental features level: ${newAst.message}`
-              )
-              return
-            }
-            updateModelingState(
-              newAst,
-              EXECUTION_TYPE_REAL,
-              commandProps.kclManager
-            )
-              .then((result) => {
-                if (err(result)) {
-                  toast.error(
-                    `Failed to set file experimental features level: ${result.message}`
-                  )
-                  return
-                }
-
-                toast.success(
-                  `Updated file experimental features level to ${data.level}.`
-                )
-              })
-              .catch(reportRejection)
-          } else {
+          const level =
+            typeof data === 'object' && data !== null && 'level' in data
+              ? warningLevels.find((level) => level.type === data.level)
+              : undefined
+          if (!level) {
             toast.error(
-              'Failed to set experimental features level: no value provided to submit function. This is a bug.'
+              'Failed to set experimental features level: no valid value provided to submit function. This is a bug.'
             )
+            return
           }
+          const result = await setLegacyExperimentalFeatures(
+            commandProps.kclManager,
+            level
+          )
+          if (err(result)) {
+            toast.error(
+              `Failed to set file experimental features level: ${result.message}`
+            )
+            return
+          }
+          toast.success(
+            `Updated file experimental features level to ${level.type}.`
+          )
         }
       },
     },
     {
-      name: 'Insert',
-      description: 'Insert from a file in the current project directory',
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+      // Keep the persisted shortcut identity stable across the display rename.
+      id: 'code:Insert',
+      name: 'Import',
+      description:
+        'Import from a file in the current project directory (formerly Insert)',
       icon: 'import',
       groupId: 'code',
-      hide: 'web',
       needsReview: true,
       reviewValidation: async () => {
         if (commandProps.kclManager.isExecuting) {
@@ -201,17 +208,16 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           required: true,
           options: () => {
             const providedOptions: { name: string; value: string }[] = []
-            const context = commandProps.systemIOActor.getSnapshot().context
-            const projectName = commandProps.project?.name
+            const project = commandProps.getProject()
             const sep = fsZds.sep
             const relevantFiles = relevantFileExtensions(
               commandProps.wasmInstance
             )
-            if (projectName && sep) {
-              const importableFiles = listAllImportFilesWithinProject(context, {
-                projectFolderName: projectName,
-                importExtensions: relevantFiles,
-              })
+            if (project?.name && sep) {
+              const importableFiles = listImportableProjectFiles(
+                project,
+                relevantFiles
+              )
               importableFiles.forEach((file) => {
                 providedOptions.push({
                   name: file.replaceAll(sep, '/'),
@@ -222,11 +228,12 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             return providedOptions
           },
           validation: async ({ data }) => {
+            const path = getImportPath(data.path)
             const importExists = commandProps.kclManager.ast.body.find(
               (n) =>
                 n.type === 'ImportStatement' &&
-                ((n.path.type === 'Kcl' && n.path.filename === data.path) ||
-                  (n.path.type === 'Foreign' && n.path.path === data.path))
+                ((n.path.type === 'Kcl' && n.path.filename === path) ||
+                  (n.path.type === 'Foreign' && n.path.path === path))
             )
             if (importExists) {
               return 'This file is already imported, use the Clone command instead.'
@@ -257,19 +264,49 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             return true
           },
         },
+        representation: {
+          displayName: 'Representation',
+          description:
+            'Choose how this STEP file should be represented in your model.',
+          inputType: 'options',
+          required: (context) => isStepFile(context.argumentsToSubmit.path),
+          hidden: (context) => !isStepFile(context.argumentsToSubmit.path),
+          defaultValue: DEFAULT_IMPORT_REPRESENTATION,
+          options: [
+            {
+              name: 'Mesh',
+              description:
+                'Faster to import. Best when you only need visual reference geometry.',
+              value: DEFAULT_IMPORT_REPRESENTATION,
+              isCurrent: true,
+            },
+            {
+              name: 'B-rep (experimental)',
+              description:
+                'Under development and currently supports only simple shapes. Imported geometry is not editable; use Mesh for now.',
+              value: 'brep',
+            },
+          ],
+        },
       },
       onSubmit: (data) => {
         if (!data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
         }
 
-        const ast = commandProps.kclManager.ast
-        const { path, localName } = data
+        const { path: projectRelativePath, localName } = data
+        const path = getImportPath(projectRelativePath)
+        const representation = isStepFile(path)
+          ? (data.representation ?? DEFAULT_IMPORT_REPRESENTATION)
+          : undefined
+
         const { modifiedAst, pathToNode } = addModuleImport({
-          ast,
+          ast: commandProps.kclManager.ast,
           path,
           localName,
+          representation,
         })
+        clearActiveTextFile()
         updateModelingState(
           modifiedAst,
           EXECUTION_TYPE_REAL,
@@ -282,6 +319,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       },
     },
     {
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'format-code',
       displayName: 'Format Code',
       description: 'Nicely formats the KCL code in the editor.',
@@ -293,23 +331,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       },
     },
     {
-      name: 'share-file-link',
-      displayName: 'Share part via Zoo link',
-      description: 'Create a link that contains a copy of the current file.',
-      groupId: 'code',
-      needsReview: false,
-      icon: 'link',
-      onSubmit: (input) => {
-        copyFileShareLink({
-          token: commandProps.authToken,
-          code: commandProps.kclManager.code,
-          name: commandProps.projectData.project?.name || '',
-          isRestrictedToOrg: input?.event.data.isRestrictedToOrg ?? false,
-          password: input?.event.data.password,
-        }).catch(reportRejection)
-      },
-    },
-    {
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'parameter.create',
       displayName: 'Create parameter',
       description: 'Add a named constant to use in geometry',
@@ -325,7 +347,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           defaultValue: '5',
         },
       },
-      onSubmit: (data) => {
+      onSubmit: async (data) => {
         if (!data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
         }
@@ -334,18 +356,47 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         if (!('variableName' in value)) {
           return new Error('variable name is required')
         }
-        const newAst = insertNamedConstant({
-          node: commandProps.kclManager.ast,
-          newExpression: value,
+        if (
+          !('insertIndex' in value) ||
+          typeof value.insertIndex !== 'number'
+        ) {
+          return new Error('insert index is required')
+        }
+        if (!('valueText' in value) || typeof value.valueText !== 'string') {
+          return new Error('value text is required')
+        }
+        if (!('variableDeclarationAst' in value)) {
+          return new Error('variable declaration is required')
+        }
+
+        const freshAst = await commandProps.kclManager.safeParse(
+          commandProps.kclManager.code,
+          commandProps.kclManager.wasmInstancePromise
+        )
+        if (!freshAst) {
+          return new Error('Current code could not be parsed')
+        }
+
+        const modifiedAst = structuredClone(freshAst)
+        insertVariableAndOffsetPathToNode(value, modifiedAst)
+
+        const newCode = recast(
+          modifiedAst,
+          await commandProps.kclManager.wasmInstancePromise
+        )
+        if (err(newCode)) {
+          return new Error(`Failed to create parameter: ${newCode.message}`)
+        }
+
+        commandProps.kclManager.updateCodeEditor(newCode, {
+          shouldExecute: true,
+          shouldWriteToDisk: true,
+          shouldAddToHistory: true,
         })
-        updateModelingState(
-          newAst,
-          EXECUTION_TYPE_REAL,
-          commandProps.kclManager
-        ).catch(reportRejection)
       },
     },
     {
+      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'parameter.edit',
       displayName: 'Edit parameter',
       description: 'Edit the value of a named constant',
@@ -370,17 +421,14 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           },
           required: true,
           options() {
-            return commandProps.kclManager.execState.operations.flatMap(
-              (op) => {
-                if (op.type !== 'VariableDeclaration') return []
-                if (op.value.type !== 'Number') return []
-                const value = pathToNodeFromRustNodePath(op.nodePath).slice(
-                  0,
-                  -1
-                )
-                return { name: op.name, value }
-              }
-            )
+            return getAllOperations(
+              commandProps.kclManager.execState.operations
+            ).flatMap((op) => {
+              if (op.type !== 'VariableDeclaration') return []
+              if (op.value.type !== 'Number') return []
+              const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
+              return { name: op.name, value }
+            })
           },
         },
         value: {

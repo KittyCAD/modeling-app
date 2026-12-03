@@ -1,34 +1,46 @@
 import type { BrowserWindow } from 'electron'
 
-import { typeSafeWebContentsSend } from '@src/menu/channels'
+import {
+  EXPORT_MODEL_LABEL,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
+import { sendMenuAction } from '@src/menu/channels'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import { isMac } from '@src/menu/utils'
 
+export type FileMenuActions = {
+  openNewWindow: () => void
+}
+
+export const newWindowMenuItem = ({
+  openNewWindow,
+}: FileMenuActions): ZooMenuItemConstructorOptions => ({
+  label: 'New Window',
+  id: 'File.New window',
+  accelerator: 'CommandOrControl+Shift+N',
+  click: openNewWindow,
+})
+
 export const projectFileRole = (
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  actions: FileMenuActions
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
     submenu: [
+      newWindowMenuItem(actions),
+      { type: 'separator' },
       {
         label: 'Create Project',
         id: 'File.Create project',
         accelerator: 'CommandOrControl+N',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Create project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Create project'),
       },
       {
         label: 'Open Project',
         id: 'File.Open project',
         accelerator: 'CommandOrControl+P',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Open project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Open project'),
       },
       // TODO electronjs dot org/docs/latest/tutorial/recent-documents
       // Appears to be only Windows and Mac OS specific. Linux does not have support
@@ -36,11 +48,7 @@ export const projectFileRole = (
       {
         label: 'Add File to Project',
         id: 'File.Add file to project',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Add file to project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
       { type: 'separator' },
       {
@@ -49,38 +57,25 @@ export const projectFileRole = (
           {
             label: 'User Settings',
             id: 'File.Preferences.User settings',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.User settings',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.User settings'),
           },
           {
             label: 'Keybindings',
             id: 'File.Preferences.Keybindings',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.Keybindings',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.Keybindings'),
           },
           {
             label: 'User Default Units',
             id: 'File.Preferences.User default units',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.User default units',
-              })
-            },
+            click: sendMenuAction(
+              mainWindow,
+              'File.Preferences.User default units'
+            ),
           },
           {
             label: 'Theme',
             id: 'File.Preferences.Theme',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.Theme',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.Theme'),
           },
         ],
       },
@@ -89,11 +84,7 @@ export const projectFileRole = (
       {
         label: 'Sign Out',
         id: 'File.Sign out',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Sign out',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
       isMac ? { role: 'close' } : { role: 'quit' },
     ],
@@ -101,47 +92,31 @@ export const projectFileRole = (
 }
 
 export const modelingFileRole = (
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  actions: FileMenuActions
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
     submenu: [
+      newWindowMenuItem(actions),
+      { type: 'separator' },
       // TODO: Once a safe command bar create new file and folder is implemented we can turn these on
-      // {
-      //   label: 'Create New File',
-      //   click: () => {
-      //     typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-      //       menuLabel: 'File.Create new file',
-      //     })
-      //   },
-      // },
-      // {
-      //   label: 'Create New Folder',
-      //   click: () => {
-      //     typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-      //       menuLabel: 'File.Create new folder',
-      //     })
-      //   },
-      // },
       {
         label: 'Create Project',
         id: 'File.Create project',
         accelerator: 'CommandOrControl+N',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Create project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Create project'),
+      },
+      {
+        label: 'Duplicate Project',
+        id: 'File.Duplicate project',
+        click: sendMenuAction(mainWindow, 'File.Duplicate project'),
       },
       {
         label: 'Open Project',
         id: 'File.Open project',
         accelerator: 'CommandOrControl+P',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Open project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Open project'),
       },
       // TODO electronjs dot org/docs/latest/tutorial/recent-documents
       // Appears to be only Windows and Mac OS specific. Linux does not have support
@@ -149,29 +124,22 @@ export const modelingFileRole = (
       {
         label: 'Add File to Project',
         id: 'File.Add file to project',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Add file to project',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
       {
         label: 'Convert',
         id: 'File.Import STEP as editable KCL',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Import STEP as editable KCL',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Import STEP as editable KCL'),
       },
       {
-        label: 'Export Current Part',
+        label: EXPORT_MODEL_LABEL,
         id: 'File.Export current part',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Export current part',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Export current part'),
+      },
+      {
+        label: EXPORT_PROJECT_ARCHIVE_LABEL,
+        id: 'File.Export project archive',
+        click: sendMenuAction(mainWindow, 'File.Export project archive'),
       },
       { type: 'separator' },
       {
@@ -180,47 +148,33 @@ export const modelingFileRole = (
           {
             label: 'Project Settings',
             id: 'File.Preferences.Project settings',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.Project settings',
-              })
-            },
+            click: sendMenuAction(
+              mainWindow,
+              'File.Preferences.Project settings'
+            ),
           },
           {
             label: 'User Settings',
             id: 'File.Preferences.User settings',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.User settings',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.User settings'),
           },
           {
             label: 'Keybindings',
             id: 'File.Preferences.Keybindings',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.Keybindings',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.Keybindings'),
           },
           {
             label: 'User Default Units',
             id: 'File.Preferences.User default units',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.User default units',
-              })
-            },
+            click: sendMenuAction(
+              mainWindow,
+              'File.Preferences.User default units'
+            ),
           },
           {
             label: 'Theme',
             id: 'File.Preferences.Theme',
-            click: () => {
-              typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-                menuLabel: 'File.Preferences.Theme',
-              })
-            },
+            click: sendMenuAction(mainWindow, 'File.Preferences.Theme'),
           },
         ],
       },
@@ -229,11 +183,7 @@ export const modelingFileRole = (
       {
         label: 'Sign Out',
         id: 'File.Sign out',
-        click: () => {
-          typeSafeWebContentsSend(mainWindow, 'menu-action-clicked', {
-            menuLabel: 'File.Sign out',
-          })
-        },
+        click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
       isMac ? { role: 'close' } : { role: 'quit' },
     ],

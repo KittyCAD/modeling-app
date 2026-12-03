@@ -1,8 +1,8 @@
-import toast from 'react-hot-toast'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { MAKE_TOAST_MESSAGES } from '@src/lib/constants'
 import type { components } from '@src/lib/machine-api'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
+import toast from 'react-hot-toast'
 
 // Make files locally from an export call.
 export async function exportMake({
@@ -57,7 +57,7 @@ export async function exportMake({
     const formData = new FormData()
     formData.append('params', JSON.stringify(params))
     let file = files[0]
-    const fileBlob = new Blob([new Uint8Array(file.contents)], {
+    const fileBlob = new Blob([file.contents], {
       type: 'text/plain',
     })
     formData.append('file', fileBlob, file.name)

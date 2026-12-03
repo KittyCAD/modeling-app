@@ -1,74 +1,74 @@
 import { Popover } from '@headlessui/react'
 import { HelpMenu } from '@src/components/HelpMenu'
-import { DownloadDesktopApp } from '@src/components/StatusBar/DownloadDesktopApp'
+import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
+import { AutoUpdateReadyStatus } from '@src/components/StatusBar/AutoUpdateReadyStatus'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import {
   EnvironmentChip,
   EnvironmentDescription,
 } from '@src/components/environment/Environment'
+import type {
+  AutoUpdateDownloadProgress,
+  AutoUpdateReady,
+} from '@src/lib/autoUpdate'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import type { Location } from 'react-router-dom'
 
 export const defaultGlobalStatusBarItems = ({
-  location,
-  filePath,
+  appVersion = APP_VERSION,
+  autoUpdateDownloadProgress,
+  autoUpdateReady,
+  onRestartToUpdate,
 }: {
-  location: Location
-  filePath?: string
+  appVersion?: string
+  autoUpdateDownloadProgress?: AutoUpdateDownloadProgress | null
+  autoUpdateReady?: AutoUpdateReady | null
+  onRestartToUpdate?: () => void
 }): StatusBarItemType[] => [
-  isDesktop()
-    ? {
-        id: 'version',
-        element: 'externalLink',
-        label: `v${APP_VERSION}`,
-        href: getReleaseUrl(),
-        toolTip: {
-          children: 'View the release notes on GitHub',
-        },
-      }
-    : {
-        id: 'download-desktop-app',
-        'data-testid': 'download-desktop-app',
-        component: DownloadDesktopApp,
-      },
-  ...(isDesktop()
+  ...(appVersion && isDesktop()
     ? [
         {
-          id: 'environment',
-          component: EnvironmentStatusBarItem,
+          id: 'version',
+          element: 'externalLink' as const,
+          label: `v${appVersion}`,
+          href: getReleaseUrl(appVersion),
+          toolTip: {
+            children: 'View this version on GitHub',
+          },
+        },
+      ]
+    : []),
+  ...(isDesktop() && autoUpdateDownloadProgress && !autoUpdateReady
+    ? [
+        {
+          id: 'auto-update-download-status',
+          component: () => (
+            <AutoUpdateDownloadStatus progress={autoUpdateDownloadProgress} />
+          ),
+        },
+      ]
+    : []),
+  ...(isDesktop() && autoUpdateReady && onRestartToUpdate
+    ? [
+        {
+          id: 'auto-update-ready-status',
+          component: () => (
+            <AutoUpdateReadyStatus
+              update={autoUpdateReady}
+              onRestart={onRestartToUpdate}
+            />
+          ),
         },
       ]
     : []),
   {
-    id: 'telemetry',
-    element: 'link',
-    icon: 'stopwatch',
-    href: location.pathname.includes(PATHS.FILE)
-      ? filePath + PATHS.TELEMETRY + '?tab=project'
-      : PATHS.HOME + PATHS.TELEMETRY,
-    'data-testid': 'telemetry-link',
-    label: 'Telemetry',
-    hideLabel: true,
-    toolTip: {
-      children: 'Telemetry',
-    },
-  },
-  {
-    id: 'settings',
-    element: 'link',
-    icon: 'settings',
-    href: location.pathname.includes(PATHS.FILE)
-      ? location.pathname + PATHS.SETTINGS + '?tab=project'
-      : PATHS.HOME + PATHS.SETTINGS,
-    'data-testid': 'settings-link',
-    label: 'Settings',
+    id: 'environment',
+    component: EnvironmentStatusBarItem,
   },
 ]
 
 function EnvironmentStatusBarItem() {
-  return isDesktop() ? (
+  return (
     <Popover className="relative flex items-stretch">
       <Popover.Button
         className="m-0 p-0 border-0 flex items-stretch"
@@ -80,8 +80,6 @@ function EnvironmentStatusBarItem() {
         <EnvironmentDescription />
       </Popover.Panel>
     </Popover>
-  ) : (
-    <></>
   )
 }
 

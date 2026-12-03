@@ -1,6 +1,10 @@
 // Does not matter what labels belong to what type. I only split these into some internal types to easily parse
 // what labels should belong to what grouping
 import type { Menu, MenuItemConstructorOptions } from 'electron'
+import type {
+  EXPORT_MODEL_LABEL,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
 
 type HeaderLabel =
   | 'File'
@@ -14,13 +18,16 @@ type HeaderLabel =
 type FileRoleLabel =
   | 'Open Project'
   | 'Create Project'
+  | 'Duplicate Project'
+  | 'New Window'
   | 'Import File from URL'
   | 'Preferences'
   | 'User Settings'
   | 'Keybindings'
   | 'Sign Out'
   | 'Theme'
-  | 'Export Current Part'
+  | typeof EXPORT_MODEL_LABEL
+  | typeof EXPORT_PROJECT_ARCHIVE_LABEL
   | 'Create New File'
   | 'Create New Folder'
   | 'Share Part via Zoo Link'
@@ -32,7 +39,7 @@ type FileRoleLabel =
 type EditRoleLabel =
   | 'Rename Project'
   | 'Delete Project'
-  | 'Change Project Directory'
+  | 'Manage Project Libraries'
   | 'Undo'
   | 'Redo'
   | 'Speech'
@@ -75,14 +82,14 @@ type ViewRoleLabel =
   | 'Reset View'
   | 'Center View on Selection'
   | 'Named Views'
-  | 'Create Named View'
-  | 'Load Named View'
-  | 'Delete Named View'
+  | 'Create Named View (Legacy)'
+  | 'Load Named View (Legacy)'
+  | 'Delete Named View (Legacy)'
 
 type DesignRoleLabel =
   | 'Design'
   | 'Create a Parameter'
-  | 'Insert from Project File'
+  | 'Import from Project File'
   | 'Start Sketch'
   | 'Create an Offset Plane'
   | 'Create a Helix'

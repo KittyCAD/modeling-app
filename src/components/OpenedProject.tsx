@@ -1,221 +1,112 @@
-import type { Project } from '@src/lib/project'
-import { useSelector } from '@xstate/react'
-import { useEffect, useMemo, useState } from 'react'
-import toast from 'react-hot-toast'
-import { useHotkeys } from 'react-hotkeys-hook'
-import ModalContainer from 'react-modal-promise'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useSignalEffect } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/components/AppHeader'
-import { CommandBarOpenButton } from '@src/components/CommandBarOpenButton'
-import { useLspContext } from '@src/components/LspProvider'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
-import { ShareButton } from '@src/components/ShareButton'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
+import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { UndoRedoButtons } from '@src/components/UndoRedoButtons'
 import { WasmErrToast } from '@src/components/WasmErrToast'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
+import { lspService } from '@src/lang/lsp/registry/contract'
 import {
-  DEFAULT_EXPERIMENTAL_FEATURES,
-  ONBOARDING_TOAST_ID,
-  WASM_INIT_FAILED_TOAST_ID,
-} from '@src/lib/constants'
-import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
-import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
-import { getSelectionTypeDisplayText } from '@src/lib/selections'
+  autoUpdateDownloadProgressSignal,
+  autoUpdateReadySignal,
+} from '@src/lib/autoUpdate'
+import { BillingTransition } from '@src/lib/billing'
 import { useApp, useSingletons } from '@src/lib/boot'
+import { WASM_INIT_FAILED_TOAST_ID } from '@src/lib/constants'
+import { isDesktop } from '@src/lib/isDesktop'
+import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
+import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
+import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
+import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
 import { reportRejection } from '@src/lib/trap'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { xStateValueToString } from '@src/lib/xStateValueToString'
-import { BillingTransition } from '@src/machines/billingMachine'
 import {
-  TutorialRequestToast,
-  useApplyRememberedOnboardingWorkflow,
-  needsToOnboard,
-} from '@src/routes/Onboarding/utils'
-import { SystemIOMachineStates } from '@src/machines/systemIO/utils'
-import {
-  defaultLayout,
-  DefaultLayoutPaneID,
-  getOpenPanes,
-  LayoutRootNode,
-} from '@src/lib/layout'
-import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
-import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
-import {
-  MlEphantManagerReactContext,
-  MlEphantManagerTransitions,
-} from '@src/machines/mlEphantManagerMachine'
-import { useSignalEffect } from '@preact/signals-react'
-import { UnitsMenu } from '@src/components/UnitsMenu'
-import { ExperimentalFeaturesMenu } from '@src/components/ExperimentalFeaturesMenu'
-import { ZookeeperCreditsMenu } from '@src/components/ZookeeperCreditsMenu'
-import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { useSignals } from '@preact/signals-react/runtime'
-import { isMobile } from '@src/lib/isMobile'
-import { useFolders, useLastOperation } from '@src/machines/systemIO/hooks'
-
-if (window.electron) {
-  maybeWriteToDisk(window.electron)
-    .then(() => {})
-    .catch(reportRejection)
-}
-
+  filterStatusBarItemsForScopes,
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
+} from '@src/registry/contracts/statusBar'
+import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
+import { useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
+import ModalContainer from 'react-modal-promise'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project navigation and onboarding query detection (useLocation, useSearchParams).
+import { useLocation } from 'react-router-dom'
 export function OpenedProject() {
   useSignals()
-  const { auth, billing, settings, layout, project, systemIOActor } = useApp()
+  const app = useApp()
+  useEffect(() => {
+    if (window.electron) {
+      maybeWriteToDisk(app.fileOperations, window.electron).catch(
+        reportRejection
+      )
+    }
+  }, [app.fileOperations])
+  const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
-  const settingsActor = settings.actor
-  const getSettings = settings.get
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
-  useQueryParamEffects(kclManager)
+  useQueryParamEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const mlEphantManagerActor2 = MlEphantManagerReactContext.useActorRef()
-
   const location = useLocation()
-  const navigate = useNavigate()
-  const filePath = useAbsoluteFilePath()
-  const lastOperation = useLastOperation()
-  const projects = useFolders()
-  const { onProjectOpen } = useLspContext()
+  const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
+  const autoUpdateReady = autoUpdateReadySignal.value
+  const lsp = registry.required(lspService)
   const networkHealthStatus = useNetworkHealthStatus()
   const networkMachineStatus = useNetworkMachineStatus()
-
-  // We need the ref for the outermost div so we can screenshot the app for
-  // the coredump.
-
-  // Stream related refs and data
-  const [searchParams] = useSearchParams()
-
   const projectName = project?.name || null
   const projectPath = project?.path || null
 
-  const systemIOState = useSelector(systemIOActor, (actor) => actor.value)
-
-  // Handle our project folder disappearing (Go back to Projects listing)
-  useEffect(() => {
-    if (
-      projects &&
-      projects.length > 0 &&
-      projects.every((p: Project) => p.name !== projectName) &&
-      [
-        SystemIOMachineStates.creatingProject,
-        SystemIOMachineStates.renamingProject,
-        SystemIOMachineStates.importFileFromURL,
-      ].includes(lastOperation) === false
-    ) {
-      void navigate(PATHS.HOME)
-    }
-
-    if (projects && projects.length === 0) {
-      void navigate(PATHS.HOME)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects, lastOperation])
-
-  // ZOOKEEPER BEHAVIOR EXCEPTION
-  // Only fires on state changes, to deal with Zookeeper control.
-  useEffect(() => {
-    if (systemIOState !== 'idle') return
-    if (kclManager.mlEphantManagerMachineBulkManipulatingFileSystem === false)
-      return
-    kclManager
-      .executeCode()
-      .then(async () => {
-        await resetCameraPosition({
-          sceneInfra: kclManager.sceneInfra,
-          engineCommandManager: kclManager.engineCommandManager,
-          settingsActor,
-        })
-      })
-      .catch(reportRejection)
-    kclManager.mlEphantManagerMachineBulkManipulatingFileSystem = false
-  }, [systemIOState, kclManager, settingsActor])
-
   // Run LSP file open hook when navigating between projects or files
   useEffect(() => {
-    onProjectOpen(
-      { name: projectName, path: projectPath },
+    lsp.onProjectOpen(
+      {
+        name: projectName,
+        path: projectPath,
+      },
       project?.executingPath ? project.executingFileEntry.value : null
     )
-  }, [onProjectOpen, projectName, projectPath, project])
-
-  useEffect(() => {
-    // Clear conversation
-    mlEphantManagerActor2.send({
-      type: MlEphantManagerTransitions.ConversationClose,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [projectName, projectPath])
-
+  }, [lsp, projectName, projectPath, project])
   useHotKeyListener(kclManager)
-
   const settingsValues = settings.useSettings()
   const machineApiEnabled = settingsValues.app.machineApi.current
+  const registryGlobalStatusBarItems = filterStatusBarItemsForScopes(
+    registry.observe(statusBarGlobalItemsFacet).value,
+    ['file']
+  )
+  const registryLocalStatusBarItems = filterStatusBarItemsForScopes(
+    registry.observe(statusBarLocalItemsFacet).value,
+    ['file']
+  )
+  const executingPath = project?.executingPathSignal.value?.value
+  const activeFileRoutePath = executingPath
+    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
+    : undefined
   const authToken = auth.useToken()
   const onboardingStatus =
     settingsValues.app.onboardingStatus.current ||
     settingsValues.app.onboardingStatus.default
-
   useApplyRememberedOnboardingWorkflow(location.pathname, onboardingStatus)
-
-  useHotkeys('backspace', (e) => {
-    e.preventDefault()
-  })
-  // Since these already exist in the editor, we don't need to define them
-  // with the wrapper.
-  useHotkeys('mod+z', (e) => {
-    e.preventDefault()
-    kclManager.undo()
-  })
-  useHotkeys('mod+shift+z', (e) => {
-    e.preventDefault()
-    kclManager.redo()
-  })
-  useHotkeyWrapper(
-    [isDesktop() ? 'mod + ,' : 'shift + mod + ,'],
-    () => {
-      if (!filePath) {
-        console.warn('bug: filePath is undefined')
-        return
-      }
-
-      void navigate(filePath + PATHS.SETTINGS)
-    },
-    kclManager,
-    {
-      splitKey: '|',
-    }
-  )
-
-  useHotkeyWrapper(
-    ['mod + s'],
-    () => {
-      toast.success('Your work is auto-saved in real-time.')
-    },
-    kclManager
-  )
-
   useEngineConnectionSubscriptions()
-
   useEffect(() => {
     // Not too useful for regular flows but on modeling view refresh,
     // fetch the token count. The regular flow is the count is initialized
     // by the Projects view.
-    billing.send({ type: BillingTransition.Update, apiToken: authToken })
+    billing.send({
+      type: BillingTransition.Update,
+      apiToken: authToken,
+    })
 
     // Tell engineStream to wait for dependencies to start streaming.
     // When leaving the modeling scene, cut the engine stream.
@@ -226,51 +117,7 @@ export function OpenedProject() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [])
 
-  const href = 'href' in location ? location.href : ''
-
-  // Show a custom toast to users if they haven't done the onboarding
-  // and they're on the web
-  useEffect(() => {
-    const needsOnboarded =
-      !window.electron &&
-      authToken && // we're logged in,
-      searchParams.size === 0 && // we haven't come via a website "try in browser" link,
-      needsToOnboard(location, onboardingStatus) // and we have an uninitialized onboarding status.
-
-    if (needsOnboarded) {
-      toast.success(
-        () =>
-          TutorialRequestToast({
-            onboardingStatus: settingsValues.app.onboardingStatus.current,
-            navigate,
-            kclManager,
-            accountUrl: withSiteBaseURL('/account'),
-            systemIOActor,
-            settingsActor,
-          }),
-        {
-          id: ONBOARDING_TOAST_ID,
-          duration: Number.POSITIVE_INFINITY,
-          icon: null,
-          style: { maxInlineSize: 'min(900px, 100%)' },
-        }
-      )
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    settingsValues.app.onboardingStatus.current,
-    settingsValues.app.theme.current,
-    href,
-    navigate,
-    searchParams.size,
-    authToken,
-    kclManager,
-    systemIOActor,
-    settingsActor,
-  ])
-
-  // This is, at time of writing, the only spot we need @preact/signals-react,
-  // because we can't use the core `effect()` function for this signal, because
+  // We can't use the core `effect()` function for this signal, because
   // it is initially set to `true`, and will break the web app.
   // TODO: get the loading pattern of KclManager in order so that it's for real available,
   // then you might be able to uninstall this package and stick to just using signals-core.
@@ -305,35 +152,6 @@ export function OpenedProject() {
         .catch(reportRejection)
     }
   }, [])
-
-  const experimentalFeaturesLevel =
-    kclManager.fileSettings.experimentalFeatures ??
-    DEFAULT_EXPERIMENTAL_FEATURES
-  const experimentalFeaturesLocalStatusBarItems: StatusBarItemType[] =
-    experimentalFeaturesLevel.type !== 'Deny'
-      ? [
-          {
-            id: 'experimental-features',
-            component: ExperimentalFeaturesMenu,
-          },
-        ]
-      : []
-
-  const zookeeperLocalStatusBarItems: StatusBarItemType[] = useMemo(
-    () =>
-      getOpenPanes({ rootLayout: layout.signal.value }).includes(
-        DefaultLayoutPaneID.TTC
-      )
-        ? [
-            {
-              id: 'zookeeper-credits',
-              component: ZookeeperCreditsMenu,
-            },
-          ]
-        : [],
-    [layout.signal.value]
-  )
-
   const undoRedoButtons = useMemo(
     () => (
       <UndoRedoButtons
@@ -344,7 +162,6 @@ export function OpenedProject() {
     ),
     [kclManager]
   )
-
   const notifications: boolean[] = Object.values(defaultAreaLibrary).map(
     (x) => {
       if ('useNotifications' in x) {
@@ -354,28 +171,19 @@ export function OpenedProject() {
       return false
     }
   )
-
   return (
     <div className="h-screen flex flex-col overflow-hidden select-none">
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
           <AppHeader
-            className="transition-opacity transition-duration-75"
             project={project?.projectIORefSignal.value}
             file={project?.executingFileEntry.value}
             enableMenu={true}
             nativeFileMenuCreated={nativeFileMenuCreated}
             projectMenuChildren={undoRedoButtons}
-          >
-            {!isMobile() && (
-              <>
-                <CommandBarOpenButton />
-                <ShareButton />
-              </>
-            )}
-          </AppHeader>
+          />
         </div>
-        <ModalContainer />
+        <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">
           <LayoutRootNode
             layout={layout.signal.value || defaultLayout}
@@ -383,19 +191,28 @@ export function OpenedProject() {
             setLayout={layout.set}
             areaLibrary={defaultAreaLibrary}
             actionLibrary={defaultActionLibrary}
-            showDebugPanel={settingsValues.app.showDebugPanel.current}
+            paneOpenBehavior={settingsValues.layout.paneOpenBehavior.current}
+            showDebugPanel={settingsValues.debug.showPanel.current}
             notifications={notifications}
             artifactGraph={kclManager.artifactGraph}
           />
         </section>
         <StatusBar
+          activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,
             ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
-            ...defaultGlobalStatusBarItems({ location, filePath }),
+            ...defaultGlobalStatusBarItems({
+              autoUpdateDownloadProgress,
+              autoUpdateReady,
+              onRestartToUpdate: () => {
+                window.electron?.appRestart()
+              },
+            }),
+            ...registryGlobalStatusBarItems,
           ]}
           localItems={[
-            ...(getSettings().app.showDebugPanel.current
+            ...(settingsValues.debug.showModelingMachineState.current
               ? ([
                   {
                     id: 'modeling-state',
@@ -410,25 +227,7 @@ export function OpenedProject() {
                   },
                 ] satisfies StatusBarItemType[])
               : []),
-            {
-              id: 'selection',
-              'data-testid': 'selection-status',
-              element: 'text',
-              label:
-                getSelectionTypeDisplayText(
-                  kclManager.astSignal.value,
-                  modelingState.context.selectionRanges
-                ) ?? 'No selection',
-              toolTip: {
-                children: 'Currently selected geometry',
-              },
-            },
-            {
-              id: 'units',
-              component: UnitsMenu,
-            },
-            ...experimentalFeaturesLocalStatusBarItems,
-            ...zookeeperLocalStatusBarItems,
+            ...registryLocalStatusBarItems,
             ...defaultLocalStatusBarItems,
           ]}
         />

@@ -1,19 +1,55 @@
+import { EditorSelection } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import React, { use, useEffect, useMemo } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: route-command setup (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { useSignals } from '@preact/signals-react/runtime'
 import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import { useMenuListener } from '@src/hooks/useMenu'
+import {
+  type PendingFeatureTreeSourceSelection,
+  updateOutsideEditorEvent,
+} from '@src/lang/KclManager'
+import { sourceRangeToUtf16 } from '@src/lang/errors'
+import { useApp, useSingletons } from '@src/lib/boot'
 import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
-import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
-import { kclCommands } from '@src/lib/kclCommands'
-import { PATHS } from '@src/lib/paths'
-import { markOnce } from '@src/lib/performance'
-import { useApp, useSingletons } from '@src/lib/boot'
-import { modelingMenuCallbackMostActions } from '@src/menu/register'
 import { createStandardViewsCommands } from '@src/lib/commandBarConfigs/standardViewsConfig'
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
-import { useSignals } from '@preact/signals-react/runtime'
+import { kclCommands } from '@src/lib/kclCommands'
+import { markOnce } from '@src/lib/performance'
+import { isArray } from '@src/lib/utils'
+import { modelingMenuCallbackMostActions } from '@src/menu/register'
+import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+
+function isNumberArray(value: unknown): value is number[] {
+  return isArray(value) && value.every((item) => typeof item === 'number')
+}
+
+function isPendingFeatureTreeSelection(
+  value: unknown
+): value is PendingFeatureTreeSourceSelection {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  if (!('path' in value) || typeof value.path !== 'string') {
+    return false
+  }
+
+  if (
+    !('range' in value) ||
+    !isNumberArray(value.range) ||
+    value.range.length !== 3
+  ) {
+    return false
+  }
+
+  return true
+}
 
 /**
  * FileMachineProvider moved to ModelingPageProvider.
@@ -27,46 +63,32 @@ export const ModelingPageProvider = ({
   children: React.ReactNode
 }) => {
   useSignals()
-  const { auth, commands, settings, project, systemIOActor } = useApp()
+  const { auth, commands, settings, project, registry } = useApp()
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const navigate = useNavigate()
   const location = useLocation()
-  const token = auth.useToken()
   const settingsValues = settings.useSettings()
   const settingsActor = settings.actor
   const projectIORef = project?.projectIORefSignal
   const file = project?.executingFileEntry.value
-  const filePath = useAbsoluteFilePath()
+  const filePath = useAbsoluteFilePath({ warnIfNoExecutingPath: false })
 
   useEffect(() => {
     const {
       createNamedViewCommand,
       deleteNamedViewCommand,
       loadNamedViewCommand,
-    } = createNamedViewsCommand(kclManager.engineCommandManager, settingsActor)
-
-    const {
-      topViewCommand,
-      frontViewCommand,
-      rightViewCommand,
-      backViewCommand,
-      bottomViewCommand,
-      leftViewCommand,
-      zoomToFitCommand,
-    } = createStandardViewsCommands(kclManager)
+    } = createNamedViewsCommand(
+      kclManager.sceneInfra.camControls,
+      settingsActor
+    )
 
     const namedViewCommands = [
       createNamedViewCommand,
       deleteNamedViewCommand,
       loadNamedViewCommand,
-      topViewCommand,
-      frontViewCommand,
-      rightViewCommand,
-      backViewCommand,
-      bottomViewCommand,
-      leftViewCommand,
-      zoomToFitCommand,
+      ...createStandardViewsCommands(kclManager.sceneInfra.camControls),
     ]
     commands.send({
       type: 'Add commands',
@@ -89,58 +111,92 @@ export const ModelingPageProvider = ({
     markOnce('code/didLoadFile')
   }, [])
 
-  // Due to the route provider, i've moved this to the ModelingPageProvider instead of CommandBarProvider
-  // This will register the commands to route to Telemetry, Home, and Settings.
   useEffect(() => {
-    if (file?.path === undefined) {
+    const pending = kclManager.pendingFeatureTreeSourceSelection
+    if (!pending || !file?.path) {
       return
     }
 
-    const filePath = PATHS.FILE + '/' + encodeURIComponent(file?.path)
+    if (!isPendingFeatureTreeSelection(pending)) {
+      kclManager.pendingFeatureTreeSourceSelection = null
+      return
+    }
+
+    if (pending.path !== file.path) {
+      return
+    }
+
+    kclManager.pendingFeatureTreeSourceSelection = null
+
+    const utf16Range = sourceRangeToUtf16(pending.range, kclManager.code)
+    kclManager.editorView.dispatch({
+      selection: EditorSelection.create([
+        EditorSelection.cursor(utf16Range[0]),
+      ]),
+      effects: [
+        EditorView.scrollIntoView(
+          EditorSelection.range(utf16Range[0], utf16Range[1]),
+          { y: 'center' }
+        ),
+      ],
+      annotations: [updateOutsideEditorEvent],
+    })
+  }, [
+    file?.path,
+    kclManager,
+    kclManager.code,
+    kclManager.pendingFeatureTreeSourceSelection,
+  ])
+
+  // Due to the route provider, i've moved this to the ModelingPageProvider instead of CommandBarProvider
+  // This will register the commands to route to Telemetry, Home, and Settings.
+  useEffect(() => {
+    if (filePath === undefined) {
+      return
+    }
 
     const { RouteTelemetryCommand, RouteHomeCommand, RouteSettingsCommand } =
-      createRouteCommands(navigate, location, filePath)
+      createRouteCommands(
+        navigate,
+        location,
+        filePath,
+        FILE_AND_CODE_EDITOR_COMMAND_SCOPES
+      )
     commands.send({
-      type: 'Remove commands',
+      type: 'Add commands',
       data: {
         commands: [
           RouteTelemetryCommand,
-          RouteHomeCommand,
           RouteSettingsCommand,
+          RouteHomeCommand,
         ],
       },
     })
-    if (location.pathname === PATHS.HOME) {
+    return () => {
       commands.send({
-        type: 'Add commands',
-        data: {
-          commands: [RouteTelemetryCommand, RouteSettingsCommand],
-        },
-      })
-    } else if (location.pathname.includes(PATHS.FILE)) {
-      commands.send({
-        type: 'Add commands',
+        type: 'Remove commands',
         data: {
           commands: [
             RouteTelemetryCommand,
-            RouteSettingsCommand,
             RouteHomeCommand,
+            RouteSettingsCommand,
           ],
         },
       })
     }
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [location])
+  }, [commands, filePath, location, navigate])
 
   const cb = modelingMenuCallbackMostActions({
     authActor: auth.actor,
     commandBarActor: commands.actor,
+    currentProject: projectIORef?.value,
     filePath,
     kclManager,
     navigate,
     settings: settingsValues,
     settingsActor,
+    getHomeProjectEntries: () =>
+      registry.observe(homeProjectEntriesFacet).value,
   })
   useMenuListener(cb)
 
@@ -172,7 +228,6 @@ export const ModelingPageProvider = ({
       }
     }
     return kclCommands({
-      authToken: token ?? '',
       projectData: {
         project: projectIORef?.value,
         file,
@@ -185,8 +240,7 @@ export const ModelingPageProvider = ({
           DEFAULT_DEFAULT_LENGTH_UNIT,
       },
       specialPropsForInsertCommand: { providedOptions },
-      project: projectIORef?.value,
-      systemIOActor,
+      getProject: () => project?.projectIORefSignal.peek(),
       wasmInstance,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!

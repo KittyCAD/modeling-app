@@ -1,22 +1,123 @@
-import { defineConfig, globalIgnores } from 'eslint/config'
+// Must stay first: points typescript-eslint at TS 5 before the parser loads.
+import './scripts/register-typescript-eslint-typescript.cjs'
 import { fixupConfigRules, fixupPluginRules } from '@eslint/compat'
-import reactPerf from 'eslint-plugin-react-perf'
+import { FlatCompat } from '@eslint/eslintrc'
+import js from '@eslint/js'
+import typescriptEslint from '@typescript-eslint/eslint-plugin'
+import tsParser from '@typescript-eslint/parser'
 import cssModules from 'eslint-plugin-css-modules'
 import jsxA11Y from 'eslint-plugin-jsx-a11y'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
+import reactPerf from 'eslint-plugin-react-perf'
 import suggestNoThrow from 'eslint-plugin-suggest-no-throw'
-import typescriptEslint from '@typescript-eslint/eslint-plugin'
-import tsParser from '@typescript-eslint/parser'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import js from '@eslint/js'
-import { FlatCompat } from '@eslint/eslintrc'
+import { defineConfig, globalIgnores } from 'eslint/config'
+import noCodemirrorPrintableKeymapKeystrokes from './src/eslint/rules/no-codemirror-printable-keymap-keystrokes.mjs'
+import noDirectFsZdsIo from './src/eslint/rules/no-direct-fszds-io.mjs'
+import noInternalFileSystemImports from './src/eslint/rules/no-internal-file-system-imports.mjs'
+import noReactRouterHooks from './src/eslint/rules/no-react-router-hooks.mjs'
+import interactionExpectations from './src/eslint/rules/interaction-expectations.mjs'
+import preferThemeUtilities from './src/eslint/rules/prefer-theme-utilities.mjs'
+import * as cssParser from './src/eslint/css-parser.mjs'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
+// These are capabilities, not general-purpose utilities. Keep their import
+// surface at the runtime owners; public module objects cannot allocate contexts.
+const wasmCapabilities = [
+  {
+    regex: 'kcl-wasm-lib/pkg/',
+    owners: ['src/lib/wasmRuntime.ts'],
+    message: 'Import Wasm utilities from @src/lib/wasm_lib_wrapper.',
+  },
+  {
+    regex: '(^|/)wasmRuntime(\\.ts)?$',
+    owners: [
+      'src/lib/wasm_lib_wrapper.ts',
+      'src/lang/wasmUtils.ts',
+      'src/lang/wasmUtilsNode.ts',
+      'src/lang/lsp/worker.ts',
+      'src/lib/rustContext/index.ts',
+      'src/lib/kcl/execution/runtime.ts',
+      'src/lib/exceptions.ts',
+    ],
+    message:
+      'The native Wasm runtime is private to initialization and recovery.',
+  },
+  {
+    regex: '(^|/)rustContext(/index)?(\\.ts)?$',
+    importNames: ['createRustContext'],
+    owners: [
+      'src/lib/rustContext/registry/extension.ts',
+      'src/lib/kcl/machine/host.ts',
+      'src/unitTestUtils.ts',
+    ],
+    message: 'Use the registry-owned RustContext service.',
+  },
+  {
+    regex: '(^|/)kcl/execution/runtime(\\.ts)?$',
+    importNames: ['createKclRuntime'],
+    owners: [
+      'src/lib/kcl/scene/open.ts',
+      'src/lib/kcl/machine/hostTestUtils.ts',
+    ],
+    message: 'KCL runtime allocation belongs to the scene owner.',
+  },
+  {
+    regex: '(^|/)rustContext(/index)?(\\.ts)?$',
+    importNames: ['recoverRustContext'],
+    owners: ['src/lib/exceptions.ts'],
+    message: 'Only genuine Wasm crash recovery may replace the runtime.',
+  },
+  {
+    regex: '(^|/)wasmUtils(\\.ts)?$',
+    importNames: ['initialiseWasm', 'startWasmFromBuffer'],
+    owners: ['src/registry/extensions/wasm/index.ts'],
+    message: 'Wasm initialization belongs to registry bootstrap.',
+  },
+  {
+    regex: '(^|/)wasmUtilsNode(\\.ts)?$',
+    importNames: ['initialiseWasmNode', 'loadAndInitialiseWasmInstance'],
+    owners: ['src/main.ts', 'src/unitTestUtils.ts'],
+    message:
+      'Node Wasm initialization belongs to startup and integration fixtures.',
+  },
+]
+const wasmOwners = [
+  ...new Set(wasmCapabilities.flatMap(({ owners }) => owners)),
+]
+
+const restrictedSyntax = [
+  'error',
+  {
+    selector:
+      "CallExpression[callee.object.name='Array'][callee.property.name='isArray']",
+    message: 'Use isArray() in lib/utils.ts instead of Array.isArray().',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='TOML'][callee.property.name='stringify']",
+    message:
+      'Do not use TOML.stringify directly. Use the wrappers in e2e/playwright/lib/settingsSupport instead like settingsToToml.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='TOML'][callee.property.name='parse']",
+    message:
+      'Do not use TOML.parse directly. Use the wrappers in e2e/playwright/lib/settingsSupport instead like tomlToSettings.',
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='split'] > Literal[value='/']",
+    message: "Avoid using split with '/'.",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='join'] > Literal[value='/']",
+    message: "Avoid using join with '/'.",
+  },
+]
+
 const compat = new FlatCompat({
-  baseDirectory: __dirname,
+  baseDirectory: import.meta.dirname,
   recommendedConfig: js.configs.recommended,
   allConfig: js.configs.all,
 })
@@ -27,7 +128,6 @@ export default defineConfig([
     '!rust/kcl-language-server/client/src/**/*.ts',
     '**/*.typegen.ts',
     'packages/codemirror-lsp-client/dist/*',
-    'e2e/playwright/snapshots/prompt-to-edit/*',
     '**/.vscode-test',
   ]),
   {
@@ -51,6 +151,17 @@ export default defineConfig([
       'react-hooks': fixupPluginRules(reactHooks),
       'suggest-no-throw': suggestNoThrow,
       '@typescript-eslint': typescriptEslint,
+      zds: {
+        rules: {
+          'interaction-expectations': interactionExpectations,
+          'prefer-theme-utilities': preferThemeUtilities,
+          'no-codemirror-printable-keymap-keystrokes':
+            noCodemirrorPrintableKeymapKeystrokes,
+          'no-direct-fszds-io': noDirectFsZdsIo,
+          'no-internal-file-system-imports': noInternalFileSystemImports,
+          'no-react-router-hooks': noReactRouterHooks,
+        },
+      },
     },
 
     languageOptions: {
@@ -113,6 +224,7 @@ export default defineConfig([
       ],
 
       '@typescript-eslint/no-unsafe-unary-minus': 'error',
+      '@typescript-eslint/no-unused-expressions': 'error',
       '@typescript-eslint/no-wrapper-object-types': 'error',
       'no-throw-literal': 'off',
       '@typescript-eslint/only-throw-error': 'error',
@@ -120,6 +232,7 @@ export default defineConfig([
       '@typescript-eslint/prefer-namespace-keyword': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/restrict-plus-operands': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
       '@typescript-eslint/unbound-method': 'error',
       'jsx-a11y/click-events-have-key-events': 'off',
       'jsx-a11y/no-autofocus': 'off',
@@ -134,41 +247,17 @@ export default defineConfig([
         },
       ],
 
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.object.name='Array'][callee.property.name='isArray']",
-          message: 'Use isArray() in lib/utils.ts instead of Array.isArray().',
-        },
-        {
-          selector:
-            "CallExpression[callee.object.name='TOML'][callee.property.name='stringify']",
-          message:
-            'Do not use TOML.stringify directly. Use the wrappers in test-utils instead like settingsToToml.',
-        },
-        {
-          selector:
-            "CallExpression[callee.object.name='TOML'][callee.property.name='parse']",
-          message:
-            'Do not use TOML.parse directly. Use the wrappers in test-utils instead like tomlToSettings.',
-        },
-        {
-          selector:
-            "CallExpression[callee.property.name='split'] > Literal[value='/']",
-          message: "Avoid using split with '/'.",
-        },
-        {
-          selector:
-            "CallExpression[callee.property.name='join'] > Literal[value='/']",
-          message: "Avoid using join with '/'.",
-        },
-      ],
+      'no-restricted-syntax': restrictedSyntax,
 
       'no-restricted-imports': [
         'error',
         {
           patterns: [
+            {
+              group: ['@e2e/playwright/test-utils', '**/playwright/test-utils'],
+              message:
+                'Use injected Playwright fixtures for UI actions or a focused e2e/playwright/lib support module.',
+            },
             {
               group: ['./*', '../*', '!./*.css', '!../*.css'],
               message: 'Use absolute imports instead.',
@@ -187,8 +276,35 @@ export default defineConfig([
       semi: ['error', 'never'],
       'react-hooks/exhaustive-deps': 'error',
       'suggest-no-throw/suggest-no-throw': 'error',
+      'zds/no-codemirror-printable-keymap-keystrokes': 'error',
+      'zds/interaction-expectations': 'error',
+      'zds/no-react-router-hooks': 'error',
     },
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/lib/fileSystem/**/*.{ts,tsx}',
+      'src/lib/fs-zds/**/*.{ts,tsx}',
+      // These infrastructure boundaries intentionally receive the raw adapter.
+      'src/lib/cloudSync/conflictInspection.ts',
+      'src/lib/cloudSync/index.ts',
+      'src/registry/extensions/fileOperations/index.ts',
+      'src/lib/cloudProjects/registry/extension.ts',
+      'src/**/*.{test,spec}.{ts,tsx}',
+    ],
+    rules: {
+      'zds/no-direct-fszds-io': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/fileSystem/**/*.{ts,tsx}'],
+    rules: {
+      'zds/no-internal-file-system-imports': 'error',
+    },
+  },
+
   {
     files: ['e2e/**/*.ts'],
     extends: compat.extends('plugin:testing-library/react'),
@@ -207,11 +323,107 @@ export default defineConfig([
     },
   },
   {
-    files: ['packages/**/*.ts', 'rust/**/*.ts'],
+    files: [
+      'src/registry/extensions/**/*.{ts,tsx}',
+      'src/registry/plugins/**/*.{ts,tsx}',
+    ],
+
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
+  {
+    files: ['packages/**/*.{ts,tsx}', 'rust/**/*.ts'],
     extends: compat.extends(),
 
     rules: {
       'no-restricted-imports': 'off',
     },
   },
+  {
+    files: [
+      'src/**/*.{test,spec}.{ts,tsx}',
+      'packages/**/*.{test,spec}.{ts,tsx}',
+    ],
+    rules: {
+      // Tests deliberately exercise throwing providers and rejected callbacks.
+      'suggest-no-throw/suggest-no-throw': 'off',
+    },
+  },
+  {
+    files: ['packages/ui-components/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { project: ['./packages/ui-components/tsconfig.json'] },
+    },
+  },
+  {
+    files: ['packages/plankton/src/**/*.{ts,tsx}'],
+    rules: {
+      'suggest-no-throw/suggest-no-throw': 'off',
+    },
+  },
+  // Expand this scope as components migrate; central palettes and test fixtures remain explicit.
+  {
+    files: [
+      'src/lib/{editors,executors,kcl,markdown,png,toml,dot,collaboration}/**/*.{ts,tsx}',
+      'src/lib/settings/registry/**/*.{ts,tsx}',
+      'src/lib/projectSession/next/ProjectView.tsx',
+      'src/components/{TabViewPicker,FilePaneEmptyState}.tsx',
+      'packages/ui-components/src/components/{Tabs,TabPicker,EmptyState}/**/*.tsx',
+    ],
+    ignores: ['**/*.test.*', '**/*.spec.*'],
+    rules: { 'zds/prefer-theme-utilities': 'warn' },
+  },
+  {
+    files: [
+      'src/lib/{editors,executors,kcl,markdown,png,toml,dot,collaboration}/**/*.css',
+      'src/lib/settings/registry/**/*.css',
+      'src/components/FilePaneEmptyState.module.css',
+      'packages/ui-components/src/components/{Tabs,TabPicker,EmptyState}/**/*.css',
+    ],
+    languageOptions: { parser: cssParser },
+    plugins: {
+      zds: { rules: { 'prefer-theme-utilities': preferThemeUtilities } },
+    },
+    rules: { 'zds/prefer-theme-utilities': 'warn' },
+  },
+  // Disjoint scopes prevent a privileged owner from disabling unrelated rules.
+  ...[
+    { files: ['**/*.{ts,tsx}'], syntax: restrictedSyntax },
+    { files: ['**/*.{js,jsx}'], syntax: ['error'] },
+    ...wasmOwners.map((owner) => ({
+      files: [owner],
+      owner,
+      syntax: restrictedSyntax,
+    })),
+  ].map(({ files, owner, syntax }) => {
+    const restrictions = wasmCapabilities.filter(
+      ({ owners }) => !owner || !owners.includes(owner)
+    )
+    return {
+      files,
+      ignores: owner
+        ? []
+        : [...wasmOwners, '**/*.{test,spec,stories}.{ts,tsx,js,jsx}'],
+      plugins: { '@typescript-eslint': typescriptEslint },
+      rules: {
+        '@typescript-eslint/no-restricted-imports': [
+          'error',
+          {
+            patterns: restrictions.map(({ owners, ...restriction }) => ({
+              ...restriction,
+              allowTypeImports: true,
+            })),
+          },
+        ],
+        'no-restricted-syntax': [
+          ...syntax,
+          ...restrictions.map(({ regex, message }) => ({
+            selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\u002F')}/]`,
+            message,
+          })),
+        ],
+      },
+    }
+  }),
 ])

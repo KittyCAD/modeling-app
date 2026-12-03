@@ -1,19 +1,33 @@
-import fsZds from '@src/lib/fs-zds'
-import { isArray } from '@src/lib/utils'
-import { getOperationVariableName } from '@src/lib/operations'
+import type { WebSocketResponse } from '@kittycad/lib'
+import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   findOperationPlaneLikeArtifact,
   type StdLibCallOp,
 } from '@src/lang/queryAst'
-import type { WebSocketResponse } from '@kittycad/lib'
-import { isModelingResponse } from '@src/lib/kcSdkGuards'
-import type { ToastOptions } from 'react-hot-toast'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { getPlaneFromArtifact } from '@src/lang/std/artifactGraph'
 import type { Artifact } from '@src/lang/std/artifactGraph'
-import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
+import {
+  getArtifactFromRange,
+  getPlaneFromArtifact,
+} from '@src/lang/std/artifactGraph'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getResponseErrorMessage } from '@src/lib/engineConnection/utils'
+import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
+import fsZds from '@src/lib/fs-zds'
+import { isModelingResponse } from '@src/lib/kcSdkGuards'
+import { getOperationVariableName } from '@src/lib/operations'
+import { isArray } from '@src/lib/utils'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { ToastOptions } from 'react-hot-toast'
+
+type GroupBeginOperation = Extract<Operation, { type: 'GroupBegin' }>
+
+type SketchBlockOperation = GroupBeginOperation & {
+  group: Extract<GroupBeginOperation['group'], { type: 'SketchBlock' }>
+}
+
+type DxfSketchOperation = StdLibCallOp | SketchBlockOperation
 
 function getSketchArtifactId(
   value: OpKclValue | null | undefined
@@ -44,12 +58,74 @@ function findPlaneArtifactForSubtract2d(
   return kclManager.artifactGraph.get(planeArtifact.id) ?? null
 }
 
+function getSketchBlockPathIds(
+  operation: SketchBlockOperation,
+  kclManager: KclManager
+): string[] | Error {
+  const artifact = getArtifactFromRange(
+    operation.sourceRange,
+    kclManager.artifactGraph
+  )
+
+  if (artifact?.type !== 'sketchBlock') {
+    return new Error('Could not find sketch block artifact')
+  }
+
+  if (!artifact.pathId) {
+    return new Error('Could not find sketch block path')
+  }
+
+  return [artifact.pathId]
+}
+
+function getLegacySketchPathIds(
+  operation: StdLibCallOp,
+  kclManager: KclManager
+): string[] | Error {
+  // For subtract2d operations, find the plane artifact from the same sketch.
+  let planeArtifact: Artifact | null | undefined
+  if (operation.name === 'subtract2d') {
+    planeArtifact = findPlaneArtifactForSubtract2d(operation, kclManager)
+    if (!planeArtifact) {
+      return new Error('Could not find plane artifact for subtract2d')
+    }
+  } else {
+    // Get the plane artifact associated with this sketch operation.
+    planeArtifact = findOperationPlaneLikeArtifact(
+      operation,
+      kclManager.artifactGraph
+    )
+  }
+
+  if (!planeArtifact) {
+    return new Error('Could not find plane artifact')
+  }
+
+  if (!('pathIds' in planeArtifact) || !planeArtifact.pathIds?.length) {
+    return new Error('Could not find path IDs')
+  }
+
+  return planeArtifact.pathIds
+}
+
+function getSketchPathIds(
+  operation: DxfSketchOperation,
+  kclManager: KclManager
+): string[] | Error {
+  if (operation.type === 'GroupBegin') {
+    return getSketchBlockPathIds(operation, kclManager)
+  }
+
+  return getLegacySketchPathIds(operation, kclManager)
+}
+
 // Exports a sketch operation to DXF format
 export async function exportSketchToDxf(
-  operation: StdLibCallOp,
+  operation: DxfSketchOperation,
   dependencies: {
     engineCommandManager: ConnectionManager
     kclManager: KclManager
+    fileOperations: FileOperationsRegistryService
     toast: {
       error: (message: string, options?: ToastOptions) => void
       loading: (message: string) => string
@@ -71,6 +147,7 @@ export async function exportSketchToDxf(
   const {
     engineCommandManager,
     kclManager,
+    fileOperations,
     toast,
     uuidv4,
     base64Decode,
@@ -80,38 +157,19 @@ export async function exportSketchToDxf(
   let toastId: string | undefined = undefined
 
   try {
-    // For subtract2d operations, find the plane artifact from the same sketch
-    let planeArtifact
-    if (operation.name === 'subtract2d') {
-      planeArtifact = findPlaneArtifactForSubtract2d(operation, kclManager)
-      if (!planeArtifact) {
-        toast.error(
-          'Could not find sketch to export from subtract2d operation.'
-        )
-        return new Error('Could not find plane artifact for subtract2d')
-      }
-    } else {
-      // Get the plane artifact associated with this sketch operation
-      planeArtifact = findOperationPlaneLikeArtifact(
-        operation,
-        kclManager.artifactGraph
+    const pathIds = getSketchPathIds(operation, kclManager)
+    if (pathIds instanceof Error) {
+      toast.error(
+        pathIds.message.includes('plane artifact')
+          ? 'Could not find sketch for DXF export.'
+          : 'Could not find sketch profiles for DXF export.'
       )
-    }
-
-    if (!planeArtifact) {
-      toast.error('Could not find sketch for DXF export.')
-      return new Error('Could not find plane artifact')
-    }
-
-    // Early exit if no path IDs to process
-    if (!('pathIds' in planeArtifact) || !planeArtifact.pathIds?.length) {
-      toast.error('Could not find sketch profiles for DXF export.')
-      return new Error('Could not find path IDs')
+      return pathIds
     }
 
     // Get all entity IDs from the plane's paths
     const entityIds: string[] = []
-    for (const pathId of planeArtifact.pathIds) {
+    for (const pathId of pathIds) {
       const pathArtifact = kclManager.artifactGraph.get(pathId)
       if (!pathArtifact) continue
       if ('compositeSolidId' in pathArtifact && pathArtifact.compositeSolidId) {
@@ -179,7 +237,7 @@ export async function exportSketchToDxf(
           return null
         }
 
-        return files as Array<{ name?: string; contents: string }>
+        return files
       } catch {
         return null
       }
@@ -201,8 +259,22 @@ export async function exportSketchToDxf(
     const files = extractExportFiles(response)
     if (!files?.length) {
       console.error('DXF export failed:', response)
-      toast.error('Failed to export sketch to DXF.', { id: toastId })
-      return new Error('Engine command failed')
+      const responses = isArray(response) ? response : [response]
+      const [failedResponse] = responses
+      const connectionInterrupted =
+        failedResponse &&
+        'errors' in failedResponse &&
+        failedResponse.errors.some(
+          ({ error_code }) => error_code === 'connection_problem'
+        )
+      const message = connectionInterrupted
+        ? 'The modeling connection was interrupted. Reconnect and try again.'
+        : getResponseErrorMessage(
+            response instanceof Error ? response : responses,
+            'Failed to export sketch to DXF.'
+          )
+      toast.error(message, { id: toastId })
+      return new Error(message)
     }
 
     const selectedFile = selectBestFile(files)
@@ -252,10 +324,12 @@ export async function exportSketchToDxf(
           testSettingsPath,
           'downloads-during-playwright'
         )
-        await fsZds.mkdir(downloadDir, { recursive: true })
-
         try {
-          await fsZds.writeFile(fsZds.join(downloadDir, fileName), decodedData)
+          await ensureDirectory(fileOperations, downloadDir)
+          await fileOperations.writeFile(
+            fsZds.join(downloadDir, fileName),
+            decodedData
+          )
         } catch (e: unknown) {
           console.error('Write file failed:', e)
           toast.error('Failed to save file.', { id: toastId })
@@ -283,7 +357,7 @@ export async function exportSketchToDxf(
       }
 
       try {
-        await fsZds.writeFile(filePathMeta.filePath, decodedData)
+        await fileOperations.writeFile(filePathMeta.filePath, decodedData)
       } catch (e: unknown) {
         console.error('Write file failed:', e)
         toast.error('Failed to save file.', { id: toastId })

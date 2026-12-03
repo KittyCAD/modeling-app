@@ -1,10 +1,11 @@
 //! Functions related to sketching.
 
 use std::collections::HashMap;
-use std::f64;
 
 use anyhow::Result;
 use indexmap::IndexMap;
+use kcl_api::SourceRef;
+use kcl_api::UnitLength;
 use kcl_error::SourceRange;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -15,7 +16,7 @@ use kcmc::shared::Point3d as KPoint3d; // Point3d is already defined in this pkg
 use kcmc::websocket::ModelingCmdReq;
 use kittycad_modeling_cmds as kcmc;
 use kittycad_modeling_cmds::shared::PathSegment;
-use kittycad_modeling_cmds::units::UnitLength;
+use kittycad_modeling_cmds::shared::RegionVersion;
 use parse_display::Display;
 use parse_display::FromStr;
 use serde::Deserialize;
@@ -30,17 +31,15 @@ use crate::NodePath;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::exec::PlaneKind;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::Artifact;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::ArtifactId;
 use crate::execution::BasePath;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::CodeRef;
 use crate::execution::ExecState;
 use crate::execution::GeoMeta;
 use crate::execution::Geometry;
 use crate::execution::KclValue;
+use crate::execution::KclVersion;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Path;
 use crate::execution::Plane;
@@ -55,14 +54,13 @@ use crate::execution::SegmentKind;
 use crate::execution::Sketch;
 use crate::execution::SketchSurface;
 use crate::execution::Solid;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::StartSketchOnFace;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::StartSketchOnPlane;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::NumericType;
+use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagNode;
@@ -84,6 +82,7 @@ use crate::std::utils::intersection_with_parallel_line;
 use crate::std::utils::point_to_len_unit;
 use crate::std::utils::point_to_mm;
 use crate::std::utils::untyped_point_to_mm;
+use crate::util::MathExt;
 
 /// A tag for a face.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, ts_rs::TS)]
@@ -222,8 +221,8 @@ async fn inner_involute_circular(
     args: Args,
 ) -> Result<Sketch, KclError> {
     let id = exec_state.next_uuid();
-    let angle_deg = angle.to_degrees(exec_state, args.source_range);
-    let angle_rad = angle.to_radians(exec_state, args.source_range);
+    let angle_deg = angle.unwrap_to_degrees(exec_state, args.source_range);
+    let angle_rad = angle.unwrap_to_radians(exec_state, args.source_range);
 
     let longer_args_dot_source_range = args.source_range;
     let start_radius = get_radius_labelled(
@@ -248,8 +247,8 @@ async fn inner_involute_circular(
                 mcmd::ExtendPath::builder()
                     .path(sketch.id.into())
                     .segment(PathSegment::CircularInvolute {
-                        start_radius: LengthUnit(start_radius.to_mm()),
-                        end_radius: LengthUnit(end_radius.to_mm()),
+                        start_radius: LengthUnit(start_radius.unwrap_to_mm()),
+                        end_radius: LengthUnit(end_radius.unwrap_to_mm()),
                         angle: Angle::from_degrees(angle_deg),
                         reverse: reverse.unwrap_or_default(),
                     })
@@ -260,8 +259,8 @@ async fn inner_involute_circular(
 
     let from = sketch.current_pen_position()?;
 
-    let start_radius = start_radius.to_length_units(from.units);
-    let end_radius = end_radius.to_length_units(from.units);
+    let start_radius = start_radius.unwrap_to_length_units(from.units);
+    let end_radius = end_radius.unwrap_to_length_units(from.units);
 
     let mut end: KPoint3d<f64> = Default::default(); // ADAM: TODO impl this below.
     let theta = f64::sqrt(end_radius * end_radius - start_radius * start_radius) / start_radius;
@@ -297,7 +296,7 @@ async fn inner_involute_circular(
     if let Some(tag) = &tag {
         new_sketch.add_tag(tag, &current_path, exec_state, None);
     }
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
     Ok(new_sketch)
 }
 
@@ -457,7 +456,7 @@ pub(super) async fn straight_line(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -637,7 +636,7 @@ async fn inner_angled_line_length(
     args: Args,
 ) -> Result<Sketch, KclError> {
     let from = sketch.current_pen_position()?;
-    let length = length.to_length_units(from.units);
+    let length = length.unwrap_to_length_units(from.units);
 
     //double check me on this one - mike
     let delta: [f64; 2] = [
@@ -689,7 +688,7 @@ async fn inner_angled_line_length(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
     Ok(new_sketch)
 }
 
@@ -753,12 +752,12 @@ async fn inner_angled_line_to_x(
         )));
     }
 
-    let x_component = x_to.to_length_units(from.units) - from.x;
+    let x_component = x_to.unwrap_to_length_units(from.units) - from.x;
     let y_component = x_component * libm::tan(angle_degrees.to_radians());
     let y_to = from.y + y_component;
 
     let new_sketch = straight_line_with_new_id(
-        StraightLineParams::absolute([x_to, TyF64::new(y_to, from.units.into())], sketch, tag),
+        StraightLineParams::absolute([x_to, TyF64::new(y_to, NumericType::length(from.units))], sketch, tag),
         exec_state,
         &args.ctx,
         args.source_range,
@@ -827,12 +826,12 @@ async fn inner_angled_line_to_y(
         )));
     }
 
-    let y_component = y_to.to_length_units(from.units) - from.y;
+    let y_component = y_to.unwrap_to_length_units(from.units) - from.y;
     let x_component = y_component / libm::tan(angle_degrees.to_radians());
     let x_to = from.x + x_component;
 
     let new_sketch = straight_line_with_new_id(
-        StraightLineParams::absolute([TyF64::new(x_to, from.units.into()), y_to], sketch, tag),
+        StraightLineParams::absolute([TyF64::new(x_to, NumericType::length(from.units)), y_to], sketch, tag),
         exec_state,
         &args.ctx,
         args.source_range,
@@ -878,13 +877,13 @@ pub async fn inner_angled_line_that_intersects(
             point_to_len_unit(path.get_from(), from.units),
             point_to_len_unit(path.get_to(), from.units),
         ],
-        offset.map(|t| t.to_length_units(from.units)).unwrap_or_default(),
-        angle.to_degrees(exec_state, args.source_range),
+        offset.map(|t| t.unwrap_to_length_units(from.units)).unwrap_or_default(),
+        angle.unwrap_to_degrees(exec_state, args.source_range),
         from.ignore_units(),
     );
     let to = [
-        TyF64::new(to[0], from.units.into()),
-        TyF64::new(to[1], from.units.into()),
+        TyF64::new(to[0], NumericType::length(from.units)),
+        TyF64::new(to[1], NumericType::length(from.units)),
     ];
 
     straight_line_with_new_id(
@@ -1005,15 +1004,12 @@ async fn inner_start_sketch_on(
                 Ok(SketchSurface::Plane(plane))
             } else {
                 // Create artifact used only by the UI, not the engine.
-                #[cfg(feature = "artifact-graph")]
-                {
-                    let id = exec_state.next_uuid();
-                    exec_state.add_artifact(Artifact::StartSketchOnPlane(StartSketchOnPlane {
-                        id: ArtifactId::from(id),
-                        plane_id: plane.artifact_id,
-                        code_ref: CodeRef::placeholder(args.source_range),
-                    }));
-                }
+                let id = exec_state.next_uuid();
+                exec_state.add_artifact(Artifact::StartSketchOnPlane(StartSketchOnPlane {
+                    id: ArtifactId::from(id),
+                    plane_id: plane.artifact_id,
+                    code_ref: CodeRef::placeholder(args.source_range),
+                }));
 
                 Ok(SketchSurface::Plane(plane))
             }
@@ -1029,7 +1025,7 @@ async fn inner_start_sketch_on(
                 let plane_of = inner_plane_of(*solid, tag, exec_state, args).await?;
 
                 // plane_of info axis units are Some(UnitLength::Millimeters), see inner_plane_of and PlaneInfo
-                let offset = normal_offset.map_or(0.0, |x| x.to_mm());
+                let offset = normal_offset.map_or(0.0, |x| x.unwrap_to_mm());
                 let (x_axis, y_axis, normal_offset) = match align_axis {
                     Axis2dOrEdgeReference::Axis { direction, origin: _ } => {
                         if (direction[0].n - 1.0).abs() < f64::EPSILON {
@@ -1075,6 +1071,13 @@ async fn inner_start_sketch_on(
                             vec![args.source_range],
                         )));
                     }
+                    Axis2dOrEdgeReference::EdgeSpecifier(_) => {
+                        return Err(KclError::new_semantic(KclErrorDetails::new(
+                            "Use of an edge reference here is unsupported, please specify an `Axis2d` (e.g. `X`) instead."
+                                .to_owned(),
+                            vec![args.source_range],
+                        )));
+                    }
                 };
                 let origin = Point3d::new(0.0, 0.0, 0.0, plane_of.info.origin.units);
                 let plane_data = PlaneData::Plane(PlaneInfo {
@@ -1086,30 +1089,24 @@ async fn inner_start_sketch_on(
                 let plane = make_sketch_plane_from_orientation(plane_data, exec_state, args).await?;
 
                 // Create artifact used only by the UI, not the engine.
-                #[cfg(feature = "artifact-graph")]
-                {
-                    let id = exec_state.next_uuid();
-                    exec_state.add_artifact(Artifact::StartSketchOnPlane(StartSketchOnPlane {
-                        id: ArtifactId::from(id),
-                        plane_id: plane.artifact_id,
-                        code_ref: CodeRef::placeholder(args.source_range),
-                    }));
-                }
+                let id = exec_state.next_uuid();
+                exec_state.add_artifact(Artifact::StartSketchOnPlane(StartSketchOnPlane {
+                    id: ArtifactId::from(id),
+                    plane_id: plane.artifact_id,
+                    code_ref: CodeRef::placeholder(args.source_range),
+                }));
 
                 Ok(SketchSurface::Plane(plane))
             } else {
                 let face = make_face(solid, tag, exec_state, args).await?;
 
-                #[cfg(feature = "artifact-graph")]
-                {
-                    // Create artifact used only by the UI, not the engine.
-                    let id = exec_state.next_uuid();
-                    exec_state.add_artifact(Artifact::StartSketchOnFace(StartSketchOnFace {
-                        id: ArtifactId::from(id),
-                        face_id: face.artifact_id,
-                        code_ref: CodeRef::placeholder(args.source_range),
-                    }));
-                }
+                // Create artifact used only by the UI, not the engine.
+                let id = exec_state.next_uuid();
+                exec_state.add_artifact(Artifact::StartSketchOnFace(StartSketchOnFace {
+                    id: ArtifactId::from(id),
+                    face_id: face.artifact_id,
+                    code_ref: CodeRef::placeholder(args.source_range),
+                }));
 
                 Ok(SketchSurface::Face(face))
             }
@@ -1157,13 +1154,21 @@ pub async fn ensure_sketch_plane_in_engine(
     if plane.is_initialized() {
         return Ok(());
     }
-    #[cfg(feature = "artifact-graph")]
-    {
-        if let Some(existing_object_id) = exec_state.scene_object_id_by_artifact_id(ArtifactId::new(plane.id)) {
-            plane.object_id = Some(existing_object_id);
-            return Ok(());
-        }
+    if let Some(existing_object_id) = exec_state.scene_object_id_by_artifact_id(ArtifactId::new(plane.id)) {
+        plane.object_id = Some(existing_object_id);
+        return Ok(());
     }
+
+    // Regenerate the plane's UUID using the current module's IdGenerator so
+    // that each module gets its own engine entity. The prelude defines standard
+    // planes (XY, XZ, YZ) once with a single UUID; without this, every module
+    // that imports one of those planes would send the same UUID to the engine,
+    // causing a duplicate-ID error when execution caching keeps the scene alive
+    // across incremental runs. Modules execute concurrently, so they cannot
+    // generally share information.
+    let id = exec_state.next_uuid();
+    plane.id = id;
+    plane.artifact_id = id.into();
 
     let clobber = false;
     let size = LengthUnit(60.0);
@@ -1193,22 +1198,15 @@ pub async fn ensure_sketch_plane_in_engine(
         )
         .await?;
     let plane_object_id = exec_state.next_object_id();
-    #[cfg(not(feature = "artifact-graph"))]
-    let _ = node_path;
-    #[cfg(feature = "artifact-graph")]
-    {
-        use crate::front::SourceRef;
-
-        let plane_object = crate::front::Object {
-            id: plane_object_id,
-            kind: crate::front::ObjectKind::Plane(crate::front::Plane::Object(plane_object_id)),
-            label: Default::default(),
-            comments: Default::default(),
-            artifact_id: ArtifactId::new(plane.id),
-            source: SourceRef::new(source_range, node_path.clone()),
-        };
-        exec_state.add_scene_object(plane_object, source_range);
-    }
+    let plane_object = kcl_api::Object {
+        id: plane_object_id,
+        kind: kcl_api::ObjectKind::Plane(kcl_api::Plane::Object(plane_object_id)),
+        label: Default::default(),
+        comments: Default::default(),
+        artifact_id: ArtifactId::new(plane.id),
+        source: SourceRef::new(source_range, node_path.clone()),
+    };
+    exec_state.add_scene_object(plane_object, source_range);
     plane.object_id = Some(plane_object_id);
 
     Ok(())
@@ -1258,9 +1256,9 @@ pub(crate) async fn create_sketch(
             // Flush the batch for our fillets/chamfers if there are any.
             // If we do not do these for sketch on face, things will fail with face does not exist.
             exec_state
-                .flush_batch_for_solids(
+                .flush_batch_for_face_parent_solids(
                     ModelingCmdMeta::new(exec_state, ctx, source_range),
-                    &[(*face.solid).clone()],
+                    std::slice::from_ref(&face.parent_solid),
                 )
                 .await?;
         }
@@ -1268,7 +1266,7 @@ pub(crate) async fn create_sketch(
             // Hide whatever plane we are sketching on.
             // This is especially helpful for offset planes, which would be visible otherwise.
             exec_state
-                .batch_end_cmd(
+                .batch_modeling_cmd(
                     ModelingCmdMeta::new(exec_state, ctx, source_range),
                     ModelingCmd::from(mcmd::ObjectVisible::builder().object_id(plane.id).hidden(true).build()),
                 )
@@ -1349,8 +1347,9 @@ pub(crate) async fn create_sketch(
         id: path_id,
         original_id: path_id,
         artifact_id: path_id.into(),
+        origin_sketch_id: None,
         on: sketch_surface,
-        paths: vec![],
+        paths: Default::default(),
         inner_paths: vec![],
         units,
         mirror: Default::default(),
@@ -1372,7 +1371,7 @@ pub(crate) async fn create_sketch(
 /// Returns the X component of the sketch profile start point.
 pub async fn profile_start_x(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketch: Sketch = args.get_unlabeled_kw_arg("profile", &RuntimeType::sketch(), exec_state)?;
-    let ty = sketch.units.into();
+    let ty = NumericType::length(sketch.units);
     let x = inner_profile_start_x(sketch)?;
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(x, ty)))
 }
@@ -1384,7 +1383,7 @@ pub(crate) fn inner_profile_start_x(profile: Sketch) -> Result<f64, KclError> {
 /// Returns the Y component of the sketch profile start point.
 pub async fn profile_start_y(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketch: Sketch = args.get_unlabeled_kw_arg("profile", &RuntimeType::sketch(), exec_state)?;
-    let ty = sketch.units.into();
+    let ty = NumericType::length(sketch.units);
     let x = inner_profile_start_y(sketch)?;
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(x, ty)))
 }
@@ -1396,7 +1395,7 @@ pub(crate) fn inner_profile_start_y(profile: Sketch) -> Result<f64, KclError> {
 /// Returns the sketch profile start point.
 pub async fn profile_start(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketch: Sketch = args.get_unlabeled_kw_arg("profile", &RuntimeType::sketch(), exec_state)?;
-    let ty = sketch.units.into();
+    let ty = NumericType::length(sketch.units);
     let point = inner_profile_start(sketch)?;
     Ok(KclValue::from_point2d(point, ty, args.into()))
 }
@@ -1448,7 +1447,7 @@ pub(crate) async fn inner_close(
 
     let mut new_sketch = sketch;
 
-    let distance = ((from.x - to[0]).powi(2) + (from.y - to[1]).powi(2)).sqrt();
+    let distance = ((from.x - to[0]).squared() + (from.y - to[1]).squared()).sqrt();
     if distance > super::EQUAL_POINTS_DIST_EPSILON {
         // These will NOT be the same point in the engine, and an additional segment will be created.
         let current_path = Path::ToPoint {
@@ -1467,7 +1466,7 @@ pub(crate) async fn inner_close(
         if let Some(tag) = &tag {
             new_sketch.add_tag(tag, &current_path, exec_state, None);
         }
-        new_sketch.paths.push(current_path);
+        new_sketch.paths.push_back(current_path);
     } else if tag.is_some() {
         exec_state.warn(
             crate::CompilationIssue {
@@ -1569,13 +1568,13 @@ pub async fn absolute_arc(
                     .path(sketch.id.into())
                     .segment(PathSegment::ArcTo {
                         end: kcmc::shared::Point3d {
-                            x: LengthUnit(end_absolute[0].to_mm()),
-                            y: LengthUnit(end_absolute[1].to_mm()),
+                            x: LengthUnit(end_absolute[0].unwrap_to_mm()),
+                            y: LengthUnit(end_absolute[1].unwrap_to_mm()),
                             z: LengthUnit(0.0),
                         },
                         interior: kcmc::shared::Point3d {
-                            x: LengthUnit(interior_absolute[0].to_mm()),
-                            y: LengthUnit(interior_absolute[1].to_mm()),
+                            x: LengthUnit(interior_absolute[0].unwrap_to_mm()),
+                            y: LengthUnit(interior_absolute[1].unwrap_to_mm()),
                             z: LengthUnit(0.0),
                         },
                         relative: false,
@@ -1613,7 +1612,7 @@ pub async fn absolute_arc(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -1632,9 +1631,9 @@ pub async fn relative_arc(
     ctx: &ExecutorContext,
     source_range: SourceRange,
 ) -> Result<Sketch, KclError> {
-    let a_start = Angle::from_degrees(angle_start.to_degrees(exec_state, source_range));
-    let a_end = Angle::from_degrees(angle_end.to_degrees(exec_state, source_range));
-    let radius = radius.to_length_units(from.units);
+    let a_start = Angle::from_degrees(angle_start.unwrap_to_degrees(exec_state, source_range));
+    let a_end = Angle::from_degrees(angle_end.unwrap_to_degrees(exec_state, source_range));
+    let radius = radius.unwrap_to_length_units(from.units);
     let (center, end) = arc_center_and_end(from.ignore_units(), a_start, a_end, radius);
     if a_start == a_end {
         return Err(KclError::new_type(KclErrorDetails::new(
@@ -1691,7 +1690,7 @@ pub async fn relative_arc(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -1795,7 +1794,7 @@ async fn inner_tangential_arc_radius_angle(
     let (center, to, ccw) = match data {
         TangentialArcData::RadiusAndOffset { radius, offset } => {
             // KCL stdlib types use degrees.
-            let offset = Angle::from_degrees(offset.to_degrees(exec_state, args.source_range));
+            let offset = Angle::from_degrees(offset.unwrap_to_degrees(exec_state, args.source_range));
 
             // Calculate the end point from the angle and radius.
             // atan2 outputs radians.
@@ -1821,7 +1820,7 @@ async fn inner_tangential_arc_radius_angle(
                 from.ignore_units(),
                 start_angle,
                 end_angle,
-                radius.to_length_units(from.units),
+                radius.unwrap_to_length_units(from.units),
             );
 
             exec_state
@@ -1831,7 +1830,7 @@ async fn inner_tangential_arc_radius_angle(
                         mcmd::ExtendPath::builder()
                             .path(sketch.id.into())
                             .segment(PathSegment::TangentialArc {
-                                radius: LengthUnit(radius.to_mm()),
+                                radius: LengthUnit(radius.unwrap_to_mm()),
                                 offset,
                             })
                             .build(),
@@ -1866,7 +1865,7 @@ async fn inner_tangential_arc_radius_angle(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -1964,7 +1963,7 @@ async fn inner_tangential_arc_to_point(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2026,17 +2025,17 @@ async fn inner_bezier_curve(
         (Some(control1), Some(control2), Some(end), None, None, None) => {
             let delta = end.clone();
             let to = [
-                from.x + end[0].to_length_units(from.units),
-                from.y + end[1].to_length_units(from.units),
+                from.x + end[0].unwrap_to_length_units(from.units),
+                from.y + end[1].unwrap_to_length_units(from.units),
             ];
             // Calculate absolute control points
             let control1_abs = [
-                from.x + control1[0].to_length_units(from.units),
-                from.y + control1[1].to_length_units(from.units),
+                from.x + control1[0].unwrap_to_length_units(from.units),
+                from.y + control1[1].unwrap_to_length_units(from.units),
             ];
             let control2_abs = [
-                from.x + control2[0].to_length_units(from.units),
-                from.y + control2[1].to_length_units(from.units),
+                from.x + control2[0].unwrap_to_length_units(from.units),
+                from.y + control2[1].unwrap_to_length_units(from.units),
             ];
 
             exec_state
@@ -2059,9 +2058,12 @@ async fn inner_bezier_curve(
         }
         // Absolute
         (None, None, None, Some(control1), Some(control2), Some(end)) => {
-            let to = [end[0].to_length_units(from.units), end[1].to_length_units(from.units)];
-            let control1_abs = control1.clone().map(|v| v.to_length_units(from.units));
-            let control2_abs = control2.clone().map(|v| v.to_length_units(from.units));
+            let to = [
+                end[0].unwrap_to_length_units(from.units),
+                end[1].unwrap_to_length_units(from.units),
+            ];
+            let control1_abs = control1.clone().map(|v| v.unwrap_to_length_units(from.units));
+            let control2_abs = control2.clone().map(|v| v.unwrap_to_length_units(from.units));
             exec_state
                 .batch_modeling_cmd(
                     ModelingCmdMeta::from_args_id(exec_state, &args, id),
@@ -2113,7 +2115,7 @@ async fn inner_bezier_curve(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2174,7 +2176,7 @@ async fn inner_subtract_2d(
         // So if you have circle A, and it has a circular hole cut out (B),
         // then you cut A out of an even bigger circle C, we will lose that info.
         // Not really sure what to do about this.
-        sketch.inner_paths.extend_from_slice(&hole_sketch.paths);
+        sketch.inner_paths.extend(hole_sketch.paths.iter().cloned());
     }
 
     // Returns the input sketch, exactly as it was, zero modifications.
@@ -2191,7 +2193,7 @@ pub async fn elliptic_point(exec_state: &mut ExecState, args: Args) -> Result<Kc
 
     let elliptic_point = inner_elliptic_point(x, y, major_radius, minor_radius, &args).await?;
 
-    args.make_kcl_val_from_point(elliptic_point, exec_state.length_unit().into())
+    args.make_kcl_val_from_point(elliptic_point, NumericType::length(exec_state.length_unit()))
 }
 
 async fn inner_elliptic_point(
@@ -2217,7 +2219,7 @@ async fn inner_elliptic_point(
         } else {
             Ok((
                 x.n,
-                minor_radius * (1.0 - x.n.powf(2.0) / major_radius.powf(2.0)).sqrt(),
+                minor_radius * (1.0 - x.n.squared() / major_radius.squared()).sqrt(),
             )
                 .into())
         }
@@ -2234,7 +2236,7 @@ async fn inner_elliptic_point(
             })
         } else {
             Ok((
-                major_radius * (1.0 - y.n.powf(2.0) / minor_radius.powf(2.0)).sqrt(),
+                major_radius * (1.0 - y.n.squared() / minor_radius.squared()).sqrt(),
                 y.n,
             )
                 .into())
@@ -2313,14 +2315,15 @@ pub(crate) async fn inner_elliptic(
             },
         ],
     };
-    let start_angle = Angle::from_degrees(angle_start.to_degrees(exec_state, args.source_range));
-    let end_angle = Angle::from_degrees(angle_end.to_degrees(exec_state, args.source_range));
-    let major_axis_magnitude = (major_axis[0].to_length_units(from.units) * major_axis[0].to_length_units(from.units)
-        + major_axis[1].to_length_units(from.units) * major_axis[1].to_length_units(from.units))
+    let start_angle = Angle::from_degrees(angle_start.unwrap_to_degrees(exec_state, args.source_range));
+    let end_angle = Angle::from_degrees(angle_end.unwrap_to_degrees(exec_state, args.source_range));
+    let major_axis_magnitude = (major_axis[0].unwrap_to_length_units(from.units)
+        * major_axis[0].unwrap_to_length_units(from.units)
+        + major_axis[1].unwrap_to_length_units(from.units) * major_axis[1].unwrap_to_length_units(from.units))
     .sqrt();
     let to = [
         major_axis_magnitude * libm::cos(end_angle.to_radians()),
-        minor_radius.to_length_units(from.units) * libm::sin(end_angle.to_radians()),
+        minor_radius.unwrap_to_length_units(from.units) * libm::sin(end_angle.to_radians()),
     ];
     let loops_back_to_start = does_segment_close_sketch(to, sketch.start.from);
     let major_axis_angle = libm::atan2(major_axis[1].n, major_axis[0].n);
@@ -2330,7 +2333,7 @@ pub(crate) async fn inner_elliptic(
         center_u[1] + to[0] * libm::sin(major_axis_angle) + to[1] * libm::cos(major_axis_angle),
     ];
 
-    let axis = major_axis.map(|x| x.to_mm());
+    let axis = major_axis.map(|x| x.unwrap_to_mm());
     exec_state
         .batch_modeling_cmd(
             ModelingCmdMeta::from_args_id(exec_state, &args, id),
@@ -2340,7 +2343,7 @@ pub(crate) async fn inner_elliptic(
                     .segment(PathSegment::Ellipse {
                         center: KPoint2d::from(untyped_point_to_mm(center_u, from.units)).map(LengthUnit),
                         major_axis: axis.map(LengthUnit).into(),
-                        minor_radius: LengthUnit(minor_radius.to_mm()),
+                        minor_radius: LengthUnit(minor_radius.unwrap_to_mm()),
                         start_angle,
                         end_angle,
                     })
@@ -2353,7 +2356,7 @@ pub(crate) async fn inner_elliptic(
         ccw: start_angle < end_angle,
         center: center_u,
         major_axis: axis,
-        minor_radius: minor_radius.to_mm(),
+        minor_radius: minor_radius.unwrap_to_mm(),
         base: BasePath {
             from: from.ignore_units(),
             to: point,
@@ -2373,7 +2376,7 @@ pub(crate) async fn inner_elliptic(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2387,7 +2390,7 @@ pub async fn hyperbolic_point(exec_state: &mut ExecState, args: Args) -> Result<
 
     let hyperbolic_point = inner_hyperbolic_point(x, y, semi_major, semi_minor, &args).await?;
 
-    args.make_kcl_val_from_point(hyperbolic_point, exec_state.length_unit().into())
+    args.make_kcl_val_from_point(hyperbolic_point, NumericType::length(exec_state.length_unit()))
 }
 
 async fn inner_hyperbolic_point(
@@ -2411,10 +2414,10 @@ async fn inner_hyperbolic_point(
                 ),
             })
         } else {
-            Ok((x.n, semi_minor * (x.n.powf(2.0) / semi_major.powf(2.0) - 1.0).sqrt()).into())
+            Ok((x.n, semi_minor * (x.n.squared() / semi_major.squared() - 1.0).sqrt()).into())
         }
     } else if let Some(y) = y {
-        Ok((semi_major * (y.n.powf(2.0) / semi_minor.powf(2.0) + 1.0).sqrt(), y.n).into())
+        Ok((semi_major * (y.n.squared() / semi_minor.squared() + 1.0).sqrt(), y.n).into())
     } else {
         Err(KclError::Type {
             details: KclErrorDetails::new(
@@ -2457,7 +2460,7 @@ pub async fn hyperbolic(exec_state: &mut ExecState, args: Args) -> Result<KclVal
 
 /// Calculate the tangent of a hyperbolic given a point on the curve
 fn hyperbolic_tangent(point: Point2d, semi_major: f64, semi_minor: f64) -> [f64; 2] {
-    (point.y * semi_major.powf(2.0), point.x * semi_minor.powf(2.0)).into()
+    (point.y * semi_major.squared(), point.x * semi_minor.squared()).into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2497,8 +2500,8 @@ pub(crate) async fn inner_hyperbolic(
     };
     let loops_back_to_start = does_segment_close_sketch(end, sketch.start.from);
 
-    let semi_major_u = semi_major.to_length_units(from.units);
-    let semi_minor_u = semi_minor.to_length_units(from.units);
+    let semi_major_u = semi_major.unwrap_to_length_units(from.units);
+    let semi_minor_u = semi_minor.unwrap_to_length_units(from.units);
 
     let start_tangent = hyperbolic_tangent(from, semi_major_u, semi_minor_u);
     let end_tangent = hyperbolic_tangent(end_point, semi_major_u, semi_minor_u);
@@ -2542,7 +2545,7 @@ pub(crate) async fn inner_hyperbolic(
         new_sketch.is_closed = ProfileClosed::Implicitly;
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2559,7 +2562,7 @@ pub async fn parabolic_point(exec_state: &mut ExecState, args: Args) -> Result<K
 
     let parabolic_point = inner_parabolic_point(x, y, &coefficients, &args).await?;
 
-    args.make_kcl_val_from_point(parabolic_point, exec_state.length_unit().into())
+    args.make_kcl_val_from_point(parabolic_point, NumericType::length(exec_state.length_unit()))
 }
 
 async fn inner_parabolic_point(
@@ -2572,9 +2575,9 @@ async fn inner_parabolic_point(
     let b = coefficients[1].n;
     let c = coefficients[2].n;
     if let Some(x) = x {
-        Ok((x.n, a * x.n.powf(2.0) + b * x.n + c).into())
+        Ok((x.n, a * x.n.squared() + b * x.n + c).into())
     } else if let Some(y) = y {
-        let det = (b.powf(2.0) - 4.0 * a * (c - y.n)).sqrt();
+        let det = (b.squared() - 4.0 * a * (c - y.n)).sqrt();
         Ok(((-b + det) / (2.0 * a), y.n).into())
     } else {
         Err(KclError::Type {
@@ -2706,9 +2709,9 @@ pub(crate) async fn inner_parabolic(
             + interior[0] * (from.y - end_point.y)
             + from.x * (end_point.y - interior[1]))
             / denom;
-        let b = (end_point.x.powf(2.0) * (from.y - interior[1])
-            + interior[0].powf(2.0) * (end_point.y - from.y)
-            + from.x.powf(2.0) * (interior[1] - end_point.y))
+        let b = (end_point.x.squared() * (from.y - interior[1])
+            + interior[0].squared() * (end_point.y - from.y)
+            + from.x.squared() * (interior[1] - end_point.y))
             / denom;
         let c = (interior[0] * end_point.x * (interior[0] - end_point.x) * from.y
             + end_point.x * from.x * (end_point.x - from.x) * interior[1]
@@ -2757,7 +2760,7 @@ pub(crate) async fn inner_parabolic(
         new_sketch.add_tag(tag, &current_path, exec_state, None);
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2912,7 +2915,7 @@ pub(crate) async fn inner_conic(
         new_sketch.add_tag(tag, &current_path, exec_state, None);
     }
 
-    new_sketch.paths.push(current_path);
+    new_sketch.paths.push_back(current_path);
 
     Ok(new_sketch)
 }
@@ -2946,7 +2949,7 @@ impl SketchOrSegment {
     fn sketch(&self) -> Result<&Sketch, KclError> {
         match self {
             SketchOrSegment::Sketch(sketch) => Ok(sketch),
-            SketchOrSegment::Segment(segment) => segment.sketch.as_ref().ok_or_else(|| {
+            SketchOrSegment::Segment(segment) => segment.sketch.as_deref().ok_or_else(|| {
                 KclError::new_semantic(KclErrorDetails::new(
                     "Segment should have an associated sketch".to_owned(),
                     vec![],
@@ -2954,6 +2957,36 @@ impl SketchOrSegment {
             }),
         }
     }
+}
+
+const REGION_DOCS_URL: &str = "https://zoo.dev/docs/kcl-std/functions/std-sketch-region";
+
+/// Guidance appended to engine rejections of `region(point = ...)`. The engine
+/// reports only that it could not build the region, so the error has to say what
+/// to change on its own: a human or an AI agent reading it should learn the next
+/// step and where to read more without any other context.
+const REGION_FROM_POINT_ENGINE_HELP: &str = "The engine found no closed boundary containing that point. Check that the point lies inside a fully closed boundary of the sketch, and that `sketch` names the sketch the point belongs to. Prefer `segments = [...]`, which traces the boundary from sketch segments instead of a point.";
+
+/// Guidance appended to engine rejections of `region(segments = [...])`.
+const REGION_FROM_SEGMENTS_ENGINE_HELP: &str = "The engine could not trace a closed boundary from those segments. Check that the segments belong to the same solved sketch and enclose an area. Use `intersectionIndex` and `direction` to choose between boundaries when more than one is possible.";
+
+/// Append region guidance to an engine rejection of a region command.
+///
+/// Only `KclError::Engine` is enriched. Hangups and internal engine failures are
+/// transport problems that get retried and have nothing to do with the region
+/// arguments, so guidance there would send the reader after the wrong fix.
+fn with_region_help(mut error: KclError, help: &str) -> KclError {
+    if !matches!(error, KclError::Engine { .. }) {
+        return error;
+    }
+    let details = error.details_mut();
+    let separator = if details.message.ends_with(['.', '!', '?']) {
+        ""
+    } else {
+        "."
+    };
+    details.message = format!("{}{separator} {help} See {REGION_DOCS_URL}", details.message);
+    error
 }
 
 async fn inner_region(
@@ -2966,6 +2999,12 @@ async fn inner_region(
     args: Args,
 ) -> Result<KclValue, KclError> {
     let region_id = exec_state.next_uuid();
+    let kcl_version = exec_state.kcl_version();
+    let region_version = if kcl_version <= KclVersion::V1 {
+        RegionVersion::V0
+    } else {
+        RegionVersion::V1
+    };
 
     let (sketch_or_segment, region_mapping) = match (point, segments) {
         (Some(point), None) => {
@@ -2979,10 +3018,12 @@ async fn inner_region(
                         mcmd::CreateRegionFromQueryPoint::builder()
                             .object_id(sketch.sketch()?.id)
                             .query_point(KPoint2d::from(point_to_mm(pt.clone())).map(LengthUnit))
+                            .version(region_version)
                             .build(),
                     ),
                 )
-                .await?;
+                .await
+                .map_err(|error| with_region_help(error, REGION_FROM_POINT_ENGINE_HELP))?;
 
             let region_mapping = if let kcmc::websocket::OkWebSocketResponseData::Modeling {
                 modeling_response: kcmc::ok_response::OkModelingCmdResponse::CreateRegionFromQueryPoint(data),
@@ -3044,10 +3085,12 @@ async fn inner_region(
                             .intersection_segment(seg1.id)
                             .intersection_index(intersection_index)
                             .curve_clockwise(direction.is_clockwise())
+                            .version(region_version)
                             .build(),
                     ),
                 )
-                .await?;
+                .await
+                .map_err(|error| with_region_help(error, REGION_FROM_SEGMENTS_ENGINE_HELP))?;
 
             let region_mapping = if let kcmc::websocket::OkWebSocketResponseData::Modeling {
                 modeling_response: kcmc::ok_response::OkModelingCmdResponse::CreateRegion(data),
@@ -3105,14 +3148,15 @@ async fn inner_region(
         SketchOrSegment::Sketch(sketch) => sketch,
         SketchOrSegment::Segment(segment) => {
             if let Some(sketch) = segment.sketch {
-                sketch
+                sketch.as_ref().clone()
             } else {
                 Sketch {
                     id: region_id,
                     original_id: region_id,
                     artifact_id: region_id.into(),
-                    on: segment.surface.clone(),
-                    paths: vec![first_path],
+                    origin_sketch_id: None,
+                    on: segment.surface,
+                    paths: imbl::vector![first_path],
                     inner_paths: vec![],
                     units,
                     mirror: Default::default(),
@@ -3126,6 +3170,7 @@ async fn inner_region(
             }
         }
     };
+    sketch.origin_sketch_id = Some(sketch.id);
     sketch.id = region_id;
     sketch.original_id = region_id;
     sketch.artifact_id = region_id.into();
@@ -3142,17 +3187,18 @@ async fn inner_region(
     let original_seg_to_region = build_reverse_region_mapping(&region_mapping, &original_segment_ids);
 
     {
-        let mut new_paths = Vec::new();
+        let mut new_paths = imbl::Vector::new();
         for path in &sketch.paths {
             let original_id = path.get_id();
             if let Some(region_ids) = original_seg_to_region.get(&original_id) {
                 for region_id in region_ids {
                     let mut new_path = path.clone();
                     new_path.set_id(*region_id);
-                    new_paths.push(new_path);
+                    new_paths.push_back(new_path);
                 }
             }
         }
+
         sketch.paths = new_paths;
 
         for (_tag_name, tag) in &mut sketch.tags {
@@ -3175,6 +3221,13 @@ async fn inner_region(
                 }
             }
         }
+    }
+
+    // After mirror2d, sketch.mirror holds an edge from the mirrored entity
+    // which is not valid on the region. Update it to a region edge so that
+    // do_post_extrude can use it for Solid3dGetExtrusionFaceInfo.
+    if sketch.mirror.is_some() {
+        sketch.mirror = sketch.paths.front().map(|p| p.get_id());
     }
 
     sketch.meta.push(args.source_range.into());
@@ -3320,9 +3373,69 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
+    use crate::errors::KclError;
+    use crate::errors::KclErrorDetails;
     use crate::execution::TagIdentifier;
     use crate::std::sketch::PlaneData;
+    use crate::std::sketch::REGION_DOCS_URL;
+    use crate::std::sketch::REGION_FROM_POINT_ENGINE_HELP;
+    use crate::std::sketch::REGION_FROM_SEGMENTS_ENGINE_HELP;
+    use crate::std::sketch::with_region_help;
     use crate::std::utils::calculate_circle_center;
+
+    fn engine_error_details(message: &str) -> KclErrorDetails {
+        KclErrorDetails::new(message.to_owned(), Vec::new())
+    }
+
+    #[test]
+    fn region_help_is_appended_to_an_engine_rejection() {
+        let engine_message = "Unable to create a region that contains the requested query point";
+        let error = with_region_help(
+            KclError::Engine {
+                details: engine_error_details(engine_message),
+            },
+            REGION_FROM_POINT_ENGINE_HELP,
+        );
+
+        assert_eq!(
+            error.message(),
+            format!("{engine_message}. {REGION_FROM_POINT_ENGINE_HELP} See {REGION_DOCS_URL}")
+        );
+    }
+
+    #[test]
+    fn region_help_does_not_double_up_sentence_punctuation() {
+        let engine_message = "Unable create a region from the given segments.";
+        let error = with_region_help(
+            KclError::Engine {
+                details: engine_error_details(engine_message),
+            },
+            REGION_FROM_SEGMENTS_ENGINE_HELP,
+        );
+
+        assert_eq!(
+            error.message(),
+            format!("{engine_message} {REGION_FROM_SEGMENTS_ENGINE_HELP} See {REGION_DOCS_URL}")
+        );
+    }
+
+    #[test]
+    fn region_help_is_not_appended_to_transport_or_internal_failures() {
+        let hangup = KclError::EngineHangup {
+            details: engine_error_details("connection closed"),
+            api_call_id: None,
+        };
+        let internal = KclError::EngineInternal {
+            details: engine_error_details("internal error"),
+        };
+        let semantic = KclError::new_semantic(engine_error_details("Sketch parameter must not be provided"));
+
+        for error in [hangup, internal, semantic] {
+            let message = error.message().to_owned();
+            let enriched = with_region_help(error, REGION_FROM_POINT_ENGINE_HELP);
+            assert_eq!(enriched.message(), message);
+        }
+    }
 
     #[test]
     fn test_deserialize_plane_data() {

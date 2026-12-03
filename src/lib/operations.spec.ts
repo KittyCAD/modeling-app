@@ -1,25 +1,45 @@
+import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
+import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addDistanceGdt } from '@src/lang/modifyAst/gdt'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { join } from 'path'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 
 import {
   type SourceRange,
   assertParse,
+  getAllOperations,
+  recast,
   defaultNodePath,
   nodePathFromRange,
+  pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
+import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import {
+  enterEditFlow,
   filterOperations,
+  getHideOpByArtifactId,
+  getHideOpForArtifact,
+  getOperationCalculatedDisplay,
+  getOperationIcon,
+  getOperationLabel,
   getOperationVariableName,
-  groupSketchBlockOperations,
+  groupNestedOperations,
   groupOperationTypeStreaks,
+  hiddenArtifactIdsFromOperations,
 } from '@src/lib/operations'
-import { expect, describe, it } from 'vitest'
+import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
+import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
+import { enginelessExecutor } from '@src/lib/testHelpers'
+import { isErr } from '@src/lib/trap'
+import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { describe, expect, it } from 'vitest'
 
 function stdlib(name: string): Operation {
   return {
@@ -33,27 +53,157 @@ function stdlib(name: string): Operation {
   }
 }
 
-function stdlibInSketchBlock(name: string, index = 0): Operation {
-  const op = stdlib(name)
-  if (op.type !== 'StdLibCall') {
-    return op
-  }
+function hideOperationOf(value: OpKclValue): Operation {
   return {
-    ...op,
-    nodePath: {
-      steps: [
-        {
-          type: 'ProgramBodyItem',
-          index,
-        },
-        {
-          type: 'ExpressionStatementExpr',
-        },
-        {
-          type: 'SketchBlockBody',
-        },
-      ],
+    type: 'StdLibCall',
+    name: 'hide',
+    unlabeledArg: {
+      sourceRange: defaultSourceRange(),
+      value,
     },
+    labeledArgs: {},
+    nodePath: defaultNodePath(),
+    sourceRange: defaultSourceRange(),
+    isError: false,
+  }
+}
+
+function hideOperation(searchId: string): Operation {
+  return hideOperationOf({
+    type: 'Solid',
+    value: { artifactId: searchId },
+  })
+}
+
+function compositeSolidArtifact(
+  id: string,
+  sourceRange: SourceRange,
+  nodePath: NodePath = defaultNodePath()
+): Artifact {
+  return {
+    type: 'compositeSolid',
+    id,
+    consumed: false,
+    subType: 'subtract',
+    solidIds: [],
+    toolIds: [],
+    codeRef: {
+      range: sourceRange,
+      nodePath,
+      pathToNode: [],
+    },
+  }
+}
+
+function segmentArtifact(id: string): Extract<Artifact, { type: 'segment' }> {
+  return {
+    type: 'segment',
+    id,
+    pathId: 'path-id',
+    edgeIds: [],
+    codeRef: {
+      range: defaultSourceRange(),
+      nodePath: defaultNodePath(),
+      pathToNode: [],
+    },
+    commonSurfaceIds: [],
+  }
+}
+
+function pathArtifact(id: string): Artifact {
+  return {
+    type: 'path',
+    id,
+    subType: 'sketch',
+    planeId: 'plane-id',
+    segIds: [],
+    consumed: false,
+    trajectorySweepId: null,
+    codeRef: {
+      range: defaultSourceRange(),
+      nodePath: defaultNodePath(),
+      pathToNode: [['body', '']],
+    },
+  }
+}
+
+function sweepArtifact(id: string, pathId: string): Artifact {
+  return {
+    type: 'sweep',
+    id,
+    subType: 'extrusion',
+    pathId,
+    surfaceIds: [],
+    edgeIds: [],
+    codeRef: {
+      range: defaultSourceRange(),
+      nodePath: defaultNodePath(),
+      pathToNode: [['body', '']],
+    },
+    trajectoryId: null,
+    method: 'new',
+    consumed: false,
+    patternIds: [],
+  }
+}
+
+function sweepEdgeArtifact(
+  id: string,
+  segId: string,
+  sweepId: string
+): Artifact {
+  return {
+    type: 'sweepEdge',
+    id,
+    subType: 'opposite',
+    segId,
+    cmdId: '',
+    sweepId,
+    commonSurfaceIds: [],
+  }
+}
+
+function capArtifact(id: string, sweepId: string): Artifact {
+  return {
+    type: 'cap',
+    id,
+    subType: 'end',
+    sweepId,
+    pathIds: [],
+    edgeCutEdgeIds: [],
+    faceCodeRef: {
+      range: defaultSourceRange(),
+      nodePath: defaultNodePath(),
+      pathToNode: [['body', '']],
+    },
+    cmdId: '',
+  }
+}
+
+function toArtifactGraph(artifacts: Artifact[]): ArtifactGraph {
+  return new Map(artifacts.map((artifact) => [artifact.id, artifact]))
+}
+
+const EMPTY_SELECTIONS = {
+  graphSelections: [],
+  otherSelections: [],
+}
+
+function sketchBlockBegin(index = 0): Operation {
+  return {
+    type: 'GroupBegin',
+    group: {
+      type: 'SketchBlock',
+      sketchId: index + 1,
+    },
+    nodePath: defaultNodePath(),
+    sourceRange: defaultSourceRange(),
+  }
+}
+
+function sketchBlockEnd(): Operation {
+  return {
+    type: 'GroupEnd',
   }
 }
 
@@ -80,24 +230,208 @@ function userReturn(): Operation {
 
 function moduleBegin(name: string): Operation {
   return {
-    type: 'GroupBegin',
-    group: {
-      type: 'ModuleInstance',
-      name,
-      moduleId: 0,
-    },
+    type: 'ModuleInstance',
+    name,
+    moduleId: 0,
     nodePath: defaultNodePath(),
     sourceRange: defaultSourceRange(),
   }
 }
 
-function moduleEnd(): Operation {
-  return {
-    type: 'GroupEnd',
-  }
-}
-
 describe('operations.test.ts', () => {
+  describe('body visibility operations', () => {
+    it('finds a hide operation by direct artifact id', () => {
+      const artifact = compositeSolidArtifact('body-artifact', [0, 10, 0])
+      const hideOp = hideOperation('body-artifact')
+
+      const result = getHideOpForArtifact({
+        operations: [hideOp],
+        artifact,
+        artifactGraph: toArtifactGraph([artifact]),
+      })
+
+      expect(result).toBe(hideOp)
+    })
+
+    it('finds a hide operation for equivalent boolean result artifacts', () => {
+      const sourceRange: SourceRange = [0, 24, 0]
+      const nodePath = defaultNodePath()
+      const hiddenArtifact = compositeSolidArtifact(
+        'hidden-result-artifact',
+        sourceRange,
+        nodePath
+      )
+      const bodyRowArtifact = compositeSolidArtifact(
+        'body-row-artifact',
+        sourceRange,
+        nodePath
+      )
+      const hideOp = hideOperation(hiddenArtifact.id)
+
+      const result = getHideOpForArtifact({
+        operations: [hideOp],
+        artifact: bodyRowArtifact,
+        artifactGraph: toArtifactGraph([hiddenArtifact, bodyRowArtifact]),
+      })
+
+      expect(result).toBe(hideOp)
+    })
+
+    it('does not find a hide operation for a different boolean operation', () => {
+      const hiddenArtifact = compositeSolidArtifact(
+        'hidden-result-artifact',
+        [0, 24, 0]
+      )
+      const visibleArtifact = compositeSolidArtifact(
+        'visible-result-artifact',
+        [30, 54, 0]
+      )
+      const hideOp = hideOperation(hiddenArtifact.id)
+
+      const result = getHideOpForArtifact({
+        operations: [hideOp],
+        artifact: visibleArtifact,
+        artifactGraph: toArtifactGraph([hiddenArtifact, visibleArtifact]),
+      })
+
+      expect(result).toBeUndefined()
+    })
+  })
+
+  // The fixtures have the following sources and purposes:
+  //
+  // - The six scalar cases transcribe the recorded output of the simulation test
+  //   named beside each case.
+  // - The homogeneous array cases are constructed to verify traversal of both
+  //   serialized artifact-id shapes.
+  // - The tag-identifier case is constructed to verify that an `artifact_id`
+  //   field is not collected when the variant is not hideable.
+  // - `ImportedGeometry` has no array form in `hide()`'s signature, so only its
+  //   scalar shape is tested.
+  describe('hide operation argument shapes', () => {
+    it('reads a plane, whose id sits on the variant', () => {
+      // tests/named_views_hide_plane/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'Plane',
+        artifact_id: 'plane-artifact',
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'plane-artifact')).toBe(hideOp)
+    })
+
+    it('reads a GD&T annotation, whose id sits on the variant', () => {
+      // tests/named_views_hide_gdt/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'GdtAnnotation',
+        artifact_id: 'annotation-artifact',
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'annotation-artifact')).toBe(
+        hideOp
+      )
+    })
+
+    it('reads imported geometry, whose id sits on the variant', () => {
+      // tests/named_views_hide_imported/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'ImportedGeometry',
+        artifact_id: 'imported-artifact',
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'imported-artifact')).toBe(hideOp)
+    })
+
+    it('reads a solid, whose id sits in a struct payload', () => {
+      // tests/named_views_hide_extrude/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'Solid',
+        value: { artifactId: 'solid-artifact' },
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'solid-artifact')).toBe(hideOp)
+    })
+
+    it('reads a sketch, whose id sits in a struct payload', () => {
+      // tests/named_views_hide_sketch/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'Sketch',
+        value: { artifactId: 'sketch-artifact' },
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'sketch-artifact')).toBe(hideOp)
+    })
+
+    it('reads a helix, whose id sits in a struct payload', () => {
+      // tests/named_views_hide_helix/output/kcl-2.0/ops.snap
+      const hideOp = hideOperationOf({
+        type: 'Helix',
+        value: { artifactId: 'helix-artifact' },
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'helix-artifact')).toBe(hideOp)
+    })
+
+    it('reads every element of homogeneous array arguments in either shape', () => {
+      const planeHideOp = hideOperationOf({
+        type: 'Array',
+        value: [
+          { type: 'Plane', artifact_id: 'plane-artifact-1' },
+          { type: 'Plane', artifact_id: 'plane-artifact-2' },
+        ],
+      })
+      const solidHideOp = hideOperationOf({
+        type: 'Array',
+        value: [
+          { type: 'Solid', value: { artifactId: 'solid-artifact-1' } },
+          { type: 'Solid', value: { artifactId: 'solid-artifact-2' } },
+        ],
+      })
+
+      expect(getHideOpByArtifactId([planeHideOp], 'plane-artifact-1')).toBe(
+        planeHideOp
+      )
+      expect(getHideOpByArtifactId([planeHideOp], 'plane-artifact-2')).toBe(
+        planeHideOp
+      )
+      expect(getHideOpByArtifactId([solidHideOp], 'solid-artifact-1')).toBe(
+        solidHideOp
+      )
+      expect(getHideOpByArtifactId([solidHideOp], 'solid-artifact-2')).toBe(
+        solidHideOp
+      )
+    })
+
+    it("does not treat a tag identifier's artifact id as a hidden artifact", () => {
+      const hideOp = hideOperationOf({
+        type: 'TagIdentifier',
+        value: 'seg01',
+        artifact_id: 'tagged-artifact',
+      })
+
+      expect(getHideOpByArtifactId([hideOp], 'tagged-artifact')).toBeUndefined()
+    })
+  })
+
+  describe('hiddenArtifactIdsFromOperations', () => {
+    it('collects the ids of every hide call and nothing else', () => {
+      const operations = [
+        stdlib('extrude'),
+        hideOperation('solid-artifact'),
+        hideOperationOf({ type: 'Plane', artifact_id: 'plane-artifact' }),
+      ]
+
+      expect(hiddenArtifactIdsFromOperations(operations)).toEqual(
+        new Set(['solid-artifact', 'plane-artifact'])
+      )
+    })
+
+    it('reports nothing when the program hid nothing', () => {
+      expect(hiddenArtifactIdsFromOperations([stdlib('extrude')])).toEqual(
+        new Set()
+      )
+    })
+  })
+
   describe('operations filtering', () => {
     it('drops stdlib operations inside a user-defined function call', async () => {
       const operations = [
@@ -134,10 +468,8 @@ describe('operations.test.ts', () => {
       const operations = [
         stdlib('std1'),
         moduleBegin('foo'),
-        moduleEnd(),
         stdlib('std2'),
         moduleBegin('bar'),
-        moduleEnd(),
         stdlib('std3'),
       ]
       const actual = filterOperations(operations)
@@ -207,6 +539,17 @@ describe('operations.test.ts', () => {
         stdlib('std8'),
       ])
     })
+
+    it('keeps sketch group parent and excludes sketch group internals', async () => {
+      const operations = [
+        sketchBlockBegin(0),
+        stdlib('line'),
+        stdlib('coincident'),
+        sketchBlockEnd(),
+      ]
+      const actual = filterOperations(operations)
+      expect(actual).toEqual([sketchBlockBegin(0)])
+    })
   })
 
   function rangeOfText(fullCode: string, target: string): SourceRange {
@@ -230,16 +573,1212 @@ describe('operations.test.ts', () => {
     )
   }
 
+  describe('tagged treatment edit flow', () => {
+    it.each(['Fillet', 'Chamfer'] as const)(
+      'edits a tagged %s with a downstream annotation',
+      async (command) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const name = command.toLowerCase()
+        const parameter = command === 'Fillet' ? 'radius' : 'length'
+        const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)
+chamfer001 = chamfer(body, edges = [{ sideFaces = [region001.tags.left, body.faces.topCap] }], length = 2mm)
+${name}002 = ${name}(chamfer001, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = $treatmentFace)
+hide(profile)
+gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)`
+        const ast = assertParse(code, world.instance)
+        const { operations } = await enginelessExecutor(ast, world.rustContext)
+        const artifactGraph: ArtifactGraph = new Map()
+        const operation = getAllOperations(operations).findLast(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) throw new Error('Missing treatment operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph,
+          rustContext: world.rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data
+          .argDefaultValues as ModelingCommandSchema['Fillet']
+        const size = await stringToKclExpression('1mm', world.rustContext)
+        if (isErr(size) || 'errors' in size) throw new Error('Invalid size')
+        const context = {
+          ast,
+          kclManager: world.kclManager,
+          wasmInstance: world.instance,
+        }
+        const result =
+          command === 'Fillet'
+            ? await modelingCommandCodemods.Fillet.run({
+                ...context,
+                args: { ...defaults, radius: size },
+              })
+            : await modelingCommandCodemods.Chamfer.run({
+                ...context,
+                args: { ...defaults, length: size },
+              })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, world.instance)
+        if (isErr(output)) throw output
+        const expectedCode = code.replace(
+          `${parameter} = 2mm, tag = $treatmentFace`,
+          `${parameter} = 1mm, tag = $treatmentFace`
+        )
+        expect(output).toBe(
+          recast(assertParse(expectedCode, world.instance), world.instance)
+        )
+        await enginelessExecutor(result.modifiedAst, world.rustContext)
+      }
+    )
+  })
+
+  describe('tangent chain edit flow', () => {
+    it.each(['fillet', 'chamfer'])(
+      'restores evaluated booleans for %s',
+      async (name) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const dimension = name === 'fillet' ? 'radius' : 'length'
+        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const operation = stdlib(name)
+        if (operation.type !== 'StdLibCall')
+          throw new Error('Expected stdlib call')
+        operation.labeledArgs[dimension] = {
+          value: { type: 'Number', value: 7, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '7'),
+        }
+        for (const value of [false, true]) {
+          operation.labeledArgs.tangentChain = {
+            value: { type: 'Bool', value },
+            sourceRange: rangeOfText(code, 'chain'),
+          }
+          const result = await enterEditFlow({
+            operation,
+            code,
+            artifactGraph: new Map(),
+            rustContext,
+          })
+          if (isErr(result)) throw result
+          if (result.type !== 'Find and select command')
+            throw new Error('Expected edit flow')
+          expect(result.data.argDefaultValues?.tangentChain).toBe(value)
+        }
+      }
+    )
+  })
+
+  describe('Extrude edit flow', () => {
+    it('continues when selections cannot be retrieved', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'extrude001 = extrude(region(point = [1, 1], sketch = s), length = 10, to = missingFace, direction = missingEdge)'
+      const operation = stdlib('extrude')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: { type: 'Number', value: 0, ty: { type: 'Any' } },
+        sourceRange: rangeOfText(code, 'region(point = [1, 1], sketch = s)'),
+      }
+      operation.labeledArgs = {
+        length: {
+          value: { type: 'Number', value: 10, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '10'),
+        },
+        to: {
+          value: {
+            type: 'TagIdentifier',
+            value: 'missingFace',
+            artifact_id: 'missing-face-id',
+          },
+          sourceRange: rangeOfText(code, 'missingFace'),
+        },
+        direction: {
+          value: { type: 'Object', value: {} },
+          sourceRange: rangeOfText(code, 'missingEdge'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+      if (isErr(result)) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        sketches?: { graphSelections: unknown[]; otherSelections: unknown[] }
+        to?: typeof EMPTY_SELECTIONS
+        direction?: typeof EMPTY_SELECTIONS
+        length?: { valueText: string }
+      }
+      expect(argDefaultValues.sketches).toEqual(EMPTY_SELECTIONS)
+      expect(argDefaultValues.to).toEqual(EMPTY_SELECTIONS)
+      expect(argDefaultValues.direction).toEqual(EMPTY_SELECTIONS)
+      expect(argDefaultValues.length?.valueText).toBe('10')
+    })
+
+    it('preserves draftAngle in the command defaults', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'extrude001 = extrude(profile001, length = 10, draftAngle = 45deg)'
+      const operation = stdlib('extrude')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'Sketch',
+          value: { artifactId: 'path-id' },
+        },
+        sourceRange: rangeOfText(code, 'profile001'),
+      }
+      operation.labeledArgs = {
+        length: {
+          value: { type: 'Number', value: 10, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '10'),
+        },
+        draftAngle: {
+          value: { type: 'Number', value: 45, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '45deg'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([pathArtifact('path-id')]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        draftAngle?: { valueText: string }
+      }
+      expect(result.data.name).toBe('Extrude')
+      expect(argDefaultValues.draftAngle?.valueText).toBe('45deg')
+    })
+
+    it('preserves tagged segment direction in the command defaults', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'extrude001 = extrude(profile001, length = 10, direction = seg01)'
+      const operation = stdlib('extrude')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'Sketch',
+          value: { artifactId: 'path-id' },
+        },
+        sourceRange: rangeOfText(code, 'profile001'),
+      }
+      operation.labeledArgs = {
+        length: {
+          value: { type: 'Number', value: 10, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '10'),
+        },
+        direction: {
+          value: {
+            type: 'TagIdentifier',
+            value: 'seg01',
+            artifact_id: 'segment-id',
+          },
+          sourceRange: rangeOfText(code, 'seg01'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([
+          pathArtifact('path-id'),
+          segmentArtifact('segment-id'),
+        ]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        direction?: {
+          graphSelections: Array<{
+            entityRef?: { type: string; segment_id?: string }
+          }>
+        }
+      }
+      expect(result.data.name).toBe('Extrude')
+      expect(
+        argDefaultValues.direction?.graphSelections[0].entityRef?.segment_id
+      ).toBe('segment-id')
+    })
+
+    it('preserves sweep edge profiles and direction in the command defaults', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'surface001 = extrude(edge001, length = 5, direction = edge001, bodyType = SURFACE)'
+      const operation = stdlib('extrude')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'Uuid',
+          value: 'edge-id',
+        },
+        sourceRange: rangeOfText(code, 'edge001'),
+      }
+      operation.labeledArgs = {
+        length: {
+          value: { type: 'Number', value: 5, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '5'),
+        },
+        direction: {
+          value: {
+            type: 'Uuid',
+            value: 'edge-id',
+          },
+          sourceRange: rangeOfText(code, 'direction = edge001'),
+        },
+        bodyType: {
+          value: { type: 'String', value: 'SURFACE' },
+          sourceRange: rangeOfText(code, 'SURFACE'),
+        },
+      }
+
+      const segment = segmentArtifact('segment-id')
+      segment.codeRef.pathToNode = [['body', '']]
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([
+          pathArtifact('path-id'),
+          segment,
+          sweepArtifact('sweep-id', 'path-id'),
+          sweepEdgeArtifact('edge-id', 'segment-id', 'sweep-id'),
+        ]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        sketches?: {
+          graphSelections: Array<{ artifact: Artifact }>
+        }
+        direction?: {
+          graphSelections: Array<{ artifact: Artifact }>
+        }
+        bodyType?: string
+      }
+      expect(result.data.name).toBe('Extrude')
+      expect(argDefaultValues.sketches?.graphSelections[0].artifact.id).toBe(
+        'edge-id'
+      )
+      expect(argDefaultValues.direction?.graphSelections[0].artifact.id).toBe(
+        'edge-id'
+      )
+      expect(argDefaultValues.bodyType).toBe('SURFACE')
+    })
+  })
+
+  describe('Sweep edit flow', () => {
+    it('continues when the path selection cannot be retrieved', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = 'sweep001 = sweep(profile001, path = missingPath)'
+      const operation = stdlib('sweep')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'Sketch',
+          value: { artifactId: 'profile-path-id' },
+        },
+        sourceRange: rangeOfText(code, 'profile001'),
+      }
+      operation.labeledArgs = {
+        path: {
+          value: {
+            type: 'Sketch',
+            value: { artifactId: 'missing-path-id' },
+          },
+          sourceRange: rangeOfText(code, 'missingPath'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([pathArtifact('profile-path-id')]),
+        rustContext,
+      })
+      if (isErr(result)) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        path?: typeof EMPTY_SELECTIONS
+      }
+      expect(argDefaultValues.path).toEqual(EMPTY_SELECTIONS)
+    })
+
+    it('retrieves tagged cap profiles in the command defaults', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = true)'
+      const operation = stdlib('sweep')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'TagIdentifier',
+          value: 'capEnd001',
+          artifact_id: 'cap-id',
+        },
+        sourceRange: rangeOfText(code, 'capEnd001'),
+      }
+      operation.labeledArgs = {
+        path: {
+          value: {
+            type: 'Sketch',
+            value: { artifactId: 'trajectory-path-id' },
+          },
+          sourceRange: rangeOfText(code, 'profile002'),
+        },
+        version: {
+          value: {
+            type: 'Number',
+            value: 2,
+            ty: { type: 'Any' },
+          },
+          sourceRange: rangeOfText(code, '2'),
+        },
+        tolerance: {
+          value: {
+            type: 'Number',
+            value: 0.01,
+            ty: { type: 'Any' },
+          },
+          sourceRange: rangeOfText(code, '0.01mm'),
+        },
+        translateProfileToPath: {
+          value: {
+            type: 'Bool',
+            value: false,
+          },
+          sourceRange: rangeOfText(code, 'false'),
+        },
+        orientProfilePerpendicular: {
+          value: {
+            type: 'Bool',
+            value: true,
+          },
+          sourceRange: rangeOfText(code, 'true'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([
+          pathArtifact('source-path-id'),
+          sweepArtifact('sweep-id', 'source-path-id'),
+          capArtifact('cap-id', 'sweep-id'),
+          pathArtifact('trajectory-path-id'),
+        ]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        sketches?: { graphSelections: Array<{ artifact?: Artifact }> }
+        path?: { graphSelections: Array<{ artifact?: Artifact }> }
+        tolerance?: { valueText: string }
+        version?: { valueText: string }
+        translateProfileToPath?: boolean
+        orientProfilePerpendicular?: boolean
+      }
+      expect(result.data.name).toBe('Sweep')
+      expect(argDefaultValues.sketches?.graphSelections[0].artifact?.type).toBe(
+        'cap'
+      )
+      expect(argDefaultValues.path?.graphSelections[0].artifact?.type).toBe(
+        'path'
+      )
+      expect(argDefaultValues.tolerance?.valueText).toBe('0.01mm')
+      expect(argDefaultValues.version?.valueText).toBe('2')
+      expect(argDefaultValues.translateProfileToPath).toBe(false)
+      expect(argDefaultValues.orientProfilePerpendicular).toBe(true)
+    })
+  })
+
+  describe('Rotate edit flow', () => {
+    it('enters edit flow for roll/pitch/yaw rotate without an axis', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code =
+        'rotate001 = rotate(extrude001, roll = 10deg, pitch = 20deg, yaw = 30deg)'
+      const operation = stdlib('rotate')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.unlabeledArg = {
+        value: {
+          type: 'Solid',
+          value: { artifactId: 'sweep-id' },
+        },
+        sourceRange: rangeOfText(code, 'extrude001'),
+      }
+      operation.labeledArgs = {
+        roll: {
+          value: { type: 'Number', value: 10, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '10deg'),
+        },
+        pitch: {
+          value: { type: 'Number', value: 20, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '20deg'),
+        },
+        yaw: {
+          value: { type: 'Number', value: 30, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '30deg'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([sweepArtifact('sweep-id', 'path-id')]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        axis?: string
+        roll?: { valueText: string }
+        pitch?: { valueText: string }
+        yaw?: { valueText: string }
+      }
+      expect(result.data.name).toBe('Rotate')
+      expect(argDefaultValues.axis).toBeUndefined()
+      expect(argDefaultValues.roll?.valueText).toBe('10deg')
+      expect(argDefaultValues.pitch?.valueText).toBe('20deg')
+      expect(argDefaultValues.yaw?.valueText).toBe('30deg')
+    })
+  })
+
+  describe('GDT edit flow', () => {
+    it.each([undefined, '0mm', '0.1mm'])(
+      'opens Distance editing with tolerance %s',
+      async (toleranceText) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const code = `gdt::distance(from = first, to = second${
+          toleranceText === undefined ? '' : `, tolerance = ${toleranceText}`
+        })`
+        const operation = stdlib('gdt::distance')
+        if (operation.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        if (toleranceText !== undefined) {
+          operation.labeledArgs = {
+            tolerance: {
+              value: {
+                type: 'Number',
+                value: parseFloat(toleranceText),
+                ty: { type: 'Any' },
+              },
+              sourceRange: rangeOfText(code, toleranceText),
+            },
+          }
+        }
+
+        const result = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: new Map(),
+          rustContext,
+        })
+        if (isErr(result)) throw result
+        if (result.type !== 'Find and select command') {
+          throw new Error(`Expected edit flow event, got ${result.type}`)
+        }
+        const defaults = result.data
+          .argDefaultValues as ModelingCommandSchema['GDT Distance']
+        expect(result.data.name).toBe('GDT Distance')
+        expect(defaults.tolerance?.valueText).toBe(toleranceText)
+      }
+    )
+
+    it('preserves, adds, and clears Distance tolerance across edits', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      let code = 'annotation001 = gdt::distance(from = first, to = second)'
+      const precision = await stringToKclExpression('3', rustContext)
+      if (isErr(precision) || 'errors' in precision) {
+        throw new Error('Failed to parse precision')
+      }
+
+      for (const toleranceText of [undefined, '0.1mm', undefined, '0mm']) {
+        const tolerance =
+          toleranceText === undefined
+            ? undefined
+            : await stringToKclExpression(toleranceText, rustContext)
+        if (tolerance && (isErr(tolerance) || 'errors' in tolerance)) {
+          throw new Error('Failed to parse tolerance')
+        }
+        const result = addDistanceGdt({
+          ast: assertParse(code, instance),
+          artifactGraph: new Map(),
+          nodeToEdit: [
+            ['body', ''],
+            [0, 'index'],
+            ['declaration', 'VariableDeclaration'],
+            ['init', 'VariableDeclarator'],
+          ],
+          precision,
+          tolerance,
+          wasmInstance: instance,
+        })
+        if (isErr(result)) throw result
+        const newCode = recast(result.modifiedAst, instance)
+        if (isErr(newCode)) throw newCode
+        expect(newCode).toMatch(/from = first,\s+to = second/)
+        expect(newCode).toContain('precision = 3')
+        if (toleranceText === undefined) {
+          expect(newCode).not.toContain('tolerance =')
+        } else {
+          expect(newCode).toContain(`tolerance = ${toleranceText}`)
+        }
+        code = newCode
+      }
+    })
+
+    it.each(['gdt::straightness', 'gdt::distance'])(
+      'recovers mixed UUID, tagged, and Face API edges in order for %s',
+      async (operationName) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const code = `${operationName}(edges = edgeRefs, tolerance = 0.1mm)`
+        const operation = stdlib(operationName)
+        if (operation.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        const uuidEdge = segmentArtifact('uuid-edge-id')
+        const taggedEdge = segmentArtifact('tagged-edge-id')
+        const sideA = segmentArtifact('side-a-id')
+        const sideB = segmentArtifact('side-b-id')
+        operation.labeledArgs = {
+          edges: {
+            value: {
+              type: 'Array',
+              value: [
+                { type: 'Uuid', value: uuidEdge.id },
+                {
+                  type: 'Object',
+                  value: {
+                    sideFaces: {
+                      type: 'Array',
+                      value: [
+                        {
+                          type: 'TagIdentifier',
+                          value: 'sideA',
+                          artifact_id: sideA.id,
+                        },
+                        {
+                          type: 'TagIdentifier',
+                          value: 'sideB',
+                          artifact_id: sideB.id,
+                        },
+                      ],
+                    },
+                    endFaces: {
+                      type: 'Array',
+                      value: [
+                        {
+                          type: 'TagIdentifier',
+                          value: 'bound',
+                          artifact_id: 'bound-id',
+                        },
+                      ],
+                    },
+                    index: { type: 'Number', value: 1, ty: { type: 'Any' } },
+                  },
+                },
+                {
+                  type: 'TagIdentifier',
+                  value: 'taggedEdge',
+                  artifact_id: taggedEdge.id,
+                },
+              ],
+            },
+            sourceRange: rangeOfText(code, 'edgeRefs'),
+          },
+          tolerance: {
+            value: { type: 'Number', value: 0.1, ty: { type: 'Any' } },
+            sourceRange: rangeOfText(code, '0.1mm'),
+          },
+        }
+
+        const result = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: toArtifactGraph([uuidEdge, taggedEdge, sideA, sideB]),
+          rustContext,
+        })
+        if (isErr(result)) throw result
+        if (result.type !== 'Find and select command') {
+          throw new Error(`Expected edit flow event, got ${result.type}`)
+        }
+        const defaults = result.data.argDefaultValues as {
+          objects?: Selections
+        }
+        expect(
+          defaults.objects?.graphSelections.map(
+            (selection) => selection.entityRef
+          )
+        ).toEqual([
+          {
+            type: 'segment',
+            path_id: uuidEdge.pathId,
+            segment_id: uuidEdge.id,
+          },
+          {
+            type: 'edge',
+            side_faces: [sideA.id, sideB.id],
+            end_faces: ['bound-id'],
+            index: 1,
+          },
+          {
+            type: 'segment',
+            path_id: taggedEdge.pathId,
+            segment_id: taggedEdge.id,
+          },
+        ])
+      }
+    )
+
+    it.each([false, true])(
+      'recovers mixed Distance endpoints in order (Face API edge first: %s)',
+      async (edgeFirst) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const code =
+          'gdt::distance(from = first, to = second, tolerance = 0.1mm)'
+        const operation = stdlib('gdt::distance')
+        if (operation.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        const face = capArtifact('cap-id', 'sweep-id')
+        const path = pathArtifact('path-id')
+        const sweep = sweepArtifact('sweep-id', 'path-id')
+        const side = segmentArtifact('side-id')
+        const faceValue: OpKclValue = { type: 'Face', artifact_id: face.id }
+        const edgeValue: OpKclValue = {
+          type: 'Object',
+          value: {
+            sideFaces: {
+              type: 'Array',
+              value: [
+                { type: 'TagIdentifier', value: 'side', artifact_id: side.id },
+                { type: 'TagIdentifier', value: 'cap', artifact_id: face.id },
+              ],
+            },
+          },
+        }
+        operation.labeledArgs = {
+          from: {
+            value: edgeFirst ? edgeValue : faceValue,
+            sourceRange: rangeOfText(code, 'first'),
+          },
+          to: {
+            value: edgeFirst ? faceValue : edgeValue,
+            sourceRange: rangeOfText(code, 'second'),
+          },
+          tolerance: {
+            value: { type: 'Number', value: 0.1, ty: { type: 'Any' } },
+            sourceRange: rangeOfText(code, '0.1mm'),
+          },
+        }
+
+        const result = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: toArtifactGraph([face, path, sweep, side]),
+          rustContext,
+        })
+        if (isErr(result)) throw result
+        if (result.type !== 'Find and select command') {
+          throw new Error(`Expected edit flow event, got ${result.type}`)
+        }
+        const defaults = result.data.argDefaultValues as {
+          objects?: Selections
+        }
+        const faceSelection = expect.objectContaining({ artifact: face })
+        const edgeSelection = {
+          entityRef: { type: 'edge', side_faces: [side.id, face.id] },
+          codeRef: side.codeRef,
+        }
+        expect(defaults.objects?.graphSelections).toEqual(
+          edgeFirst
+            ? [edgeSelection, faceSelection]
+            : [faceSelection, edgeSelection]
+        )
+      }
+    )
+
+    it('continues when geometry selections cannot be retrieved', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = 'gdt::straightness(faces = [missingFace], tolerance = 0.1mm)'
+      const operation = stdlib('gdt::straightness')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs = {
+        faces: {
+          value: {
+            type: 'Array',
+            value: [
+              {
+                type: 'TagIdentifier',
+                value: 'missingFace',
+                artifact_id: 'missing-face-id',
+              },
+            ],
+          },
+          sourceRange: rangeOfText(code, '[missingFace]'),
+        },
+        tolerance: {
+          value: { type: 'Number', value: 0.1, ty: { type: 'Any' } },
+          sourceRange: rangeOfText(code, '0.1mm'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+      if (isErr(result)) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        objects?: typeof EMPTY_SELECTIONS
+      }
+      expect(argDefaultValues.objects).toEqual(EMPTY_SELECTIONS)
+    })
+
+    it.each([
+      {
+        operationName: 'gdt::profile',
+        commandName: 'GDT Profile',
+        targetLabel: 'edges',
+        targetExpression: '[edge001]',
+        expectedProfileFunction: 'profile',
+        expectedOperationLabel: 'Profile',
+        targetValue: {
+          type: 'Array',
+          value: [{ type: 'Uuid', value: 'segment-id' }],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::profileLine',
+        commandName: 'GDT Profile',
+        targetLabel: 'edges',
+        targetExpression: '[edge001]',
+        expectedProfileFunction: 'profileLine',
+        expectedOperationLabel: 'Profile Line',
+        targetValue: {
+          type: 'Array',
+          value: [{ type: 'Uuid', value: 'segment-id' }],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::profileSurface',
+        commandName: 'GDT Profile',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        expectedProfileFunction: 'profileSurface',
+        expectedOperationLabel: 'Profile Surface',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::perpendicularity',
+        commandName: 'GDT Perpendicularity',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::angularity',
+        commandName: 'GDT Angularity',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::concentricity',
+        commandName: 'GDT Concentricity',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::symmetry',
+        commandName: 'GDT Symmetry',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::runout',
+        commandName: 'GDT Runout',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+      {
+        operationName: 'gdt::parallelism',
+        commandName: 'GDT Parallelism',
+        targetLabel: 'faces',
+        targetExpression: '[side]',
+        targetValue: {
+          type: 'Array',
+          value: [
+            {
+              type: 'TagIdentifier',
+              value: 'side',
+              artifact_id: 'segment-id',
+            },
+          ],
+        } satisfies OpKclValue,
+      },
+    ])(
+      'preserves variable-backed datums for $operationName',
+      async ({
+        operationName,
+        commandName,
+        targetLabel,
+        targetExpression,
+        expectedProfileFunction,
+        expectedOperationLabel,
+        targetValue,
+      }) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const code = `datumRefs = ["A"]
+edge001 = getCommonEdge(faces = [side, top])
+${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums = datumRefs)`
+        const datumRefsArgStart = code.lastIndexOf('datumRefs')
+        const operation = stdlib(operationName)
+        if (operation.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        operation.labeledArgs = {
+          [targetLabel]: {
+            value: targetValue,
+            sourceRange: rangeOfText(code, targetExpression),
+          },
+          tolerance: {
+            value: { type: 'Number', value: 0.1, ty: { type: 'Any' } },
+            sourceRange: rangeOfText(code, '0.1mm'),
+          },
+          datums: {
+            value: {
+              type: 'Array',
+              value: [{ type: 'String', value: 'A' }],
+            },
+            sourceRange: topLevelRange(
+              datumRefsArgStart,
+              datumRefsArgStart + 'datumRefs'.length
+            ),
+          },
+        }
+
+        const result = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: toArtifactGraph([segmentArtifact('segment-id')]),
+          rustContext,
+        })
+        if (result instanceof Error) {
+          throw result
+        }
+        if (result.type !== 'Find and select command') {
+          throw new Error(`Expected edit flow event, got ${result.type}`)
+        }
+
+        const argDefaultValues = result.data.argDefaultValues as {
+          datums?: { valueText: string }
+          profileFunction?: string
+        }
+        expect(result.data.name).toBe(commandName)
+        if (expectedOperationLabel) {
+          expect(getOperationLabel(operation)).toBe(expectedOperationLabel)
+        }
+        if (expectedProfileFunction) {
+          expect(argDefaultValues.profileFunction).toBe(expectedProfileFunction)
+        }
+        expect(argDefaultValues.datums?.valueText).toBe('datumRefs')
+      }
+    )
+
+    // A note has no geometry selection, so it does not fit the parameterized
+    // cases above (which all resolve faces/edges). Cover its edit flow on its own.
+    it('enters edit flow for gdt::note', async () => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = 'gdt::note(note = "Note on XY", framePlane = XZ)'
+      const operation = stdlib('gdt::note')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs = {
+        note: {
+          value: { type: 'String', value: 'Note on XY' },
+          sourceRange: rangeOfText(code, '"Note on XY"'),
+        },
+        framePlane: {
+          value: { type: 'String', value: 'XZ' },
+          sourceRange: rangeOfText(code, 'XZ'),
+        },
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      expect(result.data.name).toBe('GDT Note')
+      expect(getOperationLabel(operation)).toBe('Note')
+      const argDefaultValues = result.data.argDefaultValues as {
+        note?: string
+        framePlane?: string
+      }
+      expect(argDefaultValues.note).toBe('Note on XY')
+      expect(argDefaultValues.framePlane).toBe('XZ')
+    })
+  })
+
+  describe('Clone edit flow', () => {
+    it('enters edit flow with the existing cloned object selection', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `extrude001 = extrude(profile001, length = 1)
+clone001 = clone(extrude001)`
+      const operation = stdlib('clone')
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.nodePath = await buildNodePath(
+        code,
+        'clone(extrude001)',
+        instance
+      )
+      operation.unlabeledArg = {
+        value: {
+          type: 'Solid',
+          value: { artifactId: 'source-sweep' },
+        },
+        sourceRange: rangeOfText(code, 'extrude001'),
+      }
+
+      const result = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([
+          sweepArtifact('source-sweep', 'source-path'),
+        ]),
+        rustContext,
+      })
+      if (result instanceof Error) {
+        throw result
+      }
+      if (result.type !== 'Find and select command') {
+        throw new Error(`Expected edit flow event, got ${result.type}`)
+      }
+
+      const argDefaultValues = result.data.argDefaultValues as {
+        objects?: { graphSelections: unknown[]; otherSelections: unknown[] }
+        variableName?: string
+        nodeToEdit?: unknown
+      }
+      expect(result.data.name).toBe('Clone')
+      expect(argDefaultValues.objects?.graphSelections).toHaveLength(1)
+      expect(argDefaultValues.objects?.otherSelections).toEqual([])
+      expect(argDefaultValues.variableName).toBe('clone')
+      expect(argDefaultValues.nodeToEdit).toEqual(
+        pathToNodeFromRustNodePath(operation.nodePath)
+      )
+    })
+  })
+
+  describe('getOperationCalculatedDisplay', () => {
+    const red: OpKclValue = { type: 'Enum', enum_name: 'Color', variant: 'Red' }
+    const green: OpKclValue = {
+      type: 'Enum',
+      enum_name: 'Color',
+      variant: 'Green',
+    }
+
+    // An enum reaches this function whenever an enum-valued variable appears in
+    // the feature tree: `getFeatureTreeValueDetail` passes a VariableDeclaration's
+    // value through unchanged, and the Rust side already maps `KclValue::Enum` to
+    // `OpKclValue::Enum`. Before this arm existed the switch fell through to
+    // `default`, which returned the value's type, so the tree read "Enum".
+    it.each([
+      ['a variant as its qualified name', red, 'Color::Red'],
+      [
+        'every variant of an array',
+        { type: 'Array', value: [red, green] },
+        'Color::Red, Color::Green',
+      ],
+      [
+        'a variant nested in an array of arrays',
+        { type: 'Array', value: [{ type: 'Array', value: [green] }] },
+        'Color::Green',
+      ],
+    ] as const)('renders %s', (_case, value, expected) => {
+      expect(getOperationCalculatedDisplay(value as OpKclValue)).toBe(expected)
+    })
+
+    it('still falls back to the type name for a value it cannot render', () => {
+      // Guards the arm above from being written as a catch-all: a type with no
+      // case of its own must keep the old behaviour rather than crash.
+      expect(
+        getOperationCalculatedDisplay({ type: 'Uuid', value: 'abc' })
+      ).toBe('Uuid')
+    })
+  })
+
+  describe('view::named in the feature tree', () => {
+    const namedView = stdlib('view::named')
+
+    it('labels the operation and gives it its own icon', () => {
+      expect(getOperationLabel(namedView)).toBe('Named View')
+      expect(getOperationIcon(namedView)).toBe('namedView')
+    })
+
+    it('keeps the operation in the feature tree', () => {
+      expect(filterOperations([namedView])).toEqual([namedView])
+    })
+  })
+
   describe('variable name of operations', () => {
     it('finds the variable name with simple assignment', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
-      const op = stdlib('stdLibFn')
+      const op = stdlib('gdt::note')
       if (op.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
-      const code = `myVar = stdLibFn()`
+      const code = `myVar = gdt::note()`
       // Make the path match the code.
-      op.nodePath = await buildNodePath(code, 'stdLibFn()', instance)
+      op.nodePath = await buildNodePath(code, 'gdt::note()', instance)
 
       const program = assertParse(code, instance)
       const variableName = getOperationVariableName(op, program, instance)
@@ -295,6 +1834,71 @@ describe('operations.test.ts', () => {
       const program = assertParse(code, instance)
       const variableName = getOperationVariableName(op, program, instance)
       expect(variableName).toBeUndefined()
+    })
+    it('finds variable names for operations inside a sketch block', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const code = `sketch001 = sketch(on = YZ) {
+  line1 = line(start = [var -13.64mm, var 7.86mm], end = [var 0mm, var 18.94mm])
+  horizontalDistance([line1.end, ORIGIN]) == 0mm
+  line2 = line(start = [var -12.18mm, var -3.65mm], end = [var -13.64mm, var 7.86mm])
+  coincident([line2.end, line1.start])
+  point2 = point(at = [var 7.65mm, var 18.08mm])
+  point1 = point(at = [var 9.37mm, var 7.94mm])
+  verticalDistance([point1, point2]) == 0mm
+  circle1 = circle(start = [var 10.57mm, var 2.96mm], center = [var 10.49mm, var 0mm])
+  arc1 = arc(start = [var 1.04mm, var -8.29mm], end = [var -3.62mm, var -5.28mm], center = [var -3.42mm, var -10.09mm])
+  coincident([arc1.end, line2.start])
+}
+`
+      const program = assertParse(code, instance)
+
+      const cases = [
+        {
+          name: 'line',
+          target:
+            'line(start = [var -13.64mm, var 7.86mm], end = [var 0mm, var 18.94mm])',
+          expected: 'line1',
+        },
+        {
+          name: 'line',
+          target:
+            'line(start = [var -12.18mm, var -3.65mm], end = [var -13.64mm, var 7.86mm])',
+          expected: 'line2',
+        },
+        {
+          name: 'point',
+          target: 'point(at = [var 7.65mm, var 18.08mm])',
+          expected: 'point2',
+        },
+        {
+          name: 'point',
+          target: 'point(at = [var 9.37mm, var 7.94mm])',
+          expected: 'point1',
+        },
+        {
+          name: 'arc',
+          target:
+            'arc(start = [var 1.04mm, var -8.29mm], end = [var -3.62mm, var -5.28mm], center = [var -3.42mm, var -10.09mm])',
+          expected: 'arc1',
+        },
+        {
+          name: 'circle',
+          target:
+            'circle(start = [var 10.57mm, var 2.96mm], center = [var 10.49mm, var 0mm])',
+          expected: 'circle1',
+        },
+      ] as const
+
+      for (const testCase of cases) {
+        const op = stdlib(testCase.name)
+        if (op.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        op.nodePath = await buildNodePath(code, testCase.target, instance)
+
+        const variableName = getOperationVariableName(op, program, instance)
+        expect(variableName).toBe(testCase.expected)
+      }
     })
   })
 
@@ -354,7 +1958,7 @@ describe('operations.test.ts', () => {
 
       const actual = groupOperationTypeStreaks(
         ops,
-        ['GroupBegin', 'StdLibCall'],
+        ['GroupBegin', 'StdLibCall', 'ModuleInstance'],
         2
       )
 
@@ -368,64 +1972,118 @@ describe('operations.test.ts', () => {
     })
   })
 
-  describe('groupSketchBlockOperations', () => {
+  describe('groupNestedOperations', () => {
     it('groups contiguous operations from the same sketch block', () => {
-      const ops = [
+      const allOps = [
         stdlib('offsetPlane'),
-        stdlibInSketchBlock('horizontal', 1),
-        stdlibInSketchBlock('vertical', 1),
-        stdlibInSketchBlock('coincident', 1),
+        sketchBlockBegin(1),
+        stdlib('horizontal'),
+        stdlib('vertical'),
+        stdlib('coincident'),
+        sketchBlockEnd(),
         stdlib('extrude'),
       ]
+      const ops = groupOperationTypeStreaks(filterOperations(allOps), [
+        'VariableDeclaration',
+      ])
 
-      const actual = groupSketchBlockOperations(ops)
+      const actual = groupNestedOperations(
+        ops,
+        allOps,
+        (groupBegin) => groupBegin.group.type === 'SketchBlock'
+      )
 
       expect(actual).toEqual([
         stdlib('offsetPlane'),
         [
-          stdlibInSketchBlock('horizontal', 1),
-          stdlibInSketchBlock('vertical', 1),
-          stdlibInSketchBlock('coincident', 1),
+          sketchBlockBegin(1),
+          stdlib('horizontal'),
+          stdlib('vertical'),
+          stdlib('coincident'),
+          sketchBlockEnd(),
         ],
         stdlib('extrude'),
       ])
     })
 
     it('keeps separate sketch blocks separate', () => {
-      const ops = [
-        stdlibInSketchBlock('horizontal', 1),
-        stdlibInSketchBlock('vertical', 1),
+      const allOps = [
+        sketchBlockBegin(1),
+        stdlib('horizontal'),
+        stdlib('vertical'),
+        sketchBlockEnd(),
         stdlib('offsetPlane'),
-        stdlibInSketchBlock('coincident', 2),
+        sketchBlockBegin(2),
+        stdlib('coincident'),
+        sketchBlockEnd(),
+        stdlib('extrude'),
       ]
+      const ops = groupOperationTypeStreaks(filterOperations(allOps), [
+        'VariableDeclaration',
+      ])
 
-      const actual = groupSketchBlockOperations(ops)
+      const actual = groupNestedOperations(
+        ops,
+        allOps,
+        (groupBegin) => groupBegin.group.type === 'SketchBlock'
+      )
 
       expect(actual).toEqual([
         [
-          stdlibInSketchBlock('horizontal', 1),
-          stdlibInSketchBlock('vertical', 1),
+          sketchBlockBegin(1),
+          stdlib('horizontal'),
+          stdlib('vertical'),
+          sketchBlockEnd(),
         ],
         stdlib('offsetPlane'),
-        [stdlibInSketchBlock('coincident', 2)],
+        [sketchBlockBegin(2), stdlib('coincident'), sketchBlockEnd()],
+        stdlib('extrude'),
       ])
     })
 
     it('does not merge pre-grouped operation streaks into sketch block groups', () => {
-      const ops = [
-        [stdlib('a'), stdlib('b')],
-        stdlibInSketchBlock('horizontal', 1),
-        stdlibInSketchBlock('vertical', 1),
+      const allOps = [
+        sketchBlockBegin(1),
+        stdlib('horizontal'),
+        stdlib('vertical'),
+        sketchBlockEnd(),
       ]
+      const ops = [[stdlib('a'), stdlib('b')], sketchBlockBegin(1)]
 
-      const actual = groupSketchBlockOperations(ops)
+      const actual = groupNestedOperations(
+        ops,
+        allOps,
+        (groupBegin) => groupBegin.group.type === 'SketchBlock'
+      )
 
       expect(actual).toEqual([
         [stdlib('a'), stdlib('b')],
         [
-          stdlibInSketchBlock('horizontal', 1),
-          stdlibInSketchBlock('vertical', 1),
+          sketchBlockBegin(1),
+          stdlib('horizontal'),
+          stdlib('vertical'),
+          sketchBlockEnd(),
         ],
+      ])
+    })
+    it('can group any GroupBegin type with a predicate', () => {
+      const allOps = [
+        userCall('foo'),
+        stdlib('inside'),
+        userReturn(),
+        stdlib('outside'),
+      ]
+      const ops = filterOperations(allOps)
+
+      const actual = groupNestedOperations(
+        ops,
+        allOps,
+        (groupBegin) => groupBegin.group.type === 'FunctionCall'
+      )
+
+      expect(actual).toEqual([
+        [userCall('foo'), stdlib('inside'), userReturn()],
+        stdlib('outside'),
       ])
     })
   })

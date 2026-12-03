@@ -8,7 +8,10 @@ layout: manual
 Constrain the diameter of an arc or circle segment. Accepts a single arc or circle segment and constrains the distance from its center to its start point. Note: Diameter uses the same solver constraint as radius (distance between two points), but is stored as a separate constraint type for proper UI display.
 
 ```kcl
-solver::diameter(@points: Segment)
+solver::diameter(
+  @points: Segment,
+  labelPosition?: Point2d,
+)
 ```
 
 
@@ -18,6 +21,7 @@ solver::diameter(@points: Segment)
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `points` | [`Segment`](/docs/kcl-std/types/std-types-Segment) | The arc or circle segment whose diameter should match the value set with `==`. | Yes |
+| `labelPosition` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | Optional position for the displayed constraint label in the sketch's local 2D coordinate system. | No |
 
 
 ### Examples
@@ -36,7 +40,7 @@ profile = sketch(on = XY) {
   coincident([edge4.end, edge1.start])
 }
 
-solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.guide, profile.edge1]), length = 2)
 
 ```
 
@@ -44,7 +48,7 @@ solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::diameter function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-diameter0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-diameter0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-diameter0.png"

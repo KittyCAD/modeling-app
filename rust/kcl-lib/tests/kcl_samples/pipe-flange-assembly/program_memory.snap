@@ -8,16 +8,17 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 2
   },
   "bolt": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "boltDiameter": {
     "type": "Number",
     "value": 0.625,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltHeadDiameter": {
@@ -25,8 +26,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.938,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltHeadLength": {
@@ -34,8 +37,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.625,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltHexDrive": {
@@ -43,8 +48,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltHexFlatLength": {
@@ -52,8 +59,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.28867513459481287,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltLength": {
@@ -61,8 +70,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 2.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "boltThreadLength": {
@@ -70,26 +81,24 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 1.75,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
-  "filletEdge": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "filletEdge"
-  },
   "flange": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "flangeBackDiameter": {
     "type": "Number",
     "value": 3.62,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeBackHeight": {
@@ -97,8 +106,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.06,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeBaseThickness": {
@@ -106,8 +117,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.69,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeDiameter": {
@@ -115,8 +128,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 6.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeFrontDiameter": {
@@ -124,8 +139,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 3.06,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeFrontHeight": {
@@ -133,8 +150,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.25,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "flangeTotalThickness": {
@@ -142,8 +161,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 1.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "gasketInnerDiameter": {
@@ -151,8 +172,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 2.375,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "gasketOutsideDiameter": {
@@ -160,8 +183,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 4.125,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "gasketThickness": {
@@ -169,21 +194,24 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.031,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hexNut": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "hexNutDiameter": {
     "type": "Number",
     "value": 0.625,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hexNutFlatLength": {
@@ -191,8 +219,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.5412658773652741,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hexNutFlatToFlat": {
@@ -200,8 +230,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.9375,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hexNutThickness": {
@@ -209,8 +241,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.546875,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "mountingHoleDiameter": {
@@ -218,8 +252,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.75,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "mountingHolePlacementDiameter": {
@@ -227,21 +263,24 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 4.75,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "pipe": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "pipeDiameter": {
     "type": "Number",
     "value": 2.44,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "pipeInnerDiameter": {
@@ -249,8 +288,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 2.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "pipeLength": {
@@ -258,8 +299,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 6.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "pipeOuterDiameter": {
@@ -267,21 +310,24 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 2.375,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "washer": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "washerInnerDia": {
     "type": "Number",
     "value": 0.64,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "washerOuterDia": {
@@ -289,8 +335,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 1.188,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "washerThickness": {
@@ -298,8 +346,10 @@ description: Variables in memory after executing pipe-flange-assembly.kcl
     "value": 0.032,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   }
 }

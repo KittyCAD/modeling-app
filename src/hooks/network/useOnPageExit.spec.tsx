@@ -1,7 +1,7 @@
-import { renderHook } from '@testing-library/react'
 import { useOnPageExit } from '@src/hooks/network/useOnPageExit'
-import { expect, vi, describe, test } from 'vitest'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { renderHook } from '@testing-library/react'
+import { describe, expect, test, vi } from 'vitest'
 
 // Helper function to create callbacks used for spying
 const createCallback = () => {
@@ -25,6 +25,8 @@ describe('useOnPageExit', () => {
       pivot_position: { x: 1.0, y: 1.0, z: 1.0 },
       pivot_rotation: { x: 1.0, y: 1.0, z: 1.0, w: 1.0 },
     }
+    sceneInfra.camControls.reconnectCameraState =
+      sceneInfra.camControls.oldCameraState
     expect(callback).toHaveBeenCalledTimes(0)
     // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(engineCommandManager.tearDown).toHaveBeenCalledTimes(0)
@@ -38,7 +40,11 @@ describe('useOnPageExit', () => {
     unmount()
     expect(callback).toHaveBeenCalledTimes(1)
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(engineCommandManager.tearDown).toHaveBeenCalledTimes(1)
+    expect(engineCommandManager.tearDown).toHaveBeenCalledExactlyOnceWith({
+      route: 'page-exit',
+      initiatedBy: 'client',
+    })
     expect(sceneInfra.camControls.oldCameraState).toBe(undefined)
+    expect(sceneInfra.camControls.reconnectCameraState).toBeUndefined()
   })
 })

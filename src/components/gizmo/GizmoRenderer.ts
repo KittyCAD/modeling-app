@@ -1,27 +1,27 @@
-import { btnName } from '@src/lib/cameraControls'
-import { DprDetector } from '@src/lib/DprDetector'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { DprDetector } from '@src/lib/DprDetector'
+import { btnName } from '@src/lib/cameraControls'
 import { reportRejection } from '@src/lib/trap'
-import type { Object3D, Mesh, ColorRepresentation, Texture } from 'three'
+import type { ColorRepresentation, Mesh, Object3D, Texture } from 'three'
 import {
-  PerspectiveCamera,
-  OrthographicCamera,
-  Scene,
-  WebGLRenderer,
-  MeshStandardMaterial,
-  DirectionalLight,
   AmbientLight,
   BufferGeometry,
-  Vector2,
-  Matrix4,
-  Quaternion,
-  Vector3,
-  Raycaster,
-  LineSegments,
-  LineBasicMaterial,
+  DirectionalLight,
   Float32BufferAttribute,
-  TextureLoader,
+  LineBasicMaterial,
+  LineSegments,
+  Matrix4,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Quaternion,
+  Raycaster,
   SRGBColorSpace,
+  Scene,
+  TextureLoader,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
 
@@ -38,7 +38,7 @@ export default class GizmoRenderer {
   private readonly renderer: WebGLRenderer
   private readonly scene: Scene
   private readonly dprDetector: DprDetector
-  private readonly sceneInfra: SceneInfra
+  private readonly sceneInfra: Pick<SceneInfra, 'camControls'>
   private camera: PerspectiveCamera | OrthographicCamera
   private clickableObjects: StandardMesh[] = []
   private theme: 'light' | 'dark'
@@ -75,7 +75,7 @@ export default class GizmoRenderer {
     canvas: HTMLCanvasElement,
     isPerspective: boolean,
     theme: 'light' | 'dark',
-    sceneInfra: SceneInfra
+    sceneInfra: Pick<SceneInfra, 'camControls'>
   ) {
     this.canvas = canvas
     this.renderer = new WebGLRenderer({
@@ -318,6 +318,7 @@ export default class GizmoRenderer {
   }
 
   public dispose() {
+    this.sceneInfra.camControls.hoverPickingDisabled = false
     this.canvas.removeEventListener('mousemove', this.onMouseMove)
     this.canvas.removeEventListener('mouseleave', this.onMouseLeaveCanvas)
     this.canvas.removeEventListener('mousedown', this.onMouseDown)
@@ -340,6 +341,9 @@ export default class GizmoRenderer {
     const currentQuaternion = this.sceneInfra.camControls.camera.quaternion
     this.camera.position.set(0, 0, 2.2).applyQuaternion(currentQuaternion)
     this.camera.quaternion.copy(currentQuaternion)
+    // A click can follow the final drag event before the next render frame.
+    // Keep the matrices current so that raycasting uses the new orientation.
+    this.camera.updateMatrixWorld()
 
     if (this.lastMouse && !this.isDragging) {
       this.doRayCast(this.lastMouse)
@@ -380,10 +384,21 @@ export default class GizmoRenderer {
           this.updateHoveringMesh(null)
         }
 
-        this.sceneInfra.camControls.rotateCamera(dx, dy)
-        this.sceneInfra.camControls.safeLookAtTarget()
-
-        this.sceneInfra.camControls.onCameraChange(true)
+        const camControls = this.sceneInfra.camControls
+        if (camControls.localCameraMode) {
+          // Use the same update path as dragging the main canvas so the camera
+          // starts a subsequent gizmo animation from exactly the visible pose.
+          camControls.pendingRotation = camControls.pendingRotation
+            ? camControls.pendingRotation
+            : new Vector2()
+          camControls.pendingRotation.x += dx
+          camControls.pendingRotation.y += dy
+          camControls.update()
+        } else {
+          camControls.rotateCamera(dx, dy)
+          camControls.safeLookAtTarget()
+          camControls.onCameraChange(true)
+        }
       }
     }
   }
@@ -392,6 +407,7 @@ export default class GizmoRenderer {
     const btnNames = btnName(event)
     if (btnNames.right || btnNames.left) {
       this.isDragging = true
+      this.sceneInfra.camControls.hoverPickingDisabled = true
       this.didDrag = false
       this.dragLast = new Vector2(event.clientX, event.clientY)
       window.addEventListener('mousemove', this.onWindowMouseMove)
@@ -402,6 +418,7 @@ export default class GizmoRenderer {
   private onMouseUp = (_e: MouseEvent) => {
     this.isDragging = false
     this.dragLast = null
+    this.sceneInfra.camControls.hoverPickingDisabled = false
     this.sceneInfra.camControls.wasDragging = false
 
     window.removeEventListener('mousemove', this.onWindowMouseMove)
@@ -436,9 +453,12 @@ export default class GizmoRenderer {
     const pickedName = obj?.name || this.hoveringMesh.name
     const targetQuat = orientationQuaternionForName(pickedName)
     if (targetQuat) {
-      animateCameraToQuaternion(targetQuat, this.sceneInfra).catch(
-        reportRejection
-      )
+      this.sceneInfra.camControls.hoverPickingDisabled = true
+      setCameraToQuaternion(targetQuat, this.sceneInfra)
+        .catch(reportRejection)
+        .finally(() => {
+          this.sceneInfra.camControls.hoverPickingDisabled = false
+        })
     }
   }
 
@@ -606,25 +626,26 @@ function orientationQuaternionForName(name: string): Quaternion | null {
   return q.setFromRotationMatrix(m)
 }
 
-async function animateCameraToQuaternion(
+async function setCameraToQuaternion(
   targetQuat: Quaternion,
-  sceneInfra: SceneInfra
+  sceneInfra: Pick<SceneInfra, 'camControls'>
 ) {
   const camControls = sceneInfra.camControls
-  camControls.syncDirection = 'clientToEngine'
+  if (!camControls.localCameraMode) {
+    camControls.syncDirection = 'clientToEngine'
+  }
   camControls.enableRotate = false
   try {
-    sceneInfra.animate()
-    await camControls.tweenCameraToQuaternion(
+    await camControls.setCameraToQuaternion(
       targetQuat,
-      camControls.target.clone(),
-      500
+      camControls.target.clone()
     )
   } catch (e) {
     console.warn(e)
   } finally {
-    sceneInfra.stop()
     camControls.enableRotate = true
-    camControls.syncDirection = 'engineToClient'
+    if (!camControls.localCameraMode) {
+      camControls.syncDirection = 'engineToClient'
+    }
   }
 }

@@ -13,6 +13,8 @@ export enum Themes {
   System = 'system',
 }
 
+export type ResolvedTheme = Themes.Light | Themes.Dark
+
 export function appThemeToTheme(
   theme: AppTheme | undefined
 ): Themes | undefined {
@@ -23,13 +25,14 @@ export function appThemeToTheme(
       return Themes.Dark
     case 'system':
       return Themes.System
+    case undefined:
     default:
       return undefined
   }
 }
 
 // Get the theme from the system settings manually
-export function getSystemTheme(): Exclude<Themes, 'system'> {
+export function getSystemTheme(): ResolvedTheme {
   return typeof globalThis.window !== 'undefined' &&
     'matchMedia' in globalThis.window
     ? darkModeMatcher?.matches
@@ -48,7 +51,7 @@ export function setThemeClass(theme: Themes) {
 }
 
 // Returns the resolved theme in use (Dark || Light)
-export function getResolvedTheme(theme: Themes) {
+export function getResolvedTheme(theme: Themes): ResolvedTheme {
   return theme === Themes.System ? getSystemTheme() : theme
 }
 
@@ -56,6 +59,10 @@ export function getResolvedTheme(theme: Themes) {
 export function getOppositeTheme(theme: Themes) {
   const resolvedTheme = getResolvedTheme(theme)
   return resolvedTheme === Themes.Dark ? Themes.Light : Themes.Dark
+}
+
+export function getThemeBackgroundColor(theme: ResolvedTheme) {
+  return theme === Themes.Light ? 'rgb(250, 250, 250)' : 'rgb(30, 30, 30)'
 }
 
 /**
@@ -71,6 +78,12 @@ export function getThemeColorForEngine(theme: Themes) {
   return resolvedTheme === Themes.Dark
     ? { r: dark, g: dark, b: dark, a: 1 }
     : { r: light, g: light, b: light, a: 1 }
+}
+
+/** Same edge color regardless of theme */
+export function edgeColor() {
+  const light = 28 / 255
+  return { r: light, g: light, b: light, a: 1 }
 }
 
 /**

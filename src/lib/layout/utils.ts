@@ -1,39 +1,84 @@
+import type { TooltipProps } from '@src/components/Tooltip'
+import { LAYOUT_SAVE_THROTTLE } from '@src/lib/constants'
+import {
+  DefaultLayoutToolbarID,
+  defaultLayoutConfig,
+  exportModelAction,
+  exportProjectArchiveAction,
+  featureTreePaneConfig,
+  isDefaultLayoutPaneID,
+  namedViewsPaneConfig,
+} from '@src/lib/layout/configs/default'
+import { parseLayoutInner } from '@src/lib/layout/parse'
 import type {
   Direction,
   Layout,
+  LayoutContribution,
+  LayoutContributionPlacement,
+  LayoutContributionResult,
   LayoutMatcher,
   LayoutMigration,
   LayoutMigrationMap,
   LayoutTransformation,
   LayoutWithMetadata,
   Orientation,
-  PaneChild,
   Side,
+  PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import { AreaType, LayoutType } from '@src/lib/layout/types'
-import type React from 'react'
-import { capitaliseFC, throttle } from '@src/lib/utils'
-import type { TooltipProps } from '@src/components/Tooltip'
-import {
-  DefaultLayoutToolbarID,
-  defaultLayoutConfig,
-  isDefaultLayoutPaneID,
-} from '@src/lib/layout/configs/default'
+import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
 import { isErr } from '@src/lib/trap'
-import {
-  parseLayoutFromJsonString,
-  parseLayoutInner,
-} from '@src/lib/layout/parse'
-import { LAYOUT_SAVE_THROTTLE } from '@src/lib/constants'
+import { capitaliseFC, isArray, throttle } from '@src/lib/utils'
+import type React from 'react'
 
 /** Most recent layout system version */
-export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v2'
+export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v5'
 
-// Attempt to load a persisted layout
-const defaultLayoutLoadResult = loadLayout('default')
-export const defaultLayout = isErr(defaultLayoutLoadResult)
-  ? defaultLayoutConfig
-  : defaultLayoutLoadResult
+export const defaultLayout = defaultLayoutConfig
+
+/**
+ * Enforce the tab preference at the layout service boundary. Prefer a newly
+ * opened tab when replacing a layout; otherwise keep its first open tab.
+ * Unchanged nodes retain their identity so settings updates do not resave them.
+ */
+export function applyPaneOpenBehavior<T extends Layout>(
+  layout: T,
+  behavior: PaneOpenBehavior,
+  previousLayout?: Layout
+): T {
+  if (behavior === 'multiple' || layout.type === LayoutType.Simple) {
+    return layout
+  }
+
+  const children = layout.children.map((child) =>
+    applyPaneOpenBehavior(child, behavior, previousLayout)
+  )
+  const result = children.some(
+    (child, index) => child !== layout.children[index]
+  )
+    ? { ...layout, children }
+    : layout
+  if (result.type !== LayoutType.Panes || result.activeIndices.length <= 1) {
+    return result
+  }
+
+  const previous = previousLayout
+    ? findLayoutChildNode({
+        rootLayout: previousLayout,
+        targetNodeId: result.id,
+      })
+    : undefined
+  const previouslyOpenIds = new Set(
+    previous?.type === LayoutType.Panes
+      ? previous.activeIndices.map((index) => previous.children[index]?.id)
+      : []
+  )
+  const selectedIndex =
+    result.activeIndices.find(
+      (index) => !previouslyOpenIds.has(result.children[index]?.id)
+    ) ?? result.activeIndices[0]
+
+  return { ...result, activeIndices: [selectedIndex], sizes: [100] }
+}
 
 export function getOppositeSide(side: Side): Side {
   switch (side) {
@@ -259,13 +304,246 @@ export function findAndUpdateSplitSizes({
   return rootLayout
 }
 
-/** prefix for localStorage persisted layout data */
+function getInsertionIndex(
+  ids: readonly string[],
+  placement: LayoutContributionPlacement
+) {
+  if (
+    typeof placement.index === 'number' &&
+    Number.isInteger(placement.index)
+  ) {
+    return Math.min(Math.max(placement.index, 0), ids.length)
+  }
+
+  if (placement.beforeId) {
+    const beforeIndex = ids.indexOf(placement.beforeId)
+    if (beforeIndex >= 0) {
+      return beforeIndex
+    }
+  }
+
+  if (placement.afterId) {
+    const afterIndex = ids.indexOf(placement.afterId)
+    if (afterIndex >= 0) {
+      return afterIndex + 1
+    }
+  }
+
+  return placement.position === 'start' ? 0 : ids.length
+}
+
+function actionExists(rootLayout: Layout, actionId: string): boolean {
+  if (
+    rootLayout.type === LayoutType.Panes &&
+    rootLayout.actions?.some((action) => action.id === actionId)
+  ) {
+    return true
+  }
+
+  if ('children' in rootLayout && rootLayout.children) {
+    return rootLayout.children.some((child) => actionExists(child, actionId))
+  }
+
+  return false
+}
+
+function recomputePaneActiveState({
+  paneLayout,
+  activePaneIds,
+  sizeByPaneId,
+  insertedPaneId,
+  initiallyOpen,
+  paneOpenBehavior = 'multiple',
+}: {
+  paneLayout: Extract<Layout, { type: LayoutType.Panes }>
+  activePaneIds: string[]
+  sizeByPaneId: Map<string, number>
+  insertedPaneId: string
+  initiallyOpen: boolean
+  paneOpenBehavior?: PaneOpenBehavior
+}) {
+  const mustFilter = paneOpenBehavior === 'single'
+  const nextActivePaneIds =
+    initiallyOpen && !activePaneIds.includes(insertedPaneId)
+      ? [...activePaneIds, insertedPaneId]
+      : activePaneIds
+
+  const preparedActivePaneIds = nextActivePaneIds
+    .map((id) => paneLayout.children.findIndex((child) => child.id === id))
+    .filter((index) => index >= 0)
+    .sort((a, b) => a - b)
+  paneLayout.activeIndices = mustFilter
+    ? preparedActivePaneIds.slice(0, 1)
+    : preparedActivePaneIds
+
+  if (!initiallyOpen && !mustFilter) {
+    paneLayout.sizes = paneLayout.activeIndices.map((activeIndex) => {
+      const paneId = paneLayout.children[activeIndex]?.id
+      return paneId ? (sizeByPaneId.get(paneId) ?? 0) : 0
+    })
+    return
+  }
+
+  const openPaneCount = paneLayout.activeIndices.length
+  paneLayout.sizes = openPaneCount
+    ? new Array(openPaneCount).fill(100 / openPaneCount)
+    : []
+}
+
+export function applyLayoutContribution({
+  rootLayout,
+  contribution,
+  config = {
+    paneOpenBehavior: 'multiple', // TODO: in future, derive these
+  },
+}: {
+  rootLayout: Layout
+  contribution: LayoutContribution
+  config?: {
+    paneOpenBehavior: PaneOpenBehavior
+  }
+}): LayoutContributionResult {
+  if (contribution.kind === 'area') {
+    if (
+      findLayoutChildNode({ rootLayout, targetNodeId: contribution.pane.id })
+    ) {
+      return { applied: false, reason: 'already-present' }
+    }
+
+    const target = findLayoutChildNode({
+      rootLayout,
+      targetNodeId: contribution.placement.targetPaneId,
+    })
+
+    if (!target) {
+      return { applied: false, reason: 'target-not-found' }
+    }
+
+    if (target.type !== LayoutType.Panes) {
+      return { applied: false, reason: 'invalid-target' }
+    }
+
+    const activePaneIds = target.activeIndices
+      .map((activeIndex) => target.children[activeIndex]?.id)
+      .filter((id) => id !== undefined)
+    const sizeByPaneId = new Map(
+      target.activeIndices.map((activeIndex, sizeIndex) => [
+        target.children[activeIndex]?.id,
+        target.sizes[sizeIndex],
+      ])
+    )
+    const insertionIndex = getInsertionIndex(
+      target.children.map((child) => child.id),
+      contribution.placement
+    )
+
+    target.children.splice(
+      insertionIndex,
+      0,
+      structuredClone(contribution.pane)
+    )
+    recomputePaneActiveState({
+      paneLayout: target,
+      activePaneIds,
+      sizeByPaneId: new Map(
+        Array.from(sizeByPaneId.entries()).filter(
+          (entry): entry is [string, number] =>
+            entry[0] !== undefined && entry[1] !== undefined
+        )
+      ),
+      insertedPaneId: contribution.pane.id,
+      initiallyOpen: contribution.initiallyOpen ?? false,
+      paneOpenBehavior: config.paneOpenBehavior,
+    })
+
+    return { applied: true, reason: 'applied' }
+  }
+
+  if (actionExists(rootLayout, contribution.action.id)) {
+    return { applied: false, reason: 'already-present' }
+  }
+
+  const target = findLayoutChildNode({
+    rootLayout,
+    targetNodeId: contribution.placement.targetPaneId,
+  })
+
+  if (!target) {
+    return { applied: false, reason: 'target-not-found' }
+  }
+
+  if (target.type !== LayoutType.Panes) {
+    return { applied: false, reason: 'invalid-target' }
+  }
+
+  const actions = target.actions ?? []
+  const insertionIndex = getInsertionIndex(
+    actions.map((action) => action.id),
+    contribution.placement
+  )
+
+  target.actions = [...actions]
+  target.actions.splice(insertionIndex, 0, structuredClone(contribution.action))
+
+  return { applied: true, reason: 'applied' }
+}
+
+/** Legacy prefix for localStorage persisted layout data */
 export function getLayoutPersistKey(id = 'default') {
   return `layout-${id}`
 }
 
+export function createLayoutWithMetadata(layout: Layout): LayoutWithMetadata {
+  return {
+    version: LATEST_LAYOUT_VERSION,
+    layout,
+  }
+}
+
+export function parseLayoutWithMigrations(
+  layoutWithMetadata: unknown
+): LayoutWithMetadata | Error {
+  if (
+    !layoutWithMetadata ||
+    typeof layoutWithMetadata !== 'object' ||
+    !('version' in layoutWithMetadata) ||
+    !('layout' in layoutWithMetadata) ||
+    typeof layoutWithMetadata.version !== 'string' ||
+    !layoutWithMetadata.layout
+  ) {
+    return new Error('Invalid layout persistence metadata')
+  }
+
+  const migrationResult = applyLayoutMigrationMap(
+    layoutWithMetadata as LayoutWithMetadata,
+    getLayoutMigrations()
+  )
+  const parseResult = parseLayoutInner(migrationResult.layout)
+
+  if (isErr(parseResult)) {
+    return parseResult
+  }
+
+  return {
+    ...migrationResult,
+    layout: parseResult,
+  }
+}
+
+export function parseLayoutJsonWithMigrations(
+  layoutString: string
+): LayoutWithMetadata | Error {
+  try {
+    return parseLayoutWithMigrations(JSON.parse(layoutString))
+  } catch (e) {
+    return new Error(`Failed to parse layout from disk ${String(e)}`)
+  }
+}
+
 /**
- * Load in a layout's persisted JSON and parse and validate it
+ * Load a layout's legacy localStorage persisted JSON and parse and validate it.
+ * User layout persistence now lives in the hidden `layout.configs` user setting;
+ * this remains for migration from pre-settings layout storage.
  */
 export function loadLayout(id: string): Layout | Error {
   if (!globalThis.localStorage) {
@@ -275,36 +553,35 @@ export function loadLayout(id: string): Layout | Error {
   if (!layoutString) {
     return new Error('No persisted layout found')
   }
-  const parsedLayout = parseLayoutFromJsonString(layoutString, (l) =>
-    applyLayoutMigrationMap(l, getLayoutMigrations())
-  )
-  if (!isErr(parsedLayout)) {
-    saveLayoutInner({ layout: parsedLayout, layoutName: id })
-  }
-  return parsedLayout
+  const parsedLayout = parseLayoutJsonWithMigrations(layoutString)
+  return isErr(parsedLayout) ? parsedLayout : parsedLayout.layout
 }
 
 interface ISaveLayout {
   layout: Layout
   layoutName?: string
-  saveFn?: (key: string, value: string) => void | Promise<void>
+}
+
+type LayoutSaveHandler = (
+  props: ISaveLayout & { value: LayoutWithMetadata }
+) => void
+
+let layoutSaveHandler: LayoutSaveHandler | undefined
+
+export function setLayoutSaveHandler(handler: LayoutSaveHandler | undefined) {
+  layoutSaveHandler = handler
 }
 
 /**
- * Wrap the layout data in a versioned object
- * and save it to persisted storage.
+ * Wrap the layout data in a versioned object and hand it to the app-provided
+ * persistence handler.
  */
 function saveLayoutInner({ layout, layoutName = 'default' }: ISaveLayout) {
-  if (!globalThis.localStorage) {
-    return
-  }
-  globalThis.localStorage.setItem(
-    getLayoutPersistKey(layoutName),
-    globalThis.JSON?.stringify({
-      version: LATEST_LAYOUT_VERSION,
-      layout,
-    } satisfies LayoutWithMetadata)
-  )
+  layoutSaveHandler?.({
+    layout,
+    layoutName,
+    value: createLayoutWithMetadata(layout),
+  })
 }
 export const saveLayout = throttle(saveLayoutInner, LAYOUT_SAVE_THROTTLE)
 
@@ -470,34 +747,27 @@ export function shouldDisableFlex(
 }
 
 export interface ITogglePane extends IRootAndTargetID {
-  shouldExpand: boolean
+  shouldExpand?: boolean
 }
 
-/**
- * Mutates a layout by toggling a Pane layout child either opened or closed,
- * and making any adjustments to a parent Split layout needed if there is one.
- */
-export function togglePaneLayoutNode({
+function prepareTogglePaneLayoutNode({
   rootLayout,
   targetNodeId,
-  shouldExpand,
-}: ITogglePane): Layout {
+}: ITogglePane) {
   const paneChildLayout = findLayoutChildNode({ rootLayout, targetNodeId })
   const paneLayout = findLayoutParentNode({ rootLayout, targetNodeId })
   if (!paneLayout || paneLayout.type !== LayoutType.Panes || !paneChildLayout) {
-    console.error(
+    return Error(
       `targetNode pane child not found, pane toggling didn't occur. Target ID: ${targetNodeId}`
     )
-    return rootLayout
   }
   const indexInChildren = paneLayout.children.findIndex(
     (child) => child.id === targetNodeId
   )
   if (indexInChildren < 0) {
-    console.error(
+    return Error(
       `targetNode pane child is not a child of pane layout. Target ID: ${targetNodeId}`
     )
-    return rootLayout
   }
 
   const indexInActiveItems = paneLayout.activeIndices
@@ -505,10 +775,49 @@ export function togglePaneLayoutNode({
     .findIndex((activeItem) => activeItem.id === targetNodeId)
   const isInActiveItems = indexInActiveItems >= 0
 
+  return {
+    paneLayout,
+    paneChildLayout,
+    indexInChildren,
+    indexInActiveItems,
+    isInActiveItems,
+  }
+}
+
+export function togglePaneLayoutNode(
+  props: ITogglePane & { paneOpenBehavior: PaneOpenBehavior }
+) {
+  return props.paneOpenBehavior === 'multiple'
+    ? togglePaneLayoutNodeMultiple(props)
+    : togglePaneLayoutNodeExclusive(props)
+}
+
+/**
+ * Mutates a layout by toggling a Pane layout child either opened or closed,
+ * and making any adjustments to a parent Split layout needed if there is one.
+ */
+function togglePaneLayoutNodeMultiple(props: ITogglePane): Layout {
+  const prepOutcome = prepareTogglePaneLayoutNode(props)
+  if (isErr(prepOutcome)) {
+    // We treat toggle setup as a non-fatal error
+    console.warn(prepOutcome)
+    return props.rootLayout
+  }
+  const { shouldExpand, rootLayout } = props
+  const { paneLayout, isInActiveItems, indexInChildren, indexInActiveItems } =
+    prepOutcome
+
+  // If the caller didn't pass in a shouldExpand override, toggle
+  const open = shouldExpand === undefined ? !isInActiveItems : shouldExpand
+
+  if (open === isInActiveItems) {
+    return rootLayout
+  }
+
   // Needs to open and isn't already in the opened panes
-  if (shouldExpand && !isInActiveItems) {
+  if (open) {
     paneLayout.activeIndices.push(indexInChildren)
-    paneLayout.activeIndices.sort()
+    paneLayout.activeIndices.sort((a, b) => a - b)
 
     // Already has open siblings, needs to calculate its size among them
     if (paneLayout.sizes.length > 1) {
@@ -540,9 +849,8 @@ export function togglePaneLayoutNode({
       targetNodeId: paneLayout.id,
       newNode: paneLayout,
     })
-  }
-
-  if (!shouldExpand && isInActiveItems) {
+  } else {
+    // Close the pane
     paneLayout.activeIndices.splice(indexInActiveItems, 1)
 
     if (paneLayout.sizes.length > 1) {
@@ -561,11 +869,45 @@ export function togglePaneLayoutNode({
       newNode: paneLayout,
     })
   }
+}
 
-  console.warn(
-    `Toggle pane seemed to be called unnecessarily: pane layout ${paneLayout.id}`
-  )
-  return rootLayout
+/*
+ * Mutates a layout by toggling a Pane layout child either opened or closed,
+ * replacing any other pane children that were open.
+ */
+function togglePaneLayoutNodeExclusive(props: ITogglePane): Layout {
+  const prepOutcome = prepareTogglePaneLayoutNode(props)
+  if (isErr(prepOutcome)) {
+    // We treat toggle setup as a non-fatal error
+    console.warn(prepOutcome)
+    return props.rootLayout
+  }
+  const { rootLayout, shouldExpand } = props
+  const { paneLayout, isInActiveItems, indexInChildren } = prepOutcome
+  const open = shouldExpand === undefined ? !isInActiveItems : shouldExpand
+
+  // Closing has the same sizing and split-collapse behavior in either mode.
+  if (!open) {
+    return togglePaneLayoutNodeMultiple({ ...props, shouldExpand: false })
+  }
+
+  if (isInActiveItems && paneLayout.activeIndices.length === 1) {
+    return rootLayout
+  }
+
+  const wasClosed = paneLayout.activeIndices.length === 0
+  paneLayout.activeIndices = [indexInChildren]
+  paneLayout.sizes = [100]
+
+  if (wasClosed) {
+    return expandSplitChildPaneNode({ rootLayout, targetNode: paneLayout })
+  }
+
+  return findAndReplaceLayoutChildNode({
+    rootLayout,
+    targetNodeId: paneLayout.id,
+    newNode: paneLayout,
+  })
 }
 
 export function getOpenPanes({ rootLayout }: { rootLayout: Layout }): string[] {
@@ -625,6 +967,7 @@ export function closeAllPanes(
       rootLayout,
       targetNodeId: childId,
       shouldExpand: false,
+      paneOpenBehavior: 'multiple', // Doesn't matter, we're closing
     })
   }
 
@@ -633,6 +976,7 @@ export function closeAllPanes(
 
 /**
  * Mutate a Layout to find and open any panes within their parent Pane layout
+ * Always uses a "multiple" pane opening strategy, because this is like an assertion of the state.
  */
 export function setOpenPanes(rootLayout: Layout, paneIDs: string[]): Layout {
   // TODO: Make this more generic in the future when users can have any number of Pane layouts
@@ -648,6 +992,7 @@ export function setOpenPanes(rootLayout: Layout, paneIDs: string[]): Layout {
       rootLayout,
       targetNodeId: id,
       shouldExpand: true,
+      paneOpenBehavior: 'multiple', // We force it here, in case siblings have been requested opened
     })
   }
   return rootLayout
@@ -733,37 +1078,85 @@ function getLayoutMigrations(): LayoutMigrationMap {
       },
     ],
     [
+      'v2',
+      {
+        newVersion: 'v3',
+        transformationSets: [
+          {
+            matcher: (layout) =>
+              layout.id === featureTreePaneConfig.id &&
+              layout.type === LayoutType.Simple &&
+              layout.areaType === AreaType.FeatureTree,
+            transformations: [() => structuredClone(featureTreePaneConfig)],
+          },
+        ],
+      },
+    ],
+    [
       'v3',
       {
         newVersion: 'v4',
         transformationSets: [
           {
-            matcher: (l) =>
-              l.id === 'feature-tree' && l.type === LayoutType.Simple,
+            matcher: (layout) =>
+              layout.type === LayoutType.Panes &&
+              layout.children.some(
+                (child) => child.id === featureTreePaneConfig.id
+              ) &&
+              !layout.children.some(
+                (child) => child.id === namedViewsPaneConfig.id
+              ),
             transformations: [
-              () =>
-                ({
-                  id: 'feature-tree',
-                  label: 'Feature Tree',
-                  icon: 'model',
-                  type: LayoutType.Splits,
-                  orientation: 'block',
-                  sizes: [70, 30],
-                  children: [
-                    {
-                      id: 'operations-list',
-                      label: 'Feature Tree',
-                      type: LayoutType.Simple,
-                      areaType: AreaType.FeatureTree,
-                    },
-                    {
-                      id: 'bodies-list',
-                      label: 'Bodies',
-                      type: LayoutType.Simple,
-                      areaType: AreaType.Bodies,
-                    },
-                  ],
-                }) satisfies PaneChild,
+              (layout: Layout): Layout =>
+                layout.type === LayoutType.Panes
+                  ? {
+                      ...layout,
+                      children: [
+                        ...layout.children,
+                        structuredClone(namedViewsPaneConfig),
+                      ],
+                    }
+                  : layout,
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'v4',
+      {
+        newVersion: 'v5',
+        transformationSets: [
+          {
+            matcher: (layout) => layout.type === LayoutType.Panes,
+            transformations: [
+              (layout) => {
+                if (
+                  layout.type !== LayoutType.Panes ||
+                  !isArray(layout.actions)
+                ) {
+                  return layout
+                }
+                const index = layout.actions.findIndex(
+                  (action) => action?.actionType === ActionType.Export
+                )
+                const exportAction = layout.actions[index]
+                if (!exportAction) return layout
+
+                exportAction.label = exportModelAction.label
+                exportAction.icon = exportModelAction.icon
+
+                if (
+                  !layout.actions.some(
+                    (action) => action?.id === exportProjectArchiveAction.id
+                  )
+                ) {
+                  layout.actions.splice(index + 1, 0, {
+                    ...exportProjectArchiveAction,
+                  })
+                }
+                return layout
+              },
             ],
           },
         ],

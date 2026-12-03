@@ -1,9 +1,11 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { MouseEventHandler, useMemo } from 'react'
 
 export enum AreaType {
-  TTC = 'ttc',
+  Zookeeper = 'ttc',
   Bodies = 'bodies',
+  NamedViews = 'namedViews',
   Code = 'codeEditor',
   FeatureTree = 'featureTree',
   Files = 'files',
@@ -12,6 +14,12 @@ export enum AreaType {
   ModelingScene = 'modeling',
   Debug = 'debug',
 }
+
+export type AreaTypeId = string
+export type AreaLibrary = Record<AreaTypeId, AreaTypeDefinition>
+
+/** Controls how many panes can be open within each pane container. */
+export type PaneOpenBehavior = 'multiple' | 'single'
 
 export type AreaTypeComponentProps = {
   areaConfig: Omit<AreaTypeDefinition, 'Component'>
@@ -25,7 +33,8 @@ export type AreaTypeComponentProps = {
 export type AreaTypeDefinition = {
   hide: () => boolean
   shortcut?: string
-  /** I decided this is where impure stuff like the TTC button's custom styling should live */
+  icon?: CustomIconName
+  /** I decided this is where impure stuff like the Zookeeper button's custom styling should live */
   cssClassOverrides?: PaneChildCssOverrides
   useNotifications?: () => ReturnType<
     typeof useMemo<
@@ -42,17 +51,25 @@ export type AreaTypeDefinition = {
 
 export enum ActionType {
   Export = 'export',
+  ExportProjectArchive = 'exportProjectArchive',
   AddFile = 'addFileToProject',
   Make = 'make',
   CommandBar = 'openCommandBar',
   Share = 'share',
 }
 
+export type ActionTypeId = string
+export type ActionLibrary = Record<ActionTypeId, ActionTypeDefinition>
+
 export type ActionTypeDefinition = {
   execute: () => void
+  label?: string
+  icon?: CustomIconName
   /** A custom hook for the Action to detect if it should be enabled */
   useDisabled?: () => string | undefined
   shortcut?: string
+  /** Display a shortcut that is registered through the keymap. */
+  shortcutKeystrokes?: readonly string[]
   useHidden?: () => boolean
 }
 
@@ -93,7 +110,7 @@ export type SplitLayout = BaseLayout &
   }
 export type Action = HasIdAndLabel &
   WithIcon & {
-    actionType: ActionType
+    actionType: ActionTypeId
   }
 export type PaneChild = Layout & WithIcon
 export type PaneChildCssOverrides = Partial<{
@@ -119,9 +136,54 @@ export interface Closeable {
 }
 export type SimpleLayout = BaseLayout & {
   type: LayoutType.Simple
-  areaType: AreaType
+  areaType: AreaTypeId
 }
 export type Layout = SimpleLayout | SplitLayout | PaneLayout
+
+export type LayoutContributionPlacement = {
+  targetPaneId: string
+  position?: 'start' | 'end'
+  beforeId?: string
+  afterId?: string
+  index?: number
+}
+
+export type LayoutAreaContribution = {
+  id: string
+  kind: 'area'
+  pane: PaneChild
+  placement: LayoutContributionPlacement
+  initiallyOpen?: boolean
+}
+
+export type LayoutActionContribution = {
+  id: string
+  kind: 'action'
+  action: Action
+  placement: LayoutContributionPlacement
+}
+
+export type LayoutContribution =
+  | LayoutAreaContribution
+  | LayoutActionContribution
+
+export type LayoutContributionResult = {
+  applied: boolean
+  reason?: 'already-present' | 'target-not-found' | 'invalid-target' | 'applied'
+}
+
+export type LayoutService = {
+  signal: ReadonlySignal<Layout>
+  get: () => Layout
+  set: (layout: Layout) => void
+  reset: () => void
+  applyContributions: (
+    contributions: readonly LayoutContribution[]
+  ) => LayoutContributionResult[]
+  /** Ensure a pane is open; repeated calls leave it open. */
+  openPane: (paneId: string) => Layout
+  togglePane: (paneId: string) => Layout
+}
 
 type LayoutVersion = `v${number}`
 
@@ -131,6 +193,8 @@ export type LayoutWithMetadata = {
   /** We don't know if this is valid yet */
   layout: Layout
 }
+
+export type LayoutsWithMetadata = Record<string, LayoutWithMetadata>
 
 export type LayoutMigrationMap = Map<string, LayoutMigration>
 

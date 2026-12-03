@@ -33,6 +33,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -85,7 +94,7 @@ description: Artifact commands gallows-bracket.kcl
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -98,11 +107,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": 75.0,
             "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -115,11 +124,28 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -69.0,
-            "y": 0.0,
+            "x": 6.0,
+            "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 6.0,
+            "y": -75.0,
+            "z": 0.0
+          },
+          "relative": false
         }
       }
     },
@@ -133,27 +159,10 @@ description: Artifact commands gallows-bracket.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": -69.0,
+            "y": -75.0,
             "z": 0.0
           },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -6.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -178,8 +187,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -242,6 +256,15 @@ description: Artifact commands gallows-bracket.kcl
         "type": "solid3d_get_adjacency_info",
         "object_id": "[uuid]",
         "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -325,6 +348,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -377,7 +409,7 @@ description: Artifact commands gallows-bracket.kcl
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -390,11 +422,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": 75.0,
             "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -407,11 +439,28 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -69.0,
-            "y": 0.0,
+            "x": 6.0,
+            "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 6.0,
+            "y": -75.0,
+            "z": 0.0
+          },
+          "relative": false
         }
       }
     },
@@ -425,27 +474,10 @@ description: Artifact commands gallows-bracket.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": -69.0,
+            "y": -75.0,
             "z": 0.0
           },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -6.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -470,8 +502,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -540,6 +577,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "make_plane",
         "origin": {
           "x": 0.0,
@@ -559,6 +605,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -591,7 +646,7 @@ description: Artifact commands gallows-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.29289321881345254,
+          "x": 0.2928932188134521,
           "y": 1251.7071067811864,
           "z": 0.0
         }
@@ -613,11 +668,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -76.00000000000001,
-            "y": -75.99999999999999,
+            "x": 76.29289321881346,
+            "y": 1175.7071067811864,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -630,7 +685,7 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -75.70710678118657,
+            "x": 76.29289321881346,
             "y": 1252.7071067811864,
             "z": 0.0
           },
@@ -647,7 +702,7 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.29289321881345254,
+            "x": 0.2928932188134516,
             "y": 1252.7071067811864,
             "z": 0.0
           },
@@ -659,8 +714,30 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.29289321881345187,
+            "y": 1251.7071067811864,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -733,22 +810,39 @@ description: Artifact commands gallows-bracket.kcl
         "object_id": "[uuid]",
         "transforms": [
           {
-            "translate": {
+            "translate": null,
+            "rotate_rpy": null,
+            "rotate_angle_axis": null,
+            "scale": {
               "property": {
-                "x": 0.0,
-                "y": 0.0,
+                "x": -1.0,
+                "y": 1.0,
                 "z": 1.0
               },
               "set": false,
               "origin": {
                 "type": "local"
               }
-            },
-            "rotate_rpy": null,
-            "rotate_angle_axis": null,
-            "scale": null
+            }
           }
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_flip",
+        "object_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -821,20 +915,6 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -870,7 +950,7 @@ description: Artifact commands gallows-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -33.0,
+          "x": -33.00000001425,
           "y": 75.0,
           "z": 0.0
         }
@@ -892,17 +972,17 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -37.5,
+            "x": -37.50000001341667,
             "y": 75.0
           },
-          "radius": 4.5,
+          "radius": 4.499999999166668,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -912,8 +992,84 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "enable_sketch_mode",
+        "entity_id": "[uuid]",
+        "ortho": false,
+        "animated": false,
+        "adjust_camera": false,
+        "planar_normal": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extrude",
+        "target": "[uuid]",
+        "distance": 8.0,
+        "faces": null,
+        "opposite": "None",
+        "extrude_method": "merge",
+        "body_type": "solid"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_bring_to_front",
+        "object_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_extrusion_face_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_adjacency_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -928,8 +1084,8 @@ description: Artifact commands gallows-bracket.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 391.6666666666667,
-                "z": 0.0
+                "y": 0.0,
+                "z": 391.6666666666667
               },
               "scale": {
                 "x": 1.0,
@@ -957,8 +1113,8 @@ description: Artifact commands gallows-bracket.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 783.3333333333334,
-                "z": 0.0
+                "y": 0.0,
+                "z": 783.3333333333334
               },
               "scale": {
                 "x": 1.0,
@@ -989,227 +1145,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extrude",
-        "target": "[uuid]",
-        "distance": 8.0,
-        "faces": null,
-        "opposite": "None",
-        "extrude_method": "merge",
-        "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_bring_to_front",
-        "object_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_extrusion_face_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_adjacency_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extrude",
-        "target": "[uuid]",
-        "distance": 8.0,
-        "faces": null,
-        "opposite": "None",
-        "extrude_method": "merge",
-        "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_bring_to_front",
-        "object_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_extrusion_face_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_adjacency_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extrude",
-        "target": "[uuid]",
-        "distance": 8.0,
-        "faces": null,
-        "opposite": "None",
-        "extrude_method": "merge",
-        "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_bring_to_front",
-        "object_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_extrusion_face_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_adjacency_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "boolean_subtract",
         "target_ids": [
           "[uuid]"
         ],
         "tool_ids": [
-          "[uuid]"
-        ],
-        "separate_bodies": false,
-        "tolerance": 0.0000001
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "boolean_subtract",
-        "target_ids": [
-          "[uuid]"
-        ],
-        "tool_ids": [
-          "[uuid]"
-        ],
-        "separate_bodies": false,
-        "tolerance": 0.0000001
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "boolean_subtract",
-        "target_ids": [
-          "[uuid]"
-        ],
-        "tool_ids": [
+          "[uuid]",
+          "[uuid]",
           "[uuid]"
         ],
         "separate_bodies": false,
@@ -1239,6 +1181,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -1297,7 +1248,7 @@ description: Artifact commands gallows-bracket.kcl
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1310,11 +1261,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": 75.0,
             "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1327,11 +1278,28 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -69.0,
-            "y": 0.0,
+            "x": 6.0,
+            "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 6.0,
+            "y": -75.0,
+            "z": 0.0
+          },
+          "relative": false
         }
       }
     },
@@ -1345,27 +1313,10 @@ description: Artifact commands gallows-bracket.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": -69.0,
+            "y": -75.0,
             "z": 0.0
           },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -6.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1390,8 +1341,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1460,6 +1416,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "make_plane",
         "origin": {
           "x": 0.0,
@@ -1479,6 +1444,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -1511,8 +1485,8 @@ description: Artifact commands gallows-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.29289321881345254,
-          "y": 0.2928932188134524,
+          "x": 0.2928932188134521,
+          "y": 0.29289321881345226,
           "z": 0.0
         }
       }
@@ -1533,25 +1507,8 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -76.00000000000001,
-            "y": 75.99999999999999,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -75.70710678118657,
-            "y": -0.7071067811865476,
+            "x": 76.29289321881346,
+            "y": 76.29289321881343,
             "z": 0.0
           },
           "relative": false
@@ -1567,8 +1524,8 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.29289321881345254,
-            "y": -0.7071067811865476,
+            "x": 76.29289321881346,
+            "y": -0.70710678118655,
             "z": 0.0
           },
           "relative": false
@@ -1579,8 +1536,47 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.2928932188134516,
+            "y": -0.7071067811865492,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.29289321881345187,
+            "y": 0.29289321881345176,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1653,22 +1649,39 @@ description: Artifact commands gallows-bracket.kcl
         "object_id": "[uuid]",
         "transforms": [
           {
-            "translate": {
+            "translate": null,
+            "rotate_rpy": null,
+            "rotate_angle_axis": null,
+            "scale": {
               "property": {
-                "x": 0.0,
-                "y": 0.0,
+                "x": -1.0,
+                "y": 1.0,
                 "z": 1.0
               },
               "set": false,
               "origin": {
                 "type": "local"
               }
-            },
-            "rotate_rpy": null,
-            "rotate_angle_axis": null,
-            "scale": null
+            }
           }
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_flip",
+        "object_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -1767,20 +1780,6 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -1816,8 +1815,8 @@ description: Artifact commands gallows-bracket.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 417.0,
-          "y": -37.5,
+          "x": 417.00000001425,
+          "y": -37.500000013000005,
           "z": 0.0
         }
       }
@@ -1838,17 +1837,17 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 412.5,
-            "y": -37.5
+            "x": 412.5000000134167,
+            "y": -37.5000000105
           },
-          "radius": 4.5,
+          "radius": 4.5000000008333245,
           "start": {
-            "unit": "degrees",
-            "value": 0.0
+            "unit": "radians",
+            "value": -0.000000000555555996165513
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185306624031
           },
           "relative": false
         }
@@ -1858,8 +1857,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1928,6 +1932,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "boolean_subtract",
         "target_ids": [
           "[uuid]"
@@ -1962,6 +1975,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -2020,7 +2042,7 @@ description: Artifact commands gallows-bracket.kcl
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2033,11 +2055,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": 69.0,
             "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2050,11 +2072,28 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -63.0,
-            "y": 0.0,
+            "x": 6.0,
+            "y": -6.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 6.0,
+            "y": -69.0,
+            "z": 0.0
+          },
+          "relative": false
         }
       }
     },
@@ -2068,27 +2107,10 @@ description: Artifact commands gallows-bracket.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": -63.0,
+            "y": -69.0,
             "z": 0.0
           },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -6.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2113,8 +2135,13 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -2183,6 +2210,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "make_plane",
         "origin": {
           "x": 0.0,
@@ -2202,6 +2238,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -2235,7 +2280,7 @@ description: Artifact commands gallows-bracket.kcl
         "path": "[uuid]",
         "to": {
           "x": -69.29289321881345,
-          "y": 0.2928932188134524,
+          "y": 0.29289321881345226,
           "z": 0.0
         }
       }
@@ -2256,11 +2301,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 70.0,
-            "y": 69.99999999999999,
+            "x": 0.7071067811865533,
+            "y": 70.29289321881343,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2273,8 +2318,8 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.7071067811865532,
-            "y": -0.7071067811865476,
+            "x": 0.7071067811865548,
+            "y": -0.7071067811865536,
             "z": 0.0
           },
           "relative": false
@@ -2291,7 +2336,7 @@ description: Artifact commands gallows-bracket.kcl
           "type": "line",
           "end": {
             "x": -69.29289321881345,
-            "y": -0.7071067811865476,
+            "y": -0.7071067811865513,
             "z": 0.0
           },
           "relative": false
@@ -2302,8 +2347,30 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -69.29289321881345,
+            "y": 0.2928932188134511,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -2384,7 +2451,7 @@ description: Artifact commands gallows-bracket.kcl
               },
               "set": false,
               "origin": {
-                "type": "local"
+                "type": "global"
               }
             },
             "rotate_rpy": null,
@@ -2392,6 +2459,15 @@ description: Artifact commands gallows-bracket.kcl
             "scale": null
           }
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -2432,6 +2508,15 @@ description: Artifact commands gallows-bracket.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -2486,11 +2571,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 70.0,
-            "y": -69.99999999999999,
+            "x": 0.7071067811865533,
+            "y": 559.6179284748407,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2503,7 +2588,7 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.7071067811865532,
+            "x": 0.7071067811865548,
             "y": 630.6179284748407,
             "z": 0.0
           },
@@ -2532,8 +2617,30 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -69.29289321881345,
+            "y": 629.6179284748407,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -2614,7 +2721,7 @@ description: Artifact commands gallows-bracket.kcl
               },
               "set": false,
               "origin": {
-                "type": "local"
+                "type": "global"
               }
             },
             "rotate_rpy": null,
@@ -2622,6 +2729,15 @@ description: Artifact commands gallows-bracket.kcl
             "scale": null
           }
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -2772,6 +2888,15 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -2824,7 +2949,7 @@ description: Artifact commands gallows-bracket.kcl
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2837,11 +2962,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.000000000000004592425496802574,
+            "x": 75.0,
             "y": 75.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2854,11 +2979,11 @@ description: Artifact commands gallows-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -75.0,
-            "y": -0.0,
+            "x": 0.0,
+            "y": 75.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -2883,8 +3008,22 @@ description: Artifact commands gallows-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {

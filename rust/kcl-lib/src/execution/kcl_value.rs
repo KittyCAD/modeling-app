@@ -1,19 +1,24 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use anyhow::Result;
 use indexmap::IndexMap;
-use kittycad_modeling_cmds::units::UnitLength;
+use kcl_api::UnitLength;
 use serde::Serialize;
+use serde::Serializer;
 
 use crate::CompilationIssue;
 use crate::KclError;
+use crate::KclVersion;
 use crate::ModuleId;
 use crate::SourceRange;
 use crate::errors::KclErrorDetails;
 use crate::execution::AbstractSegment;
 use crate::execution::BoundedEdge;
+use crate::execution::CameraView;
 use crate::execution::EnvironmentRef;
 use crate::execution::ExecState;
+use crate::execution::ExecutorContext;
 use crate::execution::Face;
 use crate::execution::GdtAnnotation;
 use crate::execution::Geometry;
@@ -21,6 +26,7 @@ use crate::execution::GeometryWithImportedGeometry;
 use crate::execution::Helix;
 use crate::execution::ImportedGeometry;
 use crate::execution::Metadata;
+use crate::execution::NamedViewValue;
 use crate::execution::Plane;
 use crate::execution::Segment;
 use crate::execution::SegmentRepr;
@@ -34,10 +40,13 @@ use crate::execution::UnsolvedExpr;
 use crate::execution::annotations::FnAttrs;
 use crate::execution::annotations::SETTINGS;
 use crate::execution::annotations::SETTINGS_UNIT_LENGTH;
+use crate::execution::annotations::VersionConstraint;
 use crate::execution::annotations::{self};
 use crate::execution::types::NumericType;
+use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
+use crate::parsing::ast::types::BoxNode;
 use crate::parsing::ast::types::DefaultParamVal;
 use crate::parsing::ast::types::FunctionExpression;
 use crate::parsing::ast::types::KclNone;
@@ -53,9 +62,36 @@ use crate::std::args::TyF64;
 
 pub type KclObjectFields = HashMap<String, KclValue>;
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub enum KclObjectKind {
+    #[default]
+    Default,
+    SketchTags {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        deprecated_solid_tag_names: Vec<String>,
+    },
+}
+
+impl KclObjectKind {
+    pub(crate) fn is_default(&self) -> bool {
+        match self {
+            KclObjectKind::Default => true,
+            KclObjectKind::SketchTags { .. } => false,
+        }
+    }
+
+    pub(crate) fn deprecated_solid_tag_names(&self) -> &[String] {
+        match self {
+            Self::Default => &[],
+            Self::SketchTags {
+                deprecated_solid_tag_names,
+            } => deprecated_solid_tag_names,
+        }
+    }
+}
+
 /// Any KCL value.
-#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
-#[ts(export)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "type")]
 pub enum KclValue {
     Uuid {
@@ -79,6 +115,9 @@ pub enum KclValue {
         #[serde(skip)]
         meta: Vec<Metadata>,
     },
+    Enum {
+        value: Box<EnumValue>,
+    },
     SketchVar {
         value: Box<SketchVar>,
     },
@@ -100,11 +139,13 @@ pub enum KclValue {
     Object {
         value: KclObjectFields,
         constrainable: bool,
+        #[serde(default, skip_serializing_if = "KclObjectKind::is_default")]
+        object_kind: KclObjectKind,
         #[serde(skip)]
         meta: Vec<Metadata>,
     },
     TagIdentifier(Box<TagIdentifier>),
-    TagDeclarator(crate::parsing::ast::types::BoxNode<TagDeclarator>),
+    TagDeclarator(BoxNode<TagDeclarator>),
     GdtAnnotation {
         value: Box<GdtAnnotation>,
     },
@@ -130,10 +171,18 @@ pub enum KclValue {
     Helix {
         value: Box<Helix>,
     },
+    CameraView {
+        value: Box<CameraView>,
+    },
+    NamedView {
+        value: Box<NamedViewValue>,
+    },
+    Sheet {
+        value: Box<crate::std::drawing::Sheet>,
+    },
     ImportedGeometry(ImportedGeometry),
     Function {
         #[serde(serialize_with = "function_value_stub")]
-        #[ts(type = "null")]
         value: Box<FunctionSource>,
         #[serde(skip)]
         meta: Vec<Metadata>,
@@ -143,7 +192,6 @@ pub enum KclValue {
         #[serde(skip)]
         meta: Vec<Metadata>,
     },
-    #[ts(skip)]
     Type {
         #[serde(skip)]
         value: TypeDef,
@@ -168,66 +216,162 @@ where
 #[derive(Debug, Clone, PartialEq)]
 pub struct NamedParam {
     pub experimental: bool,
+    /// Constraint marking the KCL version in which this parameter was added.
+    /// See [`NamedParam::unavailable_reason`].
+    pub added_in: Option<VersionConstraint>,
+    /// If true, this parameter is deprecated regardless of the KCL version.
+    pub deprecated: bool,
+    /// Constraint marking the KCL version at or after which this parameter is deprecated.
+    pub deprecated_since: Option<VersionConstraint>,
+    /// Constraint marking the KCL version at or after which this parameter is
+    /// removed. See [`NamedParam::unavailable_reason`].
+    pub removed_in: Option<VersionConstraint>,
     pub default_value: Option<DefaultParamVal>,
     pub ty: Option<Type>,
+    /// The `RuntimeType` that `ty` resolved to when the function declaration
+    /// executed, so the resolution happened in the scope where the signature
+    /// is written. `None` when `ty` is `None`. Populated by
+    /// [`FunctionSource::resolve_signature_types`].
+    pub resolved_ty: Option<RuntimeType>,
+}
+
+/// Why a parameter that the callee declares cannot be passed on the KCL
+/// version governing the current execution. Such a parameter behaves as if
+/// the function never declared it: passing it is an error, and the function
+/// body sees the parameter's default value, which the parser guarantees
+/// exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ParamUnavailable<'a> {
+    /// The parameter was added in this KCL version, and the executing version
+    /// is before it.
+    NotYetAdded(&'a VersionConstraint),
+    /// The parameter was removed in this KCL version, and the executing
+    /// version is at or after it.
+    Removed(&'a VersionConstraint),
+}
+
+fn param_unavailable_reason<'a>(
+    version: KclVersion,
+    added_in: Option<&'a VersionConstraint>,
+    removed_in: Option<&'a VersionConstraint>,
+) -> Option<ParamUnavailable<'a>> {
+    let version = version.as_str();
+    if let Some(added) = added_in
+        && !annotations::version_ge(version, added)
+    {
+        return Some(ParamUnavailable::NotYetAdded(added));
+    }
+    if let Some(removed) = removed_in
+        && annotations::version_ge(version, removed)
+    {
+        return Some(ParamUnavailable::Removed(removed));
+    }
+    None
+}
+
+/// Whether a parameter is available on this KCL version. `added_in` is inclusive
+/// and `removed_in` is exclusive; preview versions count as their release.
+/// Returns an error for malformed version boundaries.
+pub fn is_kcl_version_available(version: KclVersion, added_in: Option<&str>, removed_in: Option<&str>) -> Result<bool> {
+    let parse = |value: &str| {
+        VersionConstraint::parse(value).ok_or_else(|| {
+            anyhow::anyhow!("Invalid KCL version boundary: `{value}`; expected a dotted integer version")
+        })
+    };
+    let added_in = added_in.map(parse).transpose()?;
+    let removed_in = removed_in.map(parse).transpose()?;
+    Ok(param_unavailable_reason(version, added_in.as_ref(), removed_in.as_ref()).is_none())
+}
+
+impl NamedParam {
+    /// Why this parameter cannot be passed on the KCL version governing the
+    /// current execution, or `None` if it can. A pre-release version such as
+    /// "3.0-preview" counts as the release it precedes.
+    pub(crate) fn unavailable_reason(&self, exec_state: &ExecState) -> Option<ParamUnavailable<'_>> {
+        param_unavailable_reason(
+            exec_state.kcl_version(),
+            self.added_in.as_ref(),
+            self.removed_in.as_ref(),
+        )
+    }
+
+    /// Whether a caller may pass this parameter on the KCL version governing
+    /// the current execution. See [`NamedParam::unavailable_reason`].
+    pub(crate) fn is_available(&self, exec_state: &ExecState) -> bool {
+        self.unavailable_reason(exec_state).is_none()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionSource {
     pub input_arg: Option<(String, Option<Type>)>,
+    /// The `RuntimeType` that the input (unlabeled) argument's type resolved
+    /// to when the function declaration executed. `None` when the input
+    /// argument has no type annotation. Populated by
+    /// [`FunctionSource::resolve_signature_types`].
+    pub resolved_input_ty: Option<RuntimeType>,
     pub named_args: IndexMap<String, NamedParam>,
     pub return_type: Option<Node<Type>>,
+    /// The `RuntimeType` that `return_type` resolved to when the function
+    /// declaration executed. `None` when `return_type` is `None`. Populated
+    /// by [`FunctionSource::resolve_signature_types`].
+    pub resolved_return_ty: Option<RuntimeType>,
     pub deprecated: bool,
+    /// Constraint on the KCL version at which this function is deprecated, e.g.
+    /// "2.0". When the active `kclVersion` is at or after this, calls trigger a
+    /// deprecation warning.
+    pub deprecated_since: Option<VersionConstraint>,
     pub experimental: bool,
     pub include_in_feature_tree: bool,
-    pub is_std: bool,
+    pub std_props: Option<StdFnProps>,
     pub body: FunctionBody,
-    pub ast: crate::parsing::ast::types::BoxNode<FunctionExpression>,
+    pub ast: BoxNode<FunctionExpression>,
 }
 
 pub struct KclFunctionSourceParams {
-    pub is_std: bool,
+    pub std_props: Option<StdFnProps>,
     pub experimental: bool,
     pub include_in_feature_tree: bool,
 }
 
 impl FunctionSource {
-    pub fn rust(
-        func: crate::std::StdFn,
-        ast: Box<Node<FunctionExpression>>,
-        _props: StdFnProps,
-        attrs: FnAttrs,
-    ) -> Self {
+    pub fn rust(func: crate::std::StdFn, ast: BoxNode<FunctionExpression>, props: StdFnProps, attrs: FnAttrs) -> Self {
         let (input_arg, named_args) = Self::args_from_ast(&ast);
 
         FunctionSource {
             input_arg,
+            resolved_input_ty: None,
             named_args,
             return_type: ast.return_type.clone(),
+            resolved_return_ty: None,
             deprecated: attrs.deprecated,
+            deprecated_since: attrs.deprecated_since,
             experimental: attrs.experimental,
             include_in_feature_tree: attrs.include_in_feature_tree,
-            is_std: true,
+            std_props: Some(props),
             body: FunctionBody::Rust(func),
             ast,
         }
     }
 
-    pub fn kcl(ast: Box<Node<FunctionExpression>>, memory: EnvironmentRef, params: KclFunctionSourceParams) -> Self {
+    pub fn kcl(ast: BoxNode<FunctionExpression>, memory: EnvironmentRef, params: KclFunctionSourceParams) -> Self {
         let KclFunctionSourceParams {
-            is_std,
+            std_props,
             experimental,
             include_in_feature_tree,
         } = params;
         let (input_arg, named_args) = Self::args_from_ast(&ast);
         FunctionSource {
             input_arg,
+            resolved_input_ty: None,
             named_args,
             return_type: ast.return_type.clone(),
+            resolved_return_ty: None,
             deprecated: false,
+            deprecated_since: None,
             experimental,
             include_in_feature_tree,
-            is_std,
+            std_props,
             body: FunctionBody::Kcl(memory),
             ast,
         }
@@ -250,13 +394,92 @@ impl FunctionSource {
                 p.identifier.name.clone(),
                 NamedParam {
                     experimental: p.experimental,
+                    added_in: p.added_in.clone(),
+                    deprecated: p.deprecated,
+                    deprecated_since: p.deprecated_since.clone(),
+                    removed_in: p.removed_in.clone(),
                     default_value: p.default_value.clone(),
                     ty: p.param_type.as_ref().map(|t| t.inner.clone()),
+                    resolved_ty: None,
                 },
             );
         }
 
         (input_arg, named_args)
+    }
+
+    #[doc(hidden)]
+    pub fn is_std(&self) -> bool {
+        self.std_props.is_some()
+    }
+
+    /// Look up a labeled parameter by name, treating parameters that are
+    /// unavailable on the executing KCL version (see
+    /// [`NamedParam::unavailable_reason`]) as if the function never declared
+    /// them.
+    pub(crate) fn active_named_arg<'a>(&'a self, label: &str, exec_state: &ExecState) -> Option<&'a NamedParam> {
+        self.named_args
+            .get(label)
+            .filter(|param| param.is_available(exec_state))
+    }
+
+    /// The labeled parameters a caller may pass on the executing KCL version,
+    /// in declaration order. Parameters unavailable on that version are
+    /// excluded.
+    pub(crate) fn active_named_args<'a>(
+        &'a self,
+        exec_state: &'a ExecState,
+    ) -> impl Iterator<Item = (&'a String, &'a NamedParam)> + 'a {
+        self.named_args
+            .iter()
+            .filter(move |(_, param)| param.is_available(exec_state))
+    }
+
+    /// Resolve every parameter type and the return type of this function's
+    /// signature into a `RuntimeType`, looking type names up in the current
+    /// environment.
+    ///
+    /// This must run while the function declaration executes, so that a type
+    /// name in a signature resolves in the scope where the signature is
+    /// written. Argument and return-value coercion consume the stored results
+    /// and perform no name resolution of their own. A name that does not
+    /// resolve is an error at the declaration, and an experimental type warns
+    /// here, once, rather than at every call.
+    pub(crate) async fn resolve_signature_types(
+        &mut self,
+        exec_state: &mut ExecState,
+        ctx: &ExecutorContext,
+    ) -> Result<(), KclError> {
+        for param in &self.ast.params {
+            let Some(ty) = &param.param_type else {
+                continue;
+            };
+            let resolved =
+                RuntimeType::from_parsed(ty.inner.clone(), exec_state, ctx, ty.as_source_range(), false, false).await?;
+            if param.labeled {
+                if let Some(named) = self.named_args.get_mut(&param.identifier.name) {
+                    named.resolved_ty = Some(resolved);
+                }
+            } else {
+                self.resolved_input_ty = Some(resolved);
+            }
+        }
+
+        if let Some(ret_ty) = &self.return_type {
+            self.resolved_return_ty = Some(
+                RuntimeType::from_parsed(
+                    ret_ty.inner.clone(),
+                    exec_state,
+                    ctx,
+                    ret_ty.as_source_range(),
+                    false,
+                    false,
+                )
+                .await?,
+            );
+        }
+
+        Ok(())
     }
 }
 
@@ -273,6 +496,200 @@ pub enum FunctionBody {
 pub enum TypeDef {
     RustRepr(PrimitiveType, StdFnProps),
     Alias(RuntimeType),
+    /// Shared rather than owned so that every value of the enum points at the
+    /// one declaration object, and so that reading the type out of memory,
+    /// which clones the `KclValue`, does not copy the variant list.
+    Enum(Arc<EnumTypeDef>),
+}
+
+impl TypeDef {
+    /// Converts a stored type definition into the type used for runtime checks.
+    /// Enum definitions reduce to their nominal identity, so callers that need
+    /// constructor metadata must retain the `Enum` definition instead.
+    pub(super) fn into_runtime_type(self) -> RuntimeType {
+        match self {
+            Self::RustRepr(ty, _) => RuntimeType::Primitive(ty),
+            Self::Alias(ty) => ty,
+            Self::Enum(def) => RuntimeType::Enum(def.id().clone()),
+        }
+    }
+}
+
+/// The nominal identity of an enum.
+///
+/// Two enums are the same type only if they come from the same `type`
+/// declaration, so identity is the declaring module plus the name written at
+/// the declaration site. Importing under an alias renames the binding, not the
+/// type, so it leaves identity untouched. Two enums declaring identical variant
+/// names are still distinct types.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+pub struct EnumTypeId {
+    module_id: ModuleId,
+    declared_name: String,
+}
+
+impl EnumTypeId {
+    pub fn new(module_id: ModuleId, declared_name: impl Into<String>) -> Self {
+        Self {
+            module_id,
+            declared_name: declared_name.into(),
+        }
+    }
+
+    pub fn module_id(&self) -> ModuleId {
+        self.module_id
+    }
+
+    /// The name at the declaration site, which is what users see in
+    /// diagnostics even when the enum was imported under another name.
+    pub fn declared_name(&self) -> &str {
+        &self.declared_name
+    }
+}
+
+/// A declared enum: its identity plus its variants in declaration order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnumTypeDef {
+    id: EnumTypeId,
+    variants: Vec<String>,
+    // The declaration's annotation must remain available through type aliases.
+    experimental: bool,
+}
+
+/// Two variants of one enum declared under the same name, e.g.
+/// `type Color { | Red | Red }`.
+///
+/// Carries indices into the variant list rather than source ranges so that
+/// `EnumTypeDef` stays independent of the AST and of diagnostic types. The
+/// caller holds the declaration, so it can turn an index back into the range it
+/// needs for the error it reports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DuplicateVariant {
+    /// The name declared twice.
+    pub name: String,
+    /// Where the name was first declared.
+    pub first_index: usize,
+    /// Where it was declared again. Always greater than `first_index`.
+    pub duplicate_index: usize,
+}
+
+impl EnumTypeDef {
+    /// Variant names must be unique, so this is the only way to build an
+    /// `EnumTypeDef` and it rejects a repeat rather than dropping it. Silently
+    /// collapsing duplicates would deny the user a diagnostic naming the variant
+    /// they typed twice.
+    ///
+    /// `experimental` records the declaration's annotation for variant uses
+    /// reached through type aliases.
+    ///
+    /// Reports the earliest repeat when a declaration contains several.
+    pub fn new(id: EnumTypeId, variants: Vec<String>, experimental: bool) -> Result<Self, DuplicateVariant> {
+        for (duplicate_index, variant) in variants.iter().enumerate() {
+            if let Some(first_index) = variants[..duplicate_index].iter().position(|v| v == variant) {
+                return Err(DuplicateVariant {
+                    name: variant.clone(),
+                    first_index,
+                    duplicate_index,
+                });
+            }
+        }
+
+        Ok(Self {
+            id,
+            variants,
+            experimental,
+        })
+    }
+
+    pub fn id(&self) -> &EnumTypeId {
+        &self.id
+    }
+
+    pub fn variants(&self) -> &[String] {
+        &self.variants
+    }
+
+    pub fn is_experimental(&self) -> bool {
+        self.experimental
+    }
+
+    pub fn has_variant(&self, name: &str) -> bool {
+        self.variants.iter().any(|v| v == name)
+    }
+}
+
+/// A value of an enum type, i.e. one of its variants.
+///
+/// V1 variants are nullary, so the variant name is the entire value. The value
+/// holds its declaration rather than only the declaration's identity, which is
+/// what lets a variant be projected to its declared representation: that
+/// representation is per-variant declaration data, and a value cannot find its
+/// declaration by name, because an import alias renames the binding and a value
+/// can reach a module that never imported the type at all. The declaration is
+/// reachable, not part of the value: identity and equality read the declaration's
+/// id and the variant name, never a representation.
+#[derive(Debug, Clone, Serialize)]
+pub struct EnumValue {
+    /// Serialized as `enum_id` so that the exposed shape stays the nominal
+    /// identity plus the variant, and no declaration data leaks into snapshots
+    /// or the memory pane.
+    #[serde(rename = "enum_id", serialize_with = "serialize_enum_def_id")]
+    def: Arc<EnumTypeDef>,
+    variant: String,
+    #[serde(skip)]
+    meta: Vec<Metadata>,
+}
+
+fn serialize_enum_def_id<S: Serializer>(def: &Arc<EnumTypeDef>, serializer: S) -> Result<S::Ok, S::Error> {
+    def.id().serialize(serializer)
+}
+
+/// Two values are equal when they name the same variant of the same declaration.
+/// Written out rather than derived because the declaration handle is a route to
+/// the declaration and not part of the value: comparing it would, once variants
+/// carry representations, let a representation decide equality.
+impl PartialEq for EnumValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.def.id() == other.def.id() && self.variant == other.variant
+    }
+}
+
+impl EnumValue {
+    pub fn new(def: Arc<EnumTypeDef>, variant: impl Into<String>, meta: Vec<Metadata>) -> Self {
+        Self {
+            def,
+            variant: variant.into(),
+            meta,
+        }
+    }
+
+    pub fn enum_id(&self) -> &EnumTypeId {
+        self.def.id()
+    }
+
+    pub fn variant(&self) -> &str {
+        &self.variant
+    }
+
+    pub fn meta(&self) -> &[Metadata] {
+        &self.meta
+    }
+
+    /// The string this variant projects to under `enumValue: string`.
+    ///
+    /// The declared representation of the variant, which in V1 is always the
+    /// variant name because no variant can declare a `@repr` yet. This is the
+    /// single place that answers the question, so when `@repr` lands it reads the
+    /// declaration here rather than adding a second notion of representation at
+    /// the projection site.
+    pub fn declared_string_repr(&self) -> String {
+        self.variant.clone()
+    }
+
+    /// How the value is written in KCL and shown to users, e.g. `Color::Red`.
+    pub fn qualified_name(&self) -> String {
+        format!("{}::{}", self.def.id().declared_name(), self.variant)
+    }
 }
 
 impl From<Vec<GdtAnnotation>> for KclValue {
@@ -334,6 +751,9 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::Solid { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
+            KclValue::CameraView { value } => to_vec_sr(value.meta()),
+            KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Sheet { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(&meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -342,6 +762,7 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::Bool { meta, .. } => to_vec_sr(&meta),
             KclValue::Number { meta, .. } => to_vec_sr(&meta),
             KclValue::String { meta, .. } => to_vec_sr(&meta),
+            KclValue::Enum { value } => to_vec_sr(value.meta()),
             KclValue::SketchVar { value, .. } => to_vec_sr(&value.meta),
             KclValue::SketchConstraint { value, .. } => to_vec_sr(&value.meta),
             KclValue::Tuple { meta, .. } => to_vec_sr(&meta),
@@ -369,6 +790,9 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::Solid { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
+            KclValue::CameraView { value } => to_vec_sr(value.meta()),
+            KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Sheet { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -377,6 +801,7 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::Bool { meta, .. } => to_vec_sr(meta),
             KclValue::Number { meta, .. } => to_vec_sr(meta),
             KclValue::String { meta, .. } => to_vec_sr(meta),
+            KclValue::Enum { value } => to_vec_sr(value.meta()),
             KclValue::SketchVar { value, .. } => to_vec_sr(&value.meta),
             KclValue::SketchConstraint { value, .. } => to_vec_sr(&value.meta),
             KclValue::Uuid { meta, .. } => to_vec_sr(meta),
@@ -405,6 +830,7 @@ impl KclValue {
             KclValue::Bool { value: _, meta } => meta.clone(),
             KclValue::Number { meta, .. } => meta.clone(),
             KclValue::String { value: _, meta } => meta.clone(),
+            KclValue::Enum { value } => value.meta().to_vec(),
             KclValue::SketchVar { value, .. } => value.meta.clone(),
             KclValue::SketchConstraint { value, .. } => value.meta.clone(),
             KclValue::Tuple { value: _, meta } => meta.clone(),
@@ -419,6 +845,9 @@ impl KclValue {
             KclValue::Sketch { value } => value.meta.clone(),
             KclValue::Solid { value } => value.meta.clone(),
             KclValue::Helix { value } => value.meta.clone(),
+            KclValue::CameraView { value } => value.meta().to_vec(),
+            KclValue::NamedView { value } => value.meta().to_vec(),
+            KclValue::Sheet { value } => value.meta().to_vec(),
             KclValue::ImportedGeometry(x) => x.meta.clone(),
             KclValue::Function { meta, .. } => meta.clone(),
             KclValue::Module { meta, .. } => meta.clone(),
@@ -442,7 +871,7 @@ impl KclValue {
     pub(crate) fn show_variable_in_feature_tree(&self) -> bool {
         match self {
             KclValue::Uuid { .. } => false,
-            KclValue::Bool { .. } | KclValue::Number { .. } | KclValue::String { .. } => true,
+            KclValue::Bool { .. } | KclValue::Number { .. } | KclValue::String { .. } | KclValue::Enum { .. } => true,
             KclValue::SketchVar { .. }
             | KclValue::SketchConstraint { .. }
             | KclValue::Tuple { .. }
@@ -457,6 +886,9 @@ impl KclValue {
             | KclValue::Sketch { .. }
             | KclValue::Solid { .. }
             | KclValue::Helix { .. }
+            | KclValue::CameraView { .. }
+            | KclValue::NamedView { .. }
+            | KclValue::Sheet { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Module { .. }
@@ -477,6 +909,9 @@ impl KclValue {
             KclValue::Solid { .. } => "a solid".to_owned(),
             KclValue::Sketch { .. } => "a sketch".to_owned(),
             KclValue::Helix { .. } => "a helix".to_owned(),
+            KclValue::CameraView { .. } => "a camera view".to_owned(),
+            KclValue::NamedView { .. } => "a named view".to_owned(),
+            KclValue::Sheet { .. } => "a drawing sheet".to_owned(),
             KclValue::ImportedGeometry(_) => "an imported geometry".to_owned(),
             KclValue::Function { .. } => "a function".to_owned(),
             KclValue::Plane { .. } => "a plane".to_owned(),
@@ -493,6 +928,7 @@ impl KclValue {
             } => format!("a number ({units})"),
             KclValue::Number { .. } => "a number".to_owned(),
             KclValue::String { .. } => "a string".to_owned(),
+            KclValue::Enum { value } => format!("a value of enum `{}`", value.enum_id().declared_name()),
             KclValue::SketchVar { .. } => "a sketch variable".to_owned(),
             KclValue::SketchConstraint { .. } => "a sketch constraint".to_owned(),
             KclValue::Object { .. } => "an object".to_owned(),
@@ -530,6 +966,7 @@ impl KclValue {
     pub(crate) fn from_sketch_var_literal(
         literal: &Node<NumericLiteral>,
         id: SketchVarId,
+        node_path: Option<crate::NodePath>,
         exec_state: &ExecState,
     ) -> Self {
         let meta = vec![literal.metadata()];
@@ -538,6 +975,7 @@ impl KclValue {
             value: Box::new(SketchVar {
                 id,
                 initial_value: literal.value,
+                node_path,
                 meta,
                 ty,
             }),
@@ -637,6 +1075,14 @@ impl KclValue {
         }
     }
 
+    pub fn from_imported_geometries(geometries: Vec<ImportedGeometry>) -> Self {
+        geometries
+            .into_iter()
+            .map(|geometry| GeometryWithImportedGeometry::ImportedGeometry(Box::new(geometry)))
+            .collect::<Vec<_>>()
+            .into()
+    }
+
     /// Put the point into a KCL value.
     pub fn from_point3d(p: [f64; 3], ty: NumericType, meta: Vec<Metadata>) -> Self {
         let [x, y, z] = p;
@@ -706,12 +1152,16 @@ impl KclValue {
                 ty: v.ty,
                 meta,
             },
+            // The original sketch var (if any) lives in `sketch_vars` and carries
+            // its own node_path; this synthesized wrapper isn't pushed there, so
+            // its node_path doesn't drive var-solution writeback.
             UnsolvedExpr::Unknown(var_id) => crate::execution::KclValue::SketchVar {
                 value: Box::new(SketchVar {
                     id: var_id,
                     initial_value: Default::default(),
                     // TODO: Should this be the solver units?
                     ty: Default::default(),
+                    node_path: None,
                     meta,
                 }),
             },
@@ -761,13 +1211,13 @@ impl KclValue {
         }
     }
 
-    pub fn to_sketch_expr(&self) -> Option<crate::front::Expr> {
+    pub fn to_sketch_expr(&self) -> Option<kcl_api::Expr> {
         match self {
-            KclValue::Number { value, ty, .. } => Some(crate::front::Expr::Number(crate::front::Number {
+            KclValue::Number { value, ty, .. } => Some(kcl_api::Expr::Number(kcl_api::Number {
                 value: *value,
                 units: (*ty).try_into().ok()?,
             })),
-            KclValue::SketchVar { value, .. } => Some(crate::front::Expr::Var(crate::front::Number {
+            KclValue::SketchVar { value, .. } => Some(kcl_api::Expr::Var(kcl_api::Number {
                 value: value.initial_value,
                 units: value.ty.try_into().ok()?,
             })),
@@ -786,6 +1236,13 @@ impl KclValue {
         match self {
             KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => value,
             _ => vec![self],
+        }
+    }
+
+    pub fn as_slice(&self) -> Option<&[KclValue]> {
+        match self {
+            KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => Some(value),
+            _ => None,
         }
     }
 
@@ -964,6 +1421,7 @@ impl KclValue {
             // TODO: Show units.
             KclValue::Number { value, .. } => Some(format!("{value}")),
             KclValue::String { value, .. } => Some(format!("'{value}'")),
+            KclValue::Enum { value } => Some(value.qualified_name()),
             // TODO: Show units.
             KclValue::SketchVar { value, .. } => Some(format!("var {}", value.initial_value)),
             KclValue::Uuid { value, .. } => Some(format!("{value}")),
@@ -979,6 +1437,9 @@ impl KclValue {
             | KclValue::Solid { .. }
             | KclValue::Sketch { .. }
             | KclValue::Helix { .. }
+            | KclValue::CameraView { .. }
+            | KclValue::NamedView { .. }
+            | KclValue::Sheet { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Plane { .. }
@@ -1033,6 +1494,39 @@ impl From<Vec<GeometryWithImportedGeometry>> for KclValue {
 mod tests {
     use super::*;
     use crate::exec::UnitType;
+
+    #[test]
+    fn tag_declaration_bindings_do_not_overwrite_each_other() {
+        use kcl_api::TagDeclaratorView;
+        use ts_rs::TS;
+
+        // View dependencies and AST exports share one output directory in CI.
+        // Both definitions must survive regardless of which exporter runs last.
+        for ast_first in [true, false] {
+            let output = tempfile::tempdir().unwrap();
+            let config = ts_rs::Config::default().with_out_dir(output.path());
+            if ast_first {
+                TagDeclarator::export_all(&config).unwrap();
+                kcl_api::BasePathView::export_all(&config).unwrap();
+            } else {
+                kcl_api::BasePathView::export_all(&config).unwrap();
+                TagDeclarator::export_all(&config).unwrap();
+            }
+
+            for (path, expected) in [
+                (
+                    TagDeclarator::output_path().unwrap(),
+                    TagDeclarator::export_to_string(&config).unwrap(),
+                ),
+                (
+                    TagDeclaratorView::output_path().unwrap(),
+                    TagDeclaratorView::export_to_string(&config).unwrap(),
+                ),
+            ] {
+                assert_eq!(std::fs::read_to_string(output.path().join(path)).unwrap(), expected);
+            }
+        }
+    }
 
     #[test]
     fn test_human_friendly_type() {
@@ -1112,5 +1606,141 @@ mod tests {
             array_nested.human_friendly_type(),
             "an array of `[any; 2]` with 1 value".to_string()
         );
+    }
+
+    fn color_def() -> Arc<EnumTypeDef> {
+        Arc::new(
+            EnumTypeDef::new(
+                EnumTypeId::new(ModuleId::default(), "Color"),
+                vec!["Red".to_owned(), "Green".to_owned()],
+                false,
+            )
+            .unwrap(),
+        )
+    }
+
+    fn color_red() -> KclValue {
+        KclValue::Enum {
+            value: Box::new(EnumValue::new(color_def(), "Red", vec![])),
+        }
+    }
+
+    #[test]
+    fn enum_values_describe_themselves_by_name_and_variant() {
+        let red = color_red();
+
+        assert_eq!(red.human_friendly_type(), "a value of enum `Color`");
+        // Feature-tree and variable display use the qualified form.
+        assert_eq!(red.value_str(), Some("Color::Red".to_owned()));
+        assert!(red.show_variable_in_feature_tree());
+    }
+
+    /// The externally visible form of an enum value is its nominal identity,
+    /// never a representation of the variant. Pinning both view types keeps a
+    /// future `@repr` from leaking out of these surfaces by accident.
+    #[test]
+    fn enum_values_are_exposed_by_nominal_identity() {
+        let view = crate::execution::KclValueView::from(color_red());
+        assert_eq!(
+            view,
+            crate::execution::KclValueView::Enum {
+                enum_name: "Color".to_owned(),
+                variant: "Red".to_owned(),
+            }
+        );
+
+        let op = crate::execution::cad_op::op_from_kcl_value(&color_red());
+        assert_eq!(
+            op,
+            kcl_api::OpKclValue::Enum {
+                enum_name: "Color".to_owned(),
+                variant: "Red".to_owned(),
+            }
+        );
+    }
+
+    /// Serialization is the third such surface, and the one that reaches
+    /// `program_memory.snap`. A value holds its whole declaration, so this pins
+    /// that only the identity and the variant are written out: the declaration
+    /// will carry `@repr` values, and those must not appear here.
+    #[test]
+    fn enum_values_serialize_as_identity_and_variant() {
+        assert_eq!(
+            serde_json::to_value(color_red()).unwrap(),
+            serde_json::json!({
+                "type": "Enum",
+                "value": {
+                    "enum_id": { "module_id": 0, "declared_name": "Color" },
+                    "variant": "Red",
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn enum_declarations_carry_their_variants() {
+        let def = EnumTypeDef::new(
+            EnumTypeId::new(ModuleId::default(), "Color"),
+            vec!["Red".to_owned(), "Green".to_owned()],
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(def.variants(), ["Red", "Green"]);
+        assert!(def.has_variant("Red"));
+        assert!(!def.has_variant("Blue"));
+        // Identity is the declaration, not the variant set: an enum declaring
+        // the same variants elsewhere is a different type.
+        assert_ne!(
+            def.id(),
+            EnumTypeDef::new(
+                EnumTypeId::new(ModuleId::from_usize(1), "Color"),
+                vec!["Red".to_owned(), "Green".to_owned()],
+                false,
+            )
+            .unwrap()
+            .id()
+        );
+    }
+
+    #[test]
+    fn enum_rejects_duplicate_variant() {
+        let err = EnumTypeDef::new(
+            EnumTypeId::new(ModuleId::default(), "Color"),
+            vec!["Red".to_owned(), "Green".to_owned(), "Red".to_owned()],
+            false,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            err,
+            DuplicateVariant {
+                name: "Red".to_owned(),
+                first_index: 0,
+                duplicate_index: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn enum_reports_earliest_duplicate() {
+        // `Green` repeats at index 3 and `Red` at index 4. The caller reports one
+        // duplicate, so it must be the one the user reads first.
+        let err = EnumTypeDef::new(
+            EnumTypeId::new(ModuleId::default(), "Color"),
+            vec![
+                "Red".to_owned(),
+                "Green".to_owned(),
+                "Blue".to_owned(),
+                "Green".to_owned(),
+                "Red".to_owned(),
+            ],
+            false,
+        )
+        .unwrap_err();
+
+        assert_eq!(err.name, "Green");
+        assert_eq!(err.first_index, 1);
+        assert_eq!(err.duplicate_index, 3);
     }
 }

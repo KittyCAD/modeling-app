@@ -4,24 +4,23 @@ description: Variables in memory after executing pipe_as_arg.kcl
 ---
 {
   "cube": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "double": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "myCube": {
     "type": "Number",
     "value": 400.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "width": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   }
 }

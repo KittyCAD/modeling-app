@@ -9,11 +9,13 @@
     ```
 3. Commit the changes:
     ```bash
+    git checkout -b "release/VERSION_GOES_HERE"
     git add .
     git commit -m "Bump versions"
     ```
-4. Push the changes and get your PR approved.
-5. Publish the crates:
+4. Push the changes, get your PR approved, and merge it to main.
+5. Check out main, specifically at the commit from your merged PR. We want that commit exactly to get tagged as the release commit.
+6. Publish the crates:
     ```bash
     just publish-kcl {version}
     ```

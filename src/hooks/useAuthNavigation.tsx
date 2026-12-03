@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: authentication query forwarding and redirects (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
-import { generateSignInUrl } from '@src/routes/utils'
+import { useApp } from '@src/lib/boot'
 import {
   ALLOW_MOBILE_QUERY_PARAM,
   IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
@@ -9,7 +10,7 @@ import {
 import { isDesktop } from '@src/lib/isDesktop'
 import { isMobile } from '@src/lib/isMobile'
 import { PATHS } from '@src/lib/paths'
-import { useApp } from '@src/lib/boot'
+import { generateSignInUrl } from '@src/routes/utils'
 
 /**
  * A simple hook that listens to the auth state of the app and navigates

@@ -1,0 +1,160 @@
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import fsZds from '@src/lib/fs-zds'
+
+import { webSafePathSplit } from '@src/lib/pathUtils'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import ignore, { type Ignore } from 'ignore'
+
+export type GitignoreStackEntry = {
+  /** Relative path from project root to the directory containing this .gitignore */
+  directory: string
+  matcher: Ignore
+}
+
+export type GitignoreFs = {
+  join: (...strs: string[]) => string
+  relative: (...strs: string[]) => string
+  readFile: (src: string, options: { encoding: 'utf-8' }) => Promise<string>
+  ignoreReadError?: (error: unknown) => boolean
+}
+
+export type GitignoreFileEntry = {
+  relativePath: string
+  contents: string
+}
+
+/** Adapts coordinated file operations to the narrow gitignore reader API. */
+export function fileOperationsGitignoreFs(
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
+): GitignoreFs {
+  return {
+    join: fsZds.join,
+    relative: fsZds.relative,
+    readFile: async (path) => await readTextFile(fileOperations, path),
+  }
+}
+
+function toPosixPath(path: string): string {
+  return path.replace(/\\/g, '/')
+}
+
+function dirname(path: string): string {
+  const normalizedPath = toPosixPath(path)
+  const lastSlashIndex = normalizedPath.lastIndexOf('/')
+  return lastSlashIndex === -1 ? '' : normalizedPath.slice(0, lastSlashIndex)
+}
+
+function basename(path: string): string {
+  const normalizedPath = toPosixPath(path)
+  const lastSlashIndex = normalizedPath.lastIndexOf('/')
+  return lastSlashIndex === -1
+    ? normalizedPath
+    : normalizedPath.slice(lastSlashIndex + 1)
+}
+
+export function isPathIgnoredByGitignore(
+  stack: GitignoreStackEntry[],
+  pathRelativeToProjectRoot: string,
+  isDirectory: boolean
+): boolean {
+  const normalizedPath = toPosixPath(pathRelativeToProjectRoot)
+  let ignored = false
+
+  for (const { directory, matcher } of stack) {
+    if (directory) {
+      if (normalizedPath === directory) {
+        continue
+      }
+      if (!normalizedPath.startsWith(`${directory}/`)) {
+        continue
+      }
+    }
+
+    const pathFromGitignoreDir = directory
+      ? normalizedPath.slice(directory.length + 1)
+      : normalizedPath
+
+    if (!pathFromGitignoreDir) {
+      continue
+    }
+
+    const result = matcher.test(
+      isDirectory ? `${pathFromGitignoreDir}/` : pathFromGitignoreDir
+    )
+    if (result.ignored) ignored = true
+    else if (result.unignored) ignored = false
+  }
+
+  return ignored
+}
+
+export function createGitignoreStackFromFiles(
+  files: GitignoreFileEntry[]
+): GitignoreStackEntry[] {
+  return files
+    .filter((file) => basename(file.relativePath) === '.gitignore')
+    .map((file) => ({
+      directory: dirname(file.relativePath),
+      contents: file.contents,
+    }))
+    .toSorted((left, right) => {
+      const leftDepth = left.directory
+        ? webSafePathSplit(left.directory).length
+        : 0
+      const rightDepth = right.directory
+        ? webSafePathSplit(right.directory).length
+        : 0
+      return (
+        leftDepth - rightDepth || left.directory.localeCompare(right.directory)
+      )
+    })
+    .map(({ directory, contents }) => ({
+      directory,
+      matcher: ignore().add(contents),
+    }))
+}
+
+export async function readGitignoreStackEntryWithFs(
+  fs: GitignoreFs,
+  directoryPath: string,
+  projectRoot: string
+): Promise<GitignoreStackEntry | null> {
+  const gitignorePath = fs.join(directoryPath, '.gitignore')
+  try {
+    const content = await fs.readFile(gitignorePath, { encoding: 'utf-8' })
+    const directory = toPosixPath(fs.relative(projectRoot, directoryPath))
+    return {
+      directory: directory === '.' ? '' : directory,
+      matcher: ignore().add(content),
+    }
+  } catch (error) {
+    if (fs.ignoreReadError?.(error) === false) return Promise.reject(error)
+    return null
+  }
+}
+
+export async function createInitialGitignoreStackWithFs(
+  fs: GitignoreFs,
+  projectRoot: string
+): Promise<GitignoreStackEntry[]> {
+  const entry = await readGitignoreStackEntryWithFs(
+    fs,
+    projectRoot,
+    projectRoot
+  )
+  return entry ? [entry] : []
+}
+
+export async function appendGitignoreForDirectoryWithFs(
+  fs: GitignoreFs,
+  stack: GitignoreStackEntry[],
+  directoryPath: string,
+  projectRoot: string
+): Promise<GitignoreStackEntry[]> {
+  const entry = await readGitignoreStackEntryWithFs(
+    fs,
+    directoryPath,
+    projectRoot
+  )
+  return entry ? [...stack, entry] : stack
+}

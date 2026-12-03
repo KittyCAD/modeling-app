@@ -1,64 +1,159 @@
 // Sprocket Cassette
-// A sprocket cassette is a stack of individual sprockets that mount together on a splined hub to provide multiple gear ratios
-// Categories: Automotive
+// A sprocket cassette is a stack of sprockets on a splined hub for multiple gear ratios.
+// Categories: Automotive & Transportation; Mechanical Components
 
-// Set Units
-@settings(defaultLengthUnit = in)
+@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
 
-// Define parameters
-// #25 chain size
-chainPitch = 1 / 4
-rollerWidth = 3 / 32
-rollerDiameter = 0.13
-pinDiameter = 3 / 32
+chainPitch = 0.25in
+rollerWidth = 0.09375in
+rollerRadius = 0.065in
+flankRadius = chainPitch - rollerRadius
 shaftDiameter = 12mm
+shaftRadius = shaftDiameter / 2
+splineInnerRadius = shaftRadius - 0.01in
+sprocketThickness = rollerWidth / 2
+speedCount = 7
 
-// Define a function to create a sprocket with a specific number of teeth
-fn sprocket(@speed, nTeeth) {
-  pitchDiameter = chainPitch * 1 / sin(180deg / nTeeth)
+// Build one 20-degree spline module and pattern it into the shared cutter.
+splineSeed = sketch(on = offsetPlane(XZ, offset = -speedCount * rollerWidth)) {
+  outerArc = arc(
+    start = [shaftRadius, 0mm],
+    end = [
+      shaftRadius * cos(10deg),
+      shaftRadius * sin(10deg)
+    ],
+    center = [0mm, 0mm],
+  )
+  radialIn = line(
+    start = [
+      shaftRadius * cos(10deg),
+      shaftRadius * sin(10deg)
+    ],
+    end = [
+      splineInnerRadius * cos(10deg),
+      splineInnerRadius * sin(10deg)
+    ],
+  )
+  innerArc = arc(
+    start = [
+      splineInnerRadius * cos(10deg),
+      splineInnerRadius * sin(10deg)
+    ],
+    end = [
+      splineInnerRadius * cos(20deg),
+      splineInnerRadius * sin(20deg)
+    ],
+    center = [0mm, 0mm],
+  )
+  radialOut = line(
+    start = [
+      splineInnerRadius * cos(20deg),
+      splineInnerRadius * sin(20deg)
+    ],
+    end = [
+      shaftRadius * cos(20deg),
+      shaftRadius * sin(20deg)
+    ],
+  )
+}
+splineOutline = patternCircular2d(
+  splineSeed,
+  instances = 18,
+  center = [0mm, 0mm],
+  arcDegrees = 360deg,
+  rotateDuplicates = true,
+)
+splineRegion = region(segments = [
+  splineSeed.outerArc,
+  splineSeed.radialIn
+])
+splineCutter = extrude(splineRegion, length = speedCount * rollerWidth)
 
-  // Sketch the central mounting spine to be cut from each sprocket profile
-  spline = startSketchOn(XZ)
-    |> startProfile(at = [shaftDiameter / 2, 0])
-    |> arc(angleStart = 0, angleEnd = 10, radius = shaftDiameter / 2)
-    |> line(endAbsolute = polar(angle = 10deg, length = shaftDiameter / 2 - 0.01))
-    |> arc(angleStart = 10, angleEnd = 20, radius = shaftDiameter / 2 - 0.01)
-    |> line(endAbsolute = polar(angle = 20deg, length = shaftDiameter / 2))
-    |> patternCircular2d(instances = 360 / 20, center = [0, 0])
-    |> close()
+fn cassetteSprocket(@speed, nTeeth) {
+  toothPitch = 360deg / nTeeth
+  pitchRadius = chainPitch / (2 * sin(180deg / nTeeth))
+  rootEndAngle = 90deg + toothPitch
+  flankExitAngle = toothPitch + 28deg
 
-  // build the sprocket
-  sprocket = startSketchOn(offsetPlane(XZ, offset = -speed * rollerWidth))
-    |> startProfile(at = [
-         (pitchDiameter - rollerDiameter) / 2,
-         0
-       ])
-    |> arc(angleStart = 180, angleEnd = 90 + 360 / nTeeth, diameter = rollerDiameter)
-    |> tangentialArc(angle = 28deg, radius = chainPitch - (rollerDiameter / 2))
-    |> arc(interiorAbsolute = polar(angle = 170 / nTeeth, length = sqrt(lastSegX() ^ 2 + lastSegY() ^ 2)), endAbsolute = polar(angle = 180 / nTeeth, length = sqrt(lastSegX() ^ 2 + lastSegY() ^ 2)))
-    |> mirror2d(axis = X)
-    |> patternCircular2d(instances = nTeeth, center = [0, 0])
-    |> close()
-    |> subtract2d(tool = spline)
-    |> extrude(length = rollerWidth / 2)
+  rootEnd = [
+    pitchRadius + rollerRadius * cos(rootEndAngle),
+    rollerRadius * sin(rootEndAngle)
+  ]
+  flankCenter = [
+    rootEnd[0] - (flankRadius * sin(toothPitch)),
+    rootEnd[1] + flankRadius * cos(toothPitch)
+  ]
+  flankEnd = [
+    flankCenter[0] + flankRadius * sin(flankExitAngle),
+    flankCenter[1] - (flankRadius * cos(flankExitAngle))
+  ]
 
-  // Place a mounting spacer between each sprocket body
-  spacer = startSketchOn(sprocket, face = END)
-    |> circle(center = [0, 0], diameter = shaftDiameter * 1.3)
-    |> subtract2d(tool = circle(center = [0, 0], diameter = shaftDiameter))
-    |> extrude(length = rollerWidth / 2, method = NEW)
+  // Reflect the first half-tooth, then rotate it into the next tooth position.
+  flankEndMirrorNext = [
+    flankEnd[0] * cos(toothPitch) + flankEnd[1] * sin(toothPitch),
+    flankEnd[0] * sin(toothPitch) - (flankEnd[1] * cos(toothPitch))
+  ]
+  rootEndMirrorNext = [
+    rootEnd[0] * cos(toothPitch) + rootEnd[1] * sin(toothPitch),
+    rootEnd[0] * sin(toothPitch) - (rootEnd[1] * cos(toothPitch))
+  ]
+  flankCenterMirrorNext = [
+    flankCenter[0] * cos(toothPitch) + flankCenter[1] * sin(toothPitch),
+    flankCenter[0] * sin(toothPitch) - (flankCenter[1] * cos(toothPitch))
+  ]
+  rootEndNext = [
+    rootEnd[0] * cos(toothPitch) - (rootEnd[1] * sin(toothPitch)),
+    rootEnd[0] * sin(toothPitch) + rootEnd[1] * cos(toothPitch)
+  ]
+  rootCenterNext = [
+    pitchRadius * cos(toothPitch),
+    pitchRadius * sin(toothPitch)
+  ]
+
+  toothSeed = sketch(on = offsetPlane(XZ, offset = -speed * rollerWidth)) {
+    flankOut = arc(start = rootEnd, end = flankEnd, center = flankCenter)
+    tip = arc(start = flankEnd, end = flankEndMirrorNext, center = [0in, 0in])
+    flankIn = arc(start = flankEndMirrorNext, end = rootEndMirrorNext, center = flankCenterMirrorNext)
+    root = arc(
+      start = rootEndMirrorNext,
+      end = rootEndNext,
+      center = rootCenterNext,
+      direction = CW,
+    )
+  }
+  toothOutline = patternCircular2d(
+    toothSeed,
+    instances = nTeeth,
+    center = [0in, 0in],
+    arcDegrees = 360deg,
+    rotateDuplicates = true,
+  )
+  toothRegion = region(segments = [toothSeed.flankOut, toothSeed.tip])
+  blank = extrude(toothRegion, length = sprocketThickness)
+  splineTool = clone(splineCutter)
+  sprocket = subtract(blank, tools = splineTool)
+
+  // Each spacer fills the first half of this speed's axial interval.
+  spacerSketch = sketch(on = offsetPlane(XZ, offset = -(speed - 0.5) * rollerWidth)) {
+    outer = circle(start = [shaftRadius * 1.3, 0mm], center = [0mm, 0mm])
+    inner = circle(start = [shaftRadius, 0mm], center = [0mm, 0mm])
+  }
+  spacerRegion = region(segments = [spacerSketch.outer])
+  spacer = extrude(spacerRegion, length = sprocketThickness)
     |> appearance(color = "#0f0f0f")
 
-  return sprocket
+  hide(toothSeed)
+  hide(spacerSketch)
+  return [sprocket, spacer]
 }
 
-// Create a 7-speed cassette from 11 to 36 teeth
-reduce(
-  [11, 15, 19, 23, 27, 31, 36],
-  initial = 0_,
-  f = fn(@nTeeth, accum) {
-    // speed index is accum + 1 since accum starts at 0
-    sprocket(accum + 1, nTeeth = nTeeth)
-    return accum + 1
-  },
-)
+speed1 = cassetteSprocket(1, nTeeth = 11)
+speed2 = cassetteSprocket(2, nTeeth = 15)
+speed3 = cassetteSprocket(3, nTeeth = 19)
+speed4 = cassetteSprocket(4, nTeeth = 23)
+speed5 = cassetteSprocket(5, nTeeth = 27)
+speed6 = cassetteSprocket(6, nTeeth = 31)
+speed7 = cassetteSprocket(7, nTeeth = 36)
+
+hide(splineSeed)
+hide(splineCutter)

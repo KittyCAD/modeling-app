@@ -11,6 +11,7 @@ use kittycad_modeling_cmds::shared::Point3d;
 use kittycad_modeling_cmds::{self as kcmc};
 
 use super::DEFAULT_TOLERANCE_MM;
+use super::args::FromKclValue;
 use super::args::TyF64;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
@@ -21,12 +22,11 @@ use crate::execution::ModelingCmdMeta;
 use crate::execution::Sketch;
 use crate::execution::Solid;
 use crate::execution::types::ArrayLen;
-use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagNode;
 use crate::std::Args;
-use crate::std::args::FromKclValue;
 use crate::std::axis_or_reference::Axis2dOrEdgeReference;
+use crate::std::edge;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::do_post_extrude;
 
@@ -42,15 +42,24 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         ),
         exec_state,
     )?;
-    let axis = args.get_kw_arg(
-        "axis",
-        &RuntimeType::Union(vec![
-            RuntimeType::Primitive(PrimitiveType::Edge),
-            RuntimeType::Primitive(PrimitiveType::Axis2d),
-            RuntimeType::segment(),
-        ]),
-        exec_state,
-    )?;
+
+    // axis accepts: (1) Edge or Axis2d (legacy), or (2) an object with sideFaces (edge reference payload)
+    let axis_value: KclValue = args.get_kw_arg("axis", &RuntimeType::any(), exec_state)?;
+    let axis: Axis2dOrEdgeReference = if edge::is_edge_specifier_object(&axis_value) {
+        let spec = edge::parse_edge_specifier_value(&axis_value, &args)?;
+        let edge_reference =
+            edge::resolve_edge_specifier_with_adjacent_faces_or_tag_ids(&spec, exec_state, &args).await?;
+        Axis2dOrEdgeReference::EdgeSpecifier(edge_reference)
+    } else if let Some(axis_val) = Axis2dOrEdgeReference::from_kcl_val(&axis_value) {
+        axis_val
+    } else {
+        return Err(KclError::new_type(KclErrorDetails {
+            message: "axis must be an Edge, Axis2d, Segment, or an object with 'sideFaces' (edge reference)"
+                .to_string(),
+            source_ranges: vec![args.source_range],
+            backtrace: Default::default(),
+        }));
+    };
     let angle: Option<TyF64> = args.get_kw_arg_opt("angle", &RuntimeType::degrees(), exec_state)?;
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
     let tag_start = args.get_kw_arg_opt("tagStart", &RuntimeType::tag_decl(), exec_state)?;
@@ -80,7 +89,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         tag_start,
         tag_end,
         symmetric,
-        bidirectional_angle.map(|t| t.n),
+        bidirectional_angle,
         body_type,
         exec_state,
         args,
@@ -98,11 +107,21 @@ async fn inner_revolve(
     tag_start: Option<TagNode>,
     tag_end: Option<TagNode>,
     symmetric: Option<bool>,
-    bidirectional_angle: Option<f64>,
+    bidirectional_angle: Option<TyF64>,
     body_type: BodyType,
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
+    if let Axis2dOrEdgeReference::Axis { direction, .. } = &axis
+        && direction[0].unwrap_to_mm() == 0.0
+        && direction[1].unwrap_to_mm() == 0.0
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "The axis of revolution cannot be the zero vector.".to_owned(),
+            vec![args.source_range],
+        )));
+    }
+
     if let Some(angle) = angle {
         // Return an error if the angle is zero.
         // We don't use validate() here because we want to return a specific error message that is
@@ -115,6 +134,7 @@ async fn inner_revolve(
         }
     }
 
+    let bidirectional_angle = bidirectional_angle.map(|n| n.unwrap_to_degrees(exec_state, args.source_range));
     if let Some(bidirectional_angle) = bidirectional_angle {
         // Return an error if the angle is zero.
         // We don't use validate() here because we want to return a specific error message that is
@@ -162,7 +182,10 @@ async fn inner_revolve(
     let mut solids = Vec::new();
     for sketch in &sketches {
         let new_solid_id = exec_state.next_uuid();
-        let tolerance = tolerance.as_ref().map(|t| t.to_mm()).unwrap_or(DEFAULT_TOLERANCE_MM);
+        let tolerance = tolerance
+            .as_ref()
+            .map(|t| t.unwrap_to_mm())
+            .unwrap_or(DEFAULT_TOLERANCE_MM);
 
         let direction = match &axis {
             Axis2dOrEdgeReference::Axis { direction, origin } => {
@@ -174,13 +197,13 @@ async fn inner_revolve(
                                 .angle(angle)
                                 .target(sketch.id.into())
                                 .axis(Point3d {
-                                    x: direction[0].to_mm(),
-                                    y: direction[1].to_mm(),
+                                    x: direction[0].unwrap_to_mm(),
+                                    y: direction[1].unwrap_to_mm(),
                                     z: 0.0,
                                 })
                                 .origin(Point3d {
-                                    x: LengthUnit(origin[0].to_mm()),
-                                    y: LengthUnit(origin[1].to_mm()),
+                                    x: LengthUnit(origin[0].unwrap_to_mm()),
+                                    y: LengthUnit(origin[1].unwrap_to_mm()),
                                     z: LengthUnit(0.0),
                                 })
                                 .tolerance(LengthUnit(tolerance))
@@ -191,10 +214,16 @@ async fn inner_revolve(
                         ),
                     )
                     .await?;
-                glm::DVec2::new(direction[0].to_mm(), direction[1].to_mm())
+                glm::DVec2::new(direction[0].unwrap_to_mm(), direction[1].unwrap_to_mm())
             }
             Axis2dOrEdgeReference::Edge(edge) => {
                 let edge_id = edge.get_engine_id(exec_state, &args)?;
+                let source_range = args
+                    .labeled
+                    .get("axis")
+                    .map(|arg| arg.source_range)
+                    .unwrap_or(args.source_range);
+                edge::record_refactor_meta_for_consumed_edge(exec_state, edge_id, source_range, &args).await;
                 exec_state
                     .batch_modeling_cmd(
                         ModelingCmdMeta::from_args_id(exec_state, &args, new_solid_id),
@@ -203,6 +232,26 @@ async fn inner_revolve(
                                 .angle(angle)
                                 .target(sketch.id.into())
                                 .edge_id(edge_id)
+                                .tolerance(LengthUnit(tolerance))
+                                .opposite(opposite.clone())
+                                .body_type(body_type)
+                                .build(),
+                        ),
+                    )
+                    .await?;
+                //TODO: fix me! Need to be able to calculate this to ensure the path isn't colinear
+                glm::DVec2::new(0.0, 1.0)
+            }
+            Axis2dOrEdgeReference::EdgeSpecifier(edge_ref) => {
+                // New API: use EdgeReference directly
+                exec_state
+                    .batch_modeling_cmd(
+                        ModelingCmdMeta::from_args_id(exec_state, &args, new_solid_id),
+                        ModelingCmd::from(
+                            mcmd::RevolveAboutEdge::builder()
+                                .angle(angle)
+                                .target(sketch.id.into())
+                                .edge_reference(edge_ref.clone())
                                 .tolerance(LengthUnit(tolerance))
                                 .opposite(opposite.clone())
                                 .body_type(body_type)
@@ -324,21 +373,23 @@ pub async fn coerce_revolve_targets(
 
 #[cfg(test)]
 mod tests {
-    use kittycad_modeling_cmds::units::UnitLength;
+    use kcl_api::Expr;
+    use kcl_api::Number;
+    use kcl_api::ObjectId;
+    use kcl_api::Point2d;
+    use kcl_api::PointCtor;
+    use kcl_api::UnitLength;
 
     use super::*;
     use crate::execution::AbstractSegment;
+    use crate::execution::MockConfig;
     use crate::execution::Plane;
     use crate::execution::Segment;
     use crate::execution::SegmentKind;
     use crate::execution::SegmentRepr;
     use crate::execution::SketchSurface;
     use crate::execution::types::NumericType;
-    use crate::front::Expr;
-    use crate::front::Number;
-    use crate::front::ObjectId;
-    use crate::front::Point2d;
-    use crate::front::PointCtor;
+    use crate::execution::types::NumericTypeExt;
     use crate::parsing::ast::types::TagDeclarator;
     use crate::std::sketch::PlaneData;
 
@@ -400,5 +451,151 @@ mod tests {
             "{err:?}"
         );
         ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_revolve_rejects_axis_that_collapses_to_zero_in_2d() {
+        let code = r#"
+profile = startSketchOn(XZ)
+  |> startProfile(at = [10, 0])
+  |> line(end = [0, 10])
+  |> line(end = [-10, 0])
+  |> close()
+
+body = revolve(profile, axis = Z, angle = 90deg)
+"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let err = ctx.run_mock(&program, &MockConfig::default()).await.unwrap_err();
+        ctx.close().await;
+
+        assert!(
+            err.error
+                .message()
+                .contains("axis of revolution cannot be the zero vector"),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_revolve_accepts_nonzero_2d_axis() {
+        let code = r#"
+profile = startSketchOn(XZ)
+  |> startProfile(at = [10, 0])
+  |> line(end = [0, 10])
+  |> line(end = [-10, 0])
+  |> close()
+
+body = revolve(profile, axis = Y, angle = 90deg)
+"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let outcome = ctx.run_mock(&program, &MockConfig::default()).await;
+        ctx.close().await;
+
+        outcome.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn revolve_converts_bidirectional_angle_to_degrees() {
+        // https://github.com/KittyCAD/modeling-app/issues/14209
+        // Like `angle`, `bidirectionalAngle` must reach the engine in degrees,
+        // whatever unit it was written in.
+        for (bidirectional_angle, expected_degrees) in [
+            ("2rad", 2.0_f64.to_degrees()),
+            ("30deg", 30.0),
+            ("30", 30.0),
+            ("0.5rad", 0.5_f64.to_degrees()),
+        ] {
+            let code = format!(
+                r#"
+profile = startSketchOn(XZ)
+  |> startProfile(at = [10, 0])
+  |> line(end = [0, 10])
+  |> line(end = [-10, 0])
+  |> close()
+
+body = revolve(profile, axis = Y, angle = 90deg, bidirectionalAngle = {bidirectional_angle})
+"#
+            );
+            let result = crate::execution::parse_execute(&code).await.unwrap();
+            let opposite = result
+                .root_module_artifact_commands()
+                .iter()
+                .find_map(|artifact_command| match &artifact_command.command {
+                    ModelingCmd::Revolve(command) => Some(command.opposite.clone()),
+                    _ => None,
+                })
+                .expect("expected revolve() to send a Revolve command");
+
+            let Opposite::Other(actual) = opposite else {
+                panic!("bidirectionalAngle = {bidirectional_angle}: expected an opposite angle, got {opposite:?}");
+            };
+            assert!(
+                (actual.to_degrees() - expected_degrees).abs() < 1e-9,
+                "bidirectionalAngle = {bidirectional_angle}: expected {expected_degrees} deg, got {} deg",
+                actual.to_degrees()
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn revolve_checks_bidirectional_angle_range_in_degrees() {
+        // 7rad is about 401 degrees, which is out of range. Before the fix it
+        // was read as 7 degrees and accepted.
+        let code = r#"
+profile = startSketchOn(XZ)
+  |> startProfile(at = [10, 0])
+  |> line(end = [0, 10])
+  |> line(end = [-10, 0])
+  |> close()
+
+body = revolve(profile, axis = Y, angle = 90deg, bidirectionalAngle = 7rad)
+"#;
+        let Err(err) = crate::execution::parse_execute(code).await else {
+            panic!("expected bidirectionalAngle = 7rad to be rejected as out of range");
+        };
+        assert!(
+            err.message()
+                .contains("Expected bidirectional angle to be between -360 and 360"),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn revolve_panic_with_direction_unknown_units() {
+        // Regression test for https://github.com/KittyCAD/modeling-app/issues/14328
+        for code in [
+            // Case with non-length units in direction
+            r#"@settings(kclVersion = 2.0)
+profile = sketch(on = XY) {
+  circle1 = circle(center = [10mm, 0mm], start = [11mm, 0mm])
+}
+body = revolve(region(segments = [profile.circle1]),
+axis = { direction = [0, 1rad], origin = [1mm, 0mm] })
+"#,
+            // Case with non-length units in origin
+            r#"@settings(kclVersion = 2.0)
+profile = sketch(on = XY) {
+  circle1 = circle(center = [10mm, 0mm], start = [11mm, 0mm])
+}
+body = revolve(region(segments = [profile.circle1]),
+axis = { direction = [0, 1], origin = [1mm + 1deg, 0mm] })
+"#,
+        ] {
+            let program = crate::Program::parse_no_errs(code).unwrap();
+            let ctx = ExecutorContext::new_mock(None).await;
+            let outcome = ctx.run_mock(&program, &crate::MockConfig::default()).await;
+            ctx.close().await;
+            let err = outcome.expect_err("This should not have passed").error;
+            let KclError::Type { details } = err else {
+                panic!("Expected Type error, got {err}");
+            };
+            // Error message should be something like
+            // axis must be an Edge, Axis2d, Segment, or an object with 'sideFaces' (edge reference)
+            assert!(details.message.contains("Edge"));
+            assert!(details.message.contains("Axis2d"));
+            assert!(details.message.contains("Segment"));
+        }
     }
 }

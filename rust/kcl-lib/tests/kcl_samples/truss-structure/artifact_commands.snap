@@ -33,6 +33,15 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -81,11 +90,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -3048.0,
+            "x": -1524.0,
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -98,11 +107,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": -1524.0,
             "y": 304.79999999999995,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -116,7 +125,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": 1015.4528710282178,
+            "y": 1015.4528710206,
             "z": 0.0
           },
           "relative": false
@@ -144,31 +153,17 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 1524.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -188,13 +183,6 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
@@ -218,7 +206,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 50.8,
-            "y": 913.8528710282178,
+            "y": 913.8528710206,
             "z": 0.0
           },
           "relative": false
@@ -235,7 +223,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 1422.3999999999999,
-            "y": 274.2652871028218,
+            "y": 274.26528710459996,
             "z": 0.0
           },
           "relative": false
@@ -246,31 +234,17 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 1422.3999999999999,
+            "y": 101.6,
+            "z": 0.0
+          },
+          "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -290,13 +264,6 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
@@ -320,7 +287,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": -50.8,
-            "y": 913.8528710282178,
+            "y": 913.8528710206,
             "z": 0.0
           },
           "relative": false
@@ -337,7 +304,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": -1422.3999999999999,
-            "y": 274.26528710282207,
+            "y": 274.26528710459996,
             "z": 0.0
           },
           "relative": false
@@ -348,44 +315,30 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -1422.3999999999999,
+            "y": 101.6,
+            "z": 0.0
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": true,
+        "version": "V1"
       }
     },
     {
@@ -479,20 +432,6 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -550,11 +489,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 549.9261314031186,
-            "y": 317.49999999999994,
+            "x": 575.3261314129999,
+            "y": 673.0999999999999,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -567,11 +506,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 115.10108895365452,
-            "y": -53.67251924106883,
+            "x": 690.427220362,
+            "y": 619.4274807513999,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -585,7 +524,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 25.4,
-            "y": 235.4738360675195,
+            "y": 235.4738360618,
             "z": 0.0
           },
           "relative": false
@@ -596,8 +535,30 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 25.4,
+            "y": 355.59999999999997,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -723,11 +684,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -549.9261314031186,
-            "y": 317.49999999999994,
+            "x": -575.3261314129999,
+            "y": 673.0999999999999,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -740,11 +701,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -115.10108895365455,
-            "y": -53.672519241068805,
+            "x": -690.427220362,
+            "y": 619.4274807513999,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -758,7 +719,7 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": -25.4,
-            "y": 235.4738360675197,
+            "y": 235.4738360618,
             "z": 0.0
           },
           "relative": false
@@ -769,8 +730,30 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -25.4,
+            "y": 355.59999999999997,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -839,32 +822,6 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "boolean_union",
-        "solid_ids": [
-          "[uuid]",
-          "[uuid]"
-        ],
-        "separate_bodies": false,
-        "tolerance": 0.0000001
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "boolean_union",
-        "solid_ids": [
-          "[uuid]",
-          "[uuid]"
-        ],
-        "separate_bodies": false,
-        "tolerance": 0.0000001
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "make_plane",
         "origin": {
           "x": 0.0,
@@ -884,20 +841,6 @@ description: Artifact commands truss-structure.kcl
         "size": 100.0,
         "clobber": false,
         "hide": false
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
       }
     },
     {
@@ -962,10 +905,10 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 48.26,
-            "y": 0.0,
+            "y": -1524.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -978,11 +921,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": 76.19999999999999,
+            "x": 48.26,
+            "y": -1447.8,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1007,8 +950,92 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": -1524.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "enable_sketch_mode",
+        "entity_id": "[uuid]",
+        "ortho": false,
+        "animated": false,
+        "adjust_camera": false,
+        "planar_normal": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extrude",
+        "target": "[uuid]",
+        "distance": -1221.74,
+        "faces": null,
+        "opposite": "None",
+        "extrude_method": "merge",
+        "body_type": "solid"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_bring_to_front",
+        "object_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_extrusion_face_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_adjacency_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
       }
     },
     {
@@ -1073,10 +1100,10 @@ description: Artifact commands truss-structure.kcl
           "type": "line",
           "end": {
             "x": 48.26,
-            "y": 0.0,
+            "y": 1524.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1089,11 +1116,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -76.19999999999999,
+            "x": 48.26,
+            "y": 1447.8,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1118,23 +1145,16 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 1524.0,
+            "z": 0.0
+          },
+          "relative": false
         }
       }
     },
@@ -1142,46 +1162,13 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extrude",
-        "target": "[uuid]",
-        "distance": -1221.74,
-        "faces": null,
-        "opposite": "None",
-        "extrude_method": "merge",
-        "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_bring_to_front",
-        "object_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_extrusion_face_info",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_adjacency_info",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]"
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1253,18 +1240,8 @@ description: Artifact commands truss-structure.kcl
         "type": "boolean_union",
         "solid_ids": [
           "[uuid]",
-          "[uuid]"
-        ],
-        "separate_bodies": false,
-        "tolerance": 0.0000001
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "boolean_union",
-        "solid_ids": [
+          "[uuid]",
+          "[uuid]",
           "[uuid]",
           "[uuid]"
         ],
@@ -1370,6 +1347,15 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1397,7 +1383,7 @@ description: Artifact commands truss-structure.kcl
         "path": "[uuid]",
         "to": {
           "x": 0.0,
-          "y": 990.0528710282177,
+          "y": 990.0528710206,
           "z": 0.0
         }
       }
@@ -1418,93 +1404,8 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 34.53032668609636,
-            "y": -16.101755772320647,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 0.0,
-            "y": -38.099999999999994,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -34.53032668609636,
-            "y": 16.10175577232065,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -34.530326686096366,
-            "y": -16.10175577232064,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 0.0,
-            "y": 38.099999999999994,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 0.0,
-            "y": 990.0528710282177,
+            "x": 34.5303266974,
+            "y": 973.9511152637999,
             "z": 0.0
           },
           "relative": false
@@ -1515,8 +1416,98 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 34.5303266974,
+            "y": 935.8511152637999,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 951.9528710206,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -34.5303266974,
+            "y": 935.8511152637999,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -34.5303266974,
+            "y": 973.9511152637999,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 990.0528710206,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1650,6 +1641,15 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1698,11 +1698,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -50.8,
+            "x": -1511.3,
+            "y": 241.29999999999998,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1715,11 +1715,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 76.19999999999999,
-            "y": 0.0,
+            "x": -1435.1,
+            "y": 241.29999999999998,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1732,11 +1732,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": 50.8,
+            "x": -1435.1,
+            "y": 292.09999999999997,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1744,8 +1744,51 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -1511.3,
+            "y": 292.09999999999997,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "make_plane",
+        "origin": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "x_axis": {
+          "x": 0.0,
+          "y": -1.0,
+          "z": 0.0
+        },
+        "y_axis": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "size": 60.0,
+        "clobber": false,
+        "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -1800,11 +1843,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -50.8,
+            "x": 1524.0,
+            "y": 241.29999999999998,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1817,11 +1860,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -76.19999999999999,
-            "y": 0.0,
+            "x": 1447.8,
+            "y": 241.29999999999998,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1834,11 +1877,11 @@ description: Artifact commands truss-structure.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": 50.8,
+            "x": 1447.8,
+            "y": 292.09999999999997,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1846,8 +1889,43 @@ description: Artifact commands truss-structure.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 1524.0,
+            "y": 292.09999999999997,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -2052,6 +2130,78 @@ description: Artifact commands truss-structure.kcl
             }
           ]
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     }
   ]

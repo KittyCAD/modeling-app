@@ -1,7 +1,7 @@
 // Global parameters for the walkie talkie
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
 
 // body
 export height = 4

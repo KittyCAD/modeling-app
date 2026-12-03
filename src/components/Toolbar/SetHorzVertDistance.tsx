@@ -5,27 +5,27 @@ import {
   GetInfoModal,
   createInfoModal,
 } from '@src/components/SetHorVertDistanceModal'
+import type { KclManager } from '@src/lang/KclManager'
 import { createLiteral, createVariableDeclaration } from '@src/lang/create'
 import { toolTips } from '@src/lang/langHelpers'
 import { getNodeFromPath } from '@src/lang/queryAst'
 import { isSketchVariablesLinked } from '@src/lang/std/sketchConstraints'
-import type { PathToNodeMap } from '@src/lang/util'
 import {
   getTransformInfos,
   isExprBinaryPart,
   transformSecondarySketchLinesTagFirst,
 } from '@src/lang/std/sketchcombos'
 import type { TransformInfo } from '@src/lang/std/stdTypes'
+import type { PathToNodeMap } from '@src/lang/util'
 import {
-  isPathToNode,
   type Expr,
   type Program,
   type VariableDeclarator,
+  isPathToNode,
 } from '@src/lang/wasm'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { KclManager } from '@src/lang/KclManager'
 import { cleanErrs, err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 const getModalInfo = createInfoModal(GetInfoModal)
 
@@ -48,7 +48,7 @@ export function horzVertDistanceInfo({
   const _nodes = selectionRanges.graphSelections.map(({ codeRef }) => {
     const tmp = getNodeFromPath<Expr>(
       kclManager.ast,
-      codeRef.pathToNode,
+      codeRef?.pathToNode ?? [],
       wasmInstance
     )
     if (err(tmp)) return tmp
@@ -62,7 +62,7 @@ export function horzVertDistanceInfo({
   const _varDecs = selectionRanges.graphSelections.map(({ codeRef }) => {
     const tmp = getNodeFromPath<VariableDeclarator>(
       kclManager.ast,
-      codeRef.pathToNode,
+      codeRef?.pathToNode ?? [],
       wasmInstance,
       'VariableDeclarator'
     )

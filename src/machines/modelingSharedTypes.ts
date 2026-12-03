@@ -1,22 +1,29 @@
-import type { EntityType, Point2d } from '@kittycad/lib'
-import type { MachineManager } from '@src/lib/MachineManager'
-import type { PathToNode } from '@src/lang/wasm'
-import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
-import type { DefaultPlaneStr } from '@src/lib/planes'
-import type { Coords2d } from '@src/lang/util'
+import type {
+  EntityReference as SdkEntityReference,
+  EntityType,
+  Point2d,
+  RegionGetResolvableIntersectionInfo,
+} from '@kittycad/lib'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
-import type { Setting } from '@src/lib/settings/initialSettings'
-import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
-import type { KclManager } from '@src/lang/KclManager'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type RustContext from '@src/lib/rustContext'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { KclManager } from '@src/lang/KclManager'
+import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
+import type { Coords2d } from '@src/lang/util'
+import type { PathToNode } from '@src/lang/wasm'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { DefaultPlaneStr } from '@src/lib/planes'
+import type { LegacyProjectMetadata } from '@src/lib/project'
+import type RustContext from '@src/lib/rustContext'
+import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { Project } from '@src/lib/project'
+import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 export type Axis = 'y-axis' | 'x-axis' | 'z-axis'
+
+export type EntityReference = SdkEntityReference
 
 export type DefaultPlaneSelection = {
   name: DefaultPlaneStr
@@ -31,12 +38,21 @@ export type EnginePrimitiveSelection = {
   primitiveType: EntityType
 }
 
-export interface EngineRegionSelection {
+type EngineRegionSelectionBase = {
   type: 'engineRegion'
   id: string
-  point: Point2d
   sketchId: ArtifactId
 }
+
+export type EngineRegionSelection =
+  | (EngineRegionSelectionBase & {
+      point: Point2d
+      resolvableIntersectionInfo?: never
+    })
+  | (EngineRegionSelectionBase & {
+      point?: never
+      resolvableIntersectionInfo: RegionGetResolvableIntersectionInfo
+    })
 
 export type NonCodeSelection =
   | Axis
@@ -44,9 +60,33 @@ export type NonCodeSelection =
   | EnginePrimitiveSelection
   | EngineRegionSelection
 
+/**
+ * Shape of edgeRef when parsed from op args. KCL uses camelCase (sideFaces, endFaces);
+ * op args may also contain snake_case from API. Use when reading so TS enforces
+ * valid keys (not faces/disambiguators).
+ */
+export type EdgeRefFromOpArgs = {
+  side_faces?: unknown
+  sideFaces?: unknown
+  end_faces?: unknown
+  endFaces?: unknown
+  index?: unknown
+}
+
+/** Engine-provided primitive topology used when an entity cannot be referenced through tagged artifact lineage. */
+export type EngineTopologyFallback = {
+  parentId: string
+  primitiveIndex: number
+}
+
 export interface Selection {
+  entityRef?: EntityReference
   artifact?: Artifact
-  codeRef: CodeRef
+  codeRef?: CodeRef
+  /** From query_entity_type_with_point reference.topology_fallback; carried only on graphSelections rows. */
+  engineTopologyFallback?: EngineTopologyFallback
+  engineEntityId?: ArtifactId
+  patternIndex?: number
 }
 
 export type Selections = {
@@ -57,7 +97,7 @@ export type Selections = {
 export type SetSelections =
   | {
       selectionType: 'singleCodeCursor'
-      selection?: Selection
+      selection: Selection
       scrollIntoView?: boolean
     }
   | {
@@ -116,6 +156,7 @@ export interface SketchDetails {
   origin: [number, number, number]
   // face id or plane id, both are strings
   animateTargetId?: string
+  animateTargetIsFace?: boolean
   // this is the expression that was added when as sketch tool was used but not completed
   // i.e first click for the center of the circle, but not the second click for the radius
   // we added a circle to editor, but they bailed out early so we should remove it, set to -1 to ignore
@@ -147,7 +188,7 @@ export interface SegmentOverlays {
 export interface EdgeCutInfo {
   type: 'edgeCut'
   tagName: string
-  subType: 'base' | 'opposite' | 'adjacent'
+  subType: 'base' | 'opposite' | 'adjacent' | 'previousAdjacent'
 }
 
 export interface CapInfo {
@@ -163,6 +204,9 @@ export type ExtrudeFacePlane = {
   faceInfo:
     | {
         type: 'wall'
+      }
+    | {
+        type: 'primitiveFace'
       }
     | CapInfo
     | EdgeCutInfo
@@ -208,7 +252,6 @@ export type SegmentOverlayPayload =
 export interface Store {
   videoElement?: HTMLVideoElement
   cameraProjection?: Setting<CameraProjectionType>
-  useSketchSolveMode?: Setting<boolean>
   defaultUnit?: Setting<BaseUnit>
 }
 
@@ -234,7 +277,8 @@ export type ModelingMachineInput = {
   wasmInstance: ModuleType
   commandBarActor: CommandBarActorType
   fileName?: string
-  projectRef?: { current: Project | undefined }
+  projectRef?: { current: LegacyProjectMetadata | undefined }
+  canExportSolidWorks?: () => boolean
   store?: Store
 }
 export type ModelingMachineInternalContext = {

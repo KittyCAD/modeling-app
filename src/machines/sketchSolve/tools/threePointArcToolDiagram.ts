@@ -51,6 +51,13 @@ export const machine = setup({
     },
   },
   actors: {
+    addFirstDraftPoint: fromPromise(
+      async (args: Parameters<typeof addDraftPointActor>[0]) => {
+        if (!('error' in args.input))
+          await args.input.rustContext.prepareForSketchInsertion()
+        return addDraftPointActor(args)
+      }
+    ),
     addDraftPoint: fromPromise(addDraftPointActor),
     createArc: fromPromise(createArcActor),
     finalizeArc: fromPromise(finalizeArcActor),
@@ -59,6 +66,7 @@ export const machine = setup({
   context: ({ input }): ToolContext => ({
     startPoint: undefined,
     startPointId: undefined,
+    firstClickSnapTarget: undefined,
     throughPoint: undefined,
     throughPointId: undefined,
     arcId: undefined,
@@ -98,7 +106,7 @@ export const machine = setup({
 
     'Adding first point': {
       invoke: {
-        src: 'addDraftPoint',
+        src: 'addFirstDraftPoint',
         input: ({ event, context }) => {
           assertEvent(event, 'add point')
           return {
@@ -247,10 +255,11 @@ export const machine = setup({
             arcId: context.arcId,
             startPoint: context.startPoint,
             startPointId: context.startPointId,
+            firstClickSnapTarget: context.firstClickSnapTarget,
             throughPoint: context.throughPoint,
             throughPointId: context.throughPointId,
             endPoint: event.data,
-            endSnapTarget: event.snapTarget,
+            lastClickSnapTarget: event.snapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,
             sketchId: context.sketchId,
@@ -275,6 +284,7 @@ export const machine = setup({
               assign({
                 startPoint: undefined,
                 startPointId: undefined,
+                firstClickSnapTarget: undefined,
                 throughPoint: undefined,
                 throughPointId: undefined,
                 arcId: undefined,

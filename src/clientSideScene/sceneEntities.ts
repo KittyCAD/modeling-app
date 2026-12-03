@@ -22,10 +22,10 @@ import { radToDeg } from 'three/src/math/MathUtils'
 import type { GetSketchModePlane } from '@kittycad/lib'
 import type { CallExpressionKw } from '@rust/kcl-lib/bindings/CallExpressionKw'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { Path } from '@rust/kcl-lib/bindings/Path'
+import type { PathView as Path } from '@rust/kcl-lib/bindings/PathView'
 import type { PipeExpression } from '@rust/kcl-lib/bindings/PipeExpression'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
-import type { Sketch } from '@rust/kcl-lib/bindings/Sketch'
+import type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { VariableDeclaration } from '@rust/kcl-lib/bindings/VariableDeclaration'
 import type { VariableDeclarator } from '@rust/kcl-lib/bindings/VariableDeclarator'
@@ -70,6 +70,11 @@ import type {
 } from '@src/clientSideScene/sceneInfra'
 
 import { InfiniteGridRenderer } from '@src/clientSideScene/InfiniteGridRenderer'
+import {
+  getGridScaleFactor,
+  snapPointToGrid,
+} from '@src/clientSideScene/gridUtils'
+import { disposeGroupChildren } from '@src/clientSideScene/sceneHelpers'
 import {
   ANGLE_SNAP_THRESHOLD_DEGREES,
   ARROWHEAD,
@@ -117,6 +122,7 @@ import {
 } from '@src/lang/modifyAst'
 import { mutateAstWithTagForSketchSegment } from '@src/lang/modifyAst/tagManagement'
 import {
+  artifactToEntityRef,
   getNodeFromPath,
   getPathNormalisedForTruncatedAst,
 } from '@src/lang/queryAst'
@@ -128,6 +134,7 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type { Coords2d } from '@src/lang/util'
 
+import type { EntityReference } from '@src/machines/modelingSharedTypes'
 import {
   addCallExpressionsToPipe,
   addCloseToPipe,
@@ -152,12 +159,10 @@ import {
   updateRectangleSketch,
 } from '@src/lib/rectangleTool'
 import type RustContext from '@src/lib/rustContext'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type {
-  DefaultPlane,
-  ExtrudeFacePlane,
-  OffsetPlane,
-} from '@src/machines/modelingSharedTypes'
+import {
+  type getEventForSegmentSelection as getEventForSegmentSelectionFn,
+  type updateExtraSegments as updateExtraSegmentsFn,
+} from '@src/lib/selections'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { Themes, getResolvedTheme } from '@src/lib/theme'
 import { getThemeColorForThreeJs } from '@src/lib/theme'
@@ -169,6 +174,13 @@ import {
   normalizeVec,
   subVec,
 } from '@src/lib/utils2d'
+import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  DefaultPlane,
+  ExtrudeFacePlane,
+  OffsetPlane,
+} from '@src/machines/modelingSharedTypes'
 import type {
   SegmentOverlayPayload,
   SketchDetails,
@@ -176,18 +188,26 @@ import type {
   SketchTool,
 } from '@src/machines/modelingSharedTypes'
 import { calculateIntersectionOfTwoLines } from 'sketch-helpers'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import {
-  type updateExtraSegments as updateExtraSegmentsFn,
-  type getEventForSegmentSelection as getEventForSegmentSelectionFn,
-} from '@src/lib/selections'
 
-import type { ConnectionManager } from '@src/network/connectionManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 type DraftSegment = 'line' | 'tangentialArc'
 
 type Vec3Array = [number, number, number]
+
+function setAxisVisualVisibility(axis: Object3D | undefined, visible: boolean) {
+  if (
+    !(axis instanceof Mesh) ||
+    !(axis.material instanceof MeshBasicMaterial)
+  ) {
+    return
+  }
+
+  // Keep the mesh raycastable while hiding only its rendered material.
+  axis.visible = true
+  axis.material.visible = visible
+}
 
 // This singleton Class is responsible for all of the things the user sees and interacts with.
 // That mostly mean sketch elements.
@@ -226,12 +246,8 @@ export class SceneEntities {
     this.sketchSolveGroup = SceneEntities.createSketchSolveGroup(
       this.sceneInfra
     )
-    this.sceneInfra.camControls.cameraChange.add(() => {
-      this.onCamChange().catch(reportRejection)
-    })
-    this.sceneInfra.baseUnitChange.add(() => {
-      this.onCamChange().catch(reportRejection)
-    })
+    this.sceneInfra.camControls.cameraChange.add(this.refreshCamera)
+    this.sceneInfra.baseUnitChange.add(this.refreshCamera)
   }
 
   /**
@@ -258,10 +274,35 @@ export class SceneEntities {
 
     this.sketchSolveGroup.setRotationFromQuaternion(quaternion)
     this.sketchSolveGroup.position.copy(new Vector3(...origin))
+
+    this.createSketchAxis(zAxis, yAxis, origin)
+  }
+
+  private disposed = false
+  private refreshCamera = () => {
+    this.onCamChange().catch(reportRejection)
+  }
+
+  /** Release geometry and subscriptions acquired by this manager when its borrowed scene outlives it. */
+  dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    this.sceneInfra.camControls.cameraChange.remove(this.refreshCamera)
+    this.sceneInfra.baseUnitChange.remove(this.refreshCamera)
+    this.tearDownSketch({ removeAxis: true })
+    disposeGroupChildren(this.sketchSolveGroup)
+    this.sketchSolveGroup.removeFromParent()
+    this.intersectionPlane.removeFromParent()
+    this.intersectionPlane.geometry.dispose()
+    const materials = isArray(this.intersectionPlane.material)
+      ? this.intersectionPlane.material
+      : [this.intersectionPlane.material]
+    materials.forEach((material) => material.dispose())
   }
 
   onCamChange = async () => {
     const wasmInstance = await this.kclManager.wasmInstancePromise
+    if (this.disposed) return
     const orthoFactor = orthoScale(this.sceneInfra.camControls.camera)
     const callbacks: (() => SegmentOverlayPayload | null)[] = []
     Object.values(this.activeSegments).forEach((segment, _index) => {
@@ -361,7 +402,7 @@ export class SceneEntities {
         sceneInfra: this.sceneInfra,
         wasmInstance,
       })
-      callBack && !err(callBack) && callbacks.push(callBack)
+      if (callBack && !err(callBack)) callbacks.push(callBack)
       if (segment.name === PROFILE_START) {
         segment.scale.set(factor, factor, factor)
         const startProfileCallBack: () => SegmentOverlayPayload | null = () => {
@@ -384,14 +425,20 @@ export class SceneEntities {
       x?.scale.set(1, factor, 1)
       const y = this.axisGroup.getObjectByName(Y_AXIS)
       y?.scale.set(factor, 1, 1)
-      this.updateInfiniteGrid()
+      this.updateSketchGrid()
     }
     const draftPoint = this.getDraftPoint()
     if (draftPoint) {
       const scale = orthoFactor / this.sceneInfra.baseUnitMultiplier
       draftPoint.scale.set(scale, scale, scale)
     }
-    this.sceneInfra.overlayCallbacks(callbacks)
+    // Overlays only exist while editing a legacy sketch. Sending an empty update
+    // would still give the modeling machine a new snapshot every camera frame,
+    // which re-renders every useModelingContext() consumer, such as each Feature
+    // Tree and Bodies pane row, and drops the frame rate on large models.
+    if (callbacks.length > 0) {
+      this.sceneInfra.overlayCallbacks(callbacks)
+    }
   }
 
   private static createIntersectionPlane(sceneInfra: SceneInfra) {
@@ -424,6 +471,8 @@ export class SceneEntities {
     up: [number, number, number],
     sketchPosition?: [number, number, number]
   ) {
+    this.removeSketchGrid()
+
     const baseXColor = 0x000055
     const baseYColor = 0x550000
     const axisPixelWidth = 1.6
@@ -463,8 +512,9 @@ export class SceneEntities {
     yAxisMesh?.scale.set(factor, 1, 1)
 
     this.axisGroup.add(xAxisMesh, yAxisMesh, gridRenderer)
-    this.currentSketchQuaternion &&
+    if (this.currentSketchQuaternion) {
       this.axisGroup.setRotationFromQuaternion(this.currentSketchQuaternion)
+    }
 
     this.axisGroup.userData = { type: AXIS_GROUP }
     this.axisGroup.name = AXIS_GROUP
@@ -483,61 +533,66 @@ export class SceneEntities {
     }
     this.sceneInfra.scene.add(this.axisGroup)
 
-    this.updateInfiniteGrid()
+    this.updateSketchGrid()
   }
 
-  private updateInfiniteGrid() {
-    const camera = this.sceneInfra.camControls.camera
-    if (camera instanceof OrthographicCamera) {
-      const settings = this.getSettings?.()
-      if (settings) {
-        const gridRenderer = this.sceneInfra.scene
-          .getObjectByName(AXIS_GROUP)
-          ?.children.find((child) => child instanceof InfiniteGridRenderer)
-        if (gridRenderer) {
-          const majorGridSpacing =
-            settings.modeling.majorGridSpacing.current ?? 1
-          const minorGridsPerMajor =
-            settings.modeling.minorGridsPerMajor.current ?? 4
+  updateSketchGrid() {
+    const gridRenderer = this.axisGroup?.children.find(
+      (child) => child instanceof InfiniteGridRenderer
+    )
+    const settings = this.getSettings?.()
+    const showSketchGrid = settings?.modeling.showSketchGrid.current ?? false
+    const xAxis = this.axisGroup?.getObjectByName(X_AXIS)
+    const yAxis = this.axisGroup?.getObjectByName(Y_AXIS)
+    setAxisVisualVisibility(xAxis, showSketchGrid)
+    setAxisVisualVisibility(yAxis, showSketchGrid)
 
-          const viewportSize = this.sceneInfra.renderer.getDrawingBufferSize(
-            new Vector2()
-          )
-          // Choose grid colors based on app theme: dark = existing colors, light = subtle gray
-          const isLight =
-            getResolvedTheme(this.sceneInfra.theme) === Themes.Light
-          const majorColor: [number, number, number, number] = isLight
-            ? [0.3, 0.3, 0.3, 1.0]
-            : [0.7, 0.7, 0.7, 1.0]
-          const minorColor: [number, number, number, number] = isLight
-            ? [0.2, 0.2, 0.2, 1.0]
-            : [0.9, 0.9, 0.9, 1.0]
-
-          const pixelsPerBaseUnit = this.sceneInfra.getPixelsPerBaseUnit(camera)
-          const fixedSizeGrid = settings.modeling.fixedSizeGrid.current
-          const gridScaleFactor = getGridScaleFactor({
-            majorGridSpacing,
-            pixelsPerBaseUnit,
-            fixedSizeGrid,
-          })
-          gridRenderer.update(
-            camera,
-            [viewportSize.x, viewportSize.y],
-            pixelsPerBaseUnit,
-            gridScaleFactor,
-            {
-              majorGridSpacing,
-              minorGridsPerMajor,
-              majorColor,
-              minorColor,
-              fixedSizeGrid,
-            }
-          )
-        }
-      } else {
-        console.error('Settings not available for grid update')
-      }
+    if (!gridRenderer) {
+      return
     }
+    if (!settings) {
+      gridRenderer.visible = false
+      console.error('Settings not available for grid update')
+      return
+    }
+    if (!showSketchGrid) {
+      gridRenderer.visible = false
+      return
+    }
+
+    const majorGridSpacing = settings.modeling.majorGridSpacing.current ?? 1
+    const minorGridsPerMajor = settings.modeling.minorGridsPerMajor.current ?? 4
+
+    const camera = this.sceneInfra.camControls.camera
+    const viewportSize = this.sceneInfra.renderer.getDrawingBufferSize(
+      new Vector2()
+    )
+    // Choose grid colors based on app theme: dark = existing colors, light = subtle gray
+    const isLight = getResolvedTheme(this.sceneInfra.theme) === Themes.Light
+    const majorColor: [number, number, number, number] = isLight
+      ? [0.3, 0.3, 0.3, 1.0]
+      : [0.7, 0.7, 0.7, 1.0]
+    const minorColor: [number, number, number, number] = isLight
+      ? [0.2, 0.2, 0.2, 1.0]
+      : [0.9, 0.9, 0.9, 1.0]
+
+    const pixelsPerBaseUnit = gridRenderer.getPixelsPerBaseUnit(camera, [
+      viewportSize.x,
+      viewportSize.y,
+    ])
+    const fixedSizeGrid = settings.modeling.fixedSizeGrid.current
+    const gridScaleFactor = getGridScaleFactor({
+      majorGridSpacing,
+      pixelsPerBaseUnit,
+      fixedSizeGrid,
+    })
+    gridRenderer.update(camera, pixelsPerBaseUnit, gridScaleFactor, {
+      majorGridSpacing,
+      minorGridsPerMajor,
+      majorColor,
+      minorColor,
+      fixedSizeGrid,
+    })
   }
 
   getDraftPoint() {
@@ -558,7 +613,7 @@ export class SceneEntities {
     const draftPointGroup = new Group()
     this.draftPointGroups.push(draftPointGroup)
     draftPointGroup.name = DRAFT_POINT_GROUP
-    origin && draftPointGroup.position.set(...origin)
+    if (origin) draftPointGroup.position.set(...origin)
     if (!yAxis) {
       console.error('No sketch quaternion or sketch details found')
       return
@@ -611,32 +666,34 @@ export class SceneEntities {
       return { point, snapped: false }
     }
 
-    const minorsPerMajor = settings.modeling.minorGridsPerMajor.current
-    const snapsPerMinor = settings.modeling.snapsPerMinor.current
-
-    let gridScaleFactor = 1
-    if (this.sceneInfra.camControls.camera instanceof OrthographicCamera) {
-      const pixelsPerBaseUnit = this.sceneInfra.getPixelsPerBaseUnit(
-        this.sceneInfra.camControls.camera
+    const camera = this.sceneInfra.camControls.camera
+    const gridRenderer = this.axisGroup?.children.find(
+      (child) => child instanceof InfiniteGridRenderer
+    )
+    let pixelsPerBaseUnit = 1
+    let fixedSizeGrid = settings.modeling.fixedSizeGrid.current
+    if (gridRenderer) {
+      const viewportSize = this.sceneInfra.renderer.getDrawingBufferSize(
+        new Vector2()
       )
-      const fixedSizeGrid = settings.modeling.fixedSizeGrid.current
-      gridScaleFactor = getGridScaleFactor({
-        majorGridSpacing: settings.modeling.majorGridSpacing.current,
-        pixelsPerBaseUnit,
-        fixedSizeGrid,
-      })
+      pixelsPerBaseUnit = gridRenderer.getPixelsPerBaseUnit(camera, [
+        viewportSize.x,
+        viewportSize.y,
+      ])
+    } else if (camera instanceof OrthographicCamera) {
+      pixelsPerBaseUnit = this.sceneInfra.getPixelsPerBaseUnit(camera)
     } else {
-      console.error("Camera is not orthographic, can't snap to grid")
+      console.error("Sketch grid isn't available, can't scale grid snapping")
+      fixedSizeGrid = true
     }
 
-    const multiplier = (minorsPerMajor * snapsPerMinor) / gridScaleFactor
-    return {
-      point: [
-        Math.round(point[0] * multiplier) / multiplier,
-        Math.round(point[1] * multiplier) / multiplier,
-      ],
-      snapped: true,
-    }
+    return snapPointToGrid(point, {
+      majorGridSpacing: settings.modeling.majorGridSpacing.current,
+      minorGridsPerMajor: settings.modeling.minorGridsPerMajor.current,
+      snapsPerMinor: settings.modeling.snapsPerMinor.current,
+      pixelsPerBaseUnit,
+      fixedSizeGrid,
+    })
   }
 
   setupNoPointsListener({
@@ -804,6 +861,11 @@ export class SceneEntities {
         const { modifiedAst } = inserted
 
         await this.kclManager.updateAst(modifiedAst, false)
+        await this.kclManager.updateEditorWithAstAndWriteToFile(modifiedAst, {
+          shouldAddToHistory: false,
+          shouldWriteToDisk: false,
+          allowProgrammaticDocumentChanges: true,
+        })
 
         // Now perform the caller-specified action
         afterClick(args, {
@@ -860,7 +922,7 @@ export class SceneEntities {
     })
 
     const group = new Group()
-    position && group.position.set(...position)
+    if (position) group.position.set(...position)
     group.userData = {
       type: SKETCH_GROUP_SEGMENTS,
       pathToNode: sketchEntryNodePath,
@@ -941,12 +1003,12 @@ export class SceneEntities {
           index >= draftExpressionsIndices.start &&
           // the following line is not robust to sketches defined within a function
           sketchInfo.pathToNode[1][0] === sketchEntryNodePath[1][0]
-        const isSelected = selectionRanges?.graphSelections.some((selection) =>
-          isOverlap(
-            selection?.codeRef?.range,
-            sourceRangeFromRust(segment.__geoMeta.sourceRange)
-          )
-        )
+        const segRange = segment.__geoMeta?.sourceRange
+        const isSelected = selectionRanges?.graphSelections.some((sel) => {
+          const selRange = sel?.codeRef?.range
+          if (!selRange || !segRange) return false
+          return isOverlap(selRange, sourceRangeFromRust(segRange))
+        })
 
         let seg: Group
         const _node1 = getNodeFromPath<Node<CallExpressionKw>>(
@@ -1059,7 +1121,7 @@ export class SceneEntities {
     this.intersectionPlane.setRotationFromQuaternion(
       this.currentSketchQuaternion
     )
-    position && this.intersectionPlane.position.set(...position)
+    if (position) this.intersectionPlane.position.set(...position)
     this.sceneInfra.scene.add(group)
 
     // sceneInfra/onMouseMove may call raycastRing() before the next render call,
@@ -1462,6 +1524,11 @@ export class SceneEntities {
     // do a quick mock execution to get the program memory up-to-date
     const didReParse = await this.kclManager.executeAstMock(_ast)
     if (err(didReParse)) return didReParse
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const justCreatedNode = getNodeFromPath<VariableDeclaration>(
       _ast,
@@ -1683,6 +1750,11 @@ export class SceneEntities {
 
     // do a quick mock execution to get the program memory up-to-date
     await this.kclManager.executeAstMock(_ast)
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const justCreatedNode = getNodeFromPath<VariableDeclaration>(
       _ast,
@@ -1908,6 +1980,11 @@ export class SceneEntities {
     // do a quick mock execution to get the program memory up-to-date
     const didReParse = await this.kclManager.executeAstMock(_ast)
     if (err(didReParse)) return didReParse
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const { truncatedAst } = await this.setupSketch({
       sketchEntryNodePath: updatedEntryNodePath,
@@ -2109,7 +2186,7 @@ export class SceneEntities {
         radius,
         ccw: true,
       },
-      fnName: 'arc' as ToolTip,
+      fnName: 'arc',
       pathToNode: sketchEntryNodePath,
       wasmInstance,
     })
@@ -2122,6 +2199,11 @@ export class SceneEntities {
     // do a quick mock execution to get the program memory up-to-date
     const didReParse = await this.kclManager.executeAstMock(_ast)
     if (err(didReParse)) return didReParse
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const index = sg.paths.length // because we've added a new segment that's not in the memory yet
     const draftExpressionsIndices = { start: index, end: index }
@@ -2347,6 +2429,11 @@ export class SceneEntities {
     // do a quick mock execution to get the program memory up-to-date
     const didReParse = await this.kclManager.executeAstMock(_ast)
     if (err(didReParse)) return didReParse
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const index = sg.paths.length // because we've added a new segment that's not in the memory yet
     const draftExpressionsIndices = { start: index, end: index }
@@ -2618,6 +2705,11 @@ export class SceneEntities {
     // do a quick mock execution to get the program memory up-to-date
     const didReParse = await this.kclManager.executeAstMock(_ast)
     if (err(didReParse)) return didReParse
+    await this.kclManager.updateEditorWithAstAndWriteToFile(_ast, {
+      shouldAddToHistory: false,
+      shouldWriteToDisk: false,
+      allowProgrammaticDocumentChanges: true,
+    })
 
     const { truncatedAst } = await this.setupSketch({
       sketchEntryNodePath: updatedEntryNodePath,
@@ -2924,6 +3016,7 @@ export class SceneEntities {
             type: 'Set selection',
             data: {
               selectionType: 'singleCodeCursor',
+              selection: {},
             },
           })
           return
@@ -3713,7 +3806,10 @@ export class SceneEntities {
   }
 
   removeSketchGrid() {
-    if (this.axisGroup) this.sceneInfra.scene.remove(this.axisGroup)
+    if (!this.axisGroup) return
+    this.sceneInfra.scene.remove(this.axisGroup)
+    disposeGroupChildren(this.axisGroup)
+    this.axisGroup = null
   }
 
   tearDownSketch({ removeAxis = true }: { removeAxis?: boolean }) {
@@ -3724,8 +3820,7 @@ export class SceneEntities {
 
     // Remove all sketch tools
 
-    if (this.axisGroup && removeAxis)
-      this.sceneInfra.scene.remove(this.axisGroup)
+    if (removeAxis) this.removeSketchGrid()
     const sketchSegments = this.sceneInfra.scene.children.find(
       ({ userData }) => userData?.type === SKETCH_GROUP_SEGMENTS
     )
@@ -3836,7 +3931,7 @@ export class SceneEntities {
             }
           }
 
-          update &&
+          if (update) {
             update({
               prevSegment: parent.userData.prevSegment,
               input,
@@ -3845,6 +3940,7 @@ export class SceneEntities {
               sceneInfra: this.sceneInfra,
               wasmInstance,
             })
+          }
           return
         }
         this.kclManager.setHighlightRange([defaultSourceRange()])
@@ -3908,7 +4004,7 @@ export class SceneEntities {
             }
           }
 
-          update &&
+          if (update) {
             update({
               prevSegment: parent.userData.prevSegment,
               input,
@@ -3917,6 +4013,7 @@ export class SceneEntities {
               sceneInfra: this.sceneInfra,
               wasmInstance: await this.kclManager.wasmInstancePromise,
             })
+          }
         }
         const isSelected = parent?.userData?.isSelected
         colorSegment(
@@ -4336,13 +4433,16 @@ function computeSelectionFromSourceRangeAndAST(
 ): Selections {
   const artifactGraph = kclManager.artifactGraph
   const artifact = getArtifactFromRange(sourceRange, artifactGraph) || undefined
+  const codeRef = codeRefFromRange(sourceRange, ast)
+  const entityRef: EntityReference | undefined = artifact
+    ? artifactToEntityRef(
+        artifact.type,
+        artifact.id,
+        artifact.type === 'segment' ? artifact.pathId : undefined
+      )
+    : undefined
   const selection: Selections = {
-    graphSelections: [
-      {
-        artifact,
-        codeRef: codeRefFromRange(sourceRange, ast),
-      },
-    ],
+    graphSelections: [{ entityRef, codeRef }],
     otherSelections: [],
   }
   return selection
@@ -4356,34 +4456,6 @@ function isGroupStartProfileForCurrentProfile(sketchEntryNodePath: PathToNode) {
       groupExpressionIndex === sketchEntryNodePath[1][0]
     return isProfileStartOfCurrentExpr
   }
-}
-
-// returns the factor by which to multiply the grid depending on zoom level in non-fixed size mode
-function getGridScaleFactor(options: {
-  majorGridSpacing: number
-  pixelsPerBaseUnit: number
-  fixedSizeGrid: boolean
-}) {
-  let effectiveMajorSpacing = options.majorGridSpacing
-  let gridScaleFactor = 1
-  if (!options.fixedSizeGrid) {
-    // In non-fixed size mode, adjust major spacing based on current zoom level
-    let majorPx = effectiveMajorSpacing * options.pixelsPerBaseUnit
-    if (majorPx <= 0) {
-      return 1 // just in case to avoid division by zero or negative grid spacing
-    }
-
-    const minPx = 40
-    const maxPx = minPx * 10
-
-    // Multiply / divide by 10 until majorPx falls within [minPx, maxPx]
-    if (majorPx < minPx) {
-      gridScaleFactor = 10 ** Math.ceil(Math.log10(minPx / majorPx))
-    } else if (majorPx > maxPx) {
-      gridScaleFactor = 1 / 10 ** Math.ceil(Math.log10(majorPx / maxPx))
-    }
-  }
-  return gridScaleFactor
 }
 
 // Returns the 2D tangent direction vector at the end of the segmentGroup

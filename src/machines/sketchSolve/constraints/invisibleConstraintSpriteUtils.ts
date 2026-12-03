@@ -3,17 +3,24 @@ import type {
   ApiObject,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Coords2d } from '@src/lang/util'
-import { lerp2d } from '@src/lib/utils2d'
+import { getAngleDiff, lerp2d } from '@src/lib/utils2d'
 import { Vector3 } from 'three'
 
+import { SKETCH_HIGHLIGHT_SECONDARY_COLOR } from '@src/lib/constants'
 import {
+  axisConstraintIncludesOrigin,
   coincidentContainsSegment,
-  getCoincidentSegmentIds,
-  getCoincidentCluster,
   getArcPoints,
+  getAxisConstraintLineId,
+  getAxisConstraintPointIds,
+  getCoincidentCluster,
+  getCoincidentSegmentIds,
   getLinePoints,
   isArcLikeSegment,
+  isArcSegment,
   isConstraint,
+  isConstraintSegmentId,
+  isControlPointSplineSegment,
   isLineSegment,
   isPointSegment,
   pointToVec3,
@@ -27,9 +34,12 @@ export type InvisibleConstraint = Extract<
       | 'Horizontal'
       | 'Vertical'
       | 'LinesEqualLength'
+      | 'Midpoint'
+      | 'EqualRadius'
       | 'Parallel'
       | 'Perpendicular'
       | 'Tangent'
+      | 'Symmetric'
   }
 >
 
@@ -44,9 +54,18 @@ export type ConstraintHoverPopup = {
 }
 
 export function isInvisibleConstraintObject(
-  obj: ApiObject | undefined | null
+  obj: ApiObject | undefined | null,
+  objects?: ApiObject[]
 ): obj is InvisibleConstraintObject {
   if (!obj || !isConstraint(obj)) {
+    return false
+  }
+
+  if (
+    obj.kind.constraint.type === 'Coincident' &&
+    objects &&
+    isInternalControlPointSplineCoincident(obj.kind.constraint, objects)
+  ) {
     return false
   }
 
@@ -55,10 +74,20 @@ export function isInvisibleConstraintObject(
     case 'Horizontal':
     case 'Vertical':
     case 'LinesEqualLength':
+    case 'Midpoint':
+    case 'EqualRadius':
     case 'Parallel':
     case 'Perpendicular':
     case 'Tangent':
+    case 'Symmetric':
       return true
+    case 'Distance':
+    case 'Angle':
+    case 'Diameter':
+    case 'Fixed':
+    case 'HorizontalDistance':
+    case 'VerticalDistance':
+    case 'Radius':
     default:
       return false
   }
@@ -92,7 +121,7 @@ export function getInvisibleConstraintAnchor(
     }
     case 'Horizontal':
     case 'Vertical':
-      return getLineAnchor(constraint.line, objects)
+      return getAxisConstraintAnchor(constraint, objects)
     case 'LinesEqualLength':
     case 'Perpendicular':
       return averageVectors(
@@ -100,6 +129,20 @@ export function getInvisibleConstraintAnchor(
           .map((lineId) => getLineAnchor(lineId, objects))
           .filter(isVector3)
       )
+    case 'EqualRadius':
+      return averageVectors(
+        constraint.input
+          .map((objectId) => getObjectAnchor(objectId, objects))
+          .filter(isVector3)
+      )
+    case 'Symmetric':
+      return averageVectors(
+        [...constraint.input, constraint.axis]
+          .map((objectId) => getObjectAnchor(objectId, objects))
+          .filter(isVector3)
+      )
+    case 'Midpoint':
+      return getMidpointTargetAnchor(constraint.segment, objects)
     case 'Parallel':
       return (
         getLineAnchor(constraint.lines[0], objects, 0.7) ??
@@ -134,8 +177,8 @@ export function findInvisibleConstraintsForSegment(
     return objects
       .filter(
         (constraint): constraint is InvisibleConstraintObject =>
-          isInvisibleConstraintObject(constraint) &&
-          isConstrainingCoincidentPointCluster(constraint, coincidentPointIds)
+          isInvisibleConstraintObject(constraint, objects) &&
+          isConstrainingPointCluster(constraint, coincidentPointIds)
       )
       .map((constraint) => constraint.id)
   }
@@ -143,7 +186,7 @@ export function findInvisibleConstraintsForSegment(
   return objects
     .filter(
       (constraint): constraint is InvisibleConstraintObject =>
-        isInvisibleConstraintObject(constraint) &&
+        isInvisibleConstraintObject(constraint, objects) &&
         isConstrainingSegment(constraint, segment, objects)
     )
     .map((constraint) => constraint.id)
@@ -181,13 +224,27 @@ export function findSegmentsForInvisibleConstraint(
         )
       case 'Horizontal':
       case 'Vertical':
-        return [constraint.kind.constraint.line]
+        return getAxisConstraintHighlightedSegmentIds(
+          constraint.kind.constraint,
+          objects
+        )
       case 'LinesEqualLength':
       case 'Parallel':
       case 'Perpendicular':
         return constraint.kind.constraint.lines
+      case 'Midpoint':
+        return [
+          constraint.kind.constraint.point,
+          constraint.kind.constraint.segment,
+        ].filter(isConstraintSegmentId)
+      case 'EqualRadius':
       case 'Tangent':
         return constraint.kind.constraint.input
+      case 'Symmetric':
+        return [
+          ...constraint.kind.constraint.input,
+          constraint.kind.constraint.axis,
+        ]
     }
   })()
 
@@ -196,11 +253,36 @@ export function findSegmentsForInvisibleConstraint(
   )
 }
 
+export function getInvisibleConstraintSegmentHoverColor(
+  segmentId: number,
+  constraint: InvisibleConstraintObject | null
+): number | undefined {
+  if (
+    constraint?.kind.constraint.type === 'Symmetric' &&
+    constraint.kind.constraint.axis === segmentId
+  ) {
+    return SKETCH_HIGHLIGHT_SECONDARY_COLOR
+  }
+
+  return undefined
+}
+
+export function isInvisibleConstraintSegmentSecondaryHovered(
+  segmentId: number,
+  constraint: InvisibleConstraintObject | null
+): boolean {
+  return (
+    constraint?.kind.constraint.type === 'Symmetric' &&
+    constraint.kind.constraint.axis === segmentId
+  )
+}
+
 function getCoincidentHighlightedSegmentIds(
   constraint: Extract<InvisibleConstraint, { type: 'Coincident' }>,
   objects: ApiObject[]
 ) {
-  const pointIds = getCoincidentSegmentIds(constraint).filter((id) =>
+  const coincidentSegmentIds = getCoincidentSegmentIds(constraint)
+  const pointIds = coincidentSegmentIds.filter((id) =>
     isPointSegment(objects[id])
   )
   const ownerSegmentIds = pointIds.flatMap((pointId) => {
@@ -213,7 +295,46 @@ function getCoincidentHighlightedSegmentIds(
     return ownerId !== null ? [ownerId] : []
   })
 
-  return [...pointIds, ...ownerSegmentIds]
+  return [...coincidentSegmentIds, ...ownerSegmentIds]
+}
+
+function isInternalControlPointSplineCoincident(
+  constraint: Extract<InvisibleConstraint, { type: 'Coincident' }>,
+  objects: ApiObject[]
+): boolean {
+  const ownerSplineIds = getCoincidentSegmentIds(constraint)
+    .map((segmentId) => getOwningControlPointSplineId(segmentId, objects))
+    .filter((ownerId): ownerId is number => ownerId !== null)
+
+  return (
+    ownerSplineIds.length === getCoincidentSegmentIds(constraint).length &&
+    new Set(ownerSplineIds).size === 1
+  )
+}
+
+function getOwningControlPointSplineId(
+  segmentId: number,
+  objects: ApiObject[]
+): number | null {
+  const segment = objects[segmentId]
+  if (!segment || segment.kind.type !== 'Segment') {
+    return null
+  }
+
+  if (isControlPointSplineSegment(segment)) {
+    return segment.id
+  }
+
+  if (!isPointSegment(segment) && !isLineSegment(segment)) {
+    return null
+  }
+
+  const ownerId = segment.kind.segment.owner
+  if (ownerId == null) {
+    return null
+  }
+
+  return isControlPointSplineSegment(objects[ownerId]) ? ownerId : null
 }
 
 // Returns if the given non-visual constraint is constraining the given segment.
@@ -228,7 +349,7 @@ export function isConstrainingSegment(
   }
 
   if (isPointSegment(segment)) {
-    return isConstrainingCoincidentPointCluster(
+    return isConstrainingPointCluster(
       constraint,
       getCoincidentCluster(segment.id, objects)
     )
@@ -239,15 +360,33 @@ export function isConstrainingSegment(
       return coincidentContainsSegment(constraint.kind.constraint, segment.id)
     case 'Horizontal':
     case 'Vertical':
-      return (
-        isLineSegment(segment) && constraint.kind.constraint.line === segment.id
-      )
+      return getAxisConstraintHighlightedSegmentIds(
+        constraint.kind.constraint,
+        objects
+      ).includes(segment.id)
     case 'LinesEqualLength':
     case 'Parallel':
     case 'Perpendicular':
       return (
         isLineSegment(segment) &&
         constraint.kind.constraint.lines.includes(segment.id)
+      )
+    case 'Midpoint':
+      return (
+        (isLineSegment(segment) || isArcSegment(segment)) &&
+        constraint.kind.constraint.segment === segment.id
+      )
+    case 'EqualRadius':
+      return (
+        isArcLikeSegment(segment) &&
+        constraint.kind.constraint.input.includes(segment.id)
+      )
+    case 'Symmetric':
+      return (
+        ((isLineSegment(segment) || isArcLikeSegment(segment)) &&
+          constraint.kind.constraint.input.includes(segment.id)) ||
+        (isLineSegment(segment) &&
+          constraint.kind.constraint.axis === segment.id)
       )
     case 'Tangent':
       return (
@@ -257,17 +396,37 @@ export function isConstrainingSegment(
   }
 }
 
-function isConstrainingCoincidentPointCluster(
+function isConstrainingPointCluster(
   constraint: InvisibleConstraintObject,
   pointIds: number[]
 ) {
-  if (constraint.kind.constraint.type !== 'Coincident') {
-    return false
+  switch (constraint.kind.constraint.type) {
+    case 'Coincident':
+      return getCoincidentSegmentIds(constraint.kind.constraint).some((id) =>
+        pointIds.includes(id)
+      )
+    case 'Horizontal':
+    case 'Vertical':
+      return getAxisConstraintPointIds(constraint.kind.constraint).some((id) =>
+        pointIds.includes(id)
+      )
+    case 'Symmetric':
+      return constraint.kind.constraint.input.some((id) =>
+        pointIds.includes(id)
+      )
+    case 'Midpoint':
+      return (
+        isConstraintSegmentId(constraint.kind.constraint.point) &&
+        pointIds.includes(constraint.kind.constraint.point)
+      )
+    case 'EqualRadius':
+    case 'LinesEqualLength':
+    case 'Parallel':
+    case 'Perpendicular':
+    case 'Tangent':
+    default:
+      return false
   }
-
-  return getCoincidentSegmentIds(constraint.kind.constraint).some((id) =>
-    pointIds.includes(id)
-  )
 }
 
 function getObjectAnchor(
@@ -308,6 +467,99 @@ function getLineAnchor(
 
   const anchor = lerp2d(linePoints[0], linePoints[1], positionAlongLine)
   return new Vector3(anchor[0], anchor[1], 0)
+}
+
+function getMidpointTargetAnchor(
+  segmentId: number,
+  objects: ApiObject[]
+): Vector3 | null {
+  const segment = objects[segmentId]
+
+  if (isLineSegment(segment)) {
+    return getLineAnchor(segmentId, objects)
+  }
+
+  if (isArcSegment(segment)) {
+    const arcPoints = getArcPoints(segment, objects)
+    if (!arcPoints) {
+      return null
+    }
+
+    const startAngle = Math.atan2(
+      arcPoints.start[1] - arcPoints.center[1],
+      arcPoints.start[0] - arcPoints.center[0]
+    )
+    const endAngle = Math.atan2(
+      arcPoints.end[1] - arcPoints.center[1],
+      arcPoints.end[0] - arcPoints.center[0]
+    )
+    const midpointAngle =
+      startAngle + getAngleDiff(startAngle, endAngle, true) / 2
+    const radius = Math.hypot(
+      arcPoints.start[0] - arcPoints.center[0],
+      arcPoints.start[1] - arcPoints.center[1]
+    )
+
+    return new Vector3(
+      arcPoints.center[0] + Math.cos(midpointAngle) * radius,
+      arcPoints.center[1] + Math.sin(midpointAngle) * radius,
+      0
+    )
+  }
+
+  return null
+}
+
+function getAxisConstraintAnchor(
+  constraint: Extract<InvisibleConstraint, { type: 'Horizontal' | 'Vertical' }>,
+  objects: ApiObject[]
+): Vector3 | null {
+  const pointAnchors = getAxisConstraintPointAnchors(constraint, objects)
+  if (pointAnchors.length > 0) {
+    return averageVectors(pointAnchors)
+  }
+
+  const lineId = getAxisConstraintLineId(constraint)
+  return lineId === null ? null : getLineAnchor(lineId, objects)
+}
+
+function getAxisConstraintHighlightedSegmentIds(
+  constraint: Extract<InvisibleConstraint, { type: 'Horizontal' | 'Vertical' }>,
+  objects: ApiObject[]
+) {
+  const pointIds = getAxisConstraintPointIds(constraint)
+  if (pointIds.length === 0 && !axisConstraintIncludesOrigin(constraint)) {
+    const lineId = getAxisConstraintLineId(constraint)
+    return lineId === null ? [] : [lineId]
+  }
+
+  const ownerSegmentIds = pointIds.flatMap((pointId) => {
+    const point = objects[pointId]
+    if (!isPointSegment(point)) {
+      return []
+    }
+
+    const ownerId = point.kind.segment.owner
+    return ownerId !== null ? [ownerId] : []
+  })
+
+  return [...pointIds, ...ownerSegmentIds]
+}
+
+function getAxisConstraintPointAnchors(
+  constraint: Extract<InvisibleConstraint, { type: 'Horizontal' | 'Vertical' }>,
+  objects: ApiObject[]
+) {
+  const pointAnchors = getAxisConstraintPointIds(constraint)
+    .map((pointId) => objects[pointId])
+    .filter(isPointSegment)
+    .map(pointToVec3)
+
+  if (axisConstraintIncludesOrigin(constraint)) {
+    pointAnchors.push(new Vector3(0, 0, 0))
+  }
+
+  return pointAnchors
 }
 
 function getSharedEndpointAnchor(

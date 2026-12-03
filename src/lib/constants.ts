@@ -1,9 +1,10 @@
-import type { MlCopilotMode, WebSocketResponse } from '@kittycad/lib'
+import type { Feature, WebSocketResponse } from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 
 export const APP_NAME = 'Design Studio'
+export const KCL_STDLIB_FUNCTIONS_PATH = '/docs/kcl-std/functions'
 /** Search string in new project names to increment as an index */
 export const INDEX_IDENTIFIER = '$n'
 /** The maximum number of 0's to pad a default project name's index with */
@@ -24,8 +25,15 @@ export const PROJECT_FOLDER = 'zoo-design-studio-projects'
  * @link - https://zoo.dev/docs/kcl
  * */
 export const FILE_EXT = '.kcl'
+export const MAX_TEXT_FILE_BYTES = 1024 * 1024
+export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
+  'sketch_experimental_features'
+export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
+  'Editing of KCL 1.0 sketches is no longer supported.'
 /** Default file to open when a project is opened */
 export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
+/** Save editor buffers after this much uninterrupted inactivity. */
+export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
 /** Thumbnail file name */
 export const PROJECT_IMAGE_NAME = `thumbnail.png`
 /** The default name given to new kcl files in a project */
@@ -47,6 +55,7 @@ export const KCL_DEFAULT_CONSTANT_PREFIXES = {
   REVOLVE: 'revolve',
   PLANE: 'plane',
   HELIX: 'helix',
+  GEAR: 'gear',
   CLONE: 'clone',
   HIDDEN: 'hidden',
   SOLID: 'solid',
@@ -62,8 +71,11 @@ export const KCL_DEFAULT_CONSTANT_PREFIXES = {
 /** The default KCL length expression */
 export const KCL_DEFAULT_LENGTH = `5`
 
-/** The default KCL tolerance expression */
-export const KCL_DEFAULT_TOLERANCE = `0.1mm`
+/** The default KCL tolerance magnitude. Command configs add the active file unit. */
+export const KCL_DEFAULT_TOLERANCE = '0.1'
+
+/** The default KCL datum reference expression */
+export const KCL_DEFAULT_DATUM_REFS = `["A"]`
 
 /** The default KCL precision expression */
 export const KCL_DEFAULT_PRECISION = `3`
@@ -74,8 +86,17 @@ export const KCL_DEFAULT_INSTANCES = `3`
 /** The default KCL transform arg value that means no transform */
 export const KCL_DEFAULT_TRANSFORM = `0`
 
+/** The default KCL translation along the x axis */
+export const KCL_DEFAULT_TRANSLATE_X = `5`
+
+/** The default KCL rotation angle */
+export const KCL_DEFAULT_ROTATE_ANGLE = `45deg`
+
 /** The default KCL scale arg value that means no scale */
 export const KCL_DEFAULT_SCALE = `1`
+
+/** The default KCL uniform scale factor */
+export const KCL_DEFAULT_SCALE_FACTOR = `2`
 
 /** The default KCL degree expression */
 export const KCL_DEFAULT_DEGREE = `360deg`
@@ -89,10 +110,17 @@ export const KCL_DEFAULT_ORIGIN_2D = `[0, 0]`
 /** The default KCL color expression */
 export const KCL_DEFAULT_COLOR = `#3c73ff`
 
+export const TRIM_PREVIEW_LINE_COLOR = '#ff8800'
+export const TRIM_PREVIEW_LINE_COLOR_HEX = 0xff8800
+export const TRIM_PREVIEW_LINE_WIDTH_PX = 2
+
 /** The sketch mode revamp selection rgb values */
 export const SKETCH_SELECTION_RGB = [255, 183, 39]
 /** The sketch mode revamp selection rgb values as a string */
 export const SKETCH_SELECTION_RGB_STR = SKETCH_SELECTION_RGB.join(', ')
+export const SKETCH_DEFAULT_PLANE_XY = '#ef4444'
+export const SKETCH_DEFAULT_PLANE_XZ = '#3b82f6'
+export const SKETCH_DEFAULT_PLANE_YZ = '#22c55e'
 
 /**
  * Converts an RGB array [r, g, b] to a single integer color value (0xRRGGBB format).
@@ -109,6 +137,12 @@ export const SKETCH_HIGHLIGHT_RGB = SKETCH_SELECTION_RGB.map((val) =>
 )
 /** The sketch mode revamp highlight rgb values as HEX */
 export const SKETCH_HIGHLIGHT_COLOR = packRgbToColor(SKETCH_HIGHLIGHT_RGB)
+/** The sketch mode revamp highlight for secondary items (like a symmetry axis) as RGB */
+export const SKETCH_HIGHLIGHT_SECONDARY_RGB = [3, 231, 182]
+/** The sketch mode revamp highlight for secondary items (like a symmetry axis) as HEX */
+export const SKETCH_HIGHLIGHT_SECONDARY_COLOR = packRgbToColor(
+  SKETCH_HIGHLIGHT_SECONDARY_RGB
+)
 
 /** Corresponding engine selections and highlights */
 export const SYSTEM_SELECTION_COLOR = {
@@ -131,19 +165,23 @@ export const SKETCH_FILE_VERSION = 0
 /** The default KCL leader scale expression */
 export const KCL_DEFAULT_LEADER_SCALE = `1.0`
 
-/** The default KCL font point size expression */
-export const KCL_DEFAULT_FONT_POINT_SIZE = `36`
-
-/** The default KCL font scale expression */
-export const KCL_DEFAULT_FONT_SCALE = `1.0`
+/** The default model-space GDT font size expression */
+export const KCL_DEFAULT_FONT_SIZE = `10mm`
 
 export const SETTINGS_FILE_NAME = 'settings.toml'
+export const KEYMAP_FILE_NAME = 'keymap.toml'
 export const PROJECT_SETTINGS_FILE_NAME = 'project.toml'
+export const DUPLICATE_PROJECT_TEMPORARY_PREFIX = '.zds-duplicate-'
 export const LEGACY_COOKIE_NAME = '__Secure-next-auth.session-token'
 export const COOKIE_NAME_PREFIX = '__Secure-session-token-'
 export const TELEMETRY_FILE_NAME = 'boot.txt'
 export const TELEMETRY_RAW_FILE_NAME = 'raw-metrics.txt'
 export const ENVIRONMENT_FILE_NAME = 'environment.txt'
+
+/** Predefined Zoo environment base domains */
+export const ZOO_DOMAIN_STAGING = 'dev.zoo.dev'
+export const ZOO_DOMAIN_PRODUCTION = 'zoo.dev'
+export const ZOO_DOMAIN_REGULATED = 'zoogov.dev'
 
 /** Custom error message to match when rejectAllModelCommands is called
  * allows us to match if the execution of executeAst was interrupted
@@ -165,9 +203,20 @@ export const EXECUTE_AST_INTERRUPT_ERROR_MESSAGE = JSON.stringify(
   EXECUTE_AST_INTERRUPT_ERROR
 )
 
+export const EXPORT_MODEL_LABEL = 'Export 3D model'
+export const EXPORT_MODEL_ICON = 'exportModel'
+export const EXPORT_PROJECT_ARCHIVE_LABEL = 'Export KCL project'
+export const EXPORT_PROJECT_ARCHIVE_ICON = 'exportFolder'
+export const EXPORT_PROJECT_ARCHIVE_COMMAND = {
+  name: 'export-project-zip',
+  groupId: 'application',
+}
+
 /** The messages that appear for exporting toasts */
 export const EXPORT_TOAST_MESSAGES = {
   START: 'Exporting...',
+  CHOOSE_LOCATION:
+    'Export ready to save. Choose a location in the save dialog.',
   SUCCESS: 'Exported successfully.',
   FAILED: 'Export failed.',
 }
@@ -184,17 +233,14 @@ export const MAKE_TOAST_MESSAGES = {
   SUCCESS: 'Started print successfully.',
 }
 
-/** Toast id for the app auto-updater toast */
-export const AUTO_UPDATER_TOAST_ID = 'auto-updater-toast'
-
-/** Toast id for the insert foreign part toast */
-export const INSERT_FOREIGN_TOAST_ID = 'insert-foreign-toast'
-
 /** Toast id for the onboarding */
 export const ONBOARDING_TOAST_ID = 'onboarding-toast'
 
 /** Toast id for the wasm init err toast on web */
 export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
+
+/** Toast id for Zookeeper bulk file writes */
+export const ZOOKEEPER_FILE_WRITE_TOAST_ID = 'zookeeper-file-write-toast'
 
 /** Local sketch axis values in KCL for operations, it could either be 'X' or 'Y' */
 export const KCL_AXIS_X = 'X'
@@ -218,6 +264,8 @@ export const VIEW_NAMES_SEMANTIC = {
   [AxisNames.NEG_Y]: 'Front',
   [AxisNames.NEG_Z]: 'Bottom',
 } as const
+
+export const ZOOM_TO_FIT_PADDING = 0.1
 
 /** Plane names in KCL for operations */
 export const KCL_PLANE_XY = 'XY'
@@ -292,6 +340,8 @@ export const CMD_NAME_QUERY_PARAM = 'cmd'
 export const CMD_GROUP_QUERY_PARAM = 'groupId'
 /** A query parameter that manually sets the engine pool the frontend should use. */
 export const POOL_QUERY_PARAM = 'pool'
+/** A query parameter containing the project ID to open inside the app. */
+export const PROJECT_ID_QUERY_PARAM = 'project-id'
 /** A query parameter to create a file
  * @deprecated: supporting old share links with this. For new command URLs, use "cmd"
  */
@@ -301,6 +351,8 @@ export const CODE_QUERY_PARAM = 'code'
 /** A query parameter to skip the sign-on view if unnecessary. */
 export const IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM =
   'immediate-sign-in-if-necessary'
+/** React Router state flag that starts desktop sign-in after accepting the session-expired dialog. */
+export const SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY = 'sessionExpiredSignIn'
 /**
  * A query parameter to allow the app to be accessed on mobile devices.
  * Used to test mobile experience as we improve it to be release-able.
@@ -318,7 +370,9 @@ export type EnvironmentConfiguration = {
   domain: string // same name as the file development for development.json
   token: string // authentication token from signing in. Can be empty string
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
-  mlephantWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
+  zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
+  /** Legacy key accepted for existing environment files. */
+  mlephantWebSocketUrl?: string
 }
 
 /**
@@ -328,7 +382,9 @@ export type EnvironmentConfiguration = {
 export type EnvironmentConfigurationRuntime = {
   domain: string // same name as the file development for development.json
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
-  mlephantWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
+  zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
+  /** Legacy key accepted for existing environment files. */
+  mlephantWebSocketUrl?: string
 }
 
 export const ENVIRONMENT_CONFIGURATION_FOLDER = 'envs'
@@ -338,12 +394,13 @@ export const MAX_PROJECT_NAME_LENGTH = 240
 // It's so ugh that `uuid` package doesn't export this.
 export const REGEXP_UUIDV4 = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i
 
-export const LOCAL_STORAGE_ML_CONVERSATIONS = 'mlConversations'
-/** URL query param key we watch for prompt input
+export const LOCAL_STORAGE_ZOOKEEPER_CONVERSATIONS = 'mlConversations'
+/** URL query param key we watch for Zookeeper prompt input
  *  we should never set this search param from the app,
  *  only read and delete.
  */
-export const SEARCH_PARAM_ML_PROMPT_KEY = 'ttc-prompt'
+export const SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY = 'zookeeper-prompt'
+export const LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY = 'ttc-prompt'
 
 /**
  * Number of engine connection retries within a cycle before the application stops automatically trying
@@ -351,15 +408,12 @@ export const SEARCH_PARAM_ML_PROMPT_KEY = 'ttc-prompt'
 export const NUMBER_OF_ENGINE_RETRIES = 5
 
 /**
- *Global timeout on pending commands, it will be bad if we hit this case.
+ * Bound stalled commands while heartbeats monitor connection health.
  */
-export const PENDING_COMMAND_TIMEOUT = 60_000
+export const PENDING_COMMAND_TIMEOUT = 5 * 60_000
 
 /** Timeout in MS to save layout */
 export const LAYOUT_SAVE_THROTTLE = 500
-
-// Zookeeper input
-export const DEFAULT_ML_COPILOT_MODE: MlCopilotMode = 'fast'
 
 // Default backface color
 export const DEFAULT_BACKFACE_COLOR = '#00D5FF'
@@ -380,8 +434,8 @@ export type KclPreludeExtrudeMethod = 'MERGE' | 'NEW'
 export const KCL_PRELUDE_EXTRUDE_METHOD_MERGE: KclPreludeExtrudeMethod = 'MERGE'
 export const KCL_PRELUDE_EXTRUDE_METHOD_NEW: KclPreludeExtrudeMethod = 'NEW'
 export const KCL_PRELUDE_EXTRUDE_METHOD_VALUES: KclPreludeExtrudeMethod[] = [
-  KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
+  KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
 ]
 
 export const ARCHIVE_DIR = 'archive'

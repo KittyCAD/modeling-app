@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { getSketchSegmentFromSourceRange } from '@src/lang/std/sketchConstraints'
 import type { ConstraintType } from '@src/lang/std/sketchcombos'
@@ -11,37 +12,20 @@ import { assertParse, recast, sketchFromKclValue } from '@src/lang/wasm'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
 
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/network/connectionManager'
 import type RustContext from '@src/lib/rustContext'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, rustContext }) => {
+    instanceInThisFile = instance
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 // testing helper function
 async function testingSwapSketchFnCall({

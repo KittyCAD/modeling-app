@@ -17,6 +17,7 @@ use kittycad_modeling_cmds::{self as kcmc};
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::BoundedEdge;
+use crate::execution::ConsumedSolidOperation;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
@@ -28,7 +29,10 @@ use crate::execution::types::RuntimeType;
 use crate::std::Args;
 use crate::std::DEFAULT_TOLERANCE_MM;
 use crate::std::args::TyF64;
+use crate::std::args::coerce_geometry_array;
+use crate::std::edge;
 use crate::std::sketch::FaceTag;
+use crate::std::solid_consumption::record_consumed_solids;
 
 /// Flips the orientation of a surface, swapping which side is the front and which is the reverse.
 pub async fn flip_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -82,7 +86,28 @@ async fn inner_is_equal_body_type(
     args: Args,
     expected: BodyType,
 ) -> Result<bool, KclError> {
-    let meta = ModelingCmdMeta::from_args(exec_state, &args);
+    if args.ctx.no_engine_commands().await {
+        // In mock execution, we can't query the surface type and know it for real.
+        // So just give a best-effort attempt to figure out the surface/solid type.
+        return if let Some(body_type) = surface.best_guess_body_type {
+            Ok(expected == body_type)
+        } else {
+            // No body type known, so we don't know whether this is true or false.
+            // Best effort guess is false.
+            // Hopefully shouldn't matter to mock execution.
+            Ok(false)
+        };
+    }
+
+    Ok(expected == query_body_type(&surface, exec_state, &args).await?)
+}
+
+pub(crate) async fn query_body_type(
+    surface: &Solid,
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<BodyType, KclError> {
+    let meta = ModelingCmdMeta::from_args(exec_state, args);
     let cmd = ModelingCmd::from(mcmd::Solid3dGetBodyType::builder().object_id(surface.id).build());
 
     let response = exec_state.send_modeling_cmd(meta, cmd).await?;
@@ -99,7 +124,7 @@ async fn inner_is_equal_body_type(
         )));
     };
 
-    Ok(expected == body.body_type)
+    Ok(body.body_type)
 }
 
 pub async fn delete_face(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -137,7 +162,7 @@ pub async fn delete_face(exec_state: &mut ExecState, args: Args) -> Result<KclVa
 }
 
 async fn inner_delete_face(
-    body: Solid,
+    mut body: Solid,
     tagged_faces: Option<Vec<FaceTag>>,
     face_indices: Option<Vec<u32>>,
     exec_state: &mut ExecState,
@@ -158,6 +183,17 @@ async fn inner_delete_face(
     if no_engine_commands {
         return Ok(body);
     }
+
+    // Chamfers and fillets are batched until the end of the file so they do not
+    // invalidate source edge IDs too early. If deleteFace targets one of those
+    // generated faces, the edge cut must be flushed before the delete command
+    // references it.
+    exec_state
+        .flush_batch_for_solids(
+            ModelingCmdMeta::from_args(exec_state, &args),
+            std::slice::from_ref(&body),
+        )
+        .await?;
 
     // Combine the list of faces, both tagged and indexed.
     let tagged_faces = tagged_faces.unwrap_or_default();
@@ -223,23 +259,36 @@ async fn inner_delete_face(
     };
 
     // Return the same body, it just has fewer faces.
+    // And it's _probably_ a polysurface now, because if it was a solid before,
+    // it's _probably_ a surface after some required face was deleted and the volume
+    // is no longer closed. If it was a surface before, it's still a surface.
+    body.best_guess_body_type = Some(BodyType::Surface);
     Ok(body)
 }
 
 /// Create a new surface that blends between two edges of separate surface bodies
 pub async fn blend(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let edges: Vec<KclValue> = args.get_unlabeled_kw_arg(
+    // A value piped into `blend()` skips signature coercion. Check its outer
+    // length here so both call forms reject `[[edge1, edge2]]`.
+    let edges = args.get_unlabeled_kw_arg(
         "edges",
-        &RuntimeType::Array(
+        &RuntimeType::Array(Box::new(RuntimeType::any()), ArrayLen::Known(2)),
+        exec_state,
+    )?;
+    let edges = coerce_geometry_array(
+        edges,
+        RuntimeType::Array(
             Box::new(RuntimeType::Union(vec![
                 RuntimeType::Primitive(PrimitiveType::BoundedEdge),
                 RuntimeType::tagged_edge(),
+                edge::edge_specifier_type(),
             ])),
             ArrayLen::Known(2),
         ),
+        args.unlabeled_kw_arg_unconverted()
+            .map_or(args.source_range, |arg| arg.source_range),
         exec_state,
     )?;
-
     let mut bounded_edges = Vec::with_capacity(edges.len());
     for edge in edges {
         bounded_edges.push(resolve_blend_edge(edge, exec_state, &args).await?);
@@ -251,6 +300,8 @@ pub async fn blend(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         .map(|value| KclValue::Solid { value })
 }
 
+/// When edge specifiers are used, the first face in `sideFaces` is used in the
+/// [`BoundedEdge`] struct.
 async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &Args) -> Result<BoundedEdge, KclError> {
     match edge {
         KclValue::BoundedEdge { value, .. } => Ok(value),
@@ -258,13 +309,25 @@ async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &A
             let tagged_edge = args.get_tag_engine_info(exec_state, &tag)?;
             Ok(BoundedEdge {
                 face_id: tagged_edge.geometry.id(),
-                edge_id: tagged_edge.id,
+                edge_id: Some(tagged_edge.id),
+                edge_specifier: None,
+                lower_bound: 0.0,
+                upper_bound: 1.0,
+            })
+        }
+        KclValue::Object { value: obj, .. } => {
+            let spec = edge::parse_edge_specifier_object(&obj, args)?;
+            let face_id = edge::face_id_from_first_side_face(&spec, exec_state, args)?;
+            Ok(BoundedEdge {
+                face_id,
+                edge_id: None,
+                edge_specifier: Some(spec),
                 lower_bound: 0.0,
                 upper_bound: 1.0,
             })
         }
         _ => Err(KclError::new_internal(KclErrorDetails::new(
-            "Unexpected edge value while preparing blend edges.".to_owned(),
+            "Unexpected edge value while preparing blend edges. Expected BoundedEdge, tagged edge, or edge specifier object (e.g. { sideFaces = [...], endFaces = [...], index = 0 }).".to_owned(),
             vec![args.source_range],
         ))),
     }
@@ -273,21 +336,34 @@ async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &A
 async fn inner_blend(edges: Vec<BoundedEdge>, exec_state: &mut ExecState, args: Args) -> Result<Solid, KclError> {
     let id = exec_state.next_uuid();
 
-    let surface_refs: Vec<SurfaceEdgeReference> = edges
-        .iter()
-        .map(|edge| {
+    let mut surface_refs = Vec::with_capacity(edges.len());
+    for edge in &edges {
+        let fraction = if let Some(eid) = edge.edge_id {
+            FractionOfEdge::builder()
+                .edge_id(eid)
+                .lower_bound(edge.lower_bound)
+                .upper_bound(edge.upper_bound)
+                .build()
+        } else if let Some(ref spec) = edge.edge_specifier {
+            let resolved = edge::resolve_unresolved_edge_specifier(edge.face_id, spec, exec_state, &args).await?;
+            FractionOfEdge::builder()
+                .edge_specifier(resolved)
+                .lower_bound(edge.lower_bound)
+                .upper_bound(edge.upper_bound)
+                .build()
+        } else {
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                "BoundedEdge must have edge_id or edge_specifier".to_owned(),
+                vec![args.source_range],
+            )));
+        };
+        surface_refs.push(
             SurfaceEdgeReference::builder()
                 .object_id(edge.face_id)
-                .edges(vec![
-                    FractionOfEdge::builder()
-                        .edge_id(edge.edge_id)
-                        .lower_bound(edge.lower_bound)
-                        .upper_bound(edge.upper_bound)
-                        .build(),
-                ])
-                .build()
-        })
-        .collect();
+                .edges(vec![fraction])
+                .build(),
+        );
+    }
 
     exec_state
         .batch_modeling_cmd(
@@ -298,12 +374,19 @@ async fn inner_blend(edges: Vec<BoundedEdge>, exec_state: &mut ExecState, args: 
 
     let solid = Solid {
         id,
+        value_id: id,
+        topology_id: id,
+        tag_update_source_artifact_id: None,
+        pattern_source_artifact_id: None,
+        best_guess_body_type: Some(BodyType::Surface),
         artifact_id: id.into(),
         value: vec![],
+        faces: Default::default(),
         creator: SolidCreator::Procedural,
         start_cap_id: None,
         end_cap_id: None,
         edge_cuts: vec![],
+        pending_edge_cut_ids: vec![],
         units: exec_state.length_unit(),
         sectional: false,
         meta: vec![crate::execution::Metadata {
@@ -347,7 +430,10 @@ async fn inner_join(
             .await?;
 
         let body_ids = selection.iter().map(|body| body.id).collect();
-        let tolerance = tolerance.as_ref().map(|t| t.to_mm()).unwrap_or(DEFAULT_TOLERANCE_MM);
+        let tolerance = tolerance
+            .as_ref()
+            .map(|t| t.unwrap_to_mm())
+            .unwrap_or(DEFAULT_TOLERANCE_MM);
         let cmd = mcmd::Solid3dMultiJoin::builder()
             .object_ids(body_ids)
             .tolerance(LengthUnit(tolerance))
@@ -362,16 +448,138 @@ async fn inner_join(
 
         let solid = Solid {
             id: body_out_id,
+            value_id: body_out_id,
+            topology_id: body_out_id,
+            tag_update_source_artifact_id: None,
+            pattern_source_artifact_id: None,
+            best_guess_body_type: None,
             artifact_id: body_out_id.into(),
             value: vec![],
+            faces: Default::default(),
             creator: SolidCreator::Procedural,
             start_cap_id: None,
             end_cap_id: None,
             edge_cuts: vec![],
+            pending_edge_cut_ids: vec![],
             units: exec_state.length_unit(),
             sectional: false,
             meta: vec![args.source_range.into()],
         };
+        record_consumed_solids(
+            exec_state,
+            &selection,
+            ConsumedSolidOperation::JoinSurfaces,
+            std::slice::from_ref(&solid),
+        );
         Ok(solid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::errors::KclError;
+    use crate::execution::MockConfig;
+    use crate::execution::parse_execute;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn blend_flattens_nested_edges() {
+        const TEMPLATE: &str = r#"
+@settings(kclVersion = 3.0)
+
+profiles = sketch(on = XY) {
+  circleA = circle(center = [var 0mm, var 0mm], start = [var 2mm, var 0mm])
+  circleB = circle(center = [var 8mm, var 0mm], start = [var 10mm, var 0mm])
+}
+sectionA = region(segments = [profiles.circleA])
+sectionB = region(segments = [profiles.circleB])
+surfaceA = extrude(sectionA, length = 3mm, bodyType = SURFACE)
+surfaceB = extrude(sectionB, length = 3mm, bodyType = SURFACE)
+
+edgeA = { sideFaces = [sectionA.tags.circleA], index = 0 }
+edgeB = { sideFaces = [sectionB.tags.circleB], index = 0 }
+__BLEND_CALL__
+"#;
+        let flat = TEMPLATE.replace("__BLEND_CALL__", "blend([edgeA, edgeB])");
+        let nested = TEMPLATE.replace("__BLEND_CALL__", "blend([[edgeA, edgeB], []])");
+        let flat_result = parse_execute(&flat).await.unwrap();
+        let nested_result = parse_execute(&nested).await.unwrap();
+        let blend_command = |result: &crate::execution::ExecTestResults| {
+            result.root_module_artifact_commands().iter().find_map(|cmd| {
+                if let super::ModelingCmd::SurfaceBlend(blend) = &cmd.command {
+                    Some(blend.clone())
+                } else {
+                    None
+                }
+            })
+        };
+
+        assert_eq!(
+            blend_command(&nested_result).unwrap(),
+            blend_command(&flat_result).unwrap()
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn blend_checks_edge_count_after_flattening() {
+        let edge = "{ sideFaces = [] }";
+        for edges in [
+            "[[], []]".to_owned(),
+            format!("[[], [{edge}]]"),
+            format!("[[], [{edge}, {edge}, {edge}]]"),
+        ] {
+            let err = parse_execute(&format!("blend({edges})")).await.unwrap_err();
+            assert!(matches!(err, KclError::Semantic { .. }), "{err:?}");
+            assert!(err.message().contains("an array of 2"), "{err:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn blend_rejects_a_single_outer_group() {
+        for call in ["blend([[1, 2]])", "[[1, 2]] |> blend()"] {
+            let err = parse_execute(call).await.unwrap_err();
+            assert!(err.message().contains("an array of 2"), "{err:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_body_type_queries_use_locally_known_type() {
+        let code = r#"
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+
+solidSketch = sketch(on = XY) {
+  profile = circle(
+    start = [var 5mm, var 0mm],
+    center = [var 0mm, var 0mm],
+  )
+}
+solid = extrude(
+  region(segments = [solidSketch.profile]),
+  length = 5mm,
+  bodyType = "solid",
+)
+
+surfaceSketch = sketch(on = XY) {
+  profile = circle(
+    start = [var 20mm, var 0mm],
+    center = [var 15mm, var 0mm],
+  )
+}
+surface = extrude(
+  region(segments = [surfaceSketch.profile]),
+  length = 5mm,
+  bodyType = "surface",
+)
+
+assertIs(isSolid(solid))
+assertIs(!isSurface(solid))
+assertIs(isSurface(surface))
+assertIs(!isSolid(surface))
+"#;
+
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let result = ctx.run_mock(&program, &MockConfig::default()).await;
+        ctx.close().await;
+        result.unwrap();
     }
 }

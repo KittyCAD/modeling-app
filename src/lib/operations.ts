@@ -1,6 +1,23 @@
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
-import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type {
+  OpArg,
+  OpKclValue,
+  Operation,
+} from '@rust/kcl-lib/bindings/Operation'
 import type { CustomIconName } from '@src/components/CustomIcon'
+import type { KclManager } from '@src/lang/KclManager'
+import { toUtf16 } from '@src/lang/errors'
+import { updateModelingState } from '@src/lang/modelingWorkflows'
+import {
+  deleteTermFromUnlabeledArgumentArray,
+  deleteTopLevelStatement,
+} from '@src/lang/modifyAst'
+import {
+  retrieveEdgeSelectionsFromOpArg,
+  retrieveEdgeSelectionsFromLegacyOpArgs,
+  retrieveEdgeSelectionFromOpValue,
+} from '@src/lang/modifyAst/edges'
 import {
   retrieveFaceSelectionsFromOpArgs,
   retrieveHoleBodyArgs,
@@ -9,14 +26,15 @@ import {
   retrieveNonDefaultPlaneSelectionFromOpArg,
 } from '@src/lang/modifyAst/faces'
 import {
-  retrieveAxisOrEdgeSelectionsFromOpArg,
-  retrieveBodyTypeFromOpArg,
-  retrieveTagDeclaratorFromOpArg,
   SWEEP_CONSTANTS,
   SWEEP_MODULE,
   type SweepRelativeTo,
+  retrieveAxisOrEdgeSelectionsFromOpArg,
+  retrieveBodyTypeFromOpArg,
+  retrieveTagDeclaratorFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
 import {
+  artifactToEntityRef,
   getNodeFromPath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
@@ -28,8 +46,9 @@ import {
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
 import {
-  type Program,
   type ArtifactGraph,
+  type CallExpressionKw,
+  type Program,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
@@ -37,32 +56,25 @@ import type {
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
-import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
-import { isDefaultPlaneStr } from '@src/lib/planes'
-import { isArray, isNonNullable, stripQuotes } from '@src/lib/utils'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
-import type RustContext from '@src/lib/rustContext'
-import { err } from '@src/lib/trap'
-import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
-import { retrieveEdgeSelectionsFromOpArgs } from '@src/lang/modifyAst/edges'
 import {
-  type KclPreludeBodyType,
+  EXECUTION_TYPE_REAL,
+  KCL_DEFAULT_CONSTANT_PREFIXES,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
+  type KclPreludeBodyType,
   type KclPreludeExtrudeMethod,
-  EXECUTION_TYPE_REAL,
+  LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
-import { toUtf16 } from '@src/lang/errors'
+import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
+import { isDefaultPlaneStr } from '@src/lib/planes'
+import type RustContext from '@src/lib/rustContext'
+import { err, isErr } from '@src/lib/trap'
+import { isNonNullable, stripQuotes } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import type { ActorRefFrom } from 'xstate'
-import {
-  deleteTermFromUnlabeledArgumentArray,
-  deleteTopLevelStatement,
-} from '@src/lang/modifyAst'
-import type { KclManager } from '@src/lang/KclManager'
-import { updateModelingState } from '@src/lang/modelingWorkflows'
 
 type ExecuteCommandEvent = CommandBarMachineEvent & {
   type: 'Find and select command'
@@ -88,6 +100,38 @@ interface StdLibCallInfo {
     | PrepareToEditFailurePayload
   supportsAppearance?: boolean
   supportsTransform?: boolean
+  supportsTranslate?: boolean
+  supportsRotate?: boolean
+  supportsScale?: boolean
+}
+
+function retrieveUnlabeledSelectionsForEdit(
+  operation: StdLibCallOp,
+  artifactGraph: ArtifactGraph
+): Selections {
+  if (!operation.unlabeledArg) {
+    return emptySelections()
+  }
+
+  return selectionResultOrEmpty(
+    retrieveSelectionsFromOpArg(operation.unlabeledArg, artifactGraph)
+  )
+}
+
+function emptySelections(): Selections {
+  return { graphSelections: [], otherSelections: [] }
+}
+
+// Selection reconstruction is best-effort in edit flows. The edit codemods
+// preserve existing selection arguments when this fallback is used.
+function selectionResultOrEmpty(result: Selections | Error): Selections {
+  return isErr(result) ? emptySelections() : result
+}
+
+// Axis arguments can hold either an option value or a selection. Only the
+// direction-vector form is an option value whose retrieval errors should fail.
+function isExplicitAxisArgument(argument: OpArg): boolean {
+  return argument.value.type === 'Object' && 'direction' in argument.value.value
 }
 
 // Helper functions for argument extraction
@@ -96,7 +140,8 @@ async function extractKclArgument(
   operation: StdLibCallOp,
   argName: string,
   rustContext: RustContext,
-  isArray?: boolean
+  isArray?: boolean,
+  allowStringArrays?: boolean
 ): Promise<KclCommandValue | { error: string }> {
   const arg = operation.labeledArgs?.[argName]
   if (!arg?.sourceRange) {
@@ -106,7 +151,7 @@ async function extractKclArgument(
   const result = await stringToKclExpression(
     code.slice(...arg.sourceRange.map((r) => toUtf16(r, code))),
     rustContext,
-    { allowArrays: isArray }
+    { allowArrays: isArray, allowStringArrays }
   )
 
   if (err(result) || 'errors' in result) {
@@ -126,9 +171,9 @@ async function extractKclArgument(
  */
 function extractFaceSelections(
   artifactGraph: ArtifactGraph,
-  facesArg: any
-): Selection[] | { error: string } {
-  const faceValues: any[] =
+  facesArg: OpArg
+): Selection[] {
+  const faceValues: OpKclValue[] =
     facesArg.value.type === 'Array' ? facesArg.value.value : [facesArg.value]
 
   const graphSelections: Selection[] = []
@@ -167,7 +212,7 @@ function extractFaceSelections(
             { key: artifact.id, types: ['segment'] },
             artifactGraph
           )
-          if (!err(segArtifact)) {
+          if (!isErr(segArtifact)) {
             targetCodeRefs = [segArtifact.codeRef]
           }
         }
@@ -184,11 +229,112 @@ function extractFaceSelections(
     }
   }
 
-  if (graphSelections.length === 0) {
-    return { error: 'No valid face selections found in TagIdentifier objects' }
+  return graphSelections
+}
+
+function extractDistanceTargetSelections(
+  artifactGraph: ArtifactGraph,
+  targetArg: OpArg
+): Selection[] {
+  const value = targetArg.value
+
+  if (value.type === 'Object') {
+    const selection = retrieveEdgeSelectionFromOpValue(value, artifactGraph)
+    return isErr(selection) ? [] : [selection]
   }
 
-  return graphSelections
+  if (value.type === 'Uuid') {
+    return retrieveEdgeSelectionsFromLegacyOpArgs(
+      null,
+      targetArg,
+      artifactGraph
+    ).graphSelections
+  }
+
+  if (value.type === 'Face') {
+    const artifactId = value.artifact_id
+    const artifact = artifactGraph.get(artifactId)
+    const codeRefs = getCodeRefsByArtifactId(artifactId, artifactGraph)
+    if (artifact && codeRefs && codeRefs.length > 0) {
+      return [{ artifact, codeRef: codeRefs[0] }]
+    }
+  }
+
+  const faceSelections = extractFaceSelections(artifactGraph, targetArg)
+  if (faceSelections.length > 0) {
+    return faceSelections
+  }
+
+  const edgeSelections = retrieveEdgeSelectionsFromLegacyOpArgs(
+    null,
+    targetArg,
+    artifactGraph
+  ).graphSelections
+  if (edgeSelections.length > 0) {
+    return edgeSelections
+  }
+
+  return []
+}
+
+function retrieveFaceAndEdgeSelectionsForEdit(
+  artifactGraph: ArtifactGraph,
+  facesArg?: OpArg,
+  edgesArg?: OpArg
+): Selections {
+  const graphSelections: Selection[] = facesArg?.sourceRange
+    ? extractFaceSelections(artifactGraph, facesArg).map((s) =>
+        s.artifact
+          ? {
+              entityRef: artifactToEntityRef(s.artifact.type, s.artifact.id),
+              codeRef: s.codeRef,
+            }
+          : { codeRef: s.codeRef }
+      )
+    : []
+
+  if (edgesArg?.sourceRange) {
+    const edgeValues =
+      edgesArg.value.type === 'Array' ? edgesArg.value.value : [edgesArg.value]
+    for (const value of edgeValues) {
+      const edgeArg = { ...edgesArg, value }
+      if (value.type === 'Object') {
+        const selection = retrieveEdgeSelectionFromOpValue(value, artifactGraph)
+        if (!isErr(selection)) graphSelections.push(selection)
+      } else {
+        const edges = retrieveEdgeSelectionsFromLegacyOpArgs(
+          null,
+          edgeArg,
+          artifactGraph
+        )
+        graphSelections.push(...edges.graphSelections)
+      }
+    }
+  }
+
+  return { graphSelections, otherSelections: [] }
+}
+
+function retrieveFaceSelectionsForEdit(
+  solidArg: OpArg | null | undefined,
+  faceArg: OpArg | undefined,
+  artifactGraph: ArtifactGraph
+): Selections {
+  if (!solidArg || !faceArg) {
+    return emptySelections()
+  }
+
+  const result = retrieveFaceSelectionsFromOpArgs(
+    solidArg,
+    faceArg,
+    artifactGraph
+  )
+  return isErr(result) ? emptySelections() : result.faces
+}
+
+function extractBooleanArgument(operation: StdLibCallOp, name: string) {
+  const value = operation.labeledArgs[name]?.value
+  return value?.type === 'Bool' ? value.value : undefined
 }
 
 function extractStringArgument(
@@ -200,6 +346,62 @@ function extractStringArgument(
   return arg?.sourceRange
     ? code.slice(...arg.sourceRange.map((r) => toUtf16(r, code)))
     : undefined
+}
+
+function extractRequiredStringArgument(
+  code: string,
+  operation: StdLibCallOp,
+  argName: string
+): string | { error: string } {
+  const arg = operation.labeledArgs?.[argName]
+  if (!arg?.sourceRange) {
+    return { error: `Missing or invalid ${argName} argument` }
+  }
+
+  const value = code.slice(...arg.sourceRange.map((r) => toUtf16(r, code)))
+  if (!value) {
+    return { error: `Couldn't retrieve ${argName} argument` }
+  }
+
+  return value
+}
+
+async function extractOptionalKclArgument(
+  code: string,
+  operation: StdLibCallOp,
+  argName: string,
+  rustContext: RustContext,
+  isArray?: boolean,
+  allowStringArrays?: boolean
+): Promise<KclCommandValue | undefined | { error: string }> {
+  if (!operation.labeledArgs?.[argName]?.sourceRange) {
+    return undefined
+  }
+
+  return extractKclArgument(
+    code,
+    operation,
+    argName,
+    rustContext,
+    isArray,
+    allowStringArrays
+  )
+}
+
+async function extractOptionalKclArrayArgument(
+  code: string,
+  operation: StdLibCallOp,
+  argName: string,
+  rustContext: RustContext
+): Promise<KclCommandValue | undefined | { error: string }> {
+  return extractOptionalKclArgument(
+    code,
+    operation,
+    argName,
+    rustContext,
+    true,
+    true
+  )
 }
 
 /**
@@ -266,18 +468,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
-  // 1. Map the unlabeled arguments to solid2d selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const sketches = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(sketches)) {
-    return { reason: "Couldn't retrieve sketches" }
-  }
+  const sketches = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the length argument from a string to a KCL expression
   let length: KclCommandValue | undefined
@@ -299,8 +490,29 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
       artifactGraph,
       operation.labeledArgs.to
     )
-    if ('error' in graphSelections) return { reason: graphSelections.error }
-    to = { graphSelections, otherSelections: [] }
+    to = {
+      graphSelections: graphSelections.map((s) =>
+        s.artifact
+          ? {
+              entityRef: artifactToEntityRef(s.artifact.type, s.artifact.id),
+              codeRef: s.codeRef,
+            }
+          : { codeRef: s.codeRef }
+      ),
+      otherSelections: [],
+    }
+  }
+
+  let direction: ModelingCommandSchema['Extrude']['direction'] | undefined
+  if ('direction' in operation.labeledArgs && operation.labeledArgs.direction) {
+    const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
+      operation.labeledArgs.direction,
+      artifactGraph
+    )
+    direction =
+      isErr(axisEdgeSelection) || !axisEdgeSelection.edge
+        ? emptySelections()
+        : axisEdgeSelection.edge
   }
 
   // symmetric argument from a string to boolean
@@ -363,6 +575,25 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     }
 
     twistAngle = result
+  }
+
+  // draftAngle argument from a string to a KCL expression
+  let draftAngle: KclCommandValue | undefined
+  if (
+    'draftAngle' in operation.labeledArgs &&
+    operation.labeledArgs.draftAngle
+  ) {
+    const result = await stringToKclExpression(
+      code.slice(
+        ...operation.labeledArgs.draftAngle.sourceRange.map(boundToUtf16)
+      ),
+      rustContext
+    )
+    if (err(result) || 'errors' in result) {
+      return { reason: "Couldn't retrieve draftAngle argument" }
+    }
+
+    draftAngle = result
   }
 
   // twistAngleStep argument from a string to a KCL expression
@@ -434,10 +665,12 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     sketches,
     length,
     to,
+    direction,
     symmetric,
     bidirectionalLength,
     tagStart,
     tagEnd,
+    draftAngle,
     twistAngle,
     twistAngleStep,
     twistCenter,
@@ -473,18 +706,7 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to solid2d selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const sketches = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(sketches)) {
-    return { reason: "Couldn't retrieve sketches" }
-  }
+  const sketches = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2.
   // vDegree argument from a string to a KCL expression
@@ -536,6 +758,17 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     baseCurveIndex = result
   }
 
+  const toleranceResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if (toleranceResult && 'error' in toleranceResult) {
+    return { reason: toleranceResult.error }
+  }
+  const tolerance = toleranceResult
+
   // tagStart and tagEnd arguments
   let tagStart: string | undefined
   let tagEnd: string | undefined
@@ -565,6 +798,7 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     vDegree,
     bezApproximateRational,
     baseCurveIndex,
+    tolerance,
     tagStart,
     tagEnd,
     bodyType,
@@ -594,16 +828,25 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
-  // 1. Map the unlabeled and faces arguments to solid2d selections
-  if (!operation.unlabeledArg || !operation.labeledArgs?.tags) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
+  // 1. Map the selected edges from either legacy tags or the new edges kwarg.
+  const edgesArg =
+    operation.labeledArgs?.edges ?? operation.labeledArgs?.edgeRefs
 
-  const selection = retrieveEdgeSelectionsFromOpArgs(
-    operation.labeledArgs.tags,
-    artifactGraph
-  )
-  if (err(selection)) return { reason: selection.message }
+  let selection: Selections
+  if (edgesArg) {
+    selection = selectionResultOrEmpty(
+      retrieveEdgeSelectionsFromOpArg(edgesArg, artifactGraph)
+    )
+  } else if (operation.labeledArgs?.tags) {
+    selection = retrieveEdgeSelectionsFromLegacyOpArgs(
+      operation.unlabeledArg,
+      operation.labeledArgs.tags,
+      artifactGraph,
+      code
+    )
+  } else {
+    selection = emptySelections()
+  }
 
   // 2. Convert the radius argument from a string to a KCL expression
   const radius = await extractKclArgument(
@@ -612,17 +855,40 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
     'radius',
     rustContext
   )
-  if ('error' in radius) return { reason: radius.error }
+  if ('error' in radius) {
+    return { reason: radius.error }
+  }
 
-  const tag = extractStringArgument(code, operation, 'tag')
+  const tagValue = operation.labeledArgs.tag?.value
+  const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  const toleranceResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if (toleranceResult && 'error' in toleranceResult) {
+    return { reason: toleranceResult.error }
+  }
+  const tolerance = toleranceResult
+  const versionResult = await extractKclArgument(
+    code,
+    operation,
+    'version',
+    rustContext
+  )
+  const version = 'error' in versionResult ? undefined : versionResult
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
+    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
     selection,
     radius,
+    tolerance,
     tag,
+    version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -649,16 +915,25 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
-  // 1. Map the unlabeled and faces arguments to solid2d selections
-  if (!operation.unlabeledArg || !operation.labeledArgs?.tags) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
+  // 1. Map the selected edges from either legacy tags or the new edges kwarg.
+  const edgesArg =
+    operation.labeledArgs?.edges ?? operation.labeledArgs?.edgeRefs
 
-  const selection = retrieveEdgeSelectionsFromOpArgs(
-    operation.labeledArgs.tags,
-    artifactGraph
-  )
-  if (err(selection)) return { reason: selection.message }
+  let selection: Selections
+  if (edgesArg) {
+    selection = selectionResultOrEmpty(
+      retrieveEdgeSelectionsFromOpArg(edgesArg, artifactGraph)
+    )
+  } else if (operation.labeledArgs?.tags) {
+    selection = retrieveEdgeSelectionsFromLegacyOpArgs(
+      operation.unlabeledArg,
+      operation.labeledArgs.tags,
+      artifactGraph,
+      code
+    )
+  } else {
+    selection = emptySelections()
+  }
 
   // 2. Convert the length argument from a string to a KCL expression
   const length = await extractKclArgument(
@@ -672,23 +947,27 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
   const optionalArgs = await Promise.all([
     extractKclArgument(code, operation, 'secondLength', rustContext),
     extractKclArgument(code, operation, 'angle', rustContext),
+    extractKclArgument(code, operation, 'version', rustContext),
   ])
 
-  const [secondLength, angle] = optionalArgs.map((arg) =>
+  const [secondLength, angle, version] = optionalArgs.map((arg) =>
     'error' in arg ? undefined : arg
   )
 
-  const tag = extractStringArgument(code, operation, 'tag')
+  const tagValue = operation.labeledArgs.tag?.value
+  const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Chamfer'] = {
+    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
     selection,
     length,
     secondLength,
     angle,
     tag,
+    version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -719,20 +998,11 @@ const prepareToEditShell: PrepareToEditCallback = async ({
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
   // 1. Map the unlabeled and faces arguments to solid2d selections
-  if (!operation.unlabeledArg || !operation.labeledArgs?.faces) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const result = retrieveFaceSelectionsFromOpArgs(
+  const faces = retrieveFaceSelectionsForEdit(
     operation.unlabeledArg,
     operation.labeledArgs.faces,
     artifactGraph
   )
-  if (err(result)) {
-    return { reason: "Couldn't retrieve faces argument" }
-  }
-
-  const { faces } = result
 
   // 2. Convert the thickness argument from a string to a KCL expression
   if (
@@ -784,17 +1054,11 @@ const prepareToEditHole: PrepareToEditCallback = async ({
   }
 
   // 1. Map the unlabeled face arguments to solid2d selections
-  if (!operation.unlabeledArg || !operation.labeledArgs?.face) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const result = retrieveFaceSelectionsFromOpArgs(
+  const face = retrieveFaceSelectionsForEdit(
     operation.unlabeledArg,
     operation.labeledArgs.face,
     artifactGraph
   )
-  if (err(result)) return { reason: result.message }
-  const { faces: face } = result
 
   // 2.1 Convert the required arg from string to KclExpression
   const isArray = true
@@ -838,6 +1102,7 @@ const prepareToEditHole: PrepareToEditCallback = async ({
     counterboreDiameter,
     countersinkAngle,
     countersinkDiameter,
+    countersinkHeadClearance,
   } = rType
 
   // 3. Assemble the default argument values for the command,
@@ -851,6 +1116,7 @@ const prepareToEditHole: PrepareToEditCallback = async ({
     counterboreDiameter,
     countersinkAngle,
     countersinkDiameter,
+    countersinkHeadClearance,
     holeBody,
     blindDiameter,
     blindDepth,
@@ -865,45 +1131,211 @@ const prepareToEditHole: PrepareToEditCallback = async ({
 }
 
 /**
- * Gather up the argument values for the SketchSolve command
+ * Gather up the argument values for the Helical Gear command
  * to be used in the command bar edit flow.
  */
-const prepareToEditSketchSolve: PrepareToEditCallback = async ({
+const prepareToEditHelicalGear: PrepareToEditCallback = async ({
   operation,
-  artifact,
+  rustContext,
+  code,
 }) => {
-  if (operation.type !== 'SketchSolve') {
+  const baseCommand = {
+    name: 'Helical Gear',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
     return { reason: 'Wrong operation type' }
   }
 
-  if (!artifact) {
-    return {
-      reason:
-        'No artifact found for this sketch. Please select the sketch in the feature tree.',
-    }
-  }
+  const [nTeeth, module, pressureAngle, helixAngle, gearHeight] =
+    await Promise.all([
+      extractKclArgument(code, operation, 'nTeeth', rustContext),
+      extractKclArgument(code, operation, 'module', rustContext),
+      extractKclArgument(code, operation, 'pressureAngle', rustContext),
+      extractKclArgument(code, operation, 'helixAngle', rustContext),
+      extractKclArgument(code, operation, 'gearHeight', rustContext),
+    ])
 
-  if (artifact.type !== 'sketchBlock') {
-    return {
-      reason: 'Artifact is not a sketchBlock. Cannot edit this sketch.',
-    }
-  }
+  if ('error' in nTeeth) return { reason: nTeeth.error }
+  if ('error' in module) return { reason: module.error }
+  if ('error' in pressureAngle) return { reason: pressureAngle.error }
+  if ('error' in helixAngle) return { reason: helixAngle.error }
+  if ('error' in gearHeight) return { reason: gearHeight.error }
 
-  if (typeof artifact.sketchId !== 'number') {
-    return {
-      reason:
-        'SketchBlock does not have a valid sketchId. Cannot edit this sketch.',
-    }
+  const argDefaultValues: ModelingCommandSchema['Helical Gear'] = {
+    nTeeth,
+    module,
+    pressureAngle,
+    helixAngle,
+    gearHeight,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
 
-  const command = {
-    name: 'Enter sketch',
+/**
+ * Gather up the argument values for the Herringbone Gear command
+ * to be used in the command bar edit flow.
+ */
+const prepareToEditHerringboneGear: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'Herringbone Gear',
     groupId: 'modeling',
   }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
 
-  // Return 'Enter sketch' command - the modeling machine will detect the sketchBlock
-  // in the selection and route to 'animating to existing sketch solve' automatically
-  return command
+  const [nTeeth, module, pressureAngle, gearHeight, helixAngle] =
+    await Promise.all([
+      extractKclArgument(code, operation, 'nTeeth', rustContext),
+      extractKclArgument(code, operation, 'module', rustContext),
+      extractKclArgument(code, operation, 'pressureAngle', rustContext),
+      extractKclArgument(code, operation, 'gearHeight', rustContext),
+      extractKclArgument(code, operation, 'helixAngle', rustContext),
+    ])
+
+  if ('error' in nTeeth) return { reason: nTeeth.error }
+  if ('error' in module) return { reason: module.error }
+  if ('error' in pressureAngle) return { reason: pressureAngle.error }
+  if ('error' in gearHeight) return { reason: gearHeight.error }
+  if ('error' in helixAngle) return { reason: helixAngle.error }
+
+  const argDefaultValues: ModelingCommandSchema['Herringbone Gear'] = {
+    nTeeth,
+    module,
+    pressureAngle,
+    gearHeight,
+    helixAngle,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+/**
+ * Gather up the argument values for the Spur Gear command
+ * to be used in the command bar edit flow.
+ */
+const prepareToEditSpurGear: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'Spur Gear',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const [nTeeth, module, pressureAngle, gearHeight] = await Promise.all([
+    extractKclArgument(code, operation, 'nTeeth', rustContext),
+    extractKclArgument(code, operation, 'module', rustContext),
+    extractKclArgument(code, operation, 'pressureAngle', rustContext),
+    extractKclArgument(code, operation, 'gearHeight', rustContext),
+  ])
+
+  if ('error' in nTeeth) return { reason: nTeeth.error }
+  if ('error' in module) return { reason: module.error }
+  if ('error' in pressureAngle) return { reason: pressureAngle.error }
+  if ('error' in gearHeight) return { reason: gearHeight.error }
+
+  const argDefaultValues: ModelingCommandSchema['Spur Gear'] = {
+    nTeeth,
+    module,
+    pressureAngle,
+    gearHeight,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+/**
+ * Gather up the argument values for the Ring Gear command
+ * to be used in the command bar edit flow.
+ */
+const prepareToEditRingGear: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'Ring Gear',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const [nTeeth, module, pressureAngle, helixAngle, gearHeight] =
+    await Promise.all([
+      extractKclArgument(code, operation, 'nTeeth', rustContext),
+      extractKclArgument(code, operation, 'module', rustContext),
+      extractKclArgument(code, operation, 'pressureAngle', rustContext),
+      extractKclArgument(code, operation, 'helixAngle', rustContext),
+      extractKclArgument(code, operation, 'gearHeight', rustContext),
+    ])
+
+  if ('error' in nTeeth) return { reason: nTeeth.error }
+  if ('error' in module) return { reason: module.error }
+  if ('error' in pressureAngle) return { reason: pressureAngle.error }
+  if ('error' in helixAngle) return { reason: helixAngle.error }
+  if ('error' in gearHeight) return { reason: gearHeight.error }
+
+  const argDefaultValues: ModelingCommandSchema['Ring Gear'] = {
+    nTeeth,
+    module,
+    pressureAngle,
+    helixAngle,
+    gearHeight,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+/**
+ * Gather up the argument values for the Clone command
+ * to be used in the command bar edit flow.
+ */
+const prepareToEditClone: PrepareToEditCallback = async ({
+  operation,
+  artifactGraph,
+}) => {
+  const baseCommand = {
+    name: 'Clone',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall' || operation.name !== 'clone') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
+  const argDefaultValues: ModelingCommandSchema['Clone'] = {
+    objects,
+    variableName: KCL_DEFAULT_CONSTANT_PREFIXES.CLONE,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
 }
 
 const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
@@ -924,34 +1356,28 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
   // 1. Map the plane and faces arguments to plane or face selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  let plane: Selections | undefined
-  const maybeDefaultPlaneName = getStringValue(
-    code,
-    operation.unlabeledArg.sourceRange
-  )
-  if (isDefaultPlaneStr(maybeDefaultPlaneName)) {
-    const id = rustContext.getDefaultPlaneId(maybeDefaultPlaneName)
-    if (err(id)) {
-      return { reason: "Couldn't retrieve default plane ID" }
-    }
-
-    plane = {
-      graphSelections: [],
-      otherSelections: [{ id, name: maybeDefaultPlaneName }],
-    }
-  } else {
-    const result = retrieveNonDefaultPlaneSelectionFromOpArg(
-      operation.unlabeledArg,
-      artifactGraph
+  let plane = emptySelections()
+  if (operation.unlabeledArg) {
+    const maybeDefaultPlaneName = getStringValue(
+      code,
+      operation.unlabeledArg.sourceRange
     )
-    if (err(result)) {
-      return { reason: result.message }
+    if (isDefaultPlaneStr(maybeDefaultPlaneName)) {
+      const id = rustContext.getDefaultPlaneId(maybeDefaultPlaneName)
+      if (!isErr(id)) {
+        plane = {
+          graphSelections: [],
+          otherSelections: [{ id, name: maybeDefaultPlaneName }],
+        }
+      }
+    } else {
+      plane = selectionResultOrEmpty(
+        retrieveNonDefaultPlaneSelectionFromOpArg(
+          operation.unlabeledArg,
+          artifactGraph
+        )
+      )
     }
-    plane = result
   }
 
   // 2. Convert the offset argument from a string to a KCL expression
@@ -989,6 +1415,7 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   operation,
   code,
   artifactGraph,
+  rustContext,
 }) => {
   const baseCommand = {
     name: 'Sweep',
@@ -1001,31 +1428,14 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to solid2d selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const sketches = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(sketches)) {
-    return { reason: "Couldn't retrieve sketches" }
-  }
+  const sketches = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Prepare labeled arguments
-  if (!operation.labeledArgs.path) {
-    return { reason: "Couldn't retrieve path argument" }
-  }
-
-  const path = retrieveSelectionsFromOpArg(
-    operation.labeledArgs.path,
-    artifactGraph
-  )
-  if (err(path)) {
-    return { reason: "Couldn't retrieve path argument" }
-  }
+  const path = operation.labeledArgs.path
+    ? selectionResultOrEmpty(
+        retrieveSelectionsFromOpArg(operation.labeledArgs.path, artifactGraph)
+      )
+    : emptySelections()
 
   // optional arguments
   let sectional: boolean | undefined
@@ -1033,6 +1443,43 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     sectional =
       code.slice(
         ...operation.labeledArgs.sectional.sourceRange.map(boundToUtf16)
+      ) === 'true'
+  }
+
+  const toleranceResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if (toleranceResult && 'error' in toleranceResult) {
+    return { reason: toleranceResult.error }
+  }
+  const tolerance = toleranceResult
+
+  let translateProfileToPath: boolean | undefined
+  if (
+    'translateProfileToPath' in operation.labeledArgs &&
+    operation.labeledArgs.translateProfileToPath
+  ) {
+    translateProfileToPath =
+      code.slice(
+        ...operation.labeledArgs.translateProfileToPath.sourceRange.map(
+          boundToUtf16
+        )
+      ) === 'true'
+  }
+
+  let orientProfilePerpendicular: boolean | undefined
+  if (
+    'orientProfilePerpendicular' in operation.labeledArgs &&
+    operation.labeledArgs.orientProfilePerpendicular
+  ) {
+    orientProfilePerpendicular =
+      code.slice(
+        ...operation.labeledArgs.orientProfilePerpendicular.sourceRange.map(
+          boundToUtf16
+        )
       ) === 'true'
   }
 
@@ -1074,6 +1521,20 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     bodyType = res
   }
 
+  let version: KclCommandValue | undefined
+  if ('version' in operation.labeledArgs && operation.labeledArgs.version) {
+    const result = await stringToKclExpression(
+      code.slice(
+        ...operation.labeledArgs.version.sourceRange.map(boundToUtf16)
+      ),
+      rustContext
+    )
+    if (err(result) || 'errors' in result) {
+      return { reason: "Couldn't retrieve version argument" }
+    }
+    version = result
+  }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -1081,10 +1542,14 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     sketches,
     path,
     sectional,
+    tolerance,
     relativeTo,
+    translateProfileToPath,
+    orientProfilePerpendicular,
     tagStart,
     tagEnd,
     bodyType,
+    version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -1104,49 +1569,65 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     groupId: 'modeling',
   }
   if (operation.type !== 'StdLibCall' || !operation.labeledArgs) {
-    return { reason: 'Wrong operation type or arguments' }
+    const reason = 'Wrong operation type or arguments'
+    return { reason }
   }
 
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
   // Flow arg
-  let mode: HelixModes | undefined
+  let mode: HelixModes = 'Axis'
   // Three different arguments depending on mode
   let axis: string | undefined
   let edge: Selections | undefined
   let cylinder: Selections | undefined
-  if ('axis' in operation.labeledArgs && operation.labeledArgs.axis) {
-    // axis options string or selection arg
-    const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
-      operation.labeledArgs.axis,
+  // axis can be legacy (tag/axis) or an edge reference payload (object with sideFaces); edgeRef is legacy refactor name
+  const axisArg = operation.labeledArgs?.axis
+  const edgeRefArg =
+    'edgeRef' in operation.labeledArgs
+      ? operation.labeledArgs.edgeRef
+      : undefined
+  const axisIsEdgeRefPayload =
+    axisArg?.value?.type === 'Object' && axisArg.value.value.sideFaces
+  const edgeRefPayload = axisIsEdgeRefPayload ? axisArg : edgeRefArg
+  if (edgeRefPayload) {
+    const { retrieveEdgeSelectionFromOpValue } = await import(
+      '@src/lang/modifyAst/edges'
+    )
+    const edgeSelection = retrieveEdgeSelectionFromOpValue(
+      edgeRefPayload.value,
       artifactGraph
     )
-    if (err(axisEdgeSelection)) {
-      return { reason: "Couldn't retrieve axis or edge selection" }
+    mode = 'Edge'
+    edge = isErr(edgeSelection)
+      ? emptySelections()
+      : { graphSelections: [edgeSelection], otherSelections: [] }
+  } else if (axisArg) {
+    const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
+      axisArg,
+      artifactGraph
+    )
+    if (isErr(axisEdgeSelection)) {
+      if (isExplicitAxisArgument(axisArg)) {
+        return { reason: 'Invalid direction-vector axis argument' }
+      }
+      mode = 'Edge'
+      edge = emptySelections()
+    } else {
+      mode = axisEdgeSelection.axisOrEdge
+      axis = axisEdgeSelection.axis
+      edge = axisEdgeSelection.edge
     }
-    mode = axisEdgeSelection.axisOrEdge
-    axis = axisEdgeSelection.axis
-    edge = axisEdgeSelection.edge
   } else if (
     'cylinder' in operation.labeledArgs &&
     operation.labeledArgs.cylinder
   ) {
     // axis cylinder selection arg
-    const result = retrieveSelectionsFromOpArg(
-      operation.labeledArgs.cylinder,
-      artifactGraph
+    cylinder = selectionResultOrEmpty(
+      retrieveSelectionsFromOpArg(operation.labeledArgs.cylinder, artifactGraph)
     )
-    if (err(result)) {
-      return { reason: "Couldn't retrieve cylinder selection" }
-    }
-
     mode = 'Cylinder'
-    cylinder = result
-  } else {
-    return {
-      reason: "The axis or cylinder arguments couldn't be retrieved.",
-    }
   }
 
   // revolutions kcl arg (required for all)
@@ -1158,7 +1639,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     rustContext
   )
   if (err(revolutions) || 'errors' in revolutions) {
-    return { reason: 'Errors found in revolutions argument' }
+    const reason = 'Errors found in revolutions argument'
+    return { reason }
   }
 
   // angleStart kcl arg (required for all)
@@ -1169,7 +1651,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     rustContext
   )
   if (err(angleStart) || 'errors' in angleStart) {
-    return { reason: 'Errors found in angleStart argument' }
+    const reason = 'Errors found in angleStart argument'
+    return { reason }
   }
 
   // radius and cylinder and kcl arg (only for axis or edge)
@@ -1180,7 +1663,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
       rustContext
     )
     if (err(r) || 'errors' in r) {
-      return { reason: 'Error in radius argument retrieval' }
+      const reason = 'Error in radius argument retrieval'
+      return { reason }
     }
 
     radius = r
@@ -1246,39 +1730,57 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     groupId: 'modeling',
   }
   if (!artifact || operation.type !== 'StdLibCall' || !operation.labeledArgs) {
-    return { reason: 'Wrong operation type or artifact' }
+    const reason = 'Wrong operation type or artifact'
+    return { reason }
   }
 
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to solid2d selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
+  const sketches = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
-  const sketches = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(sketches)) {
-    return { reason: "Couldn't retrieve sketches" }
-  }
+  // 2. Prepare labeled arguments: axis or edge reference payload
+  let axisOrEdge: 'Axis' | 'Edge' = 'Axis'
+  let axis: string | undefined
+  let edge: Selections | undefined
 
-  // 2. Prepare labeled arguments
-  // axis options string arg
-  if (!('axis' in operation.labeledArgs) || !operation.labeledArgs.axis) {
-    return { reason: "Couldn't find axis argument" }
+  const axisArg = operation.labeledArgs?.axis
+  const edgeRefArg =
+    'edgeRef' in operation.labeledArgs
+      ? operation.labeledArgs.edgeRef
+      : undefined
+  const axisIsEdgeRefPayload =
+    axisArg?.value?.type === 'Object' && axisArg.value.value.sideFaces
+  const edgeRefPayload = axisIsEdgeRefPayload ? axisArg : edgeRefArg
+  if (edgeRefPayload) {
+    const { retrieveEdgeSelectionFromOpValue } = await import(
+      '@src/lang/modifyAst/edges'
+    )
+    const edgeSelection = retrieveEdgeSelectionFromOpValue(
+      edgeRefPayload.value,
+      artifactGraph
+    )
+    axisOrEdge = 'Edge'
+    edge = isErr(edgeSelection)
+      ? emptySelections()
+      : { graphSelections: [edgeSelection], otherSelections: [] }
+  } else if (axisArg) {
+    const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
+      axisArg,
+      artifactGraph
+    )
+    if (isErr(axisEdgeSelection)) {
+      if (isExplicitAxisArgument(axisArg)) {
+        return { reason: 'Invalid direction-vector axis argument' }
+      }
+      axisOrEdge = 'Edge'
+      edge = emptySelections()
+    } else {
+      axisOrEdge = axisEdgeSelection.axisOrEdge
+      axis = axisEdgeSelection.axis
+      edge = axisEdgeSelection.edge
+    }
   }
-
-  const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
-    operation.labeledArgs.axis,
-    artifactGraph
-  )
-  if (err(axisEdgeSelection)) {
-    return { reason: "Couldn't retrieve axis or edge selections" }
-  }
-  const { axisOrEdge, axis, edge } = axisEdgeSelection
 
   // angle kcl arg
   // Default to '360' if not present
@@ -1289,8 +1791,20 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     rustContext
   )
   if (err(angle) || 'errors' in angle) {
-    return { reason: 'Error in angle argument retrieval' }
+    const reason = 'Error in angle argument retrieval'
+    return { reason }
   }
+
+  const toleranceResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if (toleranceResult && 'error' in toleranceResult) {
+    return { reason: toleranceResult.error }
+  }
+  const tolerance = toleranceResult
 
   // symmetric argument from a string to boolean
   let symmetric: boolean | undefined
@@ -1316,7 +1830,8 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
       rustContext
     )
     if (err(result) || 'errors' in result) {
-      return { reason: "Couldn't retrieve bidirectionalAngle argument" }
+      const reason = "Couldn't retrieve bidirectionalAngle argument"
+      return { reason }
     }
 
     bidirectionalAngle = result
@@ -1352,6 +1867,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     axis,
     edge,
     angle,
+    tolerance,
     symmetric,
     bidirectionalAngle,
     tagStart,
@@ -1386,18 +1902,7 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to solid selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const solids = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(solids)) {
-    return { reason: "Couldn't retrieve solids" }
-  }
+  const solids = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the instances argument from a string to a KCL expression
   const instancesArg = operation.labeledArgs?.['instances']
@@ -1415,15 +1920,11 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 3. Convert the axis argument from a string to a string value
   // Axis is configured as 'options' inputType, so it should be a string, not a KCL expression
-  const axisArg = operation.labeledArgs?.['axis']
-  if (!axisArg || !axisArg.sourceRange) {
-    return { reason: 'Missing or invalid axis argument' }
+  const axisResult = extractRequiredStringArgument(code, operation, 'axis')
+  if (typeof axisResult !== 'string') {
+    return { reason: axisResult.error }
   }
-
-  const axisString = code.slice(...axisArg.sourceRange.map(boundToUtf16))
-  if (!axisString) {
-    return { reason: "Couldn't retrieve axis argument" }
-  }
+  const axisString = axisResult
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
@@ -1520,18 +2021,7 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to solid selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const solids = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(solids)) {
-    return { reason: "Couldn't retrieve solids" }
-  }
+  const solids = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the instances argument from a string to a KCL expression
   const instancesArg = operation.labeledArgs?.['instances']
@@ -1563,17 +2053,11 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
 
   // 4. Convert the axis argument from a string to a string value
   // Axis is configured as 'options' inputType, so it should be a string, not a KCL expression
-  const axisArg = operation.labeledArgs?.['axis']
-  if (!axisArg || !axisArg.sourceRange) {
-    return { reason: 'Missing or invalid axis argument' }
+  const axisResult = extractRequiredStringArgument(code, operation, 'axis')
+  if (typeof axisResult !== 'string') {
+    return { reason: axisResult.error }
   }
-
-  const axisString = code.slice(
-    ...axisArg.sourceRange.map((r) => toUtf16(r, code))
-  )
-  if (!axisString) {
-    return { reason: "Couldn't retrieve axis argument" }
-  }
+  const axisString = axisResult
 
   // 5. Convert the useOriginal argument from a string to a boolean
   const useOriginalArg = operation.labeledArgs?.['useOriginal']
@@ -1625,17 +2109,7 @@ const prepareToEditGdtFlatness: PrepareToEditCallback = async ({
   }
 
   const facesArg = operation.labeledArgs?.['faces']
-  if (!facesArg || !facesArg.sourceRange) {
-    return { reason: 'Missing or invalid faces argument' }
-  }
-
-  // Extract face selections
-  const graphSelections = extractFaceSelections(artifactGraph, facesArg)
-  if ('error' in graphSelections) {
-    return { reason: graphSelections.error }
-  }
-
-  const faces = { graphSelections, otherSelections: [] }
+  const faces = retrieveFaceAndEdgeSelectionsForEdit(artifactGraph, facesArg)
 
   const tolerance = await extractKclArgument(
     code,
@@ -1650,12 +2124,12 @@ const prepareToEditGdtFlatness: PrepareToEditCallback = async ({
     extractKclArgument(code, operation, 'precision', rustContext),
     extractKclArgument(code, operation, 'framePosition', rustContext, true),
     extractKclArgument(code, operation, 'leaderScale', rustContext),
-    extractKclArgument(code, operation, 'fontPointSize', rustContext),
-    extractKclArgument(code, operation, 'fontScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
   ])
 
-  const [precision, framePosition, leaderScale, fontPointSize, fontScale] =
-    optionalArgs.map((arg) => ('error' in arg ? undefined : arg))
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
 
   const framePlane = extractStringArgument(code, operation, 'framePlane')
 
@@ -1666,8 +2140,187 @@ const prepareToEditGdtFlatness: PrepareToEditCallback = async ({
     framePosition,
     framePlane,
     leaderScale,
-    fontPointSize,
-    fontScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtStraightness: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Straightness',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Straightness'] = {
+    objects,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtCircularity: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Circularity',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Circularity'] = {
+    objects,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtCylindricity: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Cylindricity',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Cylindricity'] = {
+    objects,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
 
@@ -1692,17 +2345,7 @@ const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   }
 
   const faceArg = operation.labeledArgs?.['face']
-  if (!faceArg || !faceArg.sourceRange) {
-    return { reason: 'Missing or invalid face argument' }
-  }
-
-  // Extract face selections (datum uses single face)
-  const graphSelections = extractFaceSelections(artifactGraph, faceArg)
-  if ('error' in graphSelections) {
-    return { reason: graphSelections.error }
-  }
-
-  const faces = { graphSelections, otherSelections: [] }
+  const faces = retrieveFaceAndEdgeSelectionsForEdit(artifactGraph, faceArg)
 
   // Extract name argument as a plain string (strip quotes if present)
   const nameRaw = extractStringArgument(code, operation, 'name')
@@ -1712,12 +2355,12 @@ const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   const optionalArgs = await Promise.all([
     extractKclArgument(code, operation, 'framePosition', rustContext, true),
     extractKclArgument(code, operation, 'leaderScale', rustContext),
-    extractKclArgument(code, operation, 'fontPointSize', rustContext),
-    extractKclArgument(code, operation, 'fontScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
   ])
 
-  const [framePosition, leaderScale, fontPointSize, fontScale] =
-    optionalArgs.map((arg) => ('error' in arg ? undefined : arg))
+  const [framePosition, leaderScale, fontSize] = optionalArgs.map((arg) =>
+    'error' in arg ? undefined : arg
+  )
 
   const framePlane = extractStringArgument(code, operation, 'framePlane')
 
@@ -1727,8 +2370,759 @@ const prepareToEditGdtDatum: PrepareToEditCallback = async ({
     framePosition,
     framePlane,
     leaderScale,
-    fontPointSize,
-    fontScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtPosition: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Position',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+  const datums = await extractOptionalKclArrayArgument(
+    code,
+    operation,
+    'datums',
+    rustContext
+  )
+  if (datums && 'error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const argDefaultValues: ModelingCommandSchema['GDT Position'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtProfile: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Profile',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const edgesArg = operation.labeledArgs?.['edges']
+  const facesArg = operation.labeledArgs?.['faces']
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    facesArg,
+    edgesArg
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+  const datums = await extractOptionalKclArrayArgument(
+    code,
+    operation,
+    'datums',
+    rustContext
+  )
+  if (datums && 'error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const argDefaultValues: ModelingCommandSchema['GDT Profile'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    profileFunction:
+      operation.name === 'gdt::profileLine'
+        ? 'profileLine'
+        : operation.name === 'gdt::profileSurface'
+          ? 'profileSurface'
+          : 'profile',
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtDistance: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Distance',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const graphSelections: Selections['graphSelections'] = []
+  const fromArg = operation.labeledArgs?.['from']
+  const toArg = operation.labeledArgs?.['to']
+  if (fromArg?.sourceRange) {
+    graphSelections.push(
+      ...extractDistanceTargetSelections(artifactGraph, fromArg)
+    )
+  }
+  if (toArg?.sourceRange) {
+    graphSelections.push(
+      ...extractDistanceTargetSelections(artifactGraph, toArg)
+    )
+  }
+
+  const edgesArg = operation.labeledArgs?.['edges']
+  if (edgesArg?.sourceRange) {
+    graphSelections.push(
+      ...retrieveFaceAndEdgeSelectionsForEdit(
+        artifactGraph,
+        undefined,
+        edgesArg
+      ).graphSelections
+    )
+  }
+
+  const objects = { graphSelections, otherSelections: [] }
+
+  const tolerance = operation.labeledArgs?.tolerance
+    ? await extractKclArgument(code, operation, 'tolerance', rustContext)
+    : undefined
+  if (tolerance && 'error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Distance'] = {
+    objects,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtPerpendicularity: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Perpendicularity',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+  const datums = await extractOptionalKclArrayArgument(
+    code,
+    operation,
+    'datums',
+    rustContext
+  )
+  if (datums && 'error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const argDefaultValues: ModelingCommandSchema['GDT Perpendicularity'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtAngularity: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Angularity',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+  const datums = await extractOptionalKclArrayArgument(
+    code,
+    operation,
+    'datums',
+    rustContext
+  )
+  if (datums && 'error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const argDefaultValues: ModelingCommandSchema['GDT Angularity'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtConcentricity: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Concentricity',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const datums = await extractKclArgument(
+    code,
+    operation,
+    'datums',
+    rustContext,
+    true,
+    true
+  )
+  if ('error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Concentricity'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtSymmetry: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Symmetry',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const datums = await extractKclArgument(
+    code,
+    operation,
+    'datums',
+    rustContext,
+    true,
+    true
+  )
+  if ('error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Symmetry'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtRunout: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Runout',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const datums = await extractKclArgument(
+    code,
+    operation,
+    'datums',
+    rustContext,
+    true,
+    true
+  )
+  if ('error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Runout'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtParallelism: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Parallelism',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const tolerance = await extractKclArgument(
+    code,
+    operation,
+    'tolerance',
+    rustContext
+  )
+  if ('error' in tolerance) {
+    return { reason: tolerance.error }
+  }
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'precision', rustContext),
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [precision, framePosition, leaderScale, fontSize] = optionalArgs.map(
+    (arg) => ('error' in arg ? undefined : arg)
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+  const datums = await extractOptionalKclArrayArgument(
+    code,
+    operation,
+    'datums',
+    rustContext
+  )
+  if (datums && 'error' in datums) {
+    return { reason: datums.error }
+  }
+
+  const argDefaultValues: ModelingCommandSchema['GDT Parallelism'] = {
+    objects,
+    datums,
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtAnnotation: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  artifactGraph,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Annotation',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const objects = retrieveFaceAndEdgeSelectionsForEdit(
+    artifactGraph,
+    operation.labeledArgs?.faces,
+    operation.labeledArgs?.edges
+  )
+
+  const annotationRaw = extractStringArgument(code, operation, 'annotation')
+  if (!annotationRaw) {
+    return { reason: 'Missing or invalid annotation argument' }
+  }
+  const annotation = stripQuotes(annotationRaw)
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'leaderScale', rustContext),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+
+  const [framePosition, leaderScale, fontSize] = optionalArgs.map((arg) =>
+    'error' in arg ? undefined : arg
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Annotation'] = {
+    objects,
+    annotation,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+  }
+
+  return {
+    ...baseCommand,
+    argDefaultValues,
+  }
+}
+
+const prepareToEditGdtNote: PrepareToEditCallback = async ({
+  operation,
+  rustContext,
+  code,
+}) => {
+  const baseCommand = {
+    name: 'GDT Note',
+    groupId: 'modeling',
+  }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
+  }
+
+  const noteRaw = extractStringArgument(code, operation, 'note')
+  if (!noteRaw) {
+    return { reason: 'Missing or invalid note argument' }
+  }
+  const note = stripQuotes(noteRaw)
+
+  const optionalArgs = await Promise.all([
+    extractKclArgument(code, operation, 'framePosition', rustContext, true),
+    extractKclArgument(code, operation, 'fontSize', rustContext),
+  ])
+  const [framePosition, fontSize] = optionalArgs.map((arg) =>
+    'error' in arg ? undefined : arg
+  )
+
+  const framePlane = extractStringArgument(code, operation, 'framePlane')
+
+  const argDefaultValues: ModelingCommandSchema['GDT Note'] = {
+    note,
+    framePosition,
+    framePlane,
+    fontSize,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
 
@@ -1751,26 +3145,14 @@ const prepareToEditSplit: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
-  if (!operation.unlabeledArg) {
-    return { reason: "Couldn't retrieve operation arguments" }
-  }
-
-  const targets = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(targets)) {
-    return { reason: "Couldn't retrieve targets" }
-  }
+  const targets = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   let tools: Selections | undefined
   const toolsArg = operation.labeledArgs?.tools
   if (toolsArg) {
-    const toolsResult = retrieveSelectionsFromOpArg(toolsArg, artifactGraph)
-    if (err(toolsResult)) {
-      return { reason: "Couldn't retrieve tools" }
-    }
-    tools = toolsResult
+    tools = selectionResultOrEmpty(
+      retrieveSelectionsFromOpArg(toolsArg, artifactGraph)
+    )
   }
 
   let merge: boolean | undefined
@@ -1869,10 +3251,121 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
     icon: 'gdtFlatness',
     prepareToEdit: prepareToEditGdtFlatness,
   },
+  'gdt::straightness': {
+    label: 'Straightness',
+    icon: 'gdtStraightness',
+    prepareToEdit: prepareToEditGdtStraightness,
+  },
+  'gdt::circularity': {
+    label: 'Circularity',
+    icon: 'gdtCircularity',
+    prepareToEdit: prepareToEditGdtCircularity,
+  },
+  'gdt::cylindricity': {
+    label: 'Cylindricity',
+    icon: 'gdtCylindricity',
+    prepareToEdit: prepareToEditGdtCylindricity,
+  },
+  'gdt::position': {
+    label: 'Position',
+    icon: 'gdtPosition',
+    prepareToEdit: prepareToEditGdtPosition,
+  },
+  'gdt::perpendicularity': {
+    label: 'Perpendicularity',
+    icon: 'perpendicular',
+    prepareToEdit: prepareToEditGdtPerpendicularity,
+  },
+  'gdt::parallelism': {
+    label: 'Parallelism',
+    icon: 'parallel',
+    prepareToEdit: prepareToEditGdtParallelism,
+  },
+  'gdt::annotation': {
+    label: 'Annotation',
+    icon: 'text',
+    prepareToEdit: prepareToEditGdtAnnotation,
+  },
+  'gdt::note': {
+    label: 'Note',
+    icon: 'note',
+    prepareToEdit: prepareToEditGdtNote,
+  },
+  'gdt::distance': {
+    label: 'Distance',
+    icon: 'dimension',
+    prepareToEdit: prepareToEditGdtDistance,
+  },
+  'gdt::profile': {
+    label: 'Profile',
+    icon: 'gdtProfile',
+    prepareToEdit: prepareToEditGdtProfile,
+  },
+  'gdt::profileLine': {
+    label: 'Profile Line',
+    icon: 'gdtProfile',
+    prepareToEdit: prepareToEditGdtProfile,
+  },
+  'gdt::profileSurface': {
+    label: 'Profile Surface',
+    icon: 'gdtProfile',
+    prepareToEdit: prepareToEditGdtProfile,
+  },
+  'gdt::angularity': {
+    label: 'Angularity',
+    icon: 'angle',
+    prepareToEdit: prepareToEditGdtAngularity,
+  },
+  'gdt::concentricity': {
+    label: 'Concentricity',
+    icon: 'gdtConcentricity',
+    prepareToEdit: prepareToEditGdtConcentricity,
+  },
+  'gdt::symmetry': {
+    label: 'Symmetry',
+    icon: 'gdtSymmetry',
+    prepareToEdit: prepareToEditGdtSymmetry,
+  },
+  'gdt::runout': {
+    label: 'Runout',
+    icon: 'gdtRunout',
+    prepareToEdit: prepareToEditGdtRunout,
+  },
+  'gear::helical': {
+    label: 'Helical Gear',
+    icon: 'gear',
+    prepareToEdit: prepareToEditHelicalGear,
+    supportsAppearance: true,
+    supportsTransform: true,
+  },
+  'gear::herringbone': {
+    label: 'Herringbone Gear',
+    icon: 'gear',
+    prepareToEdit: prepareToEditHerringboneGear,
+    supportsAppearance: true,
+    supportsTransform: true,
+  },
+  'gear::spur': {
+    label: 'Spur Gear',
+    icon: 'gear',
+    prepareToEdit: prepareToEditSpurGear,
+    supportsAppearance: true,
+    supportsTransform: true,
+  },
+  'gear::ring': {
+    label: 'Ring Gear',
+    icon: 'gear',
+    prepareToEdit: prepareToEditRingGear,
+    supportsAppearance: true,
+    supportsTransform: true,
+  },
   helix: {
     label: 'Helix',
     icon: 'helix',
     prepareToEdit: prepareToEditHelix,
+    supportsTranslate: true,
+    supportsRotate: true,
+    supportsScale: true,
   },
   subtract2d: {
     label: 'Subtract 2D',
@@ -1942,6 +3435,10 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
     label: 'Mirror 2D',
     icon: 'mirror',
   },
+  mirror3d: {
+    label: 'Mirror',
+    icon: 'mirror3d',
+  },
   region: {
     label: 'Region',
     // TODO: add a region icon
@@ -1980,6 +3477,10 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
     icon: 'deleteFace',
     supportsAppearance: true,
     supportsTransform: true,
+  },
+  delete: {
+    label: 'Delete',
+    icon: 'trash',
   },
   angle: {
     label: 'Angle Constraint',
@@ -2059,7 +3560,7 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
   },
   symmetric: {
     label: 'Symmetric Constraint',
-    icon: 'symmetry',
+    icon: 'symmetric',
   },
   tangent: {
     label: 'Tangent Constraint',
@@ -2086,11 +3587,6 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
     supportsAppearance: true,
     supportsTransform: true,
   },
-  sketchSolve: {
-    label: 'Solve Sketch',
-    icon: 'sketch',
-    prepareToEdit: prepareToEditSketchSolve,
-  },
   split: {
     label: 'Split',
     icon: 'split',
@@ -2101,20 +3597,8 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
   startSketchOn: {
     label: 'Sketch',
     icon: 'sketch',
-    // TODO: fix matching sketches-on-faces and offset planes back to their
-    // original plane artifacts in order to edit them.
-    async prepareToEdit({ artifact }) {
-      if (artifact) {
-        return {
-          name: 'Enter sketch',
-          groupId: 'modeling',
-        }
-      } else {
-        return {
-          reason:
-            'Editing sketches on faces or offset planes through the feature tree is not yet supported. Please double-click the path in the scene for now.',
-        }
-      }
+    async prepareToEdit() {
+      return { reason: LEGACY_SKETCH_MODE_REMOVED_MESSAGE }
     },
   },
   subtract: {
@@ -2140,8 +3624,13 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
   clone: {
     label: 'Clone',
     icon: 'clone',
+    prepareToEdit: prepareToEditClone,
     supportsAppearance: true,
     supportsTransform: true,
+  },
+  'view::named': {
+    label: 'Named View',
+    icon: 'namedView',
   },
 }
 
@@ -2155,153 +3644,26 @@ export function getOperationLabel(op: Operation): string {
     case 'VariableDeclaration':
       return 'Parameter'
     case 'GroupBegin':
-      if (op.group.type === 'FunctionCall') {
-        return op.group.name ?? 'anonymous'
-      } else if (op.group.type === 'ModuleInstance') {
-        return op.group.name
-      } else {
-        const _exhaustiveCheck: never = op.group
-        return '' // unreachable
+      switch (op.group.type) {
+        case 'FunctionCall':
+          return op.group.name ?? 'anonymous'
+        case 'SketchBlock':
+          return 'Sketch'
       }
-    case 'SketchSolve':
-      return 'Solve Sketch'
+    case 'ModuleInstance':
+      return op.name
     case 'GroupEnd':
       return 'Group end'
     default:
-      const _exhaustiveCheck: never = op
       return '' // unreachable
   }
 }
 
-export type NestedOpList = (Operation | Operation[])[]
-
-function getSketchBlockOperationKey(op: Operation): string | null {
-  if (!('nodePath' in op)) {
-    return null
-  }
-  // TODO: This probably misses the sketch block if it's empty.
-  const sketchBlockIndex = op.nodePath.steps.findIndex(
-    (step) => step.type === 'SketchBlockBody'
-  )
-  if (sketchBlockIndex >= 0) {
-    return JSON.stringify(op.nodePath.steps.slice(0, sketchBlockIndex))
-  }
-
-  if (op.type === 'SketchSolve') {
-    return JSON.stringify(op.nodePath.steps)
-  }
-
-  return null
-}
-
-export function isSketchBlockOperationGroup(items: Operation[]): boolean {
-  if (items.length === 0) {
-    return false
-  }
-  const firstKey = getSketchBlockOperationKey(items[0])
-  if (!firstKey) {
-    return false
-  }
-  return items.every((item) => getSketchBlockOperationKey(item) === firstKey)
-}
-
-/**
- * Given an operations list, group streaks of provided types
- * into arrays if they are of a given minimum length
- */
-export function groupOperationTypeStreaks(
-  opList: Operation[],
-  typesToGroup: Operation['type'][],
-  minLength = 5
-): NestedOpList {
-  const result: NestedOpList = []
-
-  let currentType: Operation['type'] | null = null
-  let currentStreak: Operation[] = []
-
-  const flushStreak = () => {
-    if (currentStreak.length === 0) return
-    const shouldGroup =
-      currentType !== null &&
-      typesToGroup.includes(currentType) &&
-      currentStreak.length >= minLength
-    if (shouldGroup) {
-      result.push([...currentStreak])
-    } else {
-      for (const op of currentStreak) result.push(op)
-    }
-    currentStreak = []
-    currentType = null
-  }
-
-  for (const op of opList) {
-    if (currentType === null) {
-      currentType = op.type
-      currentStreak.push(op)
-      continue
-    }
-    if (op.type === currentType) {
-      currentStreak.push(op)
-    } else {
-      // Type changed; flush the previous streak and start anew
-      flushStreak()
-      currentType = op.type
-      currentStreak.push(op)
-    }
-  }
-
-  // Flush any remaining streak
-  flushStreak()
-
-  return result
-}
-
-/**
- * Given a list that may already contain grouped operation streaks, group
- * contiguous operations that belong to the same sketch block.
- */
-export function groupSketchBlockOperations(opList: NestedOpList): NestedOpList {
-  const result: NestedOpList = []
-  let currentSketchKey: string | null = null
-  let currentSketchOps: Operation[] = []
-
-  const flushSketchOps = () => {
-    if (currentSketchOps.length === 0) {
-      return
-    }
-    result.push([...currentSketchOps])
-    currentSketchOps = []
-    currentSketchKey = null
-  }
-
-  for (const item of opList) {
-    if (isArray(item)) {
-      flushSketchOps()
-      result.push(item)
-      continue
-    }
-
-    const sketchKey = getSketchBlockOperationKey(item)
-    if (!sketchKey) {
-      flushSketchOps()
-      result.push(item)
-      continue
-    }
-
-    if (currentSketchKey === null || currentSketchKey === sketchKey) {
-      currentSketchKey = sketchKey
-      currentSketchOps.push(item)
-      continue
-    }
-
-    flushSketchOps()
-    currentSketchKey = sketchKey
-    currentSketchOps.push(item)
-  }
-
-  flushSketchOps()
-  return result
-}
+export {
+  filterOperations,
+  groupNestedOperations,
+  groupOperationTypeStreaks,
+} from '@src/lib/operationGrouping'
 
 /**
  * Return a more human-readable operation type label
@@ -2312,6 +3674,10 @@ export function getOpTypeLabel(opType: Operation['type']): string {
       return 'Operation'
     case 'VariableDeclaration':
       return 'Parameter'
+    case 'ModuleInstance':
+      return 'Module'
+    case 'GroupBegin':
+    case 'GroupEnd':
     default:
       return 'Function'
   }
@@ -2327,19 +3693,15 @@ export function getOperationIcon(op: Operation): CustomIconName {
     case 'VariableDeclaration':
       return 'make-variable'
     case 'GroupBegin':
-      if (op.group.type === 'ModuleInstance') {
-        return 'import' // TODO: Use insert icon.
-      }
       if (op.group.type === 'FunctionCall') {
         return 'function'
       }
-      return 'make-variable'
-    case 'SketchSolve':
       return 'sketch'
+    case 'ModuleInstance':
+      return 'import' // TODO: Use insert icon.
     case 'GroupEnd':
       return 'questionMark'
     default:
-      const _exhaustiveCheck: never = op
       return 'questionMark' // unreachable
   }
 }
@@ -2361,10 +3723,29 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
     case 'String':
       return op.value
+    case 'Enum':
+      // Shown by nominal identity, the way the user writes it and the way the
+      // variables pane shows it. A variant's representation never appears here.
+      return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
     case 'Number':
       return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Helix':
+    case 'Sketch':
+    case 'Solid':
+    case 'Face':
+    case 'Plane':
+    case 'GdtAnnotation':
+    case 'BoundedEdge':
+    case 'Segment':
+    case 'CameraView':
+    case 'KclNone':
+    case 'Uuid':
+    case 'ImportedGeometry':
+    case 'Function':
+    case 'Module':
+    case 'Type':
     default:
       return op.type
   }
@@ -2383,24 +3764,11 @@ export function getOperationVariableName(
     return op.name
   }
 
-  // Handle GDT operations - they don't have variable names as they're standalone statements
-  if (op.type === 'StdLibCall' && op.name.startsWith('gdt::')) {
-    return undefined
-  }
-
-  // Handle inner sketch block variables
-  if (
-    op.type === 'StdLibCall' &&
-    op.nodePath.steps.some((s) => s.type === 'SketchBlockBody')
-  ) {
-    return undefined
-  }
-
   if (
     op.type !== 'StdLibCall' &&
-    op.type !== 'SketchSolve' &&
+    !(op.type === 'GroupBegin' && op.group.type === 'SketchBlock') &&
     !(op.type === 'GroupBegin' && op.group.type === 'FunctionCall') &&
-    !(op.type === 'GroupBegin' && op.group.type === 'ModuleInstance')
+    op.type !== 'ModuleInstance'
   ) {
     return undefined
   }
@@ -2413,7 +3781,7 @@ export function getOperationVariableName(
   const pathToNode = pathToNodeFromRustNodePath(op.nodePath)
 
   // If this is a module instance, the variable name is the import alias.
-  if (op.type === 'GroupBegin' && op.group.type === 'ModuleInstance') {
+  if (op.type === 'ModuleInstance') {
     const statement = getNodeFromPath<ImportStatement>(
       program,
       pathToNode,
@@ -2434,96 +3802,6 @@ export function getOperationVariableName(
 
   // Otherwise, this is a StdLibCall or a function call and we need to find the node then the variable
   return getVariableNameFromNodePath(pathToNode, program, wasmInstance)
-}
-
-/**
- * Apply all filters to a list of operations.
- */
-export function filterOperations(operations: Operation[]): Operation[] {
-  return operationFilters.reduce((ops, filterFn) => filterFn(ops), operations)
-}
-
-/**
- * The filters to apply to a list of operations
- * for use in the feature tree UI
- */
-const operationFilters = [
-  isNotUserFunctionWithNoOperations,
-  isNotInsideGroup,
-  isNotGroupEnd,
-  isNotHideOperation,
-]
-
-/**
- * A filter to exclude everything that occurs inside a GroupBegin and its
- * corresponding GroupEnd from a list of operations. This works even when there
- * are nested function calls and module instances.
- */
-function isNotInsideGroup(operations: Operation[]): Operation[] {
-  const ops: Operation[] = []
-  let depth = 0
-  for (const op of operations) {
-    if (depth === 0) {
-      ops.push(op)
-    }
-    if (op.type === 'GroupBegin') {
-      depth++
-    }
-    if (op.type === 'GroupEnd') {
-      depth--
-      console.assert(
-        depth >= 0,
-        'Unbalanced GroupBegin and GroupEnd; too many ends'
-      )
-    }
-  }
-  // Depth could be non-zero here if there was an error in execution.
-  return ops
-}
-
-/**
- * A filter to exclude GroupBegin operations and their corresponding GroupEnd
- * that don't have any operations inside them from a list of operations, if it's
- * a function call.
- */
-function isNotUserFunctionWithNoOperations(
-  operations: Operation[]
-): Operation[] {
-  return operations.filter((op, index) => {
-    if (
-      op.type === 'GroupBegin' &&
-      op.group.type === 'FunctionCall' &&
-      // If this is a "begin" at the end of the array, it's preserved.
-      index < operations.length - 1 &&
-      operations[index + 1].type === 'GroupEnd'
-    )
-      return false
-    const previousOp = index > 0 ? operations[index - 1] : undefined
-    if (
-      op.type === 'GroupEnd' &&
-      // If this is an "end" at the beginning of the array, it's preserved.
-      previousOp !== undefined &&
-      previousOp.type === 'GroupBegin' &&
-      previousOp.group.type === 'FunctionCall'
-    )
-      return false
-
-    return true
-  })
-}
-
-/**
- * A filter to exclude GroupEnd operations from a list of operations.
- */
-function isNotGroupEnd(ops: Operation[]): Operation[] {
-  return ops.filter((op) => op.type !== 'GroupEnd')
-}
-
-/**
- * A filter to exclude `hide()` operations from a list of operations.
- */
-function isNotHideOperation(ops: Operation[]): Operation[] {
-  return ops.filter((op) => !(op.type === 'StdLibCall' && op.name === 'hide'))
 }
 
 /**
@@ -2568,15 +3846,12 @@ export async function enterEditFlow({
   }
 
   // Begin StdLibCall processing
-  if (operation.type !== 'StdLibCall' && operation.type !== 'SketchSolve') {
+  if (operation.type !== 'StdLibCall') {
     return new Error(
       'Feature tree editing not yet supported for user-defined functions or modules. Please edit in the code editor.'
     )
   }
-  const stdLibInfo =
-    operation.type === 'SketchSolve'
-      ? stdLibMap.sketchSolve
-      : stdLibMap[operation.name]
+  const stdLibInfo = stdLibMap[operation.name]
 
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
@@ -2631,18 +3906,7 @@ async function prepareToEditTranslate({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const objects = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(objects)) {
-    return { reason: "Couldn't retrieve objects" }
-  }
+  const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
   let x: KclCommandValue | undefined = undefined
@@ -2682,6 +3946,18 @@ async function prepareToEditTranslate({
     z = result
   }
 
+  const xyzResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'xyz',
+    rustContext,
+    true
+  )
+  if (xyzResult && 'error' in xyzResult) {
+    return { reason: xyzResult.error }
+  }
+  const xyz = xyzResult
+
   if (operation.labeledArgs.global) {
     global =
       code.slice(
@@ -2698,6 +3974,7 @@ async function prepareToEditTranslate({
     y,
     z,
     global,
+    xyz,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -2728,18 +4005,7 @@ async function prepareToEditScale({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const objects = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(objects)) {
-    return { reason: "Couldn't retrieve objects" }
-  }
+  const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
   let x: KclCommandValue | undefined = undefined
@@ -2814,18 +4080,7 @@ async function prepareToEditRotate({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const objects = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(objects)) {
-    return { reason: objects.message }
-  }
+  const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
   let roll: KclCommandValue | undefined = undefined
@@ -2865,6 +4120,19 @@ async function prepareToEditRotate({
     yaw = result
   }
 
+  const axis = extractStringArgument(code, operation, 'axis')
+
+  const angleResult = await extractOptionalKclArgument(
+    code,
+    operation,
+    'angle',
+    rustContext
+  )
+  if (angleResult && 'error' in angleResult) {
+    return { reason: angleResult.error }
+  }
+  const angle = angleResult
+
   if (operation.labeledArgs.global) {
     global =
       code.slice(
@@ -2880,6 +4148,8 @@ async function prepareToEditRotate({
     roll,
     pitch,
     yaw,
+    axis,
+    angle,
     global,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -2908,18 +4178,7 @@ async function prepareToEditAppearance({
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
-  // 1. Map the unlabeled arguments to selections
-  if (!operation.unlabeledArg) {
-    return { reason: `Couldn't retrieve operation arguments` }
-  }
-
-  const objects = retrieveSelectionsFromOpArg(
-    operation.unlabeledArg,
-    artifactGraph
-  )
-  if (err(objects)) {
-    return { reason: "Couldn't retrieve objects" }
-  }
+  const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the color argument from a string to a KCL expression
   if (!operation.labeledArgs.color) {
@@ -2927,6 +4186,13 @@ async function prepareToEditAppearance({
   }
 
   const color = getStringValue(code, operation.labeledArgs.color.sourceRange)
+  let backfaceColor: string | undefined
+  if (operation.labeledArgs.backfaceColor) {
+    backfaceColor = getStringValue(
+      code,
+      operation.labeledArgs.backfaceColor.sourceRange
+    )
+  }
 
   let metalness: KclCommandValue | undefined
   if (operation.labeledArgs.metalness) {
@@ -2976,6 +4242,7 @@ async function prepareToEditAppearance({
   const argDefaultValues: ModelingCommandSchema['Appearance'] = {
     objects,
     color,
+    backfaceColor,
     metalness,
     roughness,
     opacity,
@@ -2988,55 +4255,166 @@ async function prepareToEditAppearance({
 }
 
 export type HideOperation = Operation & { type: 'StdLibCall'; name: 'hide' }
+
+/**
+ * Collects the artifact ids an operation value refers to.
+ *
+ * `OpKclValue` serializes an artifact id in two different shapes, because the
+ * Rust enum tags its variants without renaming their fields: variants whose
+ * payload is a struct carry the id one level down as `value.artifactId`, while
+ * variants that hold the id directly carry it as `artifact_id` on the variant
+ * itself. Reading only the nested shape made hidden planes, GD&T annotations and
+ * imported geometry invisible to every caller below.
+ *
+ * Every variant is listed so that adding one to `OpKclValue` fails lint
+ * here rather than silently dropping its id.
+ */
+function artifactIdsInOpValue(value: OpKclValue): string[] {
+  switch (value.type) {
+    // The id is a field of the variant, spelled as Rust spells it. `hide()`
+    // accepts only Plane, GdtAnnotation and ImportedGeometry of these; Face and
+    // Segment are read too, because what this function depends on is the
+    // serialized shape rather than any one caller's accepted types.
+    case 'Plane':
+    case 'Face':
+    case 'Segment':
+    case 'GdtAnnotation':
+    case 'ImportedGeometry':
+      return [value.artifact_id]
+
+    // The id belongs to a struct payload, which serializes camelCase.
+    case 'Sketch':
+    case 'Solid':
+    case 'Helix':
+      return [value.value.artifactId]
+
+    // `hide([body001, body002])` arrives as an array of the variants above.
+    case 'Array':
+      return value.value.flatMap(artifactIdsInOpValue)
+
+    // A tag identifier's artifact id is optional and a tag is not a hideable
+    // value, so it is not collected. Object fields are not descended into for
+    // the same reason: no hideable value is passed inside an object.
+    case 'TagIdentifier':
+    case 'TagDeclarator':
+    case 'Object':
+    case 'Uuid':
+    case 'Bool':
+    case 'Number':
+    case 'String':
+    case 'Enum':
+    case 'SketchVar':
+    case 'CameraView':
+    case 'Function':
+    case 'Module':
+    case 'Type':
+    case 'KclNone':
+    case 'BoundedEdge':
+      return []
+  }
+}
+
+function getHideOperationArtifactIds(op: Operation): string[] {
+  if (!(op.type === 'StdLibCall' && op.name === 'hide')) {
+    return []
+  }
+
+  const value = op.unlabeledArg?.value
+  if (!value) {
+    return []
+  }
+
+  return artifactIdsInOpValue(value)
+}
+
+/** Returns every artifact id the used in the program as an argument to `hide()`*/
+export function hiddenArtifactIdsFromOperations(
+  operations: Operation[]
+): Set<string> {
+  return new Set(operations.flatMap(getHideOperationArtifactIds))
+}
+
 export function getHideOpByArtifactId(
   ops: Operation[],
   searchId: string
 ): HideOperation | undefined {
-  const found = ops.find((op) => {
-    if (!(op.type === 'StdLibCall' && op.name === 'hide')) {
-      return undefined
-    }
-    if (op.unlabeledArg?.value.type === 'Array') {
-      const found = op.unlabeledArg.value.value.find(
-        (a) =>
-          'value' in a &&
-          typeof a.value === 'object' &&
-          'artifactId' in a.value &&
-          typeof a.value?.artifactId === 'string' &&
-          a.value.artifactId === searchId
-      )
-
-      return found ? op : undefined
-    } else if (
-      op.unlabeledArg?.value &&
-      'value' in op.unlabeledArg.value &&
-      op.unlabeledArg.value.value &&
-      typeof op.unlabeledArg.value.value === 'object' &&
-      'artifactId' in op.unlabeledArg.value.value &&
-      typeof op.unlabeledArg.value.value.artifactId === 'string' &&
-      op.unlabeledArg.value.value.artifactId
-    ) {
-      return op.unlabeledArg.value.value.artifactId === searchId
-        ? op
-        : undefined
-    }
-    return undefined
-  })
+  const found = ops.find((op) =>
+    getHideOperationArtifactIds(op).includes(searchId)
+  )
 
   return found as HideOperation | undefined
+}
+
+type ArtifactCodeRef = Extract<Artifact, { codeRef: unknown }>['codeRef']
+
+function codeRefsMatch(left: ArtifactCodeRef, right: ArtifactCodeRef) {
+  return (
+    left.range.length === right.range.length &&
+    left.range.every((value, index) => value === right.range[index]) &&
+    JSON.stringify(left.nodePath) === JSON.stringify(right.nodePath)
+  )
+}
+
+export function getHideOpForArtifact(input: {
+  operations: Operation[]
+  artifact: Artifact
+  artifactGraph: ArtifactGraph
+}): HideOperation | undefined {
+  const { operations, artifact, artifactGraph } = input
+  const directHideOperation = getHideOpByArtifactId(operations, artifact.id)
+  if (directHideOperation) {
+    return directHideOperation
+  }
+
+  if (!('codeRef' in artifact)) {
+    return undefined
+  }
+
+  const equivalentArtifactIds = new Set(
+    [...artifactGraph.values()].flatMap((candidate) => {
+      if (
+        !('codeRef' in candidate) ||
+        !candidate.codeRef ||
+        !artifact.codeRef ||
+        !codeRefsMatch(candidate.codeRef, artifact.codeRef)
+      ) {
+        return []
+      }
+
+      return [candidate.id]
+    })
+  )
+
+  return operations.find((op) =>
+    getHideOperationArtifactIds(op).some((id) => equivalentArtifactIds.has(id))
+  ) as HideOperation | undefined
 }
 
 export function onHide(props: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   modelingActor: ActorRefFrom<typeof modelingMachine>
+  objects?: Selections
 }) {
-  const selection = props.modelingActor.getSnapshot().context.selectionRanges
+  const selection =
+    props.objects ?? props.modelingActor.getSnapshot().context.selectionRanges
 
   props.modelingActor.send({
     type: 'Hide',
     data: {
       objects: selection,
+    },
+  })
+}
+
+export function onDelete(props: {
+  modelingActor: ActorRefFrom<typeof modelingMachine>
+  objects: Selections
+}) {
+  props.modelingActor.send({
+    type: 'Delete',
+    data: {
+      objects: props.objects,
     },
   })
 }
@@ -3051,12 +4429,22 @@ export async function onUnhide(props: {
   }
   let modifiedAst = structuredClone(props.kclManager.ast)
   const pathToNode = pathToNodeFromRustNodePath(props.hideOperation.nodePath)
+  const wasmInstance = await props.kclManager.rustContext.wasmInstancePromise
+  const hideCall = getNodeFromPath<Node<CallExpressionKw>>(
+    modifiedAst,
+    pathToNode,
+    wasmInstance,
+    'CallExpressionKw'
+  )
+  const hideArgIsSyntacticArray =
+    !err(hideCall) && hideCall.node.unlabeled?.type === 'ArrayExpression'
 
   if (
     props.hideOperation.unlabeledArg.value.type === 'Array' &&
-    'codeRef' in props.targetArtifact
+    hideArgIsSyntacticArray &&
+    'codeRef' in props.targetArtifact &&
+    props.targetArtifact.codeRef
   ) {
-    const wasmInstance = await props.kclManager.rustContext.wasmInstancePromise
     // Multi-item case: remove that target artifact's name
     const termToDelete = getVariableNameFromNodePath(
       pathToNodeFromRustNodePath(props.targetArtifact.codeRef.nodePath),

@@ -1,4 +1,17 @@
+import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
+import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
+import {
+  SceneExecutionEvents as KclManagerEvents,
+  type SceneExecutionDoneDetail as KclExecutionDoneDetail,
+} from '@src/lib/kcl/scene/execution'
+export {
+  SceneExecutionEvents as KclManagerEvents,
+  type SceneExecutionDoneDetail as KclExecutionDoneDetail,
+} from '@src/lib/kcl/scene/execution'
+import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type { EntityType } from '@kittycad/lib'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -12,30 +25,51 @@ import {
   kclErrorsToDiagnostics,
 } from '@src/lang/errors'
 import { executeAst, executeAstMock, lintAst } from '@src/lang/langHelpers'
-import { getNodeFromPath, getSettingsAnnotation } from '@src/lang/queryAst'
+import { refactorZ0006Unified } from '@src/lang/modifyAst/edges'
+import {
+  ensureDefaultKclVersionOnBlankMain,
+  isMainKclPath,
+} from '@src/lang/project'
+import {
+  getNodeFromPath,
+  getSettingsAnnotation,
+  traverse,
+} from '@src/lang/queryAst'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import { isTopLevelModule, topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
+  ExecCallbacks,
   ExecState,
+  OperationCallbackArgs,
+  OperationsByModule,
   PathToNode,
   Program,
   VariableMap,
 } from '@src/lang/wasm'
 import {
+  applyOperationCallbackToOperationsByModule,
   emptyExecState,
+  emptyOperationsByModule,
+  execStateFromRust,
   getKclVersion,
+  getOperationsForCurrentFile,
   getSketchCheckpointLimit,
   parse,
   recast,
+  resultIsOk,
 } from '@src/lang/wasm'
 import type { ArtifactIndex } from '@src/lib/artifactIndex'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  EDITOR_SAVE_DEBOUNCE_MS,
+  DEFAULT_EXPERIMENTAL_FEATURES,
   EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
 } from '@src/lib/constants'
-import fsZds from '@src/lib/fs-zds'
+import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
+import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
+import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
 import type RustContext from '@src/lib/rustContext'
 import type {
@@ -47,6 +81,10 @@ import {
   jsAppSettings,
 } from '@src/lib/settings/settingsUtils'
 
+import {
+  FALLBACK_SKETCH_CHECKPOINT_LIMIT,
+  createHistoryExtension,
+} from '@src/editor/historyConfig'
 import { EngineDebugger } from '@src/lib/debugger'
 import {
   type handleSelectionBatch as handleSelectionBatchFn,
@@ -54,18 +92,15 @@ import {
   type processCodeMirrorRanges as processCodeMirrorRangesFn,
 } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
-import { deferredCallback, uuidv4 } from '@src/lib/utils'
+import { deferredCallback } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { reportFileOperationError } from '@src/lib/fileSystem/operationErrors'
 import type {
   PlaneVisibilityMap,
   Selection,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import {
-  createHistoryExtension,
-  FALLBACK_SKETCH_CHECKPOINT_LIMIT,
-} from '@src/editor/historyConfig'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 import {
   invertedEffects,
@@ -73,7 +108,6 @@ import {
   redoDepth,
   undoDepth,
 } from '@codemirror/commands'
-import { syntaxTree } from '@codemirror/language'
 import type { Diagnostic } from '@codemirror/lint'
 import { forEachDiagnostic, setDiagnosticsEffect } from '@codemirror/lint'
 import {
@@ -82,6 +116,8 @@ import {
   Compartment,
   EditorSelection,
   EditorState,
+  type Extension,
+  Prec,
   StateEffect,
   Transaction,
   type TransactionSpec,
@@ -89,6 +125,8 @@ import {
 import type { KeyBinding, ViewUpdate } from '@codemirror/view'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
 import {
+  clearSceneSelection,
+  defaultSelectionFilter,
   setSelectionFilter,
   setSelectionFilterToDefault,
 } from '@src/lib/selectionFilterUtils'
@@ -99,7 +137,13 @@ import {
   addLineHighlightEvent,
 } from '@src/editor/highlightextension'
 
-import { type Signal, computed, signal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  untracked,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type {
   ApiFile,
   SceneGraphDelta,
@@ -128,9 +172,9 @@ import {
 import { fsHistoryExtension } from '@src/editor/plugins/fs'
 import {
   operationsAnnotation,
-  operationsStateField,
   setOperationsEffect,
 } from '@src/editor/plugins/operations'
+import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import {
   appSettingsThemeEffect,
   editorTheme,
@@ -138,32 +182,70 @@ import {
   themeCompartment,
 } from '@src/editor/plugins/theme'
 import { requestWriteToFile } from '@src/editor/plugins/write'
-import { projectFsManager } from '@src/lang/std/fileSystemManager'
-import type { App } from '@src/lib/app'
+import { zookeeperHistoryExtension } from '@src/lib/zookeeper/editorPlugin'
+import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { isCodeTheSame, normalizeLineEndings } from '@src/lib/codeEditor'
-import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
+import { isPathNotFoundError } from '@src/lib/desktop'
 import { bracket } from '@src/lib/exampleKcl'
 import { setKclVersion } from '@src/lib/kclVersion'
-import { getStringAfterLastSeparator } from '@src/lib/paths'
-import type { FileEntry, Project } from '@src/lib/project'
-import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { createThumbnailPNGOnDesktop } from '@src/lib/screenshot'
-import { type Themes, getOppositeTheme, getResolvedTheme } from '@src/lib/theme'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
+import { createProjectThumbnail } from '@src/lib/screenshot'
+import { getSelectionTypeDisplayText } from '@src/lib/selections'
+import { type Themes, getResolvedTheme } from '@src/lib/theme'
+import { getViewportPostEffect } from '@src/lib/settings/viewportRendering'
 import type {
   ModelingMachineEvent,
   modelingMachine,
 } from '@src/machines/modelingMachine'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
+import type { ExecutingEditor } from '@src/registry/contracts/projectSession'
+import {
+  CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
+  CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
+} from '@src/registry/contracts/keymap'
 import toast from 'react-hot-toast'
+import type { ProjectSystemDeps } from '@src/lib/projectSession/project'
+import { File } from '@src/lib/projectSession/file'
+import { createLatestFileSaveQueue } from '@src/lib/projectSession/latestFileSaveQueue'
+
+interface EditorExecutionRequest {
+  newCode: string
+  shouldResetCamera: boolean
+  requestedUserDocumentVersion: number
+  forceExecution?: boolean
+  executionOptions?: Pick<ExecuteArgs, 'updateThumbnail'>
+}
+
+interface DeferredEditorExecution extends EditorExecutionRequest {
+  requestedOwnershipVersion: number
+  requestedPath: string
+  requestedProjectPath: string | undefined
+}
 
 interface ExecuteArgs {
   ast?: Node<Program>
   executionId?: number
+  updateThumbnail?: boolean
+}
+
+interface EditorFileSave {
+  newCode: string
+  requestedDocumentVersion: number
+  requestedPath: string
+  options: { suppressConflictToast?: boolean }
+}
+
+interface EditorFileSaveSnapshot extends EditorFileSave {
+  mode: 'current' | 'outgoing'
+  baseline: string
+  previousWrites: readonly { newCode: string }[]
+  fileSelectionGeneration: number
+  cloudSnapshotGeneration: number
 }
 
 type UpdateCodeEditorOptions = {
   shouldExecute: boolean
+  shouldSyncRust: boolean
   shouldClearHistory: boolean
   /** Only has an effect if `shouldClearHistory` is `false`.
   if it is `true` then this will act as `false`. */
@@ -178,6 +260,14 @@ type UpdateCodeEditorAdditionalSpec = {
   effects?: StateEffect<unknown>[]
   sketchCheckpointId?: number | null
 }
+
+type FromFileOptions = {
+  shouldSyncRustOnOpen: boolean
+  assertCurrent?: () => void
+  backgroundSave?: boolean
+}
+
+const requestSkipRustUpdate = StateEffect.define<boolean>()
 
 type SyntheticHistoryCommit = {
   undoCode: string
@@ -196,79 +286,16 @@ type DirectSketchHistoryMarker = {
   entryId: number
 }
 
-type MinimalDocumentChange = {
-  from: number
-  to: number
-  insert: string
-}
-
-/**
- * Computes the smallest single replacement that turns `currentCode` into
- * `nextCode` by preserving the longest shared prefix and suffix.
- *
- * We use this when dispatching CodeMirror updates so history, selection
- * mapping, and plugin updates operate on the narrowest possible text change
- * instead of a full-document replace on every sketch/code sync.
- *
- * If there are multiple disjoint edits, this still collapses them into a single
- * replacement range, so the text between those edits is included in the change.
- * That is less minimal than a true diff, but keeps the update logic simple and
- * avoids tracking multiple document changes for one editor transaction.
- */
-function buildMinimalDocumentChange(
-  currentCode: string,
-  nextCode: string
-): MinimalDocumentChange | null {
-  if (currentCode === nextCode) {
-    return null
-  }
-
-  let prefixLength = 0
-  const maxPrefixLength = Math.min(currentCode.length, nextCode.length)
-  while (
-    prefixLength < maxPrefixLength &&
-    currentCode.charCodeAt(prefixLength) === nextCode.charCodeAt(prefixLength)
-  ) {
-    prefixLength++
-  }
-
-  let currentSuffixStart = currentCode.length
-  let nextSuffixStart = nextCode.length
-  while (
-    currentSuffixStart > prefixLength &&
-    nextSuffixStart > prefixLength &&
-    currentCode.charCodeAt(currentSuffixStart - 1) ===
-      nextCode.charCodeAt(nextSuffixStart - 1)
-  ) {
-    currentSuffixStart--
-    nextSuffixStart--
-  }
-
-  return {
-    from: prefixLength,
-    to: currentSuffixStart,
-    insert: nextCode.slice(prefixLength, nextSuffixStart),
-  }
-}
-
 const syntheticHistoryCommitEffect =
   StateEffect.define<SyntheticHistoryCommit>()
 const directSketchHistoryMarkerEffect =
   StateEffect.define<DirectSketchHistoryMarker>()
 
-// Each of our singletons has dependencies on _other_ singletons, so importing
-// can easily become cyclic. Each will have its own Singletons type.
-interface SystemDeps {
-  wasmInstancePromise: Promise<ModuleType>
-  settings: SettingsActorType
-  commandBar: CommandBarActorType
-  projectPath: Signal<string>
-  engineCommandManager: ConnectionManager
-  rustContext: RustContext
-}
+type ExecutionCompletionStatus = 'completed' | 'cancelled' | 'cleanup'
 
-export enum KclManagerEvents {
-  LongExecution = 'long-execution',
+type ExecutionCompletionResult = {
+  generation: number
+  status: ExecutionCompletionStatus
 }
 
 declare global {
@@ -283,277 +310,20 @@ declare global {
 window.EditorSelection = EditorSelection
 window.EditorView = EditorView
 
-/**
- * A project contains 0 or more editors, one of which is the "executing" one
- * that connects to the geometry engine.
- */
-export class ZDSProject {
-  private nextFileId = 0
-  files: File[] = []
-  get path() {
-    return this.projectIORefSignal.value.path
-  }
-  get name() {
-    return this.projectIORefSignal.value.name
-  }
-  /** Editors are referenced via Signal in case the file name itself is changed. */
-  public editors = new Map<Signal<string>, KclManager>()
-  #executingPath = signal<Signal<string> | null>(null)
-  public executingEditor = computed(() =>
-    this.#executingPath.value
-      ? this.editors.get(this.#executingPath.value)
-      : null
-  )
-  /** The currently-executing file's info as a FileEntry */
-  executingFileEntry = computed<FileEntry>(() => ({
-    name: getStringAfterLastSeparator(this.#executingPath.value?.value ?? ''),
-    path: this.#executingPath.value?.value ?? '',
-    children: [],
-  }))
-
-  private fileWatcherId = uuidv4()
-
-  constructor(
-    public projectIORefSignal: Signal<Project>,
-    private app: App
-  ) {
-    this.files = this.collectProjectFiles(projectIORefSignal.value)
-    window.electron?.watchFileOn(
-      projectIORefSignal.value.path,
-      this.fileWatcherId,
-      this.onUpdateFromDisk
-    )
-  }
-
-  /** Clean up resources and watchers for Project */
-  public close() {
-    this.closeAllEditors()
-    window.electron?.watchFileOff(
-      this.projectIORefSignal.value.path,
-      this.fileWatcherId
-    )
-  }
-
-  /** Open a project, with the option to open an initial editor too */
-  static async open(projectRef: Signal<Project>, app: App) {
-    return new ZDSProject(projectRef, app)
-  }
-
-  get executingPath() {
-    return this.#executingPath.value?.value ?? null
-  }
-  get executingPathSignal() {
-    return this.#executingPath
-  }
-  set executingPath(newPath: string | null) {
-    // TODO: Clear current executing editor's execution status
-
-    if (newPath === null) {
-      return
-    }
-    const foundPathSignal = this.findEditor(newPath)
-    if (!foundPathSignal) {
-      return
-    }
-    const found = foundPathSignal[1]
-    if (found) {
-      // TODO: Reconfigure the editor to be an executing one
-    }
-    this.#executingPath.value = foundPathSignal[0]
-  }
-  findEditor(path: string) {
-    return this.editors
-      .entries()
-      .toArray()
-      .find(([p]) => p.value === path)
-  }
-
-  // Saving some keystrokes
-  private set = this.editors.set.bind(this.editors)
-
-  async openEditor(
-    path: string,
-    /** TODO: Remove providedEditor, replace with options about if the editor is the executing one
-     * once the app can handle not having a KclManager.
-     */
-    providedEditor?: KclManager,
-    /** TODO: Remove `providedCode` once no tests rely on initializing
-     * editor state through localstorage.
-     */
-    providedCode?: string,
-    isExecuting = true
-  ) {
-    const foundEditor = this.findEditor(path)
-    const found = foundEditor?.[1]
-    if (found) {
-      console.warn(`Attempted to overwrite editor with path "${path}"`)
-      return found
-    }
-
-    const systemDeps: SystemDeps = {
-      wasmInstancePromise: this.app.wasmPromise,
-      commandBar: this.app.commands.actor,
-      settings: this.app.settings.actor,
-      engineCommandManager: this.app.engineCommandManager,
-      rustContext: this.app.rustContext,
-      projectPath: computed(() => this.projectIORefSignal.value.path),
-    }
-
-    if (providedEditor) {
-      providedEditor.systemDeps.projectPath = systemDeps.projectPath
-    }
-
-    const foundFileIndex = this.files.findIndex((f) => f.path === path)
-    const newEditor = await KclManager.fromFile(
-      foundFileIndex > -1
-        ? this.files[foundFileIndex]
-        : new File(path, this.nextFileId++),
-      systemDeps,
-      providedEditor,
-      providedCode
-    )
-
-    // Splice our new editor into our files array
-    if (foundFileIndex > -1) {
-      this.files[foundFileIndex] = newEditor
-    } else {
-      // We must be opening a new file as an editor
-      this.files = [...this.files, newEditor]
-    }
-
-    newEditor.path = path
-
-    // Initialize the editor theme
-    // Subsequent changes are listened for within app.onSettingsUpdate()
-    // TODO: Disassemble onSettingsUpdate, subscribe to changes from subsystems
-    newEditor
-      .updateTheme(
-        getSettingsFromActorContext(this.app.settings.actor).app.theme.current
-      )
-      .catch(reportRejection)
-
-    this.set(signal(path), newEditor)
-
-    // Initialize a snapshot of the project for Rust
-    // to have for executions and code mods
-    markOnce('project/startCollectFiles')
-    const apiFiles = await this.getAllKclFiles()
-    if (err(apiFiles)) {
-      reportRejection(apiFiles)
-      return newEditor
-    }
-    markOnce('project/endCollectFiles')
-
-    markOnce('project/startSendProjectToWasm')
-    await newEditor.rustContext
-      .sendOpenProject(path, apiFiles)
-      .catch(reportRejection)
-    markOnce('project/endSendProjectToWasm')
-
-    if (isExecuting) {
-      this.executingPath = path
-    }
-    return newEditor
-  }
-
-  closeEditor(path: string) {
-    const foundPathSignal = this.findEditor(path)
-    if (!foundPathSignal) {
-      console.warn(`Attempted to close nonexistent editor with path "${path}"`)
-      return
-    }
-    foundPathSignal[1].close()
-    this.editors.delete(foundPathSignal[0])
-  }
-
-  closeAllEditors() {
-    for (const editor of this.editors.values()) {
-      editor.close()
-    }
-    this.editors.clear()
-  }
-
-  /** Handle updates from the disk representation of the project */
-  private onUpdateFromDisk = (eventType: string, path: string) => {
-    const foundEditorKey = this.editors
-      .keys()
-      .toArray()
-      .find((pathSignal) => pathSignal.value === path)
-
-    // We ignore all currently-opened editors. The project watcher is meant
-    // only to notify about the rest of the project's updates, and pass them
-    // into the currently-executing editor.
-    if (foundEditorKey) {
-      return
-    }
-
-    const editor = this.executingEditor.value
-    const foundFile = this.files.find((f) => f.path === path)
-
-    if (path.endsWith('.kcl')) {
-      switch (eventType) {
-        case 'add':
-          const newFile = new File(path, this.nextFileId++)
-          this.files.push(newFile)
-          newFile
-            .asRustApiFile()
-            .then((file) => editor?.rustContext.sendAddFile(file))
-            .catch(reportRejection)
-          break
-        case 'change':
-          if (foundFile && path !== this.executingPath) {
-            foundFile
-              .read()
-              .then((text) =>
-                editor?.rustContext.sendUpdateFile(foundFile.id, text)
-              )
-              .catch(reportRejection)
-          }
-          break
-        case 'unlink':
-          const foundIndex = this.files.findIndex((f) => f.path === path)
-          if (foundIndex >= 0 && path !== this.executingPath && foundFile) {
-            this.files = this.files.filter((_, i) => i !== foundIndex)
-            editor?.rustContext
-              .sendRemoveFile(foundFile.id)
-              .catch(reportRejection)
-          }
-      }
-    }
-  }
-
-  /** Recursively gather KCL files in this project, without reading in their content */
-  private collectProjectFiles = (
-    fileOrDir: FileEntry,
-    files: File[] = []
-  ): File[] => {
-    if (fileOrDir.children) {
-      for (let entry of fileOrDir.children) {
-        if (entry.name.endsWith('.kcl')) {
-          const id = this.nextFileId++
-          const path = entry.path
-          files.push(new File(path, id))
-        } else {
-          this.collectProjectFiles(entry, files)
-        }
-      }
-    }
-
-    return files
-  }
-
-  /** Get all the KCL files in this project as a flat array. */
-  private getAllKclFiles(): Promise<ApiFile[]> {
-    return Promise.all(this.files.map((f) => f.asRustApiFile()))
-  }
-}
-
 const PERSIST_CODE_KEY = 'persistCode'
 
 const keymapCompartment = new Compartment()
+const executionCompartment = new Compartment()
 
 const updateOutsideEditorAnnotation = Annotation.define<boolean>()
 export const updateOutsideEditorEvent = updateOutsideEditorAnnotation.of(true)
+
+function notifyDefaultKclVersionSeeded() {
+  toast.success(
+    `Set project to use the default version (KCL ${DEFAULT_KCL_VERSION}).`,
+    { duration: 5_000 }
+  )
+}
 
 const modelingMachineAnnotation = Annotation.define<boolean>()
 export const modelingMachineEvent = modelingMachineAnnotation.of(true)
@@ -563,85 +333,16 @@ export const setDiagnosticsEvent = setDiagnosticsAnnotation.of(true)
 
 export const hotkeyRegisteredAnnotation = Annotation.define<string>()
 
-export class File extends EventTarget {
-  /** Path to file this editor is operating on */
-  private pathSignal: Signal<string>
-  private fileWatcherKey = uuidv4()
-  public watching: boolean = false
-  /** Array of listeners. TODO: Make this a CodeMirror-like Facet */
-  public onWatchEvent: ((eventType: string, path: string) => void)[] = [
-    () => ({}),
-  ]
-  get path() {
-    return this.pathSignal.value
-  }
-  set path(newPath: string) {
-    const wasWatching = this.watching
-    if (wasWatching) {
-      this.unwatch()
-    }
+export interface PendingFeatureTreeSourceSelection {
+  path: string
+  range: [number, number, number]
+}
 
-    // Set pathSignal before calling this.watch() as it uses the path!
-    this.pathSignal.value = newPath
-
-    // Don't watch empty file paths, that's the whole file system!
-    if (wasWatching && newPath.length > 0) {
-      this.watch()
-    }
-  }
-
-  read() {
-    return File.ioImplementations.read(this.pathSignal.value)
-  }
-
-  write(newContent: string) {
-    return File.ioImplementations.write(this.pathSignal.value, newContent)
-  }
-
-  watch() {
-    if (this.watching || this.path.length < 1) {
-      return
-    }
-    File.ioImplementations.watch(this.path, this.fileWatcherKey, (e, p) => {
-      this.onWatchEvent.map((f) => f(e, p))
-    })
-    this.watching = true
-  }
-
-  unwatch() {
-    if (!this.watching) {
-      return
-    }
-    File.ioImplementations.unwatch(this.path, this.fileWatcherKey)
-    this.watching = false
-  }
-
-  constructor(
-    path: string,
-    public id = 0
-  ) {
-    super()
-    this.pathSignal = signal(path)
-  }
-
-  /** Present file data in format that RUST-WASM side needs it */
-  async asRustApiFile(): Promise<ApiFile> {
-    return this.read().then((text) => ({
-      id: this.id,
-      path: this.pathSignal.value,
-      text,
-    }))
-  }
-
-  /** Allows environments to swap their implementation of these IO-interfacing functions */
-  static ioImplementations = {
-    read: (path: string) => fsZds.readFile(path, 'utf8'),
-    write: (path: string, content: string) =>
-      fsZds.writeFile(path, File.encoder.encode(content)),
-    watch: window.electron?.watchFileOn || (() => {}),
-    unwatch: window.electron?.watchFileOff || (() => {}),
-  }
-  static encoder = new TextEncoder()
+/** A Modeling view lends its document and scene; the legacy file route continues to allocate them. */
+export interface KclManagerViewHost {
+  document: ModelingDocumentAdapter
+  sceneInfra: SceneInfra
+  publishState: (state: ExecState) => void
 }
 
 export class KclManager extends File {
@@ -654,9 +355,16 @@ export class KclManager extends File {
   }
   set wasmInstancePromise(newInstancePromise: Promise<ModuleType>) {
     this.systemDeps.wasmInstancePromise = newInstancePromise
-    void this.systemDeps.wasmInstancePromise.then((instance) => {
-      this._wasmInstance = instance
-    })
+    void newInstancePromise
+      .then((instance) => {
+        if (
+          !this.closed &&
+          this.systemDeps.wasmInstancePromise === newInstancePromise
+        ) {
+          this._wasmInstance = instance
+        }
+      })
+      .catch(reportRejection)
   }
   /**
    * You probably should use `wasmInstancePromise` instead.
@@ -672,20 +380,40 @@ export class KclManager extends File {
     }
     return this._wasmInstance
   }
-  readonly systemDeps: SystemDeps
+  private closed = false
+  private fileSelectionGeneration = 0
+  get hasDocumentHost() {
+    return this.viewHost !== undefined
+  }
+  readonly systemDeps: ProjectSystemDeps
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
-  private _modelingState: StateFrom<typeof modelingMachine> | null = null
+  /** React publishes modeling snapshots for consumers such as Named Views. */
+  private readonly _modelingState = signal<StateFrom<
+    typeof modelingMachine
+  > | null>(null)
+
+  get modelingStateSignal(): ReadonlySignal<StateFrom<
+    typeof modelingMachine
+  > | null> {
+    return this._modelingState
+  }
 
   // CORE STATE
 
   private readonly _editorView: EditorView
   private readonly _globalHistoryView: HistoryView
+  private readonly editorStatesByPath = new Map<string, EditorState>()
+  private restoredEditorHistoryOnLastFileSwitch = false
+  private disposeGlobalHistorySubscription: (() => boolean) | undefined
 
   /**
    * The core state in KclManager are the code and the selection.
    * all other state should be derived from the code or selection in some way.
    */
   private _code = signal(bracket)
+  private _hasEditsSinceLastExecution = signal(false)
+  private _documentVersion = 0
+  private _userDocumentVersion = 0
   private lastCommittedCode = ''
   private lastCommittedAdditionalSpec:
     | UpdateCodeEditorAdditionalSpec
@@ -705,12 +433,59 @@ export class KclManager extends File {
   private nextDirectSketchHistoryEntryId = 0
   private lastSketchCheckpointRestoreRequestId = 0
   private sketchCheckpointLimit = FALLBACK_SKETCH_CHECKPOINT_LIMIT
+  private lastExecutedCode: string = ''
+  private sketchSourceNeedsRefresh = false
   lastSuccessfulCode: string = ''
+  captureProjectThumbnail?: (renderedCanvas?: HTMLCanvasElement) => void
   get code(): string {
     return this.editorView.state.doc.toString()
   }
+
+  /** Present active editor data to Rust after Zookeeper has already deleted the file on disk. */
+  async asRustApiFile(): Promise<ApiFile> {
+    try {
+      return await super.asRustApiFile()
+    } catch (error: unknown) {
+      if (!isPathNotFoundError(error)) {
+        return Promise.reject(error)
+      }
+
+      return {
+        id: this.id,
+        path: this.path,
+        text: this.code,
+      }
+    }
+  }
+
+  get currentSketchCheckpointId(): number | null {
+    return this.lastCommittedSketchCheckpointId
+  }
   get codeSignal() {
     return this._code
+  }
+  get hasEditsSinceLastExecutionSignal() {
+    return this._hasEditsSinceLastExecution
+  }
+  get execution(): ExecutingEditor {
+    return {
+      code: this._code,
+      hasEditsSinceLastExecution: this._hasEditsSinceLastExecution,
+      isExecuting: this._isExecuting,
+      executionElapsedMs: this._executionElapsedMs,
+      selectionStatusLabel: this._selectionStatusLabel,
+      showExperimentalFeaturesStatusBarItem:
+        this._showExperimentalFeaturesStatusBarItem,
+      getPendingCommandCount: () =>
+        Object.keys(this.engineCommandManager.pendingCommands).length,
+      executeCode: (code) => this.executeCode(code),
+      updateCode: (code, options) => this.updateCodeEditor(code, options),
+    }
+  }
+  private markCodeAsExecuted(code: string) {
+    this.lastExecutedCode = code
+    if (isCodeTheSame(this.code, code)) this.sketchSourceNeedsRefresh = false
+    this._hasEditsSinceLastExecution.value = !isCodeTheSame(this.code, code)
   }
 
   // Derived state
@@ -721,12 +496,20 @@ export class KclManager extends File {
 
   /** The Abstract Syntax Tree generated from parsing the KCL code */
   private _ast = signal<Node<Program>>(createEmptyAst())
+  /** Effective language version from the last safeParse; null until parsed or on failure. */
+  private _kclProgramVersion = signal<KclVersion | null>(null)
   _lastAst: Node<Program> = createEmptyAst()
   get ast() {
     return this._ast.value
   }
   get astSignal() {
     return this._ast
+  }
+  get kclProgramVersionSignal() {
+    return this._kclProgramVersion
+  }
+  get lastGoodAst() {
+    return this._lastAst
   }
   set ast(ast) {
     if (this._ast.value.body.length !== 0) {
@@ -739,10 +522,47 @@ export class KclManager extends File {
   livePathsToWatch = signal<string[]>([])
 
   private _execState = signal<ExecState>(emptyExecState())
+  private stopNamedViewInvalidation: (() => void) | undefined
+  /**
+   * The engine scene generation from the last execution: the number of runs
+   * that changed the engine scene. Runs answered from the cache leave it
+   * unchanged.
+   *
+   * Sketch-solve syncs and mock executions replace `execState` without sending
+   * an engine command.  A consumer that must act only on a rebuilt scene
+   * subscribes here rather than to `execStateSignal`.
+   */
+  private _engineSceneGeneration = signal(0)
+  /**
+   * Incremented on every execution completion (success, failure, or cancel),
+   * even if cached.
+   * Used so callers can wait for "next" run.
+   */
+  private _executionGeneration = 0
+  private _lastExecutionCompletion: ExecutionCompletionResult = {
+    generation: 0,
+    status: 'completed',
+  }
+  private _executionCompletionWaiters: {
+    afterGeneration: number
+    resolve: (result: ExecutionCompletionResult) => void
+  }[] = []
+  private _liveOperationsByModule = signal<OperationsByModule>(
+    emptyOperationsByModule()
+  )
+  private _showLiveOperationsByModule = signal(false)
+  /** The module that received the most recent live operation callback. */
+  private _liveActiveModuleId = signal<number | null>(null)
+  /** Operation key (from getOperationKey) of the most recent live operation. */
+  private _liveLatestOperationKey = signal<string | null>(null)
+  private activeLiveOperationExecutionId: number | null = null
+  private executionGeneration = 0
 
   private _variables = signal<VariableMap>({})
   lastSuccessfulVariables: VariableMap = {}
-  lastSuccessfulOperations: Operation[] = []
+  lastSuccessfulOperations: OperationsByModule = emptyOperationsByModule()
+  private _pendingFeatureTreeSourceSelection =
+    signal<PendingFeatureTreeSourceSelection | null>(null)
   private _logs = signal<string[]>([])
   private _errors = signal<KCLError[]>([])
   private _diagnostics = signal<Diagnostic[]>([])
@@ -755,24 +575,55 @@ export class KclManager extends File {
   )
   private _lastEvent: { event: string; time: number } | null = null
   private _highlightRange: Array<[number, number]> = [[0, 0]]
-  /** a representation of selections used by modelingMachine */
-  private _selectionRanges: Selections = {
+  static emptySelectionRanges: Selections = {
     otherSelections: [],
     graphSelections: [],
   }
+  /** a representation of selections used by modelingMachine */
+  private _selectionRanges: Selections = KclManager.emptySelectionRanges
+  private _selectionRangesSignal = signal<Selections>(this._selectionRanges)
+  selectionFilter = signal<EntityType[]>(defaultSelectionFilter)
+  private _selectionStatusLabel = computed(
+    () =>
+      getSelectionTypeDisplayText(
+        this._ast.value,
+        this._selectionRangesSignal.value
+      ) ?? 'No selection'
+  )
   undoDepth = signal(0)
   redoDepth = signal(0)
-  undoListenerEffect = EditorView.updateListener.of((vu) => {
-    const localUndo = undoDepth(vu.state)
-    const localRedo = redoDepth(vu.state)
-    const globalUndo = undoDepth(this._globalHistoryView.state)
-    const globalRedo = redoDepth(this._globalHistoryView.state)
+  historyOperationInProgress = signal(false)
+  private updateHistoryDepth = (state = this._editorView.state) => {
+    const localUndo = undoDepth(this.viewHost?.document.state ?? state)
+    const localRedo = redoDepth(this.viewHost?.document.state ?? state)
+    const globalUndo = this._globalHistoryView.undoDepth
+    const globalRedo = this._globalHistoryView.redoDepth
 
-    this.undoDepth.value = localUndo + globalUndo
-    this.redoDepth.value = localRedo + globalRedo
+    this.undoDepth.value = localUndo || globalUndo
+    this.redoDepth.value = localRedo || globalRedo
+    this.historyOperationInProgress.value =
+      this._globalHistoryView.isOperationInProgress
+  }
+  undoListenerEffect = EditorView.updateListener.of((vu) => {
+    this.updateHistoryDepth(vu.state)
   })
   get operations() {
-    return this._editorView.state.field(operationsStateField)
+    return getOperationsForCurrentFile({
+      operationsByModule: this.execState.operations,
+      filenames: this.execState.filenames,
+      currentPath: this.path,
+    })
+  }
+  get operationsByModule() {
+    return this._showLiveOperationsByModule.value
+      ? this._liveOperationsByModule.value
+      : this.execState.operations
+  }
+  get liveActiveModuleId() {
+    return this._liveActiveModuleId.value
+  }
+  get liveLatestOperationKey() {
+    return this._liveLatestOperationKey.value
   }
   /**
    * A client-side representation of the commands that have been sent,
@@ -782,13 +633,13 @@ export class KclManager extends File {
    */
   artifactGraph: ArtifactGraph = new Map()
   artifactIndex: ArtifactIndex = []
+  private artifactGraphPublicationVersion = 0
 
   // INTERNAL BOOKKEEPING STATE
 
   /**
    * Watching the file system for updates and reacting to them.
    * TODO: might need to watch for deletions here or in the project eventually.
-   * It's currently handled elsewhere in SystemIOMachine I believe.
    *
    * NOTE: This listener is in *addition* to the base File class one, so it must have a distinct name and
    * In future, event listeners like `onWatchEvent` should be Facets in the CodeMirror sense.
@@ -805,23 +656,72 @@ export class KclManager extends File {
     }
     // Your current file is changed, read it from disk and write it into the code manager and execute the AST,
     // unless the change was initiated by us (the currently running instance).
-    File.ioImplementations
+    const requestedDocumentVersion = this._documentVersion
+    const ownPendingCode =
+      this.fileSwitchSaves.get(path)?.newCode ??
+      this.inFlightFileWrites.get(path)?.newCode
+    this.textFileIO
       .read(path)
       .then((code) => {
+        if (requestedDocumentVersion !== this._documentVersion) {
+          return
+        }
         const isInSketchMode =
           this.modelingState?.matches('Sketch') ||
           this.modelingState?.matches('sketchSolveMode')
+
+        if (isCodeTheSame(code, this.code)) {
+          this.markFileCodeAsSynced(code)
+          return
+        }
+
+        if (
+          ownPendingCode !== undefined &&
+          isCodeTheSame(code, ownPendingCode)
+        ) {
+          // A background save may finish after this file was selected and edited again.
+          this.markFileCodeAsSynced(code)
+          return
+        }
+
+        // A delayed watcher notification can describe our last acknowledged
+        // save while the editor already contains a newer committed edit or preview.
+        if (isCodeTheSame(code, this._lastKnownFileCode.peek())) return
+
+        // Zookeeper history needs to record the active-file edit against the
+        // editor's pre-write text, so don't let the watcher preemptively reload
+        // it or report its intermediate editor state as an unsaved local edit.
+        if (
+          this.zookeeperManagerMachineBulkManipulatingFileSystem ||
+          this.zookeeperHistoryRecordingInProgress
+        ) {
+          return
+        }
+
+        if (this.hasUnsavedLocalChanges()) {
+          console.warn(
+            'External file change detected while local edits are unsaved. Skipping automatic reload to avoid overwriting the editor buffer.'
+          )
+          toast.error(
+            'File changed on disk while this editor has unsaved changes. Reload was skipped to protect your work.'
+          )
+          return
+        }
 
         if (!isCodeTheSame(code, this.code)) {
           // Nothing written out yet by ourselves, or it's not the same as the current file content
           // -> this must be an external change -> re-execute.
           this.updateCodeEditor(code, {
-            shouldExecute: !isInSketchMode,
+            // Snapshot backings rebuild the full Rust project and execute once there.
+            shouldExecute: this.storage?.externalChanges !== 'snapshot',
             shouldResetCamera: !isInSketchMode,
+            shouldAddToHistory: true,
             // We explicitly do not write to the file here since we are loading from
             // the file system and not the editor.
             shouldWriteToDisk: false,
           })
+          this.markFileCodeAsSynced(code)
+          this.sketchSourceNeedsRefresh = Boolean(isInSketchMode)
 
           toast('Reloading file from disk.', { icon: '📁' })
         }
@@ -830,27 +730,63 @@ export class KclManager extends File {
   }
   private _wasmInitFailed = signal<boolean | undefined>(undefined)
   private _astParseFailed = false
-  private _switchedFiles = false
   private _fileSettings: KclSettingsAnnotation = {}
+  private _fileSettingsSignal = signal<KclSettingsAnnotation>(
+    this._fileSettings
+  )
+  private _showExperimentalFeaturesStatusBarItem = computed(
+    () =>
+      (
+        this._fileSettingsSignal.value.experimentalFeatures ??
+        DEFAULT_EXPERIMENTAL_FEATURES
+      ).type !== 'Deny'
+  )
   private _cancelTokens: Map<number, boolean> = new Map()
   private _executeIsStale: ExecuteArgs | null = null
   private _isExecuting = signal(false)
+  private _executionElapsedMs = signal<number | null>(null)
+  private executionStartedAtMs: number | null = null
+  private executionTimerIntervalId: ReturnType<typeof setInterval> | undefined =
+    undefined
   get isExecuting() {
     return this._isExecuting.value
   }
   get isExecutingSignal() {
     return this._isExecuting
   }
-  private _copilotEnabled: boolean = true
   private _isAllTextSelected: boolean = false
   private _isShiftDown: boolean = false
   private _kclVersion: string = ''
+  // Written contents identify our own watcher events; retained buffers survive failed navigation saves.
+  private inFlightFileWrites = new Map<string, { newCode: string }>()
+  private fileSwitchSaves = new Map<string, EditorFileSaveSnapshot>()
+  private readonly fileSaveQueue = createLatestFileSaveQueue(
+    (request: EditorFileSaveSnapshot) => this.persistFileSnapshot(request)
+  )
   private timeoutWriter: ReturnType<typeof setTimeout> | undefined = undefined
   private timeoutRewatch: ReturnType<typeof setTimeout> | undefined = undefined
+  private get storage() {
+    return this.systemDeps.projectSession?.storageFor(
+      this.systemDeps.project.peek()?.path ?? this.path
+    )
+  }
+
+  readonly storageReadOnlyCompartment = new Compartment()
   private executionTimeoutId: ReturnType<typeof setTimeout> | undefined =
     undefined
+  /** Only the executing editor may change the shared engine scene. */
+  private sceneSettingsActive = signal(false)
+  private disposeSettings: (() => void) | undefined
+  private _automaticallyRenderEnabled = true
+  private readonly _lastKnownFileCode = signal('')
   public writeCausedByAppCheckedInFileTreeFileSystemWatcher = false
-  public mlEphantManagerMachineBulkManipulatingFileSystem = false
+  public zookeeperManagerMachineBulkManipulatingFileSystem = false
+  /**
+   * Zookeeper needs to record history against the editor state captured before
+   * its file writes land, so file watchers must not reload the active editor
+   * while the pending history entry is being assembled.
+   */
+  public zookeeperHistoryRecordingInProgress = false
   /**
     Indicator Promise that is pending while a live write is happening.
     If this value isn't `null`, don't watch for file system writes it was probably us!
@@ -865,20 +801,20 @@ export class KclManager extends File {
 
   /** In the future this could be a setting. */
   public longExecutionTimeMs = 1000 * 60 * 5
-  private _hotkeys: { [key: string]: () => void } = {
-    ['Ctrl-Shift-c']: () => this.convertToVariable(),
-    ['Alt-Shift-f']: () => {
-      void this.format().catch(reportRejection)
-    },
-  }
+  private _hotkeys: { [key: string]: () => void } = {}
 
-  set switchedFiles(switchedFiles: boolean) {
-    this._switchedFiles = switchedFiles
-
+  resetForFileSwitch() {
     // These belonged to the previous file
-    this.lastSuccessfulOperations = []
+    const emptyState = emptyExecState()
+    this.execState = emptyState
+    this.lastSuccessfulOperations = emptyState.operations
+    this.endLiveOperationUpdates()
+    this.dispatchUpdateOperations([])
+    this.setArtifactGraphState(emptyState.artifactGraph)
+    this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
-    this.lastSuccessfulVariables = {}
+    this._hasEditsSinceLastExecution.value = false
+    this.lastSuccessfulVariables = emptyState.variables
 
     // Without this, when leaving a project which has errors and opening another project which doesn't,
     // you'd see the errors from the previous project for a short time until the new code is executed.
@@ -901,6 +837,106 @@ export class KclManager extends File {
   private set execState(execState) {
     this._execState.value = execState
     this.variables = execState.variables
+    if (!this.closed) this.viewHost?.publishState(execState)
+  }
+
+  /** Adopt the executor's completed model before the view's machine starts handling it. */
+  adoptExecution(code: string, ast: Node<Program>, state: ExecState) {
+    if (this.closed) return
+    this.ast = ast
+    this.execState = state
+    this.lastSuccessfulVariables = state.variables
+    this.lastSuccessfulOperations = state.operations
+    this.lastSuccessfulCode = code
+    this.markCodeAsExecuted(code)
+    this.setArtifactGraphState(state.artifactGraph)
+    this.dispatchUpdateOperations(
+      getOperationsForCurrentFile({
+        operationsByModule: state.operations,
+        filenames: state.filenames,
+        currentPath: this.path,
+      })
+    )
+    this.rustContext
+      .adoptExecutedProject(state.defaultPlanes, state.engineSceneGeneration)
+      .catch(reportRejection)
+  }
+
+  private clearNamedViews() {
+    this.execState = { ...this._execState.peek(), namedViews: null }
+  }
+
+  private watchNamedViewInvalidation() {
+    if (this.stopNamedViewInvalidation) return
+    this.stopNamedViewInvalidation = this.rustContext.namedViewsInvalidated.add(
+      () => this.clearNamedViews()
+    )
+  }
+
+  private beginLiveOperationUpdates(executionId: number) {
+    this.activeLiveOperationExecutionId = executionId
+    this._liveOperationsByModule.value = emptyOperationsByModule()
+    this._liveActiveModuleId.value = null
+    this._liveLatestOperationKey.value = null
+    this._showLiveOperationsByModule.value = true
+    this.dispatchUpdateOperations([])
+  }
+
+  private endLiveOperationUpdates() {
+    this.activeLiveOperationExecutionId = null
+    this._showLiveOperationsByModule.value = false
+    this._liveActiveModuleId.value = null
+    this._liveLatestOperationKey.value = null
+    this._liveOperationsByModule.value = emptyOperationsByModule()
+  }
+
+  private createExecutionCallbacks(executionId: number): ExecCallbacks {
+    let liveOperationUpdatesFailed = false
+
+    return {
+      onOperation: (callback: OperationCallbackArgs) => {
+        try {
+          if (
+            liveOperationUpdatesFailed ||
+            this.activeLiveOperationExecutionId !== executionId ||
+            this._cancelTokens.get(executionId)
+          ) {
+            return
+          }
+
+          this._liveActiveModuleId.value = callback.moduleId
+          this._liveLatestOperationKey.value = getOperationKey(
+            callback.operation
+          )
+
+          const operationsByModule = applyOperationCallbackToOperationsByModule(
+            {
+              operationsByModule: this._liveOperationsByModule.value,
+              callback,
+            }
+          )
+          this._liveOperationsByModule.value = operationsByModule
+          this.dispatchUpdateOperations(
+            getOperationsForCurrentFile({
+              operationsByModule,
+              filenames: this.execState.filenames,
+              currentPath: this.path,
+            })
+          )
+        } catch (error) {
+          // An exception escaping into WASM can strand its async execution.
+          // Stop progressive updates for this run and let finalization continue.
+          liveOperationUpdatesFailed = true
+          const message =
+            error instanceof Error
+              ? (error.stack ?? error.message)
+              : String(error)
+          queueMicrotask(() =>
+            reportRejection(`Live operation updates failed: ${message}`)
+          )
+        }
+      },
+    }
   }
 
   get execState() {
@@ -908,6 +944,102 @@ export class KclManager extends File {
   }
   get execStateSignal() {
     return this._execState
+  }
+  get engineSceneGenerationSignal() {
+    return this._engineSceneGeneration
+  }
+  get pendingFeatureTreeSourceSelection() {
+    return this._pendingFeatureTreeSourceSelection.value
+  }
+  set pendingFeatureTreeSourceSelection(pendingFeatureTreeSourceSelection: PendingFeatureTreeSourceSelection | null) {
+    this._pendingFeatureTreeSourceSelection.value =
+      pendingFeatureTreeSourceSelection
+  }
+
+  /**
+   * If the current code has fillet/chamfer calls with deprecated tags and we have
+   * execution metadata, apply the Z0006 fix (convert to edges), update the
+   * editor, and wait for the next run to complete. Used before opening the edit
+   * flow so P&C works (artifact graph no longer has sweepEdges).
+   * @returns Promise<true> if fix was applied and we waited for run; Promise<false> otherwise.
+   */
+  async applyZ0006FixBeforeEdit(): Promise<boolean> {
+    const execState = this.execState
+    const hasMeta =
+      (execState.edgeRefactorMetadata?.length ?? 0) > 0 ||
+      (execState.directTagFilletMetadata?.length ?? 0) > 0
+    if (!hasMeta) return false
+    if (!this.artifactGraph?.size) return false
+
+    const instance = await this.wasmInstancePromise
+    const newSource = refactorZ0006Unified(
+      this.ast,
+      execState.edgeRefactorMetadata ?? [],
+      execState.directTagFilletMetadata ?? [],
+      this.artifactGraph,
+      instance
+    )
+    if (err(newSource)) return false
+    const trimmed = newSource.trim()
+    if (!trimmed) return false
+    if (trimmed === this.code.trim()) return false
+
+    // Feature-tree edits must wait for the refactored code to execute cleanly
+    // so the operation graph is not stale. Cancel/cleanup still release the
+    // waiter, but return false below.
+    const generationBeforeDispatch = this._executionGeneration
+    this._editorView.dispatch({
+      changes: {
+        from: 0,
+        to: this._editorView.state.doc.length,
+        insert: trimmed,
+      },
+    })
+    const completion = await this.waitForExecutionGenerationAfter(
+      generationBeforeDispatch
+    )
+    return (
+      completion.status === 'completed' &&
+      this.lastSuccessfulCode.trim() === trimmed
+    )
+  }
+
+  /**
+   * Returns a promise that resolves when an execution has completed after the given generation.
+   * Used by applyZ0006FixBeforeEdit to wait for the re-run after dispatching refactored code.
+   */
+  private waitForExecutionGenerationAfter(
+    afterGeneration: number
+  ): Promise<ExecutionCompletionResult> {
+    if (this._executionGeneration > afterGeneration) {
+      return Promise.resolve(this._lastExecutionCompletion)
+    }
+    return new Promise((resolve) => {
+      this._executionCompletionWaiters.push({ afterGeneration, resolve })
+    })
+  }
+
+  private async waitForExecutionQueueToIdle(): Promise<void> {
+    while (!this.closed && (this.isExecuting || this.executeIsStale)) {
+      const generationBeforeWait = this._executionGeneration
+      await this.waitForExecutionGenerationAfter(generationBeforeWait)
+    }
+  }
+
+  private notifyExecutionCompletion(status: ExecutionCompletionStatus): void {
+    this._executionGeneration += 1
+    const generation = this._executionGeneration
+    const completion = { generation, status }
+    this._lastExecutionCompletion = completion
+    this._executionCompletionWaiters = this._executionCompletionWaiters.filter(
+      (waiter) => {
+        if (waiter.afterGeneration < generation) {
+          waiter.resolve(completion)
+          return false
+        }
+        return true
+      }
+    )
   }
 
   // Get the kcl version from the wasm module
@@ -967,6 +1099,75 @@ export class KclManager extends File {
     this.setDiagnosticsForCurrentErrors()
   }
 
+  syncSketchSolveOutcome(
+    code: string,
+    sceneGraphDelta: SceneGraphDelta,
+    options: { refreshLintDiagnostics?: boolean } = {}
+  ): void {
+    if (this.closed) return
+    const execState = execStateFromRust(sceneGraphDelta.exec_outcome)
+
+    this.diagnostics = []
+    this.refreshSketchSolveAst(code, execState, options).catch(reportRejection)
+
+    this.execState = {
+      ...execState,
+      namedViews: execState.namedViews ?? this.execState.namedViews,
+    }
+    this.lastSuccessfulVariables = execState.variables
+    this.lastSuccessfulOperations = execState.operations
+    this.lastSuccessfulCode = code
+    this.markCodeAsExecuted(code)
+    this.dispatchUpdateOperations(
+      getOperationsForCurrentFile({
+        operationsByModule: execState.operations,
+        filenames: execState.filenames,
+        currentPath: this.path,
+      })
+    )
+    void this.updateArtifactGraph(execState.artifactGraph)
+  }
+
+  private async refreshSketchSolveAst(
+    code: string,
+    execState: ExecState,
+    options: { refreshLintDiagnostics?: boolean }
+  ): Promise<void> {
+    const instance = await this.systemDeps.wasmInstancePromise
+    if (this.code !== code) {
+      return
+    }
+    const parseResult = parse(code, instance)
+    if (err(parseResult) || !resultIsOk(parseResult)) {
+      return
+    }
+
+    // Sketch tools skip normal execution, so keep the AST used by the feature
+    // tree aligned with the source and operations returned by the sketch API.
+    this.ast = parseResult.program
+    this._kclProgramVersion.value = parseResult.kclVersion
+    this._astParseFailed = false
+
+    if (options.refreshLintDiagnostics === false) {
+      return
+    }
+
+    const diagnostics = await lintAst({
+      ast: parseResult.program,
+      sourceCode: code,
+      instance,
+      legacyAngleRefactorMetadata: execState.legacyAngleRefactorMetadata,
+      edgeRefactorMetadata: execState.edgeRefactorMetadata,
+      directTagFilletMetadata: execState.directTagFilletMetadata,
+      artifactGraph: execState.artifactGraph,
+    })
+
+    if (this.code !== code) {
+      return
+    }
+    this.addDiagnostics(diagnostics)
+  }
+
   hasErrors(): boolean {
     return this._astParseFailed || this.errors.length > 0
   }
@@ -976,18 +1177,56 @@ export class KclManager extends File {
   }
 
   setDiagnosticsForCurrentErrors() {
-    this.setDiagnostics(this.diagnostics)
+    this.setDiagnostics([
+      ...this._diagnostics.value,
+      ...this._sketchSolveDiagnostics.value,
+    ])
   }
 
   set isExecuting(isExecuting) {
     this._isExecuting.value = isExecuting
-    // If we have finished executing, but the execute is stale, we should
-    // execute again.
-    if (!isExecuting && this.executeIsStale && this.sceneEntitiesManager) {
+    this.updateExecutionTimer(isExecuting)
+    // If we have finished executing and reconnect is not pending,
+    // but the execute is stale, we should execute again.
+    if (
+      !isExecuting &&
+      this.executeIsStale &&
+      this.sceneEntitiesManager &&
+      !this.engineCommandManager.isReconnectPending
+    ) {
       const args = this.executeIsStale
       this.executeIsStale = null
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       this.executeAst(args)
+    }
+  }
+
+  private updateExecutionTimer(isExecuting: boolean) {
+    if (isExecuting) {
+      if (this.executionStartedAtMs !== null) {
+        return
+      }
+
+      this.executionStartedAtMs = Date.now()
+      this._executionElapsedMs.value = 0
+      this.executionTimerIntervalId = setInterval(() => {
+        if (this.executionStartedAtMs === null) {
+          return
+        }
+
+        this._executionElapsedMs.value = Date.now() - this.executionStartedAtMs
+      }, 100)
+      return
+    }
+
+    if (this.executionTimerIntervalId !== undefined) {
+      clearInterval(this.executionTimerIntervalId)
+      this.executionTimerIntervalId = undefined
+    }
+
+    if (this.executionStartedAtMs !== null) {
+      this._executionElapsedMs.value = Date.now() - this.executionStartedAtMs
+      this.executionStartedAtMs = null
     }
   }
 
@@ -997,9 +1236,9 @@ export class KclManager extends File {
 
   set executeIsStale(executeIsStale) {
     this._executeIsStale = executeIsStale
-    // Next execution will be flagged as stale or not depending on this value.
+    // During reconnect, queue edits without interrupting the current execution.
     this.systemDeps.engineCommandManager.executionIsStale =
-      executeIsStale !== null
+      executeIsStale !== null && !this.engineCommandManager.isReconnectPending
   }
 
   get wasmInitFailed() {
@@ -1037,8 +1276,29 @@ export class KclManager extends File {
   private syncCodeSignalToDoc = EditorView.updateListener.of((update) => {
     if (update.docChanged) {
       const newCode = update.view.state.doc.toString()
+      this._documentVersion += 1
+      const isProgrammaticUpdate = update.transactions.some((tr) => {
+        const ignoredEvents = [
+          tr.annotation(updateOutsideEditorEvent.type),
+          tr.annotation(hotkeyRegisteredAnnotation),
+        ]
+
+        return ignoredEvents.some((value) => Boolean(value))
+      })
+      if (!isProgrammaticUpdate) {
+        this._userDocumentVersion += 1
+      }
       this._code.value = newCode
-      this.rustContext.sendUpdateFile(this.id, newCode).catch(reportRejection)
+      this._hasEditsSinceLastExecution.value = !isCodeTheSame(
+        newCode,
+        this.lastExecutedCode
+      )
+      const shouldSkipRustUpdate = update.transactions.some((tr) =>
+        tr.effects.some((e) => e.is(requestSkipRustUpdate) && e.value)
+      )
+      if (!shouldSkipRustUpdate) {
+        this.syncCurrentFileToRust(newCode).catch(reportRejection)
+      }
     }
   })
 
@@ -1052,17 +1312,63 @@ export class KclManager extends File {
       if (newCode === '') {
         this.sendModelingEvent({
           type: 'Set selection',
-          data: { selection: undefined, selectionType: 'singleCodeCursor' },
+          data: { selection: {}, selectionType: 'singleCodeCursor' },
         })
       }
     }
   })
+
+  private getAutomaticallyRenderSetting() {
+    return getAutomaticallyRenderEnabledFromSettings(
+      getSettingsFromActorContext(this.systemDeps.settings)
+    )
+  }
+
+  private getExecutionExtension(
+    shouldAutomaticallyRender = this.getAutomaticallyRenderSetting()
+  ): Extension {
+    return shouldAutomaticallyRender ? this.executeKclEffect : []
+  }
+
+  setEditorAutomaticallyRender(shouldAutomaticallyRender: boolean) {
+    if (this.viewHost) return
+    if (this._automaticallyRenderEnabled === shouldAutomaticallyRender) {
+      return
+    }
+
+    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+    this._editorView.dispatch({
+      effects: [
+        executionCompartment.reconfigure(
+          this.getExecutionExtension(shouldAutomaticallyRender)
+        ),
+      ],
+      annotations: [
+        settingsUpdateAnnotation.of(null),
+        Transaction.addToHistory.of(false),
+      ],
+    })
+  }
 
   /**
    * This is a CodeMirror extension that watches for updates to the document,
    * discerns if the change is a kind that we want to re-execute on,
    * then fires (and forgets) an execution with a debounce.
    */
+  private async syncCurrentFileToRust(code: string) {
+    const path = this.path
+    const id = this.id
+    await this.systemDeps.modelingReady?.()
+    if (
+      this.closed ||
+      this.path !== path ||
+      this.id !== id ||
+      this.code !== code
+    )
+      return
+    await this.rustContext.sendUpdateFile(id, code)
+  }
+
   private executeKclEffect = EditorView.updateListener.of((update) => {
     const notIgnoredUpdate =
       this.engineCommandManager.connection?.connected && update.docChanged
@@ -1102,109 +1408,332 @@ export class KclManager extends File {
       if (isDirectSketchHistoryReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
-      this.deferredExecution({ newCode, shouldResetCamera })
+      this.scheduleEditorExecution({
+        newCode,
+        shouldResetCamera,
+        requestedUserDocumentVersion: this._userDocumentVersion,
+      })
     }
   })
 
+  private editorOwnershipVersion = 0
+  private cancelThumbnailCapture: (() => void) | undefined
+  private scenePreferencesChangedDuringExecution = false
+  private scheduleEditorExecution(request: EditorExecutionRequest) {
+    if (this.closed) return
+    if (
+      (this._automaticallyRenderEnabled || request.forceExecution) &&
+      this.isExecuting &&
+      !this.engineCommandManager.isReconnectPending
+    ) {
+      // Stop the old run now, but let it unwind before parsing the latest edit.
+      // Replaying a queued AST here would execute the superseded document.
+      this.executeIsStale = null
+      this.cancelAllExecutions()
+      this.engineCommandManager.executionIsStale = true
+      this.engineCommandManager.rejectAllModelingCommands(
+        EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+      )
+    }
+    // Capture ownership before the delay, not when the callback starts.
+    this.deferredExecution({
+      ...request,
+      requestedOwnershipVersion: this.editorOwnershipVersion,
+      requestedPath: this.path,
+      requestedProjectPath: this.systemDeps.projectPath.peek(),
+    })
+  }
+
   private deferredExecution = deferredCallback(
-    async ({
-      newCode,
-      shouldResetCamera,
-    }: { newCode: string; shouldResetCamera: boolean }) => {
-      // If we're in sketchSolveMode, update Rust state with the latest AST
-      // This handles the case where the user directly edits in the CodeMirror editor
-      // these are short term hacks while in rapid development for sketch revamp
-      // should be clean up.
-      try {
-        if (this.modelingState?.matches('sketchSolveMode')) {
-          await this.executeCode(newCode)
-          const setProgramOutcome = await this.rustContext.hackSetProgram(
-            this.ast,
-            jsAppSettings(this.systemDeps.settings)
-          )
-
-          if (setProgramOutcome.type === 'Success') {
-            // Convert SceneGraph to SceneGraphDelta and send to sketch solve machine
-            // Always invalidate IDs for direct edits since we don't know what the user changed
-            const sceneGraphDelta: SceneGraphDelta = {
-              new_graph: setProgramOutcome.sceneGraph,
-              new_objects: [],
-              invalidates_ids: true,
-              exec_outcome: setProgramOutcome.execOutcome,
-            }
-
-            const kclSource: SourceDelta = {
-              text: newCode,
-            }
-
-            const directEditCheckpointId =
-              setProgramOutcome.checkpointId ?? null
-            if (
-              directEditCheckpointId != null &&
-              this.pendingDirectSketchHistoryEntries.length
-            ) {
-              for (const pendingEntry of this
-                .pendingDirectSketchHistoryEntries) {
-                this.directSketchHistoryCheckpointsByEntryId.set(
-                  pendingEntry.entryId,
-                  {
-                    undoCheckpointId: pendingEntry.undoCheckpointId,
-                    redoCheckpointId: directEditCheckpointId,
-                  }
-                )
-              }
-              this.pruneDirectSketchHistoryCheckpoints()
-            }
-            this.pendingDirectSketchHistoryEntries = []
-
-            this.lastCommittedCode = newCode
-            this.lastCommittedAdditionalSpec =
-              directEditCheckpointId != null
-                ? {
-                    sketchCheckpointId: directEditCheckpointId,
-                  }
-                : undefined
-            this.lastCommittedSketchCheckpointId = directEditCheckpointId
-
-            // Send event to sketch solve machine via modeling machine
-            this.sendModelingEvent({
-              type: 'update sketch outcome',
-              data: {
-                sourceDelta: kclSource,
-                sceneGraphDelta,
-                addToHistory: false,
-                checkpointId: directEditCheckpointId,
-              },
-            })
-          } else {
-            console.debug(
-              'Error when executing after user edit:',
-              setProgramOutcome
-            )
-          }
-        } else {
-          await this.executeCode(newCode)
-          if (shouldResetCamera) {
-            await resetCameraPosition({
-              sceneInfra: this.sceneInfra,
-              engineCommandManager: this.engineCommandManager,
-              settingsActor: this.systemDeps.settings,
-            })
-          }
-        }
-      } catch (error) {
-        console.error('Error when updating Rust state after user edit:', error)
-      }
-    },
+    (request: DeferredEditorExecution) => this.runEditorExecution(request),
     1000
   )
+
+  private async runEditorExecution({
+    newCode,
+    shouldResetCamera,
+    requestedUserDocumentVersion,
+    forceExecution = false,
+    executionOptions = {},
+    requestedPath,
+    requestedProjectPath,
+    requestedOwnershipVersion,
+  }: DeferredEditorExecution) {
+    if (this.isExecuting || this.executeIsStale) {
+      await this.waitForExecutionQueueToIdle()
+    }
+    const isCurrent = () =>
+      !this.closed &&
+      this.editorOwnershipVersion === requestedOwnershipVersion &&
+      this.path === requestedPath &&
+      this.systemDeps.projectPath.peek() === requestedProjectPath &&
+      requestedUserDocumentVersion === this._userDocumentVersion &&
+      this.code === newCode
+    if (
+      !isCurrent() ||
+      (!forceExecution && !this._automaticallyRenderEnabled)
+    ) {
+      return
+    }
+
+    // If we're in sketchSolveMode, update Rust state with the latest AST
+    // This handles the case where the user directly edits in the CodeMirror editor
+    // these are short term hacks while in rapid development for sketch revamp
+    // should be clean up.
+    try {
+      if (this.modelingState?.matches('sketchSolveMode')) {
+        const isCurrentDirectEditorExecution = isCurrent
+
+        /*
+         * Direct CodeMirror edits are already present in the editor before this
+         * async work starts. `newCode` is the snapshot we executed, not an
+         * authoritative edit we can replay later. If the user keeps typing while
+         * executeCode or hackSetProgram awaits, the finished result belongs to an
+         * older document and must not update scene checkpoints or be forwarded to
+         * updateSketchOutcome. That event is also used by sketch tools, where
+         * sourceDelta is real generated KCL; letting this stale editor snapshot
+         * take that path is what overwrote freshly typed sketch lines.
+         */
+        await this.executeCode(newCode, executionOptions)
+        // Incomplete syntax does not prove that the running sketch was deleted.
+        if (!isCurrentDirectEditorExecution() || this.hasParseErrors()) return
+
+        const setProgramOutcome = await this.rustContext.hackSetProgram(
+          this.ast,
+          jsAppSettings(this.systemDeps.settings)
+        )
+        if (!isCurrentDirectEditorExecution()) return
+
+        if (
+          setProgramOutcome.type === 'ExecFailure' &&
+          !this.hasParseErrors()
+        ) {
+          // Removing a sketch can leave references that fail execution. The
+          // parsed source still proves which named sketches were removed.
+          const sketchNames: string[] = []
+          traverse(this.ast, {
+            enter: (node) => {
+              if (
+                node.type === 'VariableDeclaration' &&
+                node.declaration.init.type === 'SketchBlock'
+              )
+                sketchNames.push(node.declaration.id.name)
+            },
+          })
+          this.sendModelingEvent({
+            type: 'sketch source changed',
+            data: { sketchNames },
+          })
+        }
+        if (setProgramOutcome.type === 'Success') {
+          // Convert SceneGraph to SceneGraphDelta and send to sketch solve machine
+          // Always invalidate IDs for direct edits since we don't know what the user changed
+          const sceneGraphDelta: SceneGraphDelta = {
+            new_graph: setProgramOutcome.sceneGraph,
+            new_objects: [],
+            invalidates_ids: true,
+            exec_outcome: setProgramOutcome.execOutcome,
+          }
+
+          const kclSource: SourceDelta = {
+            text: newCode,
+          }
+
+          const directEditCheckpointId = setProgramOutcome.checkpointId ?? null
+          if (
+            directEditCheckpointId != null &&
+            this.pendingDirectSketchHistoryEntries.length
+          ) {
+            for (const pendingEntry of this.pendingDirectSketchHistoryEntries) {
+              this.directSketchHistoryCheckpointsByEntryId.set(
+                pendingEntry.entryId,
+                {
+                  undoCheckpointId: pendingEntry.undoCheckpointId,
+                  redoCheckpointId: directEditCheckpointId,
+                }
+              )
+            }
+            this.pruneDirectSketchHistoryCheckpoints()
+          }
+          this.pendingDirectSketchHistoryEntries = []
+
+          this.lastCommittedCode = newCode
+          this.lastCommittedAdditionalSpec =
+            directEditCheckpointId != null
+              ? {
+                  sketchCheckpointId: directEditCheckpointId,
+                }
+              : undefined
+          this.lastCommittedSketchCheckpointId = directEditCheckpointId
+
+          // Send event to sketch solve machine via modeling machine
+          this.sendModelingEvent({
+            type: 'update sketch outcome',
+            data: {
+              sourceDelta: kclSource,
+              sceneGraphDelta,
+              updateEditor: false,
+              writeToDisk: false,
+              addToHistory: false,
+              checkpointId: directEditCheckpointId,
+            },
+          })
+        }
+      } else {
+        await this.executeCode(newCode, executionOptions)
+        if (!isCurrent()) return
+        if (shouldResetCamera) {
+          await resetCameraAfterExecution({
+            sceneInfra: this.sceneInfra,
+            settingsActor: this.systemDeps.settings,
+          })
+        }
+      }
+    } catch (error) {
+      console.error('Error when updating Rust state after user edit:', error)
+    }
+  }
+
+  scheduleCurrentCodeExecution(
+    shouldResetCamera: boolean,
+    executionOptions: Pick<ExecuteArgs, 'updateThumbnail'> = {}
+  ) {
+    this.scheduleEditorExecution({
+      newCode: this.code,
+      shouldResetCamera,
+      requestedUserDocumentVersion: this._userDocumentVersion,
+      forceExecution: true,
+      executionOptions,
+    })
+  }
+
+  /**
+   * Finish the latest direct editor execution before a workflow consumes the
+   * current AST or Rust scene graph.
+   */
+  async flushPendingEditorExecution(): Promise<void> {
+    await this.systemDeps.modelingReady?.()
+    while (true) {
+      const userDocumentVersion = this._userDocumentVersion
+      await this.deferredExecution.flush()
+      await this.waitForExecutionQueueToIdle()
+
+      if (userDocumentVersion === this._userDocumentVersion) {
+        return
+      }
+    }
+  }
+
+  /** Refresh storage before adding geometry, never during pointer-move edits. */
+  async refreshFileBeforeSketchInsertion(
+    refreshStorage?: (isCurrent: () => boolean) => Promise<void>
+  ): Promise<void> {
+    const path = this.path
+    const generation = this.fileSelectionGeneration
+    const isCurrent = () =>
+      !this.closed &&
+      this.path === path &&
+      this.fileSelectionGeneration === generation
+    if (!path) return
+    const availability = this.storage?.writeAvailability.peek()
+    if (availability && !availability.writable)
+      return Promise.reject(new Error(availability.reason))
+    if (
+      this.hasUnsavedLocalChanges() ||
+      this.timeoutWriter !== undefined ||
+      this.fileSaveQueue.has(path) ||
+      this.inFlightFileWrites.has(path) ||
+      this.fileSwitchSaves.has(path)
+    ) {
+      // Keep drawing on the live buffer. Reading our previous saved snapshot
+      // here would either block behind its write or replace newer geometry.
+      // Persistence still checks for external edits before writing; cloud
+      // revision conflicts adopt the cloud snapshot and invalidate queued saves.
+      // Leave the editor's save debounce running, including across line clicks.
+      return
+    }
+    const version = this._documentVersion
+    await refreshStorage?.(
+      () =>
+        isCurrent() &&
+        !this.hasUnsavedLocalChanges() &&
+        !this.fileSaveQueue.has(path)
+    )
+    const contents = normalizeLineEndings(await this.textFileIO.read(path))
+    if (!isCurrent())
+      return Promise.reject(
+        new Error('The active file changed before sketch insertion.')
+      )
+    if (!isCodeTheSame(contents, this.code)) {
+      if (version !== this._documentVersion || this.hasUnsavedLocalChanges())
+        return Promise.reject(
+          new Error(
+            'The editor changed while checking for newer file contents. Try adding the geometry again.'
+          )
+        )
+      this.updateCodeEditor(contents, {
+        shouldExecute: false,
+        shouldSyncRust: false,
+        shouldWriteToDisk: false,
+        shouldClearHistory: true,
+      })
+      this.markFileCodeAsSynced(contents)
+      this.sketchSourceNeedsRefresh = true
+    }
+    // Unchanged storage must leave the running sketch and its object IDs alone.
+    // A watcher can load external text without synchronizing the Rust sketch.
+    if (!this.sketchSourceNeedsRefresh) return
+    this.sendModelingEvent({
+      type: 'Set selection',
+      data: { selection: {}, selectionType: 'singleCodeCursor' },
+    })
+    this.scheduleCurrentCodeExecution(false)
+    await this.flushPendingEditorExecution()
+    if (!isCurrent() || this.hasParseErrors())
+      return Promise.reject(
+        new Error('Cannot add sketch geometry until the current file is ready.')
+      )
+  }
+
+  /**
+   * `EditorView.setState` bypasses the usual editor update effects. After
+   * restoring a captured state for Zookeeper history, manually resync the
+   * manager state, Rust file contents, and deferred
+   * execution that ordinary editor writes would have triggered.
+   */
+  private refreshRestoredEditorStateAfterFileSwitch(
+    code: string,
+    options: FromFileOptions = { shouldSyncRustOnOpen: true }
+  ) {
+    this._code.value = code
+    this._hasEditsSinceLastExecution.value = !isCodeTheSame(
+      code,
+      this.lastExecutedCode
+    )
+    if (!options.shouldSyncRustOnOpen) {
+      return
+    }
+    this.syncCurrentFileToRust(code).catch(reportRejection)
+
+    if (!this.engineCommandManager.connection?.connected) {
+      return
+    }
+
+    this.scheduleEditorExecution({
+      newCode: code,
+      shouldResetCamera: true,
+      requestedUserDocumentVersion: this._userDocumentVersion,
+    })
+  }
 
   private writeToFileListener = EditorView.updateListener.of((update) => {
     const hasWriteToFileEffect = update.transactions.some((tr) =>
       tr.effects.some((e) => e.is(requestWriteToFile) && e.value)
     )
+    const isProgrammaticWrite = update.transactions.some((tr) =>
+      Boolean(tr.annotation(updateOutsideEditorEvent.type))
+    )
     const notIgnoredUpdate =
-      this.engineCommandManager.started &&
       update.docChanged &&
       update.transactions.some((tr) => {
         const ignoredEvents = [
@@ -1219,7 +1748,9 @@ export class KclManager extends File {
 
     if (shouldWriteToFile) {
       // We don't want to block on writing to file
-      void this.writeToFile(update.state.doc.toString())
+      void this.writeToFile(update.state.doc.toString(), undefined, {
+        suppressConflictToast: isProgrammaticWrite,
+      })
     }
   })
 
@@ -1351,9 +1882,10 @@ export class KclManager extends File {
               replayAdditionalSpec
             )
           } else if (isNonSketchHistoryReplay) {
-            this.deferredExecution({
+            this.scheduleEditorExecution({
               newCode: effect.value.redoCode,
               shouldResetCamera: effect.value.options.shouldResetCamera,
+              requestedUserDocumentVersion: this._userDocumentVersion,
             })
           }
 
@@ -1419,14 +1951,60 @@ export class KclManager extends File {
   })()
 
   private createEditorExtensions() {
+    const shouldAutomaticallyRender = this.viewHost
+      ? true
+      : this.getAutomaticallyRenderSetting()
+    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+
     return [
       baseEditorExtensions(),
+      this.storageReadOnlyCompartment.of([]),
+      EditorState.transactionFilter.of((transaction) => {
+        const loadingContents =
+          transaction.annotation(updateOutsideEditorEvent.type) &&
+          transaction.effects.some(
+            (effect) => effect.is(requestWriteToFile) && !effect.value
+          )
+        return transaction.docChanged &&
+          this.storage?.writeAvailability.peek().writable === false &&
+          !loadingContents
+          ? []
+          : transaction
+      }),
+      this.systemDeps.keymap
+        ? Prec.highest(
+            EditorView.domEventHandlers({
+              focus: () => {
+                this.systemDeps.keymap?.removeScope(
+                  CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
+                )
+                this.systemDeps.keymap?.applyScope(
+                  CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+                )
+              },
+              blur: () => {
+                this.systemDeps.keymap?.removeScope(
+                  CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+                )
+                this.systemDeps.keymap?.applyScope(
+                  CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
+                )
+              },
+              keydown: (event) =>
+                this.systemDeps.keymap?.handleKeyDown(event, {
+                  source: 'codeMirror',
+                }) ?? false,
+            })
+          )
+        : [],
       keymapCompartment.of(keymap.of(this.getCodemirrorHotkeys())),
       this.highlightEngineEntitiesEffect,
       this.undoListenerEffect,
       this.syncCodeSignalToDoc,
-      this.executeKclEffect,
-      this.writeToFileListener,
+      executionCompartment.of(
+        this.getExecutionExtension(shouldAutomaticallyRender)
+      ),
+      this.viewHost ? [] : this.writeToFileListener,
       this.sketchModeDirectEditHistoryExtension,
       this.syntheticHistoryCommitExtension,
       this.sketchCheckpointHistoryExtension,
@@ -1448,41 +2026,109 @@ export class KclManager extends File {
    */
   static async fromFile(
     file: File,
-    systemDeps: SystemDeps,
+    systemDeps: ProjectSystemDeps,
     providedEditor?: KclManager,
-    providedCode?: string
+    providedCode?: string,
+    options: FromFileOptions = { shouldSyncRustOnOpen: true }
   ) {
-    const initialCode = normalizeLineEndings(
-      providedCode || (await file.read())
+    if (
+      options.backgroundSave &&
+      providedEditor &&
+      providedEditor.path !== file.path
     )
+      providedEditor.saveOutgoingFile()
+    const pendingBeforeRead = providedEditor?.fileSwitchSaves.get(file.path)
+    const diskCode = normalizeLineEndings(providedCode ?? (await file.read()))
+    options.assertCurrent?.()
+    const pendingSave =
+      providedEditor?.fileSwitchSaves.get(file.path) ?? pendingBeforeRead
+    const initialCode = pendingSave?.newCode ?? diskCode
 
     if (!providedEditor) {
-      return new KclManager(file.path, initialCode, systemDeps, file.id)
+      const editor = new KclManager(file.path, initialCode, systemDeps, file.id)
+      if (!isCodeTheSame(initialCode, diskCode)) {
+        editor.markFileCodeAsSynced(diskCode)
+      }
+      editor.watch()
+      return editor
     }
 
+    // A disposed legacy editor may be reused for the next file.
+    providedEditor.closed = false
     // TODO: remove all this once the app can handle an undefined currently-executing editor
+    if (!options.backgroundSave)
+      await providedEditor.flushWriteToFile({ suppressConflictToast: true })
+    providedEditor.editorStatesByPath.set(
+      providedEditor.path,
+      providedEditor.editorView.state
+    )
+    providedEditor.clearNamedViews()
+    providedEditor.executeIsStale = null
+    // A reused editor must stop accepting results from its previous file, even
+    // if the user returns to that path before an old execution finishes.
+    providedEditor.executionGeneration += 1
+    providedEditor.fileSelectionGeneration += 1
+    providedEditor.endLiveOperationUpdates()
+    providedEditor.isExecuting = false
+    providedEditor.editorOwnershipVersion += 1
+    providedEditor.cancelThumbnailCapture?.()
+    providedEditor.cancelThumbnailCapture = undefined
     providedEditor.path = file.path
     providedEditor.id = file.id
     providedEditor.codeSignal.value = initialCode
-    providedEditor.updateCodeEditor(initialCode, {
-      shouldExecute: providedEditor.engineCommandManager.connection?.connected,
-      // This way undo and redo are not super weird when opening new files.
-      shouldClearHistory: true,
-      shouldResetCamera: true,
-      // We explicitly do not write to the file here since we are loading from
-      // the file system and not the editor.
-      shouldWriteToDisk: false,
-    })
+    const savedEditorState = providedEditor.editorStatesByPath.get(file.path)
+    const canRestoreEditorState =
+      savedEditorState !== undefined &&
+      savedEditorState.doc.toString() === initialCode
+    providedEditor.restoredEditorHistoryOnLastFileSwitch = canRestoreEditorState
+
+    if (savedEditorState && canRestoreEditorState) {
+      providedEditor.editorView.setState(savedEditorState)
+      providedEditor.updateHistoryDepth(savedEditorState)
+      providedEditor.refreshRestoredEditorStateAfterFileSwitch(
+        initialCode,
+        options
+      )
+    } else {
+      providedEditor.editorStatesByPath.delete(file.path)
+      providedEditor.updateCodeEditor(initialCode, {
+        shouldExecute:
+          options.shouldSyncRustOnOpen &&
+          providedEditor.engineCommandManager.connection?.connected,
+        shouldSyncRust: options.shouldSyncRustOnOpen,
+        shouldClearHistory: true,
+        shouldResetCamera: true,
+        // We explicitly do not write to the file here since we are loading from
+        // the file system and not the editor.
+        shouldWriteToDisk: false,
+      })
+    }
+    providedEditor.diagnostics = []
+    providedEditor.errors = []
+    providedEditor.logs = []
+    providedEditor.markFileCodeAsSynced(pendingSave?.baseline ?? diskCode)
+    providedEditor.watchNamedViewInvalidation()
+    providedEditor.startWatchingSettings()
+    providedEditor.refreshEditorSettings()
+    providedEditor.watch()
     return providedEditor
   }
 
   constructor(
     path: string,
     initialCode: string,
-    systemDeps: SystemDeps,
-    fileId = 0
+    systemDeps: ProjectSystemDeps,
+    fileId = 0,
+    private readonly viewHost?: KclManagerViewHost
   ) {
-    super(path, fileId)
+    super(path, systemDeps.textFileIO, fileId)
+    // Remove obsolete persisted drafts, including files not opened this session.
+    if (typeof window !== 'undefined') {
+      for (let index = localStorage.length - 1; index >= 0; index--) {
+        const key = localStorage.key(index)
+        if (key?.startsWith('kclRecovery:')) localStorage.removeItem(key)
+      }
+    }
     // Register our additional, KclManager-specific watch event handler
     this.onWatchEvent.push(this.#onWatchEvent)
     this.systemDeps = systemDeps
@@ -1490,11 +2136,13 @@ export class KclManager extends File {
       getSettingsFromActorContext(this.systemDeps.settings)
     this.engineCommandManager = this.systemDeps.engineCommandManager
     this.rustContext = this.systemDeps.rustContext
-    this.sceneInfra = new SceneInfra(
-      this.engineCommandManager,
-      systemDeps.wasmInstancePromise,
-      getSettings
-    )
+    this.sceneInfra =
+      viewHost?.sceneInfra ??
+      new SceneInfra(
+        this.engineCommandManager,
+        systemDeps.wasmInstancePromise,
+        getSettings
+      )
     this.sceneEntitiesManager = new SceneEntities(
       this.engineCommandManager,
       this.sceneInfra,
@@ -1504,14 +2152,49 @@ export class KclManager extends File {
       getSettings
     )
 
-    this._globalHistoryView = new HistoryView([fsHistoryExtension()])
-    this._editorView = this.createEditorView(initialCode)
+    this._globalHistoryView = new HistoryView([
+      fsHistoryExtension(),
+      zookeeperHistoryExtension(),
+    ])
+    this._editorView = viewHost
+      ? viewHost.document.createView(
+          this.createEditorExtensions(),
+          (effect) =>
+            effect.is(sketchCheckpointHistoryEffect) ||
+            effect.is(syntheticHistoryCommitEffect) ||
+            effect.is(directSketchHistoryMarkerEffect),
+          (effect, transaction) => {
+            if (effect.is(syntheticHistoryCommitEffect))
+              return {
+                before: effect.value.undoCode,
+                after: effect.value.redoCode,
+              }
+            if (effect.is(sketchCheckpointHistoryEffect))
+              return {
+                before: this.lastCommittedCode,
+                after: transaction.state.doc.toString(),
+              }
+            return undefined
+          }
+        )
+      : this.createEditorView(initialCode)
     // TODO: Delete this._code, only derive from the editorView's doc
     this._code.value = initialCode
-    this._globalHistoryView.registerLocalHistoryTarget(this._editorView)
+    this.markFileCodeAsSynced(initialCode)
+    if (viewHost) this.lastCommittedCode = initialCode
+    if (!viewHost)
+      this._globalHistoryView.registerLocalHistoryTarget(this._editorView)
+    this.disposeGlobalHistorySubscription =
+      this._globalHistoryView.subscribeToHistoryChanges(() => {
+        this.updateHistoryDepth()
+      })
+
+    this.watchNamedViewInvalidation()
+    this.startWatchingSettings()
 
     this.systemDeps.wasmInstancePromise
       .then(async (wasmInstance) => {
+        if (this.closed) return
         this._kclVersion = getKclVersion(wasmInstance)
         if (typeof wasmInstance === 'string') {
           this.wasmInitFailed = true
@@ -1534,13 +2217,79 @@ export class KclManager extends File {
 
   /** Clean up listeners, watchers, etc */
   public close() {
+    if (this.closed) return
+    this.closed = true
+    this.editorOwnershipVersion += 1
+    this.cancelThumbnailCapture?.()
+    this.cancelThumbnailCapture = undefined
+    this.notifyExecutionCompletion('cleanup')
+    this.clearNamedViews()
+    this.stopNamedViewInvalidation?.()
+    this.stopNamedViewInvalidation = undefined
+    this.fileSelectionGeneration += 1
+    this.executionGeneration += 1
     clearTimeout(this.timeoutWriter)
     clearTimeout(this.timeoutRewatch)
+    this.sceneSettingsActive.value = false
+    this.disposeSettings?.()
+    this.disposeSettings = undefined
+    this.disposeGlobalHistorySubscription?.()
     this.unwatch()
+    if (this.viewHost) {
+      this.viewHost.document.suspend()
+      this._globalHistoryView.destroy()
+    }
+  }
+
+  private cloudSnapshotGeneration = 0
+  readonly saveState = signal<'saved' | 'saving' | 'failed'>('saved')
+
+  private markFileCodeAsSynced(code: string) {
+    this._lastKnownFileCode.value = normalizeLineEndings(code)
+    this.saveState.value =
+      this.hasUnsavedLocalChanges() && this.fileSaveQueue.hasEdits(this.path)
+        ? 'saving'
+        : 'saved'
+  }
+
+  /** Discard buffers and saves based on a storage snapshot that has been superseded. */
+  adoptStorageSnapshot(root: string, contents: string | undefined) {
+    if (
+      this.hasUnsavedLocalChanges() &&
+      !isCodeTheSame(this.code, contents ?? '')
+    ) {
+      toast.error(
+        'This project changed in the cloud. The latest cloud version replaced your unsaved edits.',
+        { id: 'cloud-project-conflict' }
+      )
+    }
+    this.cancelScheduledFileSave()
+    this._documentVersion += 1
+    this.cloudSnapshotGeneration += 1
+    const belongs = (path: string) =>
+      path.startsWith(`${root}/`) || path.startsWith(`${root}\\`)
+    for (const path of this.editorStatesByPath.keys())
+      if (belongs(path)) this.editorStatesByPath.delete(path)
+    for (const path of this.fileSwitchSaves.keys())
+      if (belongs(path)) this.fileSwitchSaves.delete(path)
+    this.updateCodeEditor(contents ?? '', {
+      shouldWriteToDisk: false,
+      shouldExecute: false,
+      shouldSyncRust: false,
+      shouldClearHistory: true,
+    })
+    this.markFileCodeAsSynced(contents ?? '')
+    this.watch()
+  }
+
+  hasUnsavedLocalChanges() {
+    return !isCodeTheSame(this.code, this._lastKnownFileCode.value)
   }
 
   clearAst() {
+    this._kclProgramVersion.value = null
     this.ast = {
+      type: 'Program',
       body: [],
       shebang: null,
       start: 0,
@@ -1554,27 +2303,6 @@ export class KclManager extends File {
       outerAttrs: [],
       preComments: [],
       commentStart: 0,
-    }
-  }
-
-  // (jess) I'm not in love with this, but it ensures we clear the scene and
-  // bust the cache on
-  // errors from parsing when opening new files.
-  // Why not just clear the cache on all parse errors, you ask? well its actually
-  // really nice to keep the cache on parse errors within the same file, and
-  // only bust on engine errors esp if they take a long time to execute and
-  // you hit the wrong key!
-  private async checkIfSwitchedFilesShouldClear() {
-    // If we were switching files and we hit an error on parse we need to bust
-    // the cache and clear the scene.
-    if (this._astParseFailed && this._switchedFiles) {
-      await this.rustContext.clearSceneAndBustCache(
-        jsAppSettings(this.systemDeps.settings),
-        this.path
-      )
-    } else if (this._switchedFiles) {
-      // Reset the switched files boolean.
-      this._switchedFiles = false
     }
   }
 
@@ -1611,6 +2339,43 @@ export class KclManager extends File {
   private async updateArtifactGraph(
     execStateArtifactGraph: ExecState['artifactGraph']
   ) {
+    this.setArtifactGraphState(execStateArtifactGraph)
+    const publicationVersion = this.artifactGraphPublicationVersion
+    const ownershipVersion = this.editorOwnershipVersion
+    const path = this.path
+    const projectPath = this.systemDeps.projectPath.peek()
+    const connection = this.engineCommandManager.connection
+    const isCurrent = () =>
+      !this.closed &&
+      this.editorOwnershipVersion === ownershipVersion &&
+      this.path === path &&
+      this.systemDeps.projectPath.peek() === projectPath &&
+      this.engineCommandManager.connection === connection &&
+      this.artifactGraphPublicationVersion === publicationVersion &&
+      this.artifactGraph === execStateArtifactGraph
+    const eventType = this.artifactGraph.size
+      ? 'Artifact graph populated'
+      : 'Artifact graph emptied'
+
+    // Keep the existing event delay, but never publish for an expired owner
+    // or a graph replaced while its notification was pending.
+    deferredCallback((_a?: null) => {
+      if (!isCurrent()) return
+      this.engineCommandManager.modelingSend({ type: eventType })
+    }, 200)(null)
+    deferredCallback((_a?: null) => {
+      if (isCurrent() && this.defaultPlanes) {
+        this.engineCommandManager.modelingSend({
+          type: 'Artifact graph initialized',
+        })
+      }
+    }, 200)(null)
+  }
+
+  private setArtifactGraphState(
+    execStateArtifactGraph: ExecState['artifactGraph']
+  ) {
+    this.artifactGraphPublicationVersion += 1
     this.artifactGraph = execStateArtifactGraph
     this.artifactIndex = buildArtifactIndex(execStateArtifactGraph)
 
@@ -1625,48 +2390,38 @@ export class KclManager extends File {
         ],
       })
     }
-    if (this.artifactGraph.size) {
-      // TODO: we wanna remove this logic from xstate, it is racey
-      // This defer is bullshit but playwright wants it
-      // It was like this in engineConnection.ts already
-      deferredCallback((_a?: null) => {
-        this.engineCommandManager.modelingSend({
-          type: 'Artifact graph populated',
-        })
-      }, 200)(null)
-    } else {
-      deferredCallback((_a?: null) => {
-        this.engineCommandManager.modelingSend({
-          type: 'Artifact graph emptied',
-        })
-      }, 200)(null)
-    }
-
-    // Send the 'artifact graph initialized' event for modelingMachine, only once, when default planes are also initialized.
-    deferredCallback((_a?: null) => {
-      if (this.defaultPlanes) {
-        this.engineCommandManager.modelingSend({
-          type: 'Artifact graph initialized',
-        })
-      }
-    }, 200)(null)
   }
 
   async safeParse(
     code: string,
-    wasmInstance: Promise<ModuleType> | ModuleType = this.wasmInstancePromise
+    wasmInstance: Promise<ModuleType> | ModuleType = this.wasmInstancePromise,
+    executionSource = false
   ): Promise<Node<Program> | null> {
-    const result = parse(code, await wasmInstance)
+    const version = this._userDocumentVersion
+    const path = this.path
+    const result = executionSource
+      ? await this.rustContext.parseForExecution(
+          code,
+          jsAppSettings(this.systemDeps.settings),
+          path
+        )
+      : parse(code, await wasmInstance)
+    if (
+      this.closed ||
+      this.path !== path ||
+      this._userDocumentVersion !== version
+    )
+      return null
     this.setSketchSolveDiagnostics([])
     this.diagnostics = []
     this._astParseFailed = false
 
     if (err(result)) {
+      this._kclProgramVersion.value = null
       const kclError: KCLError = result as KCLError
       this.diagnostics = kclErrorsToDiagnostics([kclError], code)
       this._astParseFailed = true
 
-      await this.checkIfSwitchedFilesShouldClear()
       return null
     }
 
@@ -1676,13 +2431,15 @@ export class KclManager extends File {
     // If we decouple safeParse from execution we need to move this application logic.
     this.errors = []
     this.logs = []
+    this._kclProgramVersion.value = resultIsOk(result)
+      ? result.kclVersion
+      : null
 
     this.addDiagnostics(compilationIssuesToDiagnostics(result.errors, code))
     this.addDiagnostics(compilationIssuesToDiagnostics(result.warnings, code))
     if (result.errors.length > 0) {
       this._astParseFailed = true
 
-      await this.checkIfSwitchedFilesShouldClear()
       return null
     }
 
@@ -1697,6 +2454,11 @@ export class KclManager extends File {
       console.warn('`executeAst` called before engine connection started')
       return
     }
+    if (this.engineCommandManager.isReconnectPending) {
+      // Keep latest requested execution for after reconnection.
+      this.executeIsStale = args
+      return
+    }
     if (this.isExecuting) {
       this.executeIsStale = args
 
@@ -1709,116 +2471,299 @@ export class KclManager extends File {
       return
     }
 
-    const ast = args.ast || this.ast
-    markOnce('code/startExecuteAst')
+    const finishExecution = this.engineCommandManager.trackExecution()
+    const generation = ++this.executionGeneration
+    const currentExecutionId = args.executionId ?? generation
+    const pathThatExecuted = this.path
+    const isCurrent = () =>
+      !this.closed &&
+      this.executionGeneration === generation &&
+      this.path === pathThatExecuted
+    const connection = this.engineCommandManager.connection
+    const path = this.path
+    let completion: ExecutionCompletionStatus = 'cleanup'
+    let completedExecution: KclExecutionDoneDetail | undefined
+    let thumbnailDirectory: string | undefined
+    this.scenePreferencesChangedDuringExecution = false
 
-    const currentExecutionId = args.executionId || Date.now()
-    this._cancelTokens.set(currentExecutionId, false)
+    try {
+      const ast = args.ast || this.ast
+      markOnce('code/startExecuteAst')
 
-    this.isExecuting = true
-    this.setSketchSolveDiagnostics([])
+      this._cancelTokens.set(currentExecutionId, false)
 
-    const codeThatExecuted = this.code
-    const { logs, errors, execState, isInterrupted } = await executeAst({
-      ast,
-      path: this.path,
-      rustContext: this.rustContext,
-    })
+      this.isExecuting = true
+      this.errors = []
+      this.logs = []
+      this.setSketchSolveDiagnostics([])
+      this.beginLiveOperationUpdates(currentExecutionId)
+      this.captureProjectThumbnail = undefined
 
-    const livePathsToWatch = Object.values(execState.filenames)
-      .filter((file) => {
-        return file?.type === 'Local'
+      const codeThatExecuted = this.code
+      const { logs, errors, execState, isInterrupted } = await executeAst({
+        ast,
+        path: this.path,
+        rustContext: this.rustContext,
+        callbacks: this.createExecutionCallbacks(currentExecutionId),
       })
-      .map((file) => {
-        return file.value
-      })
-    this.livePathsToWatch.value = livePathsToWatch
 
-    // Program was not interrupted, setup the scene
-    // Do not send send scene commands if the program was interrupted, go to clean up
-    if (!isInterrupted) {
-      this.addDiagnostics(
-        await lintAst({
+      if (!isCurrent()) return
+
+      const livePathsToWatch = Object.values(execState.filenames)
+        .filter((file) => {
+          return file?.type === 'Local'
+        })
+        .map((file) => {
+          return file.value
+        })
+      this.livePathsToWatch.value = livePathsToWatch
+
+      // Program was not interrupted, setup the scene
+      // Do not send send scene commands if the program was interrupted, go to clean up
+      if (!isInterrupted) {
+        const diagnostics = await lintAst({
           ast,
-          sourceCode: this.code,
+          sourceCode: codeThatExecuted,
           instance: await this.systemDeps.wasmInstancePromise,
-          rustContext: this.rustContext,
+          legacyAngleRefactorMetadata: execState.legacyAngleRefactorMetadata,
+          edgeRefactorMetadata: execState.edgeRefactorMetadata,
+          directTagFilletMetadata: execState.directTagFilletMetadata,
+          artifactGraph: execState.artifactGraph,
+        })
+        if (!isCurrent()) return
+        this.addDiagnostics(diagnostics)
+        const wasmInstance = await this.systemDeps.wasmInstancePromise
+        if (!isCurrent()) return
+        if (this.sceneEntitiesManager) {
+          setSelectionFilterToDefault({
+            engineCommandManager: this.engineCommandManager,
+            kclManager: this,
+            sceneEntitiesManager: this.sceneEntitiesManager,
+            wasmInstance,
+          })
+        }
+      }
+
+      // Check the cancellation token for this execution before applying side effects
+      if (this._cancelTokens.get(currentExecutionId)) {
+        this.endLiveOperationUpdates()
+        this._cancelTokens.delete(currentExecutionId)
+        markOnce('code/endExecuteAst')
+        completion = 'cancelled'
+        return
+      }
+
+      let fileSettings = getSettingsAnnotation(
+        ast,
+        await this.wasmInstancePromise
+      )
+      if (!isCurrent()) return
+      if (err(fileSettings)) {
+        fileSettings = {}
+      }
+      this.fileSettings = fileSettings
+
+      this.logs = logs
+      this.errors = errors
+      if (!isInterrupted) {
+        this.markCodeAsExecuted(codeThatExecuted)
+      }
+      const code = this.code
+      // Do not add the errors since the program was interrupted and the error is not a real KCL error
+      this.addDiagnostics(
+        isInterrupted ? [] : kclErrorsToDiagnostics(errors, code)
+      )
+      // Add warnings and non-fatal errors
+      this.addDiagnostics(
+        isInterrupted
+          ? []
+          : compilationIssuesToDiagnostics(execState.issues, code)
+      )
+      this.execState = execState
+      const sourceChanged = !isCodeTheSame(
+        this.lastSuccessfulCode,
+        codeThatExecuted
+      )
+      if (!errors.length) {
+        this.lastSuccessfulVariables = execState.variables
+        this.lastSuccessfulOperations = execState.operations
+        this.lastSuccessfulCode = codeThatExecuted
+      }
+      this.endLiveOperationUpdates()
+      this.ast = structuredClone(ast)
+      // updateArtifactGraph relies on updated executeState/variables
+      await this.updateArtifactGraph(execState.artifactGraph)
+      if (!isCurrent()) return
+      // Failed runs report their generation too. It is null only when no run
+      // reached the engine, which leaves the scene as it was.
+      if (execState.engineSceneGeneration !== null) {
+        this._engineSceneGeneration.value = execState.engineSceneGeneration
+      }
+      this.dispatchUpdateOperations(
+        getOperationsForCurrentFile({
+          operationsByModule: execState.operations,
+          filenames: execState.filenames,
+          currentPath: this.path,
         })
       )
-      if (this.sceneEntitiesManager) {
-        setSelectionFilterToDefault({
-          engineCommandManager: this.engineCommandManager,
-          kclManager: this,
-          sceneEntitiesManager: this.sceneEntitiesManager,
-          wasmInstance: await this.systemDeps.wasmInstancePromise,
+
+      if (!isInterrupted) {
+        this.sceneInfra.modelingSend({
+          type: 'code edit during sketch',
         })
       }
-    }
+      EngineDebugger.addLog({
+        label: 'executeAst',
+        message: 'execution done',
+      })
+      this.engineCommandManager.addCommandLog({
+        type: CommandLogType.ExecutionDone,
+        data: null,
+      })
 
-    this.isExecuting = false
-
-    // Check the cancellation token for this execution before applying side effects
-    if (this._cancelTokens.get(currentExecutionId)) {
       this._cancelTokens.delete(currentExecutionId)
-      return
-    }
+      markOnce('code/endExecuteAst')
+      completion = 'completed'
 
-    let fileSettings = getSettingsAnnotation(
-      ast,
-      await this.wasmInstancePromise
-    )
-    if (err(fileSettings)) {
-      fileSettings = {}
-    }
-    this.fileSettings = fileSettings
+      // Cloud thumbnails join the next editor save or flush after inactivity.
+      const project = this.systemDeps.project.peek()
+      const isCurrentEntrypoint = () =>
+        !this.closed &&
+        this.path === pathThatExecuted &&
+        this.code === codeThatExecuted &&
+        this.systemDeps.project.peek()?.path === project?.path &&
+        pathThatExecuted === this.systemDeps.project.peek()?.default_file
+      // View-owned managers receive naming metadata, not thumbnail ownership.
+      // Project-level capture is separate from the legacy file-route workflow.
+      if (
+        !this.viewHost &&
+        args.updateThumbnail !== false &&
+        sourceChanged &&
+        !isInterrupted &&
+        errors.length === 0 &&
+        project &&
+        isCurrentEntrypoint()
+      ) {
+        this.captureProjectThumbnail = (renderedCanvas) => {
+          if (isCurrentEntrypoint())
+            this.requestProjectThumbnail(project.path, renderedCanvas)
+        }
+        if (!this.engineCommandManager.geometryOnly)
+          thumbnailDirectory = project.path
+      }
 
-    this.logs = logs
-    this.errors = errors
+      completedExecution = {
+        successful: !isInterrupted && errors.length === 0,
+        isInterrupted,
+        hasErrors: errors.length > 0,
+      }
+    } finally {
+      try {
+        if (isCurrent() && this.scenePreferencesChangedDuringExecution) {
+          this.scenePreferencesChangedDuringExecution = false
+          const ownsSettings = () =>
+            isCurrent() &&
+            !this.closed &&
+            this.sceneSettingsActive.peek() &&
+            this.path === path &&
+            this.engineCommandManager.connection === connection
+          if (ownsSettings()) {
+            const settings = getSettingsFromActorContext(
+              this.systemDeps.settings
+            )
+            // A Rust run may have applied the preferences captured before its
+            // import I/O. Restore the latest preferences, never reexecute KCL.
+            await Promise.all([
+              this.engineCommandManager.setTheme(
+                settings.app.theme.current,
+                ownsSettings
+              ),
+              this.engineCommandManager.setHighlightEdges(
+                settings.modeling.highlightEdges.current,
+                ownsSettings
+              ),
+              this.engineCommandManager.setDefaultSystemProperties(
+                settings.modeling.backfaceColor.current,
+                ownsSettings
+              ),
+              this.engineCommandManager.setShowScaleGrid(
+                settings.modeling.showScaleGrid.current,
+                settings.modeling.fixedSizeGrid.current,
+                this._fileSettingsSignal.peek().defaultLengthUnit ||
+                  DEFAULT_DEFAULT_LENGTH_UNIT,
+                ownsSettings
+              ),
+            ]).catch(reportRejection)
+          }
+        }
+      } finally {
+        this._cancelTokens.delete(currentExecutionId)
+        if (isCurrent()) {
+          if (
+            this.engineCommandManager.connection === connection &&
+            !this.executeIsStale
+          ) {
+            // Invalid new code may never reach executeAst to clear this flag.
+            this.engineCommandManager.executionIsStale = false
+          }
+          this.isExecuting = false
+        }
+        this.notifyExecutionCompletion(completion)
+        finishExecution()
+        if (completedExecution && isCurrent()) {
+          // The local renderer only loads a completed scene while execution is idle.
+          this.dispatchEvent(
+            new CustomEvent<KclExecutionDoneDetail>(
+              KclManagerEvents.ExecutionDone,
+              {
+                detail: completedExecution,
+              }
+            )
+          )
+        }
+      }
+    }
+    if (
+      thumbnailDirectory &&
+      this.path === path &&
+      this.engineCommandManager.connection === connection
+    ) {
+      this.captureProjectThumbnail?.()
+    }
+  }
+
+  /** The editor owns pending frame capture across execution, close and file switches. */
+  requestProjectThumbnail(
+    directory: string,
+    renderedCanvas?: HTMLCanvasElement
+  ) {
+    const projectPath = this.systemDeps.projectPath.peek()
+    if (!directory || directory !== projectPath) return
+    this.cancelThumbnailCapture?.()
+    const path = this.path
     const code = this.code
-    // Do not add the errors since the program was interrupted and the error is not a real KCL error
-    this.addDiagnostics(
-      isInterrupted ? [] : kclErrorsToDiagnostics(errors, code)
-    )
-    // Add warnings and non-fatal errors
-    this.addDiagnostics(
-      isInterrupted
-        ? []
-        : compilationIssuesToDiagnostics(execState.issues, code)
-    )
-    this.execState = execState
-    if (!errors.length) {
-      this.lastSuccessfulVariables = execState.variables
-      this.lastSuccessfulOperations = execState.operations
-      this.lastSuccessfulCode = codeThatExecuted
-    }
-    this.ast = structuredClone(ast)
-    // updateArtifactGraph relies on updated executeState/variables
-    await this.updateArtifactGraph(execState.artifactGraph)
-    this.dispatchUpdateOperations(execState.operations)
-
-    if (!isInterrupted) {
-      this.sceneInfra.modelingSend({
-        type: 'code edit during sketch',
-      })
-    }
-    EngineDebugger.addLog({
-      label: 'executeAst',
-      message: 'execution done',
+    const session = this.engineCommandManager.engineSessionId
+    const generation = this._engineSceneGeneration.value
+    const localRenderer = this.sceneInfra.localRenderer
+    this.cancelThumbnailCapture = createProjectThumbnail({
+      fileOperations: this.systemDeps.fileOperations,
+      projectDirectoryWithoutEndingSlash: directory,
+      writeThumbnail: this.systemDeps.projectSession?.writeThumbnail,
+      renderedCanvas,
+      isCurrent: () =>
+        !this.closed &&
+        !this.isExecuting &&
+        this.sceneSettingsActive.peek() &&
+        this.path === path &&
+        this.code === code &&
+        this.systemDeps.project.peek()?.default_file === path &&
+        this.systemDeps.projectPath.peek() === projectPath &&
+        this.engineCommandManager.engineSessionId === session &&
+        this._engineSceneGeneration.value === generation &&
+        (!renderedCanvas ||
+          (this.sceneInfra.localRenderer === localRenderer &&
+            localRenderer?.isLoadedSceneCurrent() === true)),
     })
-    this.engineCommandManager.addCommandLog({
-      type: CommandLogType.ExecutionDone,
-      data: null,
-    })
-
-    this._cancelTokens.delete(currentExecutionId)
-    markOnce('code/endExecuteAst')
-
-    // Update project thumbnail after successful execution
-    if (!isInterrupted && errors.length === 0 && projectFsManager.dir) {
-      createThumbnailPNGOnDesktop({
-        projectDirectoryWithoutEndingSlash: projectFsManager.dir,
-      })
-    }
   }
 
   /**
@@ -1829,13 +2774,22 @@ export class KclManager extends File {
    * to properly restore the TS application state.
    */
   executeAstCleanUp() {
-    this.isExecuting = false
+    this.endLiveOperationUpdates()
+    // Discard queued execution before the setter can start it.
     this.executeIsStale = null
+    this.isExecuting = false
+    this.notifyExecutionCompletion('cleanup')
     this.engineCommandManager.addCommandLog({
       type: CommandLogType.ExecutionDone,
       data: null,
     })
     markOnce('code/endExecuteAst')
+    // The local renderer shows its loading indicator until it hears this.
+    this.dispatchEvent(
+      new CustomEvent<KclExecutionDoneDetail>(KclManagerEvents.ExecutionDone, {
+        detail: { successful: false, isInterrupted: true, hasErrors: false },
+      })
+    )
   }
 
   // DO NOT CALL THIS from codemirror ever.
@@ -1862,13 +2816,16 @@ export class KclManager extends File {
     })
 
     this.logs = logs
-    this._execState.value = execState
-    this._variables.value = execState.variables
+    this.execState = {
+      ...execState,
+      namedViews: this.execState.namedViews,
+    }
     if (!errors.length) {
       this.lastSuccessfulVariables = execState.variables
       this.lastSuccessfulOperations = execState.operations
       this.lastSuccessfulCode = codeThatExecuted
     }
+    this.markCodeAsExecuted(codeThatExecuted)
     await this.updateArtifactGraph(execState.artifactGraph)
     return null
   }
@@ -1877,12 +2834,35 @@ export class KclManager extends File {
       this._cancelTokens.set(key, true)
     })
   }
-  async executeCode(newCode = this.codeSignal.value): Promise<void> {
+  async executeCode(
+    newCode = this.codeSignal.value,
+    options: Pick<ExecuteArgs, 'updateThumbnail'> = {}
+  ): Promise<void> {
+    const version = this._userDocumentVersion
+    const path = this.path
+    const isCurrent = () =>
+      !this.closed &&
+      this.path === path &&
+      this._userDocumentVersion === version
+    await this.systemDeps.modelingReady?.()
+    if (!isCurrent()) return
     if (!this.engineCommandManager.started) {
       console.warn('`executeCode` called before engine connection started')
       return
     }
-    const ast = await this.safeParse(newCode, await this.wasmInstancePromise)
+    // Runtime feature flags (e.g. the KCL executor selection) come from user
+    // features fetched over the network after login; the first execution must
+    // not race that fetch, or it runs with the flags' defaults. Settled
+    // features make this await instant.
+    await waitForUserFeaturesSettled(this.systemDeps.userFeatures.actor)
+    if (!isCurrent()) return
+    this.markCodeAsExecuted(newCode)
+    const ast = await this.safeParse(
+      newCode,
+      await this.wasmInstancePromise,
+      true
+    )
+    if (!isCurrent()) return
 
     if (!ast) {
       // By clearing the AST we indicate to our callers that there was an issue with execution and
@@ -1902,7 +2882,7 @@ export class KclManager extends File {
       this.dispatchEvent(new CustomEvent(KclManagerEvents.LongExecution, {}))
     }, this.longExecutionTimeMs)
 
-    await this.executeAst({ ast })
+    await this.executeAst({ ast, ...options })
   }
 
   async format() {
@@ -1999,54 +2979,24 @@ export class KclManager extends File {
   }
 
   showPlanes(all = false) {
-    if (!this.defaultPlanes) return Promise.all([])
-    const thePromises = [
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.xy, false),
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.yz, false),
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.xz, false),
-    ]
-    if (all) {
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(
-          this.defaultPlanes.negXy,
-          false
-        )
-      )
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(
-          this.defaultPlanes.negYz,
-          false
-        )
-      )
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(
-          this.defaultPlanes.negXz,
-          false
-        )
-      )
-    }
-    return Promise.all(thePromises)
+    return this.setPlanesHidden(false, all)
   }
 
   hidePlanes(all = false) {
-    if (!this.defaultPlanes) return Promise.all([])
-    const thePromises = [
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.xy, true),
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.yz, true),
-      this.engineCommandManager.setPlaneHidden(this.defaultPlanes.xz, true),
-    ]
+    return this.setPlanesHidden(true, all)
+  }
+
+  private setPlanesHidden(hidden: boolean, all: boolean) {
+    const planes = this.defaultPlanes
+    if (!planes) return Promise.resolve()
+    const ids = [planes.xy, planes.yz, planes.xz]
     if (all) {
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(this.defaultPlanes.negXy, true)
-      )
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(this.defaultPlanes.negYz, true)
-      )
-      thePromises.push(
-        this.engineCommandManager.setPlaneHidden(this.defaultPlanes.negXz, true)
-      )
+      ids.push(planes.negXy, planes.negYz, planes.negXz)
     }
-    return Promise.all(thePromises)
+    // One engine render boundary for the complete visibility change.
+    return this.engineCommandManager.setObjectsHidden(
+      new Map(ids.map((id) => [id, hidden]))
+    )
   }
 
   setPlaneVisibilityByKey(
@@ -2094,6 +3044,11 @@ export class KclManager extends File {
     })
   }
 
+  async clearSelection() {
+    this._selectionRangesSignal.value = KclManager.emptySelectionRanges
+    return clearSceneSelection(this.engineCommandManager)
+  }
+
   // Determines if there is no KCL code which means it is executing a blank KCL file
   _isAstEmpty(ast: Node<Program>) {
     return ast.start === 0 && ast.end === 0 && ast.body.length === 0
@@ -2117,6 +3072,7 @@ export class KclManager extends File {
 
   set fileSettings(settings: KclSettingsAnnotation) {
     this._fileSettings = settings
+    this._fileSettingsSignal.value = settings
     this.sceneInfra.baseUnit =
       settings?.defaultLengthUnit || DEFAULT_DEFAULT_LENGTH_UNIT
   }
@@ -2127,62 +3083,24 @@ export class KclManager extends File {
   get editorState(): EditorState {
     return this._editorView.state
   }
+  captureEditorHistoryState(): EditorState {
+    return this._editorView.state
+  }
+  /**
+   * Restore a previously captured CodeMirror state so a Zookeeper edit can be
+   * recorded on top of the user's original local undo stack after project
+   * refreshes or file switches have recreated the editor.
+   */
+  restoreEditorHistoryState(state: EditorState) {
+    this._editorView.setState(state)
+    this.updateHistoryDepth(state)
+    this.refreshRestoredEditorStateAfterFileSwitch(state.doc.toString())
+  }
   get state() {
     return this.editorState
   }
   get globalHistoryView() {
     return this._globalHistoryView
-  }
-  setCopilotEnabled(enabled: boolean) {
-    this._copilotEnabled = enabled
-  }
-  get copilotEnabled(): boolean {
-    return this._copilotEnabled
-  }
-  // Invoked when editorView is created and each time when it is updated (eg. user is sketching)..
-  // setEditorView(editorView: EditorView) {
-  //   this.overrideTreeHighlighterUpdateForPerformanceTracking()
-  // }
-
-  /** TODO: Investigate if this is still needed in the new world */
-  overrideTreeHighlighterUpdateForPerformanceTracking() {
-    // @ts-ignore
-    this._editorView?.plugins.forEach((e) => {
-      let sawATreeDiff = false
-      // we cannot use <>.constructor.name since it will get destroyed
-      // when packaging the application.
-      const isTreeHighlightPlugin =
-        e?.value &&
-        e.value?.hasOwnProperty('tree') &&
-        e.value?.hasOwnProperty('decoratedTo') &&
-        e.value?.hasOwnProperty('decorations')
-      if (isTreeHighlightPlugin) {
-        let originalUpdate = e.value.update
-        // @ts-ignore
-        function performanceTrackingUpdate(args) {
-          /**
-           * TreeHighlighter.update will be called multiple times on start up.
-           * We do not want to track the highlight performance of an empty update.
-           * mark the syntax highlight one time when the new tree comes in with the
-           * initial code
-           */
-          const treeIsDifferent =
-            // @ts-ignore
-            !sawATreeDiff && this.tree !== syntaxTree(args.state)
-          if (treeIsDifferent && !sawATreeDiff) {
-            markOnce('code/willSyntaxHighlight')
-          }
-          // Call the original function
-          // @ts-ignore
-          originalUpdate.apply(this, [args])
-          if (treeIsDifferent && !sawATreeDiff) {
-            markOnce('code/didSyntaxHighlight')
-            sawATreeDiff = true
-          }
-        }
-        e.value.update = performanceTrackingUpdate
-      }
-    })
   }
   get isAllTextSelected() {
     return this._isAllTextSelected
@@ -2194,7 +3112,7 @@ export class KclManager extends File {
     this._isShiftDown = isShiftDown
   }
   private selectionsWithSafeEnds(
-    selection: Array<Selection['codeRef']['range']>
+    selection: Array<NonNullable<Selection['codeRef']>['range']>
   ): Array<[number, number]> {
     if (!this._editorView) {
       return selection.filter(isTopLevelModule).map((s): [number, number] => {
@@ -2208,6 +3126,7 @@ export class KclManager extends File {
   }
   set selectionRanges(selectionRanges: Selections) {
     this._selectionRanges = selectionRanges
+    this._selectionRangesSignal.value = selectionRanges
   }
   set modelingSend(send: (eventInfo: ModelingMachineEvent) => void) {
     this._modelingSend = send
@@ -2224,15 +3143,17 @@ export class KclManager extends File {
     return false
   }
   get modelingState(): StateFrom<typeof modelingMachine> | null {
-    return this._modelingState
+    return this._modelingState.value
   }
-  set modelingState(state: StateFrom<typeof modelingMachine>) {
-    this._modelingState = state
+  set modelingState(state: StateFrom<typeof modelingMachine> | null) {
+    this._modelingState.value = state
   }
   get highlightRange(): Array<[number, number]> {
     return this._highlightRange
   }
-  setHighlightRange(range: Array<Selection['codeRef']['range']>): void {
+  setHighlightRange(
+    range: Array<NonNullable<Selection['codeRef']>['range']>
+  ): void {
     const selectionsWithSafeEnds = this.selectionsWithSafeEnds(range).filter(
       (selection) => {
         // Only keep valid selections.
@@ -2252,13 +3173,21 @@ export class KclManager extends File {
       })
     }
   }
-  async updateTheme(newTheme: Themes) {
+  async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
-    const opposingTheme = getOppositeTheme(newTheme)
-    this.sceneInfra.theme = opposingTheme
+    const settings = getSettingsFromActorContext(this.systemDeps.settings)
+    const useLocalRenderer =
+      this.engineCommandManager.connection?.geometryOnly ??
+      settings.modeling.useLocalRenderer.current
+    const opposingTheme = applySceneOverlayTheme(
+      this.sceneInfra,
+      newTheme,
+      settings.modeling.viewportRendering.current,
+      useLocalRenderer
+    )
     this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)
-    if (this.engineCommandManager.connection) {
+    if (updateEngine && this.engineCommandManager.connection) {
       return this.engineCommandManager.setTheme(newTheme).catch(reportRejection)
     }
   }
@@ -2287,7 +3216,249 @@ export class KclManager extends File {
       ],
     })
   }
+
+  /** Transfer shared scene settings ownership as a project switches editors. */
+  public setSceneSettingsActive(active: boolean) {
+    if (active) this.startWatchingSettings()
+    else {
+      this.cancelThumbnailCapture?.()
+      this.cancelThumbnailCapture = undefined
+    }
+    this.sceneSettingsActive.value = active
+  }
+
+  private startWatchingSettings() {
+    if (this.viewHost || this.disposeSettings) return
+    this.disposeSettings = this.watchSettings()
+  }
+
+  private refreshEditorSettings() {
+    const settings = getSettingsFromActorContext(this.systemDeps.settings)
+    this.setEditorLineWrapping(settings.textEditor.textWrapping.current)
+    this.setCursorBlinking(settings.textEditor.blinkingCursor.current)
+    this.setEditorAutomaticallyRender(this.getAutomaticallyRenderSetting())
+    this.updateTheme(settings.app.theme.current, false).catch(reportRejection)
+  }
+
+  private watchSettings() {
+    // Actor snapshots can replace Setting instances. Computed values follow
+    // both those replacements and each Setting's effective value, without
+    // reapplying unchanged values on unrelated actor transitions.
+    const settings = signal(
+      getSettingsFromActorContext(this.systemDeps.settings)
+    )
+    const subscription = this.systemDeps.settings.subscribe(() => {
+      settings.value = getSettingsFromActorContext(this.systemDeps.settings)
+      this.setEditorAutomaticallyRender(this.getAutomaticallyRenderSetting())
+    })
+    this.setEditorAutomaticallyRender(this.getAutomaticallyRenderSetting())
+    const disposers: Array<() => void> = []
+    const watchValue = <T>(
+      read: () => T,
+      apply: (value: T, isCurrent: () => boolean) => void,
+      scene = false
+    ) => {
+      const value = computed(read)
+      disposers.push(
+        effect(() => {
+          if (scene && !this.sceneSettingsActive.value) return
+          const current = value.value
+          const ownershipVersion = this.editorOwnershipVersion
+          const path = untracked(() => this.path)
+          const projectPath = this.systemDeps.projectPath.peek()
+          let cancelled = false
+          const isCurrent = () =>
+            !cancelled &&
+            !this.closed &&
+            this.editorOwnershipVersion === ownershipVersion &&
+            (!scene || this.sceneSettingsActive.peek()) &&
+            this.path === path &&
+            this.systemDeps.projectPath.peek() === projectPath
+          untracked(() => {
+            if (scene && this._isExecuting.peek())
+              this.scenePreferencesChangedDuringExecution = true
+            apply(current, isCurrent)
+          })
+          return () => {
+            cancelled = true
+          }
+        })
+      )
+    }
+
+    watchValue(
+      () => settings.value.textEditor.textWrapping.currentSignal.value,
+      (value) => this.setEditorLineWrapping(value)
+    )
+    watchValue(
+      () => settings.value.textEditor.blinkingCursor.currentSignal.value,
+      (value) => this.setCursorBlinking(value)
+    )
+    const theme = computed(() => settings.value.app.theme.currentSignal.value)
+    const viewportRendering = computed(() =>
+      getViewportPostEffect(
+        settings.value.modeling.viewportRendering.currentSignal.value,
+        settings.value.modeling.enableSSAO.currentSignal.value
+      )
+    )
+    watchValue(
+      () => viewportRendering.value,
+      (value) => {
+        this.updateTheme(theme.peek(), false).catch(reportRejection)
+        this.sceneEntitiesManager.updateSketchGrid()
+        this.engineCommandManager.setViewportRendering(value)
+      },
+      true
+    )
+    watchValue(
+      () => theme.value,
+      (value) => {
+        this.updateTheme(value, false).catch(reportRejection)
+        this.sceneEntitiesManager.updateSketchGrid()
+      }
+    )
+    watchValue(
+      () => theme.value,
+      (value, isCurrent) => {
+        if (this.engineCommandManager.connection) {
+          this.engineCommandManager
+            .setTheme(value, isCurrent)
+            .catch(reportRejection)
+        }
+      },
+      true
+    )
+    watchValue(
+      () => settings.value.app.allowOrbitInSketchMode.currentSignal.value,
+      (value) => {
+        this.sceneInfra.camControls._setting_allowOrbitInSketchMode = value
+      }
+    )
+    watchValue(
+      () => settings.value.modeling.cameraProjection.currentSignal.value,
+      (value) => {
+        const controls = this.sceneInfra.camControls
+        if (
+          controls.engineCameraProjection !== value &&
+          !this.modelingState?.matches('Sketch') &&
+          !this.modelingState?.matches('sketchSolveMode')
+        ) {
+          controls.engineCameraProjection = value
+        }
+      },
+      true
+    )
+    const highlightEdges = computed(
+      () => settings.value.modeling.highlightEdges.currentSignal.value
+    )
+    const backfaceColor = computed(
+      () => settings.value.modeling.backfaceColor.currentSignal.value
+    )
+    watchValue(
+      () => highlightEdges.value,
+      (value, isCurrent) => {
+        if (this.engineCommandManager.connection) {
+          this.engineCommandManager
+            .setHighlightEdges(value, isCurrent)
+            .catch(reportRejection)
+        }
+      },
+      true
+    )
+    watchValue(
+      () => backfaceColor.value,
+      (value, isCurrent) => {
+        if (this.engineCommandManager.connection?.connected) {
+          this.engineCommandManager
+            .setDefaultSystemProperties(value, isCurrent)
+            .catch(reportRejection)
+        }
+      },
+      true
+    )
+
+    const showSketchGrid = computed(
+      () => settings.value.modeling.showSketchGrid.currentSignal.value
+    )
+    const fixedSizeGrid = computed(
+      () => settings.value.modeling.fixedSizeGrid.currentSignal.value
+    )
+    const majorGridSpacing = computed(
+      () => settings.value.modeling.majorGridSpacing.currentSignal.value
+    )
+    const minorGridsPerMajor = computed(
+      () => settings.value.modeling.minorGridsPerMajor.currentSignal.value
+    )
+    disposers.push(
+      effect(() => {
+        // Read every grid input even when the grid is currently hidden.
+        const gridSettings = [
+          showSketchGrid.value,
+          fixedSizeGrid.value,
+          majorGridSpacing.value,
+          minorGridsPerMajor.value,
+        ]
+        void gridSettings
+        untracked(() => this.sceneEntitiesManager.updateSketchGrid())
+      })
+    )
+
+    disposers.push(
+      observeLegacySceneExecutionSettings({
+        settings: this.systemDeps.kclExecutionSettings,
+        active: () => this.sceneSettingsActive.value,
+        connected: () => !!this.engineCommandManager.connection,
+        geometryOnly: () => this.engineCommandManager.geometryOnly,
+        capture: () => {
+          const connection = this.engineCommandManager.connection
+          const path = this.path
+          const projectPath = this.systemDeps.projectPath.peek()
+          return {
+            isCurrent: () =>
+              this.sceneSettingsActive.peek() &&
+              this.engineCommandManager.connection === connection &&
+              this.path === path &&
+              this.systemDeps.projectPath.peek() === projectPath,
+            execute: () => this.executeCode(),
+          }
+        },
+      })
+    )
+
+    const showScaleGrid = computed(
+      () => settings.value.modeling.showScaleGrid.currentSignal.value
+    )
+    const modelLengthUnit = computed(
+      () =>
+        this._fileSettingsSignal.value.defaultLengthUnit ||
+        DEFAULT_DEFAULT_LENGTH_UNIT
+    )
+    watchValue(
+      () => ({
+        visible: showScaleGrid.value,
+        fixedSize: fixedSizeGrid.value,
+        unit: modelLengthUnit.value,
+      }),
+      ({ visible, fixedSize, unit }, isCurrent) => {
+        if (this.engineCommandManager.connection) {
+          this.engineCommandManager
+            .setShowScaleGrid(visible, fixedSize, unit, isCurrent)
+            .catch(reportRejection)
+        }
+      },
+      true
+    )
+    return () => {
+      subscription.unsubscribe()
+      for (const dispose of disposers) dispose()
+    }
+  }
+
   setCursorBlinking(shouldBlink: boolean) {
+    this._editorView.dom.style.setProperty(
+      '--cursor-color',
+      shouldBlink ? 'auto' : 'transparent'
+    )
     this._editorView.dispatch({
       effects: [
         cursorBlinkingCompartment.reconfigure(
@@ -2325,9 +3496,17 @@ export class KclManager extends File {
       // Clear out any diagnostics that don't fit with the current document
       (d) => d.from <= docLength && d.to <= docLength
     )
-
     this._editorView.dispatch({
-      effects: [setDiagnosticsEffect.of(diagnostics)],
+      effects: [
+        setDiagnosticsEffect.of(
+          diagnostics.map((diagnostic) => ({
+            ...diagnostic,
+            renderMessage:
+              diagnostic.renderMessage ??
+              (() => markdownMessageElement(diagnostic.message)),
+          }))
+        ),
+      ],
       annotations: [
         setDiagnosticsEvent,
         updateOutsideEditorEvent,
@@ -2341,14 +3520,13 @@ export class KclManager extends File {
   scrollToSelection() {
     if (!this._editorView || !this._selectionRanges.graphSelections[0]) return
     const firstSelection = this._selectionRanges.graphSelections[0]
+    const codeRef = firstSelection.codeRef
+    if (!codeRef?.range) return
     this._editorView.focus()
     this._editorView.dispatch({
       effects: [
         EditorView.scrollIntoView(
-          EditorSelection.range(
-            firstSelection.codeRef.range[0],
-            firstSelection.codeRef.range[1]
-          ),
+          EditorSelection.range(codeRef.range[0], codeRef.range[1]),
           { y: 'center' }
         ),
       ],
@@ -2389,11 +3567,142 @@ export class KclManager extends File {
   addGlobalHistoryEvent(spec: TransactionSpecNoChanges) {
     this._globalHistoryView.dispatch(spec)
   }
+  /**
+   * Record a project-level Zookeeper event while also adding the active-file
+   * code change to CodeMirror's local history. When the editor already shows
+   * the requested code, we first seed the previous text without history so the
+   * following update produces a normal local undo step paired with the global
+   * history marker.
+   */
+  addGlobalHistoryEventWithCodeChange(
+    spec: TransactionSpecNoChanges,
+    code: string,
+    previousCode?: string
+  ) {
+    if (code === this.code) {
+      if (previousCode !== undefined && !isCodeTheSame(previousCode, code)) {
+        this.updateCodeEditor(previousCode, {
+          shouldAddToHistory: false,
+          shouldClearHistory: false,
+          shouldExecute: false,
+          shouldResetCamera: false,
+          shouldWriteToDisk: false,
+        })
+      } else {
+        this.addGlobalHistoryEvent(spec)
+        return
+      }
+    }
+
+    const globalHistoryEffect =
+      this._globalHistoryView.recordGlobalRedoEventForLocalTransaction(spec)
+    this.updateCodeEditor(
+      code,
+      {
+        shouldAddToHistory: true,
+        shouldClearHistory: false,
+        shouldExecute: true,
+        shouldResetCamera: false,
+        shouldWriteToDisk: true,
+      },
+      {
+        annotations: [isolateHistory.of('full')],
+        effects: [globalHistoryEffect],
+      }
+    )
+  }
   undo() {
-    this._globalHistoryView.undo(this._editorView)
+    if (this.viewHost) this.viewHost.document.undo()
+    else this._globalHistoryView.undo(this._editorView)
   }
   redo() {
-    this._globalHistoryView.redo(this._editorView)
+    if (this.viewHost) this.viewHost.document.redo()
+    else this._globalHistoryView.redo(this._editorView)
+  }
+  synchronizeLocalHistoryAfterDirectGlobalRedo() {
+    if (!this.restoredEditorHistoryOnLastFileSwitch) {
+      return false
+    }
+    this.restoredEditorHistoryOnLastFileSwitch = false
+    return this._globalHistoryView.synchronizeLocalHistoryAfterDirectGlobalRedo()
+  }
+  synchronizeLocalHistoryAfterDirectGlobalUndo() {
+    if (!this.restoredEditorHistoryOnLastFileSwitch) {
+      return false
+    }
+    this.restoredEditorHistoryOnLastFileSwitch = false
+    return this._globalHistoryView.synchronizeLocalHistoryAfterDirectGlobalUndo()
+  }
+  synchronizeCachedEditorHistoryAfterDirectGlobalReplay({
+    filePath,
+    direction,
+    previousContent,
+    nextContent,
+  }: {
+    filePath: string
+    direction: 'undo' | 'redo'
+    previousContent: string | null
+    nextContent: string | null
+  }) {
+    if (
+      filePath === this.path ||
+      previousContent === null ||
+      nextContent === null
+    ) {
+      return false
+    }
+
+    const cachedState = this.editorStatesByPath.get(filePath)
+    if (
+      !cachedState ||
+      !isCodeTheSame(cachedState.doc.toString(), previousContent)
+    ) {
+      return false
+    }
+
+    const synchronizedState =
+      direction === 'undo'
+        ? this._globalHistoryView.synchronizeLocalHistoryStateAfterDirectGlobalUndo(
+            cachedState
+          )
+        : this._globalHistoryView.synchronizeLocalHistoryStateAfterDirectGlobalRedo(
+            cachedState
+          )
+    if (
+      !synchronizedState ||
+      !isCodeTheSame(synchronizedState.doc.toString(), nextContent)
+    ) {
+      return false
+    }
+
+    this.editorStatesByPath.set(filePath, synchronizedState)
+    return true
+  }
+  synchronizeCurrentEditorAfterDirectGlobalReplay({
+    filePath,
+    nextContent,
+    shouldSyncRust = true,
+  }: {
+    filePath: string
+    nextContent: string | null
+    shouldSyncRust?: boolean
+  }) {
+    if (filePath !== this.path || nextContent === null) {
+      return false
+    }
+
+    if (!isCodeTheSame(this.code, nextContent))
+      this.sketchSourceNeedsRefresh = true
+    this.updateCodeEditor(nextContent, {
+      shouldAddToHistory: false,
+      shouldClearHistory: false,
+      shouldExecute: false,
+      shouldResetCamera: false,
+      shouldWriteToDisk: false,
+      shouldSyncRust,
+    })
+    this.markFileCodeAsSynced(nextContent)
+    return true
   }
   clearLocalHistory() {
     this.directSketchHistoryCheckpointsByEntryId.clear()
@@ -2503,17 +3812,24 @@ export class KclManager extends File {
       return EditorSelection.create([defaultCursor], 0)
     }
     for (const selection of selections.graphSelections) {
+      const cr = selection.codeRef
+      if (!cr?.range) continue
       const safeEnd = Math.min(
-        selection.codeRef.range[1],
-        this._editorView?.state.doc.length || selection.codeRef.range[1]
+        cr.range[1],
+        this._editorView?.state.doc.length || cr.range[1]
       )
-      codeBasedSelections.push(
-        EditorSelection.range(selection.codeRef.range[0], safeEnd)
-      )
+      codeBasedSelections.push(EditorSelection.range(cr.range[0], safeEnd))
     }
-    const end =
-      selections.graphSelections[selections.graphSelections.length - 1].codeRef
-        .range[1]
+    const lastSel =
+      selections.graphSelections[selections.graphSelections.length - 1]
+    const lastRange = lastSel?.codeRef?.range
+    if (!lastRange) {
+      const defaultCursor = EditorSelection.cursor(
+        this._editorView?.state.doc.length || 0
+      )
+      return EditorSelection.create([defaultCursor], 0)
+    }
+    const end = lastRange[1]
     const safeEnd = Math.min(end, this._editorView?.state.doc.length || end)
     codeBasedSelections.push(EditorSelection.cursor(safeEnd))
     return EditorSelection.create(codeBasedSelections, 1)
@@ -2532,10 +3848,10 @@ export class KclManager extends File {
     if (ranges.length === 0) {
       return
     }
-    if (!this._modelingState || !sceneEntitiesManager) {
+    if (!this.modelingState || !sceneEntitiesManager) {
       return
     }
-    if (this._modelingState.matches({ Sketch: 'Change Tool' })) {
+    if (this.modelingState.matches({ Sketch: 'Change Tool' })) {
       return
     }
     this._isAllTextSelected = viewUpdate.state.selection.ranges.some(
@@ -2585,9 +3901,12 @@ export class KclManager extends File {
       this.engineCommandManager.sendSceneCommand(event)
     })
   }
-  localStoragePersistCode(): string {
-    return safeLSGetItem(PERSIST_CODE_KEY) || ''
+  localStoragePersistCode(): string | undefined {
+    return safeLSGetItem(PERSIST_CODE_KEY) ?? undefined
   }
+  /**
+   * @deprecated Prefer registering shortcuts through `keymapFacet`.
+   */
   registerHotkey(hotkey: string, callback: () => void) {
     this._hotkeys[hotkey] = callback
     this.editorView.dispatch({
@@ -2602,7 +3921,7 @@ export class KclManager extends File {
       key,
       run: () => {
         this._hotkeys[key]()
-        return false
+        return true
       },
       preventDefault: true,
     }))
@@ -2613,6 +3932,7 @@ export class KclManager extends File {
 
   static defaultUpdateCodeEditorOptions: UpdateCodeEditorOptions = {
     shouldExecute: false,
+    shouldSyncRust: true,
     shouldWriteToDisk: true,
     shouldResetCamera: false,
     shouldClearHistory: false,
@@ -2674,17 +3994,21 @@ export class KclManager extends File {
     }
 
     const requestId = ++this.lastSketchCheckpointRestoreRequestId
+    const requestedDocumentVersion = this._documentVersion
     try {
       const result =
         await this.rustContext.restoreSketchCheckpoint(checkpointId)
       if (requestId !== this.lastSketchCheckpointRestoreRequestId) return
+      if (requestedDocumentVersion !== this._documentVersion) return
 
       this.sendModelingEvent({
         type: 'update sketch outcome',
         data: {
           sourceDelta: result.kclSource,
           sceneGraphDelta: result.sceneGraphDelta,
-          writeToDisk: false,
+          // Restoring can recast the source after undo scheduled its save.
+          // Persist that final source so the recast cannot invalidate the only save.
+          writeToDisk: true,
           addToHistory: false,
           checkpointId,
         },
@@ -2703,6 +4027,7 @@ export class KclManager extends File {
         )
 
         if (requestId !== this.lastSketchCheckpointRestoreRequestId) return
+        if (requestedDocumentVersion !== this._documentVersion) return
         if (setProgramOutcome.type !== 'Success') return
 
         this.sendModelingEvent({
@@ -2751,10 +4076,16 @@ export class KclManager extends File {
     options: Partial<UpdateCodeEditorOptions> = KclManager.defaultUpdateCodeEditorOptions,
     additionalSpec?: UpdateCodeEditorAdditionalSpec
   ): void {
+    if (this.closed) return
     const resolvedOptions: UpdateCodeEditorOptions = Object.assign(
       structuredClone(KclManager.defaultUpdateCodeEditorOptions),
       options
     )
+    if (
+      resolvedOptions.shouldWriteToDisk &&
+      this.storage?.writeAvailability.peek().writable === false
+    )
+      return
 
     // If the code hasn't changed, skip the full update to preserve cursor position
     const currentCode = this.editorState.doc.toString()
@@ -2773,6 +4104,7 @@ export class KclManager extends File {
       if (shouldCreateCheckpointOnlyHistoryCommit) {
         this.editorView.dispatch({
           annotations: [
+            updateOutsideEditorEvent,
             Transaction.addToHistory.of(true),
             isolateHistory.of('full'),
             ...(additionalSpec?.annotations || []),
@@ -2794,16 +4126,19 @@ export class KclManager extends File {
                 sketchCheckpointId: additionalSpec?.sketchCheckpointId,
               },
             }),
+            requestWriteToFile.of(resolvedOptions.shouldWriteToDisk),
           ],
         })
       } else {
         this.editorView.dispatch({
           annotations: [
+            updateOutsideEditorEvent,
             Transaction.addToHistory.of(false),
             ...(additionalSpec?.annotations || []),
           ],
           effects: [
             requestWriteToFile.of(resolvedOptions.shouldWriteToDisk),
+            requestSkipRustUpdate.of(!resolvedOptions.shouldSyncRust),
             ...(additionalSpec?.effects || []),
           ],
         })
@@ -2837,6 +4172,7 @@ export class KclManager extends File {
       changes,
       selection: mappedSelection,
       annotations: [
+        updateOutsideEditorEvent,
         Transaction.addToHistory.of(
           resolvedOptions.shouldAddToHistory &&
             !resolvedOptions.shouldClearHistory
@@ -2845,6 +4181,7 @@ export class KclManager extends File {
       ],
       effects: [
         requestSkipExecution.of(!resolvedOptions.shouldExecute),
+        requestSkipRustUpdate.of(!resolvedOptions.shouldSyncRust),
         requestCameraReset.of(resolvedOptions.shouldResetCamera),
         requestWriteToFile.of(resolvedOptions.shouldWriteToDisk),
         ...this.getCheckpointHistoryEffect(resolvedOptions, additionalSpec),
@@ -2859,61 +4196,377 @@ export class KclManager extends File {
     this.updateLastCommittedSketchCheckpoint(resolvedOptions, additionalSpec)
     this.setDiagnosticsForCurrentErrors()
   }
-  async writeToFile(newCode = this.codeSignal.value) {
+  async writeToFile(
+    newCode = this.codeSignal.value,
+    requestedDocumentVersion = this._documentVersion,
+    options: { suppressConflictToast?: boolean } = {}
+  ) {
+    if (this.viewHost) return
     if (this.path !== '') {
-      // Only write our buffer contents to file once per second. Any faster
-      // and file-system watchers which read, will receive empty data during
-      // writes.
-      clearTimeout(this.timeoutWriter)
-      clearTimeout(this.timeoutRewatch)
-      return new Promise((resolve, reject) => {
+      this.systemDeps.projectSession?.editorChanged(this.path)
+      // KclManager is reused across file navigation. Bind this save to the
+      // file that owned the buffer when the debounce was scheduled.
+      const requestedPath = this.path
+      // Reset the timer on every edit; save only after uninterrupted inactivity.
+      this.cancelScheduledFileSave()
+      const request = {
+        newCode,
+        requestedDocumentVersion,
+        requestedPath,
+        options,
+      }
+      // Capture committed source now: the next segment's pointer preview can
+      // change the document before the quiet period ends, without being a save.
+      const snapshot = this.captureFileSave(request, 'current')
+      const save = new Promise<void>((resolve, reject) => {
         this.timeoutWriter = setTimeout(() => {
-          if (!this.path) {
-            return reject(new Error('currentFilePath not set'))
-          }
-          // Wait one event loop to give a chance for params to be set
-          // Save the file to disk
-          this.writeCausedByAppCheckedInFileTreeFileSystemWatcher = true
-          this.unwatch()
-          this.write(newCode)
-            .then(resolve)
-            .then(() => {
-              // After a cooldown, start watching this file again on disk.
-              this.timeoutRewatch = setTimeout(() => {
-                this.watch()
-                this.timeoutRewatch = undefined
-              }, 1_000)
-            })
-            .catch((err: unknown) => {
-              // TODO: add tracing per GH issue #254 (https://github.com/KittyCAD/modeling-app/issues/254)
-              console.warn('error saving file', err)
-              toast.error('Error saving file, please check file permissions.')
-              reject(err)
-            })
-        }, 1000)
-      }).catch((err: unknown) => {
-        if (
-          typeof err === 'object' &&
-          err !== null &&
-          'cause' in err &&
-          err.cause === 'ENOENT'
-        ) {
+          this.timeoutWriter = undefined
+          this.fileSaveQueue.save(snapshot).then(resolve, reject)
+        }, EDITOR_SAVE_DEBOUNCE_MS)
+      })
+      return save.catch((err: unknown) => {
+        if (isPathNotFoundError(err)) {
           return
         }
         return err
       })
     }
   }
+
+  /** Capture an outgoing buffer; persistence must never hold up file selection. */
+  saveOutgoingFile() {
+    const path = this.path
+    if (
+      !path ||
+      (this.timeoutWriter === undefined && !this.hasUnsavedLocalChanges())
+    )
+      return
+    this.cancelScheduledFileSave()
+    if (this.fileSwitchSaves.get(path)?.newCode === this.code) return
+    const snapshot = this.captureFileSave(
+      {
+        newCode: this.code,
+        requestedDocumentVersion: this._documentVersion,
+        requestedPath: path,
+        options: {},
+      },
+      'outgoing'
+    )
+    this.fileSwitchSaves.set(path, snapshot)
+    void this.fileSaveQueue.enqueue(snapshot).catch((error: unknown) => {
+      reportFileOperationError({
+        error,
+        operation: 'save_kcl_file',
+        risk: 'write',
+        source: 'KclManager',
+        extra: {
+          phase: 'save_outgoing_file',
+          contentLength: snapshot.newCode.length,
+        },
+      })
+      toast.error(
+        'Could not save the outgoing file. Its edits remain in memory.'
+      )
+    })
+  }
+
+  async waitForFileSaves() {
+    await this.fileSaveQueue.settled()
+  }
+
+  getPendingFileCode(path: string) {
+    return this.fileSwitchSaves.get(path)?.newCode
+  }
+
+  async flushWriteToFile(
+    options: { suppressConflictToast?: boolean } = {}
+  ): Promise<boolean> {
+    if (!this.path) {
+      return true
+    }
+
+    const hasPendingWrite =
+      this.timeoutWriter !== undefined || this.fileSaveQueue.hasEdits(this.path)
+    if (!hasPendingWrite && !this.hasUnsavedLocalChanges()) {
+      return true
+    }
+
+    this.cancelScheduledFileSave()
+
+    const flushCurrentBuffer = () =>
+      this.performDelayedWriteToFile({
+        newCode: this.code,
+        requestedDocumentVersion: this._documentVersion,
+        requestedPath: this.path,
+        options,
+      })
+    await flushCurrentBuffer()
+
+    // Seeding an empty main.kcl (or an edit that lands during the flush) can
+    // schedule one more save. Persist that latest buffer before changing paths.
+    if (this.timeoutWriter !== undefined) {
+      clearTimeout(this.timeoutWriter)
+      this.timeoutWriter = undefined
+      await flushCurrentBuffer()
+    }
+
+    return !this.hasUnsavedLocalChanges()
+  }
+
+  /**
+   * Performs the debounced disk-sync work after `writeToFile()` schedules it.
+   * This keeps the timeout callback synchronous while preserving the existing
+   * version checks, conflict detection, and watcher re-arm behavior.
+   */
+  private performDelayedWriteToFile(request: EditorFileSave) {
+    if (
+      request.requestedDocumentVersion !== this._documentVersion ||
+      request.requestedPath !== this.path
+    )
+      return Promise.resolve()
+    return this.fileSaveQueue.save(this.captureFileSave(request, 'current'))
+  }
+
+  private cancelScheduledFileSave() {
+    clearTimeout(this.timeoutWriter)
+    clearTimeout(this.timeoutRewatch)
+    this.timeoutWriter = undefined
+    this.timeoutRewatch = undefined
+  }
+
+  private captureFileSave(
+    request: EditorFileSave,
+    mode: EditorFileSaveSnapshot['mode']
+  ): EditorFileSaveSnapshot {
+    return {
+      ...request,
+      mode,
+      baseline: this._lastKnownFileCode.peek(),
+      fileSelectionGeneration: this.fileSelectionGeneration,
+      cloudSnapshotGeneration: this.cloudSnapshotGeneration,
+      previousWrites: [
+        this.inFlightFileWrites.get(request.requestedPath),
+        this.fileSwitchSaves.get(request.requestedPath),
+      ].filter((write) => write !== undefined),
+    }
+  }
+
+  private async persistFileSnapshot(request: EditorFileSaveSnapshot) {
+    const {
+      requestedPath,
+      options,
+      mode,
+      previousWrites: predecessors,
+    } = request
+    // Failed retained buffers need their contents, not a chain of older save requests.
+    request.previousWrites = []
+    let { newCode } = request
+    if (!requestedPath)
+      return Promise.reject(new Error('currentFilePath not set'))
+    const isCurrent = () =>
+      request.cloudSnapshotGeneration === this.cloudSnapshotGeneration &&
+      (mode === 'outgoing' ||
+        (!this.closed &&
+          requestedPath === this.path &&
+          request.fileSelectionGeneration === this.fileSelectionGeneration))
+    if (!isCurrent()) return
+
+    const seeded = await this.seedDefaultKclVersionOnBlankMain(request)
+    if (seeded !== undefined) {
+      newCode = seeded
+      if (mode === 'outgoing') request.newCode = seeded
+    }
+    if (!isCurrent()) return
+    const baseline =
+      mode === 'outgoing' ? request.baseline : this._lastKnownFileCode.peek()
+    let currentDiskCode: string | null = null
+    try {
+      currentDiskCode = normalizeLineEndings(
+        await this.textFileIO.read(requestedPath)
+      )
+    } catch (err: unknown) {
+      if (!isCurrent()) return
+      if (mode === 'outgoing') return Promise.reject(err)
+      if (isPathNotFoundError(err)) {
+        currentDiskCode = null
+      } else {
+        return this.reportFileSaveFailure(err, 'read_before_write', newCode)
+      }
+    }
+
+    if (!isCurrent()) return
+    if (currentDiskCode !== null && isCodeTheSame(currentDiskCode, newCode)) {
+      this.finishFileSave(request, currentDiskCode)
+      return
+    }
+
+    // Once a newer save advances the baseline, an older acknowledgement
+    // must no longer explain away an external change.
+    const previousWrites =
+      mode === 'outgoing' || isCodeTheSame(baseline, request.baseline)
+        ? predecessors
+        : []
+    const diskChangedSinceLastSync =
+      currentDiskCode !== null
+        ? !isCodeTheSame(currentDiskCode, baseline) &&
+          !previousWrites.some((write) =>
+            isCodeTheSame(currentDiskCode, write.newCode)
+          )
+        : baseline.length > 0
+    if (diskChangedSinceLastSync) {
+      if (mode === 'outgoing')
+        return Promise.reject(
+          new Error(
+            'File changed since this buffer was loaded. Outgoing edits remain in memory.'
+          )
+        )
+      console.warn(
+        'File changed on disk since last sync. Skipping save to avoid overwriting newer contents.'
+      )
+      if (!options.suppressConflictToast) {
+        toast.error(
+          'File changed on disk since this editor last synced. Save was skipped to avoid overwriting newer contents.'
+        )
+      }
+      return
+    }
+
+    if (mode === 'current') {
+      this.saveState.value = 'saving'
+      this.writeCausedByAppCheckedInFileTreeFileSystemWatcher = true
+      this.unwatch()
+    }
+
+    try {
+      const write = { newCode }
+      this.inFlightFileWrites.set(requestedPath, write)
+      try {
+        if (mode === 'outgoing')
+          await this.textFileIO.write(requestedPath, newCode)
+        else await this.write(newCode)
+      } finally {
+        if (this.inFlightFileWrites.get(requestedPath) === write)
+          this.inFlightFileWrites.delete(requestedPath)
+      }
+      if (!isCurrent()) return
+      this.finishFileSave(request, newCode)
+
+      // Navigation saves leave the target file's watcher alone.
+      if (mode === 'current')
+        this.timeoutRewatch = setTimeout(() => {
+          this.watch()
+          this.timeoutRewatch = undefined
+        }, 1_000)
+    } catch (err: unknown) {
+      // TODO: add tracing per GH issue #254 (https://github.com/KittyCAD/modeling-app/issues/254)
+      if (!isCurrent()) return
+      if (mode === 'outgoing') return Promise.reject(err)
+      return this.reportFileSaveFailure(err, 'write', newCode)
+    }
+  }
+
+  private reportFileSaveFailure(
+    error: unknown,
+    phase: 'read_before_write' | 'write',
+    code: string
+  ) {
+    this.saveState.value = 'failed'
+    if (phase === 'read_before_write' || !isPathNotFoundError(error))
+      reportFileOperationError({
+        error,
+        operation: 'save_kcl_file',
+        risk: 'write',
+        source: 'KclManager',
+        extra: {
+          phase,
+          hasUnsavedChanges: this.hasUnsavedLocalChanges(),
+          contentLength: code.length,
+        },
+      })
+    if (phase === 'write') {
+      console.warn('error saving file', error)
+      toast.error('Error saving file, please check file permissions.')
+    }
+    return Promise.reject(error)
+  }
+
+  private finishFileSave(request: EditorFileSaveSnapshot, code: string) {
+    if (request.mode === 'outgoing') request.baseline = code
+    const retained = this.fileSwitchSaves.get(request.requestedPath)
+    if (
+      retained &&
+      (request.mode === 'outgoing'
+        ? retained === request
+        : retained.newCode === code)
+    )
+      this.fileSwitchSaves.delete(request.requestedPath)
+    if (
+      request.mode === 'current' ||
+      (this.path === request.requestedPath && isCodeTheSame(this.code, code))
+    )
+      this.markFileCodeAsSynced(code)
+  }
+
+  /**
+   * When the user clears `main.kcl`, seed the editor with the default KCL
+   * version to prevent them from implicitly falling back to a legacy version.
+   */
+  private async seedDefaultKclVersionOnBlankMain(
+    request: EditorFileSaveSnapshot
+  ): Promise<string | undefined> {
+    const { requestedPath, requestedDocumentVersion, mode } = request
+    const currentCode = mode === 'outgoing' ? request.newCode : this.code
+    if (!isMainKclPath(requestedPath) || currentCode.trim() !== '') return
+    const wasmInstance = await this.wasmInstancePromise
+    if (typeof wasmInstance === 'string') return
+    if (
+      mode === 'current' &&
+      (requestedDocumentVersion !== this._documentVersion ||
+        requestedPath !== this.path)
+    )
+      return
+    const seeded = ensureDefaultKclVersionOnBlankMain(
+      requestedPath,
+      currentCode,
+      wasmInstance
+    )
+    if (err(seeded) || seeded === currentCode) return
+    // Navigation saves seed their captured buffer without editing the newly selected file.
+    if (mode === 'current') {
+      this.updateCodeEditor(seeded, {
+        shouldExecute: true,
+        shouldWriteToDisk: false,
+      })
+      notifyDefaultKclVersionSeeded()
+    }
+    return seeded
+  }
+
   async updateEditorWithAstAndWriteToFile(
     ast: Program,
-    options?: Partial<{ isDeleting: boolean } & UpdateCodeEditorOptions>
+    options?: Partial<
+      {
+        isDeleting: boolean
+        allowProgrammaticDocumentChanges: boolean
+      } & UpdateCodeEditorOptions
+    >
   ) {
+    const requestedDocumentVersion = this._documentVersion
+    const requestedUserDocumentVersion = this._userDocumentVersion
     const resolvedOptions: NonNullable<typeof options> = Object.assign(
-      { shouldExecute: false },
+      {
+        shouldExecute: false,
+        allowProgrammaticDocumentChanges: false,
+      },
       options ?? {},
       { shouldWriteToDisk: true }
     )
+    const hasStaleVersion = () =>
+      resolvedOptions.allowProgrammaticDocumentChanges
+        ? requestedUserDocumentVersion !== this._userDocumentVersion
+        : requestedDocumentVersion !== this._documentVersion
     const wasmInstance = await this.wasmInstancePromise
+    if (hasStaleVersion()) return
 
     // We clear the AST when it cannot be parsed. If we are trying to write an
     // empty AST, it's probably because of an earlier error. That's a bad state
@@ -2923,6 +4576,7 @@ export class KclManager extends File {
     if (ast.body.length === 0 && !resolvedOptions.isDeleting) return
     const newCode = recast(ast, wasmInstance)
     if (err(newCode)) return
+    if (hasStaleVersion()) return
     // Test to see if we can parse the recast code, and never update the editor with bad code.
     // This should never happen ideally and should mean there is a bug in recast.
     const result = parse(newCode, wasmInstance)
@@ -2930,6 +4584,7 @@ export class KclManager extends File {
       console.log('Recast code could not be parsed:', result, ast)
       return
     }
+    if (hasStaleVersion()) return
     this.updateCodeEditor(newCode, resolvedOptions)
   }
 }

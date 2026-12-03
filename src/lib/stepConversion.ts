@@ -3,7 +3,7 @@ import type {
   MlCopilotClientMessage,
   MlCopilotServerMessage,
 } from '@kittycad/lib'
-import { decode } from '@msgpack/msgpack'
+import { decode, encode } from '@msgpack/msgpack'
 import type {
   StepCreditRequest,
   StepFallbackInput,
@@ -11,12 +11,11 @@ import type {
 } from '@root/interface'
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
-import { getKclVersion } from '@src/lib/kclVersion'
-import { webSafeJoin, webSafePathSplit } from '@src/lib/paths'
+import { webSafeJoin, webSafePathSplit } from '@src/lib/pathUtils'
 import { buildStepToKclPrompt, isStepFileName } from '@src/lib/stepToKcl'
 import { isArray } from '@src/lib/utils'
-import { getModule } from '@src/lib/wasm_lib_wrapper'
-import { withMlephantWebSocketURL } from '@src/lib/withBaseURL'
+import { parse_wasm } from '@src/lib/wasm_lib_wrapper'
+import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 
 export type ConversionStatus =
   | 'queued'
@@ -25,6 +24,8 @@ export type ConversionStatus =
   | 'completed'
   | 'failed'
 export type ConversionFiles = Record<string, string>
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Generated module paths must reject control bytes on every platform.
+const invalidModulePathCharacter = /[\\:\x00-\x1f]/
 export interface StepConversion {
   id: string
   ownerId: string
@@ -88,75 +89,92 @@ export function validateConversionFiles(value: unknown): ConversionFiles {
     throw new Error('Conversion did not return KCL files.')
   }
   const entries = Object.entries(value)
-  if (entries.length > 128)
+  if (entries.length > 128) {
     throw new Error('Conversion returned too many files.')
+  }
   let bytes = 0
   const files: ConversionFiles = {}
   for (const [name, content] of entries) {
     if (
       !name.endsWith('.kcl') ||
-      /[\\:\x00-\x1f]/.test(name) ||
+      invalidModulePathCharacter.test(name) ||
       webSafePathSplit(name).some(
         (part) => !part || part === '.' || part === '..'
       ) ||
       typeof content !== 'string'
-    )
+    ) {
       throw new Error(
         'Conversion returned an unsupported file path or content.'
       )
+    }
     bytes += new TextEncoder().encode(content).length
-    if (bytes > 16 * 1024 * 1024)
+    if (bytes > 16 * 1024 * 1024) {
       throw new Error('Conversion result is too large.')
+    }
     files[name] = content
   }
-  if (!files['main.kcl']?.trim())
+  if (!files['main.kcl']?.trim()) {
     throw new Error('Conversion returned no main.kcl.')
+  }
   return files
 }
 
 /** The parser must see native KCL whose module graph stays in the output set. */
 export function validateNativeConversion(files: ConversionFiles) {
   for (const [name, code] of Object.entries(files)) {
-    let program: Program
+    let program: Program | null
     let issues: CompilationIssue[]
     try {
-      ;[program, issues] = getModule().parse_wasm(code)
+      ;[program, issues] = parse_wasm(code)
     } catch {
       throw new Error(
         `Conversion returned invalid KCL in ${name}. Please retry.`
       )
     }
-    if (issues.some((issue) => issue.severity !== 'Warning')) {
+    if (!program || issues.some((issue) => issue.severity !== 'Warning')) {
       throw new Error(
         `Conversion returned invalid KCL in ${name}. Please retry.`
       )
     }
     for (const statement of program.body) {
-      if (statement.type !== 'ImportStatement' || statement.path.type === 'Std')
+      if (
+        statement.type !== 'ImportStatement' ||
+        statement.path.type === 'Std'
+      ) {
         continue
-      if (statement.path.type !== 'Kcl')
+      }
+      if (statement.path.type !== 'Kcl') {
         throw new Error(
           'Conversion contains imported geometry instead of native KCL. Please retry.'
         )
+      }
       const imported = statement.path.filename
-      if (/^[\/]|[\\:\x00-\x1f]/.test(imported))
+      if (
+        imported.startsWith('/') ||
+        invalidModulePathCharacter.test(imported)
+      ) {
         throw new Error(
           'Conversion imports a file outside its result. Please retry.'
         )
+      }
       const parts = webSafePathSplit(name).slice(0, -1)
       for (const part of webSafePathSplit(imported)) {
         if (part === '..') {
-          if (!parts.length)
+          if (!parts.length) {
             throw new Error(
               'Conversion imports a file outside its result. Please retry.'
             )
+          }
           parts.pop()
-        } else if (part && part !== '.') parts.push(part)
+        } else if (part && part !== '.') {
+          parts.push(part)
+        }
       }
-      if (!Object.hasOwn(files, webSafeJoin(parts)))
+      if (!Object.hasOwn(files, webSafeJoin(parts))) {
         throw new Error(
           'Conversion is missing an imported KCL file. Please retry.'
         )
+      }
     }
   }
 }
@@ -202,11 +220,15 @@ export class StepConversionQueue {
     }
   }
   private publish() {
-    this.listeners.forEach((listener) => listener())
+    for (const listener of this.listeners) {
+      listener()
+    }
   }
   private async update(job: StepConversion) {
     await this.storage.put(job)
-    if (job.ownerId !== this.ownerId) return
+    if (job.ownerId !== this.ownerId) {
+      return
+    }
     this.jobs = this.jobs.map((item) => (item.id === job.id ? job : item))
     this.publish()
   }
@@ -222,9 +244,13 @@ export class StepConversionQueue {
     this.loaded = false
     this.jobs = []
     this.publish()
-    if (!ownerId || !token) return
+    if (!ownerId || !token) {
+      return
+    }
     const loaded = await this.storage.load(ownerId)
-    if (generation !== this.generation) return
+    if (generation !== this.generation) {
+      return
+    }
     // A closed app cannot attest whether a remote turn finished. Never restart
     // paid inference automatically; keep the source for an explicit retry.
     const jobs = loaded.map(
@@ -241,7 +267,9 @@ export class StepConversionQueue {
           : job
     )
     for (let index = 0; index < jobs.length; index++) {
-      if (generation !== this.generation) return
+      if (generation !== this.generation) {
+        return
+      }
       const job = jobs[index]
       const cascade = window.electron?.stepCascade
       if (
@@ -264,7 +292,9 @@ export class StepConversionQueue {
             'check-native-repair',
             new Uint8Array(await job.source.arrayBuffer())
           )
-          if (generation !== this.generation) return
+          if (generation !== this.generation) {
+            return
+          }
           if ('repairState' in check && check.repairState !== job.repairState) {
             jobs[index] = { ...job, repairState: check.repairState }
           }
@@ -272,8 +302,12 @@ export class StepConversionQueue {
           // Eligibility is checked again by the router before any paid repair.
         }
       }
-      if (generation !== this.generation) return
-      if (jobs[index] === loaded[index]) continue
+      if (generation !== this.generation) {
+        return
+      }
+      if (jobs[index] === loaded[index]) {
+        continue
+      }
       try {
         await this.storage.put(jobs[index])
       } catch {
@@ -284,14 +318,17 @@ export class StepConversionQueue {
         }
       }
     }
-    if (generation !== this.generation) return
+    if (generation !== this.generation) {
+      return
+    }
     this.jobs = jobs
     this.loaded = true
     this.publish()
   }
   async enqueue(projectPath: string, source: File) {
-    if (!this.loaded || !this.token)
+    if (!this.loaded || !this.token) {
       throw new Error('Sign in before converting a file.')
+    }
     if (
       !isStepFileName(source.name) ||
       !source.size ||
@@ -309,14 +346,18 @@ export class StepConversionQueue {
       attempts: 0,
     }
     await this.storage.put(job)
-    if (job.ownerId !== this.ownerId) return
+    if (job.ownerId !== this.ownerId) {
+      return
+    }
     this.jobs = [...this.jobs, job]
     this.publish()
     void this.pump()
   }
   async retry(id: string) {
     const job = this.jobs.find((item) => item.id === id)
-    if (!job || job.status !== 'failed' || !this.token) return
+    if (!job || job.status !== 'failed' || !this.token) {
+      return
+    }
     if (isCascadeJob(job) && !window.electron?.stepCascade) {
       return
     }
@@ -351,7 +392,9 @@ export class StepConversionQueue {
   }
   async approveFallback(id: string, allowAutoRepair = false) {
     const job = this.jobs.find((item) => item.id === id)
-    if (!job || job.status !== 'needs-credits' || !this.token) return
+    if (!job || job.status !== 'needs-credits' || !this.token) {
+      return
+    }
     await this.update({
       ...job,
       backend: 'cascade',
@@ -368,8 +411,9 @@ export class StepConversionQueue {
       job.status !== 'failed' ||
       !this.token ||
       (job.repairState !== 'available' && job.repairState !== 'recoverable')
-    )
+    ) {
       return
+    }
     await this.update({
       ...job,
       status: 'queued',
@@ -392,8 +436,9 @@ export class StepConversionQueue {
       !needsNativeVerification(job) ||
       (job.status !== 'completed' &&
         !(job.status === 'failed' && job.verifyNativeOnly))
-    )
+    ) {
       return
+    }
     await this.update({
       ...job,
       backend: 'cascade',
@@ -407,7 +452,9 @@ export class StepConversionQueue {
   }
   async savePath(id: string, savedPath: string) {
     const job = this.jobs.find((item) => item.id === id)
-    if (!job) return
+    if (!job) {
+      return
+    }
     const saved = { ...job, savedPath }
     try {
       await this.update(saved)
@@ -429,9 +476,13 @@ export class StepConversionQueue {
     }
   }
   private async pump() {
-    if (this.active || !this.loaded || !this.token) return
+    if (this.active || !this.loaded || !this.token) {
+      return
+    }
     const job = this.jobs.find((item) => item.status === 'queued')
-    if (!job) return
+    if (!job) {
+      return
+    }
     const controller = new AbortController()
     const token = this.token
     this.active = controller
@@ -442,11 +493,13 @@ export class StepConversionQueue {
     }
     try {
       await this.update(running)
-      if (controller.signal.aborted)
+      if (controller.signal.aborted) {
         throw new Error('Conversion interrupted. Retry when signed in.')
+      }
       const result = await this.runner(running, token, controller.signal)
-      if (controller.signal.aborted)
+      if (controller.signal.aborted) {
         throw new Error('Conversion interrupted. Retry when signed in.')
+      }
       if ('needsCredits' in result) {
         await this.update({
           ...running,
@@ -584,14 +637,16 @@ export const runStepConversion: ConversionRunner = async (
   signal
 ) => {
   const bytes = new Uint8Array(await job.source.arrayBuffer())
-  if (signal.aborted)
+  if (signal.aborted) {
     throw new Error('Conversion interrupted. Retry when signed in.')
+  }
   const cascade = window.electron?.stepCascade
   if (isCascadeJob(job)) {
-    if (!cascade)
+    if (!cascade) {
       throw new Error(
         'This attempt cannot resume. You can start a new conversion from the saved STEP file.'
       )
+    }
     const cancel = () => {
       void cascade.cancel(job.id)
     }
@@ -611,7 +666,9 @@ export const runStepConversion: ConversionRunner = async (
             octet.toString(16).padStart(2, '0')
           ).join('')
         }
-        if (signal.aborted) throw new Error('Verification interrupted.')
+        if (signal.aborted) {
+          throw new Error('Verification interrupted.')
+        }
       }
       const result = await cascade.run(
         job.id,
@@ -624,7 +681,9 @@ export const runStepConversion: ConversionRunner = async (
         bytes,
         expectedFiles
       )
-      if ('needsCredits' in result || 'repairState' in result) return result
+      if ('needsCredits' in result || 'repairState' in result) {
+        return result
+      }
       const files = validateConversionFiles(result.files)
       validateNativeConversion(files)
       return {
@@ -639,14 +698,16 @@ export const runStepConversion: ConversionRunner = async (
   }
   const data = Array.from(bytes)
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(withMlephantWebSocketURL(''))
+    const ws = new WebSocket(withZookeeperWebSocketURL(''))
     ws.binaryType = 'arraybuffer'
     let files: ConversionFiles | undefined
     let summary: string | undefined
     let submitted = false
     let settled = false
     const finish = (error?: string) => {
-      if (settled) return
+      if (settled) {
+        return
+      }
       settled = true
       clearTimeout(timeout)
       clearInterval(heartbeat)
@@ -660,14 +721,17 @@ export const runStepConversion: ConversionRunner = async (
         )
       }
       ws.close()
-      if (error) reject(new Error(error))
-      else if (files) resolve({ files, summary })
-      else
+      if (error) {
+        reject(new Error(error))
+      } else if (files) {
+        resolve({ files, summary })
+      } else {
         reject(
           new Error(
             'Zookeeper finished without a KCL result. Review the source and retry.'
           )
         )
+      }
     }
     const abort = () =>
       finish('Conversion interrupted. Retry to start a new attempt.')
@@ -676,8 +740,9 @@ export const runStepConversion: ConversionRunner = async (
       20 * 60 * 1000
     )
     const heartbeat = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN)
+      if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping' }))
+      }
     }, 4000)
     signal.addEventListener('abort', abort, { once: true })
     ws.onopen = () =>
@@ -698,7 +763,9 @@ export const runStepConversion: ConversionRunner = async (
             ? JSON.parse(event.data)
             : decode(new Uint8Array(event.data))
         ) as MlCopilotServerMessage
-        if (!message || typeof message !== 'object') return
+        if (settled || !message || typeof message !== 'object') {
+          return
+        }
         if ('error' in message) {
           const detail = message.error?.detail
           // The server may request auth before processing the headers just sent.
@@ -706,35 +773,46 @@ export const runStepConversion: ConversionRunner = async (
             !submitted &&
             typeof detail === 'string' &&
             detail.includes('Please send `{ headers:')
-          )
+          ) {
             return
+          }
           finish(
             typeof detail === 'string'
               ? detail
               : 'Zookeeper could not convert the file. Please retry.'
           )
         } else if ('conversation_id' in message && !submitted) {
+          if (!message.conversation_id?.conversation_id) {
+            return
+          }
+          const projectName = `step-conversion-${job.id}-${job.attempts}`
+          const request = {
+            type: 'user',
+            content: buildStepToKclPrompt(job.source.name, 'main.kcl'),
+            project_name: projectName,
+            project_id: `local:${projectName}`,
+            correlation_id: crypto.randomUUID(),
+            active_file: 'main.kcl',
+            current_files: { 'main.kcl': [] },
+            additional_files: [
+              { name: job.source.name, mimetype: 'model/step', data },
+            ],
+          } satisfies Extract<MlCopilotClientMessage, { type: 'user' }> & {
+            project_id: string
+          }
+          ws.send(encode(request))
           submitted = true
-          ws.send(
-            JSON.stringify({
-              type: 'user',
-              mode: 'thoughtful',
-              kcl_version: getKclVersion(),
-              content: buildStepToKclPrompt(job.source.name, 'main.kcl'),
-              project_name: `step-conversion-${job.id}`,
-              current_files: { 'main.kcl': [] },
-              additional_files: [
-                { name: job.source.name, mimetype: 'model/step', data },
-              ],
-            } satisfies MlCopilotClientMessage & { kcl_version: string })
-          )
         } else if ('access_denied' in message) {
           finish(
             'Zookeeper access was denied. Check your account and reasoning credits, then retry.'
           )
+        } else if ('backend_shutdown' in message) {
+          finish('Zookeeper disconnected. Retry to start a new attempt.')
         } else if (
+          submitted &&
           'tool_output' in message &&
-          message.tool_output?.result?.type === 'edit_kcl_code'
+          (message.tool_output?.result?.type === 'edit_kcl_code' ||
+            message.tool_output?.result?.type === 'text_to_cad')
         ) {
           const result = message.tool_output.result
           if (
@@ -747,7 +825,7 @@ export const runStepConversion: ConversionRunner = async (
           } else {
             files = undefined
           }
-        } else if ('end_of_stream' in message) {
+        } else if (submitted && 'end_of_stream' in message) {
           summary = message.end_of_stream.whole_response ?? undefined
           if (files) {
             files = validateConversionFiles(files)

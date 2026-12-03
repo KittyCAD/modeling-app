@@ -3,33 +3,55 @@ source: kcl-lib/src/simulation_tests.rs
 description: Variables in memory after executing mounting-plate.kcl
 ---
 {
-  "basePlateEdge1": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "basePlateEdge1"
+  "__sketch_1_on": {
+    "type": "Plane",
+    "value": {
+      "artifactId": "[uuid]",
+      "id": "[uuid]",
+      "kind": "Custom",
+      "origin": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "units": "mm"
+      },
+      "xAxis": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 0.0,
+        "units": null
+      },
+      "yAxis": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "units": null
+      },
+      "zAxis": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 1.0,
+        "units": null
+      }
+    }
   },
-  "basePlateEdge2": {
+  "bottomEdge": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "basePlateEdge2"
+    "value": "bottomEdge"
   },
-  "basePlateEdge3": {
+  "centerHole": {
     "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "basePlateEdge3"
+    "value": "centerHole"
   },
-  "basePlateEdge4": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "basePlateEdge4"
-  },
-  "centerHoleDiameter": {
+  "centerHoleRadius": {
     "type": "Number",
     "value": 2.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "filletRadius": {
@@ -37,8 +59,10 @@ description: Variables in memory after executing mounting-plate.kcl
     "value": 0.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "holeIndex": {
@@ -46,8 +70,10 @@ description: Variables in memory after executing mounting-plate.kcl
     "value": 0.75,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "holeRadius": {
@@ -55,15 +81,31 @@ description: Variables in memory after executing mounting-plate.kcl
     "value": 0.25,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
+  },
+  "leftEdge": {
+    "type": "TagIdentifier",
+    "value": "leftEdge"
+  },
+  "lowerLeft": {
+    "type": "TagIdentifier",
+    "value": "lowerLeft"
+  },
+  "lowerRight": {
+    "type": "TagIdentifier",
+    "value": "lowerRight"
   },
   "part": {
     "type": "Solid",
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -71,12 +113,12 @@ description: Variables in memory after executing mounting-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 668,
-            "end": 683,
+            "commentStart": 428,
+            "end": 435,
             "moduleId": 0,
-            "start": 668,
+            "start": 428,
             "type": "TagDeclarator",
-            "value": "basePlateEdge1"
+            "value": "topEdge"
           },
           "type": "extrudePlane"
         },
@@ -85,12 +127,12 @@ description: Variables in memory after executing mounting-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 766,
-            "end": 781,
+            "commentStart": 500,
+            "end": 509,
             "moduleId": 0,
-            "start": 766,
+            "start": 500,
             "type": "TagDeclarator",
-            "value": "basePlateEdge2"
+            "value": "rightEdge"
           },
           "type": "extrudePlane"
         },
@@ -99,12 +141,12 @@ description: Variables in memory after executing mounting-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 871,
-            "end": 886,
+            "commentStart": 574,
+            "end": 584,
             "moduleId": 0,
-            "start": 871,
+            "start": 574,
             "type": "TagDeclarator",
-            "value": "basePlateEdge3"
+            "value": "bottomEdge"
           },
           "type": "extrudePlane"
         },
@@ -113,12 +155,12 @@ description: Variables in memory after executing mounting-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 956,
-            "end": 971,
+            "commentStart": 651,
+            "end": 659,
             "moduleId": 0,
-            "start": 956,
+            "start": 651,
             "type": "TagDeclarator",
-            "value": "basePlateEdge4"
+            "value": "leftEdge"
           },
           "type": "extrudePlane"
         },
@@ -126,35 +168,70 @@ description: Variables in memory after executing mounting-plate.kcl
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": null,
+          "tag": {
+            "commentStart": 1262,
+            "end": 1271,
+            "moduleId": 0,
+            "start": 1262,
+            "type": "TagDeclarator",
+            "value": "upperLeft"
+          },
           "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": null,
+          "tag": {
+            "commentStart": 1351,
+            "end": 1361,
+            "moduleId": 0,
+            "start": 1351,
+            "type": "TagDeclarator",
+            "value": "upperRight"
+          },
           "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": null,
+          "tag": {
+            "commentStart": 1441,
+            "end": 1450,
+            "moduleId": 0,
+            "start": 1441,
+            "type": "TagDeclarator",
+            "value": "lowerLeft"
+          },
           "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": null,
+          "tag": {
+            "commentStart": 1532,
+            "end": 1542,
+            "moduleId": 0,
+            "start": 1532,
+            "type": "TagDeclarator",
+            "value": "lowerRight"
+          },
           "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": null,
+          "tag": {
+            "commentStart": 1624,
+            "end": 1634,
+            "moduleId": 0,
+            "start": 1624,
+            "type": "TagDeclarator",
+            "value": "centerHole"
+          },
           "type": "extrudeArc"
         }
       ],
@@ -173,12 +250,12 @@ description: Variables in memory after executing mounting-plate.kcl
               5.0
             ],
             "tag": {
-              "commentStart": 668,
-              "end": 683,
+              "commentStart": 428,
+              "end": 435,
               "moduleId": 0,
-              "start": 668,
+              "start": 428,
               "type": "TagDeclarator",
-              "value": "basePlateEdge1"
+              "value": "topEdge"
             },
             "to": [
               3.0,
@@ -197,15 +274,15 @@ description: Variables in memory after executing mounting-plate.kcl
               5.0
             ],
             "tag": {
-              "commentStart": 766,
-              "end": 781,
+              "commentStart": 500,
+              "end": 509,
               "moduleId": 0,
-              "start": 766,
+              "start": 500,
               "type": "TagDeclarator",
-              "value": "basePlateEdge2"
+              "value": "rightEdge"
             },
             "to": [
-              3.0000000000000004,
+              3.0,
               -5.0
             ],
             "type": "ToPoint",
@@ -217,19 +294,19 @@ description: Variables in memory after executing mounting-plate.kcl
               "sourceRange": []
             },
             "from": [
-              3.0000000000000004,
+              3.0,
               -5.0
             ],
             "tag": {
-              "commentStart": 871,
-              "end": 886,
+              "commentStart": 574,
+              "end": 584,
               "moduleId": 0,
-              "start": 871,
+              "start": 574,
               "type": "TagDeclarator",
-              "value": "basePlateEdge3"
+              "value": "bottomEdge"
             },
             "to": [
-              -2.9999999999999996,
+              -3.0,
               -5.0
             ],
             "type": "ToPoint",
@@ -241,16 +318,16 @@ description: Variables in memory after executing mounting-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.9999999999999996,
+              -3.0,
               -5.0
             ],
             "tag": {
-              "commentStart": 956,
-              "end": 971,
+              "commentStart": 651,
+              "end": 659,
               "moduleId": 0,
-              "start": 956,
+              "start": 651,
               "type": "TagDeclarator",
-              "value": "basePlateEdge4"
+              "value": "leftEdge"
             },
             "to": [
               -3.0,
@@ -258,9 +335,7 @@ description: Variables in memory after executing mounting-plate.kcl
             ],
             "type": "ToPoint",
             "units": "in"
-          }
-        ],
-        "innerPaths": [
+          },
           {
             "__geoMeta": {
               "id": "[uuid]",
@@ -276,7 +351,14 @@ description: Variables in memory after executing mounting-plate.kcl
               4.25
             ],
             "radius": 0.25,
-            "tag": null,
+            "tag": {
+              "commentStart": 1262,
+              "end": 1271,
+              "moduleId": 0,
+              "start": 1262,
+              "type": "TagDeclarator",
+              "value": "upperLeft"
+            },
             "to": [
               -2.0,
               4.25
@@ -299,7 +381,14 @@ description: Variables in memory after executing mounting-plate.kcl
               4.25
             ],
             "radius": 0.25,
-            "tag": null,
+            "tag": {
+              "commentStart": 1351,
+              "end": 1361,
+              "moduleId": 0,
+              "start": 1351,
+              "type": "TagDeclarator",
+              "value": "upperRight"
+            },
             "to": [
               2.5,
               4.25
@@ -322,7 +411,14 @@ description: Variables in memory after executing mounting-plate.kcl
               -4.25
             ],
             "radius": 0.25,
-            "tag": null,
+            "tag": {
+              "commentStart": 1441,
+              "end": 1450,
+              "moduleId": 0,
+              "start": 1441,
+              "type": "TagDeclarator",
+              "value": "lowerLeft"
+            },
             "to": [
               -2.0,
               -4.25
@@ -345,7 +441,14 @@ description: Variables in memory after executing mounting-plate.kcl
               -4.25
             ],
             "radius": 0.25,
-            "tag": null,
+            "tag": {
+              "commentStart": 1532,
+              "end": 1542,
+              "moduleId": 0,
+              "start": 1532,
+              "type": "TagDeclarator",
+              "value": "lowerRight"
+            },
             "to": [
               2.5,
               -4.25
@@ -368,7 +471,14 @@ description: Variables in memory after executing mounting-plate.kcl
               0.0
             ],
             "radius": 2.0,
-            "tag": null,
+            "tag": {
+              "commentStart": 1624,
+              "end": 1634,
+              "moduleId": 0,
+              "start": 1624,
+              "type": "TagDeclarator",
+              "value": "centerHole"
+            },
             "to": [
               2.0,
               0.0
@@ -378,17 +488,17 @@ description: Variables in memory after executing mounting-plate.kcl
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "XY",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -425,87 +535,50 @@ description: Variables in memory after executing mounting-plate.kcl
           }
         },
         "tags": {
-          "basePlateEdge1": {
+          "bottomEdge": {
             "type": "TagIdentifier",
-            "value": "basePlateEdge1"
+            "value": "bottomEdge"
           },
-          "basePlateEdge2": {
+          "centerHole": {
             "type": "TagIdentifier",
-            "value": "basePlateEdge2"
+            "value": "centerHole"
           },
-          "basePlateEdge3": {
+          "leftEdge": {
             "type": "TagIdentifier",
-            "value": "basePlateEdge3"
+            "value": "leftEdge"
           },
-          "basePlateEdge4": {
+          "lowerLeft": {
             "type": "TagIdentifier",
-            "value": "basePlateEdge4"
+            "value": "lowerLeft"
+          },
+          "lowerRight": {
+            "type": "TagIdentifier",
+            "value": "lowerRight"
+          },
+          "rightEdge": {
+            "type": "TagIdentifier",
+            "value": "rightEdge"
+          },
+          "topEdge": {
+            "type": "TagIdentifier",
+            "value": "topEdge"
+          },
+          "upperLeft": {
+            "type": "TagIdentifier",
+            "value": "upperLeft"
+          },
+          "upperRight": {
+            "type": "TagIdentifier",
+            "value": "upperRight"
           }
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "units": "in"
+        "units": "in",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
-      "edgeCuts": [
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 0.5,
-            "ty": {
-              "type": "Default",
-              "len": "in",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 0.5,
-            "ty": {
-              "type": "Default",
-              "len": "in",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 0.5,
-            "ty": {
-              "type": "Default",
-              "len": "in",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        },
-        {
-          "type": "fillet",
-          "id": "[uuid]",
-          "radius": {
-            "n": 0.5,
-            "ty": {
-              "type": "Default",
-              "len": "in",
-              "angle": "degrees"
-            }
-          },
-          "edgeId": "[uuid]",
-          "tag": null
-        }
-      ],
       "units": "in",
       "sectional": false
     }
@@ -515,29 +588,13 @@ description: Variables in memory after executing mounting-plate.kcl
     "value": 10.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
-  "plateThickness": {
-    "type": "Number",
-    "value": 0.5,
-    "ty": {
-      "type": "Default",
-      "len": "in",
-      "angle": "degrees"
-    }
-  },
-  "plateWidth": {
-    "type": "Number",
-    "value": 6.0,
-    "ty": {
-      "type": "Default",
-      "len": "in",
-      "angle": "degrees"
-    }
-  },
-  "rectShape": {
+  "plateRegion": {
     "type": "Sketch",
     "value": {
       "type": "Sketch",
@@ -553,12 +610,12 @@ description: Variables in memory after executing mounting-plate.kcl
             5.0
           ],
           "tag": {
-            "commentStart": 668,
-            "end": 683,
+            "commentStart": 428,
+            "end": 435,
             "moduleId": 0,
-            "start": 668,
+            "start": 428,
             "type": "TagDeclarator",
-            "value": "basePlateEdge1"
+            "value": "topEdge"
           },
           "to": [
             3.0,
@@ -577,15 +634,15 @@ description: Variables in memory after executing mounting-plate.kcl
             5.0
           ],
           "tag": {
-            "commentStart": 766,
-            "end": 781,
+            "commentStart": 500,
+            "end": 509,
             "moduleId": 0,
-            "start": 766,
+            "start": 500,
             "type": "TagDeclarator",
-            "value": "basePlateEdge2"
+            "value": "rightEdge"
           },
           "to": [
-            3.0000000000000004,
+            3.0,
             -5.0
           ],
           "type": "ToPoint",
@@ -597,19 +654,19 @@ description: Variables in memory after executing mounting-plate.kcl
             "sourceRange": []
           },
           "from": [
-            3.0000000000000004,
+            3.0,
             -5.0
           ],
           "tag": {
-            "commentStart": 871,
-            "end": 886,
+            "commentStart": 574,
+            "end": 584,
             "moduleId": 0,
-            "start": 871,
+            "start": 574,
             "type": "TagDeclarator",
-            "value": "basePlateEdge3"
+            "value": "bottomEdge"
           },
           "to": [
-            -2.9999999999999996,
+            -3.0,
             -5.0
           ],
           "type": "ToPoint",
@@ -621,16 +678,16 @@ description: Variables in memory after executing mounting-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -2.9999999999999996,
+            -3.0,
             -5.0
           ],
           "tag": {
-            "commentStart": 956,
-            "end": 971,
+            "commentStart": 651,
+            "end": 659,
             "moduleId": 0,
-            "start": 956,
+            "start": 651,
             "type": "TagDeclarator",
-            "value": "basePlateEdge4"
+            "value": "leftEdge"
           },
           "to": [
             -3.0,
@@ -638,20 +695,170 @@ description: Variables in memory after executing mounting-plate.kcl
           ],
           "type": "ToPoint",
           "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "ccw": true,
+          "center": [
+            -2.25,
+            4.25
+          ],
+          "from": [
+            -2.0,
+            4.25
+          ],
+          "radius": 0.25,
+          "tag": {
+            "commentStart": 1262,
+            "end": 1271,
+            "moduleId": 0,
+            "start": 1262,
+            "type": "TagDeclarator",
+            "value": "upperLeft"
+          },
+          "to": [
+            -2.0,
+            4.25
+          ],
+          "type": "Circle",
+          "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "ccw": true,
+          "center": [
+            2.25,
+            4.25
+          ],
+          "from": [
+            2.5,
+            4.25
+          ],
+          "radius": 0.25,
+          "tag": {
+            "commentStart": 1351,
+            "end": 1361,
+            "moduleId": 0,
+            "start": 1351,
+            "type": "TagDeclarator",
+            "value": "upperRight"
+          },
+          "to": [
+            2.5,
+            4.25
+          ],
+          "type": "Circle",
+          "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "ccw": true,
+          "center": [
+            -2.25,
+            -4.25
+          ],
+          "from": [
+            -2.0,
+            -4.25
+          ],
+          "radius": 0.25,
+          "tag": {
+            "commentStart": 1441,
+            "end": 1450,
+            "moduleId": 0,
+            "start": 1441,
+            "type": "TagDeclarator",
+            "value": "lowerLeft"
+          },
+          "to": [
+            -2.0,
+            -4.25
+          ],
+          "type": "Circle",
+          "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "ccw": true,
+          "center": [
+            2.25,
+            -4.25
+          ],
+          "from": [
+            2.5,
+            -4.25
+          ],
+          "radius": 0.25,
+          "tag": {
+            "commentStart": 1532,
+            "end": 1542,
+            "moduleId": 0,
+            "start": 1532,
+            "type": "TagDeclarator",
+            "value": "lowerRight"
+          },
+          "to": [
+            2.5,
+            -4.25
+          ],
+          "type": "Circle",
+          "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "ccw": true,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "from": [
+            2.0,
+            0.0
+          ],
+          "radius": 2.0,
+          "tag": {
+            "commentStart": 1624,
+            "end": 1634,
+            "moduleId": 0,
+            "start": 1624,
+            "type": "TagDeclarator",
+            "value": "centerHole"
+          },
+          "to": [
+            2.0,
+            0.0
+          ],
+          "type": "Circle",
+          "units": "in"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "XY",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -688,59 +895,2162 @@ description: Variables in memory after executing mounting-plate.kcl
         }
       },
       "tags": {
-        "basePlateEdge1": {
+        "bottomEdge": {
           "type": "TagIdentifier",
-          "value": "basePlateEdge1"
+          "value": "bottomEdge"
         },
-        "basePlateEdge2": {
+        "centerHole": {
           "type": "TagIdentifier",
-          "value": "basePlateEdge2"
+          "value": "centerHole"
         },
-        "basePlateEdge3": {
+        "leftEdge": {
           "type": "TagIdentifier",
-          "value": "basePlateEdge3"
+          "value": "leftEdge"
         },
-        "basePlateEdge4": {
+        "lowerLeft": {
           "type": "TagIdentifier",
-          "value": "basePlateEdge4"
+          "value": "lowerLeft"
+        },
+        "lowerRight": {
+          "type": "TagIdentifier",
+          "value": "lowerRight"
+        },
+        "rightEdge": {
+          "type": "TagIdentifier",
+          "value": "rightEdge"
+        },
+        "topEdge": {
+          "type": "TagIdentifier",
+          "value": "topEdge"
+        },
+        "upperLeft": {
+          "type": "TagIdentifier",
+          "value": "upperLeft"
+        },
+        "upperRight": {
+          "type": "TagIdentifier",
+          "value": "upperRight"
         }
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "units": "in"
+      "units": "in",
+      "isClosed": "explicitly"
     }
   },
-  "sketch001": {
-    "type": "Plane",
+  "plateSketch": {
+    "type": "Object",
     "value": {
-      "artifactId": "[uuid]",
-      "id": "[uuid]",
-      "kind": "XY",
-      "objectId": 0,
-      "origin": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": "mm"
+      "bottomEdge": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 10,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": -3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": 3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -5.0,
+                          "units": "Inch"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Var",
+                          "value": -3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -5.0,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 8,
+                    "end_object_id": 9,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "bottomEdge"
+                }
+              }
+            }
+          }
+        }
       },
-      "xAxis": {
-        "x": 1.0,
-        "y": 0.0,
-        "z": 0.0,
-        "units": null
+      "centerHole": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 40,
+                "kind": {
+                  "circle": {
+                    "start": [
+                      {
+                        "n": 2.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "center": [
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": 2.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 0.0,
+                          "units": "Inch"
+                        }
+                      },
+                      "center": {
+                        "x": {
+                          "type": "Var",
+                          "value": 0.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 0.0,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 38,
+                    "center_object_id": 39,
+                    "start_freedom": "Free",
+                    "center_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "centerHole"
+                }
+              }
+            }
+          }
+        }
       },
-      "yAxis": {
-        "x": 0.0,
-        "y": 1.0,
-        "z": 0.0,
-        "units": null
+      "leftEdge": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 13,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": -3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": -3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": -3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -5.0,
+                          "units": "Inch"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Var",
+                          "value": -3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 5.0,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 11,
+                    "end_object_id": 12,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "leftEdge"
+                }
+              }
+            }
+          }
+        }
       },
-      "zAxis": {
-        "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
-        "units": null
+      "lowerLeft": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 34,
+                "kind": {
+                  "circle": {
+                    "start": [
+                      {
+                        "n": -2.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "center": [
+                      {
+                        "n": -2.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": -2.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -4.25,
+                          "units": "Inch"
+                        }
+                      },
+                      "center": {
+                        "x": {
+                          "type": "Var",
+                          "value": -2.25,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -4.25,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 32,
+                    "center_object_id": 33,
+                    "start_freedom": "Free",
+                    "center_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "lowerLeft"
+                }
+              }
+            }
+          }
+        }
+      },
+      "lowerRight": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 37,
+                "kind": {
+                  "circle": {
+                    "start": [
+                      {
+                        "n": 2.5,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "center": [
+                      {
+                        "n": 2.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": 2.5,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -4.25,
+                          "units": "Inch"
+                        }
+                      },
+                      "center": {
+                        "x": {
+                          "type": "Var",
+                          "value": 2.25,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -4.25,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 35,
+                    "center_object_id": 36,
+                    "start_freedom": "Free",
+                    "center_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "lowerRight"
+                }
+              }
+            }
+          }
+        }
+      },
+      "meta": {
+        "type": "Object",
+        "value": {
+          "sketch": {
+            "type": "Sketch",
+            "value": {
+              "type": "Sketch",
+              "id": "[uuid]",
+              "paths": [
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    -3.0,
+                    5.0
+                  ],
+                  "tag": {
+                    "commentStart": 428,
+                    "end": 435,
+                    "moduleId": 0,
+                    "start": 428,
+                    "type": "TagDeclarator",
+                    "value": "topEdge"
+                  },
+                  "to": [
+                    3.0,
+                    5.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    3.0,
+                    5.0
+                  ],
+                  "tag": {
+                    "commentStart": 500,
+                    "end": 509,
+                    "moduleId": 0,
+                    "start": 500,
+                    "type": "TagDeclarator",
+                    "value": "rightEdge"
+                  },
+                  "to": [
+                    3.0,
+                    -5.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    3.0,
+                    -5.0
+                  ],
+                  "tag": {
+                    "commentStart": 574,
+                    "end": 584,
+                    "moduleId": 0,
+                    "start": 574,
+                    "type": "TagDeclarator",
+                    "value": "bottomEdge"
+                  },
+                  "to": [
+                    -3.0,
+                    -5.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    -3.0,
+                    -5.0
+                  ],
+                  "tag": {
+                    "commentStart": 651,
+                    "end": 659,
+                    "moduleId": 0,
+                    "start": 651,
+                    "type": "TagDeclarator",
+                    "value": "leftEdge"
+                  },
+                  "to": [
+                    -3.0,
+                    5.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    -3.0,
+                    5.0
+                  ],
+                  "tag": null,
+                  "to": [
+                    -2.0,
+                    4.25
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "ccw": true,
+                  "center": [
+                    -2.25,
+                    4.25
+                  ],
+                  "from": [
+                    -2.0,
+                    4.25
+                  ],
+                  "radius": 0.25,
+                  "tag": {
+                    "commentStart": 1262,
+                    "end": 1271,
+                    "moduleId": 0,
+                    "start": 1262,
+                    "type": "TagDeclarator",
+                    "value": "upperLeft"
+                  },
+                  "to": [
+                    -2.0,
+                    4.25
+                  ],
+                  "type": "Circle",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    -2.0,
+                    4.25
+                  ],
+                  "tag": null,
+                  "to": [
+                    2.5,
+                    4.25
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "ccw": true,
+                  "center": [
+                    2.25,
+                    4.25
+                  ],
+                  "from": [
+                    2.5,
+                    4.25
+                  ],
+                  "radius": 0.25,
+                  "tag": {
+                    "commentStart": 1351,
+                    "end": 1361,
+                    "moduleId": 0,
+                    "start": 1351,
+                    "type": "TagDeclarator",
+                    "value": "upperRight"
+                  },
+                  "to": [
+                    2.5,
+                    4.25
+                  ],
+                  "type": "Circle",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    2.5,
+                    4.25
+                  ],
+                  "tag": null,
+                  "to": [
+                    -2.0,
+                    -4.25
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "ccw": true,
+                  "center": [
+                    -2.25,
+                    -4.25
+                  ],
+                  "from": [
+                    -2.0,
+                    -4.25
+                  ],
+                  "radius": 0.25,
+                  "tag": {
+                    "commentStart": 1441,
+                    "end": 1450,
+                    "moduleId": 0,
+                    "start": 1441,
+                    "type": "TagDeclarator",
+                    "value": "lowerLeft"
+                  },
+                  "to": [
+                    -2.0,
+                    -4.25
+                  ],
+                  "type": "Circle",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    -2.0,
+                    -4.25
+                  ],
+                  "tag": null,
+                  "to": [
+                    2.5,
+                    -4.25
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "ccw": true,
+                  "center": [
+                    2.25,
+                    -4.25
+                  ],
+                  "from": [
+                    2.5,
+                    -4.25
+                  ],
+                  "radius": 0.25,
+                  "tag": {
+                    "commentStart": 1532,
+                    "end": 1542,
+                    "moduleId": 0,
+                    "start": 1532,
+                    "type": "TagDeclarator",
+                    "value": "lowerRight"
+                  },
+                  "to": [
+                    2.5,
+                    -4.25
+                  ],
+                  "type": "Circle",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    2.5,
+                    -4.25
+                  ],
+                  "tag": null,
+                  "to": [
+                    2.0,
+                    0.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "in"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "ccw": true,
+                  "center": [
+                    0.0,
+                    0.0
+                  ],
+                  "from": [
+                    2.0,
+                    0.0
+                  ],
+                  "radius": 2.0,
+                  "tag": {
+                    "commentStart": 1624,
+                    "end": 1634,
+                    "moduleId": 0,
+                    "start": 1624,
+                    "type": "TagDeclarator",
+                    "value": "centerHole"
+                  },
+                  "to": [
+                    2.0,
+                    0.0
+                  ],
+                  "type": "Circle",
+                  "units": "in"
+                }
+              ],
+              "on": {
+                "type": "plane",
+                "artifactId": "[uuid]",
+                "id": "[uuid]",
+                "objectId": 0,
+                "kind": "Custom",
+                "origin": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0,
+                  "units": "mm"
+                },
+                "xAxis": {
+                  "x": 1.0,
+                  "y": 0.0,
+                  "z": 0.0,
+                  "units": null
+                },
+                "yAxis": {
+                  "x": 0.0,
+                  "y": 1.0,
+                  "z": 0.0,
+                  "units": null
+                },
+                "zAxis": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 1.0,
+                  "units": null
+                }
+              },
+              "start": {
+                "from": [
+                  -3.0,
+                  5.0
+                ],
+                "to": [
+                  -3.0,
+                  5.0
+                ],
+                "units": "in",
+                "tag": null,
+                "__geoMeta": {
+                  "id": "[uuid]",
+                  "sourceRange": []
+                }
+              },
+              "tags": {
+                "bottomEdge": {
+                  "type": "TagIdentifier",
+                  "value": "bottomEdge"
+                },
+                "centerHole": {
+                  "type": "TagIdentifier",
+                  "value": "centerHole"
+                },
+                "leftEdge": {
+                  "type": "TagIdentifier",
+                  "value": "leftEdge"
+                },
+                "lowerLeft": {
+                  "type": "TagIdentifier",
+                  "value": "lowerLeft"
+                },
+                "lowerRight": {
+                  "type": "TagIdentifier",
+                  "value": "lowerRight"
+                },
+                "rightEdge": {
+                  "type": "TagIdentifier",
+                  "value": "rightEdge"
+                },
+                "topEdge": {
+                  "type": "TagIdentifier",
+                  "value": "topEdge"
+                },
+                "upperLeft": {
+                  "type": "TagIdentifier",
+                  "value": "upperLeft"
+                },
+                "upperRight": {
+                  "type": "TagIdentifier",
+                  "value": "upperRight"
+                }
+              },
+              "artifactId": "[uuid]",
+              "originalId": "[uuid]",
+              "units": "in",
+              "isClosed": "implicitly"
+            }
+          }
+        },
+        "constrainable": false
+      },
+      "rightEdge": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 7,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": -5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": 3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 5.0,
+                          "units": "Inch"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Var",
+                          "value": 3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": -5.0,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 5,
+                    "end_object_id": 6,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "rightEdge"
+                }
+              }
+            }
+          }
+        }
+      },
+      "topEdge": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 4,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": -3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 3.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 5.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": -3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 5.0,
+                          "units": "Inch"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Var",
+                          "value": 3.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 5.0,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 2,
+                    "end_object_id": 3,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "topEdge"
+                }
+              }
+            }
+          }
+        }
+      },
+      "upperLeft": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 28,
+                "kind": {
+                  "circle": {
+                    "start": [
+                      {
+                        "n": -2.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "center": [
+                      {
+                        "n": -2.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": -2.0,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 4.25,
+                          "units": "Inch"
+                        }
+                      },
+                      "center": {
+                        "x": {
+                          "type": "Var",
+                          "value": -2.25,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 4.25,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 26,
+                    "center_object_id": 27,
+                    "start_freedom": "Free",
+                    "center_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "upperLeft"
+                }
+              }
+            }
+          }
+        }
+      },
+      "upperRight": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 31,
+                "kind": {
+                  "circle": {
+                    "start": [
+                      {
+                        "n": 2.5,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "center": [
+                      {
+                        "n": 2.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      },
+                      {
+                        "n": 4.25,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "in"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Var",
+                          "value": 2.5,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 4.25,
+                          "units": "Inch"
+                        }
+                      },
+                      "center": {
+                        "x": {
+                          "type": "Var",
+                          "value": 2.25,
+                          "units": "Inch"
+                        },
+                        "y": {
+                          "type": "Var",
+                          "value": 4.25,
+                          "units": "Inch"
+                        }
+                      }
+                    },
+                    "start_object_id": 29,
+                    "center_object_id": 30,
+                    "start_freedom": "Free",
+                    "center_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 0,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "upperRight"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "constrainable": false
+  },
+  "plateThickness": {
+    "type": "Number",
+    "value": 0.5,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "in",
+        "angle": "degrees"
       }
     }
+  },
+  "plateWidth": {
+    "type": "Number",
+    "value": 6.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
+    }
+  },
+  "plateWithHoles": {
+    "type": "Solid",
+    "value": {
+      "type": "Solid",
+      "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
+      "artifactId": "[uuid]",
+      "value": [
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 428,
+            "end": 435,
+            "moduleId": 0,
+            "start": 428,
+            "type": "TagDeclarator",
+            "value": "topEdge"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 500,
+            "end": 509,
+            "moduleId": 0,
+            "start": 500,
+            "type": "TagDeclarator",
+            "value": "rightEdge"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 574,
+            "end": 584,
+            "moduleId": 0,
+            "start": 574,
+            "type": "TagDeclarator",
+            "value": "bottomEdge"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 651,
+            "end": 659,
+            "moduleId": 0,
+            "start": 651,
+            "type": "TagDeclarator",
+            "value": "leftEdge"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1262,
+            "end": 1271,
+            "moduleId": 0,
+            "start": 1262,
+            "type": "TagDeclarator",
+            "value": "upperLeft"
+          },
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1351,
+            "end": 1361,
+            "moduleId": 0,
+            "start": 1351,
+            "type": "TagDeclarator",
+            "value": "upperRight"
+          },
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1441,
+            "end": 1450,
+            "moduleId": 0,
+            "start": 1441,
+            "type": "TagDeclarator",
+            "value": "lowerLeft"
+          },
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1532,
+            "end": 1542,
+            "moduleId": 0,
+            "start": 1532,
+            "type": "TagDeclarator",
+            "value": "lowerRight"
+          },
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1624,
+            "end": 1634,
+            "moduleId": 0,
+            "start": 1624,
+            "type": "TagDeclarator",
+            "value": "centerHole"
+          },
+          "type": "extrudeArc"
+        }
+      ],
+      "sketch": {
+        "creatorType": "sketch",
+        "type": "Sketch",
+        "id": "[uuid]",
+        "paths": [
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -3.0,
+              5.0
+            ],
+            "tag": {
+              "commentStart": 428,
+              "end": 435,
+              "moduleId": 0,
+              "start": 428,
+              "type": "TagDeclarator",
+              "value": "topEdge"
+            },
+            "to": [
+              3.0,
+              5.0
+            ],
+            "type": "ToPoint",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              3.0,
+              5.0
+            ],
+            "tag": {
+              "commentStart": 500,
+              "end": 509,
+              "moduleId": 0,
+              "start": 500,
+              "type": "TagDeclarator",
+              "value": "rightEdge"
+            },
+            "to": [
+              3.0,
+              -5.0
+            ],
+            "type": "ToPoint",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              3.0,
+              -5.0
+            ],
+            "tag": {
+              "commentStart": 574,
+              "end": 584,
+              "moduleId": 0,
+              "start": 574,
+              "type": "TagDeclarator",
+              "value": "bottomEdge"
+            },
+            "to": [
+              -3.0,
+              -5.0
+            ],
+            "type": "ToPoint",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -3.0,
+              -5.0
+            ],
+            "tag": {
+              "commentStart": 651,
+              "end": 659,
+              "moduleId": 0,
+              "start": 651,
+              "type": "TagDeclarator",
+              "value": "leftEdge"
+            },
+            "to": [
+              -3.0,
+              5.0
+            ],
+            "type": "ToPoint",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -2.25,
+              4.25
+            ],
+            "from": [
+              -2.0,
+              4.25
+            ],
+            "radius": 0.25,
+            "tag": {
+              "commentStart": 1262,
+              "end": 1271,
+              "moduleId": 0,
+              "start": 1262,
+              "type": "TagDeclarator",
+              "value": "upperLeft"
+            },
+            "to": [
+              -2.0,
+              4.25
+            ],
+            "type": "Circle",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              2.25,
+              4.25
+            ],
+            "from": [
+              2.5,
+              4.25
+            ],
+            "radius": 0.25,
+            "tag": {
+              "commentStart": 1351,
+              "end": 1361,
+              "moduleId": 0,
+              "start": 1351,
+              "type": "TagDeclarator",
+              "value": "upperRight"
+            },
+            "to": [
+              2.5,
+              4.25
+            ],
+            "type": "Circle",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -2.25,
+              -4.25
+            ],
+            "from": [
+              -2.0,
+              -4.25
+            ],
+            "radius": 0.25,
+            "tag": {
+              "commentStart": 1441,
+              "end": 1450,
+              "moduleId": 0,
+              "start": 1441,
+              "type": "TagDeclarator",
+              "value": "lowerLeft"
+            },
+            "to": [
+              -2.0,
+              -4.25
+            ],
+            "type": "Circle",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              2.25,
+              -4.25
+            ],
+            "from": [
+              2.5,
+              -4.25
+            ],
+            "radius": 0.25,
+            "tag": {
+              "commentStart": 1532,
+              "end": 1542,
+              "moduleId": 0,
+              "start": 1532,
+              "type": "TagDeclarator",
+              "value": "lowerRight"
+            },
+            "to": [
+              2.5,
+              -4.25
+            ],
+            "type": "Circle",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              0.0,
+              0.0
+            ],
+            "from": [
+              2.0,
+              0.0
+            ],
+            "radius": 2.0,
+            "tag": {
+              "commentStart": 1624,
+              "end": 1634,
+              "moduleId": 0,
+              "start": 1624,
+              "type": "TagDeclarator",
+              "value": "centerHole"
+            },
+            "to": [
+              2.0,
+              0.0
+            ],
+            "type": "Circle",
+            "units": "in"
+          }
+        ],
+        "on": {
+          "type": "plane",
+          "artifactId": "[uuid]",
+          "id": "[uuid]",
+          "objectId": 0,
+          "kind": "Custom",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": "mm"
+          },
+          "xAxis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0,
+            "units": null
+          },
+          "yAxis": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0,
+            "units": null
+          },
+          "zAxis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0,
+            "units": null
+          }
+        },
+        "start": {
+          "from": [
+            -3.0,
+            5.0
+          ],
+          "to": [
+            -3.0,
+            5.0
+          ],
+          "units": "in",
+          "tag": null,
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          }
+        },
+        "tags": {
+          "bottomEdge": {
+            "type": "TagIdentifier",
+            "value": "bottomEdge"
+          },
+          "centerHole": {
+            "type": "TagIdentifier",
+            "value": "centerHole"
+          },
+          "leftEdge": {
+            "type": "TagIdentifier",
+            "value": "leftEdge"
+          },
+          "lowerLeft": {
+            "type": "TagIdentifier",
+            "value": "lowerLeft"
+          },
+          "lowerRight": {
+            "type": "TagIdentifier",
+            "value": "lowerRight"
+          },
+          "rightEdge": {
+            "type": "TagIdentifier",
+            "value": "rightEdge"
+          },
+          "topEdge": {
+            "type": "TagIdentifier",
+            "value": "topEdge"
+          },
+          "upperLeft": {
+            "type": "TagIdentifier",
+            "value": "upperLeft"
+          },
+          "upperRight": {
+            "type": "TagIdentifier",
+            "value": "upperRight"
+          }
+        },
+        "artifactId": "[uuid]",
+        "originalId": "[uuid]",
+        "units": "in",
+        "isClosed": "explicitly"
+      },
+      "startCapId": "[uuid]",
+      "endCapId": "[uuid]",
+      "units": "in",
+      "sectional": false
+    }
+  },
+  "rightEdge": {
+    "type": "TagIdentifier",
+    "value": "rightEdge"
+  },
+  "topEdge": {
+    "type": "TagIdentifier",
+    "value": "topEdge"
+  },
+  "upperLeft": {
+    "type": "TagIdentifier",
+    "value": "upperLeft"
+  },
+  "upperRight": {
+    "type": "TagIdentifier",
+    "value": "upperRight"
   }
 }

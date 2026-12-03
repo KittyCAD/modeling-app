@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, useMemo, use } from 'react'
-import { useHotkeys } from 'react-hotkeys-hook'
-import toast from 'react-hot-toast'
-import { useApp } from '@src/lib/boot'
-import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
-import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { useCalculateKclExpression } from '@src/lib/useCalculateKclExpression'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
-import { roundOffWithUnits } from '@src/lib/utils'
-import { isKclCommandValue } from '@src/lib/commandUtils'
 import type { KclManager } from '@src/lang/KclManager'
+import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
+import { useApp } from '@src/lib/boot'
+import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
+import { isKclCommandValue } from '@src/lib/commandUtils'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
+import { useCalculateKclExpression } from '@src/lib/useCalculateKclExpression'
+import { roundOffWithUnits } from '@src/lib/utils'
+import { use, useEffect, useMemo, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 
 function CoordinateInput({
   label,
@@ -34,6 +34,7 @@ function CoordinateInput({
         {label}
       </span>
       <input
+        {...noAutofillInputProps}
         ref={inputRef}
         data-testid={testId}
         type="text"
@@ -88,6 +89,7 @@ function CommandBarVector3DInput({
 }) {
   const { commands } = useApp()
   const wasmInstance = use(kclManager.wasmInstancePromise)
+  const rustContext = kclManager.rustContext
   const commandBarState = commands.useState()
   const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
   const previouslySetValue = isKclCommandValue(argumentValue)
@@ -136,8 +138,11 @@ function CommandBarVector3DInput({
   // Note: Not passing selectionRanges - will default to end-of-file context (all variables available)
   const xCalculation = useCalculateKclExpression({
     value: x,
-    selectionRanges: { graphSelections: [], otherSelections: [] },
-    rustContext: kclManager.rustContext,
+    selectionRanges: {
+      graphSelections: [],
+      otherSelections: [],
+    },
+    rustContext,
     options: calculateKclExpressionOptions,
     code: kclManager.codeSignal.value,
     ast: kclManager.astSignal.value,
@@ -146,8 +151,11 @@ function CommandBarVector3DInput({
 
   const yCalculation = useCalculateKclExpression({
     value: y,
-    selectionRanges: { graphSelections: [], otherSelections: [] },
-    rustContext: kclManager.rustContext,
+    selectionRanges: {
+      graphSelections: [],
+      otherSelections: [],
+    },
+    rustContext,
     options: calculateKclExpressionOptions,
     code: kclManager.codeSignal.value,
     ast: kclManager.astSignal.value,
@@ -156,8 +164,11 @@ function CommandBarVector3DInput({
 
   const zCalculation = useCalculateKclExpression({
     value: z,
-    selectionRanges: { graphSelections: [], otherSelections: [] },
-    rustContext: kclManager.rustContext,
+    selectionRanges: {
+      graphSelections: [],
+      otherSelections: [],
+    },
+    rustContext,
     options: calculateKclExpressionOptions,
     code: kclManager.codeSignal.value,
     ast: kclManager.astSignal.value,
@@ -168,9 +179,6 @@ function CommandBarVector3DInput({
   const xInputRef = useRef<HTMLInputElement>(null)
   const yInputRef = useRef<HTMLInputElement>(null)
   const zInputRef = useRef<HTMLInputElement>(null)
-
-  // Close the command bar
-  useHotkeys('mod + k, mod + /', () => commands.send({ type: 'Close' }))
 
   // Focus and select the first input on mount
   useEffect(() => {
@@ -279,6 +287,7 @@ function CommandBarVector3DInput({
 
   return (
     <form
+      {...noAutofillFormProps}
       id="arg-form"
       className="mb-2"
       onSubmit={handleSubmit}

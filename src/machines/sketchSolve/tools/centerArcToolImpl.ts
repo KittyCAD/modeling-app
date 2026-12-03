@@ -1,4 +1,5 @@
 import type {
+  ApiObject,
   SceneGraphDelta,
   SegmentCtor,
   SourceDelta,
@@ -6,11 +7,10 @@ import type {
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Coords2d } from '@src/lang/util'
-import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
-import { roundOff } from '@src/lib/utils'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { roundOff } from '@src/lib/utils'
 import {
   isArcSegment,
   isPointSegment,
@@ -19,20 +19,23 @@ import { segmentUtilsMap } from '@src/machines/sketchSolve/segments'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import type { SketchSolveMachineEvent } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
+  applyConstraintsForSnapTarget,
+  GRID_TARGET,
+  getConstraintsForSnapTarget,
+  type SnapTarget,
+} from '@src/machines/sketchSolve/snapping'
+import {
   calculateArcSwapState,
   shouldSwapStartEnd,
 } from '@src/machines/sketchSolve/tools/centerArcSwapUtils'
 import type { BaseToolEvent } from '@src/machines/sketchSolve/tools/sharedToolTypes'
-import {
-  getCoincidentSegmentsForSnapTarget,
-  type SnapTarget,
-} from '@src/machines/sketchSolve/snapping'
 import {
   clearToolSnappingState,
   getBestSnappingCandidate,
   sendHoveredSnappingCandidate,
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
+import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
 
 export const TOOL_ID = 'Center arc tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -86,6 +89,26 @@ type ToolAssignArgs<TActor extends ProvidedActor = any> = AssignArgs<
   ToolEvents,
   TActor
 >
+
+export function getArcPointIdsForSegment(
+  objects: ApiObject[],
+  arcId: number | undefined
+): number[] {
+  if (arcId === undefined) {
+    return []
+  }
+
+  const arcObj = objects[arcId]
+  if (!isArcSegment(arcObj)) {
+    return []
+  }
+
+  return [
+    arcObj.kind.segment.center,
+    arcObj.kind.segment.start,
+    arcObj.kind.segment.end,
+  ]
+}
 
 ////////////// --Actions-- //////////////////
 
@@ -147,8 +170,17 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
         return
       }
 
-      const dx = twoD.x - context.centerPoint[0]
-      const dy = twoD.y - context.centerPoint[1]
+      const mousePosition = [twoD.x, twoD.y] as Coords2d
+      const snappingCandidate = getBestSnappingCandidate({
+        self,
+        sceneInfra: context.sceneInfra,
+        sketchId: context.sketchId,
+        mousePosition,
+        mouseEvent: args.mouseEvent,
+      })
+      const [x, y] = snappingCandidate?.position ?? mousePosition
+      const dx = x - context.centerPoint[0]
+      const dy = y - context.centerPoint[1]
       const radius = Math.sqrt(dx * dx + dy * dy)
       segmentUtilsMap.ArcSegment.updatePreviewCircle({
         sceneInfra: context.sceneInfra,
@@ -156,13 +188,6 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
         radius,
       })
 
-      const snappingCandidate = getBestSnappingCandidate({
-        self,
-        sceneInfra: context.sceneInfra,
-        sketchId: context.sketchId,
-        mousePosition: [twoD.x, twoD.y],
-        mouseEvent: args.mouseEvent,
-      })
       sendHoveredSnappingCandidate(self, snappingCandidate)
       updateToolSnappingPreview({
         sceneInfra: context.sceneInfra,
@@ -204,8 +229,8 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
   if (!context.arcId || !context.centerPoint || !context.arcStartPoint) return
 
   let isEditInProgress = false
-  // Track whether start/end are swapped (instead of ccw flag)
-  // If swapped, we're going CW; if not swapped, we're going CCW
+  // This state historically meant the endpoints were swapped. Draft arcs now
+  // keep declared endpoints stable and use it only to select `direction = CW`.
   let isSwapped = context.arcIsSwapped ?? false
   // Track previous end position to detect crossing
   let previousEnd: [number, number] | undefined
@@ -231,15 +256,22 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
       }
 
       if (!isEditInProgress) {
-        const snappingCandidate = getBestSnappingCandidate({
+        const mousePosition = [twoD.x, twoD.y] as Coords2d
+        const candidate = getBestSnappingCandidate({
           self,
           sceneInfra: context.sceneInfra,
           sketchId: context.sketchId,
-          mousePosition: [twoD.x, twoD.y],
+          mousePosition,
           mouseEvent: args.mouseEvent,
-          excludedPointIds:
-            context.arcEndPointId === undefined ? [] : [context.arcEndPointId],
+          getExcludedPointIds: (currentSketchObjects) =>
+            getArcPointIdsForSegment(currentSketchObjects, context.arcId),
         })
+        // The third point sets an angle on an already-fixed radius. An
+        // arbitrary grid point usually is not on that circle, so projecting it
+        // would display a grid marker somewhere the arc cannot end.
+        const snappingCandidate =
+          candidate?.target.type === GRID_TARGET ? null : candidate
+        const endPoint = snappingCandidate?.position ?? mousePosition
         sendHoveredSnappingCandidate(self, snappingCandidate)
         updateToolSnappingPreview({
           sceneInfra: context.sceneInfra,
@@ -263,7 +295,7 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
           const [endX, endY] = projectPointOntoArcRadius({
             center: context.centerPoint,
             start: startPoint,
-            end: [twoD.x, twoD.y],
+            end: endPoint,
           })
 
           // Calculate swap state and final start/end points
@@ -321,10 +353,14 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
                     x: { type: 'Var', value: roundOff(finalEnd[0]), units },
                     y: { type: 'Var', value: roundOff(finalEnd[1]), units },
                   },
+                  direction: isSwapped ? 'cw' : 'ccw',
                 },
               },
             ],
-            settings
+            settings,
+            false,
+            [],
+            false
           )
           const sendData: SketchSolveMachineEvent = {
             type: 'update sketch outcome',
@@ -356,15 +392,17 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
       const twoD = args.intersectionPoint?.twoD
       if (twoD) {
         const mousePosition = [twoD.x, twoD.y] as Coords2d
-        const snappingCandidate = getBestSnappingCandidate({
+        const candidate = getBestSnappingCandidate({
           self,
           sceneInfra: context.sceneInfra,
           sketchId: context.sketchId,
           mousePosition,
           mouseEvent: args.mouseEvent,
-          excludedPointIds:
-            context.arcEndPointId === undefined ? [] : [context.arcEndPointId],
+          getExcludedPointIds: (currentSketchObjects) =>
+            getArcPointIdsForSegment(currentSketchObjects, context.arcId),
         })
+        const snappingCandidate =
+          candidate?.target.type === GRID_TARGET ? null : candidate
         const [x, y] = snappingCandidate?.position ?? mousePosition
         self.send({
           type: 'add point',
@@ -633,7 +671,6 @@ export async function createArcActor({
         centerPoint: [number, number]
         startPoint: [number, number]
         centerSnapTarget?: SnapTarget
-        startSnapTarget?: SnapTarget
         rustContext: RustContext
         kclManager: KclManager
         sketchId: number
@@ -658,7 +695,6 @@ export async function createArcActor({
     centerPoint,
     startPoint,
     centerSnapTarget,
-    startSnapTarget,
     rustContext,
     kclManager,
     sketchId,
@@ -668,9 +704,8 @@ export async function createArcActor({
   )
 
   try {
-    // Create an arc with start and end at the same position initially
-    // The actual direction will be determined when the user moves the mouse
-    // (ezpz always goes CCW from start to end, so we'll swap if needed)
+    // Create an arc with start and end at the same position initially. The
+    // actual direction will be determined when the user moves the mouse.
 
     const segmentCtor: SegmentCtor = {
       type: 'Arc',
@@ -689,6 +724,7 @@ export async function createArcActor({
     }
 
     const settings = jsAppSettings(rustContext.settingsActor)
+    await rustContext.prepareForSketchInsertion()
     const result = await rustContext.addSegment(
       0,
       sketchId,
@@ -710,14 +746,12 @@ export async function createArcActor({
       return result
     }
 
+    // Defer the second-click endpoint snap until finalization so start/end can
+    // swap freely during preview without dragging constrained geometry.
     const snapTargets = [
       {
         segmentId: arcObj.kind.segment.center,
         snapTarget: centerSnapTarget,
-      },
-      {
-        segmentId: arcObj.kind.segment.start,
-        snapTarget: startSnapTarget,
       },
     ]
 
@@ -726,26 +760,20 @@ export async function createArcActor({
     const snapConstraintNewObjects: number[] = []
 
     for (const { segmentId, snapTarget } of snapTargets) {
-      const coincidentSegments = getCoincidentSegmentsForSnapTarget(
+      const snapResult = await applyConstraintsForSnapTarget({
         segmentId,
-        snapTarget
-      )
-      if (coincidentSegments === null) {
+        target: snapTarget,
+        rustContext,
+        sketchId,
+        settings,
+      })
+      if (snapResult.result === null) {
         continue
       }
 
-      const snapResult = await rustContext.addConstraint(
-        0,
-        sketchId,
-        {
-          type: 'Coincident',
-          segments: coincidentSegments,
-        },
-        settings
-      )
-      latestKclSource = snapResult.kclSource
-      latestSceneGraphDelta = snapResult.sceneGraphDelta
-      snapConstraintNewObjects.push(...snapResult.sceneGraphDelta.new_objects)
+      latestKclSource = snapResult.result.kclSource
+      latestSceneGraphDelta = snapResult.result.sceneGraphDelta
+      snapConstraintNewObjects.push(...snapResult.newObjectIds)
     }
 
     if (snapConstraintNewObjects.length === 0) {
@@ -783,6 +811,7 @@ export async function finalizeArcActor({
         centerPoint: [number, number]
         endPoint: [number, number]
         sceneGraphDelta: SceneGraphDelta
+        startSnapTarget?: SnapTarget
         endSnapTarget?: SnapTarget
         rustContext: RustContext
         kclManager: KclManager
@@ -810,6 +839,7 @@ export async function finalizeArcActor({
     centerPoint,
     endPoint,
     sceneGraphDelta,
+    startSnapTarget,
     endSnapTarget,
     rustContext,
     kclManager,
@@ -891,20 +921,11 @@ export async function finalizeArcActor({
     // If previousEnd is not available but contextIsSwapped is defined, we should still use the context value
     let finalStart: [number, number]
     let finalEnd: [number, number]
-    let clickedPointIsStart: boolean
 
     if (contextIsSwapped !== undefined) {
-      // Use the context value directly - it was correctly tracked during mouseMove
-      // Just swap the points if needed
-      if (contextIsSwapped) {
-        finalStart = [endX, endY]
-        finalEnd = startPoint
-        clickedPointIsStart = true
-      } else {
-        finalStart = startPoint
-        finalEnd = [endX, endY]
-        clickedPointIsStart = false
-      }
+      // Use the context value directly - it was correctly tracked during mouseMove.
+      finalStart = startPoint
+      finalEnd = [endX, endY]
     } else {
       // Fallback: use calculateArcSwapState if contextIsSwapped is not available
       const result = calculateArcSwapState({
@@ -916,7 +937,7 @@ export async function finalizeArcActor({
       })
       finalStart = result.finalStart
       finalEnd = result.finalEnd
-      clickedPointIsStart = result.isSwapped
+      isSwapped = result.isSwapped
     }
 
     const segmentCtor: SegmentCtor = {
@@ -933,9 +954,18 @@ export async function finalizeArcActor({
         x: { type: 'Var', value: roundOff(finalEnd[0]), units },
         y: { type: 'Var', value: roundOff(finalEnd[1]), units },
       },
+      direction: isSwapped ? 'cw' : 'ccw',
     }
+    const finalDragAnchorSegmentIds = isArcSegment(arcObj)
+      ? Array.from(
+          new Set([arcObj.kind.segment.center, arcObj.kind.segment.start])
+        )
+      : undefined
 
     const settings = jsAppSettings(rustContext.settingsActor)
+    const hasSnapConstraints = [startSnapTarget, endSnapTarget].some(
+      (snapTarget) => getConstraintsForSnapTarget(0, snapTarget).length > 0
+    )
     const result = await rustContext.editSegments(
       0,
       sketchId,
@@ -946,7 +976,8 @@ export async function finalizeArcActor({
         },
       ],
       settings,
-      endSnapTarget === undefined || endSnapTarget === null
+      !hasSnapConstraints,
+      finalDragAnchorSegmentIds
     )
 
     const editedArc = result.sceneGraphDelta.new_graph.objects[arcId]
@@ -954,38 +985,64 @@ export async function finalizeArcActor({
       return { error: 'Failed to find arc after final edit' }
     }
 
-    const clickedArcPointId = clickedPointIsStart
-      ? editedArc.kind.segment.start
-      : editedArc.kind.segment.end
-    const coincidentSegments = getCoincidentSegmentsForSnapTarget(
-      clickedArcPointId,
-      endSnapTarget
+    const fixedArcPointId = editedArc.kind.segment.start
+    const clickedArcPointId = editedArc.kind.segment.end
+    const snapConstraints = [
+      {
+        segmentId: fixedArcPointId,
+        snapTarget: startSnapTarget,
+      },
+      {
+        segmentId: clickedArcPointId,
+        snapTarget: endSnapTarget,
+      },
+    ].filter(
+      (
+        target
+      ): target is { segmentId: number; snapTarget: NonNullable<SnapTarget> } =>
+        target.snapTarget != null &&
+        getConstraintsForSnapTarget(target.segmentId, target.snapTarget)
+          .length > 0
     )
-    if (coincidentSegments === null) {
+
+    if (snapConstraints.length === 0) {
       return result
     }
 
-    const snapResult = await rustContext.addConstraint(
-      0,
-      sketchId,
-      {
-        type: 'Coincident',
-        segments: coincidentSegments,
-      },
-      settings,
-      true
-    )
+    const newObjects = [...result.sceneGraphDelta.new_objects]
+    let latestKclSource = result.kclSource
+    let latestSceneGraphDelta = result.sceneGraphDelta
+    let latestCheckpointId = result.checkpointId ?? null
+
+    for (const [
+      index,
+      { segmentId, snapTarget },
+    ] of snapConstraints.entries()) {
+      const snapResult = await applyConstraintsForSnapTarget({
+        segmentId,
+        target: snapTarget,
+        rustContext,
+        sketchId,
+        settings,
+        createCheckpoint: index === snapConstraints.length - 1,
+      })
+      if (snapResult.result === null) {
+        continue
+      }
+
+      latestKclSource = snapResult.result.kclSource
+      latestSceneGraphDelta = snapResult.result.sceneGraphDelta
+      latestCheckpointId = snapResult.result.checkpointId ?? null
+      newObjects.push(...snapResult.newObjectIds)
+    }
 
     return {
-      kclSource: snapResult.kclSource,
+      kclSource: latestKclSource,
       sceneGraphDelta: {
-        ...snapResult.sceneGraphDelta,
-        new_objects: [
-          ...result.sceneGraphDelta.new_objects,
-          ...snapResult.sceneGraphDelta.new_objects,
-        ],
+        ...latestSceneGraphDelta,
+        new_objects: newObjects,
       },
-      checkpointId: snapResult.checkpointId ?? result.checkpointId ?? null,
+      checkpointId: latestCheckpointId,
     }
   } catch (error) {
     console.error('Failed to finalize arc:', error)

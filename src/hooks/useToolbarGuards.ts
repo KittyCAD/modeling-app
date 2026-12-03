@@ -5,11 +5,11 @@ import {
   createSetVarNameModal,
 } from '@src/components/SetVarNameModal'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import type { KclManager } from '@src/lang/KclManager'
 import { moveValueIntoNewVariable } from '@src/lang/modifyAst'
 import { isNodeSafeToReplace } from '@src/lang/queryAst'
 import type { PathToNode, SourceRange } from '@src/lang/wasm'
 import { recast } from '@src/lang/wasm'
-import type { KclManager } from '@src/lang/KclManager'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 
@@ -33,11 +33,12 @@ export function useConvertToVariable(
     if (!context.selectionRanges) return
     const parsed = ast
 
+    const defaultRange: SourceRange = [0, 0, 0]
     const meta = isNodeSafeToReplace(
       parsed,
-      range ||
-        context.selectionRanges.graphSelections?.[0]?.codeRef?.range ||
-        [],
+      range ??
+        context.selectionRanges.graphSelections?.[0]?.codeRef?.range ??
+        defaultRange,
       wasmInstance
     )
     if (trap(meta)) return
@@ -60,11 +61,14 @@ export function useConvertToVariable(
         selectionRanges: context.selectionRanges,
       })
 
+      const selRange =
+        context.selectionRanges.graphSelections[0]?.codeRef?.range
+      const rangeToUse: SourceRange = range ?? selRange ?? [0, 0, 0]
       const { modifiedAst: _modifiedAst, pathToReplacedNode } =
         moveValueIntoNewVariable(
           ast,
           kclManager.variables,
-          range || context.selectionRanges.graphSelections[0]?.codeRef?.range,
+          rangeToUse,
           variableName,
           wasmInstance
         )

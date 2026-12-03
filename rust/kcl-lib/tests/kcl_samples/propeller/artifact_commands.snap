@@ -33,6 +33,15 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -86,12 +95,12 @@ description: Artifact commands propeller.kcl
           },
           "radius": 101.6,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -101,51 +110,13 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 3.175,
-          "y": 67.73333333333332,
+          "x": 3.174988711171326,
+          "y": 67.7417999698963,
           "z": 0.0
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
       }
     },
     {
@@ -157,17 +128,17 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.0,
+            "x": 0.000000000000005276355625099785,
             "y": 67.73333333333332
           },
-          "radius": 3.175,
+          "radius": 3.175000000000002,
           "start": {
-            "unit": "degrees",
-            "value": 0.0
+            "unit": "radians",
+            "value": 0.002666660345661439
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.2858519675252476
           },
           "relative": false
         }
@@ -177,209 +148,355 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "entity_circular_pattern",
-        "entity_id": "[uuid]",
-        "axis": {
-          "x": 0.0,
-          "y": 0.0,
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -36.637668988955035,
+          "y": 54.78780004412653,
           "z": 0.0
-        },
-        "center": {
-          "x": 0.0,
-          "y": 0.0,
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -39.812654421943506,
+            "y": 54.79741775232977
+          },
+          "radius": 3.175000000000006,
+          "start": {
+            "unit": "radians",
+            "value": -0.0030292040667917143
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.280156103112795
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -61.243228245719514,
+          "y": 20.929600000075652,
           "z": 0.0
-        },
-        "num_repetitions": 9,
-        "arc_degrees": 360.0,
-        "rotate_duplicates": true
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -64.4182280370584,
+            "y": 20.930751085663108
+          },
+          "radius": 3.174999999999995,
+          "start": {
+            "unit": "radians",
+            "value": -0.0003625466496607243
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.282822760529926
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -61.243228245719514,
+          "y": -20.929600000075652,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -64.4182280370584,
+            "y": -20.930751085663125
+          },
+          "radius": 3.174999999999995,
+          "start": {
+            "unit": "radians",
+            "value": 0.00036254664966605337
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.283547853829252
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -36.63766898895505,
+          "y": -54.78780004412653,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -39.81265442194351,
+            "y": -54.79741775232976
+          },
+          "radius": 3.175000000000006,
+          "start": {
+            "unit": "radians",
+            "value": 0.0030292040667881616
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.286214511246374
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 3.1749887111713093,
+          "y": -67.7417999698963,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -0.000000000000011313526314169924,
+            "y": -67.73333333333332
+          },
+          "radius": 3.175000000000002,
+          "start": {
+            "unit": "radians",
+            "value": -0.002666660345661439
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.280518646833925
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 42.987639854931956,
+          "y": -54.78780004412685,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 39.81265442194349,
+            "y": -54.79741775232977
+          },
+          "radius": 3.1750000000000056,
+          "start": {
+            "unit": "radians",
+            "value": 0.0030292040666922387
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.286214511246278
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 67.59322782839727,
+          "y": -20.92960000007564,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 64.4182280370584,
+            "y": -20.93075108566312
+          },
+          "radius": 3.174999999999995,
+          "start": {
+            "unit": "radians",
+            "value": 0.00036254664966694155
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.283547853829253
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 67.59322782839727,
+          "y": 20.92960000007564,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 64.4182280370584,
+            "y": 20.930751085663104
+          },
+          "radius": 3.174999999999995,
+          "start": {
+            "unit": "radians",
+            "value": -0.00036254664966250066
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.282822760529924
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 42.98763985493198,
+          "y": 54.78780004412685,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 39.81265442194351,
+            "y": 54.79741775232977
+          },
+          "radius": 3.1750000000000056,
+          "start": {
+            "unit": "radians",
+            "value": -0.0030292040666922387
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.280156103112894
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -448,44 +565,67 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_common_edge",
+        "type": "solid3d_cut_edge_references",
         "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_common_edge",
-        "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_fillet_edge",
-        "object_id": "[uuid]",
-        "edge_id": null,
-        "edge_ids": [
-          "[uuid]",
-          "[uuid]"
+        "edges_references": [
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          }
         ],
-        "radius": 16.93333333333333,
+        "cut_type": {
+          "fillet": {
+            "radius": 16.93333333333333,
+            "second_length": null
+          }
+        },
         "tolerance": 0.0000001,
-        "cut_type": "fillet",
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "make_plane",
+        "origin": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "x_axis": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "y_axis": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "size": 60.0,
+        "clobber": false,
+        "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -497,7 +637,11 @@ description: Artifact commands propeller.kcl
         "ortho": false,
         "animated": false,
         "adjust_camera": false,
-        "planar_normal": null
+        "planar_normal": {
+          "x": 0.0,
+          "y": -1.0,
+          "z": 0.0
+        }
       }
     },
     {
@@ -514,8 +658,8 @@ description: Artifact commands propeller.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 25.4,
-          "y": 0.0,
+          "x": 0.0,
+          "y": -50.8,
           "z": 0.0
         }
       }
@@ -534,19 +678,11 @@ description: Artifact commands propeller.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc",
-          "center": {
-            "x": 0.0,
-            "y": 0.0
-          },
-          "radius": 25.4,
-          "start": {
-            "unit": "degrees",
-            "value": 0.0
-          },
+          "type": "line",
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "x": 25.4,
+            "y": -50.8,
+            "z": 0.0
           },
           "relative": false
         }
@@ -556,40 +692,107 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 25.4,
+            "y": 40.64,
+            "z": 0.0
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": null
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 35.559999999999995,
+            "y": 50.8,
+            "z": 0.0
+          },
+          "relative": false
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extrude",
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 50.8,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": -50.8,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "revolve",
         "target": "[uuid]",
-        "distance": -101.6,
-        "faces": null,
+        "origin": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "axis": {
+          "x": 0.0,
+          "y": 1.0,
+          "z": 0.0
+        },
+        "axis_is_2d": true,
+        "angle": {
+          "unit": "degrees",
+          "value": 360.0
+        },
+        "tolerance": 0.0000001,
         "opposite": "None",
-        "extrude_method": "merge",
         "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
       }
     },
     {
@@ -622,34 +825,15 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_common_edge",
-        "object_id": "[uuid]",
-        "face_ids": [
-          "[uuid]",
-          "[uuid]"
-        ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_cut_edges",
-        "object_id": "[uuid]",
-        "edge_ids": [
+        "type": "boolean_subtract",
+        "target_ids": [
           "[uuid]"
         ],
-        "cut_type": {
-          "chamfer": {
-            "distance": 10.16,
-            "second_distance": null,
-            "angle": null,
-            "swap": false
-          }
-        },
-        "tolerance": 0.0000001,
-        "strategy": "automatic",
-        "extra_face_ids": []
+        "tool_ids": [
+          "[uuid]"
+        ],
+        "separate_bodies": false,
+        "tolerance": 0.0000001
       }
     },
     {
@@ -675,6 +859,15 @@ description: Artifact commands propeller.kcl
         "size": 60.0,
         "clobber": false,
         "hide": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -707,8 +900,8 @@ description: Artifact commands propeller.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 77.44290091630664,
-          "y": 64.98230959617153,
+          "x": 77.44290091625818,
+          "y": 64.98230959611378,
           "z": 0.0
         }
       }
@@ -729,17 +922,17 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 105.52500600829218,
-            "y": 98.44925922715345
+            "x": 105.52500600835371,
+            "y": 98.44925922713695
           },
-          "radius": 43.687999999999995,
+          "radius": 43.68800000010231,
           "start": {
             "unit": "degrees",
-            "value": 230.0
+            "value": -130.00000000007574
           },
           "end": {
             "unit": "degrees",
-            "value": 280.0
+            "value": -80.00000000007577
           },
           "relative": false
         }
@@ -752,13 +945,34 @@ description: Artifact commands propeller.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 840.153846153846,
-            "y": 72.81333333333333,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 945.4456040757526,
+            "y": -4664.983740399552
           },
-          "angle_snap_increment": null
+          "radius": 4793.228430225917,
+          "start": {
+            "unit": "degrees",
+            "value": 99.99998633797806
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 89.90652861823496
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 1092.200000000001,
+          "y": 0.2540000000000976,
+          "z": 0.0
         }
       }
     },
@@ -769,13 +983,34 @@ description: Artifact commands propeller.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 138.9348062519489,
-            "y": -127.98431144688945,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 953.0309160084724,
+            "y": -11.419286553738292
           },
-          "angle_snap_increment": null
+          "radius": 139.6577944763801,
+          "start": {
+            "unit": "degrees",
+            "value": 4.794657569442171
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 89.90388555071387
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 1092.200000000001,
+          "y": 0.2540000000000976,
+          "z": 0.0
         }
       }
     },
@@ -822,8 +1057,8 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 77.44290091630664,
-            "y": 64.98230959617153,
+            "x": 77.44290091625817,
+            "y": 64.98230959611377,
             "z": 0.0
           },
           "relative": false
@@ -834,8 +1069,13 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -919,6 +1159,15 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -972,12 +1221,12 @@ description: Artifact commands propeller.kcl
           },
           "radius": 101.6,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -987,8 +1236,13 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1097,6 +1351,15 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1123,8 +1386,8 @@ description: Artifact commands propeller.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 218.43999999999997,
-          "y": 0.0,
+          "x": 218.44000001286994,
+          "y": 0.000000000007753793621310284,
           "z": 0.0
         }
       }
@@ -1145,17 +1408,17 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 217.16999999999996,
-            "y": -0.0
+            "x": 217.16999998869184,
+            "y": 0.0000000127670786266553
           },
-          "radius": 1.27,
+          "radius": 1.2700000241780949,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": -0.0000005756342113791912
           },
           "end": {
             "unit": "degrees",
-            "value": 83.0
+            "value": 82.99999942314435
           },
           "relative": false
         }
@@ -1165,16 +1428,50 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 217.32477406612452,
+          "y": 1.2605336125844788,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -434.64954813224904,
-            "y": 0.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 0.00000000000040607517348689725,
+            "y": -1768.707713763242
           },
-          "angle_snap_increment": null
+          "radius": 1783.260399981323,
+          "start": {
+            "unit": "degrees",
+            "value": 83.00000000000001
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 97.00000000000001
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -217.32477406456266,
+          "y": 1.2605335998096465,
+          "z": 0.0
         }
       }
     },
@@ -1185,12 +1482,21 @@ description: Artifact commands propeller.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc",
-          "radius": 1.27,
-          "offset": {
+          "type": "arc",
+          "center": {
+            "x": -217.16999998869184,
+            "y": 0.000000012767078712283552
+          },
+          "radius": 1.269999975836246,
+          "start": {
             "unit": "degrees",
-            "value": 83.0
-          }
+            "value": 97.00000057685565
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 180.00000057563423
+          },
+          "relative": false
         }
       }
     },
@@ -1198,18 +1504,11 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "entity_mirror",
-        "ids": [
-          "[uuid]"
-        ],
-        "axis": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
-        },
-        "point": {
-          "x": 0.0,
-          "y": 0.0,
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -218.44000001286994,
+          "y": -0.000000000007753793621310284,
           "z": 0.0
         }
       }
@@ -1218,8 +1517,114 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -217.16999998869184,
+            "y": -0.000000012767078313764584
+          },
+          "radius": 1.2700000241780949,
+          "start": {
+            "unit": "degrees",
+            "value": 179.9999994243658
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 262.99999942314435
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -217.32477406612452,
+          "y": -1.2605336125844788,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 0.0000000000005865530283699627,
+            "y": 1768.707713763242
+          },
+          "radius": 1783.260399981323,
+          "start": {
+            "unit": "degrees",
+            "value": -97.00000000000001
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -83.00000000000001
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 217.32477406456266,
+          "y": -1.2605335998096465,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 217.16999998869184,
+            "y": -0.000000012767078712283552
+          },
+          "radius": 1.269999975836246,
+          "start": {
+            "unit": "degrees",
+            "value": -82.99999942314435
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 0.0000005756342113753231
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1378,6 +1783,51 @@ description: Artifact commands propeller.kcl
         "metalness": 0.0,
         "roughness": 0.01,
         "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     }
   ]

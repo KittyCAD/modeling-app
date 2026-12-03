@@ -1,7 +1,9 @@
+import type { Annotation } from '@rust/kcl-lib/bindings/Annotation'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Name } from '@rust/kcl-lib/bindings/Name'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { type NonCodeMeta } from '@rust/kcl-lib/bindings/NonCodeMeta'
+import type { ObjectProperty } from '@rust/kcl-lib/bindings/ObjectProperty'
 import type { TagDeclarator } from '@rust/kcl-lib/bindings/TagDeclarator'
 
 import type { ImportPath } from '@rust/kcl-lib/bindings/ImportPath'
@@ -65,7 +67,12 @@ function createRawStr(
   // For strings, include double quotes in raw so they're preserved during unparse
   // Escape backslashes and double quotes to create valid KCL string literals
   if (typeof value === 'string') {
-    const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const escaped = value
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')
+      .replace(/\t/g, '\\t')
+      .replace(/"/g, '\\"')
     return `"${escaped}"`
   }
 
@@ -262,18 +269,42 @@ export function createObjectExpression(properties: {
     commentStart: 0,
 
     nonCodeMeta: nonCodeMetaEmpty(),
-    properties: Object.entries(properties).map(([key, value]) => ({
-      type: 'ObjectProperty',
-      start: 0,
-      end: 0,
-      moduleId: 0,
-      outerAttrs: [],
-      preComments: [],
-      commentStart: 0,
-      key: createIdentifier(key),
+    properties: Object.entries(properties).map(([key, value]) =>
+      createObjectProperty(key, value)
+    ),
+  }
+}
 
-      value,
-    })),
+function createObjectProperty(key: string, value: Expr): Node<ObjectProperty> {
+  return {
+    type: 'ObjectProperty',
+    start: 0,
+    end: 0,
+    moduleId: 0,
+    outerAttrs: [],
+    preComments: [],
+    commentStart: 0,
+    key: createIdentifier(key),
+    value,
+  }
+}
+
+export function createAnnotation(
+  properties: Record<string, Expr>,
+  name: string | null = null
+): Node<Annotation> {
+  return {
+    type: 'Annotation',
+    start: 0,
+    end: 0,
+    moduleId: 0,
+    outerAttrs: [],
+    preComments: [],
+    commentStart: 0,
+    name: name === null ? null : createIdentifier(name),
+    properties: Object.entries(properties).map(([key, value]) =>
+      createObjectProperty(key, value)
+    ),
   }
 }
 
@@ -401,9 +432,11 @@ export const createLabeledArg = (label: string, arg: Expr): LabeledArg => {
   return { label: createIdentifier(label), arg, type: 'LabeledArg' }
 }
 
+/** Creates a member expression object.propertyName (e.g. base.tags or bs.tags.edge7 when chained). */
 export function createMemberExpression(
   parent: string | Expr,
-  propertyName: string
+  property: string | Expr,
+  computed = false
 ): Node<MemberExpression> {
   return {
     type: 'MemberExpression',
@@ -414,7 +447,8 @@ export function createMemberExpression(
     preComments: [],
     commentStart: 0,
     object: typeof parent === 'string' ? createLocalName(parent) : parent,
-    property: createLocalName(propertyName),
-    computed: false,
+    property:
+      typeof property === 'string' ? createLocalName(property) : property,
+    computed,
   }
 }

@@ -1,22 +1,23 @@
-import fsZds from '@src/lib/fs-zds'
-import type { ReactNode } from 'react'
-import { createContext, useEffect, useState } from 'react'
-import { useLocation, useNavigate, useNavigation } from 'react-router-dom'
+import { useSignals } from '@preact/signals-react/runtime'
+import { SessionExpiredDialogHost } from '@src/components/SessionExpiredDialog'
 import { useAuthNavigation } from '@src/hooks/useAuthNavigation'
 import { useFileSystemWatcher } from '@src/hooks/useFileSystemWatcher'
-import { getAppSettingsFilePath } from '@src/lib/desktop'
-import { PATHS, getStringAfterLastSeparator } from '@src/lib/paths'
-import { markOnce } from '@src/lib/performance'
-import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { useApp, useSingletons } from '@src/lib/boot'
+import { getAppSettingsFilePath } from '@src/lib/desktop'
+import { getStringAfterLastSeparator, PATHS } from '@src/lib/paths'
+import { markOnce } from '@src/lib/performance'
 import { trap } from '@src/lib/trap'
-import { useSignals } from '@preact/signals-react/runtime'
+import type { ReactNode } from 'react'
+import { createContext, useEffect, useState } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: route lifecycle and missing-project navigation (useLocation, useNavigate, useNavigation).
+import { useLocation, useNavigate, useNavigation } from 'react-router-dom'
 
-export const RouteProviderContext = createContext({})
+export const RouteProviderContext = createContext({ isFileLoading: false })
 
 export function RouteProvider({ children }: { children: ReactNode }) {
   useSignals()
-  const { settings, project } = useApp()
+  const app = useApp()
+  const { fileOperations, settings, project } = app
   const { kclManager } = useSingletons()
   const settingsActor = settings.actor
   useAuthNavigation()
@@ -29,6 +30,10 @@ export function RouteProvider({ children }: { children: ReactNode }) {
   const navigation = useNavigation()
   const navigate = useNavigate()
   const location = useLocation()
+  const isFileLoading =
+    navigation.state !== 'idle' &&
+    navigation.location?.pathname.startsWith(`${PATHS.FILE}/`) === true &&
+    navigation.location.pathname !== location.pathname
 
   useEffect(() => {
     // On initialization, the react-router-dom does not send a 'loading' state event.
@@ -67,10 +72,10 @@ export function RouteProvider({ children }: { children: ReactNode }) {
       // If the changes are caused by Zookeeper, ignore. The files are bulk
       // created, but because they are created one-by-one on disk, the system
       // races between reading and execution.
-      // The mlEphantManagerMachine will set a special exception in kclManager.
+      // The zookeeperManagerMachine will set a special exception in kclManager.
       // Why not pull the actor context in here? Because this RouteProvider
-      // is very high in the context tree, higher than mlEphant's.
-      if (kclManager.mlEphantManagerMachineBulkManipulatingFileSystem) return
+      // is very high in the context tree, higher than zookeeper's.
+      if (kclManager.zookeeperManagerMachineBulkManipulatingFileSystem) return
 
       // We only react on files other than the currently-executing one here
       // because the currently-executing one is handled with its own watcher in
@@ -119,7 +124,13 @@ export function RouteProvider({ children }: { children: ReactNode }) {
       // wish to change the behavior in case anything else uses it.
       // Go home.
       if (loadedProject?.path) {
-        if (!(await fsZds.stat(loadedProject.path))) {
+        if (!(await fileOperations.exists(loadedProject.path))) {
+          if (
+            app.project !== project ||
+            app.project?.projectIORefSignal.value.path !== loadedProject.path
+          ) {
+            return
+          }
           void navigate(PATHS.HOME)
           return
         }
@@ -130,14 +141,8 @@ export function RouteProvider({ children }: { children: ReactNode }) {
 
       // Note: currently settings are watched, reloaded even if it was initiated by us (e.g. by a user changing some settings),
       // writeCausedByAppCheckedInFileTreeFileSystemWatcher is not used here.
-      const data = await loadAndValidateSettings(
-        kclManager.wasmInstancePromise,
-        loadedProject?.path
-      )
       settingsActor.send({
-        type: 'Set all settings',
-        settings: data.settings,
-        doNotPersist: true,
+        type: 'reload.settings',
       })
     },
     [settingsPath, loadedProject?.path].filter(
@@ -146,8 +151,9 @@ export function RouteProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <RouteProviderContext.Provider value={{}}>
+    <RouteProviderContext.Provider value={{ isFileLoading }}>
       {children}
+      <SessionExpiredDialogHost />
     </RouteProviderContext.Provider>
   )
 }

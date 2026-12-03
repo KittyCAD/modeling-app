@@ -33,6 +33,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -81,11 +90,11 @@ description: Artifact commands teapot.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -15.05,
-            "y": 0.0,
+            "x": -79.05,
+            "y": 26.000127353772907,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -96,12 +105,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc",
-          "radius": 30.0,
-          "offset": {
+          "type": "arc",
+          "center": {
+            "x": -79.04976065230072,
+            "y": 55.99965817980494
+          },
+          "radius": 29.999530826986835,
+          "start": {
             "unit": "degrees",
-            "value": -110.0
-          }
+            "value": -90.00045712758255
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -199.99988118922425
+          },
+          "relative": false
         }
       }
     },
@@ -114,11 +132,11 @@ description: Artifact commands teapot.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 5.759619213604249,
-            "y": 15.824423734034701,
+            "x": -101.48038269819561,
+            "y": 82.09013928639247,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -129,12 +147,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc",
-          "radius": 30.0,
-          "offset": {
+          "type": "arc",
+          "center": {
+            "x": -129.66937607710693,
+            "y": 92.34891929273707
+          },
+          "radius": 29.997698493965864,
+          "start": {
             "unit": "degrees",
-            "value": 100.0
-          }
+            "value": -19.997891954368455
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 79.99908481551613
+          },
+          "relative": false
         }
       }
     },
@@ -167,20 +194,6 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -216,7 +229,7 @@ description: Artifact commands teapot.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 6.0,
+          "x": 6.030002777765032,
           "y": 26.0,
           "z": 0.0
         }
@@ -238,17 +251,17 @@ description: Artifact commands teapot.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.0,
-            "y": 26.0
+            "x": 0.03000277776503678,
+            "y": 26.00000000925922
           },
-          "radius": 6.0,
+          "radius": 5.999999999999995,
           "start": {
-            "unit": "degrees",
-            "value": 0.0
+            "unit": "radians",
+            "value": -0.0000000015432034909205578
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.2831853056363824
           },
           "relative": false
         }
@@ -258,17 +271,51 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 4.529991666701971,
+          "y": 26.009999981481563,
+          "z": 0.0
+        }
       }
     },
     {
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "object_visible",
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 0.030002777765042333,
+            "y": 26.00000000925922
+          },
+          "radius": 4.500000000000028,
+          "start": {
+            "unit": "radians",
+            "value": 0.0022222178783876875
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.285407525057974
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -285,84 +332,6 @@ description: Artifact commands teapot.kcl
           "y": 0.0,
           "z": 0.0
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 4.800000000000001,
-          "y": 26.0,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 0.0,
-            "y": 26.0
-          },
-          "radius": 4.800000000000001,
-          "start": {
-            "unit": "degrees",
-            "value": 0.0
-          },
-          "end": {
-            "unit": "degrees",
-            "value": 360.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
       }
     },
     {
@@ -376,6 +345,13 @@ description: Artifact commands teapot.kcl
         "tolerance": 0.0000001,
         "body_type": "solid",
         "relative_to": "trajectory_curve"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
       }
     },
     {
@@ -442,6 +418,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -491,10 +476,10 @@ description: Artifact commands teapot.kcl
           "type": "line",
           "end": {
             "x": 32.0,
-            "y": 0.0,
+            "y": 0.0008328577786275693,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -505,13 +490,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 44.19047619047619,
-            "y": 52.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 31.998356082133018,
+            "y": 44.77806569244438
           },
-          "angle_snap_increment": null
+          "radius": 44.77723286484254,
+          "start": {
+            "unit": "degrees",
+            "value": -89.99789648556556
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 9.281406208761306
+          },
+          "relative": false
         }
       }
     },
@@ -522,13 +515,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -22.857142857142854,
-            "y": 66.18181818181817,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -127.40967405182028,
+            "y": 18.719056242567696
           },
-          "angle_snap_increment": null
+          "radius": 206.30120022252223,
+          "start": {
+            "unit": "degrees",
+            "value": 9.283615229393304
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 28.823964742072558
+          },
+          "relative": false
         }
       }
     },
@@ -539,13 +540,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -13.333333333333336,
-            "y": 11.818181818181827,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 30.08934424317871,
+            "y": 105.39058126537454
           },
-          "angle_snap_increment": null
+          "radius": 26.529417081759483,
+          "start": {
+            "unit": "degrees",
+            "value": 28.824151307520346
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 68.06446675786718
+          },
+          "relative": false
         }
       }
     },
@@ -587,8 +596,13 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -672,6 +686,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -721,7 +744,7 @@ description: Artifact commands teapot.kcl
           "type": "line",
           "end": {
             "x": 76.0,
-            "y": 26.0,
+            "y": 26.00049931196408,
             "z": 0.0
           },
           "relative": false
@@ -735,13 +758,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 12.98,
-            "y": 6.64,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 75.99919030472901,
+            "y": 42.00958587870613
           },
-          "angle_snap_increment": null
+          "radius": 16.009086587218125,
+          "start": {
+            "unit": "degrees",
+            "value": -89.99710213812098
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -35.82185999829223
+          },
+          "relative": false
         }
       }
     },
@@ -752,13 +783,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 28.39,
-            "y": 63.11,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -50.62016166208278,
+            "y": 133.37964063269538
           },
-          "angle_snap_increment": null
+          "radius": 172.15308154877854,
+          "start": {
+            "unit": "degrees",
+            "value": -35.815340198741296
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -12.62578628033617
+          },
+          "relative": false
         }
       }
     },
@@ -769,13 +808,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -10.27,
-            "y": 14.8,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 105.43082650048214,
+            "y": 98.42880869336953
           },
-          "angle_snap_increment": null
+          "radius": 12.236005240149465,
+          "start": {
+            "unit": "degrees",
+            "value": -12.646095484610653
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 82.15928075289283
+          },
+          "relative": false
         }
       }
     },
@@ -786,13 +833,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -48.01,
-            "y": 1.81,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 74.03002668531929,
+            "y": -129.0400010058408
           },
-          "angle_snap_increment": null
+          "radius": 241.8619387115584,
+          "start": {
+            "unit": "degrees",
+            "value": 82.14127126060059
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 93.54146675549106
+          },
+          "relative": false
         }
       }
     },
@@ -806,7 +861,7 @@ description: Artifact commands teapot.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": 108.70333020657074,
+            "y": 108.7,
             "z": 0.0
           },
           "relative": false
@@ -842,6 +897,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -868,7 +932,7 @@ description: Artifact commands teapot.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -10.0,
+          "x": 10.0,
           "y": 29.5,
           "z": 0.0
         }
@@ -888,16 +952,19 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 0.0,
-            "y": 31.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 0.000000000000005329070518200751,
+            "y": -3.0799999999999983
+          },
+          "radius": 34.08014671329922,
+          "start": {
+            "unit": "degrees",
+            "value": 72.93682456792743
           },
           "end": {
-            "x": 10.0,
-            "y": 29.5,
-            "z": 0.0
+            "unit": "degrees",
+            "value": 107.06317543207258
           },
           "relative": false
         }
@@ -907,16 +974,12 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extend_path",
+        "type": "move_path_pen",
         "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 0.0,
-            "y": -7.0,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
+        "to": {
+          "x": 10.0,
+          "y": 22.5,
+          "z": 0.0
         }
       }
     },
@@ -927,13 +990,34 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -20.0,
-            "y": 0.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 8.930000000000001,
+            "y": 26.0
           },
-          "angle_snap_increment": null
+          "radius": 3.659904370335378,
+          "start": {
+            "unit": "degrees",
+            "value": -73.00085910924625
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 73.00085910924625
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -10.0,
+          "y": 22.5,
+          "z": 0.0
         }
       }
     },
@@ -944,13 +1028,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 0.0,
-            "y": 7.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -0.0000000000000017763568394002505,
+            "y": 55.08
           },
-          "angle_snap_increment": null
+          "radius": 34.08014671329922,
+          "start": {
+            "unit": "degrees",
+            "value": -107.06317543207258
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -72.93682456792743
+          },
+          "relative": false
         }
       }
     },
@@ -958,8 +1050,67 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -10.0,
+          "y": 29.5,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -8.93,
+            "y": 26.0
+          },
+          "radius": 3.659904370335378,
+          "start": {
+            "unit": "degrees",
+            "value": 106.99914089075376
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 253.0008591092462
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "enable_sketch_mode",
+        "entity_id": "[uuid]",
+        "ortho": false,
+        "animated": false,
+        "adjust_camera": false,
+        "planar_normal": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        }
       }
     },
     {
@@ -973,6 +1124,13 @@ description: Artifact commands teapot.kcl
         "tolerance": 0.0000001,
         "body_type": "solid",
         "relative_to": "trajectory_curve"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
       }
     },
     {
@@ -1054,6 +1212,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1107,12 +1274,12 @@ description: Artifact commands teapot.kcl
           },
           "radius": 6.0,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1122,8 +1289,13 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1217,6 +1389,15 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1266,10 +1447,10 @@ description: Artifact commands teapot.kcl
           "type": "line",
           "end": {
             "x": 32.0,
-            "y": 0.0,
+            "y": 0.0008039425706525841,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1280,63 +1461,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 44.19047619047619,
-            "y": 52.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 31.998413155804794,
+            "y": 44.77813284784308
           },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -22.857142857142854,
-            "y": 66.18181818181817,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -13.333333333333336,
-            "y": 11.818181818181827,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc",
-          "radius": 3.0,
-          "offset": {
+          "radius": 44.777328933390166,
+          "start": {
             "unit": "degrees",
-            "value": 190.0
-          }
+            "value": -89.99796951990405
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 9.281333191817556
+          },
+          "relative": false
         }
       }
     },
@@ -1347,13 +1486,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 9.07377939205238,
-            "y": -6.100018907691336,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -127.40971662850977,
+            "y": 18.71917952005849
           },
-          "angle_snap_increment": null
+          "radius": 206.30138558029725,
+          "start": {
+            "unit": "degrees",
+            "value": 9.283579532928375
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 28.823929049388536
+          },
+          "relative": false
         }
       }
     },
@@ -1364,13 +1511,21 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 22.857142857142854,
-            "y": -66.18181818181817,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 30.088942569687372,
+            "y": 105.39093731036783
           },
-          "angle_snap_increment": null
+          "radius": 26.529804827300886,
+          "start": {
+            "unit": "degrees",
+            "value": 28.823059430864934
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 68.06337451336319
+          },
+          "relative": false
         }
       }
     },
@@ -1381,13 +1536,96 @@ description: Artifact commands teapot.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -38.19047619047619,
-            "y": -46.0,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 38.878877523735774,
+            "y": 127.21631148117464
           },
-          "angle_snap_increment": null
+          "radius": 3.0008882736381723,
+          "start": {
+            "unit": "degrees",
+            "value": 68.06302874326995
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 258.0981296993544
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 35.23870176267988,
+            "y": 109.9908534569449
+          },
+          "radius": 14.605000000000004,
+          "start": {
+            "unit": "degrees",
+            "value": 78.06122014264044
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 34.10884428209282
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -64.2898377936933,
+            "y": 42.58953036826327
+          },
+          "radius": 134.80844644276507,
+          "start": {
+            "unit": "degrees",
+            "value": 34.10639065402542
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 4.002850547770206
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 27.02959088528098,
+            "y": 48.97950723038204
+          },
+          "radius": 43.26572494982126,
+          "start": {
+            "unit": "degrees",
+            "value": 4.003200834668363
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -83.4032749706403
+          },
+          "relative": false
         }
       }
     },
@@ -1429,8 +1667,13 @@ description: Artifact commands teapot.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {

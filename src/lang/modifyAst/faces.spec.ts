@@ -1,8 +1,29 @@
-import { recast, type PlaneArtifact } from '@src/lang/wasm'
-import type {
-  NonCodeSelection,
-  Selections,
-} from '@src/machines/modelingSharedTypes'
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
+import type { KclManager } from '@src/lang/KclManager'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
+import {
+  addDeleteFace,
+  addHole,
+  addOffsetPlane,
+  addShell,
+  retrieveFaceSelectionsFromOpArgs,
+  retrieveHoleBodyArgs,
+  retrieveHoleBottomArgs,
+  retrieveHoleTypeArgs,
+  retrieveNonDefaultPlaneSelectionFromOpArg,
+} from '@src/lang/modifyAst/faces'
+import type { StdLibCallOp } from '@src/lang/queryAst'
+import {
+  artifactToEntityRef,
+  getEdgeCutMeta,
+  resolveToCodeRef,
+} from '@src/lang/queryAst'
+import { type PlaneArtifact, getAllOperations, recast } from '@src/lang/wasm'
+import type { KclCommandValue } from '@src/lib/commandTypes'
+import { bracket } from '@src/lib/exampleKcl'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
+import type { DefaultPlaneStr } from '@src/lib/planes'
+import type RustContext from '@src/lib/rustContext'
 import {
   createSelectionFromArtifacts,
   enginelessExecutor,
@@ -11,57 +32,25 @@ import {
   getWalls,
 } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
-import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
-import type { KclCommandValue } from '@src/lib/commandTypes'
-import {
-  addHole,
-  addOffsetPlane,
-  addShell,
-  addDeleteFace,
-  retrieveFaceSelectionsFromOpArgs,
-  retrieveHoleBodyArgs,
-  retrieveHoleBottomArgs,
-  retrieveHoleTypeArgs,
-  retrieveNonDefaultPlaneSelectionFromOpArg,
-} from '@src/lang/modifyAst/faces'
-import type { DefaultPlaneStr } from '@src/lib/planes'
-import type { StdLibCallOp } from '@src/lang/queryAst'
-import { getEdgeCutMeta } from '@src/lang/queryAst'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { KclManager } from '@src/lang/KclManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type RustContext from '@src/lib/rustContext'
-import { bracket } from '@src/lib/exampleKcl'
+import type {
+  NonCodeSelection,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('faces.test.ts', () => {
   // More complex shell case
@@ -153,9 +142,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
        tags = [
          getCommonEdge(faces = [seg01, capEnd001])
        ],
-       tag = $seg02,
+       tag = $chamferFace01,
      )
-plane001 = offsetPlane(planeOf(extrude001, face = seg02), offset = 1)`
+plane001 = offsetPlane(planeOf(extrude001, face = chamferFace01), offset = 1)`
 
   const boxWithTwoTags = `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [0, 0])
@@ -182,35 +171,44 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
      )`
 
   describe('Testing addShell', () => {
-    it('should add a basic shell call on cylinder end cap', async () => {
-      const { artifactGraph, ast } = await getAstAndArtifactGraph(
-        cylinder,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      const faces = getCapFromCylinder(artifactGraph)
-      const thickness = (await stringToKclExpression(
-        '1',
-        rustContextInThisFile
-      )) as KclCommandValue
-      const result = addShell({
-        ast,
-        artifactGraph,
-        faces,
-        thickness,
-        wasmInstance: instanceInThisFile,
-      })
-      if (err(result)) {
-        throw result
-      }
+    it.each([
+      { subtype: 'start', tagArg: 'tagStart', tag: 'capStart001' },
+      { subtype: 'end', tagArg: 'tagEnd', tag: 'capEnd001' },
+    ])(
+      'should shell the $subtype cap of a sketch v1 extrusion',
+      async ({ subtype, tagArg, tag }) => {
+        const { artifactGraph, ast } = await getAstAndArtifactGraph(
+          cylinder,
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+        const cap = [...artifactGraph.values()].find(
+          (a) => a.type === 'cap' && a.subType === subtype
+        )
+        if (!cap) throw new Error(`Cylinder ${subtype} cap not found`)
+        const faces = createSelectionFromArtifacts([cap], artifactGraph)
+        const thickness = (await stringToKclExpression(
+          '1',
+          rustContextInThisFile
+        )) as KclCommandValue
+        const result = addShell({
+          ast,
+          artifactGraph,
+          faces,
+          thickness,
+          wasmInstance: instanceInThisFile,
+        })
+        if (err(result)) {
+          throw result
+        }
 
-      const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(cylinderWithEndTag)
-      expect(newCode).toContain(
-        `shell001 = shell(extrude001, faces = capEnd001, thickness = 1)`
-      )
-      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
-    })
+        const newCode = recast(result.modifiedAst, instanceInThisFile)
+        expect(newCode).toContain(
+          `extrude001 = extrude(profile001, length = 10, ${tagArg} = $${tag})\nshell001 = shell(extrude001, faces = ${tag}, thickness = 1)`
+        )
+        await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+      }
+    )
 
     it('should add a shell call on variable-less extrude', async () => {
       // Note: this was code from https://github.com/KittyCAD/modeling-app/issues/7640
@@ -267,7 +265,7 @@ shell001 = shell(extrude001, faces = END, thickness = 1)
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const faces = getCapFromCylinder(artifactGraph)
+      const faces = { graphSelections: [], otherSelections: [] }
       const thickness = (await stringToKclExpression(
         '2',
         rustContextInThisFile
@@ -286,9 +284,9 @@ shell001 = shell(extrude001, faces = END, thickness = 1)
       }
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(cylinderWithEndTag)
+      expect(newCode).toContain(cylinder)
       expect(newCode).toContain(
-        `shell001 = shell(extrude001, faces = capEnd001, thickness = 2)`
+        `shell001 = shell(extrude001, faces = END, thickness = 2)`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
@@ -319,6 +317,57 @@ shell001 = shell(extrude001, faces = END, thickness = 1)
       expect(newCode).toContain(`${boxWithTwoTags}
 shell001 = shell(extrude001, faces = [seg01, seg02], thickness = 1)`)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should preserve mixed tagged and primitive face selections', async () => {
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        box,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const taggedFaces = getWalls(artifactGraph, 1)
+      const sweep = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      expect(sweep).toBeDefined()
+      if (!sweep) return
+
+      const faces: Selections = {
+        graphSelections: [
+          ...taggedFaces.graphSelections,
+          {
+            entityRef: {
+              type: 'face',
+              face_id: 'shell-inner-face-id',
+            },
+            engineEntityId: 'shell-inner-face-id',
+            engineTopologyFallback: {
+              parentId: sweep.id,
+              primitiveIndex: 2,
+            },
+          },
+        ],
+        otherSelections: [],
+      }
+      const thickness = (await stringToKclExpression(
+        '1',
+        rustContextInThisFile
+      )) as KclCommandValue
+      const result = addShell({
+        ast,
+        artifactGraph,
+        faces,
+        thickness,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      if (err(newCode)) throw newCode
+      expect(newCode).toContain('face001 = faceId(extrude001, index = 2)')
+      expect(newCode).toContain(
+        'shell001 = shell(extrude001, faces = [seg01, face001], thickness = 1)'
+      )
     })
 
     it('should edit a shell call on box for 2 walls to a new thickness', async () => {
@@ -442,7 +491,7 @@ profile002 = startProfile(sketch002, at = [-108.39, 85.39])
   |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
   |> close()
 extrude002 = extrude(profile002, length = 200)
-shell001 = shell(extrude001, faces = capEnd001, thickness = 0.1)`)
+shell001 = shell(extrude002, faces = capEnd001, thickness = 0.1)`)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
   })
@@ -471,14 +520,12 @@ surface001 = deleteFace(extrude001, faces = capEnd001)`)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('should add a deleteFace call with region wall and cap expressions', async () => {
-      const sketchBlockExtrude = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = YZ) {
-  line1 = line(start = [var -3.08mm, var 1.16mm], end = [var 3.41mm, var 1.16mm])
-  line2 = line(start = [var 3.41mm, var 1.16mm], end = [var 3.41mm, var 5.78mm])
-  line3 = line(start = [var 3.41mm, var 5.78mm], end = [var -3.08mm, var 5.78mm])
-  line4 = line(start = [var -3.08mm, var 5.78mm], end = [var -3.08mm, var 1.16mm])
+    it('should add a deleteFace call on a subtract result end cap using the composite solid variable', async () => {
+      const code = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -95.56mm, var -52.84mm], end = [var 88.51mm, var -52.84mm])
+  line2 = line(start = [var 88.51mm, var -52.84mm], end = [var 88.51mm, var 57.48mm])
+  line3 = line(start = [var 88.51mm, var 57.48mm], end = [var -95.56mm, var 57.48mm])
+  line4 = line(start = [var -95.56mm, var 57.48mm], end = [var -95.56mm, var -52.84mm])
   coincident([line1.end, line2.start])
   coincident([line2.end, line3.start])
   coincident([line3.end, line4.start])
@@ -487,19 +534,103 @@ sketch001 = sketch(on = YZ) {
   parallel([line3, line1])
   perpendicular([line1, line2])
   horizontal(line3)
-  line5 = line(start = [var -1.88mm, var -2.07mm], end = [var 3.23mm, var 9.92mm])
 }
-region001 = region(point = [-0.46mm, 4.77mm], sketch = sketch001)
-extrude001 = extrude(region001, length = 5)`
+region001 = region(point = [-3.525mm, -52.8375mm], sketch = sketch001)
+extrude001 = extrude(region001, length = 500, tagEnd = $capEnd001)
+sketch002 = sketch(on = XZ) {
+  circle1 = circle(start = [var 260.53mm, var 238.7mm], center = [var 135.19mm, var 266.54mm])
+}
+region002 = region(point = [9.8524405mm, 294.3794579mm], sketch = sketch002)
+extrude002 = extrude(region002, length = 300, symmetric = true)
+
+solid001 = subtract(extrude001, tools = extrude002)`
 
       const { artifactGraph, ast } = await getAstAndArtifactGraph(
-        sketchBlockExtrude,
+        code,
         instanceInThisFile,
         kclManagerInThisFile
       )
 
-      const wall = [...artifactGraph.values()].find((artifact) => {
-        if (artifact.type !== 'wall') return false
+      const firstSweep = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      if (!firstSweep) {
+        throw new Error('Could not find expected first sweep')
+      }
+
+      const firstSweepEndCap = [...artifactGraph.values()].find(
+        (artifact) =>
+          artifact.type === 'cap' &&
+          artifact.subType === 'end' &&
+          artifact.sweepId === firstSweep.id
+      )
+      if (!firstSweepEndCap) {
+        throw new Error('Could not find expected first sweep end cap')
+      }
+
+      const faces = createSelectionFromArtifacts(
+        [firstSweepEndCap],
+        artifactGraph
+      )
+      const result = addDeleteFace({
+        ast,
+        artifactGraph,
+        faces,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `surface001 = deleteFace(solid001, faces = capEnd001)`
+      )
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add a deleteFace call on a subtract result wall using the composite solid variable', async () => {
+      const code = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -95.56mm, var -52.84mm], end = [var 88.51mm, var -52.84mm])
+  line2 = line(start = [var 88.51mm, var -52.84mm], end = [var 88.51mm, var 57.48mm])
+  line3 = line(start = [var 88.51mm, var 57.48mm], end = [var -95.56mm, var 57.48mm])
+  line4 = line(start = [var -95.56mm, var 57.48mm], end = [var -95.56mm, var -52.84mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+}
+region001 = region(point = [-3.525mm, -52.8375mm], sketch = sketch001)
+extrude001 = extrude(region001, length = 500, tagEnd = $capEnd001)
+sketch002 = sketch(on = XZ) {
+  circle1 = circle(start = [var 260.53mm, var 238.7mm], center = [var 135.19mm, var 266.54mm])
+}
+region002 = region(point = [9.8524405mm, 294.3794579mm], sketch = sketch002)
+extrude002 = extrude(region002, length = 300, symmetric = true)
+
+solid001 = subtract(extrude001, tools = extrude002)`
+
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+
+      const firstSweep = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      if (!firstSweep) {
+        throw new Error('Could not find expected first sweep')
+      }
+
+      const firstSweepWall = [...artifactGraph.values()].find((artifact) => {
+        if (artifact.type !== 'wall' || artifact.sweepId !== firstSweep.id) {
+          return false
+        }
         const regionSeg = artifactGraph.get(artifact.segId)
         if (
           !regionSeg ||
@@ -516,8 +647,62 @@ extrude001 = extrude(region001, length = 5)`
         if (!originalPath || originalPath.type !== 'path') {
           return false
         }
-        return originalPath.segIds.indexOf(originalSeg.id) === 1
+        return originalPath.segIds.indexOf(originalSeg.id) === 0
       })
+      if (!firstSweepWall) {
+        throw new Error('Could not find expected first sweep wall')
+      }
+
+      const faces = createSelectionFromArtifacts(
+        [firstSweepWall],
+        artifactGraph
+      )
+      const result = addDeleteFace({
+        ast,
+        artifactGraph,
+        faces,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `surface001 = deleteFace(solid001, faces = region001.tags.line1)`
+      )
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add a deleteFace call with region wall and cap expressions', async () => {
+      const sketchBlockExtrude = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = YZ) {
+  line1 = line(start = [var -3.08mm, var 1.16mm], end = [var 3.41mm, var 1.16mm])
+  line2 = line(start = [var 3.41mm, var 1.16mm], end = [var 3.41mm, var 5.78mm])
+  line3 = line(start = [var 3.41mm, var 5.78mm], end = [var -3.08mm, var 5.78mm])
+  line4 = line(start = [var -3.08mm, var 5.78mm], end = [var -3.08mm, var 1.16mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+  line5 = line(start = [var -1.88mm, var -2.07mm], end = [var 3.23mm, var 9.92mm])
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.line5, sketch001.line3])
+extrude001 = extrude(region001, length = 5)`
+
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        sketchBlockExtrude,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+
+      const wall = [...artifactGraph.values()].find((a) => a.type === 'wall')
       const cap = [...artifactGraph.values()].find(
         (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
       )
@@ -541,12 +726,128 @@ extrude001 = extrude(region001, length = 5)`
         `extrude001 = extrude(region001, length = 5, tagEnd = $capEnd001)`
       )
       expect(newCode).toContain(
-        `surface001 = deleteFace(extrude001, faces = [region001.tags.line2, capEnd001])`
+        `surface001 = deleteFace(extrude001, faces = [region001.tags.line4, capEnd001])`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('should add a deleteFace call on the bracket without resolving to holes', async () => {
+    it('should add a deleteFace call on a chamfer edgeCut face from sketch block code', async () => {
+      const chamferEdgeCutCode = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0.52mm, var 0.57mm], end = [var 3.88mm, var 0.77mm])
+  line2 = line(start = [var 3.88mm, var 0.77mm], end = [var 3.88mm, var 3.12mm])
+  line3 = line(start = [var 3.88mm, var 3.12mm], end = [var 0.83mm, var 3.12mm])
+  line4 = line(start = [var 0.83mm, var 3.12mm], end = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+  coincident([line4.end, ORIGIN])
+}
+region001 = region(point = [1.9352069mm, 0.0025mm], sketch = sketch001)
+extrude001 = extrude(region001, length = 5, tagEnd = $capEnd001)
+chamfer001 = chamfer(extrude001, tags = getCommonEdge(faces = [region001.tags.line1, capEnd001]), length = 1)`
+
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        chamferEdgeCutCode,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+
+      const chamferFace = [...artifactGraph.values()].find(
+        (artifact) =>
+          artifact.type === 'edgeCut' && artifact.subType === 'chamfer'
+      )
+      if (!chamferFace) {
+        throw new Error('Could not find expected chamfer edgeCut face')
+      }
+
+      const faces = createSelectionFromArtifacts([chamferFace], artifactGraph)
+      const result = addDeleteFace({
+        ast,
+        artifactGraph,
+        faces,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`tag = $chamferFace01`)
+      expect(newCode).toContain(
+        `surface001 = deleteFace(chamfer001, faces = chamferFace01)`
+      )
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('falls back to faceId on the latest body after chained edge treatments', async () => {
+      const code = `@settings(defaultLengthUnit = mm, experimentalFeatures = allow)
+
+sketch001 = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [30, 0])
+  right = line(start = [30, 0], end = [30, 20])
+  top = line(start = [30, 20], end = [0, 20])
+  left = line(start = [0, 20], end = [0, 0])
+}
+region001 = region(point = [15, 10], sketch = sketch001)
+extrude001 = extrude(region001, length = 12, tagEnd = $endCap)
+chamfer001 = chamfer(
+  extrude001,
+  edges = [{ sideFaces = [region001.tags.bottom, endCap] }],
+  length = 2,
+)
+fillet001 = fillet(
+  chamfer001,
+  edges = [{ sideFaces = [region001.tags.top, endCap] }],
+  radius = 2,
+)`
+
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const sweep = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      if (!sweep) throw new Error('Could not find expected sweep')
+
+      const result = addDeleteFace({
+        ast,
+        artifactGraph,
+        faces: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'face',
+                face_id: '00000000-0000-0000-0000-000000000002',
+              },
+              engineTopologyFallback: {
+                parentId: sweep.id,
+                primitiveIndex: 7,
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`face001 = faceId(fillet001, index = 7)`)
+      expect(newCode).toContain(
+        `surface001 = deleteFace(fillet001, faces = face001)`
+      )
+    })
+
+    it('should add a deleteFace call on the bracket', async () => {
       const { artifactGraph, ast } = await getAstAndArtifactGraph(
         bracket,
         instanceInThisFile,
@@ -565,11 +866,10 @@ extrude001 = extrude(region001, length = 5)`
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(
-        `${bracket}surface001 = deleteFace(bracketBody, faces = seg03)`
+        `${bracket}surface001 = deleteFace(finalBracket, faces = bracketProfileRegion.tags.line5)`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
-
     it('should add a deleteFace call on one inner shell face and a wall', async () => {
       const shell = `sketch001 = startSketchOn(XZ)
   |> startProfile(at = [0, 0])
@@ -701,6 +1001,14 @@ surface003 = deleteFace(loft002, faces = capStart001)`)
   cutAt = [0, 0],
   holeBottom = hole::flat(),
   holeBody = hole::blind(depth = 5, diameter = 1),
+  holeType = hole::simple(),
+)`
+    const secondSimpleHole = `hole002 = hole::hole(
+  hole001,
+  face = capEnd001,
+  cutAt = [3, 3],
+  holeBottom = hole::flat(),
+  holeBody = hole::blind(depth = 3, diameter = 2),
   holeType = hole::simple(),
 )`
 
@@ -862,6 +1170,61 @@ hole002 = hole::hole(
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
+    it('should preserve the solid input when editing a hole with a downstream hole', async () => {
+      const twoHoleCode = `${cylinderWithEndTag}
+${simpleHole}
+${secondSimpleHole}`
+      const { artifactGraph, ast } = await getAstAndArtifactGraph(
+        twoHoleCode,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const astThroughFirstHole = {
+        ...ast,
+        body: ast.body.slice(0, -1),
+      }
+      const nodeToEdit = createPathToNodeForLastVariable(
+        astThroughFirstHole,
+        false
+      )
+      const face = getCapFromCylinder(artifactGraph)
+      const cutAt = (await stringToKclExpression(
+        '[0, 0]',
+        rustContextInThisFile,
+        { allowArrays: true }
+      )) as KclCommandValue
+      const depth = (await stringToKclExpression(
+        '5',
+        rustContextInThisFile
+      )) as KclCommandValue
+      const diameter = (await stringToKclExpression(
+        '1',
+        rustContextInThisFile
+      )) as KclCommandValue
+
+      const result = addHole({
+        ast,
+        artifactGraph,
+        nodeToEdit,
+        face,
+        cutAt,
+        holeBody: 'blind',
+        blindDepth: depth,
+        blindDiameter: diameter,
+        holeType: 'simple',
+        holeBottom: 'flat',
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`${simpleHole}
+${secondSimpleHole}`)
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
     it('should edit a simple hole call into a countersink hole call on cylinder end cap with drill end', async () => {
       const { artifactGraph, ast } = await getAstAndArtifactGraph(
         `${cylinderWithEndTag}
@@ -896,6 +1259,10 @@ ${simpleHole}`,
         '2',
         rustContextInThisFile
       )) as KclCommandValue
+      const cHeadClearance = (await stringToKclExpression(
+        '0.25',
+        rustContextInThisFile
+      )) as KclCommandValue
       const result = addHole({
         ast,
         artifactGraph,
@@ -908,6 +1275,7 @@ ${simpleHole}`,
         holeType: 'countersink',
         countersinkAngle: cAngle,
         countersinkDiameter: cDiameter,
+        countersinkHeadClearance: cHeadClearance,
         holeBottom: 'drill',
         drillPointAngle: dAngle,
         wasmInstance: instanceInThisFile,
@@ -925,7 +1293,7 @@ hole001 = hole::hole(
   cutAt = [1, 1],
   holeBottom = hole::drill(pointAngle = 110),
   holeBody = hole::blind(depth = 6, diameter = 1.1),
-  holeType = hole::countersink(angle = 120, diameter = 2),
+  holeType = hole::countersink(angle = 120, diameter = 2, headClearance = 0.25),
 )`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
@@ -952,7 +1320,7 @@ hole001 = hole::hole(
       instanceInThisFile,
       kclManagerInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (o) => o.type === 'StdLibCall' && o.name === 'hole::hole'
     )
     if (!op || op.type !== 'StdLibCall' || !op.labeledArgs) {
@@ -1082,6 +1450,29 @@ hole001 = hole::hole(
       expect(result.counterboreDiameter).toBeUndefined()
     })
 
+    it('should retrieve head clearance on countersink', async () => {
+      const countersinkHole = `${cylinderForHole}
+hole001 = hole::hole(
+  extrude001,
+  face = END,
+  cutAt = [0, 0],
+  holeBottom = hole::flat(),
+  holeBody = hole::blind(depth = 5, diameter = 1),
+  holeType = hole::countersink(angle = 90deg, diameter = 2, headClearance = 0.25),
+)`
+      const op = await getHoleOp(countersinkHole)
+      const result = await retrieveHoleTypeArgs(
+        op.labeledArgs?.holeType,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      if (err(result)) throw result
+      expect(result.holeType).toEqual('countersink')
+      expect(result.countersinkAngle?.valueText).toEqual('90deg')
+      expect(result.countersinkDiameter?.valueText).toEqual('2')
+      expect(result.countersinkHeadClearance?.valueText).toEqual('0.25')
+    })
+
     it('should retrieve the string type on counterbore, plus depth and diameter', async () => {
       const countersinkHole = `${cylinderForHole}
 hole001 = hole::hole(
@@ -1119,7 +1510,7 @@ shell001 = shell(extrude001, faces = END, thickness = 0.1)
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'shell'
       )
       if (
@@ -1139,19 +1530,25 @@ shell001 = shell(extrude001, faces = END, thickness = 0.1)
       if (err(selections)) throw selections
 
       expect(selections.solids.graphSelections).toHaveLength(1)
-      const solid = selections.solids.graphSelections[0]
-      if (!solid.artifact) {
+      const solidResolved = resolveToCodeRef(
+        selections.solids.graphSelections[0],
+        artifactGraph
+      )
+      if (!solidResolved?.artifact) {
         throw new Error('Artifact not found in the selection')
       }
-      expect(solid.artifact.type).toEqual('sweep')
+      expect(solidResolved.artifact.type).toEqual('sweep')
 
       expect(selections.faces.graphSelections).toHaveLength(1)
-      const face = selections.faces.graphSelections[0]
-      if (!face.artifact || face.artifact.type !== 'cap') {
+      const faceResolved = resolveToCodeRef(
+        selections.faces.graphSelections[0],
+        artifactGraph
+      )
+      if (!faceResolved?.artifact || faceResolved.artifact.type !== 'cap') {
         throw new Error('Artifact not found in the selection')
       }
-      expect(face.artifact.subType).toEqual('end')
-      expect(face.artifact.sweepId).toEqual(solid.artifact.id)
+      expect(faceResolved.artifact.subType).toEqual('end')
+      expect(faceResolved.artifact.sweepId).toEqual(solidResolved.artifact.id)
     })
 
     it('should find the sweeps and faces of complex shell', async () => {
@@ -1163,7 +1560,7 @@ shell001 = shell(extrude001, faces = END, thickness = 0.1)
       const lastTwoSweeps = [...artifactGraph.values()]
         .filter((a) => a.type === 'sweep')
         .slice(-2)
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'shell'
       )
       if (
@@ -1183,15 +1580,23 @@ shell001 = shell(extrude001, faces = END, thickness = 0.1)
       if (err(selections)) throw selections
 
       expect(selections.solids.graphSelections).toHaveLength(2)
-      expect(selections.solids.graphSelections[0].artifact!.id).toEqual(
-        lastTwoSweeps[0].id
-      )
-      expect(selections.solids.graphSelections[1].artifact!.id).toEqual(
-        lastTwoSweeps[1].id
-      )
+      expect(
+        resolveToCodeRef(selections.solids.graphSelections[0], artifactGraph)
+          ?.artifact?.id
+      ).toEqual(lastTwoSweeps[0].id)
+      expect(
+        resolveToCodeRef(selections.solids.graphSelections[1], artifactGraph)
+          ?.artifact?.id
+      ).toEqual(lastTwoSweeps[1].id)
       expect(selections.faces.graphSelections).toHaveLength(2)
-      expect(selections.faces.graphSelections[0].artifact!.type).toEqual('cap')
-      expect(selections.faces.graphSelections[1].artifact!.type).toEqual('cap')
+      expect(
+        resolveToCodeRef(selections.faces.graphSelections[0], artifactGraph)
+          ?.artifact?.type
+      ).toEqual('cap')
+      expect(
+        resolveToCodeRef(selections.faces.graphSelections[1], artifactGraph)
+          ?.artifact?.type
+      ).toEqual('cap')
     })
   })
 
@@ -1204,7 +1609,7 @@ plane002 = offsetPlane(plane001, offset = 2)`
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const op = operations.findLast(
+      const op = getAllOperations(operations).findLast(
         (o) => o.type === 'StdLibCall' && o.name === 'offsetPlane'
       ) as StdLibCallOp
       const selections = retrieveNonDefaultPlaneSelectionFromOpArg(
@@ -1213,10 +1618,13 @@ plane002 = offsetPlane(plane001, offset = 2)`
       )
       if (err(selections)) throw selections
       expect(selections.graphSelections).toHaveLength(1)
-      expect(selections.graphSelections[0].artifact!.type).toEqual('plane')
+      const firstResolved = resolveToCodeRef(
+        selections.graphSelections[0],
+        artifactGraph
+      )
+      expect(firstResolved?.artifact?.type).toEqual('plane')
       expect(
-        (selections.graphSelections[0].artifact as PlaneArtifact).codeRef
-          .pathToNode[1][0]
+        (firstResolved?.artifact as PlaneArtifact)?.codeRef.pathToNode[1][0]
       ).toEqual(0)
     })
 
@@ -1228,7 +1636,7 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'offsetPlane'
       ) as StdLibCallOp
       const selections = retrieveNonDefaultPlaneSelectionFromOpArg(
@@ -1238,11 +1646,17 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
       if (err(selections)) throw selections
 
       expect(selections.graphSelections).toHaveLength(1)
-      expect(selections.graphSelections[0].artifact!.type).toEqual('cap')
+      expect(
+        resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+          ?.type
+      ).toEqual('cap')
       const cap = [...artifactGraph.values()].find(
         (a) => a.type === 'cap' && a.subType === 'end'
       )
-      expect(selections.graphSelections[0].artifact!.id).toEqual(cap!.id)
+      expect(
+        resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+          ?.id
+      ).toEqual(cap!.id)
     })
 
     it('should find an offset plane on a chamfer face', async () => {
@@ -1251,7 +1665,7 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'offsetPlane'
       ) as StdLibCallOp
       const selections = retrieveNonDefaultPlaneSelectionFromOpArg(
@@ -1261,7 +1675,10 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
       if (err(selections)) throw selections
 
       expect(selections.graphSelections).toHaveLength(1)
-      expect(selections.graphSelections[0].artifact!.type).toEqual('edgeCut')
+      expect(
+        resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+          ?.type
+      ).toEqual('edgeCut')
     })
   })
 
@@ -1278,10 +1695,8 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
           '1',
           rustContextInThisFile
         )) as KclCommandValue
-        const id = rustContextInThisFile.getDefaultPlaneId(name)
-        if (err(id)) {
-          throw id
-        }
+        const idResult = rustContextInThisFile.getDefaultPlaneId(name)
+        const id = err(idResult) ? name : idResult
         const plane: Selections = {
           graphSelections: [],
           otherSelections: [{ name, id }],
@@ -1345,7 +1760,7 @@ plane001 = offsetPlane(planeOf(extrude001, face = END), offset = 1)`
       const plane: Selections = {
         graphSelections: [
           {
-            artifact,
+            entityRef: artifactToEntityRef(artifact!.type, artifact!.id),
             codeRef: artifact!.codeRef,
           },
         ],
@@ -1546,13 +1961,17 @@ plane001 = offsetPlane(planeOf(extrude001, face = seg01), offset = 20)`)
       const newCode2 = recast(result2.modifiedAst, instanceInThisFile)
       expect(newCode2).not.toContain(`offset = 1`)
       expect(newCode2).toContain(
-        `plane001 = offsetPlane(planeOf(extrude001, face = seg02), offset = 2)`
+        `plane001 = offsetPlane(planeOf(extrude001, face = chamferFace01), offset = 2)`
       )
       await enginelessExecutor(result2.modifiedAst, rustContextInThisFile)
     })
   })
 
   describe('Testing getEdgeCutMeta', () => {
+    // getEdgeCutMeta returns the segment tag name and type so we can build face refs (e.g. planeOf(..., face = seg01)).
+    // subType 'opposite'|'adjacent' referred to how the face appears in KCL (getOppositeEdge(tag), getNextAdjacentEdge(tag));
+    // that required artifact graph data we no longer store (see artifact.rs Solid3dGetAdjacencyInfo duplicate Walls).
+    // We only assert the still-supported output: type and tagName. subType is 'base' when we resolve via segment.
     it('should find the edge cut meta info on a wall-cap chamfer', async () => {
       const { ast, artifactGraph } = await getAstAndArtifactGraph(
         boxWithOneTagAndChamfer,
@@ -1569,7 +1988,7 @@ plane001 = offsetPlane(planeOf(extrude001, face = seg01), offset = 20)`)
         instanceInThisFile
       )
       expect(result?.type).toEqual('edgeCut')
-      expect(result?.subType).toEqual('opposite')
+      expect(result?.subType).toEqual('base')
       expect(result?.tagName).toEqual('seg01')
     })
 
@@ -1589,7 +2008,7 @@ plane001 = offsetPlane(planeOf(extrude001, face = seg01), offset = 20)`)
         instanceInThisFile
       )
       expect(result?.type).toEqual('edgeCut')
-      expect(result?.subType).toEqual('adjacent')
+      expect(result?.subType).toEqual('base')
       expect(result?.tagName).toEqual('seg01')
     })
   })

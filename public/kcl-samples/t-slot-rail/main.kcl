@@ -1,35 +1,73 @@
 // T-Slotted Framing Rail
 // A T-slotted framing rail, or T-slot extrusion, is a rectangular or square aluminum profile with a "T" shaped slot along one or more sides. These slots allow for easy attachment of various hardware components like brackets, connectors, and fasteners, making it a versatile and customizable framing system.
-// Categories: Manufacturing, Construction
+// Categories: Industrial & Manufacturing; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 2.0)
 
 fn railTslot(railHeight, length) {
-  // Define parameters
-  interiorRadius = 0.01
-  scoreDepth = 0.018
-  arcEnd = 0.0275
   holeDiameter = 0.262
-  // Sketch one inner leg of the extruded rail
-  railProfile = startSketchOn(-XZ)
-    |> startProfile(at = [0.5, (1 - 0.356) / 2])
-    |> xLine(length = -0.08)
-    |> tangentialArc(angle = 45deg, radius = .09)
-    |> angledLine(angle = 45deg, endAbsoluteY = 0.113)
-    |> tangentialArc(angle = 135deg, radius = interiorRadius)
-    |> xLine(endAbsolute = .5 - (.320 / 2) - interiorRadius)
-    |> tangentialArc(angle = -90deg, radius = interiorRadius)
-    |> yLine(endAbsolute = interiorRadius)
-    |> tangentialArc(angle = -90deg, radius = interiorRadius)
-    |> xLine(length = -0.03)
-    |> arc(angleStart = 0, angleEnd = 180deg, radius = scoreDepth)
-    |> xLine(length = -0.1)
-    |> arc(angleStart = 0, angleEnd = 180deg, radius = scoreDepth)
-    |> xLine(length = -0.03)
-    |> tangentialArc(endAbsolute = [arcEnd, arcEnd])
-
-    // Mirror the sketch about the diagonal to complete the leg. Then mirror across the center of the profile in the horizontal and vertical directions. Then close the sketch
+  // Solve the complete rail outline directly. The explicit points preserve the
+  // mirrored legacy profile without relying on the deprecated Sketch V1 API.
+  railLeg = sketch(on = -XZ) {
+    line1 = line(start = [var 0.5in, var 0.322in], end = [var 0.42in, var 0.322in])
+    arc2 = arc(
+      start = [var 0.42in, var 0.322in],
+      end = [
+        var 0.3563603896932107in,
+        var 0.2956396103067893in
+      ],
+      center = [var 0.42in, var 0.232in],
+    )
+    coincident([line1.end, arc2.start])
+    line3 = line(
+      start = [
+        var 0.3563603896932107in,
+        var 0.2956396103067893in
+      ],
+      end = [var 0.17372077938642136in, var 0.113in],
+    )
+    coincident([arc2.end, line3.start])
+    arc4 = arc(
+      start = [var 0.17372077938642136in, var 0.113in],
+      end = [
+        var 0.18079184719828684in,
+        var 0.09592893218813453in
+      ],
+      center = [
+        var 0.18079184719828684in,
+        var 0.10592893218813453in
+      ],
+    )
+    coincident([line3.end, arc4.start])
+    line5 = line(
+      start = [
+        var 0.18079184719828684in,
+        var 0.09592893218813453in
+      ],
+      end = [var 0.33in, var 0.09592893218813453in],
+    )
+    coincident([arc4.end, line5.start])
+    arc6 = arc(start = [var 0.34in, var 0.08592893218813454in], end = [var 0.33in, var 0.09592893218813453in], center = [var 0.33in, var 0.08592893218813454in])
+    coincident([line5.end, arc6.end])
+    line7 = line(start = [var 0.34in, var 0.08592893218813454in], end = [var 0.34in, var 0.01in])
+    coincident([arc6.start, line7.start])
+    arc8 = arc(start = [var 0.33in, var 0in], end = [var 0.34in, var 0.01in], center = [var 0.33in, var 0.01in])
+    coincident([line7.end, arc8.end])
+    line9 = line(start = [var 0.33in, var 0in], end = [var 0.3in, var 0in])
+    coincident([arc8.start, line9.start])
+    arc10 = arc(start = [var 0.3in, var 0in], end = [var 0.264in, var 0in], center = [var 0.282in, var 0in])
+    coincident([line9.end, arc10.start])
+    line11 = line(start = [var 0.264in, var 0in], end = [var 0.164in, var 0in])
+    coincident([arc10.end, line11.start])
+    arc12 = arc(start = [var 0.164in, var 0in], end = [var 0.128in, var 0in], center = [var 0.146in, var 0in])
+    coincident([line11.end, arc12.start])
+    line13 = line(start = [var 0.128in, var 0in], end = [var 0.098in, var 0in])
+    coincident([arc12.end, line13.start])
+    arc14 = arc(start = [var 0.0275in, var 0.0275in], end = [var 0.098in, var 0in], center = [var 0.098in, var 0.10411818181818162in])
+    coincident([line13.end, arc14.end])
+  }
+  railSketch = railLeg
     |> mirror2d(axis = {
          direction = [1.0, 1.0],
          origin = [0.0, 0.0]
@@ -42,14 +80,21 @@ fn railTslot(railHeight, length) {
          direction = [0.0, 1.0],
          origin = [0.5, 0.0]
        })
-    |> close()
-
-    // Sketch a dimensioned hole in the center of the profile
-    |> subtract2d(tool = circle(center = [railHeight / 2, railHeight / 2], radius = holeDiameter / 2))
-
-    // Scale the entire sketch by a factor of the rail height, then extrude
+  railRegion = region(segments = [railLeg.line1, railLeg.arc2])
     |> scale(x = railHeight, y = railHeight, z = railHeight)
-    |> extrude(length)
+  railBlank = extrude(railRegion, length)
+
+  // Cut the center bore in 3D instead of using deprecated subtract2d.
+  boreSketch = sketch(on = -XZ) {
+    boreCircle = circle(start = [var 0.88in, var 0.75in], center = [var 0.75in, var 0.75in])
+    horizontalDistance([ORIGIN, boreCircle.center]) == railHeight / 2
+    verticalDistance([ORIGIN, boreCircle.center]) == railHeight / 2
+    radius(boreCircle) == holeDiameter / 2
+  }
+  boreRegion = region(segments = [boreSketch.boreCircle])
+  bore = extrude(boreRegion, length)
+  railProfile = subtract(railBlank, tools = [bore])
+  hide([railLeg, railSketch, boreSketch])
 
   return railProfile
 }

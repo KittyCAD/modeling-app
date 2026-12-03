@@ -80,7 +80,7 @@ export function JobTracker({
         <section
           aria-label="Job list"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users can scroll even when no job has an action.
-          tabIndex={0}
+          tabIndex={0} // eslint-disable-line jsx-a11y/no-noninteractive-tabindex -- The job list is keyboard-scrollable.
           className="min-h-0 overflow-y-auto overscroll-contain text-left focus-visible:outline-primary"
         >
           {Object.entries(groups).map(

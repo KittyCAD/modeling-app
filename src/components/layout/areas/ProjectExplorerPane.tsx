@@ -1,36 +1,37 @@
-import fsZds from '@src/lib/fs-zds'
-import type { Project } from '@src/lib/project'
-import type { FileExplorerEntry } from '@src/components/Explorer/utils'
+import { selectCommand } from '@src/lib/commandUtils'
+import { useSignals } from '@preact/signals-react/runtime'
 import { FileExplorerHeaderActions } from '@src/components/Explorer/FileExplorerHeaderActions'
 import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
-import { addPlaceHoldersForNewFileAndFolder } from '@src/components/Explorer/utils'
-import { ToastInsert } from '@src/components/ToastInsert'
-import { relevantFileExtensions } from '@src/lang/wasmUtils'
-import { FILE_EXT, INSERT_FOREIGN_TOAST_ID } from '@src/lib/constants'
-import {
-  getEXTNoPeriod,
-  isExtensionARelevantExtension,
-  parentPathRelativeToProject,
-} from '@src/lib/paths'
-import { useApp, useSingletons } from '@src/lib/boot'
-import {
-  useFolders,
-  useProjectDirectoryPath,
-} from '@src/machines/systemIO/hooks'
-import { SystemIOMachineEvents } from '@src/machines/systemIO/utils'
-import { useState, use, useEffect, useRef } from 'react'
-import toast from 'react-hot-toast'
+import type { FileExplorerEntry } from '@src/components/Explorer/utils'
+import { getProjectExplorerProjectWithPlaceholders } from '@src/components/layout/areas/ProjectExplorerPane.utils'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import {
+  clearActiveTextFile,
+  openActiveTextFile,
+} from '@src/lib/activeTextFile'
+import { useApp, useSingletons } from '@src/lib/boot'
+import { EXPORT_PROJECT_ARCHIVE_COMMAND, FILE_EXT } from '@src/lib/constants'
+import {
+  type AreaTypeComponentProps,
+  DefaultLayoutPaneID,
+} from '@src/lib/layout'
+import type { Project } from '@src/lib/project'
 import { reportRejection } from '@src/lib/trap'
+import { use, useCallback, useEffect, useRef, useState, useMemo } from 'react'
 
 export function ProjectExplorerPane(props: AreaTypeComponentProps) {
-  const { commands, project, systemIOActor } = useApp()
+  useSignals()
+  const app = useApp()
+  const { commands, fileOperations, project, layout } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
-  const projects = useFolders()
-  const projectDirectoryPath = useProjectDirectoryPath()
+  const metadata = project?.projectIORefSignal.value
+  const readOnly = project
+    ? !app.projectSession.storageFor(project.path).writeAvailability.value
+        .writable
+    : false
+  const projects = useMemo(() => (metadata ? [metadata] : []), [metadata])
   const projectRef = useRef(project?.projectIORefSignal)
   const [theProject, setTheProject] = useState<Project | null>(null)
   const file = project?.executingFileEntry.value
@@ -43,111 +44,99 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   useEffect(() => {
     // Have no idea why the project loader data doesn't have the children from the ls on disk
     // That means it is a different object or cached incorrectly?
-    if (!project || !file || !projects) {
+    if (!project || !file) {
       return
     }
 
-    if (projects === undefined) {
-      systemIOActor.send({
-        type: SystemIOMachineEvents.readFoldersFromProjectDirectory,
-      })
-      return
-    }
+    const loadedProject = project.projectIORefSignal.value
 
-    // You need to find the real project in the storage from the loader information since the loader Project is not hydrated
-    const foundProject = projects.find((p) => {
-      return p.name === project?.name
+    const duplicated = getProjectExplorerProjectWithPlaceholders({
+      loadedProject,
+      projects,
     })
 
-    if (!foundProject) {
+    if (!duplicated) {
       return
     }
-
-    // Duplicate the state to not edit the raw data
-    const duplicated = structuredClone(foundProject)
-    addPlaceHoldersForNewFileAndFolder(duplicated.children, foundProject.path)
     setTheProject(duplicated)
-  }, [file, projects, project, systemIOActor])
+  }, [file, projects, project])
 
   const [createFilePressed, setCreateFilePressed] = useState<number>(0)
   const [createFolderPressed, setCreateFolderPressed] = useState<number>(0)
   const [refreshExplorerPressed, setRefresFolderPressed] = useState<number>(0)
   const [collapsePressed, setCollapsedPressed] = useState<number>(0)
 
-  const onRowClicked = (entry: FileExplorerEntry) => {
-    const requestedFileName = parentPathRelativeToProject(
-      entry.path,
-      projectDirectoryPath
-    )
+  const openCodeEditorPaneIfClosed = useCallback(() => {
+    layout.openPane(DefaultLayoutPaneID.Code)
+  }, [layout])
 
-    const RELEVANT_FILE_EXTENSIONS = relevantFileExtensions(wasmInstance)
-    const isRelevantFile = (filename: string): boolean => {
-      const extension = getEXTNoPeriod(filename)
-      if (!extension) {
-        return false
+  const downloadProjectZip = useCallback(() => {
+    selectCommand(commands, EXPORT_PROJECT_ARCHIVE_COMMAND)
+  }, [commands])
+
+  const onRowDoubleClicked = useCallback(
+    (entry: FileExplorerEntry) => {
+      if (
+        !projectRef.current?.value.name ||
+        entry.children != null ||
+        !entry.path.endsWith(FILE_EXT)
+      ) {
+        return
       }
-      return isExtensionARelevantExtension(extension, RELEVANT_FILE_EXTENSIONS)
-    }
+      openCodeEditorPaneIfClosed()
+    },
+    [openCodeEditorPaneIfClosed]
+  )
 
-    // Only open the file if it is a kcl file.
-    if (
-      projectRef.current?.value.name &&
-      entry.children == null &&
-      entry.path.endsWith(FILE_EXT)
-    ) {
-      const name = projectRef.current.value.name.slice()
+  const onRowClicked = useCallback(
+    (entry: FileExplorerEntry) => {
+      // Only open the file if it is a kcl file.
+      if (
+        projectRef.current?.value.name &&
+        entry.children == null &&
+        entry.path.endsWith(FILE_EXT)
+      ) {
+        // Leaving any open text file for the KCL editor.
+        clearActiveTextFile()
 
-      const navigateHelper = () => {
-        systemIOActor.send({
-          type: SystemIOMachineEvents.navigateToFile,
-          data: {
-            requestedProjectName: name,
-            requestedFileName: requestedFileName,
-          },
-        })
-      }
-
-      if (modelingMachineState.matches('Sketch')) {
-        modelingSend({ type: 'Cancel' })
-        const waitForIdlePromise = new Promise((resolve) => {
-          const subscription = modelingActor.subscribe((state) => {
-            if (state.matches('idle')) {
-              subscription.unsubscribe()
-              resolve(undefined)
-            }
-          })
-        })
-        waitForIdlePromise.catch(reportRejection).finally(() => {
-          navigateHelper()
-        })
-      } else {
-        // immediately navigate
-        navigateHelper()
-      }
-    } else if (isRelevantFile(entry.path) && projectRef.current?.value.path) {
-      // Allow insert if it is a importable file
-      toast.custom(
-        ToastInsert({
-          onInsert: () => {
-            const relativeFilePath = entry.path.replace(
-              projectRef.current?.value.path + fsZds.sep,
-              ''
-            )
-            commands.send({
-              type: 'Find and select command',
-              data: {
-                name: 'Insert',
-                groupId: 'code',
-                argDefaultValues: { path: relativeFilePath },
-              },
+        const navigateHelper = () => {
+          app.projectSession
+            .openFile(entry.path, { projectPath: project?.path })
+            .catch(reportRejection)
+        }
+        if (modelingMachineState.matches('Sketch')) {
+          modelingSend({ type: 'Cancel' })
+          const waitForIdlePromise = new Promise((resolve) => {
+            const subscription = modelingActor.subscribe((state) => {
+              if (state.matches('idle')) {
+                subscription.unsubscribe()
+                resolve(undefined)
+              }
             })
-            toast.dismiss(INSERT_FOREIGN_TOAST_ID)
-          },
-        }),
-        { duration: 30000, id: INSERT_FOREIGN_TOAST_ID }
-      )
-    }
-  }
+          })
+          waitForIdlePromise.catch(reportRejection).finally(() => {
+            navigateHelper()
+          })
+        } else {
+          // The current project captures outgoing saves without blocking selection.
+          navigateHelper()
+        }
+      } else if (projectRef.current?.value.name && entry.children == null) {
+        // Inspect file contents before allowing edits, regardless of extension.
+        openCodeEditorPaneIfClosed()
+        openActiveTextFile(fileOperations, entry.path).catch(reportRejection)
+      }
+    },
+    [
+      fileOperations,
+      modelingActor,
+      modelingMachineState,
+      modelingSend,
+      openCodeEditorPaneIfClosed,
+      app,
+      project,
+    ]
+  )
 
   return (
     <LayoutPanel
@@ -162,6 +151,7 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
         title={props.layout.label}
         Menu={
           <FileExplorerHeaderActions
+            readOnly={readOnly}
             onCreateFile={() => {
               setCreateFilePressed(performance.now())
             }}
@@ -174,6 +164,7 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
             onCollapseExplorer={() => {
               setCollapsedPressed(performance.now())
             }}
+            onDownloadProject={project ? downloadProjectZip : undefined}
           />
         }
         onClose={props.onClose}
@@ -189,10 +180,13 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
             refreshExplorerPressed={refreshExplorerPressed}
             collapsePressed={collapsePressed}
             onRowClicked={onRowClicked}
+            onRowDoubleClicked={onRowDoubleClicked}
             onRowEnter={onRowClicked}
             canNavigate={true}
-            readOnly={false}
-            overrideApplicationProjectDirectory={projectDirectoryPath}
+            readOnly={readOnly}
+            overrideApplicationProjectDirectory={
+              app.projectLibraries.projectDirectoryPath
+            }
           />
         </div>
       ) : (

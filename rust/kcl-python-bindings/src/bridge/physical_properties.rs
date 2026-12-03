@@ -1,5 +1,11 @@
+use kcl_api::UnitArea;
+use kcl_api::UnitDensity;
+use kcl_api::UnitLength;
+use kcl_api::UnitMass;
+use kcl_api::UnitVolume;
+use kcl_lib::unit_conversion::ToApi;
+use kcl_lib::unit_conversion::ToKcmc;
 use kittycad_modeling_cmds::ok_response::output as mout;
-use kittycad_modeling_cmds::units::*;
 use kittycad_modeling_cmds::{self as kcmc};
 use pyo3::PyResult;
 use pyo3::exceptions::PyException;
@@ -10,7 +16,7 @@ use crate::bridge::bounding_box::BoundingBoxResponse;
 
 /// Set of physical properties you'd like to run on the model.
 #[pyo3_stub_gen::derive::gen_stub_pyclass]
-#[pyclass]
+#[pyclass(from_py_object)]
 #[derive(Default, Debug, Clone)]
 pub struct PhysicalPropertiesRequest {
     pub volume: Option<kcmc::Volume>,
@@ -21,9 +27,52 @@ pub struct PhysicalPropertiesRequest {
     pub bounding_box: Option<kcmc::BoundingBox>,
 }
 
+impl PhysicalPropertiesRequest {
+    pub(crate) fn modeling_cmd(&self) -> Option<kcmc::ModelingCmd> {
+        let mut commands = [
+            self.volume.clone().map(kcmc::ModelingCmd::from),
+            self.mass.clone().map(kcmc::ModelingCmd::from),
+            self.center_of_mass.clone().map(kcmc::ModelingCmd::from),
+            self.surface_area.clone().map(kcmc::ModelingCmd::from),
+            self.density.clone().map(kcmc::ModelingCmd::from),
+            self.bounding_box.clone().map(kcmc::ModelingCmd::from),
+        ]
+        .into_iter()
+        .flatten();
+        let first = commands.next()?;
+        if commands.next().is_none() {
+            // In particular, bounding-box-only requests do not need a tessellation.
+            return Some(first);
+        }
+
+        // Python setters always select the default scene. Supply valid inputs for
+        // unrequested properties; their results are discarded by the caller.
+        let mass = self.mass.as_ref();
+        let density = self.density.as_ref();
+        Some(kcmc::ModelingCmd::from(
+            kcmc::PhysicalProperties::builder()
+                .material_density(mass.map_or(1.0, |r| r.material_density))
+                .material_density_unit(mass.map_or(Default::default(), |r| r.material_density_unit))
+                .material_mass(density.map_or(1.0, |r| r.material_mass))
+                .material_mass_unit(density.map_or(Default::default(), |r| r.material_mass_unit))
+                .mass_output_unit(mass.map_or(Default::default(), |r| r.output_unit))
+                .density_output_unit(density.map_or(Default::default(), |r| r.output_unit))
+                .volume_output_unit(self.volume.as_ref().map_or(Default::default(), |r| r.output_unit))
+                .center_of_mass_output_unit(
+                    self.center_of_mass
+                        .as_ref()
+                        .map_or(Default::default(), |r| r.output_unit),
+                )
+                .surface_area_output_unit(self.surface_area.as_ref().map_or(Default::default(), |r| r.output_unit))
+                .bounding_box_output_unit(self.bounding_box.as_ref().map_or(Default::default(), |r| r.output_unit))
+                .build(),
+        ))
+    }
+}
+
 /// Resulting data from a `PhysicalPropertiesRequest`.
 #[pyo3_stub_gen::derive::gen_stub_pyclass]
-#[pyclass]
+#[pyclass(from_py_object)]
 #[derive(Default, Debug, Clone)]
 pub struct PhysicalPropertiesResponse {
     pub volume: Option<mout::Volume>,
@@ -52,7 +101,7 @@ impl PhysicalPropertiesResponse {
             .clone()
             .ok_or(PyException::new_err("Center of mass was not requested"))?
             .output_unit;
-        Ok(unit)
+        Ok(unit.to_api())
     }
 
     fn get_volume(&self) -> PyResult<f64> {
@@ -68,7 +117,8 @@ impl PhysicalPropertiesResponse {
             .volume
             .as_ref()
             .ok_or(PyException::new_err("Volume was not requested"))?
-            .output_unit)
+            .output_unit
+            .to_api())
     }
 
     fn get_surface_area(&self) -> PyResult<f64> {
@@ -84,7 +134,8 @@ impl PhysicalPropertiesResponse {
             .surface_area
             .as_ref()
             .ok_or(PyException::new_err("Surface area was not requested"))?
-            .output_unit)
+            .output_unit
+            .to_api())
     }
 
     fn get_density(&self) -> PyResult<f64> {
@@ -109,7 +160,8 @@ impl PhysicalPropertiesResponse {
             .density
             .as_ref()
             .ok_or(PyException::new_err("Density was not requested"))?
-            .output_unit)
+            .output_unit
+            .to_api())
     }
 
     fn get_mass(&self) -> PyResult<f64> {
@@ -125,7 +177,8 @@ impl PhysicalPropertiesResponse {
             .mass
             .as_ref()
             .ok_or(PyException::new_err("Mass was not requested"))?
-            .output_unit)
+            .output_unit
+            .to_api())
     }
 }
 
@@ -142,7 +195,7 @@ impl PhysicalPropertiesRequest {
     fn set_volume(&mut self, output_unit: UnitVolume) {
         self.volume = Some(
             kcmc::Volume::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .build(),
         );
@@ -152,7 +205,7 @@ impl PhysicalPropertiesRequest {
     fn set_center_of_mass(&mut self, output_unit: UnitLength) {
         self.center_of_mass = Some(
             kcmc::CenterOfMass::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .build(),
         );
@@ -170,10 +223,10 @@ impl PhysicalPropertiesRequest {
         }
         self.mass = Some(
             kcmc::Mass::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .material_density(material_density)
-                .material_density_unit(material_density_unit)
+                .material_density_unit(material_density_unit.to_kcmc())
                 .build(),
         );
         Ok(())
@@ -183,7 +236,7 @@ impl PhysicalPropertiesRequest {
     fn set_surface_area(&mut self, output_unit: UnitArea) {
         self.surface_area = Some(
             kcmc::SurfaceArea::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .build(),
         );
@@ -201,10 +254,10 @@ impl PhysicalPropertiesRequest {
         }
         self.density = Some(
             kcmc::Density::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .material_mass(material_mass)
-                .material_mass_unit(material_mass_unit)
+                .material_mass_unit(material_mass_unit.to_kcmc())
                 .build(),
         );
         Ok(())
@@ -214,10 +267,65 @@ impl PhysicalPropertiesRequest {
     fn set_bounding_box(&mut self, output_unit: UnitLength) -> PyResult<()> {
         self.bounding_box = Some(
             kcmc::BoundingBox::builder()
-                .output_unit(output_unit)
+                .output_unit(output_unit.to_kcmc())
                 .entity_ids(Default::default())
                 .build(),
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_request_sends_no_command() {
+        assert!(PhysicalPropertiesRequest::default().modeling_cmd().is_none());
+    }
+
+    #[test]
+    fn single_property_keeps_its_original_command() {
+        let mut request = PhysicalPropertiesRequest::default();
+        request.set_bounding_box(UnitLength::Inches).unwrap();
+        let Some(kcmc::ModelingCmd::BoundingBox(command)) = request.modeling_cmd() else {
+            panic!("expected bounding box without tessellation");
+        };
+        assert_eq!(command.output_unit, kcmc::units::UnitLength::Inches);
+    }
+
+    #[test]
+    fn multiple_properties_use_one_combined_command() {
+        let mut request = PhysicalPropertiesRequest::default();
+        request.set_volume(UnitVolume::CubicCentimeters);
+        request.set_center_of_mass(UnitLength::Centimeters);
+        request
+            .set_mass(UnitMass::Grams, 7850.0, UnitDensity::KilogramsPerCubicMeter)
+            .unwrap();
+        request
+            .set_density(UnitDensity::PoundsPerCubicFeet, 2.0, UnitMass::Pounds)
+            .unwrap();
+        request.set_surface_area(UnitArea::SquareFeet);
+        request.set_bounding_box(UnitLength::Inches).unwrap();
+        let Some(kcmc::ModelingCmd::PhysicalProperties(command)) = request.modeling_cmd() else {
+            panic!("expected one combined physical properties command");
+        };
+        assert!(command.entity_ids.is_empty());
+        assert_eq!(command.material_density, 7850.0);
+        assert_eq!(
+            command.material_density_unit,
+            kcmc::units::UnitDensity::KilogramsPerCubicMeter
+        );
+        assert_eq!(command.material_mass, 2.0);
+        assert_eq!(command.material_mass_unit, kcmc::units::UnitMass::Pounds);
+        assert_eq!(command.mass_output_unit, kcmc::units::UnitMass::Grams);
+        assert_eq!(
+            command.density_output_unit,
+            kcmc::units::UnitDensity::PoundsPerCubicFeet
+        );
+        assert_eq!(command.volume_output_unit, kcmc::units::UnitVolume::CubicCentimeters);
+        assert_eq!(command.center_of_mass_output_unit, kcmc::units::UnitLength::Centimeters);
+        assert_eq!(command.surface_area_output_unit, kcmc::units::UnitArea::SquareFeet);
+        assert_eq!(command.bounding_box_output_unit, kcmc::units::UnitLength::Inches);
     }
 }

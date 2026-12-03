@@ -1,15 +1,17 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { useMemo } from 'react'
 import type { EventFrom } from 'xstate'
 
 import { Toggle } from '@src/components/Toggle/Toggle'
-import type { Setting } from '@src/lib/settings/initialSettings'
+import { noAutofillInputProps } from '@src/lib/autofill'
+import { useApp } from '@src/lib/boot'
+import type { Setting } from '@src/lib/settings/Setting'
 import type {
   SetEventTypes,
   SettingsLevel,
   WildcardSetEvent,
 } from '@src/lib/settings/settingsTypes'
 import { getSettingInputType } from '@src/lib/settings/settingsUtils'
-import { useApp } from '@src/lib/boot'
 
 interface SettingsFieldInputProps {
   // We don't need the fancy types here,
@@ -26,7 +28,8 @@ export function SettingsFieldInput({
   settingsLevel,
   setting,
 }: SettingsFieldInputProps) {
-  const { settings } = useApp()
+  useSignals()
+  const { settings, registry } = useApp()
   const context = settings.useSettings()
   const send = settings.send
   const options = useMemo(() => {
@@ -62,6 +65,11 @@ export function SettingsFieldInput({
                 },
               } as unknown as EventFrom<WildcardSetEvent>)
             }}
+            category={category}
+            settingName={settingName}
+            settingsLevel={settingsLevel}
+            settingsContext={context}
+            registry={registry}
           />
         )
       )
@@ -86,11 +94,13 @@ export function SettingsFieldInput({
           )}
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
+          disabled={!setting.isEnabled(context)}
         />
       )
     case 'options':
       return (
         <select
+          disabled={!setting.isEnabled(context)}
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
           className="p-1 bg-transparent border rounded-sm border-chalkboard-30 w-full"
@@ -126,6 +136,7 @@ export function SettingsFieldInput({
           : setting.getFallback(settingsLevel)
       return (
         <input
+          {...noAutofillInputProps}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
           key={`${category}-${settingName}-${settingsLevel}-${String(
@@ -179,7 +190,7 @@ export function SettingsFieldInput({
           min={min}
           disabled={!setting.isEnabled(context)}
           onBlur={(e) => {
-            let numValue = parseFloat(e.target.value)
+            const numValue = Number.parseFloat(e.target.value)
             let updatedValue = numValue
             // "integer" option
             if (setting.commandConfig && 'integer' in setting.commandConfig) {

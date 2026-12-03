@@ -12,8 +12,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 80.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -41,8 +43,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 40.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -70,8 +74,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 35.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -99,8 +105,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 20.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -128,8 +136,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 15.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -150,28 +160,10 @@ description: Operations executed bench-for-kids.kcl
       "sourceRange": []
     },
     {
-      "type": "StdLibCall",
-      "name": "offsetPlane",
-      "unlabeledArg": {
-        "value": {
-          "type": "Plane",
-          "artifact_id": "[uuid]"
-        },
-        "sourceRange": []
-      },
-      "labeledArgs": {
-        "offset": {
-          "value": {
-            "type": "Number",
-            "value": -40.0,
-            "ty": {
-              "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
-            }
-          },
-          "sourceRange": []
-        }
+      "type": "GroupBegin",
+      "group": {
+        "type": "SketchBlock",
+        "sketchId": 1
       },
       "nodePath": {
         "steps": [
@@ -191,15 +183,761 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "StdLibCall",
-      "name": "startSketchOn",
+      "name": "arc",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "center": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "end": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": -20.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 20.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 0
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "line",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "end": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": -20.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 20.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 1
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "horizontal",
       "unlabeledArg": {
         "value": {
-          "type": "Plane",
-          "artifact_id": "[uuid]"
+          "type": "KclNone"
         },
         "sourceRange": []
       },
       "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 2
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 3
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 4
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "line",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "construction": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
+        },
+        "end": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 15.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "vertical",
+      "unlabeledArg": {
+        "value": {
+          "type": "KclNone"
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 6
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 7
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "Array",
+              "value": [
+                {
+                  "type": "Number",
+                  "value": 0.0,
+                  "ty": {
+                    "type": "Known",
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
+                  }
+                },
+                {
+                  "type": "Number",
+                  "value": 0.0,
+                  "ty": {
+                    "type": "Known",
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 8
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 9
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "verticalDistance",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 10
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "BinaryLeft"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "horizontalDistance",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 5
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 11
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "BinaryLeft"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupEnd"
+    },
+    {
+      "type": "StdLibCall",
+      "name": "region",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "segments": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              },
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
       "nodePath": {
         "steps": [
           {
@@ -235,9 +973,18 @@ description: Operations executed bench-for-kids.kcl
             "value": 80.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
+          },
+          "sourceRange": []
+        },
+        "symmetric": {
+          "value": {
+            "type": "Bool",
+            "value": true
           },
           "sourceRange": []
         }
@@ -246,13 +993,39 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 8
+            "index": 7
           },
           {
             "type": "VariableDeclarationDeclaration"
           },
           {
             "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "hide",
+      "unlabeledArg": {
+        "value": {
+          "type": "Sketch",
+          "value": {
+            "artifactId": "[uuid]"
+          }
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 8
+          },
+          {
+            "type": "ExpressionStatementExpr"
           }
         ]
       },
@@ -266,8 +1039,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 4.8,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -288,16 +1063,11 @@ description: Operations executed bench-for-kids.kcl
       "sourceRange": []
     },
     {
-      "type": "StdLibCall",
-      "name": "startSketchOn",
-      "unlabeledArg": {
-        "value": {
-          "type": "Plane",
-          "artifact_id": "[uuid]"
-        },
-        "sourceRange": []
+      "type": "GroupBegin",
+      "group": {
+        "type": "SketchBlock",
+        "sketchId": 22
       },
-      "labeledArgs": {},
       "nodePath": {
         "steps": [
           {
@@ -315,6 +1085,445 @@ description: Operations executed bench-for-kids.kcl
       "sourceRange": []
     },
     {
+      "type": "StdLibCall",
+      "name": "circle",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "center": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 7.62,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 1.54,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 4.82,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 0
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "line",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "construction": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
+        },
+        "end": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 7.83,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.28,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 1
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "horizontal",
+      "unlabeledArg": {
+        "value": {
+          "type": "KclNone"
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 2
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 3
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 4
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "horizontalDistance",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "KclNone"
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 5
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          },
+          {
+            "type": "BinaryLeft"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "coincident",
+      "unlabeledArg": {
+        "value": {
+          "type": "Array",
+          "value": [
+            {
+              "type": "KclNone"
+            },
+            {
+              "type": "Array",
+              "value": [
+                {
+                  "type": "Number",
+                  "value": 0.0,
+                  "ty": {
+                    "type": "Known",
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
+                  }
+                },
+                {
+                  "type": "Number",
+                  "value": 0.0,
+                  "ty": {
+                    "type": "Known",
+                    "value": {
+                      "type": "Length",
+                      "value": "mm"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 10
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 6
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupEnd"
+    },
+    {
       "type": "VariableDeclaration",
       "name": "legHeight",
       "value": {
@@ -322,11 +1531,47 @@ description: Operations executed bench-for-kids.kcl
         "value": 16.5,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 11
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "region",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "segments": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
       "nodePath": {
         "steps": [
           {
@@ -362,8 +1607,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 16.5,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -400,8 +1647,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 4.32,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -434,27 +1683,45 @@ description: Operations executed bench-for-kids.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "edges": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Object",
+                "value": {
+                  "sideFaces": {
+                    "type": "Array",
+                    "value": [
+                      {
+                        "type": "TagIdentifier",
+                        "value": "circle1",
+                        "artifact_id": "[uuid]"
+                      },
+                      {
+                        "type": "TagIdentifier",
+                        "value": "legCapStart",
+                        "artifact_id": "[uuid]"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
         "radius": {
           "value": {
             "type": "Number",
             "value": 4.32,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
-            }
-          },
-          "sourceRange": []
-        },
-        "tags": {
-          "value": {
-            "type": "Array",
-            "value": [
-              {
-                "type": "Uuid",
-                "value": "[uuid]"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
               }
-            ]
+            }
           },
           "sourceRange": []
         }
@@ -476,6 +1743,32 @@ description: Operations executed bench-for-kids.kcl
       "sourceRange": []
     },
     {
+      "type": "StdLibCall",
+      "name": "hide",
+      "unlabeledArg": {
+        "value": {
+          "type": "Sketch",
+          "value": {
+            "artifactId": "[uuid]"
+          }
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 16
+          },
+          {
+            "type": "ExpressionStatementExpr"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
       "type": "VariableDeclaration",
       "name": "legChassisWidth",
       "value": {
@@ -483,8 +1776,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 24.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -492,7 +1787,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 16
+            "index": 17
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -512,8 +1807,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 64.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -521,7 +1818,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 17
+            "index": 18
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -552,8 +1849,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -12.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -564,8 +1863,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -32.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -576,8 +1877,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -587,7 +1890,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 18
+            "index": 19
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -621,8 +1924,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -630,8 +1935,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -639,8 +1946,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -653,8 +1962,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 24.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -665,7 +1976,9 @@ description: Operations executed bench-for-kids.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -675,7 +1988,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 19
+            "index": 20
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -724,8 +2037,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -733,8 +2048,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -742,8 +2059,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -756,8 +2075,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 64.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -768,7 +2089,9 @@ description: Operations executed bench-for-kids.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -778,7 +2101,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 19
+            "index": 20
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -802,37 +2125,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 20.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
-        }
-      },
-      "visibility": "default",
-      "nodePath": {
-        "steps": [
-          {
-            "type": "ProgramBodyItem",
-            "index": 20
-          },
-          {
-            "type": "VariableDeclarationDeclaration"
-          },
-          {
-            "type": "VariableDeclarationInit"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
           }
-        ]
-      },
-      "sourceRange": []
-    },
-    {
-      "type": "VariableDeclaration",
-      "name": "earRadius",
-      "value": {
-        "type": "Number",
-        "value": 4.32,
-        "ty": {
-          "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
         }
       },
       "visibility": "default",
@@ -854,14 +2150,16 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "VariableDeclaration",
-      "name": "earFilletRadius",
+      "name": "earRadius",
       "value": {
         "type": "Number",
-        "value": 3.8880000000000003,
+        "value": 4.32,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -883,14 +2181,16 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "VariableDeclaration",
-      "name": "earTiltAngle",
+      "name": "earFilletRadius",
       "value": {
         "type": "Number",
-        "value": 13.0,
+        "value": 3.8880000000000003,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -912,14 +2212,16 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "VariableDeclaration",
-      "name": "earDistance",
+      "name": "earTiltAngle",
       "value": {
         "type": "Number",
-        "value": 16.0,
+        "value": 13.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -941,14 +2243,16 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "VariableDeclaration",
-      "name": "earElevation",
+      "name": "earDistance",
       "value": {
         "type": "Number",
-        "value": 31.5,
+        "value": 16.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -970,14 +2274,16 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "VariableDeclaration",
-      "name": "earOffsetForward",
+      "name": "earElevation",
       "value": {
         "type": "Number",
-        "value": 32.0,
+        "value": 31.5,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
         }
       },
       "visibility": "default",
@@ -986,6 +2292,37 @@ description: Operations executed bench-for-kids.kcl
           {
             "type": "ProgramBodyItem",
             "index": 26
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "VariableDeclaration",
+      "name": "earOffsetForward",
+      "value": {
+        "type": "Number",
+        "value": 32.0,
+        "ty": {
+          "type": "Default",
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
+        }
+      },
+      "visibility": "default",
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 27
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1014,8 +2351,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1025,7 +2364,111 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 28
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupBegin",
+      "group": {
+        "type": "SketchBlock",
+        "sketchId": 35
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 29
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "circle",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "center": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 4.32,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 29
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1034,7 +2477,54 @@ description: Operations executed bench-for-kids.kcl
             "type": "VariableDeclarationInit"
           },
           {
-            "type": "CallKwUnlabeledArg"
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 0
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupEnd"
+    },
+    {
+      "type": "StdLibCall",
+      "name": "region",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "segments": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 30
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
           }
         ]
       },
@@ -1042,11 +2532,13 @@ description: Operations executed bench-for-kids.kcl
     },
     {
       "type": "StdLibCall",
-      "name": "startSketchOn",
+      "name": "hide",
       "unlabeledArg": {
         "value": {
-          "type": "Plane",
-          "artifact_id": "[uuid]"
+          "type": "Sketch",
+          "value": {
+            "artifactId": "[uuid]"
+          }
         },
         "sourceRange": []
       },
@@ -1055,13 +2547,10 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 31
           },
           {
-            "type": "VariableDeclarationDeclaration"
-          },
-          {
-            "type": "VariableDeclarationInit"
+            "type": "ExpressionStatementExpr"
           }
         ]
       },
@@ -1086,8 +2575,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 20.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1104,7 +2595,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1133,27 +2624,45 @@ description: Operations executed bench-for-kids.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "edges": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Object",
+                "value": {
+                  "sideFaces": {
+                    "type": "Array",
+                    "value": [
+                      {
+                        "type": "TagIdentifier",
+                        "value": "circle1",
+                        "artifact_id": "[uuid]"
+                      },
+                      {
+                        "type": "TagIdentifier",
+                        "value": "earCapEnd",
+                        "artifact_id": "[uuid]"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
         "radius": {
           "value": {
             "type": "Number",
             "value": 3.8880000000000003,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
-            }
-          },
-          "sourceRange": []
-        },
-        "tags": {
-          "value": {
-            "type": "Array",
-            "value": [
-              {
-                "type": "Uuid",
-                "value": "[uuid]"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
               }
-            ]
+            }
           },
           "sourceRange": []
         }
@@ -1162,7 +2671,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1197,8 +2706,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1209,8 +2720,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -32.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1221,8 +2734,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 31.5,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1232,7 +2747,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1274,8 +2789,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 13.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1286,8 +2803,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1298,8 +2817,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1309,7 +2830,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1343,9 +2864,11 @@ description: Operations executed bench-for-kids.kcl
             "type": "Number",
             "value": -26.0,
             "ty": {
-              "degrees": null,
               "type": "Known",
-              "type": "Angle"
+              "value": {
+                "type": "Angle",
+                "value": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1359,8 +2882,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -1368,8 +2893,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 1.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -1377,8 +2904,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -1394,8 +2923,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -1403,8 +2934,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               },
               {
@@ -1412,8 +2945,10 @@ description: Operations executed bench-for-kids.kcl
                 "value": 0.0,
                 "ty": {
                   "type": "Default",
-                  "len": "cm",
-                  "angle": "degrees"
+                  "value": {
+                    "len": "cm",
+                    "angle": "degrees"
+                  }
                 }
               }
             ]
@@ -1426,7 +2961,9 @@ description: Operations executed bench-for-kids.kcl
             "value": 2.0,
             "ty": {
               "type": "Known",
-              "type": "Count"
+              "value": {
+                "type": "Count"
+              }
             }
           },
           "sourceRange": []
@@ -1436,7 +2973,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 30
+            "index": 33
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1465,8 +3002,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -36.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1476,7 +3015,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 31
+            "index": 34
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1496,95 +3035,10 @@ description: Operations executed bench-for-kids.kcl
         "value": 24.0,
         "ty": {
           "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
-        }
-      },
-      "visibility": "default",
-      "nodePath": {
-        "steps": [
-          {
-            "type": "ProgramBodyItem",
-            "index": 32
-          },
-          {
-            "type": "VariableDeclarationDeclaration"
-          },
-          {
-            "type": "VariableDeclarationInit"
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
           }
-        ]
-      },
-      "sourceRange": []
-    },
-    {
-      "type": "VariableDeclaration",
-      "name": "tailRadius",
-      "value": {
-        "type": "Number",
-        "value": 3.8880000000000003,
-        "ty": {
-          "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
-        }
-      },
-      "visibility": "default",
-      "nodePath": {
-        "steps": [
-          {
-            "type": "ProgramBodyItem",
-            "index": 33
-          },
-          {
-            "type": "VariableDeclarationDeclaration"
-          },
-          {
-            "type": "VariableDeclarationInit"
-          }
-        ]
-      },
-      "sourceRange": []
-    },
-    {
-      "type": "VariableDeclaration",
-      "name": "tailFilletRadius",
-      "value": {
-        "type": "Number",
-        "value": 3.4992000000000005,
-        "ty": {
-          "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
-        }
-      },
-      "visibility": "default",
-      "nodePath": {
-        "steps": [
-          {
-            "type": "ProgramBodyItem",
-            "index": 34
-          },
-          {
-            "type": "VariableDeclarationDeclaration"
-          },
-          {
-            "type": "VariableDeclarationInit"
-          }
-        ]
-      },
-      "sourceRange": []
-    },
-    {
-      "type": "VariableDeclaration",
-      "name": "tailElevation",
-      "value": {
-        "type": "Number",
-        "value": 33.0,
-        "ty": {
-          "type": "Default",
-          "len": "cm",
-          "angle": "degrees"
         }
       },
       "visibility": "default",
@@ -1605,16 +3059,20 @@ description: Operations executed bench-for-kids.kcl
       "sourceRange": []
     },
     {
-      "type": "StdLibCall",
-      "name": "startSketchOn",
-      "unlabeledArg": {
-        "value": {
-          "type": "Plane",
-          "artifact_id": "[uuid]"
-        },
-        "sourceRange": []
+      "type": "VariableDeclaration",
+      "name": "tailRadius",
+      "value": {
+        "type": "Number",
+        "value": 3.8880000000000003,
+        "ty": {
+          "type": "Default",
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
+        }
       },
-      "labeledArgs": {},
+      "visibility": "default",
       "nodePath": {
         "steps": [
           {
@@ -1626,6 +3084,248 @@ description: Operations executed bench-for-kids.kcl
           },
           {
             "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "VariableDeclaration",
+      "name": "tailFilletRadius",
+      "value": {
+        "type": "Number",
+        "value": 3.4992000000000005,
+        "ty": {
+          "type": "Default",
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
+        }
+      },
+      "visibility": "default",
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 37
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "VariableDeclaration",
+      "name": "tailElevation",
+      "value": {
+        "type": "Number",
+        "value": 33.0,
+        "ty": {
+          "type": "Default",
+          "value": {
+            "len": "cm",
+            "angle": "degrees"
+          }
+        }
+      },
+      "visibility": "default",
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 38
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupBegin",
+      "group": {
+        "type": "SketchBlock",
+        "sketchId": 40
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 39
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "circle",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "center": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
+        "start": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "SketchVar",
+                "value": 3.89,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              },
+              {
+                "type": "SketchVar",
+                "value": 0.0,
+                "ty": {
+                  "type": "Known",
+                  "value": {
+                    "type": "Length",
+                    "value": "cm"
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 39
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "SketchBlockBody"
+          },
+          {
+            "type": "SketchBlockBodyItem",
+            "index": 0
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "GroupEnd"
+    },
+    {
+      "type": "StdLibCall",
+      "name": "region",
+      "unlabeledArg": null,
+      "labeledArgs": {
+        "segments": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Segment",
+                "artifact_id": "[uuid]"
+              }
+            ]
+          },
+          "sourceRange": []
+        }
+      },
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 40
+          },
+          {
+            "type": "VariableDeclarationDeclaration"
+          },
+          {
+            "type": "VariableDeclarationInit"
+          }
+        ]
+      },
+      "sourceRange": []
+    },
+    {
+      "type": "StdLibCall",
+      "name": "hide",
+      "unlabeledArg": {
+        "value": {
+          "type": "Sketch",
+          "value": {
+            "artifactId": "[uuid]"
+          }
+        },
+        "sourceRange": []
+      },
+      "labeledArgs": {},
+      "nodePath": {
+        "steps": [
+          {
+            "type": "ProgramBodyItem",
+            "index": 41
+          },
+          {
+            "type": "ExpressionStatementExpr"
           }
         ]
       },
@@ -1650,8 +3350,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -24.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1668,7 +3370,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 38
+            "index": 42
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1697,27 +3399,45 @@ description: Operations executed bench-for-kids.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "edges": {
+          "value": {
+            "type": "Array",
+            "value": [
+              {
+                "type": "Object",
+                "value": {
+                  "sideFaces": {
+                    "type": "Array",
+                    "value": [
+                      {
+                        "type": "TagIdentifier",
+                        "value": "circle1",
+                        "artifact_id": "[uuid]"
+                      },
+                      {
+                        "type": "TagIdentifier",
+                        "value": "tailCapStart",
+                        "artifact_id": "[uuid]"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sourceRange": []
+        },
         "radius": {
           "value": {
             "type": "Number",
             "value": 3.4992000000000005,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
-            }
-          },
-          "sourceRange": []
-        },
-        "tags": {
-          "value": {
-            "type": "Array",
-            "value": [
-              {
-                "type": "Uuid",
-                "value": "[uuid]"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
               }
-            ]
+            }
           },
           "sourceRange": []
         }
@@ -1726,7 +3446,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 38
+            "index": 42
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1761,8 +3481,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1773,8 +3495,10 @@ description: Operations executed bench-for-kids.kcl
             "value": -10.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1785,8 +3509,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1796,7 +3522,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 38
+            "index": 42
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1838,8 +3564,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1850,8 +3578,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 0.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1862,8 +3592,10 @@ description: Operations executed bench-for-kids.kcl
             "value": 33.0,
             "ty": {
               "type": "Default",
-              "len": "cm",
-              "angle": "degrees"
+              "value": {
+                "len": "cm",
+                "angle": "degrees"
+              }
             }
           },
           "sourceRange": []
@@ -1873,7 +3605,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 38
+            "index": 42
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -1926,7 +3658,9 @@ description: Operations executed bench-for-kids.kcl
         "value": 2.718281828459045,
         "ty": {
           "type": "Known",
-          "type": "Count"
+          "value": {
+            "type": "Count"
+          }
         }
       },
       "visibility": "export",
@@ -1954,7 +3688,9 @@ description: Operations executed bench-for-kids.kcl
         "value": 6.283185307179586,
         "ty": {
           "type": "Known",
-          "type": "Count"
+          "value": {
+            "type": "Count"
+          }
         }
       },
       "visibility": "export",
@@ -1988,7 +3724,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 21
+            "index": 24
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2012,7 +3748,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 22
+            "index": 25
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2036,7 +3772,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 23
+            "index": 26
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2060,7 +3796,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 24
+            "index": 27
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2084,7 +3820,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 25
+            "index": 28
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2108,7 +3844,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 26
+            "index": 29
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2132,7 +3868,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 30
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -2156,7 +3892,7 @@ description: Operations executed bench-for-kids.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 28
+            "index": 31
           },
           {
             "type": "VariableDeclarationDeclaration"

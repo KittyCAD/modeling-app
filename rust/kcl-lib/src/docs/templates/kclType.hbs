@@ -9,12 +9,20 @@ layout: manual
 **WARNING:** This type is deprecated.
 
 {{/if}}
+{{#if deprecated_since}}
+**WARNING:** This type is deprecated as of KCL {{deprecated_since}}.
+
+{{/if}}
 {{#if experimental}}
 **WARNING:** This type is experimental and may change or be removed.
 
 {{/if}}
 {{{summary}}}
 
+{{#if added_in}}
+**Added in KCL {{added_in}}.**
+
+{{/if}}
 {{#if definition}}
 ```kcl
 {{{definition}}}
@@ -24,6 +32,16 @@ layout: manual
 {{{description}}}
 
 
+{{#if variants}}
+### Variants
+
+| Variant | Description |
+|---------|-------------|
+{{#each variants}}
+| `{{name}}` | {{{docs}}} |
+{{/each}}
+
+{{/if}}
 {{#if examples}}
 ### Examples
 

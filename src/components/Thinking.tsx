@@ -1,20 +1,46 @@
 import ms from 'ms'
 
-import type { MlCopilotServerMessage, MlCopilotFile } from '@kittycad/lib'
+import type {
+  AttachmentRef,
+  MlCopilotFile,
+  MlCopilotServerMessage,
+} from '@kittycad/lib'
 import type { PlanStep } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { PlaceholderLine } from '@src/components/PlaceholderLine'
 import { MarkdownText } from '@src/components/MarkdownText'
+import { PlaceholderLine } from '@src/components/PlaceholderLine'
+import { isImageMimetype } from '@src/lib/mimeTypes'
+import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import {
+  type ReactNode,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  getZookeeperAttachmentKey,
+  type ZookeeperAttachmentFetchState,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
+import {
+  collectActivityItems,
+  legacyAttachmentWarningText,
+  parseZookeeperActivity,
+  type ActivityItem,
+  type ZookeeperActivity,
+} from '@src/lib/zookeeper/activityMessages'
 
 interface IRowCollapse {
   fn: () => void
   keyIndex: number
 }
 
-export const Generic = (props: {
-  content: string
-}) => {
+const REPLAY_ATTACHMENT_ERROR_KEY = 'zoo_replay_error'
+const REPLAY_ATTACHMENT_UNAVAILABLE = 'attachment_unavailable'
+
+export const Generic = (props: { content: string }) => {
   return <div>{props.content}</div>
 }
 
@@ -53,12 +79,15 @@ export const GeneratedKclCode = (props: {
   filename: string | undefined
   setAnyRowCollapse: React.Dispatch<React.SetStateAction<IRowCollapse[]>>
   keyIndex: number
+  /** Noun describing what was operated on. Defaults to 'KCL Code'. */
+  label?: string
 }) => {
+  const label = props.label ?? 'KCL Code'
   return (
     <ThoughtContainer
       heading={
         <ThoughtHeader icon={<CustomIcon name="code" className="w-6 h-6" />}>
-          {`${props.operation} KCL Code${props.filename ? ` (${props.filename})` : ''}`}
+          {`${props.operation} ${label}${props.filename ? ` (${props.filename})` : ''}`}
         </ThoughtHeader>
       }
     >
@@ -180,9 +209,7 @@ export const DesignPlan = (props: {
   )
 }
 
-export const ThoughtFor = (props: {
-  start: number
-}) => {
+export const ThoughtFor = (props: { start: number }) => {
   return <div>Worked for {ms(props.start - Date.now(), { long: true })}</div>
 }
 
@@ -341,6 +368,162 @@ export const NothingInParticular = (props: {
   )
 }
 
+const ToolActivityRow = (props: {
+  tool: Extract<ZookeeperActivity, { kind: 'tool' }>
+  isDone: boolean
+}) => {
+  const fallbackLabel = props.tool.name.replaceAll('_', ' ')
+  const label =
+    props.tool.label ??
+    fallbackLabel.charAt(0).toUpperCase() + fallbackLabel.slice(1)
+  const icon = props.tool.name.includes('search')
+    ? 'search'
+    : props.tool.name.includes('file')
+      ? 'file'
+      : 'gear'
+  const status =
+    props.tool.status === 'started'
+      ? props.isDone
+        ? ' · Stopped'
+        : ' · Running'
+      : props.tool.ok === false
+        ? ' · Failed'
+        : ''
+
+  return (
+    <div className="flex items-center gap-2 py-1 text-chalkboard-70 dark:text-chalkboard-30">
+      <span aria-hidden="true">
+        <CustomIcon name={icon} className="h-4 w-4 shrink-0" />
+      </span>
+      <span className="min-w-0 truncate">
+        {label}
+        {status}
+      </span>
+    </div>
+  )
+}
+
+type ActionItem = Exclude<ActivityItem, { kind: 'commentary' | 'warning' }>
+type ActivitySection =
+  | Extract<ActivityItem, { kind: 'commentary' | 'warning' }>
+  | { kind: 'actions'; items: ActionItem[]; startIndex: number }
+
+const groupActivityItems = (items: ActivityItem[]): ActivitySection[] => {
+  const sections: ActivitySection[] = []
+  items.forEach((item, index) => {
+    if (item.kind === 'commentary' || item.kind === 'warning') {
+      sections.push(item)
+      return
+    }
+    const last = sections.at(-1)
+    if (last?.kind === 'actions') {
+      last.items.push(item)
+    } else {
+      sections.push({ kind: 'actions', items: [item], startIndex: index })
+    }
+  })
+  return sections
+}
+
+const actionLabel = (item: ActionItem): string => {
+  if (item.kind === 'legacy') {
+    if ('files' in item.message) return 'Viewed files'
+    if (!('reasoning' in item.message)) return 'Viewed activity'
+    const type = item.message.reasoning.type
+    if (type.endsWith('_file') || type === 'generated_kcl_code')
+      return 'Edited files'
+    if (type === 'kcl_docs') return 'Read documentation'
+    if (type === 'kcl_code_error') return 'KCL error'
+    return 'Viewed project details'
+  }
+  const name = item.name.toLowerCase()
+  if (name === 'activate_skill') return 'Activated skills'
+  if (name === 'read_user_selections') return 'Read user selections'
+  if (name === 'retrieve_kcl_code_examples') return 'Read KCL examples'
+  if (name === 'search_knowledge') return 'Searched knowledge'
+  if (name.includes('web_search')) return 'Searched the web'
+  if (name.includes('search')) return 'Searched'
+  if (name.startsWith('read_')) return 'Read files'
+  if (name === 'list_user_files') return 'Listed project files'
+  if (name.startsWith('list_')) return 'Listed files'
+  if (
+    name.startsWith('write_') ||
+    name.startsWith('edit_') ||
+    name.startsWith('delete_')
+  )
+    return 'Edited files'
+  if (
+    name.startsWith('execute_') ||
+    name.startsWith('format_') ||
+    name.startsWith('lint_')
+  )
+    return 'Ran project checks'
+  return `Used ${item.name.replaceAll('_', ' ')}`
+}
+
+const ActionGroup = (props: {
+  items: ActionItem[]
+  isDone: boolean
+  children: ReactNode
+}) => {
+  const [isOpen, setIsOpen] = useState(true)
+
+  if (props.items.length === 1 && props.items[0].kind === 'tool') {
+    return <>{props.children}</>
+  }
+
+  const skillCount = props.items.filter(
+    (item) => item.kind === 'tool' && item.name === 'activate_skill'
+  ).length
+  const labels = [...new Set(props.items.map(actionLabel))].map((label) =>
+    label === 'Activated skills'
+      ? `Activated ${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}`
+      : label
+  )
+  const summary = labels
+    .slice(0, 3)
+    .map((label, index) =>
+      index === 0 ? label : label[0].toLowerCase() + label.slice(1)
+    )
+    .join(', ')
+  const outcome = props.items.some(
+    (item) => item.kind === 'tool' && item.ok === false
+  )
+    ? ' · Failed'
+    : props.isDone &&
+        props.items.some(
+          (item) => item.kind === 'tool' && item.status === 'started'
+        )
+      ? ' · Stopped'
+      : ''
+
+  return (
+    <details
+      className="group/actions py-1"
+      open={isOpen}
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-chalkboard-70 dark:text-chalkboard-30 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true">
+          <CustomIcon name="gear" className="h-4 w-4 shrink-0" />
+        </span>
+        <span className="min-w-0 truncate">
+          {summary}
+          {labels.length > 3 ? ', ...' : ''}
+          {outcome}
+        </span>
+        <span aria-hidden="true" className="ml-auto">
+          <CustomIcon
+            name="caretDown"
+            className="h-4 w-4 shrink-0 opacity-60 transition-transform group-open/actions:rotate-180"
+          />
+        </span>
+      </summary>
+      <div className="pl-6 pt-1">{props.children}</div>
+    </details>
+  )
+}
+
 export const End = () => {
   return (
     <ThoughtContainer>
@@ -372,11 +555,76 @@ const bytesToDataUrl = (data: number[], mimetype: string): string => {
   return URL.createObjectURL(blob)
 }
 
+export const isExportDownloadFile = (file: MlCopilotFile): boolean => {
+  return file.metadata?.export_format !== undefined
+}
+
 /**
- * Check if a mimetype is an image type
+ * If attachment is unavailable, backend api sends an empty file placeholder
+ * with an error label in the metadata as "zoo_replay_error: attachment_unavailable"
  */
-const isImageMimetype = (mimetype: string): boolean => {
-  return mimetype.startsWith('image/')
+const isReplayAttachmentUnavailable = (file: MlCopilotFile): boolean => {
+  return (
+    file.metadata?.[REPLAY_ATTACHMENT_ERROR_KEY] ===
+    REPLAY_ATTACHMENT_UNAVAILABLE
+  )
+}
+
+/**
+ * Component for displaying an empty attachment, which is what backend returns
+ * when an attachment is unavailable
+ */
+const UnavailableFileItem = (props: { file: MlCopilotFile }) => {
+  return (
+    <div
+      role="status"
+      className="flex w-full flex-row items-center gap-2 rounded p-2 text-left text-chalkboard-70 dark:text-chalkboard-40"
+      aria-label={`${props.file.name}: Attachment unavailable`}
+    >
+      <CustomIcon
+        name="triangleExclamation"
+        className="h-5 w-5 flex-shrink-0"
+      />
+      <span className="min-w-0 flex-1 truncate text-sm">{props.file.name}</span>
+      <span className="flex-shrink-0 text-xs">Attachment unavailable</span>
+    </div>
+  )
+}
+
+type AttachmentFetchProps = {
+  attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
+}
+
+const AttachmentFetchItem = (props: {
+  file: MlCopilotFile
+  attachmentRef: AttachmentRef
+  fetchState?: ZookeeperAttachmentFetchState
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
+}) => {
+  const isLoading = props.fetchState?.status === 'loading'
+  const isError = props.fetchState?.status === 'error'
+  const action = isLoading
+    ? 'Loading attachment'
+    : isError
+      ? 'Retry attachment'
+      : 'Load attachment'
+
+  return (
+    <button
+      type="button"
+      className="flex w-full flex-row items-center gap-2 rounded p-2 text-left hover:bg-chalkboard-20 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-chalkboard-90"
+      aria-label={`${props.file.name}: ${action}`}
+      disabled={isLoading || props.onFetchAttachment === undefined}
+      onClick={() => props.onFetchAttachment?.(props.attachmentRef)}
+    >
+      <CustomIcon name="file" className="h-5 w-5 flex-shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-sm">{props.file.name}</span>
+      <span className="flex-shrink-0 text-xs text-chalkboard-70 dark:text-chalkboard-40">
+        {isLoading ? 'Loading…' : isError ? 'Retry' : 'Load'}
+      </span>
+    </button>
+  )
 }
 
 /**
@@ -396,7 +644,8 @@ const ImageFileItem = (props: {
         onClick={() =>
           props.url && props.onDownload(props.url, props.file.name)
         }
-        className="flex flex-row gap-2 items-center cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-90 p-2 rounded transition-colors text-left w-full"
+        type="button"
+        className="flex w-full cursor-pointer flex-row items-center gap-2 rounded p-2 text-left hover:bg-2"
         title={`Click to download ${props.file.name}`}
       >
         <CustomIcon name="file" className="w-5 h-5 flex-shrink-0" />
@@ -407,43 +656,82 @@ const ImageFileItem = (props: {
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-chalkboard-70 dark:text-chalkboard-40">
-        {props.file.name}
-      </span>
-      <button
-        onClick={() => props.onDownload(props.url!, props.file.name)}
-        className="cursor-pointer hover:opacity-80 transition-opacity text-left"
-        title={`Click to download ${props.file.name}`}
+    <div className="flex max-w-full min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="truncate text-xs text-2">{props.file.name}</span>
+        <button
+          type="button"
+          onClick={() =>
+            props.url && props.onDownload(props.url, props.file.name)
+          }
+          className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs hover:bg-2"
+          aria-label={`Download ${props.file.name}`}
+        >
+          <CustomIcon name="download" className="h-4 w-4" />
+          Download
+        </button>
+      </div>
+      <ZookeeperAttachment
+        file={props.file}
+        className="m-0 w-fit max-w-full cursor-zoom-in overflow-hidden rounded border b-4 bg-transparent p-0 text-left hover:opacity-80"
       >
         <img
           src={props.url}
           alt={props.file.name}
-          className="max-w-full h-auto rounded border border-chalkboard-30 dark:border-chalkboard-80"
+          className="block h-auto max-w-full"
           onError={() => setImageError(true)}
         />
-      </button>
+      </ZookeeperAttachment>
     </div>
   )
 }
 
-export const FilesSnapshot = (props: {
-  files: MlCopilotFile[]
-}) => {
-  const [objectUrls, setObjectUrls] = useState<string[]>([])
+const FileList = (props: { files: MlCopilotFile[] } & AttachmentFetchProps) => {
+  const [objectUrls, setObjectUrls] = useState<Array<string | undefined>>([])
+
+  const resolvedFiles = useMemo(
+    () =>
+      props.files.map((file) => {
+        const attachmentRef = file.attachment_ref
+        if (!attachmentRef) return file
+
+        const fetchState =
+          props.attachmentFetches?.[getZookeeperAttachmentKey(attachmentRef)]
+        return fetchState?.status === 'loaded' ? fetchState.file : file
+      }),
+    [props.attachmentFetches, props.files]
+  )
+
+  // Hashes identify loaded bytes; inline files fall back to their contents.
+  const contentKey = JSON.stringify(
+    resolvedFiles.map((file) => [
+      file.attachment_ref?.content_hash ?? file.data,
+      file.mimetype,
+      file.data.length > 0,
+      isReplayAttachmentUnavailable(file),
+    ])
+  )
 
   useEffect(() => {
     // Create object URLs for all files
-    const urls = props.files.map((file) =>
-      bytesToDataUrl(file.data, file.mimetype)
+    const urls = resolvedFiles.map((file) =>
+      isReplayAttachmentUnavailable(file) || file.data.length === 0
+        ? undefined
+        : bytesToDataUrl(file.data, file.mimetype)
     )
     setObjectUrls(urls)
 
     // Cleanup object URLs when component unmounts
     return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url))
+      urls.forEach((url) => {
+        if (url) {
+          URL.revokeObjectURL(url)
+        }
+      })
     }
-  }, [props.files])
+    // The key covers every file value used to create or skip an object URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentKey])
 
   const handleDownload = (url: string, filename: string) => {
     const link = document.createElement('a')
@@ -454,13 +742,88 @@ export const FilesSnapshot = (props: {
     document.body.removeChild(link)
   }
 
-  const imageFiles = props.files.filter((file) =>
+  const fileItems = resolvedFiles.map((file, index) => ({ file, index }))
+  const imageFiles = fileItems.filter(({ file }) =>
     isImageMimetype(file.mimetype)
   )
-  const otherFiles = props.files.filter(
-    (file) => !isImageMimetype(file.mimetype)
+  const otherFiles = fileItems.filter(
+    ({ file }) => !isImageMimetype(file.mimetype)
   )
 
+  const attachmentFetchItem = (index: number) => {
+    const originalFile = props.files[index]
+    const attachmentRef = originalFile.attachment_ref
+    if (!attachmentRef || originalFile.data.length > 0) return null
+
+    const fetchState =
+      props.attachmentFetches?.[getZookeeperAttachmentKey(attachmentRef)]
+    if (fetchState?.status === 'loaded') return null
+
+    return (
+      <AttachmentFetchItem
+        key={`${originalFile.name}-${index}`}
+        file={originalFile}
+        attachmentRef={attachmentRef}
+        fetchState={fetchState}
+        onFetchAttachment={props.onFetchAttachment}
+      />
+    )
+  }
+
+  return (
+    <div className="flex max-w-full min-w-0 flex-col gap-3">
+      {imageFiles.map(({ file, index }) => {
+        if (isReplayAttachmentUnavailable(file)) {
+          return (
+            <UnavailableFileItem key={`${file.name}-${index}`} file={file} />
+          )
+        }
+        const fetchItem = attachmentFetchItem(index)
+        if (fetchItem) return fetchItem
+
+        const url = objectUrls[index]
+        return (
+          <ImageFileItem
+            key={`${file.name}-${index}`}
+            file={file}
+            url={url}
+            onDownload={handleDownload}
+          />
+        )
+      })}
+      {otherFiles.map(({ file, index }) => {
+        if (isReplayAttachmentUnavailable(file)) {
+          return (
+            <UnavailableFileItem key={`${file.name}-${index}`} file={file} />
+          )
+        }
+        const fetchItem = attachmentFetchItem(index)
+        if (fetchItem) return fetchItem
+
+        const url = objectUrls[index]
+        return (
+          <button
+            key={`${file.name}-${index}`}
+            onClick={() => url && handleDownload(url, file.name)}
+            className="flex flex-row gap-2 items-center cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-90 p-2 rounded text-left w-full"
+            title={`Click to download ${file.name}`}
+          >
+            <CustomIcon name="file" className="w-5 h-5 flex-shrink-0" />
+            <span className="text-sm truncate">{file.name}</span>
+            <CustomIcon
+              name="download"
+              className="w-4 h-4 ml-auto flex-shrink-0"
+            />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export const FilesSnapshot = (
+  props: { files: MlCopilotFile[] } & AttachmentFetchProps
+) => {
   return (
     <ThoughtContainer
       heading={
@@ -472,42 +835,31 @@ export const FilesSnapshot = (props: {
       }
     >
       {/* Using a custom content wrapper without height restriction for images */}
-      <div className="pt-4 pb-4 border-l pl-5 ml-3 b-3">
-        <div className="flex flex-col gap-3">
-          {imageFiles.map((file, index) => {
-            const fileIndex = props.files.indexOf(file)
-            const url = objectUrls[fileIndex]
-            return (
-              <ImageFileItem
-                key={index}
-                file={file}
-                url={url}
-                onDownload={handleDownload}
-              />
-            )
-          })}
-          {otherFiles.map((file, index) => {
-            const fileIndex = props.files.indexOf(file)
-            const url = objectUrls[fileIndex]
-            return (
-              <button
-                key={`other-${index}`}
-                onClick={() => url && handleDownload(url, file.name)}
-                className="flex flex-row gap-2 items-center cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-90 p-2 rounded transition-colors text-left w-full"
-                title={`Click to download ${file.name}`}
-              >
-                <CustomIcon name="file" className="w-5 h-5 flex-shrink-0" />
-                <span className="text-sm truncate">{file.name}</span>
-                <CustomIcon
-                  name="download"
-                  className="w-4 h-4 ml-auto flex-shrink-0"
-                />
-              </button>
-            )
-          })}
-        </div>
+      <div className="min-w-0 max-w-full pt-4 pb-4 border-l pl-5 ml-3 b-3">
+        <FileList
+          files={props.files}
+          attachmentFetches={props.attachmentFetches}
+          onFetchAttachment={props.onFetchAttachment}
+        />
       </div>
     </ThoughtContainer>
+  )
+}
+
+export const ExportDownloadFiles = (
+  props: { files: MlCopilotFile[] } & AttachmentFetchProps
+) => {
+  return (
+    <div
+      className="mt-3 min-w-0 max-w-full rounded-sm border b-4"
+      data-testid="ml-response-download-files"
+    >
+      <FileList
+        files={props.files}
+        attachmentFetches={props.attachmentFetches}
+        onFetchAttachment={props.onFetchAttachment}
+      />
+    </div>
   )
 }
 
@@ -522,7 +874,7 @@ const fromDataToComponent = (
     key?: string | number
     setAnyRowCollapse: React.Dispatch<React.SetStateAction<IRowCollapse[]>>
     keyIndex: number
-  }
+  } & AttachmentFetchProps
 ) => {
   if ('reasoning' in thought) {
     const type = thought.reasoning.type
@@ -650,23 +1002,75 @@ const fromDataToComponent = (
         )
       }
 
-      default:
-        const _ex: never = type
+      case 'created_project_file': {
+        return (
+          <GeneratedKclCode
+            key={options.key}
+            operation={EGeneratedKclCode.Created}
+            filename={thought.reasoning.file_name}
+            code={thought.reasoning.content}
+            label="Project File"
+            setAnyRowCollapse={options.setAnyRowCollapse}
+            keyIndex={options.keyIndex}
+          />
+        )
+      }
+
+      case 'updated_project_file': {
+        return (
+          <GeneratedKclCode
+            key={options.key}
+            operation={EGeneratedKclCode.Updated}
+            filename={thought.reasoning.file_name}
+            code={thought.reasoning.content}
+            label="Project File"
+            setAnyRowCollapse={options.setAnyRowCollapse}
+            keyIndex={options.keyIndex}
+          />
+        )
+      }
+
+      case 'deleted_project_file': {
+        return (
+          <GeneratedKclCode
+            key={options.key}
+            operation={EGeneratedKclCode.Deleted}
+            filename={thought.reasoning.file_name}
+            code={undefined}
+            label="Project File"
+            setAnyRowCollapse={options.setAnyRowCollapse}
+            keyIndex={options.keyIndex}
+          />
+        )
+      }
     }
   }
 
   if ('files' in thought) {
-    return <FilesSnapshot key={options.key} files={thought.files.files} />
+    const reasoningFiles = thought.files.files.filter(
+      (file) => !isExportDownloadFile(file)
+    )
+    return reasoningFiles.length > 0 ? (
+      <FilesSnapshot
+        key={options.key}
+        files={reasoningFiles}
+        attachmentFetches={options.attachmentFetches}
+        onFetchAttachment={options.onFetchAttachment}
+      />
+    ) : null
   }
 
   return null
 }
 
-export const Thinking = (props: {
-  thoughts?: MlCopilotServerMessage[]
-  isDone: boolean
-  onlyShowImmediateThought: boolean
-}) => {
+export const Thinking = (
+  props: {
+    thoughts?: MlCopilotServerMessage[]
+    isDone: boolean
+    onlyShowImmediateThought: boolean
+    activityNotice?: ReactElement
+  } & AttachmentFetchProps
+) => {
   const refViewFull = useRef<HTMLDivElement>(null)
   const isProgrammaticScrollRef = useRef(false)
   const userHasInteractedWithPaneRef = useRef(false)
@@ -681,8 +1085,17 @@ export const Thinking = (props: {
 
   const reasoningThoughts =
     props.thoughts?.filter((x: MlCopilotServerMessage) => {
-      return 'reasoning' in x || 'files' in x
+      return (
+        ('activity' in x && parseZookeeperActivity(x) !== undefined) ||
+        'reasoning' in x ||
+        ('files' in x &&
+          x.files.files.some((file) => !isExportDownloadFile(file)))
+      )
     }) ?? []
+  const activityItems = collectActivityItems(reasoningThoughts)
+  const hasStructuredActivity = activityItems.some(
+    (item) => item.kind !== 'legacy'
+  )
 
   // Resume reasoning autoscroll when a new prompt is sent
   useEffect(() => {
@@ -728,7 +1141,7 @@ export const Thinking = (props: {
       isProgrammaticScrollRef.current = true
       refViewFull.current.scrollTo({
         top: refViewFull.current.scrollHeight,
-        behavior: 'smooth',
+        behavior: 'instant',
       })
     })
   }, [
@@ -745,41 +1158,143 @@ export const Thinking = (props: {
     )
   }
 
-  const componentThoughts = reasoningThoughts.map((thought, index: number) => {
-    return fromDataToComponent(thought, {
-      key: index,
-      setAnyRowCollapse,
-      keyIndex: index,
-    })
-  })
+  // Structured activity replaces the old progress text and model summary.
+  // Retain file and other rich artifacts, and keep old conversations unchanged.
+  const displayedItems = hasStructuredActivity
+    ? activityItems.flatMap((item): ActivityItem[] => {
+        if (item.kind !== 'legacy' || !('reasoning' in item.message)) {
+          return [item]
+        }
+        const warningText = legacyAttachmentWarningText(item.message)
+        if (warningText !== undefined)
+          return [{ kind: 'warning', text: warningText }]
+        const reasoning = item.message.reasoning
+        return reasoning.type === 'text' || reasoning.type === 'markdown'
+          ? []
+          : [item]
+      })
+    : activityItems
+  const sections = hasStructuredActivity
+    ? groupActivityItems(displayedItems)
+    : undefined
+  const componentThoughts: (ReactElement | null)[] = sections
+    ? sections.map((section, sectionIndex) => {
+        if (section.kind === 'commentary') {
+          return (
+            <div key={sectionIndex} className="py-1">
+              <MarkdownText text={section.text} />
+            </div>
+          )
+        }
+        if (section.kind === 'warning') {
+          return (
+            <div
+              key={sectionIndex}
+              role="note"
+              className="my-2 flex items-start gap-2 rounded bg-chalkboard-20 px-2 py-1.5 text-chalkboard-70 dark:bg-chalkboard-80 dark:text-chalkboard-30"
+            >
+              <CustomIcon
+                name="triangleExclamation"
+                className="mt-0.5 h-4 w-4 shrink-0"
+              />
+              <span>{section.text}</span>
+            </div>
+          )
+        }
+        return (
+          <ActionGroup
+            key={`${section.startIndex}-${sectionIndex}`}
+            items={section.items}
+            isDone={props.isDone}
+          >
+            {section.items.map((item, actionIndex) =>
+              item.kind === 'tool' ? (
+                <ToolActivityRow
+                  key={`${item.call_id}-${actionIndex}`}
+                  tool={item}
+                  isDone={props.isDone}
+                />
+              ) : (
+                fromDataToComponent(item.message, {
+                  key: actionIndex,
+                  setAnyRowCollapse,
+                  keyIndex: section.startIndex + actionIndex,
+                  attachmentFetches: props.attachmentFetches,
+                  onFetchAttachment: props.onFetchAttachment,
+                })
+              )
+            )}
+          </ActionGroup>
+        )
+      })
+    : displayedItems.map((item, index) => {
+        if (item.kind !== 'legacy') return null
+        return fromDataToComponent(item.message, {
+          key: index,
+          setAnyRowCollapse,
+          keyIndex: index,
+          attachmentFetches: props.attachmentFetches,
+          onFetchAttachment: props.onFetchAttachment,
+        })
+      })
 
-  if (props.isDone) {
+  if (props.isDone && !hasStructuredActivity) {
     componentThoughts.push(<End key={reasoningThoughts.length} />)
   }
+  if (props.activityNotice) {
+    const firstCommentaryIndex =
+      sections?.findIndex((section) => section.kind === 'commentary') ?? -1
+    componentThoughts.splice(firstCommentaryIndex + 1, 0, props.activityNotice)
+  }
 
-  const lastTextualThought = reasoningThoughts.findLast(
-    (thought) => 'reasoning' in thought && thought.reasoning.type === 'text'
+  const lastCommentary = activityItems.findLast(
+    (item) => item.kind === 'commentary'
+  )
+  const lastTool = activityItems.findLast((item) => item.kind === 'tool')
+  const lastImmediateThought = reasoningThoughts.findLast(
+    (thought) =>
+      'reasoning' in thought &&
+      (thought.reasoning.type === 'text' ||
+        thought.reasoning.type === 'markdown')
   )
 
-  const componentLastGenericThought = (
-    <Generic
-      content={
-        lastTextualThought !== undefined &&
-        'reasoning' in lastTextualThought &&
-        lastTextualThought.reasoning.type === 'text'
-          ? lastTextualThought.reasoning.content
-          : ''
-      }
-    />
-  )
+  const isImmediateThinking =
+    lastImmediateThought !== undefined &&
+    'reasoning' in lastImmediateThought &&
+    lastImmediateThought.reasoning.type === 'markdown'
+  const immediateThoughtContent =
+    lastImmediateThought !== undefined &&
+    'reasoning' in lastImmediateThought &&
+    lastImmediateThought.reasoning.type === 'text'
+      ? lastImmediateThought.reasoning.content
+      : ''
+  const componentLastGenericThought =
+    lastCommentary?.kind === 'commentary' ? (
+      <Generic content={lastCommentary.text} />
+    ) : lastTool?.kind === 'tool' ? (
+      <Generic
+        content={`${lastTool.status === 'started' ? 'Running' : 'Finished'} ${lastTool.name.replaceAll('_', ' ')}`}
+      />
+    ) : isImmediateThinking ? (
+      <div className="flex flex-row items-center gap-2">
+        <CustomIcon name="brain" className="w-6 h-6" />
+        <Generic content="Thinking" />
+      </div>
+    ) : (
+      <Generic content={immediateThoughtContent} />
+    )
 
   const ViewFull = (
     <div
       data-testid="ml-response-thinking-view"
       ref={refViewFull}
       role="region"
-      style={{ maxHeight: '20lh' }}
-      className={`relative select-text overflow-auto text-2 text-xs bg-1 b-4 rounded-md pl-2 pr-2 pt-4 pb-6 border shadow-md ${!userHasManuallyScrolled ? 'scrollbar-hide' : ''}`}
+      style={hasStructuredActivity ? undefined : { maxHeight: '20lh' }}
+      className={
+        hasStructuredActivity
+          ? 'relative select-text overflow-visible text-2 text-xs bg-2 rounded-md px-3 py-2'
+          : `relative select-text overflow-auto text-2 text-xs bg-1 b-4 rounded-md pl-2 pr-2 pt-4 pb-6 border shadow-md ${!userHasManuallyScrolled ? 'scrollbar-hide' : ''}`
+      }
       onScroll={onReasoningScroll}
       onWheel={onReasoningPaneInteraction}
       onTouchStart={onReasoningPaneInteraction}
@@ -787,7 +1302,7 @@ export const Thinking = (props: {
       onKeyDown={onReasoningPaneInteraction}
     >
       {componentThoughts.length > 0 ? componentThoughts : <PlaceholderLine />}
-      {anyRowCollapse.length > 0 && (
+      {!hasStructuredActivity && anyRowCollapse.length > 0 && (
         <button
           className="absolute flex justify-center items-center flex-none bottom-8 right-3 bg-chalkboard-10/80 dark:bg-chalkboard-100/50 hover:bg-chalkboard-10 dark:hover:bg-chalkboard-100 "
           onClick={collapseAndClearAllRows}

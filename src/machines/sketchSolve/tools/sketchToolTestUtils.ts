@@ -1,12 +1,14 @@
-import { vi } from 'vitest'
 import type {
-  SceneGraphDelta,
   ApiObject,
+  SceneGraphDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type RustContext from '@src/lib/rustContext'
 import type { KclManager } from '@src/lang/KclManager'
+import { emptyOperationsByModule } from '@src/lang/wasm'
+import type RustContext from '@src/lib/rustContext'
+import { createSettings } from '@src/lib/settings/initialSettings'
 import { Themes } from '@src/lib/theme'
+import { vi } from 'vitest'
 
 /**
  * Helper to create a minimal valid SceneGraphDelta for testing
@@ -35,6 +37,7 @@ export function createSceneGraphDelta(
         project_directory: null,
         current_file: null,
         fixed_size_grid: true,
+        geometry_only: false,
       },
       sketch_mode: null,
     },
@@ -43,10 +46,13 @@ export function createSceneGraphDelta(
     exec_outcome: {
       issues: [],
       variables: {},
-      operations: [],
+      operations: emptyOperationsByModule(),
       artifactGraph: { map: {}, itemCount: 0 },
+      namedViews: null,
       filenames: {},
       defaultPlanes: null,
+      refactorMetadata: [],
+      engineSceneGeneration: 0,
     },
   }
 }
@@ -95,10 +101,12 @@ export function createLineApiObject({
   id,
   start,
   end,
+  owner,
 }: {
   id: number
   start: number
   end: number
+  owner?: number
 }): ApiObject {
   return {
     id,
@@ -108,6 +116,7 @@ export function createLineApiObject({
         type: 'Line',
         start,
         end,
+        owner,
         ctor: {
           type: 'Line',
           start: {
@@ -138,11 +147,13 @@ export function createArcApiObject({
   center,
   start,
   end,
+  direction,
 }: {
   id: number
   center: number
   start: number
   end: number
+  direction?: 'ccw' | 'cw'
 }): ApiObject {
   return {
     id,
@@ -170,6 +181,7 @@ export function createArcApiObject({
         },
         ctor_applicable: false,
         construction: false,
+        direction,
       },
     },
     label: '',
@@ -184,12 +196,14 @@ export function createArcApiObject({
  */
 export function createCircleApiObject({
   id,
-  center,
   start,
+  center = start,
+  radius = 10,
 }: {
   id: number
-  center: number
   start: number
+  center?: number
+  radius?: number
 }): ApiObject {
   return {
     id,
@@ -197,18 +211,53 @@ export function createCircleApiObject({
       type: 'Segment',
       segment: {
         type: 'Circle',
-        center,
         start,
+        center,
         ctor: {
           type: 'Circle',
+          start: {
+            x: { type: 'Var', value: radius, units: 'Mm' },
+            y: { type: 'Var', value: 0, units: 'Mm' },
+          },
           center: {
             x: { type: 'Var', value: 0, units: 'Mm' },
             y: { type: 'Var', value: 0, units: 'Mm' },
           },
-          start: {
+        },
+        ctor_applicable: false,
+        construction: false,
+      },
+    },
+    label: '',
+    comments: '',
+    artifact_id: '0',
+    source: { type: 'Simple', range: [0, 0, 0], node_path: null },
+  }
+}
+
+export function createControlPointSplineApiObject({
+  id,
+  controls,
+  degree = Math.min(3, Math.max(1, controls.length - 1)),
+}: {
+  id: number
+  controls: number[]
+  degree?: number
+}): ApiObject {
+  return {
+    id,
+    kind: {
+      type: 'Segment',
+      segment: {
+        type: 'ControlPointSpline',
+        controls,
+        degree,
+        ctor: {
+          type: 'ControlPointSpline',
+          points: controls.map(() => ({
             x: { type: 'Var', value: 0, units: 'Mm' },
             y: { type: 'Var', value: 0, units: 'Mm' },
-          },
+          })),
           construction: false,
         },
         ctor_applicable: false,
@@ -239,18 +288,21 @@ export function createMockSceneInfra(): SceneInfra {
 }
 
 export function createMockRustContext(): RustContext {
+  const settings = createSettings()
   return {
+    prepareForSketchInsertion: vi.fn().mockResolvedValue(undefined),
     addSegment: vi.fn(),
     addConstraint: vi.fn(),
     chainSegment: vi.fn(),
     editSegments: vi.fn(),
+    editAngleConstraint: vi.fn(),
+    editDistanceConstraint: vi.fn(),
+    editDistanceConstraintLabelPosition: vi.fn(),
     deleteObjects: vi.fn(),
     settingsActor: {
       send: vi.fn(),
       getSnapshot: vi.fn(() => ({
-        context: {
-          app: {},
-        },
+        context: settings,
       })),
     },
   } as unknown as RustContext

@@ -1,7 +1,7 @@
-import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-import noopfs, { type NoopFSOptions } from '@src/lib/fs-zds/noopfs'
 import electronfs, { type ElectronFSOptions } from '@src/lib/fs-zds/electronfs'
+import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import nodefs, { type NodeFSOptions } from '@src/lib/fs-zds/nodefs'
+import noopfs, { type NoopFSOptions } from '@src/lib/fs-zds/noopfs'
 import opfs, { type OPFSOptions } from '@src/lib/fs-zds/opfs'
 
 declare global {
@@ -62,7 +62,7 @@ export const moduleFsViaObject = async (
 }
 
 export const moduleFsViaWindow = async (backing: StorageBacking) => {
-  window['fsZds'] = STORAGE_IMPL[backing.type]
+  window.fsZds = STORAGE_IMPL[backing.type]
 }
 
 export const moduleFsViaModuleImport = async (backing: StorageBacking) => {
@@ -73,6 +73,8 @@ export const moduleFsViaModuleImport = async (backing: StorageBacking) => {
   const impl = await moduleFsViaObject(backing)
 
   // Do not destroy the reference, but instead, reassign some of its properties.
+  delete _impl.isSameEntry
+  delete _impl.readFileBounded
   Object.assign(_impl, impl)
 
   // ts can't know if this is actually an fs backing even right after the

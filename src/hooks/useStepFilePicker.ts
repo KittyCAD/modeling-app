@@ -1,13 +1,16 @@
-import { useRef } from 'react'
+import fsZds from '@src/lib/fs-zds'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
 
-import fsZds from '@src/lib/fs-zds'
-
-export function useStepFilePicker(onFileSelected: (file: File) => void) {
+export function useStepFilePicker(
+  onFileSelected: (file: File) => void,
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
+) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pickerOpen = useRef(false)
 
-  const pickFile = async () => {
+  const pickFile = useCallback(async () => {
     const electron = window.electron
     if (!electron) {
       if (fileInputRef.current) {
@@ -17,7 +20,9 @@ export function useStepFilePicker(onFileSelected: (file: File) => void) {
       return
     }
 
-    if (pickerOpen.current) return
+    if (pickerOpen.current) {
+      return
+    }
     pickerOpen.current = true
     try {
       const result = await electron.open({
@@ -26,9 +31,13 @@ export function useStepFilePicker(onFileSelected: (file: File) => void) {
         filters: [{ name: 'STEP models', extensions: ['step', 'stp'] }],
       })
       const filePath = result.filePaths?.[0]
-      if (result.canceled || !filePath) return
+      if (result.canceled || !filePath) {
+        return
+      }
 
-      const bytes = await fsZds.readFile(filePath)
+      const bytes = await fileOperations.readFile(filePath, {
+        maxBytes: 64 * 1024 * 1024,
+      })
       onFileSelected(
         new File([new Uint8Array(bytes)], fsZds.basename(filePath))
       )
@@ -39,7 +48,7 @@ export function useStepFilePicker(onFileSelected: (file: File) => void) {
       // Canceling, failing, and selecting all allow the next click to reopen.
       pickerOpen.current = false
     }
-  }
+  }, [onFileSelected, fileOperations])
 
   return { fileInputRef, pickFile }
 }

@@ -20,8 +20,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 0.11249999999999999,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "color": {
@@ -33,8 +35,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 20.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "grateDepth": {
@@ -42,8 +46,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 10.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "grateThickness": {
@@ -51,8 +57,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 0.09,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "height": {
@@ -60,8 +68,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 51.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "metalness": {
@@ -69,8 +79,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 40.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "roughness": {
@@ -78,57 +90,21 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 30.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
-  },
-  "seg12": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg12"
-  },
-  "seg13": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg13"
-  },
-  "seg21": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg21"
-  },
-  "seg22": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg22"
-  },
-  "seg23": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg23"
-  },
-  "seg24": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg24"
-  },
-  "seg25": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg25"
-  },
-  "seg26": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "seg26"
   },
   "tubeBend": {
     "type": "Number",
     "value": 2.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "tubeDiameter": {
@@ -136,8 +112,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 1.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "wheelDiameter": {
@@ -145,8 +123,10 @@ description: Variables in memory after executing hand-trolley.kcl
     "value": 10.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   }
 }

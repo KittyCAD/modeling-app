@@ -1,173 +1,222 @@
 // Wind Turbine Blade
-// A wind turbine blade is a curved airfoil-shaped propeller that captures wind energy and converts it into rotational motion, ultimately driving a generator to produce electricity. These blades are typically made of composite materials like fiberglass or carbon fiber for strength and durability, and are designed to maximize efficiency in capturing the wind's kinetic energy. Most modern wind turbines use root inserts or a T-bolt connection to join the blade to the pitch bearing. The root insert is a metal bushing imbedded within the laminate
-// Categories: Construction
+// A 52 m hollow composite blade with sixteen root inserts for its pitch-bearing interface.
+// Categories: Industrial & Manufacturing; Mechanical Components
 
-// Set Units
-@settings(defaultLengthUnit = m)
+@settings(defaultLengthUnit = m, kclVersion = 2.0, experimentalFeatures = allow)
 
-// Define parameters
 interfaceDiameter = 1.5
 bladeLength = 52
 wallThickness = 0.2
 
-// Model the base of the turbine blade
-baseExtrude = startSketchOn(YZ)
-  |> circle(center = [0, 0], radius = interfaceDiameter / 2)
-  |> subtract2d(tool = circle(center = [0, 0], radius = interfaceDiameter / 2 - wallThickness))
-  |> extrude(length = 1)
+// Hollow root sleeve with the sixteen interface bores removed.
+rootSketch = sketch(on = YZ) {
+  outer = circle(start = [var 0.75m, var 0m], center = [var 0m, var 0m])
+  inner = circle(start = [var 0.55m, var 0m], center = [var 0m, var 0m])
+}
+rootSleeveBlank = extrude(region(segments = [rootSketch.outer]), length = 1)
+interfaceHoleSketch = sketch(on = YZ) {
+  hole = circle(start = [var 0.7m, var 0m], center = [var 0.65m, var 0m])
+}
+interfaceHole = extrude(region(segments = [interfaceHoleSketch.hole]), length = 0.75)
+interfaceHoles = patternCircular3d(
+  interfaceHole,
+  instances = 16,
+  axis = X,
+  center = [0, 0, 0],
+  arcDegrees = 360deg,
+  rotateDuplicates = false,
+)
+rootSleeve = subtract(rootSleeveBlank, tools = [interfaceHoles])
 
-// Create an interface on the base of the turbine blade
-interfaceClearance = startSketchOn(baseExtrude, face = START)
-  |> circle(
-       center = [
-         (interfaceDiameter - wallThickness) / 2,
-         0
-       ],
-       radius = 50mm,
-     )
-  |> patternCircular2d(
-       instances = 16,
-       center = [0, 0],
-       arcDegrees = 360,
-       rotateDuplicates = false,
-     )
-  |> extrude(length = -750mm)
-
-// Fill each interface hole with a metal insert nut
-insertNut = startSketchOn(XY)
-  |> startProfile(at = [
-       0,
-       (interfaceDiameter - wallThickness) / 2 + 50mm
-     ])
-  |> yLine(length = 25mm)
-  |> xLine(length = -5mm)
-  |> yLine(length = -30mm)
-  |> xLine(length = 600mm)
-  |> yLine(endAbsolute = profileStartY(%))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-  |> revolve(axis = {
-       direction = [1, 0],
-       origin = [
-         0,
-         (interfaceDiameter - wallThickness) / 2
-       ]
-     })
+// Copper insert nuts at the pitch-bearing interface.
+insertNutSketch = sketch(on = XY) {
+  line1 = line(start = [var 0m, var 0.7m], end = [var 0m, var 0.725m])
+  line2 = line(start = [var 0m, var 0.725m], end = [var -0.005m, var 0.725m])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var -0.005m, var 0.725m], end = [var -0.005m, var 0.695m])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -0.005m, var 0.695m], end = [var 0.595m, var 0.695m])
+  coincident([line3.end, line4.start])
+  line5 = line(start = [var 0.595m, var 0.695m], end = [var 0.595m, var 0.7m])
+  coincident([line4.end, line5.start])
+  line6 = line(start = [var 0.595m, var 0.7m], end = [var 0m, var 0.7m])
+  coincident([line5.end, line6.start])
+  coincident([line6.end, line1.start])
+}
+insertNut = revolve(
+  region(segments = [
+    insertNutSketch.line1,
+    insertNutSketch.line2
+  ]),
+  axis = {
+    direction = [1, 0],
+    origin = [0, 0.65]
+  },
+)
   |> patternCircular3d(
        instances = 16,
-       axis = [1, 0, 0],
+       axis = X,
        center = [0, 0, 0],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = false,
      )
   |> appearance(color = '#b87333')
 
-// Model a root insert at each interface nut
-rootInsert = startSketchOn(XY)
-  |> startProfile(at = [
-       0,
-       (interfaceDiameter - wallThickness) / 2 + 45mm
-     ])
-  |> xLine(length = 0.09)
-  |> tangentialArc(endAbsolute = [
-       0.5,
-       (interfaceDiameter - wallThickness) / 2 + 5mm
-     ])
-  |> yLine(length = -4.5mm)
-  |> xLine(length = -0.73)
-  |> yLine(length = 18mm)
-  |> xLine(length = 200mm)
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-  |> revolve(axis = {
-       direction = [1, 0],
-       origin = [
-         0,
-         (interfaceDiameter - wallThickness) / 2
-       ]
-     })
+// Steel laminate inserts surrounding the nuts.
+rootInsertSketch = sketch(on = XY) {
+  line1 = line(start = [var 0m, var 0.695m], end = [var 0.09m, var 0.695m])
+  arc1 = arc(start = [var 0.5m, var 0.655m], end = [var 0.09m, var 0.695m], center = [var 0.09m, var -1.42625m])
+  coincident([line1.end, arc1.end])
+  line2 = line(start = [var 0.5m, var 0.655m], end = [var 0.5m, var 0.6505m])
+  coincident([arc1.start, line2.start])
+  line3 = line(start = [var 0.5m, var 0.6505m], end = [var -0.23m, var 0.6505m])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -0.23m, var 0.6505m], end = [var -0.23m, var 0.6685m])
+  coincident([line3.end, line4.start])
+  line5 = line(start = [var -0.23m, var 0.6685m], end = [var -0.03m, var 0.6685m])
+  coincident([line4.end, line5.start])
+  line6 = line(start = [var -0.03m, var 0.6685m], end = [var 0m, var 0.695m])
+  coincident([line5.end, line6.start])
+  coincident([line6.end, line1.start])
+}
+rootInsert = revolve(
+  region(segments = [
+    rootInsertSketch.line1,
+    rootInsertSketch.arc1
+  ]),
+  axis = {
+    direction = [1, 0],
+    origin = [0, 0.65]
+  },
+)
   |> patternCircular3d(
        instances = 16,
-       axis = [1, 0, 0],
+       axis = X,
        center = [0, 0, 0],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = false,
      )
 
-// Create a sketch on the end of the base plate to begin the composite blade
-baseEnd = startSketchOn(offsetPlane(YZ, offset = 1))
-  |> circle(center = [0, 0], radius = interfaceDiameter / 2)
-  |> subtract2d(tool = circle(center = [0, 0], radius = 0.55))
-
-// Define a function to sketch the hollow airfoil section of a wind turbine blade
-fn fanBladeSketch(r1, offsetDistance, angle, armLength) {
-  d1 = r1 + armLength
-  airfoilCenter = startSketchOn(offsetPlane(YZ, offset = offsetDistance))
-    |> startProfile(at = [0, d1])
-    |> angledLine(angle = -90 + asin(r1 / d1), length = r1 / tan(asin(r1 / d1)))
-    |> tangentialArc(endAbsolute = polar(angle = -220, length = r1))
-    |> tangentialArc(endAbsolute = [profileStartX(%), profileStartY(%)])
-    |> close()
-    |> rotate(roll = angle)
-
-  r2 = r1 + wallThickness
-  d2 = d1 + wallThickness
-  fanBladeSketch = startSketchOn(offsetPlane(YZ, offset = offsetDistance))
-    |> startProfile(at = [0, d2])
-    |> angledLine(angle = -90 + asin(r2 / d2), length = r2 / tan(asin(r2 / d2)))
-    |> tangentialArc(endAbsolute = polar(angle = -220, length = r2))
-    |> tangentialArc(endAbsolute = [profileStartX(%), profileStartY(%)])
-    |> close()
-    |> subtract2d(tool = airfoilCenter)
-    |> rotate(roll = angle)
-
-  return fanBladeSketch
+// The hollow blade stations are inlined from the legacy airfoil function.
+// Coordinates already include the original -30 and -20 degree section twist.
+baseEndOuterSketch = sketch(on = offsetPlane(YZ, offset = 1)) {
+  outer = circle(start = [var 0.75m, var 0m], center = [var 0m, var 0m])
 }
-
-// Define a function to sketch she solid airfoil section of a wind turbine blade cap
-fn endCapSketch(r1, offsetDistance, angle, armLength) {
-  d1 = r1 + armLength
-  r2 = r1 + wallThickness
-  d2 = d1 + wallThickness
-  endCapSketch = startSketchOn(offsetPlane(YZ, offset = offsetDistance))
-    |> startProfile(at = [0, d2])
-    |> angledLine(angle = -90 + asin(r2 / d2), length = r2 / tan(asin(r2 / d2)))
-    |> tangentialArc(endAbsolute = polar(angle = -220, length = r2))
-    |> tangentialArc(endAbsolute = [profileStartX(%), profileStartY(%)])
-    |> close()
-    |> rotate(roll = angle)
-
-  return endCapSketch
+baseEndInnerSketch = sketch(on = offsetPlane(YZ, offset = 1)) {
+  inner = circle(start = [var 0.55m, var 0m], center = [var 0m, var 0m])
 }
+baseEndOuter = region(segments = [baseEndOuterSketch.outer])
+baseEndInner = region(segments = [baseEndInnerSketch.inner])
 
-// Use the defined functions to create a lofted wind turbine blade
-blade01 = fanBladeSketch(
-  r1 = interfaceDiameter / 2,
-  offsetDistance = bladeLength / 3,
-  angle = -30,
-  armLength = 1.4,
+blade01OuterSketch = sketch(on = offsetPlane(YZ, offset = bladeLength / 3)) {
+  outerLine = line(start = [var 1.175m, var 2.0351597m], end = [var 0.94452276m, var -0.10186633m])
+  outerBase = arc(start = [var -0.32491914m, var 0.89270799m], end = [var 0.94452276m, var -0.10186633m], center = [var 0m, var 0m])
+  coincident([outerLine.end, outerBase.end])
+  outerFlank = arc(start = [var -0.32491914m, var 0.89270799m], end = [var 1.175m, var 2.0351597m], center = [var -1.40944659m, var 3.87242268m])
+  coincident([outerBase.start, outerFlank.start])
+  coincident([outerFlank.end, outerLine.start])
+}
+blade01InnerSketch = sketch(on = offsetPlane(YZ, offset = bladeLength / 3)) {
+  innerLine = line(start = [var 1.075m, var 1.86195462m], end = [var 0.73953238m, var -0.12486734m])
+  innerBase = arc(start = [var -0.25651511m, var 0.70476947m], end = [var 0.73953238m, var -0.12486734m], center = [var 0m, var 0m])
+  coincident([innerLine.end, innerBase.end])
+  innerFlank = arc(start = [var -0.25651511m, var 0.70476947m], end = [var 1.075m, var 1.86195462m], center = [var -1.0985889m, var 3.0183482m])
+  coincident([innerBase.start, innerFlank.start])
+  coincident([innerFlank.end, innerLine.start])
+}
+blade01Outer = region(segments = [
+  blade01OuterSketch.outerLine,
+  blade01OuterSketch.outerBase,
+  blade01OuterSketch.outerFlank
+])
+blade01Inner = region(segments = [
+  blade01InnerSketch.innerLine,
+  blade01InnerSketch.innerBase,
+  blade01InnerSketch.innerFlank
+])
+blade02OuterSketch = sketch(on = offsetPlane(YZ, offset = bladeLength - 1)) {
+  outerLine = line(start = [var 0.46172719m, var 1.26858504m], end = [var 0.86291008m, var 0.39734897m])
+  outerBase = arc(start = [var -0.475m, var 0.82272413m], end = [var 0.86291008m, var 0.39734897m], center = [var 0m, var 0m])
+  coincident([outerLine.end, outerBase.end])
+  outerFlank = arc(start = [var 0.46172719m, var 1.26858504m], end = [var -0.475m, var 0.82272413m], center = [var 2.79680392m, var -4.84420648m])
+  coincident([outerLine.start, outerFlank.start])
+  coincident([outerFlank.end, outerBase.start])
+}
+blade02InnerSketch = sketch(on = offsetPlane(YZ, offset = bladeLength - 1)) {
+  innerLine = line(start = [var 0.39332316m, var 1.08064651m], end = [var 0.70155661m, var 0.26517601m])
+  innerBase = arc(start = [var -0.375m, var 0.64951905m], end = [var 0.70155661m, var 0.26517601m], center = [var 0m, var 0m])
+  coincident([innerLine.end, innerBase.end])
+  innerFlank = arc(start = [var 0.39332316m, var 1.08064651m], end = [var -0.375m, var 0.64951905m], center = [var 17.60196587m, var -30.48749919m])
+  coincident([innerBase.start, innerFlank.end])
+  coincident([innerFlank.start, innerLine.start])
+}
+blade02Outer = region(segments = [
+  blade02OuterSketch.outerLine,
+  blade02OuterSketch.outerBase,
+  blade02OuterSketch.outerFlank
+])
+blade02Inner = region(segments = [
+  blade02InnerSketch.innerLine,
+  blade02InnerSketch.innerBase,
+  blade02InnerSketch.innerFlank
+])
+bladeOuter = loft(
+  [
+    baseEndOuter,
+    blade01Outer,
+    blade02Outer
+  ],
+  bodyType = SURFACE,
 )
-blade02 = fanBladeSketch(
-  r1 = interfaceDiameter / 2,
-  offsetDistance = bladeLength - 1,
-  angle = -20,
-  armLength = 0.4,
+  |> appearance(color = '#ffffff')
+bladeInner = loft(
+  [
+    baseEndInner,
+    blade01Inner,
+    blade02Inner
+  ],
+  bodyType = SURFACE,
 )
-loft([baseEnd, blade01, blade02])
-  |> appearance(color = "#ffffff")
+  |> appearance(color = '#ffffff')
 
-// Use the defined functions to create a lofted end cap
-cap01 = endCapSketch(
-  r1 = interfaceDiameter / 2,
-  offsetDistance = bladeLength - 1,
-  angle = -20,
-  armLength = 0.4,
-)
-cap02 = endCapSketch(
-  r1 = 0.075,
-  offsetDistance = bladeLength,
-  angle = -20,
-  armLength = .1,
-)
-loft([cap01, cap02])
-  |> appearance(color = "#ffffff")
+cap01Sketch = sketch(on = offsetPlane(YZ, offset = bladeLength - 1)) {
+  outerLine = line(start = [var 0.46172719m, var 1.26858504m], end = [var 0.86291008m, var 0.39734897m])
+  outerBase = arc(start = [var -0.475m, var 0.82272413m], end = [var 0.86291008m, var 0.39734897m], center = [var 0m, var 0m])
+  coincident([outerLine.end, outerBase.end])
+  outerFlank = arc(start = [var 0.46172719m, var 1.26858504m], end = [var -0.475m, var 0.82272413m], center = [var 2.79680392m, var -4.84420648m])
+  coincident([outerBase.start, outerFlank.end])
+  coincident([outerFlank.start, outerLine.start])
+}
+cap01 = region(segments = [
+  cap01Sketch.outerLine,
+  cap01Sketch.outerBase,
+  cap01Sketch.outerFlank
+])
+cap02Sketch = sketch(on = offsetPlane(YZ, offset = bladeLength)) {
+  outerLine = line(start = [var 0.12825755m, var 0.35238473m], end = [var 0.2446628m, var 0.12555921m])
+  outerBase = arc(start = [var -0.1375m, var 0.23815699m], end = [var 0.2446628m, var 0.12555921m], center = [var 0m, var 0m])
+  coincident([outerLine.end, outerBase.end])
+  outerFlank = arc(start = [var 0.12825755m, var 0.35238473m], end = [var -0.1375m, var 0.23815699m], center = [var 0.47857957m, var -0.82892413m])
+  coincident([outerLine.start, outerFlank.start])
+  coincident([outerFlank.end, outerBase.start])
+}
+cap02 = region(segments = [
+  cap02Sketch.outerLine,
+  cap02Sketch.outerBase,
+  cap02Sketch.outerFlank
+])
+bladeCap = loft([cap01, cap02])
+  |> appearance(color = '#ffffff')
+
+hide(rootSketch)
+hide(interfaceHoleSketch)
+hide(insertNutSketch)
+hide(rootInsertSketch)
+hide(baseEndOuterSketch)
+hide(baseEndInnerSketch)
+hide(blade01OuterSketch)
+hide(blade01InnerSketch)
+hide(blade02OuterSketch)
+hide(blade02InnerSketch)
+hide(cap01Sketch)
+hide(cap02Sketch)

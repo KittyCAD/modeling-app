@@ -1,20 +1,60 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { MachineManager } from '@src/lib/MachineManager'
 import type {
   Command,
   CommandArgument,
   CommandArgumentWithName,
+  CommandReviewValidationDetails,
   KclCommandValue,
 } from '@src/lib/commandTypes'
-import { getCommandArgumentKclValuesOnly } from '@src/lib/commandUtils'
+import {
+  getCommandArgumentKclValuesOnly,
+  isModelingDialogCommand,
+} from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
-import type { MachineManager } from '@src/lib/MachineManager'
-import { err } from '@src/lib/trap'
+import { isErr } from '@src/lib/trap'
+import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import toast from 'react-hot-toast'
 import { assertEvent, assign, fromPromise, setup } from 'xstate'
 import type { ActorRefFrom } from 'xstate'
 
 export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
+
+type CommandSubmitPromise = PromiseLike<unknown>
+
+function isCommandSubmitPromise(
+  result: unknown
+): result is CommandSubmitPromise {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'then' in result &&
+    typeof result.then === 'function'
+  )
+}
+
+function handleCommandSubmitResult(commandName: string, result: unknown) {
+  if (!result) return
+
+  if (isCommandSubmitPromise(result)) {
+    Promise.resolve(result)
+      .then((resolved) => {
+        if (resolved instanceof Error) {
+          toast.error(resolved.message)
+        }
+      })
+      .catch((error: unknown) => {
+        reportRejection(error)
+        toast.error(`Failed to execute command: ${commandName}`)
+      })
+    return
+  }
+
+  if (result instanceof Error) {
+    toast.error(result.message)
+  }
+}
 
 export type CommandBarInput = {
   commands: Command[]
@@ -25,9 +65,11 @@ export type CommandBarContext = CommandBarInput & {
   selectedCommand?: Command
   currentArgument?: CommandArgument<unknown> & { name: string }
   argumentsToSubmit: { [x: string]: unknown }
+  argumentDrafts: Record<string, string | undefined>
   reviewValidationError?: string
+  reviewValidationDetails?: CommandReviewValidationDetails
   machineManager: MachineManager
-  kclManager?: KclManager
+  userFeatures?: UserFeaturesService
 }
 
 export type CommandBarMachineEvent =
@@ -43,6 +85,13 @@ export type CommandBarMachineEvent =
       type: 'Submit command'
       output: { argumentsToSubmit: { [x: string]: unknown } }
     }
+  | {
+      type: 'Submit command from dialog'
+      data: {
+        argumentsToSubmit: Record<string, unknown>
+      }
+    }
+  | { type: 'Dialog draft changed' }
   | {
       type: 'Add argument'
       data: { argument: CommandArgumentWithName<unknown> }
@@ -63,7 +112,9 @@ export type CommandBarMachineEvent =
       type: 'Remove commands'
       data: { commands: Command[] }
     }
+  | { type: 'Set userFeatures'; data: UserFeaturesService }
   | { type: 'Submit argument'; data: { [x: string]: unknown } }
+  | { type: 'Update argument draft'; data: { name: string; value: string } }
   | {
       type: 'xstate.done.actor.validateSingleArgument'
       output: { [x: string]: unknown }
@@ -73,6 +124,7 @@ export type CommandBarMachineEvent =
       output: {
         argumentsToSubmit: { [x: string]: unknown }
         reviewValidationError?: string
+        reviewValidationDetails?: CommandReviewValidationDetails
       }
     }
   | {
@@ -85,17 +137,12 @@ export type CommandBarMachineEvent =
         name: string
         groupId: string
         argDefaultValues?: { [x: string]: unknown }
-
-        // I'm sorry but the way we did share URL called for this.
-        isRestrictedToOrg?: boolean
-        password?: string
       }
     }
   | {
       type: 'Change current argument'
       data: { [x: string]: CommandArgumentWithName<unknown> }
     }
-  | { type: 'Set kclManager'; data: KclManager }
 
 export const commandBarMachine = setup({
   types: {
@@ -105,6 +152,14 @@ export const commandBarMachine = setup({
   },
   actions: {
     enqueueValidArgsToSubmit: assign({
+      argumentDrafts: ({ context, event }) => {
+        if (event.type !== 'xstate.done.actor.validateSingleArgument') {
+          return context.argumentDrafts
+        }
+        const [argName] = Object.keys(event.output)
+        const { [argName]: _, ...drafts } = context.argumentDrafts
+        return drafts
+      },
       argumentsToSubmit: ({ context, event }) => {
         if (event.type !== 'xstate.done.actor.validateSingleArgument') return {}
         const [argName, argData] = Object.entries(event.output)[0]
@@ -116,9 +171,9 @@ export const commandBarMachine = setup({
         }
       },
     }),
-    'Set kclManager': assign({
-      kclManager: ({ event }) => {
-        assertEvent(event, 'Set kclManager')
+    'Set userFeatures': assign({
+      userFeatures: ({ event }) => {
+        assertEvent(event, 'Set userFeatures')
         return event.data
       },
     }),
@@ -136,9 +191,15 @@ export const commandBarMachine = setup({
           resolvedArgs[argName] =
             typeof argValue === 'function' ? argValue(context) : argValue
         }
-        selectedCommand?.onSubmit(resolvedArgs)
+        const result = selectedCommand?.onSubmit(resolvedArgs)
+        if (result) {
+          handleCommandSubmitResult(selectedCommand.name, result)
+        }
       } else {
-        selectedCommand?.onSubmit({ context, event })
+        const result = selectedCommand?.onSubmit({ context, event })
+        if (result) {
+          handleCommandSubmitResult(selectedCommand.name, result)
+        }
       }
     },
     'Set review validation error': assign({
@@ -150,9 +211,20 @@ export const commandBarMachine = setup({
         }
         return event.output.reviewValidationError
       },
+      reviewValidationDetails: ({ context, event }) => {
+        const { selectedCommand } = context
+        if (!selectedCommand) return undefined
+        if (event.type !== 'xstate.done.actor.validateArguments') {
+          return undefined
+        }
+        return event.output.reviewValidationDetails
+      },
     }),
     'Clear selected command': assign({
       selectedCommand: undefined,
+      argumentDrafts: {},
+      reviewValidationError: undefined,
+      reviewValidationDetails: undefined,
     }),
     'Set current argument to first non-skippable': assign({
       currentArgument: ({ context, event }) => {
@@ -231,6 +303,12 @@ export const commandBarMachine = setup({
       currentArgument: undefined,
     }),
     'Remove argument': assign({
+      argumentDrafts: ({ context, event }) => {
+        if (event.type !== 'Remove argument') return context.argumentDrafts
+        const argToRemove = Object.values(event.data)[0]
+        const { [argToRemove.name]: _, ...drafts } = context.argumentDrafts
+        return drafts
+      },
       argumentsToSubmit: ({ context, event }) => {
         if (event.type !== 'Remove argument') return context.argumentsToSubmit
         const argToRemove = Object.values(event.data)[0]
@@ -241,20 +319,22 @@ export const commandBarMachine = setup({
     }),
     'Set current argument': assign({
       currentArgument: ({ context, event }) => {
-        switch (event.type) {
-          case 'Edit argument':
-            return event.data.arg
-          case 'Change current argument':
-            return Object.values(event.data)[0]
-          default:
-            return context.currentArgument
+        if (event.type === 'Edit argument') {
+          return event.data.arg
         }
+        if (event.type === 'Change current argument') {
+          return Object.values(event.data)[0]
+        }
+        return context.currentArgument
       },
     }),
     'Clear argument data': assign({
       selectedCommand: undefined,
       currentArgument: undefined,
       argumentsToSubmit: {},
+      argumentDrafts: {},
+      reviewValidationError: undefined,
+      reviewValidationDetails: undefined,
     }),
     'Set selected command': assign({
       selectedCommand: ({ context, event }) =>
@@ -275,29 +355,77 @@ export const commandBarMachine = setup({
       },
     }),
     'Initialize arguments to submit': assign({
+      argumentDrafts: {},
       argumentsToSubmit: ({ context, event }) => {
         if (
           event.type !== 'Select command' &&
           event.type !== 'Find and select command'
-        )
+        ) {
           return {}
+        }
         const command =
           'data' in event && 'command' in event.data
             ? event.data.command
             : context.selectedCommand
-        if (!command?.args) return {}
-        const args: { [x: string]: unknown } = {}
+        const args: { [x: string]: unknown } = {
+          ...(event.data.argDefaultValues ?? {}),
+        }
+        if (!command?.args) {
+          return args
+        }
         for (const [argName, arg] of Object.entries(command.args)) {
+          if (argName in args) {
+            continue
+          }
           args[argName] =
-            event.data.argDefaultValues &&
-            argName in event.data.argDefaultValues
-              ? event.data.argDefaultValues[argName]
-              : (arg.skip || arg.prepopulate) && 'defaultValue' in arg
-                ? arg.defaultValue
-                : undefined
+            (arg.skip || arg.prepopulate) && 'defaultValue' in arg
+              ? arg.defaultValue
+              : undefined
         }
         return args
       },
+    }),
+    'Set arguments to submit': assign({
+      argumentsToSubmit: ({ context, event }) => {
+        if (event.type !== 'Submit command from dialog') {
+          return context.argumentsToSubmit
+        }
+        return {
+          ...context.argumentsToSubmit,
+          ...event.data.argumentsToSubmit,
+        }
+      },
+    }),
+    'Update argument draft': assign({
+      argumentDrafts: ({ context, event }) => {
+        assertEvent(event, 'Update argument draft')
+        return {
+          ...context.argumentDrafts,
+          [event.data.name]: event.data.value,
+        }
+      },
+      argumentsToSubmit: ({ context, event }) => {
+        assertEvent(event, 'Update argument draft')
+        const { [event.data.name]: _, ...args } = context.argumentsToSubmit
+        return args
+      },
+    }),
+    'Clear review validation error': assign({
+      reviewValidationError: undefined,
+      reviewValidationDetails: undefined,
+    }),
+    'Set argument validation error': assign({
+      reviewValidationError: ({ event }) => {
+        if (event.type !== 'xstate.error.actor.validateArguments') return
+        const argName = event.error?.arg?.name
+        return (
+          event.error?.message ||
+          (argName
+            ? `Unable to validate "${argName}".`
+            : 'Unable to validate command arguments.')
+        )
+      },
+      reviewValidationDetails: undefined,
     }),
   },
   guards: {
@@ -307,12 +435,9 @@ export const commandBarMachine = setup({
       ('nodeToEdit' in context.argumentsToSubmit &&
         context.argumentsToSubmit.nodeToEdit !== undefined) ||
       false,
-    'Command has no arguments': ({ context }) => {
-      return (
-        !context.selectedCommand?.args ||
-        Object.keys(context.selectedCommand?.args).length === 0
-      )
-    },
+    'Command has no arguments': ({ context }) =>
+      !context.selectedCommand?.args ||
+      Object.keys(context.selectedCommand?.args).length === 0,
     'All arguments are skippable': ({ context }) => {
       return Object.values(context.selectedCommand!.args!).every(
         (argConfig) =>
@@ -353,6 +478,11 @@ export const commandBarMachine = setup({
       )
     },
     'Has selected command': ({ context }) => !!context.selectedCommand,
+    'Command uses dialog': ({ context }) =>
+      isModelingDialogCommand(context.selectedCommand),
+    'Has review validation error': ({ event }) =>
+      event.type === 'xstate.done.actor.validateArguments' &&
+      !!event.output.reviewValidationError,
   },
   actors: {
     'Validate argument': fromPromise(
@@ -390,8 +520,8 @@ export const commandBarMachine = setup({
             context.selectedCommand &&
             (argConfig?.inputType === 'selection' ||
               argConfig?.inputType === 'string' ||
-              argConfig?.inputType === 'options' ||
-              argConfig?.inputType === 'selectionMixed') &&
+              argConfig?.inputType === 'text' ||
+              argConfig?.inputType === 'options') &&
             argConfig?.validation
           ) {
             argConfig
@@ -433,6 +563,33 @@ export const commandBarMachine = setup({
           let argValue = typeof arg === 'function' ? arg(input) : arg
 
           try {
+            // Recheck supplied text when editing another argument. Missing
+            // values are handled below as input steps, without an error toast.
+            if (
+              !isModelingDialogCommand(input.selectedCommand) &&
+              (argConfig.inputType === 'text' ||
+                argConfig.inputType === 'string') &&
+              argConfig.validation &&
+              argValue !== undefined
+            ) {
+              const result = await argConfig.validation({
+                data: { [argName]: argValue },
+                context: input,
+                machineContext:
+                  input.selectedCommand?.machineActor?.getSnapshot().context,
+              })
+              if (result !== true) {
+                const message =
+                  typeof result === 'string'
+                    ? result
+                    : `Unable to validate ${argName}.`
+                toast.error(message)
+                return Promise.reject({
+                  message,
+                  arg: { ...argConfig, name: argName },
+                })
+              }
+            }
             const isRequired =
               typeof argConfig.required === 'function'
                 ? argConfig.required(input)
@@ -515,6 +672,30 @@ export const commandBarMachine = setup({
                 },
               })
             }
+            if (
+              isModelingDialogCommand(input.selectedCommand) &&
+              'validation' in argConfig &&
+              argConfig.validation &&
+              argValue !== undefined
+            ) {
+              const result = await argConfig.validation({
+                context: input,
+                data: argValue,
+                machineContext: argConfig.machineActor?.getSnapshot().context,
+              })
+              if (result !== true) {
+                return Promise.reject(
+                  Object.assign(
+                    new Error(
+                      typeof result === 'string'
+                        ? result
+                        : `Unable to validate "${argName}".`
+                    ),
+                    { arg: { ...argConfig, name: argName } }
+                  )
+                )
+              }
+            }
           } catch (e) {
             console.error('Error validating argument', context, e)
             return Promise.reject(e)
@@ -522,6 +703,7 @@ export const commandBarMachine = setup({
         }
 
         let reviewValidationError: string | undefined
+        let reviewValidationDetails: CommandReviewValidationDetails | undefined
         if (
           input.selectedCommand?.needsReview &&
           input.selectedCommand.reviewValidation
@@ -530,14 +712,16 @@ export const commandBarMachine = setup({
             input,
             input.selectedCommand?.machineActor
           )
-          if (err(result)) {
+          if (isErr(result)) {
             reviewValidationError = result.message
+            reviewValidationDetails = result.reviewDetails
           }
         }
 
         return {
           argumentsToSubmit: input.argumentsToSubmit,
           reviewValidationError,
+          reviewValidationDetails,
         }
       }
     ),
@@ -554,7 +738,9 @@ export const commandBarMachine = setup({
       codeBasedSelections: [],
     },
     argumentsToSubmit: {},
+    argumentDrafts: {},
     reviewValidationError: undefined,
+    reviewValidationDetails: undefined,
   }),
   id: 'Command Bar',
   initial: 'Closed',
@@ -607,6 +793,9 @@ export const commandBarMachine = setup({
       states: {
         'Awaiting input': {
           on: {
+            'Update argument draft': {
+              actions: 'Update argument draft',
+            },
             'Submit argument': {
               target: 'Validating',
             },
@@ -704,8 +893,36 @@ export const commandBarMachine = setup({
         ],
       },
     },
+    'Checking Arguments for Dialog': {
+      invoke: {
+        src: 'Validate all arguments',
+        id: 'validateArguments',
+        input: ({ context }) => context,
+        onDone: [
+          {
+            target: 'Gathering arguments',
+            guard: 'Has review validation error',
+            actions: ['Set review validation error'],
+          },
+          {
+            target: 'Closed',
+            actions: ['Execute command', 'Clear selected command'],
+          },
+        ],
+        onError: [
+          {
+            target: 'Gathering arguments',
+            actions: ['Set argument validation error'],
+          },
+        ],
+      },
+    },
   },
   on: {
+    'Set userFeatures': {
+      actions: 'Set userFeatures',
+    },
+
     Close: {
       target: '.Closed',
       actions: 'Clear selected command',
@@ -722,6 +939,16 @@ export const commandBarMachine = setup({
       actions: ['Find and select command', 'Initialize arguments to submit'],
     },
 
+    'Submit command from dialog': {
+      guard: 'Command uses dialog',
+      target: '.Checking Arguments for Dialog',
+      actions: ['Set arguments to submit', 'Clear current argument'],
+    },
+    'Dialog draft changed': {
+      guard: 'Command uses dialog',
+      target: '.Gathering arguments',
+      actions: ['Clear review validation error'],
+    },
     'Add commands': {
       actions: [
         assign({

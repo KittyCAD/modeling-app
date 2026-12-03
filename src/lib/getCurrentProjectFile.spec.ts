@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
-import { expect, describe, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 describe('getCurrentProjectFile', () => {
   test('with explicit open file with space (URL encoded)', async () => {
@@ -42,6 +42,28 @@ describe('getCurrentProjectFile', () => {
     expect(state).toBe(path.join(tmpProjectDir, 'i have a space.kcl'))
 
     await fs.rm(tmpProjectDir, { recursive: true, force: true })
+  })
+
+  test('wraps a versioned Creo part file', async () => {
+    const { instance } = await buildTheWorldAndNoEngineConnection()
+    const name = `kittycad-modeling-projects-${uuidv4()}`
+    const tmpProjectDir = path.join(os.tmpdir(), name)
+    const creoFile = path.join(tmpProjectDir, 'bracket.prt.2')
+    const wrapperFile = `${creoFile}.kcl`
+
+    await fs.mkdir(tmpProjectDir, { recursive: true })
+    await fs.writeFile(creoFile, '')
+
+    try {
+      const state = await getCurrentProjectFile(creoFile, instance)
+
+      expect(state).toBe(wrapperFile)
+      await expect(fs.readFile(wrapperFile, 'utf8')).resolves.toContain(
+        'import "bracket.prt.2"'
+      )
+    } finally {
+      await fs.rm(tmpProjectDir, { recursive: true, force: true })
+    }
   })
 
   test('with source path dot', async () => {

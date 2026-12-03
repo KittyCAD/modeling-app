@@ -11,17 +11,20 @@ import {
   BrowserWindow,
   Menu,
   app,
-  autoUpdater,
-  desktopCapturer,
   dialog,
   ipcMain,
   nativeTheme,
+  protocol,
   screen,
   shell,
-  systemPreferences,
 } from 'electron'
 import { autoUpdater as appUpdater } from 'electron-updater'
-import { Issuer } from 'openid-client'
+import {
+  Configuration,
+  None,
+  initiateDeviceAuthorization,
+  pollDeviceAuthorizationGrant,
+} from 'openid-client'
 
 import fs from 'fs'
 import {
@@ -31,23 +34,84 @@ import {
 } from '@src/commandLineArgs'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { runDesktopStepCascade } from '@src/desktopStepCascade'
+import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
+import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
   ZOO_STUDIO_PROTOCOL,
 } from '@src/lib/constants'
-import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
-import { discoverMachineApi } from '@src/lib/discoverMachineApi'
 import { registerFileProtocolCsp } from '@src/lib/csp'
-import { reportRejection } from '@src/lib/trap'
+import { getDeviceFlowError } from '@src/lib/deviceFlowErrors'
+import { DeviceFlowSessionStore } from '@src/lib/deviceFlowSessions'
+import { discoverMachineApi } from '@src/lib/discoverMachineApi'
 import {
-  buildAndSetMenuForFallback,
-  buildAndSetMenuForModelingPage,
-  buildAndSetMenuForProjectPage,
-  disableMenu,
-  enableMenu,
-} from '@src/menu'
+  ELECTRON_LIFECYCLE_DRAIN_REPORTS_CHANNEL,
+  ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL,
+  type ElectronLifecycleDiagnostics,
+  type ElectronLifecycleReport,
+  ElectronLifecycleReportQueue,
+  MAX_ELECTRON_LIFECYCLE_REPORT_STORE_BYTES,
+  compactAppProcessMetrics,
+  compactSystemMemoryInfo,
+  parseElectronLifecycleReportStore,
+  serializeElectronLifecycleReportStore,
+} from '@src/lib/electronLifecycle'
+import { getAllowedExternalURL } from '@src/lib/externalUrls'
+import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
+import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { reportRejection } from '@src/lib/trap'
+import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { WindowMenuManager, isAppMenuPage } from '@src/menu/windowMenus'
+import {
+  type ElectronPluginContext,
+  PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
+  type PluginIpcChannel,
+  type PluginIpcHandler,
+} from '@src/registry/pluginIpc'
 import { configureSystemCertificates } from '@src/systemCertificates'
+
+type ElectronPluginModule = {
+  register?: (context: ElectronPluginContext) => void
+}
+
+const electronPluginModules: Record<string, ElectronPluginModule> =
+  import.meta.glob('./registry/plugins/*/electron.ts', {
+    eager: true,
+  })
+
+const activeElectronPluginIds = new Set<string>()
+
+function isPluginEnabled(pluginId: string) {
+  return activeElectronPluginIds.has(pluginId)
+}
+
+function handlePluginInvoke(
+  pluginId: string,
+  channel: PluginIpcChannel,
+  handler: PluginIpcHandler
+) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isPluginEnabled(pluginId)) {
+      return {
+        ok: false,
+        error: `The ${pluginId} plugin is disabled.`,
+      }
+    }
+
+    return handler(event, ...args)
+  })
+}
+
+function registerElectronPluginModules() {
+  for (const pluginModule of Object.values(electronPluginModules)) {
+    pluginModule.register?.({
+      ipcMain,
+      isPluginEnabled,
+      handlePluginInvoke,
+    })
+  }
+}
 
 // Linux hack for electron >= 38, here we're forcing XWayland due to issues we've experienced
 // https://github.com/electron/electron/issues/41551#issuecomment-3590685943
@@ -68,20 +132,23 @@ let mainWindow: BrowserWindow | null = null
 let isInstallingUpdate = false
 /** All Electron windows will share this WASM module */
 const initPromise = initialiseWasmNode()
-
-// Preemptive code, GC may delete a menu while a user is using it as seen in VSCode
-// as seen on https://github.com/microsoft/vscode/issues/55347
-let oldMenus: Menu[] = []
-const scheduleMenuGC = () => {
-  setTimeout(() => {
-    oldMenus = []
-  }, 10000)
-}
+let electronLifecycleReportSequence = 0
 
 type MachineApiSignal = 'on' | 'off'
 
 // Check the command line arguments for a project path
 const args = parseCLIArgs(process.argv)
+let startupMacOpenFiles: string[] = []
+let startupOpenUrls: string[] = []
+type DeviceFlowHandle = {
+  abort: () => void
+  poll: () => Promise<{ access_token?: string }>
+}
+
+const deviceFlowSessions = new DeviceFlowSessionStore<
+  BrowserWindow,
+  DeviceFlowHandle
+>()
 
 // @ts-ignore: TS1343
 const viteEnv = import.meta.env
@@ -93,11 +160,78 @@ dotenv.config({ path: [`.env.${NODE_ENV}.local`, `.env.${NODE_ENV}`] })
 // default vite values based on mode
 process.env.NODE_ENV ??= viteEnv.MODE
 process.env.VITE_KITTYCAD_WEBSOCKET_URL ??= viteEnv.VITE_KITTYCAD_WEBSOCKET_URL
-process.env.VITE_MLEPHANT_WEBSOCKET_URL ??= viteEnv.VITE_MLEPHANT_WEBSOCKET_URL
+process.env.VITE_ZOOKEEPER_WEBSOCKET_URL ??=
+  process.env.VITE_MLEPHANT_WEBSOCKET_URL ??
+  viteEnv.VITE_ZOOKEEPER_WEBSOCKET_URL ??
+  viteEnv.VITE_MLEPHANT_WEBSOCKET_URL
 process.env.VITE_ZOO_BASE_DOMAIN ??= viteEnv.VITE_ZOO_BASE_DOMAIN
 
-// Likely convenient to keep for debugging
 console.log('Parsed CLI args', args)
+
+// Set Electron's profile paths before app.ready. Chromium session/cache state is
+// initialized lazily, so doing this late lets different builds share app storage.
+const stepCascadeEnabled = Boolean(
+  process.env.ZDS_STEP_CASCADE_RUNNER || process.env.ZDS_STEP_CASCADE_CONFIG
+)
+const previewProfile =
+  stepCascadeEnabled && app.commandLine.getSwitchValue('user-data-dir')
+const appProfilePath =
+  previewProfile && path.isAbsolute(previewProfile)
+    ? previewProfile
+    : path.join(
+        app.getPath('appData'),
+        getAppFolderNameFromBuild({
+          packageName: packageJSON.name,
+          packageVersion: packageJSON.version,
+          platform: os.platform(),
+        })
+      )
+fs.mkdirSync(appProfilePath, { recursive: true })
+app.setPath('userData', appProfilePath)
+app.setPath('sessionData', appProfilePath)
+
+const electronLifecycleReportStorePath = path.join(
+  app.getPath('userData'),
+  'electron_lifecycle_reports.json'
+)
+const loadElectronLifecycleReports = () => {
+  try {
+    if (
+      fs.statSync(electronLifecycleReportStorePath).size >
+      MAX_ELECTRON_LIFECYCLE_REPORT_STORE_BYTES
+    ) {
+      console.warn('Ignoring oversized Electron lifecycle report store')
+      return []
+    }
+    return parseElectronLifecycleReportStore(
+      fs.readFileSync(electronLifecycleReportStorePath, 'utf8')
+    )
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn('Failed to read Electron lifecycle report store', error)
+    }
+    return []
+  }
+}
+const electronLifecycleReports = new ElectronLifecycleReportQueue()
+for (const report of loadElectronLifecycleReports()) {
+  electronLifecycleReports.enqueue(report)
+}
+const persistElectronLifecycleReports = () => {
+  const temporaryPath = `${electronLifecycleReportStorePath}.tmp`
+  try {
+    fs.writeFileSync(
+      temporaryPath,
+      serializeElectronLifecycleReportStore(
+        electronLifecycleReports.snapshot()
+      ),
+      { encoding: 'utf8', mode: 0o600 }
+    )
+    fs.renameSync(temporaryPath, electronLifecycleReportStorePath)
+  } catch (error) {
+    console.warn('Failed to persist Electron lifecycle reports', error)
+  }
+}
 
 /// Register our application to handle all "zoo-studio:" protocols.
 const singleInstanceLock = app.requestSingleInstanceLock()
@@ -119,6 +253,42 @@ if (!singleInstanceLock && process.env.NODE_ENV !== 'test') {
   app.quit()
 } else {
   registerStartupListeners()
+}
+
+const consumeStartupPathOrUrl = (): string | undefined => {
+  const pathOrUrl = getPathOrUrlFromArgs(args)
+  if (pathOrUrl?.startsWith(ZOO_STUDIO_PROTOCOL + '://')) {
+    console.log('Retrieved deep link from CLI args', pathOrUrl)
+    return pathOrUrl
+  }
+
+  // macOS: open-url events that were received before the app is ready.
+  if (startupOpenUrls[0]) {
+    const openUrl = startupOpenUrls[0]
+    startupOpenUrls = []
+    console.log('Retrieved deep link from open-url', openUrl)
+    return openUrl
+  }
+
+  // The dev and test launchers pass "." as an arg. Do not turn that into a
+  // startup project route.
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL || process.env.NODE_ENV === 'test') {
+    return undefined
+  }
+
+  // macOS: open-file events that were received before the app is ready.
+  if (startupMacOpenFiles[0]) {
+    const filePath = startupMacOpenFiles[0]
+    startupMacOpenFiles = []
+    return filePath
+  }
+
+  if (pathOrUrl) {
+    args._[1] = ''
+    return pathOrUrl
+  }
+
+  return undefined
 }
 
 const createWindow = (pathToOpen?: string): BrowserWindow => {
@@ -164,7 +334,9 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
         sandbox: false, // expose nodejs in preload
         preload: path.join(__dirname, './preload.js'),
       },
-      icon: path.resolve(process.cwd(), 'assets', 'icon.png'),
+      icon: app.isPackaged
+        ? path.join(process.resourcesPath, 'icon.png')
+        : path.resolve(process.cwd(), 'assets', 'icon.png'),
       frame: os.platform() !== 'darwin',
       titleBarStyle: 'hiddenInset',
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1C1C1C' : '#FCFCFC',
@@ -176,31 +348,33 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
   }
 
   newWindow.on('close', () => {
-    const bounds = newWindow.getBounds()
-    saveLocalDeviceState({
-      version: '0.1', // Version of the config file, so we add migrations if we break it later
-      windowBounds: bounds,
+    saveWindowBounds(newWindow)
+  })
+  newWindow.on('closed', () => {
+    // BrowserWindow-scoped resources must die with that exact window.
+    windowMenuManager.clearWindow(newWindow)
+    deviceFlowSessions.abort(newWindow)
+    if (mainWindow !== newWindow) return
+    const nextMainWindow = BrowserWindow.getAllWindows().find(
+      (browserWindow) => !browserWindow.isDestroyed()
+    )
+    mainWindow = nextMainWindow ?? null
+  })
+  newWindow.on('focus', () => {
+    windowMenuManager.rebuildWindowMenu(newWindow)
+  })
+  let rendererUnresponsiveReported = false
+  newWindow.on('unresponsive', () => {
+    if (rendererUnresponsiveReported) return
+    rendererUnresponsiveReported = true
+    queueElectronLifecycleReport({
+      ...createElectronLifecycleReportBase(newWindow),
+      eventType: 'renderer-unresponsive',
     })
   })
-
-  // Deep Link: Case of a cold start from Windows or Linux
-  const pathOrUrl = getPathOrUrlFromArgs(args)
-  if (
-    !pathToOpen &&
-    pathOrUrl &&
-    pathOrUrl.startsWith(ZOO_STUDIO_PROTOCOL + '://')
-  ) {
-    pathToOpen = pathOrUrl
-    console.log('Retrieved deep link from CLI args', pathToOpen)
-  }
-
-  // Deep Link: Case of a second window opened for macOS
-  // @ts-ignore
-  if (!pathToOpen && global['openUrls'] && global['openUrls'][0]) {
-    // @ts-ignore
-    pathToOpen = global['openUrls'][0]
-    console.log('Retrieved deep link from open-url', pathToOpen)
-  }
+  newWindow.on('responsive', () => {
+    rendererUnresponsiveReported = false
+  })
 
   const pathIsCustomProtocolLink =
     pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL) ?? false
@@ -231,8 +405,8 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
         })
         .catch(reportRejection)
     } else {
-      // otherwise we're trying to open a local file from the command line
-      getProjectPathAtStartup(initPromise, pathToOpen)
+      // otherwise we're trying to resolve a local file/project path
+      resolveProjectPathForWindow(initPromise, pathToOpen)
         .then(async (projectPath) => {
           const startIndex = path.join(
             __dirname,
@@ -272,6 +446,133 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
   return newWindow
 }
 
+const menuActions = {
+  openNewWindow: () => {
+    createWindow()
+  },
+}
+const windowMenuManager = new WindowMenuManager(menuActions)
+
+function sendToAllWindows(channel: string, ...args: unknown[]) {
+  for (const browserWindow of BrowserWindow.getAllWindows()) {
+    if (browserWindow.isDestroyed()) continue
+    browserWindow.webContents.send(channel, ...args)
+  }
+}
+
+const safelyReadDiagnostic = <T>(read: () => T): T | undefined => {
+  try {
+    return read()
+  } catch {
+    return undefined
+  }
+}
+
+const getRendererProcessId = (browserWindow: BrowserWindow) => {
+  const processId = safelyReadDiagnostic(() =>
+    browserWindow.webContents.getOSProcessId()
+  )
+  return processId && processId > 0 ? processId : undefined
+}
+
+const captureElectronLifecycleDiagnostics = (
+  targetWindow?: BrowserWindow | null
+): ElectronLifecycleDiagnostics => {
+  const windows = BrowserWindow.getAllWindows().filter(
+    (browserWindow) => !browserWindow.isDestroyed()
+  )
+  const systemMemory = safelyReadDiagnostic(() =>
+    compactSystemMemoryInfo(process.getSystemMemoryInfo())
+  )
+  const appProcesses = safelyReadDiagnostic(() =>
+    compactAppProcessMetrics(app.getAppMetrics())
+  )
+
+  return {
+    appProcesses,
+    runtime: {
+      appVersion: app.getVersion(),
+      arch: process.arch,
+      chromeVersion: process.versions.chrome ?? 'unknown',
+      electronVersion: process.versions.electron ?? 'unknown',
+      osRelease: os.release(),
+      platform: process.platform,
+    },
+    systemMemory,
+    targetWindowId:
+      targetWindow && !targetWindow.isDestroyed() ? targetWindow.id : undefined,
+    windowCount: windows.length,
+    windows: windows.map((browserWindow) => ({
+      id: browserWindow.id,
+      isFocused: browserWindow.isFocused(),
+      isMinimized: browserWindow.isMinimized(),
+      isVisible: browserWindow.isVisible(),
+      rendererProcessId: getRendererProcessId(browserWindow),
+    })),
+  }
+}
+
+const createElectronLifecycleReportBase = (
+  targetWindow?: BrowserWindow | null
+) => ({
+  diagnostics: captureElectronLifecycleDiagnostics(targetWindow),
+  id: `${Date.now()}-${++electronLifecycleReportSequence}`,
+  occurredAt: new Date().toISOString(),
+})
+
+function notifyElectronLifecycleReportAvailable() {
+  for (const browserWindow of BrowserWindow.getAllWindows()) {
+    if (browserWindow.isDestroyed()) continue
+    const { webContents } = browserWindow
+    if (webContents.isDestroyed() || webContents.isCrashed()) continue
+
+    try {
+      webContents.send(ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL)
+    } catch {
+      // Another healthy or subsequently-created renderer can drain the queue.
+    }
+  }
+}
+
+function queueElectronLifecycleReport(report: ElectronLifecycleReport) {
+  electronLifecycleReports.enqueue(report)
+  persistElectronLifecycleReports()
+  notifyElectronLifecycleReportAvailable()
+}
+
+app.on('render-process-gone', (_event, webContents, details) => {
+  if (details.reason === 'clean-exit') return
+
+  queueElectronLifecycleReport({
+    ...createElectronLifecycleReportBase(
+      BrowserWindow.fromWebContents(webContents)
+    ),
+    eventType: 'render-process-gone',
+    exitCode: details.exitCode,
+    reason: details.reason,
+  })
+})
+
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return
+
+  queueElectronLifecycleReport({
+    ...createElectronLifecycleReportBase(),
+    eventType: 'child-process-gone',
+    exitCode: details.exitCode,
+    name: details.name,
+    processType: details.type,
+    reason: details.reason,
+    serviceName: details.serviceName,
+  })
+})
+
+ipcMain.handle(ELECTRON_LIFECYCLE_DRAIN_REPORTS_CHANNEL, () => {
+  const reports = electronLifecycleReports.drain()
+  persistElectronLifecycleReports()
+  return reports
+})
+
 interface LocalDeviceState {
   windowBounds: Electron.Rectangle
   version: string // "0.1"
@@ -296,6 +597,13 @@ const loadLocalDeviceState = (): LocalDeviceState | null => {
 const saveLocalDeviceState = (state: LocalDeviceState) => {
   fs.writeFileSync(localDeviceStatePath, JSON.stringify(state), {
     encoding: 'utf8',
+  })
+}
+
+function saveWindowBounds(browserWindow: BrowserWindow) {
+  saveLocalDeviceState({
+    version: '0.1', // Version of the config file, so we add migrations if we break it later
+    windowBounds: browserWindow.getBounds(),
   })
 }
 
@@ -334,6 +642,18 @@ app.on('window-all-closed', () => {
   app.quit()
 })
 
+// Required for registerFileProtocolCsp file:// intercepting
+// This fixes media file streaming
+// see https://github.com/electron/electron/issues/40447
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'file',
+    privileges: {
+      stream: true,
+    },
+  },
+])
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
@@ -344,7 +664,7 @@ app.on('ready', (event, data) => {
   registerFileProtocolCsp()
 
   // Create the mainWindow
-  mainWindow = createWindow()
+  mainWindow = createWindow(consumeStartupPathOrUrl())
   // Set menu application to null to avoid default electron menu
   Menu.setApplicationMenu(null)
 })
@@ -353,15 +673,35 @@ app.on('ready', (event, data) => {
 // There is just not enough code to warrant it and further abstracts everything
 // which is already quite abstracted
 
-// @ts-ignore
-// electron/electron.d.ts has done type = App, making declaration merging not
-// possible :(
-app.resizeWindow = async (width: number, height: number) => {
-  return mainWindow?.setSize(width, height)
-}
+const appTestProperties: Record<string, unknown> = {}
+Reflect.set(app, 'testProperty', appTestProperties)
+if (NODE_ENV === 'test') {
+  appTestProperties.nativeMenu = {
+    clickMenuItemForWindow: (browserWindowId: number, menuId: string) => {
+      const targetWindow = BrowserWindow.fromId(browserWindowId)
+      if (!targetWindow) {
+        return false
+      }
 
-// @ts-ignore can't declaration merge with App
-app.testProperty = {}
+      return windowMenuManager.clickMenuItemForWindow(targetWindow, menuId)
+    },
+    getMenuItemForWindow: (browserWindowId: number, menuId: string) => {
+      const targetWindow = BrowserWindow.fromId(browserWindowId)
+      if (!targetWindow) {
+        return null
+      }
+
+      return windowMenuManager.getMenuItemSnapshotForWindow(
+        targetWindow,
+        menuId
+      )
+    },
+  }
+  Reflect.set(app, 'resizeWindow', (width: number, height: number) => {
+    const targetWindow = BrowserWindow.getFocusedWindow() ?? mainWindow
+    return targetWindow?.setSize(width, height)
+  })
+}
 // @ts-ignore can't declaration merge with App
 app.machineApiState = 'off' as MachineApiSignal
 
@@ -374,9 +714,8 @@ const setMachineApiState = (signal: MachineApiSignal) => {
   app.machineApiState = signal
 }
 
-ipcMain.handle('app.testProperty', (event, propertyName) => {
-  // @ts-ignore can't declaration merge with App
-  return app.testProperty[propertyName]
+ipcMain.handle('app.testProperty', (_event, propertyName: string) => {
+  return appTestProperties[propertyName]
 })
 
 ipcMain.handle('machine-api.get-state', () => {
@@ -389,17 +728,51 @@ ipcMain.handle('machine-api.set-state', (_event, signal: MachineApiSignal) => {
 })
 
 ipcMain.handle('app.resizeWindow', (event, data) => {
-  return mainWindow?.setSize(data[0], data[1])
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  return targetWindow?.setSize(data[0], data[1])
 })
 
 ipcMain.handle('app.getPath', (event, data) => {
   return app.getPath(data)
 })
 
+ipcMain.handle(
+  PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
+  (_event, pluginIds: unknown) => {
+    if (!isArray(pluginIds)) {
+      return
+    }
+    if (
+      !pluginIds.every(
+        (pluginId): pluginId is string => typeof pluginId === 'string'
+      )
+    ) {
+      return
+    }
+
+    activeElectronPluginIds.clear()
+    for (const pluginId of pluginIds) {
+      activeElectronPluginIds.add(pluginId)
+    }
+  }
+)
+
+registerElectronPluginModules()
+
 ipcMain.handle('dialog.showOpenDialog', (event, data) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow && !targetWindow.isDestroyed()) {
+    return dialog.showOpenDialog(targetWindow, data)
+  }
+
   return dialog.showOpenDialog(data)
 })
 ipcMain.handle('dialog.showSaveDialog', (event, data) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow && !targetWindow.isDestroyed()) {
+    return dialog.showSaveDialog(targetWindow, data)
+  }
+
   return dialog.showSaveDialog(data)
 })
 
@@ -407,101 +780,120 @@ ipcMain.handle('shell.showItemInFolder', (event, data) => {
   return shell.showItemInFolder(data)
 })
 
-ipcMain.handle('shell.openExternal', (event, data) => {
-  return shell.openExternal(data)
+ipcMain.handle('shell.openExternal', (_event, data) => {
+  const allowedURL = getAllowedExternalURL(data)
+  if (allowedURL instanceof Error) {
+    return Promise.reject(allowedURL)
+  }
+
+  return shell.openExternal(allowedURL)
 })
 
 ipcMain.handle('openInNewWindow', (event, data) => {
   return createWindow(data)
 })
 
-ipcMain.handle(
-  'take.screenshot',
-  async (event, data: { width: number; height: number }) => {
-    /**
-     * Operation system access to getting screen sources, even though we are only use application windows
-     * Linux: Yes!
-     * Mac OS: This user consent was not required on macOS 10.13 High Sierra so this method will always return granted. macOS 10.14 Mojave or higher requires consent for microphone and camera access. macOS 10.15 Catalina or higher requires consent for screen access.
-     * Windows 10: has a global setting controlling microphone and camera access for all win32 applications. It will always return granted for screen and for all media types on older versions of Windows.
-     */
-    let accessToScreenSources = true
-
-    // Can we check for access and if so, is it granted
-    // Linux does not even have access to the function getMediaAccessStatus, not going to polyfill
-    if (systemPreferences && systemPreferences.getMediaAccessStatus) {
-      const accessString = systemPreferences.getMediaAccessStatus('screen')
-      accessToScreenSources = accessString === 'granted' ? true : false
-    }
-
-    if (accessToScreenSources) {
-      const sources = await desktopCapturer.getSources({
-        types: ['window'],
-        thumbnailSize: { width: data.width, height: data.height },
-      })
-
-      for (const source of sources) {
-        // electron-builder uses the value of productName in package.json for the title of the application
-        if (source.name === packageJSON.productName) {
-          // @ts-ignore image/png is real.
-          return source.thumbnail.toDataURL('image/png') // The image to display the screenshot
-        }
-      }
-    }
-
-    // Cannot take a native desktop screenshot, unable to access screens
-    return ''
-  }
-)
-
 ipcMain.handle('argv.parser', (event, data) => {
   return argvFromYargs
 })
 
-ipcMain.handle('startDeviceFlow', async (_, host: string) => {
-  // Do an OAuth 2.0 Device Authorization Grant dance to get a token.
-  // We quiet ts because we are not using this in the standard way.
-  // @ts-ignore
-  const issuer = new Issuer({
-    device_authorization_endpoint: `${host}/oauth2/device/auth`,
-    token_endpoint: `${host}/oauth2/device/token`,
-  })
-  const client = new issuer.Client({
-    // We can hardcode the client ID.
-    // This value is safe to be embedded in version control.
-    // This is the client ID of the KittyCAD app.
-    client_id: OAUTH2_DEVICE_CLIENT_ID,
-    token_endpoint_auth_method: 'none',
+ipcMain.handle('startDeviceFlow', async (event, host: string) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (!targetWindow) {
+    return Promise.reject(new Error('No window available for device flow'))
+  }
+
+  const config = new Configuration(
+    {
+      issuer: host,
+      device_authorization_endpoint: `${host}/oauth2/device/auth`,
+      token_endpoint: `${host}/oauth2/device/token`,
+    },
+    OAUTH2_DEVICE_CLIENT_ID,
+    undefined,
+    None()
+  )
+  const deviceAuthorizationResponse = await initiateDeviceAuthorization(
+    config,
+    {}
+  ).catch((error: unknown) => Promise.reject(getDeviceFlowError(error)))
+  const verificationUri =
+    deviceAuthorizationResponse.verification_uri_complete ??
+    deviceAuthorizationResponse.verification_uri
+
+  if (!verificationUri) {
+    return Promise.reject(new Error('No verification URI received'))
+  }
+
+  const abortController = new AbortController()
+  const handle: DeviceFlowHandle = {
+    abort: () => abortController.abort(),
+    poll: () =>
+      pollDeviceAuthorizationGrant(
+        config,
+        deviceAuthorizationResponse,
+        {},
+        {
+          signal: abortController.signal,
+        }
+      ),
+  }
+
+  deviceFlowSessions.set(targetWindow, {
+    handle,
+    verificationUri,
   })
 
-  const handle = await client.deviceAuthorization()
+  return {
+    userCode: deviceAuthorizationResponse.user_code,
+    verificationUri,
+  }
+})
 
-  // Register this handle to be used later.
-  ipcMain.handleOnce('loginWithDeviceFlow', async () => {
-    if (!handle) {
-      return Promise.reject(
-        new Error(
-          'No handle available. Did you call startDeviceFlow before calling this?'
-        )
+ipcMain.handle('cancelDeviceFlow', (event) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow) {
+    deviceFlowSessions.abort(targetWindow)
+  }
+})
+
+ipcMain.handle('loginWithDeviceFlow', async (event) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  const deviceFlowSession = targetWindow
+    ? deviceFlowSessions.get(targetWindow)
+    : undefined
+  if (!targetWindow || !deviceFlowSession) {
+    return Promise.reject(
+      new Error(
+        'No handle available. Did you call startDeviceFlow before calling this?'
       )
-    }
-    shell.openExternal(handle.verification_uri_complete).catch(reportRejection)
+    )
+  }
 
-    // Wait for the user to login.
-    try {
-      console.log('Polling for token')
-      const tokenSet = await handle.poll()
-      console.log('Received token set')
-      console.log(tokenSet)
-      return tokenSet.access_token
-    } catch (e) {
-      console.log(e)
+  if (NODE_ENV !== 'test') {
+    const verificationUri = getAllowedExternalURL(
+      deviceFlowSession.verificationUri
+    )
+    if (verificationUri instanceof Error) {
+      return Promise.reject(verificationUri)
     }
 
-    return Promise.reject(new Error('No access token received'))
-  })
+    shell.openExternal(verificationUri).catch(reportRejection)
+  }
 
-  // Return the user code so the app can display it.
-  return handle.user_code
+  // Wait for the user to login.
+  try {
+    console.log('Polling for token')
+    const tokenSet = await deviceFlowSession.handle.poll()
+    console.log('Received token set')
+    return tokenSet.access_token
+  } catch (error) {
+    return Promise.reject(getDeviceFlowError(error))
+  } finally {
+    deviceFlowSessions.deleteIfCurrent(targetWindow, deviceFlowSession)
+  }
+
+  return Promise.reject(new Error('No access token received'))
 })
 
 // Used to find other devices on the local network, e.g. 3D printers, CNC machines, etc.
@@ -525,43 +917,37 @@ ipcMain.handle('find_machine_api', () => {
 ipcMain.handle('create-menu', (event, data) => {
   const page = data.page
 
-  if (!(page === 'project' || page === 'modeling' || page === 'fallback')) {
+  if (!isAppMenuPage(page)) {
     return
   }
 
-  // Store old menu in our array to avoid GC to collect the menu and crash
-  const oldMenu = Menu.getApplicationMenu()
-  if (oldMenu) {
-    oldMenus.push(oldMenu)
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (!targetWindow) {
+    return
   }
 
-  if (page === 'project' && mainWindow) {
-    buildAndSetMenuForProjectPage(mainWindow)
-  } else if (page === 'modeling' && mainWindow) {
-    buildAndSetMenuForModelingPage(mainWindow)
-  } else if (page === 'fallback' && mainWindow) {
-    buildAndSetMenuForFallback(mainWindow)
-  }
-
-  scheduleMenuGC()
+  windowMenuManager.setWindowMenuPage(targetWindow, page)
 })
 
 ipcMain.handle('enable-menu', (event, data) => {
   const menuId = data.menuId
-  enableMenu(menuId)
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow) {
+    windowMenuManager.updateMenuStateForWindow(targetWindow, menuId, true)
+  }
 })
 
 ipcMain.handle('disable-menu', (event, data) => {
   const menuId = data.menuId
-  disableMenu(menuId)
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow) {
+    windowMenuManager.updateMenuStateForWindow(targetWindow, menuId, false)
+  }
 })
 
 ipcMain.handle('get-path-userdata', () => app.getPath('userData'))
 
-if (
-  process.env.ZDS_STEP_CASCADE_RUNNER ||
-  process.env.ZDS_STEP_CASCADE_CONFIG
-) {
+if (stepCascadeEnabled) {
   const active = new Map<number, { id: string; abort: AbortController }>()
   const rendererURL =
     MAIN_WINDOW_VITE_DEV_SERVER_URL ||
@@ -582,8 +968,11 @@ if (
         !BrowserWindow.fromWebContents(sender) ||
         active.has(senderId) ||
         Array.from(active.values()).some((job) => job.id === id)
-      )
-        throw new Error('A desktop conversion cannot start in this window.')
+      ) {
+        return Promise.reject(
+          new Error('A desktop conversion cannot start in this window.')
+        )
+      }
       const abort = new AbortController()
       const cancel = () => abort.abort()
       const onNavigation = (
@@ -657,87 +1046,60 @@ app.on('ready', () => {
   appUpdater.on('checking-for-update', () => {
     console.log('checking-for-update')
     if (!backgroundCheckingForUpdates) {
-      mainWindow?.webContents.send('update-checking')
+      sendToAllWindows('update-checking')
     }
   })
 
   appUpdater.on('update-not-available', (info) => {
     console.log('update-not-available', info)
     if (!backgroundCheckingForUpdates) {
-      mainWindow?.webContents.send('update-not-available')
+      sendToAllWindows('update-not-available')
     }
   })
 
   appUpdater.on('error', (error) => {
     console.error('update-error', error)
-    mainWindow?.webContents.send('update-error', error)
+    sendToAllWindows('update-error', error)
   })
 
   appUpdater.on('update-available', (info) => {
     console.log('update-available', info)
   })
 
-  appUpdater.prependOnceListener('download-progress', (progress) => {
-    // For now, we'll send nothing and just start a loading spinner.
-    // See below for a TODO to send progress data to the renderer.
-    console.log('update-download-start', {
-      version: '',
-    })
-    mainWindow?.webContents.send('update-download-start', progress)
-  })
+  appUpdater.prependOnceListener(
+    'download-progress',
+    (progress: AutoUpdateDownloadProgress) => {
+      console.log('update-download-start', progress)
+      sendToAllWindows('update-download-start', progress)
+    }
+  )
 
-  appUpdater.on('download-progress', (progress) => {
-    // TODO: in a future PR (https://github.com/KittyCAD/modeling-app/issues/3994)
-    // send this data to mainWindow to show a progress bar for the download.
+  appUpdater.on('download-progress', (progress: AutoUpdateDownloadProgress) => {
     console.log('download-progress', progress)
+    sendToAllWindows('update-download-progress', progress)
   })
 
   appUpdater.on('update-downloaded', (info) => {
     console.log('update-downloaded', info)
-    mainWindow?.webContents.send('update-downloaded', {
+    sendToAllWindows('update-downloaded', {
       version: info.version,
       releaseNotes: info.releaseNotes,
     })
   })
 
-  // Based on https://github.com/electron-userland/electron-builder/issues/8997#issuecomment-2846114257
-  const prepareMacUpdateInstall = () => {
-    const beforeQuitListeners = app.listeners('before-quit')
-    app.removeAllListeners('before-quit')
-    for (const browserWindow of BrowserWindow.getAllWindows()) {
-      browserWindow.removeAllListeners('close')
-    }
-
-    autoUpdater.once('before-quit-for-update', () => {
-      // Do any before-quit cleanup here
-      for (const listener of beforeQuitListeners) {
-        try {
-          listener.call(app, {
-            preventDefault: () => {
-              // `preventDefault` during update install causes quit+install to hang.
-            },
-          })
-        } catch (error) {
-          console.error(
-            'Failed to run before-quit listener during update install',
-            error
-          )
-        }
-      }
-
-      // Force app to exit
-      app.exit()
-    })
-  }
-
-  ipcMain.handle('app.restart', () => {
+  ipcMain.handle('app.restart', (event) => {
     if (isInstallingUpdate) {
       return
     }
 
     isInstallingUpdate = true
     if (process.platform === 'darwin') {
-      prepareMacUpdateInstall()
+      const requestingWindow = BrowserWindow.fromWebContents(event.sender)
+      prepareMacUpdateInstall(
+        app,
+        requestingWindow ? [requestingWindow] : BrowserWindow.getAllWindows(),
+        saveWindowBounds
+      )
     }
 
     try {
@@ -753,9 +1115,9 @@ app.on('ready', () => {
   })
 })
 
-const getProjectPathAtStartup = async (
+const resolveProjectPathForWindow = async (
   initPromise: Promise<ModuleType>,
-  filePath?: string
+  pathToOpen?: string
 ): Promise<string | null> => {
   // Make sure we have WASM, because we're about to use it indirectly.
   const wasmInstance = await initPromise
@@ -767,37 +1129,7 @@ const getProjectPathAtStartup = async (
     return null
   }
 
-  let projectPath: string | null = filePath || null
-  if (projectPath === null) {
-    // macOS: open-file events that were received before the app is ready
-    const macOpenFiles: string[] = (global as any).macOpenFiles
-    if (macOpenFiles && macOpenFiles && macOpenFiles.length > 0) {
-      projectPath = macOpenFiles[0] // We only do one project at a time
-    }
-    // Reset this so we don't accidentally use it again.
-    const macOpenFilesEmpty: string[] = []
-    // @ts-ignore
-    global['macOpenFiles'] = macOpenFilesEmpty
-
-    // macOS: open-url events that were received before the app is ready
-    const getOpenUrls: string[] = (global as any).getOpenUrls
-    if (getOpenUrls && getOpenUrls.length > 0) {
-      projectPath = getOpenUrls[0] // We only do one project at a
-    }
-    // Reset this so we don't accidentally use it again.
-    // @ts-ignore
-    global['getOpenUrls'] = []
-
-    // Check if we have a project path in the command line arguments
-    // If we do, we will load the project at that path
-    if (args._.length > 1) {
-      if (args._[1].length > 0) {
-        projectPath = args._[1]
-        // Reset all this value so we don't accidentally use it again.
-        args._[1] = ''
-      }
-    }
-  }
+  const projectPath: string | null = pathToOpen || null
 
   if (projectPath) {
     // We have a project path, load the project information.
@@ -834,9 +1166,7 @@ function registerStartupListeners() {
    * macOS: when someone drops a file to the not-yet running VSCode, the open-file event fires even before
    * the app-ready event. We listen very early for open-file and remember this upon startup as path to open.
    */
-  const macOpenFiles: string[] = []
-  // @ts-ignore
-  global['macOpenFiles'] = macOpenFiles
+  startupMacOpenFiles = []
   app.on('open-file', function (event, path) {
     event.preventDefault()
 
@@ -844,16 +1174,14 @@ function registerStartupListeners() {
     if (mainWindow) {
       createWindow(path)
     } else {
-      macOpenFiles.push(path)
+      startupMacOpenFiles.push(path)
     }
   })
 
   /**
    * macOS: react to open-url requests (including Deep Link on second instances)
    */
-  const openUrls: string[] = []
-  // @ts-ignore
-  global['openUrls'] = openUrls
+  startupOpenUrls = []
   const onOpenUrl = function (
     event: { preventDefault: () => void },
     url: string
@@ -864,7 +1192,7 @@ function registerStartupListeners() {
     if (mainWindow) {
       createWindow(url)
     } else {
-      openUrls.push(url)
+      startupOpenUrls.push(url)
     }
   }
 

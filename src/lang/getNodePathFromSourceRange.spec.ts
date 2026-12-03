@@ -1,16 +1,59 @@
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
-import { assertParse, type Name, type Parameter } from '@src/lang/wasm'
 import { join } from 'path'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { topLevelRange } from '@src/lang/util'
-import { getNodeFromPath } from '@src/lang/queryAst'
-import { err } from '@src/lib/trap'
+import { getNodeFromPath, traverse } from '@src/lang/queryAst'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
-import { expect, describe, it } from 'vitest'
+import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import { topLevelRange } from '@src/lang/util'
+import {
+  type Name,
+  type Parameter,
+  type PathToNode,
+  assertParse,
+  rustImplPathToNode,
+} from '@src/lang/wasm'
+import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
+import { err } from '@src/lib/trap'
+import { describe, expect, it } from 'vitest'
 const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 
 describe('getNodePathFromSourceRange', () => {
   describe('testing getNodePathFromSourceRange', () => {
+    it('resolves a selection inside an attached call block', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      // Borrow a parsed sketch body so the selection uses real source offsets
+      // while the parser still accepts trailing blocks only on sketches.
+      const code = 'draw(1)\nsketch(on = XY) {\n  width = 4mm\n}'
+      const ast = assertParse(code, instance)
+      const sketch = ast.body.pop()
+      const statement = ast.body[0]
+      if (
+        sketch?.type !== 'ExpressionStatement' ||
+        sketch.expression.type !== 'SketchBlock' ||
+        statement.type !== 'ExpressionStatement' ||
+        statement.expression.type !== 'CallExpressionKw'
+      ) {
+        throw new Error('Expected an ordinary call followed by a sketch')
+      }
+      statement.end = sketch.end
+      statement.expression.end = sketch.end
+      statement.expression.block = sketch.expression.body
+
+      const start = code.indexOf('4mm')
+      const range = topLevelRange(start, start + 3)
+      const path = getNodePathFromSourceRange(ast, range)
+      const selected = getNodeFromPath(ast, path, instance)
+      if (err(selected)) throw selected
+      expect(selected.node).toMatchObject({ type: 'Literal', raw: '4mm' })
+
+      expect(await rustImplPathToNode(ast, range, instance)).toEqual(path)
+      const visited: PathToNode[] = []
+      traverse(ast, {
+        enter(node, nodePath) {
+          if (node === selected.node) visited.push(nodePath)
+        },
+      })
+      expect(visited).toEqual([path])
+    })
+
     it('test it gets the right path for a `lineTo` CallExpression within a SketchExpression', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const code = `
@@ -117,5 +160,52 @@ b1 = cube(pos = [0,0], scale = 10)`
       expect(node.type).toBe('Name')
       expect(node.name.name).toBe('scale')
     })
+
+    // No traversal descends into a type declaration, on either side of the
+    // language boundary. In Rust, `NodePath::Step` has no variant that could name
+    // a position inside one, so `path.rs` assigns the statement its own path and
+    // stops. In TypeScript, `moreNodePathFromSourceRange` has no branch for a
+    // `TypeDeclaration`, so the path to the statement is what comes back. The two
+    // therefore agree, and nothing asks for more: an enum declaration emits no
+    // operation, so no feature-tree range ever falls inside one.
+    //
+    // This pins the agreement. If descent is ever added to one side only, this
+    // fails instead of a selection quietly landing on the wrong node.
+    it.each([
+      ['a variant name', 'Red'],
+      ['the declared type name', 'Color'],
+      ['the enum body', '{ | Red | Green }'],
+    ])(
+      'resolves %s to the enum declaration statement',
+      async (_case, subStr) => {
+        const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+        const code = `@settings(experimentalFeatures = allow)
+type Color { | Red | Green }
+shade = Color::Red
+`
+        const ast = assertParse(code, instance)
+
+        const declaration = 'type Color { | Red | Green }'
+        const declarationIndex = code.indexOf(declaration)
+        const declarationPath = getNodePathFromSourceRange(
+          ast,
+          topLevelRange(declarationIndex, declarationIndex + declaration.length)
+        )
+
+        const subStrIndex = code.indexOf(subStr)
+        const innerPath = getNodePathFromSourceRange(
+          ast,
+          topLevelRange(subStrIndex, subStrIndex + subStr.length)
+        )
+
+        // Deliberately compared against the declaration's own path rather than a
+        // literal, so the test survives the statement moving in the file.
+        expect(innerPath).toEqual(declarationPath)
+
+        const _node = getNodeFromPath<any>(ast, innerPath, instance)
+        if (err(_node)) throw _node
+        expect(_node.node.type).toBe('TypeDeclaration')
+      }
+    )
   })
 })

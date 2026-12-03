@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
+use kcl_api::NumericSuffix;
 use winnow::combinator::alt;
 use winnow::combinator::delimited;
 use winnow::combinator::opt;
@@ -30,7 +31,7 @@ use super::DeprecationKind;
 use super::ast::types::AscribedExpression;
 use super::ast::types::ImportPath;
 use super::ast::types::LabelledExpression;
-use super::token::NumericSuffix;
+use super::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS;
 use super::token::RESERVED_WORDS;
 use crate::IMPORT_FILE_EXTENSIONS;
 use crate::MetaSettings;
@@ -39,11 +40,18 @@ use crate::TypedPath;
 use crate::errors::CompilationIssue;
 use crate::errors::Severity;
 use crate::errors::Tag;
+use crate::execution::annotations::ADDED_IN;
+use crate::execution::annotations::DEPRECATED;
+use crate::execution::annotations::DEPRECATED_SINCE;
 use crate::execution::annotations::EXPERIMENTAL;
+use crate::execution::annotations::REMOVED_IN;
+use crate::execution::annotations::VersionConstraint;
 use crate::execution::annotations::{self};
 use crate::execution::types::ArrayLen;
+use crate::import_format::import_format_from_path;
 use crate::parsing::PIPE_OPERATOR;
 use crate::parsing::PIPE_SUBSTITUTION_OPERATOR;
+use crate::parsing::ast::types::ABSOLUTE_PATHS_NOT_SUPPORTED;
 use crate::parsing::ast::types::Annotation;
 use crate::parsing::ast::types::ArrayExpression;
 use crate::parsing::ast::types::ArrayRangeExpression;
@@ -57,6 +65,8 @@ use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::CommentStyle;
 use crate::parsing::ast::types::DefaultParamVal;
 use crate::parsing::ast::types::ElseIf;
+use crate::parsing::ast::types::EnumDeclaration;
+use crate::parsing::ast::types::EnumVariant;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::ExpressionStatement;
 use crate::parsing::ast::types::FunctionExpression;
@@ -92,15 +102,14 @@ use crate::parsing::ast::types::SketchVar;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::Type;
 use crate::parsing::ast::types::TypeDeclaration;
+use crate::parsing::ast::types::TypeDeclarationDefinition;
 use crate::parsing::ast::types::UnaryExpression;
 use crate::parsing::ast::types::UnaryOperator;
 use crate::parsing::ast::types::VariableDeclaration;
 use crate::parsing::ast::types::VariableDeclarator;
 use crate::parsing::ast::types::VariableKind;
-#[cfg(feature = "artifact-graph")]
 use crate::parsing::ast::types::fill_node_paths;
 use crate::parsing::math::BinaryExpressionToken;
-use crate::parsing::token::RESERVED_SKETCH_BLOCK_WORDS;
 use crate::parsing::token::Token;
 use crate::parsing::token::TokenSlice;
 use crate::parsing::token::TokenType;
@@ -121,19 +130,29 @@ const MAX_NESTING_DEPTH: u16 = 512;
 /// space.
 const MAX_RECURSIVE_PARSER_DEPTH: u16 = 128;
 const MAX_NESTING_DEPTH_MESSAGE: &str = "Exceeded the maximum nesting limit while parsing this file. Try defining intermediate variables instead of deeply nesting expressions.";
+const ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK: &str =
+    "The left-hand side of the = cannot have a value assigned to it. Maybe you meant to use ==?";
 
-const KEYWORD_EXPECTING_IDENTIFIER: &str = "Expected an identifier, but found a reserved keyword.";
+#[cfg(test)]
+pub(crate) fn run_parser(i: TokenSlice) -> super::InnerParseResult {
+    run_parser_with_never_ranges(i).0
+}
 
-pub fn run_parser(i: TokenSlice) -> super::ParseResult {
+pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseResult, Vec<SourceRange>) {
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
+
+    #[cfg(feature = "e2e-fault-injection")]
+    if crate::PANIC_ON_NEXT_PARSE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        panic!("E2E fault injection: intentional Rust/Wasm panic during parse");
+    }
 
     // Check token nesting before parsing to fail fast on pathological inputs
     // that could cause stack overflows.
     if let Some(err) = ParseContext::check_max_nesting(&i) {
         ParseContext::err(err);
         let ctxt = ParseContext::take();
-        return (None, ctxt.errors).into();
+        return ((None, ctxt.errors).into(), ctxt.never_type_ranges);
     }
 
     let ast = match program.parse(i) {
@@ -143,7 +162,6 @@ pub fn run_parser(i: TokenSlice) -> super::ParseResult {
             None
         }
     };
-    #[cfg(feature = "artifact-graph")]
     let ast = {
         let mut ast = ast;
         if let Some(ast) = &mut ast {
@@ -154,7 +172,7 @@ pub fn run_parser(i: TokenSlice) -> super::ParseResult {
         ast
     };
     let ctxt = ParseContext::take();
-    (ast, ctxt.errors).into()
+    ((ast, ctxt.errors).into(), ctxt.never_type_ranges)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -172,6 +190,8 @@ struct ParseContext {
     pub errors: Vec<CompilationIssue>,
     settings: MetaSettings,
     code_kind: CodeKind,
+    // Record type positions so version validation can use the final settings.
+    never_type_ranges: Vec<SourceRange>,
     // Tracks current recursive parser depth so we can reject pathological input
     // before it risks stack overflows.
     nesting_depth: u16,
@@ -203,6 +223,7 @@ impl ParseContext {
             errors: Vec::new(),
             settings: Default::default(),
             code_kind: Default::default(),
+            never_type_ranges: Vec::new(),
             nesting_depth: 0,
         }
     }
@@ -290,7 +311,7 @@ impl ParseContext {
                     let _ = ctxt.as_mut().unwrap().settings.update_from_annotation(attr);
                 });
             }
-            Some(annotations::WARNINGS) => {
+            Some(annotations::WARNINGS) | Some(annotations::DIAGNOSTICS) => {
                 // TODO https://github.com/KittyCAD/modeling-app/issues/8021
             }
             _ => {}
@@ -530,6 +551,47 @@ fn non_code_node(i: &mut TokenSlice) -> ModalResult<Node<NonCodeNode>> {
     alt((non_code_node_leading_whitespace, non_code_node_no_leading_whitespace)).parse_next(i)
 }
 
+/// Report each property whose key already appeared earlier in `properties`.
+/// Attributes have no precedence rule, so a repeated key is a fatal error.
+fn reject_repeated_keys(properties: &[Node<ObjectProperty>]) {
+    let mut seen = std::collections::HashSet::new();
+    for property in properties {
+        if !seen.insert(property.key.name.as_str()) {
+            report_repeated_key(property);
+        }
+    }
+}
+
+/// Report keys repeated across the annotations stacked on one item, such as
+/// `@(added_in = "2.0")` above `@(added_in = "3.0")`. Repeats within a single
+/// annotation are reported when it is parsed.
+fn reject_repeated_attribute_keys(annotations: &[Node<Annotation>]) {
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for annotation in annotations {
+        let Some(properties) = &annotation.properties else {
+            continue;
+        };
+        let mut reported = std::collections::HashSet::new();
+        for property in properties {
+            let key = property.key.name.as_str();
+            if seen.contains(key) && reported.insert(key) {
+                report_repeated_key(property);
+            }
+        }
+        seen.extend(properties.iter().map(|property| property.key.name.as_str()));
+    }
+}
+
+fn report_repeated_key(property: &Node<ObjectProperty>) {
+    ParseContext::err(CompilationIssue::fatal(
+        property.as_source_range(),
+        format!(
+            "`{}` is specified more than once. Remove all but one.",
+            property.key.name
+        ),
+    ));
+}
+
 fn outer_annotation(i: &mut TokenSlice) -> ModalResult<Node<Annotation>> {
     peek((at_sign, open_paren)).parse_next(i)?;
     annotation(i)
@@ -571,6 +633,7 @@ fn annotation(i: &mut TokenSlice) -> ModalResult<Node<Annotation>> {
         ignore_trailing_comma(i);
         ignore_whitespace(i);
         end = close_paren(i)?.end;
+        reject_repeated_keys(&properties);
         Some(properties)
     } else {
         None
@@ -799,7 +862,7 @@ fn numeric_literal(i: &mut TokenSlice) -> ModalResult<Node<NumericLiteral>> {
 
 fn literal(i: &mut TokenSlice) -> ModalResult<BoxNode<Literal>> {
     alt((string_literal, unsigned_number_literal, bool_value))
-        .map(Box::new)
+        .map(BoxNode::new)
         .context(expected("a KCL literal, like 'myPart' or 3"))
         .parse_next(i)
 }
@@ -913,7 +976,7 @@ fn sketch_var(i: &mut TokenSlice) -> ModalResult<Node<SketchVar>> {
 
     Ok(Node::new(
         SketchVar {
-            initial: literal.map(Box::new),
+            initial: literal.map(BoxNode::new),
             digest: None,
         },
         var_token.start,
@@ -1113,9 +1176,9 @@ pub enum NonCodeOr<T> {
 /// Parse a KCL array of elements.
 fn array(i: &mut TokenSlice) -> ModalResult<Expr> {
     alt((
-        array_empty.map(Box::new).map(Expr::ArrayExpression),
-        array_end_start.map(Box::new).map(Expr::ArrayRangeExpression),
-        array_elem_by_elem.map(Box::new).map(Expr::ArrayExpression),
+        array_empty.map(BoxNode::new).map(Expr::ArrayExpression),
+        array_end_start.map(BoxNode::new).map(Expr::ArrayRangeExpression),
+        array_elem_by_elem.map(BoxNode::new).map(Expr::ArrayExpression),
     ))
     .parse_next(i)
 }
@@ -1196,7 +1259,7 @@ pub(crate) fn array_elem_by_elem(i: &mut TokenSlice) -> ModalResult<Node<ArrayEx
                 // array, otherwise we could seek to find a closing bracket until the end of the
                 // file
                 RESERVED_WORDS
-                    .keys()
+                    .iter()
                     .chain([",,", "{", "}", "["].iter())
                     .any(|word| *word == token.value)
             })
@@ -1285,7 +1348,7 @@ fn object_property_same_key_and_val(i: &mut TokenSlice) -> ModalResult<Node<Obje
     let module_id = key.module_id;
     Ok(Node::new(
         ObjectProperty {
-            value: Expr::Name(Box::new(key.clone().into())),
+            value: Expr::Name(BoxNode::new(key.clone().into())),
             key,
             digest: None,
         },
@@ -1327,16 +1390,9 @@ fn object_property(i: &mut TokenSlice) -> ModalResult<Node<ObjectProperty>> {
     };
 
     // Now that we've verified that we can parse everything, ensure that the key
-    // is valid.  If not, we can cut.
-    let key = Node::<Identifier>::try_from(key_token).map_err(|comp_err| {
-        ErrMode::Cut(ContextError {
-            context: Default::default(),
-            cause: Some(CompilationIssue::err(
-                comp_err.source_range,
-                KEYWORD_EXPECTING_IDENTIFIER,
-            )),
-        })
-    })?;
+    // is valid.  A non-identifier key (e.g. a reserved keyword) is a hard error;
+    // the conversion already reports what was found, so propagate it as a cut.
+    let key = Node::<Identifier>::try_from(key_token).map_err(|e| ErrMode::Cut(e.into()))?;
 
     let start = key.start;
     let end = expr.end();
@@ -1453,7 +1509,7 @@ pub(crate) fn object(i: &mut TokenSlice) -> ModalResult<Node<ObjectExpression>> 
                 // object, otherwise we could seek to find a closing brace until the end of the
                 // file
                 RESERVED_WORDS
-                    .keys()
+                    .iter()
                     .chain([",,", "[", "]", "{"].iter())
                     .any(|word| *word == token.value)
             })
@@ -1570,7 +1626,7 @@ fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
     let then_val = program
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
-        .map(Box::new)?;
+        .map(BoxNode::new)?;
     ignore_whitespace(i);
     let end = close_brace(i)?.end;
     ignore_whitespace(i);
@@ -1609,7 +1665,7 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
         .map_err(|e| e.cut())
-        .map(Box::new)?;
+        .map(BoxNode::new)?;
     ignore_whitespace(i);
     let _ = close_brace(i)?;
     ignore_whitespace(i);
@@ -1661,10 +1717,14 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         return if_with_no_else(cond, then_val, else_ifs);
     }
     ignore_whitespace(i);
-    let Ok(final_else) = program.parse_next(i).map(Box::new) else {
-        ParseContext::err(CompilationIssue::err(else_range, IF_ELSE_CANNOT_BE_EMPTY));
-        let _ = opt(close_brace).parse_next(i);
-        return if_with_no_else(cond, then_val, else_ifs);
+    let final_else = match program.parse_next(i).map(BoxNode::new) {
+        Ok(final_else) => final_else,
+        Err(ErrMode::Backtrack(_)) => {
+            ParseContext::err(CompilationIssue::err(else_range, IF_ELSE_CANNOT_BE_EMPTY));
+            let _ = opt(close_brace).parse_next(i);
+            return if_with_no_else(cond, then_val, else_ifs);
+        }
+        Err(e) => return Err(e),
     };
     ignore_whitespace(i);
 
@@ -1706,7 +1766,7 @@ fn function_expr(i: &mut TokenSlice) -> ModalResult<Expr> {
         let err = CompilationIssue::fatal(result.as_source_range(), "Anonymous function requires `fn` before `(`");
         return Err(ErrMode::Cut(err.into()));
     }
-    Ok(Expr::FunctionExpression(Box::new(result)))
+    Ok(Expr::FunctionExpression(BoxNode::new(result)))
 }
 
 // Looks like
@@ -1772,7 +1832,7 @@ fn member_expression_dot(i: &mut TokenSlice) -> ModalResult<(Expr, usize, bool)>
         .map(|p| {
             let ni: Node<Identifier> = *p;
             let nn: Node<Name> = ni.into();
-            Expr::Name(Box::new(nn))
+            Expr::Name(BoxNode::new(nn))
         })
         .parse_next(i)?;
     let end = property.end();
@@ -1827,7 +1887,7 @@ fn build_member_expression(object: Expr, mut members: Vec<(Expr, usize, bool)>) 
         .fold(initial_member_expression, |accumulated, (property, end, computed)| {
             Node::new(
                 MemberExpression {
-                    object: Expr::MemberExpression(Box::new(accumulated)),
+                    object: Expr::MemberExpression(BoxNode::new(accumulated)),
                     computed,
                     property,
                     digest: None,
@@ -1969,6 +2029,23 @@ impl WithinFunction {
 }
 
 fn body_items_within_function(i: &mut TokenSlice) -> ModalResult<WithinFunction> {
+    // A reserved keyword followed by `=` cannot begin a valid statement. Commit to
+    // this error before trying other statement forms so the parser keeps the useful
+    // keyword location instead of reporting a later token.
+    if let Ok(keyword) = peek(terminated(any_keyword, (opt(whitespace), equals))).parse_next(i) {
+        let alternative = format!("{}Value", keyword.value);
+        return Err(ErrMode::Cut(
+            CompilationIssue::fatal(
+                keyword.as_source_range(),
+                format!(
+                    "`{}` is a reserved keyword and cannot be used as a variable name. Use a different name, such as `{alternative}`.",
+                    keyword.value
+                ),
+            )
+            .into(),
+        ));
+    }
+
     // Any of the body item variants, each of which can optionally be followed by a comment.
     // If there is a comment, it may be preceded by whitespace.
     let item = dispatch! {peek(any);
@@ -2036,6 +2113,17 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
     // The solution is that this parser should check if the last matched body item was an empty line,
     // and if so, then ignore the separator parser for the current iteration.
     loop {
+        // Preserve the comma's source range when an enclosing expression parser can backtrack.
+        if let Ok((_, comma)) = peek((opt(whitespace), one_of(TokenType::Comma))).parse_next(i) {
+            return Err(ErrMode::Cut(
+                CompilationIssue::fatal(
+                    comma.as_source_range(),
+                    "Unexpected comma after a statement. Remove the comma; statements are separated by newlines.",
+                )
+                .into(),
+            ));
+        }
+
         let last_match_was_empty_line = things_within_body.last().map(|wf| wf.is_newline()).unwrap_or(false);
 
         use winnow::stream::Stream;
@@ -2120,10 +2208,12 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
     macro_rules! handle_pending_non_code {
         ($node: ident) => {
             if !pending_non_code.is_empty() {
-                let force_disoc = matches!(
-                    &pending_non_code.last().unwrap().inner.value,
-                    NonCodeValue::NewLine
-                );
+                let attach_after_inner_attrs = body.is_empty() && !inner_attrs.is_empty();
+                let force_disoc = !attach_after_inner_attrs
+                    && matches!(
+                        &pending_non_code.last().unwrap().inner.value,
+                        NonCodeValue::NewLine
+                    );
                 let mut comments = Vec::new();
                 let mut comment_start = None;
                 for nc in pending_non_code {
@@ -2132,6 +2222,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
                             comment_start.get_or_insert(nc.start);
                             comments.push(style.render_comment(&value));
                         }
+                        NonCodeValue::NewLine if attach_after_inner_attrs && comments.is_empty() => {}
                         NonCodeValue::NewLine if !force_disoc && !comments.is_empty() => {
                             comments.push(String::new());
                             comments.push(String::new());
@@ -2177,6 +2268,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
                 }
                 end = b.end();
                 if !pending_attrs.is_empty() {
+                    reject_repeated_attribute_keys(&pending_attrs);
                     b.set_attrs(pending_attrs);
                     pending_attrs = Vec::new();
                 }
@@ -2426,7 +2518,7 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
             return Err(ErrMode::Cut(
                 CompilationIssue::fatal(
                     path_range,
-                    "import path may not start with '..'. Cannot traverse to something outside the bounds of your project. If this path is inside your project please find a better way to reference it.",
+                    "import path may not start with '..'. Cannot reference a parent module or anything outside the bounds of your project.",
                 )
                 .into(),
             ));
@@ -2442,7 +2534,7 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
             return Err(ErrMode::Cut(
                 CompilationIssue::fatal(
                     path_range,
-                    "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project please find a better way to reference it.",
+                    "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project, use a relative path.",
                 )
                 .into(),
             ));
@@ -2495,8 +2587,7 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
 
         ImportPath::Std { path: segments }
     } else if path_string.contains('.') {
-        let extn = std::path::Path::new(&path_string).extension().unwrap_or_default();
-        if !IMPORT_FILE_EXTENSIONS.contains(&extn.to_string_lossy().to_lowercase()) {
+        if import_format_from_path(&path_string).is_none() {
             ParseContext::warn(CompilationIssue::err(
                 path_range,
                 format!(
@@ -2593,21 +2684,88 @@ fn return_stmt(i: &mut TokenSlice) -> ModalResult<Node<ReturnStatement>> {
 }
 
 fn expression_but_not_pipe(i: &mut TokenSlice) -> ModalResult<Expr> {
+    fn is_binary_operator_token(token: &Token) -> bool {
+        matches!(
+            (token.token_type, token.value.as_str()),
+            (TokenType::Operator, "+")
+                | (TokenType::Operator, "-")
+                | (TokenType::Operator, "/")
+                | (TokenType::Operator, "*")
+                | (TokenType::Operator, "%")
+                | (TokenType::Operator, "^")
+                | (TokenType::Operator, "==")
+                | (TokenType::Operator, "!=")
+                | (TokenType::Operator, ">")
+                | (TokenType::Operator, ">=")
+                | (TokenType::Operator, "<")
+                | (TokenType::Operator, "<=")
+                | (TokenType::Operator, "|")
+                | (TokenType::Operator, "&")
+                | (TokenType::Operator, "||")
+                | (TokenType::Operator, "&&")
+        )
+    }
+
+    fn can_start_operand_token(token: &Token) -> bool {
+        matches!(
+            (token.token_type, token.value.as_str()),
+            (TokenType::Word, _)
+                | (TokenType::String, _)
+                | (TokenType::Number, _)
+                | (TokenType::Bang, _)
+                | (TokenType::DoubleColon, _)
+                | (TokenType::Brace, "(")
+                | (TokenType::Brace, "[")
+                | (TokenType::Brace, "{")
+                | (TokenType::Operator, "+")
+                | (TokenType::Operator, "-")
+                | (TokenType::Keyword, "if")
+                | (TokenType::Keyword, "true")
+                | (TokenType::Keyword, "false")
+                | (TokenType::Keyword, "var")
+        )
+    }
+
+    fn has_binary_operator_after_optional_ascription(i: &mut TokenSlice) -> bool {
+        let checkpoint = i.checkpoint();
+        let _ = opt(whitespace).parse_next(i);
+
+        if peek(colon).parse_next(i).is_ok() && (colon, opt(whitespace), type_).parse_next(i).is_err() {
+            i.reset(&checkpoint);
+            return false;
+        }
+
+        let _ = opt(whitespace).parse_next(i);
+        let has_binary_operator = i.next_token().filter(is_binary_operator_token).is_some_and(|_| {
+            let _ = opt(whitespace).parse_next(i);
+            i.peek_token().as_ref().is_some_and(can_start_operand_token)
+        });
+        i.reset(&checkpoint);
+        has_binary_operator
+    }
+
+    let start = i.checkpoint();
     let mut expr = alt((
-        binary_expression.map(Box::new).map(Expr::BinaryExpression),
-        unary_expression.map(Box::new).map(Expr::UnaryExpression),
+        unary_expression.map(BoxNode::new).map(Expr::UnaryExpression),
         expr_allowed_in_pipe_expr,
     ))
     .context(expected("a KCL value"))
     .parse_next(i)?;
 
+    if has_binary_operator_after_optional_ascription(i) {
+        i.reset(&start);
+        expr = Expr::BinaryExpression(BoxNode::new(binary_expression.parse_next(i)?));
+    }
+
     let ty = opt((colon, opt(whitespace), type_)).parse_next(i)?;
     if let Some((_, _, ty)) = ty {
-        expr = Expr::AscribedExpression(Box::new(AscribedExpression::new(expr, ty)))
+        expr = Expr::AscribedExpression(BoxNode::new(AscribedExpression::new(expr, ty)))
     }
     let label = opt(label).parse_next(i)?;
     match label {
-        Some(label) => Ok(Expr::LabelledExpression(Box::new(LabelledExpression::new(expr, label)))),
+        Some(label) => Ok(Expr::LabelledExpression(BoxNode::new(LabelledExpression::new(
+            expr, label,
+        )))),
         None => Ok(expr),
     }
 }
@@ -2638,25 +2796,25 @@ fn unnecessarily_bracketed(i: &mut TokenSlice) -> ModalResult<Expr> {
 
 fn expr_allowed_in_pipe_expr(i: &mut TokenSlice) -> ModalResult<Expr> {
     let parsed_expr = alt((
-        bool_value.map(Box::new).map(Expr::Literal),
-        tag.map(Box::new).map(Expr::TagDeclarator),
-        literal.map(Expr::Literal),
-        sketch_var.map(Box::new).map(Expr::SketchVar),
-        fn_call_or_sketch_block,
-        name.map(Box::new).map(Expr::Name),
-        array,
-        object.map(Box::new).map(Expr::ObjectExpression),
-        pipe_sub.map(Box::new).map(Expr::PipeSubstitution),
-        function_expr,
-        if_expr.map(Expr::IfExpression),
-        unnecessarily_bracketed,
+        alt((
+            bool_value.map(BoxNode::new).map(Expr::Literal),
+            tag.map(BoxNode::new).map(Expr::TagDeclarator),
+            literal.map(Expr::Literal),
+            sketch_var.map(BoxNode::new).map(Expr::SketchVar),
+            fn_call_or_sketch_block,
+            name.map(BoxNode::new).map(Expr::Name),
+            array,
+            object.map(BoxNode::new).map(Expr::ObjectExpression),
+            pipe_sub.map(BoxNode::new).map(Expr::PipeSubstitution),
+        )),
+        alt((function_expr, if_expr.map(Expr::IfExpression), unnecessarily_bracketed)),
     ))
     .context(expected("a KCL expression (but not a pipe expression)"))
     .parse_next(i)?;
 
     if let Ok(Some(members)) = opt(find_members).parse_next(i) {
         let mem = build_member_expression(parsed_expr, members);
-        return Ok(Expr::MemberExpression(Box::new(mem)));
+        return Ok(Expr::MemberExpression(BoxNode::new(mem)));
     }
     Ok(parsed_expr)
 }
@@ -2664,17 +2822,21 @@ fn expr_allowed_in_pipe_expr(i: &mut TokenSlice) -> ModalResult<Expr> {
 fn possible_operands(i: &mut TokenSlice) -> ModalResult<Expr> {
     let _nesting_guard = ParseContext::enter_nesting(i.as_source_range())?;
     let mut expr = alt((
-        if_expr.map(Expr::IfExpression),
-        unary_expression.map(Box::new).map(Expr::UnaryExpression),
-        bool_value.map(Box::new).map(Expr::Literal),
-        literal.map(Expr::Literal),
-        sketch_var.map(Box::new).map(Expr::SketchVar),
-        fn_call_or_sketch_block,
-        name.map(Box::new).map(Expr::Name),
-        array,
-        object.map(Box::new).map(Expr::ObjectExpression),
-        binary_expr_in_parens.map(Box::new).map(Expr::BinaryExpression),
-        unnecessarily_bracketed,
+        alt((
+            if_expr.map(Expr::IfExpression),
+            unary_expression.map(BoxNode::new).map(Expr::UnaryExpression),
+            bool_value.map(BoxNode::new).map(Expr::Literal),
+            literal.map(Expr::Literal),
+            sketch_var.map(BoxNode::new).map(Expr::SketchVar),
+            fn_call_or_sketch_block,
+            name.map(BoxNode::new).map(Expr::Name),
+            array,
+            object.map(BoxNode::new).map(Expr::ObjectExpression),
+        )),
+        alt((
+            binary_expr_in_parens.map(BoxNode::new).map(Expr::BinaryExpression),
+            unnecessarily_bracketed,
+        )),
     ))
     .context(expected(
         "a KCL value which can be used as an argument/operand to an operator",
@@ -2682,12 +2844,12 @@ fn possible_operands(i: &mut TokenSlice) -> ModalResult<Expr> {
     .parse_next(i)?;
     if let Ok(Some(members)) = opt(find_members).parse_next(i) {
         let mem = build_member_expression(expr, members);
-        expr = Expr::MemberExpression(Box::new(mem));
+        expr = Expr::MemberExpression(BoxNode::new(mem));
     }
 
     let ty = opt((colon, opt(whitespace), type_)).parse_next(i)?;
     if let Some((_, _, ty)) = ty {
-        expr = Expr::AscribedExpression(Box::new(AscribedExpression::new(expr, ty)))
+        expr = Expr::AscribedExpression(BoxNode::new(AscribedExpression::new(expr, ty)))
     }
 
     Ok(expr)
@@ -2752,7 +2914,7 @@ fn declaration(i: &mut TokenSlice) -> ModalResult<BoxNode<VariableDeclaration>> 
                     func.name = Some(id.clone());
                     func
                 })
-                .map(Box::new)
+                .map(BoxNode::new)
                 .map(Expr::FunctionExpression)
                 .context(expected("a KCL function expression, like () { return 1 }"))
                 .parse_next(i);
@@ -2782,8 +2944,8 @@ fn declaration(i: &mut TokenSlice) -> ModalResult<BoxNode<VariableDeclaration>> 
                                 "Define a function with `fn name()` instead of assigning the function to a variable",
                             )
                             .with_suggestion(
-                                format!("Use `fn {}`", &id.name),
-                                format!("fn {}", &id.name),
+                                format!("Use `fn {}`", id.name),
+                                format!("fn {}", id.name),
                                 Some(SourceRange::new(start, fn_end, id.module_id)),
                                 Tag::None,
                             ),
@@ -2868,30 +3030,40 @@ fn ty_decl(i: &mut TokenSlice) -> ModalResult<BoxNode<TypeDeclaration>> {
     .parse_next(i)?;
     let mut end = name.end;
 
+    let mut args_range = None;
     let args = if peek((opt(whitespace), open_paren)).parse_next(i).is_ok() {
         ignore_whitespace(i);
-        open_paren(i)?;
+        let args_start = open_paren(i)?.start;
         ignore_whitespace(i);
         let args: Vec<_> = separated(0.., identifier, comma_sep).parse_next(i)?;
         ignore_trailing_comma(i);
         ignore_whitespace(i);
-        end = close_paren(i)?.end;
+        let close = close_paren(i)?;
+        end = close.end;
+        args_range = Some(SourceRange::new(args_start, close.end, close.module_id));
         Some(args)
     } else {
         None
     };
 
-    let alias = if peek((opt(whitespace), equals)).parse_next(i).is_ok() {
+    let definition = if peek((opt(whitespace), equals)).parse_next(i).is_ok() {
         ignore_whitespace(i);
         equals(i)?;
         ignore_whitespace(i);
         let ty = type_(i)?;
-
-        ParseContext::experimental("type aliases", ty.as_source_range());
-
-        Some(ty)
+        TypeDeclarationDefinition::Alias { ty: BoxNode::new(ty) }
+    } else if peek((opt(whitespace), open_brace)).parse_next(i).is_ok() {
+        ignore_whitespace(i);
+        if let Some(args_range) = args_range {
+            return Err(ErrMode::Cut(
+                CompilationIssue::fatal(args_range, "Generic enum declarations are not supported yet").into(),
+            ));
+        }
+        let (enum_def, close_end) = enum_definition(i)?;
+        end = close_end;
+        TypeDeclarationDefinition::Enum(Box::new(enum_def))
     } else {
-        None
+        TypeDeclarationDefinition::Bare
     };
 
     let module_id = name.module_id;
@@ -2902,15 +3074,283 @@ fn ty_decl(i: &mut TokenSlice) -> ModalResult<BoxNode<TypeDeclaration>> {
         TypeDeclaration {
             name,
             args,
-            alias,
+            definition,
             visibility,
             digest: None,
         },
     );
 
-    ParseContext::experimental("type declarations", result.as_source_range());
+    if matches!(result.definition, TypeDeclarationDefinition::Bare) {
+        ParseContext::experimental("type declarations", result.as_source_range());
+    }
 
     Ok(result)
+}
+
+/// Parse the body of an enum type declaration, from `{` through `}`, e.g.
+/// `{ | Red | Green }`. An enum with no variants keeps the standalone arm
+/// marker which classifies the body as a nominal sum: `{ | }`.
+///
+/// Returns the declaration and the source offset just past the closing brace.
+/// The caller has already committed to the `{...}` definition form, so every
+/// syntax error in here is fatal rather than a backtrack, keeping diagnostics
+/// focused on the enum body.
+fn enum_definition(i: &mut TokenSlice) -> ModalResult<(EnumDeclaration, usize)> {
+    let open = open_brace(i)?;
+    let module_id = open.module_id;
+
+    let mut variants: NodeList<EnumVariant> = Vec::new();
+    let mut non_code_meta = NonCodeMeta::default();
+    // Comments and blank lines seen since the last variant (or the `{`), not
+    // yet attached to a variant's pre-comments or to `non_code_meta`.
+    let mut pending_non_code: Vec<Node<NonCodeNode>> = Vec::new();
+    // End of the most recently consumed token, for errors at end of file.
+    let mut last_pos = open.end;
+
+    macro_rules! peek_token {
+        () => {
+            match peek(any).parse_next(i) {
+                Ok(token) => token,
+                Err(ErrMode::Backtrack(_)) => {
+                    return Err(ErrMode::Cut(
+                        CompilationIssue::fatal(
+                            SourceRange::new(last_pos, last_pos, module_id),
+                            "This enum body is never closed; expected `}`",
+                        )
+                        .into(),
+                    ));
+                }
+                Err(e) => return Err(e),
+            }
+        };
+    }
+
+    // The first token of the body must be the `|` of the first variant arm,
+    // or the standalone marker of an enum with no variants.
+    enum_body_non_code(i, false, &mut pending_non_code, &mut last_pos)?;
+    let token = peek_token!();
+    let mut bar = match (&token.token_type, token.value.as_str()) {
+        (TokenType::Operator, "|") => any.parse_next(i)?,
+        (TokenType::Brace, "}") => {
+            return Err(ErrMode::Cut(
+                CompilationIssue::fatal(
+                    token.as_source_range(),
+                    "An enum without variants still needs its arm marker; write it as `{ | }`",
+                )
+                .into(),
+            ));
+        }
+        (TokenType::At, _) => return reject_variant_annotation(i),
+        _ => {
+            return Err(ErrMode::Cut(
+                CompilationIssue::fatal(token.as_source_range(), "Enum variants must each begin with `|`").into(),
+            ));
+        }
+    };
+    last_pos = bar.end;
+    // `}` may directly follow only the standalone first `|`.
+    let mut zero_variants_ok = true;
+
+    loop {
+        // Expect the variant name for the arm opened by `bar`.
+        enum_body_non_code(i, false, &mut pending_non_code, &mut last_pos)?;
+        let token = peek_token!();
+        match (&token.token_type, token.value.as_str()) {
+            (TokenType::Word, _) => {
+                let name = identifier(i)?;
+                last_pos = name.end;
+                let mut variant = Node::new(EnumVariant { name, digest: None }, bar.start, last_pos, bar.module_id);
+                attach_enum_non_code(
+                    &mut pending_non_code,
+                    Some(&mut variant),
+                    variants.len(),
+                    &mut non_code_meta,
+                );
+                variants.push(variant);
+            }
+            (TokenType::Brace, "}") if zero_variants_ok => break,
+            (TokenType::At, _) => return reject_variant_annotation(i),
+            _ => {
+                return Err(ErrMode::Cut(
+                    CompilationIssue::fatal(token.as_source_range(), "Expected a variant name after `|`").into(),
+                ));
+            }
+        }
+
+        // After a variant: `|` opens the next arm, `}` ends the body.
+        enum_body_non_code(i, true, &mut pending_non_code, &mut last_pos)?;
+        let token = peek_token!();
+        match (&token.token_type, token.value.as_str()) {
+            (TokenType::Operator, "|") => {
+                bar = any.parse_next(i)?;
+                last_pos = bar.end;
+                zero_variants_ok = false;
+            }
+            (TokenType::Brace, "}") => break,
+            (TokenType::Comma, _) => {
+                return Err(ErrMode::Cut(
+                    CompilationIssue::fatal(
+                        token.as_source_range(),
+                        "Commas are not used between enum variants; each variant begins with `|`",
+                    )
+                    .with_suggestion("Replace `,` with `|`", " |", None, Tag::None)
+                    .into(),
+                ));
+            }
+            (TokenType::Brace, "(") => {
+                return Err(ErrMode::Cut(
+                    CompilationIssue::fatal(
+                        token.as_source_range(),
+                        "Enum variants with payloads are not supported yet",
+                    )
+                    .into(),
+                ));
+            }
+            (TokenType::Word, _) => {
+                return Err(ErrMode::Cut(
+                    CompilationIssue::fatal(token.as_source_range(), "Enum variants must each begin with `|`").into(),
+                ));
+            }
+            (TokenType::At, _) => return reject_variant_annotation(i),
+            _ => {
+                return Err(ErrMode::Cut(
+                    CompilationIssue::fatal(token.as_source_range(), "Expected `|` or `}` in the enum body").into(),
+                ));
+            }
+        }
+    }
+
+    let close = close_brace(i)?;
+    attach_enum_non_code(&mut pending_non_code, None, variants.len(), &mut non_code_meta);
+
+    Ok((
+        EnumDeclaration {
+            variants,
+            non_code_meta,
+            digest: None,
+        },
+        close.end,
+    ))
+}
+
+/// Collect whitespace, comments, and blank lines inside an enum body into
+/// `pending`. A comment on the same line as a preceding variant is converted
+/// to an inline comment, like trailing comments on statements.
+fn enum_body_non_code(
+    i: &mut TokenSlice,
+    after_variant: bool,
+    pending: &mut Vec<Node<NonCodeNode>>,
+    last_pos: &mut usize,
+) -> ModalResult<()> {
+    let mut first = true;
+    loop {
+        let ws = opt(whitespace).parse_next(i)?;
+        let mut newline_count = 0;
+        if let Some(ws) = ws {
+            newline_count = ws.iter().map(|token| count_in('\n', &token.value)).sum::<usize>();
+            let (start, end) = (ws.first().unwrap().start, ws.last().unwrap().end);
+            *last_pos = end;
+            if newline_count >= 2 {
+                // A deliberate blank line, preserved like `Program` does.
+                pending.push(Node::new(
+                    NonCodeNode {
+                        value: NonCodeValue::NewLine,
+                        digest: None,
+                    },
+                    start,
+                    end,
+                    ws.first().unwrap().module_id,
+                ));
+            }
+        }
+        match non_code_node_no_leading_whitespace.parse_next(i) {
+            Ok(nc) => {
+                *last_pos = nc.end;
+                let value = match nc.inner.value {
+                    NonCodeValue::BlockComment { value, style } if after_variant && first && newline_count == 0 => {
+                        NonCodeValue::InlineComment { value, style }
+                    }
+                    x => x,
+                };
+                pending.push(Node::new(
+                    NonCodeNode { value, digest: None },
+                    nc.start,
+                    nc.end,
+                    nc.module_id,
+                ));
+                first = false;
+            }
+            Err(ErrMode::Backtrack(_)) => return Ok(()),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Distribute pending non-code within an enum body: comments strongly
+/// associated with the upcoming variant become its pre-comments; everything
+/// else lands in the declaration's `non_code_meta`, keyed like `Program`'s
+/// comment model (`start_nodes` before the first variant, otherwise keyed by
+/// the previous variant's index).
+fn attach_enum_non_code(
+    pending: &mut Vec<Node<NonCodeNode>>,
+    variant: Option<&mut Node<EnumVariant>>,
+    variants_len: usize,
+    non_code_meta: &mut NonCodeMeta,
+) {
+    if pending.is_empty() {
+        return;
+    }
+    // A blank line between comments and the variant dissociates them from it.
+    let force_disoc = matches!(&pending.last().unwrap().inner.value, NonCodeValue::NewLine);
+    let can_attach = variant.is_some() && !force_disoc;
+    let mut comments = Vec::new();
+    let mut comment_start = None;
+    for nc in pending.drain(..) {
+        match nc.inner.value {
+            NonCodeValue::BlockComment { value, style } if can_attach => {
+                comment_start.get_or_insert(nc.start);
+                comments.push(style.render_comment(&value));
+            }
+            NonCodeValue::NewLine if can_attach && !comments.is_empty() => {
+                comments.push(String::new());
+                comments.push(String::new());
+            }
+            _ => {
+                if variants_len == 0 {
+                    non_code_meta.start_nodes.push(nc);
+                } else {
+                    non_code_meta.insert(variants_len - 1, nc);
+                }
+            }
+        }
+    }
+    if let Some(variant) = variant
+        && !comments.is_empty()
+    {
+        let start = comment_start.unwrap_or(variant.start);
+        variant.set_comments(comments, start);
+    }
+}
+
+/// Consume an `@` and produce the focused error for variant annotations,
+/// which are planned (`@repr(...)`) but not part of this round.
+fn reject_variant_annotation<T>(i: &mut TokenSlice) -> ModalResult<T> {
+    let at = at_sign(i)?;
+    let mut end = at.end;
+    let name: ModalResult<Token> = peek(any).parse_next(i);
+    if let Ok(token) = name
+        && token.token_type == TokenType::Word
+        && token.start == at.end
+    {
+        end = token.end;
+    }
+    Err(ErrMode::Cut(
+        CompilationIssue::fatal(
+            SourceRange::new(at.start, end, at.module_id),
+            "Annotations on enum variants, such as `@repr(...)`, are not supported yet",
+        )
+        .into(),
+    ))
 }
 
 impl TryFrom<Token> for Node<Identifier> {
@@ -2918,7 +3358,7 @@ impl TryFrom<Token> for Node<Identifier> {
 
     fn try_from(token: Token) -> Result<Self, Self::Error> {
         if token.token_type == TokenType::Word {
-            Ok(Node::new(
+            return Ok(Node::new(
                 Identifier {
                     name: token.value,
                     digest: None,
@@ -2926,16 +3366,24 @@ impl TryFrom<Token> for Node<Identifier> {
                 token.start,
                 token.end,
                 token.module_id,
-            ))
-        } else {
-            Err(CompilationIssue::fatal(
-                token.as_source_range(),
-                format!(
-                    "Cannot assign a variable to a reserved keyword: {}",
-                    token.value.as_str()
-                ),
-            ))
+            ));
         }
+
+        // Only `Keyword` tokens are reserved keywords; name what was actually found
+        // for anything else, so a comment or brace is not mislabelled as a keyword.
+        let message = match token.token_type {
+            TokenType::Keyword => {
+                format!(
+                    "Expected an identifier, but found the reserved keyword `{}`.",
+                    token.value
+                )
+            }
+            TokenType::LineComment | TokenType::BlockComment => {
+                "Expected an identifier, but found a comment.".to_owned()
+            }
+            _ => format!("Expected an identifier, but found `{}`.", token.value),
+        };
+        Err(CompilationIssue::fatal(token.as_source_range(), message))
     }
 }
 
@@ -2955,6 +3403,12 @@ fn identifier_or_keyword(i: &mut TokenSlice) -> ModalResult<Token> {
 fn nameable_identifier(i: &mut TokenSlice) -> ModalResult<Node<Identifier>> {
     let result = identifier.parse_next(i)?;
 
+    report_unnameable_identifier(&result);
+
+    Ok(result)
+}
+
+fn report_unnameable_identifier(result: &Node<Identifier>) {
     if !result.is_nameable() {
         let desc = if result.name == "_" {
             "Underscores"
@@ -2966,13 +3420,11 @@ fn nameable_identifier(i: &mut TokenSlice) -> ModalResult<Node<Identifier>> {
             format!("{desc} cannot be referred to, only declared."),
         ));
     }
-
-    Ok(result)
 }
 
-fn name(i: &mut TokenSlice) -> ModalResult<Node<Name>> {
+fn unvalidated_name(i: &mut TokenSlice) -> ModalResult<Node<Name>> {
     let abs_path = opt(double_colon).parse_next(i)?;
-    let mut idents: NodeList<Identifier> = separated(1.., nameable_identifier, double_colon)
+    let mut idents: NodeList<Identifier> = separated(1.., identifier, double_colon)
         .parse_next(i)
         .map_err(|e| e.backtrack())?;
 
@@ -2985,7 +3437,7 @@ fn name(i: &mut TokenSlice) -> ModalResult<Node<Name>> {
     let name = idents.pop().unwrap();
     let end = name.end;
     let module_id = name.module_id;
-    let result = Node::new(
+    Ok(Node::new(
         Name {
             name,
             path: idents,
@@ -2995,7 +3447,15 @@ fn name(i: &mut TokenSlice) -> ModalResult<Node<Name>> {
         start,
         end,
         module_id,
-    );
+    ))
+}
+
+fn name(i: &mut TokenSlice) -> ModalResult<Node<Name>> {
+    let result = unvalidated_name.parse_next(i)?;
+
+    for ident in result.path.iter().chain(std::iter::once(&result.name)) {
+        report_unnameable_identifier(ident);
+    }
 
     if let Some(suggestion) = super::deprecation(&result.to_string(), DeprecationKind::Const) {
         ParseContext::warn(
@@ -3192,6 +3652,16 @@ fn expression_stmt(i: &mut TokenSlice) -> ModalResult<Node<ExpressionStatement>>
             "an expression (i.e. a value, or an algorithm for calculating one), e.g. 'x + y' or '3' or 'width * 2'",
         ))
         .parse_next(i)?;
+    if ParseContext::is_in_sketch_block() {
+        let checkpoint = i.checkpoint();
+        let _ = opt(whitespace).parse_next(i);
+        if let Ok(eq) = equals(i) {
+            return Err(ErrMode::Cut(
+                CompilationIssue::fatal(eq.as_source_range(), ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK).into(),
+            ));
+        }
+        i.reset(&checkpoint);
+    }
     let start = val.start();
     let end = val.end();
     let module_id = val.module_id();
@@ -3453,13 +3923,13 @@ fn type_not_union(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
             }),
         // Array types
         array_type,
-        // Primitive types
-        primitive_type.map(|t| t.map(Type::Primitive)),
+        // Primary types
+        primary_type,
     ))
     .parse_next(i)
 }
 
-fn primitive_type(i: &mut TokenSlice) -> ModalResult<Node<PrimitiveType>> {
+fn primary_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
     alt((
         // A function type: `fn` (`(` type?, (id: type,)* `)` (`:` type)?)?
         (
@@ -3503,31 +3973,58 @@ fn primitive_type(i: &mut TokenSlice) -> ModalResult<Node<PrimitiveType>> {
                 if let Some((args, ret)) = tys {
                     if let Some((unnamed, named)) = args {
                         if let Some(unnamed) = unnamed {
-                            ft.unnamed_arg = Some(Box::new(unnamed));
+                            ft.unnamed_arg = Some(BoxNode::new(unnamed));
                         }
                         ft.named_args = named;
                     }
                     if let Some((_, _, ty)) = ret {
-                        ft.return_type = Some(Box::new(ty));
+                        ft.return_type = Some(BoxNode::new(ty));
                     }
                 }
 
-                Node::new(PrimitiveType::Function(ft), t.start, t.end, t.module_id)
+                Node::new(
+                    Type::Primitive(PrimitiveType::Function(ft)),
+                    t.start,
+                    t.end,
+                    t.module_id,
+                )
             }),
         // A named type, possibly with a numeric suffix.
-        (identifier, opt(delimited(open_paren, uom_for_type, close_paren))).map(|(ident, suffix)| {
-            let start = ident.start;
-            let end = ident.end;
-            let module_id = ident.module_id;
-            let result = Node::new(
-                PrimitiveType::primitive_from_str(&ident.name, suffix).unwrap_or(PrimitiveType::Named { id: ident }),
-                start,
-                end,
-                module_id,
-            );
+        (unvalidated_name, opt(delimited(open_paren, uom_for_type, close_paren))).map(|(name, suffix)| {
+            if name.abs_path {
+                ParseContext::err(CompilationIssue::fatal(
+                    name.as_source_range(),
+                    ABSOLUTE_PATHS_NOT_SUPPORTED,
+                ));
+            }
+            if !name.path.is_empty() && suffix.is_some() {
+                ParseContext::err(CompilationIssue::fatal(
+                    name.as_source_range(),
+                    "Numeric suffixes cannot be applied to qualified type names",
+                ));
+            }
 
-            if *result == PrimitiveType::None {
+            let start = name.start;
+            let end = name.end;
+            let module_id = name.module_id;
+            let primitive = if name.path.is_empty() && !name.abs_path {
+                PrimitiveType::primitive_from_str(&name.name.name, suffix)
+            } else {
+                None
+            };
+            let result = if let Some(primitive) = primitive {
+                Node::new(Type::Primitive(primitive), start, end, module_id)
+            } else {
+                Node::new(Type::Named { name }, start, end, module_id)
+            };
+
+            if *result == Type::Primitive(PrimitiveType::None) {
                 ParseContext::experimental("none type", result.as_source_range());
+            }
+            if *result == Type::Primitive(PrimitiveType::Never) {
+                CTXT.with_borrow_mut(|ctxt| {
+                    ctxt.as_mut().unwrap().never_type_ranges.push(result.as_source_range());
+                });
             }
 
             result
@@ -3614,13 +4111,16 @@ struct ParamDescription {
 }
 
 fn parameter(i: &mut TokenSlice) -> ModalResult<ParamDescription> {
-    let (_, comments, _, attr, _, found_at_sign, arg_name, question_mark, _, type_, _ws, default_literal) = (
+    let (_, comments, _, attr, _, found_at_sign) = (
         opt(whitespace),
         opt(comments),
         opt(whitespace),
         opt(outer_annotation),
         opt(whitespace),
         opt(at_sign),
+    )
+        .parse_next(i)?;
+    let (arg_name, question_mark, _, type_, _ws, default_literal) = (
         any.verify(|token: &Token| !matches!(token.token_type, TokenType::Brace) || token.value != ")"),
         opt(question_mark),
         opt(whitespace),
@@ -3635,7 +4135,7 @@ fn parameter(i: &mut TokenSlice) -> ModalResult<ParamDescription> {
         arg_name,
         type_,
         default_value: match (question_mark.is_some(), default_literal) {
-            (true, Some(lit)) => Some(DefaultParamVal::Literal(*lit)),
+            (true, Some(lit)) => Some(DefaultParamVal::Literal(lit.into_node())),
             (true, None) => Some(DefaultParamVal::none()),
             (false, None) => None,
             (false, Some(lit)) => {
@@ -3675,17 +4175,142 @@ fn parameters(i: &mut TokenSlice) -> ModalResult<Vec<Parameter>> {
                     identifier.pre_comments = comments.inner;
                 }
                 let mut experimental = false;
+                let mut added_in = None;
+                let mut deprecated = false;
+                let mut deprecated_since = None;
+                let mut removed_in = None;
                 if let Some(attr) = attr {
                     if let Some(property) = attr.property(EXPERIMENTAL)
                         && let Some(value) = property.value.literal_bool()
                     {
                         experimental = value;
                     }
+                    if let Some(property) = attr.property(ADDED_IN) {
+                        if let Some(s) = property.value.literal_str()
+                            && let Some(version) = VersionConstraint::parse(s)
+                        {
+                            added_in = Some(version);
+                        } else {
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&property.value),
+                                format!(
+                                    "Invalid value for `{ADDED_IN}`; expected a dotted integer version string, e.g., \"3.0\"",
+                                ),
+                            ));
+                        }
+                        if !labeled {
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&attr),
+                                format!(
+                                    "`{ADDED_IN}` cannot be used on the unlabeled parameter; only labeled parameters can be added in a later version"
+                                ),
+                            ));
+                        } else if default_value.is_none() {
+                            // A caller on an older version cannot pass the
+                            // parameter, so the function body must be able to
+                            // run with its default value.
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&identifier),
+                                format!(
+                                    "A parameter with `{ADDED_IN}` must be optional; add `?` after `{}`",
+                                    identifier.name
+                                ),
+                            ));
+                        }
+                    }
+                    if let Some(property) = attr.property(DEPRECATED)
+                        && let Some(value) = property.value.literal_bool()
+                    {
+                        deprecated = value;
+                    }
+                    if let Some(property) = attr.property(DEPRECATED_SINCE) {
+                        if let Some(s) = property.value.literal_str()
+                            && let Some(version) = VersionConstraint::parse(s)
+                        {
+                            deprecated_since = Some(version);
+                        } else {
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&property.value),
+                                format!(
+                                    "Invalid value for `{DEPRECATED_SINCE}`; expected a dotted integer version string, e.g., \"2.0\"",
+                                ),
+                            ));
+                        }
+                    }
+                    if deprecated && deprecated_since.is_some() {
+                        ParseContext::err(CompilationIssue::fatal(
+                            SourceRange::from(&attr),
+                            format!("A parameter cannot set both `{DEPRECATED}` and `{DEPRECATED_SINCE}`; only one may be specified"),
+                        ));
+                    }
+                    if let Some(property) = attr.property(REMOVED_IN) {
+                        if let Some(s) = property.value.literal_str()
+                            && let Some(version) = VersionConstraint::parse(s)
+                        {
+                            removed_in = Some(version);
+                        } else {
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&property.value),
+                                format!(
+                                    "Invalid value for `{REMOVED_IN}`; expected a dotted integer version string, e.g., \"3.0\"",
+                                ),
+                            ));
+                        }
+                        if !labeled {
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&attr),
+                                format!(
+                                    "`{REMOVED_IN}` cannot be used on the unlabeled parameter; only labeled parameters can be removed"
+                                ),
+                            ));
+                        } else if default_value.is_none() {
+                            // A caller on the removed version cannot pass the
+                            // parameter, so the function body must be able to
+                            // run with its default value.
+                            ParseContext::err(CompilationIssue::fatal(
+                                SourceRange::from(&identifier),
+                                format!(
+                                    "A parameter with `{REMOVED_IN}` must be optional; add `?` after `{}`",
+                                    identifier.name
+                                ),
+                            ));
+                        }
+                    }
+                    // A parameter cannot be deprecated before it exists, nor
+                    // removed in the version that added it. These are mistakes
+                    // in the declaration's metadata that do not prevent the
+                    // program from running, so they are not fatal.
+                    if let Some(added) = &added_in {
+                        if let Some(since) = &deprecated_since
+                            && since.is_before(added)
+                            && let Some(property) = attr.property(DEPRECATED_SINCE)
+                        {
+                            ParseContext::err(CompilationIssue::err(
+                                SourceRange::from(&property.value),
+                                format!(
+                                    "`{DEPRECATED_SINCE}` (KCL {since}) must not be earlier than `{ADDED_IN}` (KCL {added})"
+                                ),
+                            ));
+                        }
+                        if let Some(removed) = &removed_in
+                            && !added.is_before(removed)
+                            && let Some(property) = attr.property(REMOVED_IN)
+                        {
+                            ParseContext::err(CompilationIssue::err(
+                                SourceRange::from(&property.value),
+                                format!("`{REMOVED_IN}` (KCL {removed}) must be later than `{ADDED_IN}` (KCL {added})"),
+                            ));
+                        }
+                    }
                     identifier.outer_attrs.push(attr);
                 }
 
                 Ok(Parameter {
                     experimental,
+                    added_in,
+                    deprecated,
+                    deprecated_since,
+                    removed_in,
                     identifier,
                     param_type: type_,
                     default_value,
@@ -3731,7 +4356,7 @@ fn optional_after_required(params: &[Parameter]) -> Result<(), CompilationIssue>
 }
 
 fn is_safe_sketch_block_binding_name(name: &str) -> bool {
-    !ParseContext::is_in_sketch_block() || !RESERVED_SKETCH_BLOCK_WORDS.contains(name) && !name.starts_with("__")
+    !ParseContext::is_in_sketch_block() || !SKETCH_BLOCK_RESERVED_WORDS.contains(name) && !name.starts_with("__")
 }
 
 fn is_safe_binding_name_anywhere(name: &str) -> bool {
@@ -3751,7 +4376,7 @@ fn binding_name(i: &mut TokenSlice) -> ModalResult<Node<Identifier>> {
     if !is_safe_binding_name(&ident.name) {
         ParseContext::err(CompilationIssue::err(
             SourceRange::new(ident.start, ident.end, ident.module_id),
-            format!("`{}` is a reserved name and cannot be defined.", &ident.name),
+            format!("`{}` is a reserved name and cannot be defined.", ident.name),
         ));
     }
 
@@ -3763,7 +4388,9 @@ fn labelled_fn_call(i: &mut TokenSlice) -> ModalResult<Expr> {
 
     let label = opt(label).parse_next(i)?;
     match label {
-        Some(label) => Ok(Expr::LabelledExpression(Box::new(LabelledExpression::new(expr, label)))),
+        Some(label) => Ok(Expr::LabelledExpression(BoxNode::new(LabelledExpression::new(
+            expr, label,
+        )))),
         None => Ok(expr),
     }
 }
@@ -3772,12 +4399,26 @@ fn is_callee_sketch_block(callee: &Name) -> bool {
     callee.name.name == SketchBlock::CALLEE_NAME && !callee.abs_path && callee.path.is_empty()
 }
 
+fn is_sketch_block_arg_shorthand(arg: &Expr) -> bool {
+    let Expr::Name(name) = arg else {
+        return false;
+    };
+    if name.abs_path || !name.path.is_empty() {
+        return false;
+    }
+    if name.name.name != crate::execution::SKETCH_BLOCK_PARAM_ON {
+        return false;
+    }
+    true
+}
+
 fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
     let fn_call = fn_call_kw.parse_next(i)?;
     if is_callee_sketch_block(&fn_call.callee) && peek((opt(whitespace), open_brace)).parse_next(i).is_ok() {
         // We have `sketch() {`. Parse the block.
+        // Cut on error: no other parser accepts `sketch(...) {`, so backtracking would only move the error to `sketch(`.
         ignore_whitespace(i);
-        let (_, body, close) = ParseContext::in_sketch_block(|| parse_block(i))?;
+        let (_, body, close) = ParseContext::in_sketch_block(|| parse_block(i)).map_err(|e| e.cut())?;
         let end = close.end;
 
         let Node {
@@ -3792,18 +4433,37 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
                 CallExpressionKw {
                     callee: _,
                     unlabeled,
-                    arguments,
-                    non_code_meta,
+                    mut arguments,
+                    mut non_code_meta,
+                    block: _,
                     digest: _,
                 },
         } = fn_call;
         if let Some(unlabeled) = unlabeled {
-            ParseContext::err(CompilationIssue::err(
-                unlabeled.into(),
-                "Sketch blocks cannot have an unlabeled argument. Use a labeled argument instead, like `on = XY`.",
-            ));
+            if is_sketch_block_arg_shorthand(&unlabeled) {
+                arguments.insert(
+                    0,
+                    LabeledArg {
+                        label: None,
+                        arg: unlabeled,
+                    },
+                );
+                // The shorthand argument now occupies the first slot of the
+                // argument sequence, so shift the non-code nodes (e.g.
+                // comments) to keep them positioned after it.
+                non_code_meta.non_code_nodes = non_code_meta
+                    .non_code_nodes
+                    .into_iter()
+                    .map(|(index, nodes)| (index + 1, nodes))
+                    .collect();
+            } else {
+                ParseContext::err(CompilationIssue::err(
+                    unlabeled.into(),
+                    "Sketch blocks cannot have an unlabeled argument. Use a labeled argument instead, like `on = XY`.",
+                ));
+            }
         }
-        return Ok(Expr::SketchBlock(Box::new(Node {
+        return Ok(Expr::SketchBlock(BoxNode::new(Node {
             start,
             end,
             module_id,
@@ -3820,7 +4480,7 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
             },
         })));
     }
-    Ok(Expr::CallExpressionKw(Box::new(fn_call)))
+    Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)))
 }
 
 fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
@@ -3852,6 +4512,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                     arguments: Default::default(),
                     digest: None,
                     non_code_meta: Default::default(),
+                    block: None,
                 },
                 start,
                 end,
@@ -3982,6 +4643,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
             arguments: args,
             digest: None,
             non_code_meta,
+            block: None,
         },
         start,
         end,
@@ -4037,21 +4699,31 @@ mod tests {
     }
 
     fn assert_reserved(word: &str) {
-        // Try to use it as a variable name.
-        let code = format!(r#"{word} = 0"#);
-        let result = crate::parsing::top_level_parse(code.as_str());
-        let err = &result.unwrap_errs().next().unwrap();
-        // Which token causes the error may change.  In "return = 0", for
-        // example, "return" is the problem.
-        assert!(
-            err.message.starts_with("Unexpected token: ")
-                || err.message.starts_with("= is not")
-                || err
-                    .message
-                    .starts_with("Cannot assign a variable to a reserved keyword: "),
-            "Error message is: `{}`",
-            err.message,
+        let alternative = format!("{word}Value");
+        let expected_message = format!(
+            "`{word}` is a reserved keyword and cannot be used as a variable name. Use a different name, such as `{alternative}`."
         );
+
+        for code in [format!("{word} = 0"), format!("sketch() {{\n  {word} = 0\n}}")] {
+            let expected_start = code.find(word).unwrap();
+            let expected_end = expected_start + word.len();
+            let result = crate::parsing::top_level_parse(&code);
+            let errors: Vec<_> = result.unwrap_errs().collect();
+
+            assert_eq!(errors.len(), 1, "Unexpected errors for `{code}`: {errors:#?}");
+            assert_eq!(errors[0].message, expected_message, "Incorrect error for `{code}`");
+            assert_eq!(
+                errors[0].source_range,
+                SourceRange::new(expected_start, expected_end, ModuleId::default()),
+                "Incorrect error range for `{code}`",
+            );
+
+            let corrected = format!("{}{}{}", &code[..expected_start], alternative, &code[expected_end..]);
+            assert!(
+                crate::parsing::top_level_parse(&corrected).is_ok(),
+                "Suggested alternative should parse: `{corrected}`",
+            );
+        }
     }
 
     #[test]
@@ -4071,42 +4743,76 @@ e
         assert!(ast.in_comment(8));
     }
 
+    // Simulation tests require an error-free parse before execution. Test
+    // rejected syntax here.
     #[test]
     fn reserved_sketch_block_words() {
-        for word in crate::parsing::token::RESERVED_SKETCH_BLOCK_WORDS.iter().sorted() {
-            let code = format!(
-                "sketch() {{
-  {word} = 5
-}}"
-            );
-            let result = crate::parsing::top_level_parse(code.as_str());
-            assert!(
-                !result.is_ok(),
-                "Expected a parse error for reserved sketch block word `{word}`, but got none",
-            );
+        for version in ["1.0", "2.0", "3.0"] {
+            let header = format!("@settings(kclVersion = \"{version}\")\n");
+            for word in SKETCH_BLOCK_RESERVED_WORDS.iter().sorted() {
+                let code = format!("{header}sketch(on = XY) {{\n  {word} = 5\n}}\n");
+                let result = crate::Program::parse_no_errs(&code);
+                assert!(result.is_err(), "reserved `{word}` under {version:?}: {result:?}");
+            }
         }
     }
 
     #[test]
     fn double_underscore_prefix_in_sketch_block() {
-        let code = "sketch() {
-  __foo = 5
-}";
-        let result = crate::parsing::top_level_parse(code);
-        assert!(
-            !result.is_ok(),
-            "Expected a parse error for double underscore prefix, but got none",
-        );
+        for version in ["1.0", "2.0", "3.0"] {
+            let header = format!("@settings(kclVersion = \"{version}\")\n");
+            let code = format!("{header}sketch(on = XY) {{\n  __foo = 5\n}}\n");
+            let result = crate::Program::parse_no_errs(&code);
+            assert!(
+                result.is_err(),
+                "double underscore binding under {version:?}: {result:?}"
+            );
+        }
+    }
+
+    // In KCL 3 and earlier, only the bare name `sketch` selects sketch syntax,
+    // even if a variable or function shadows it. Keep this rule when
+    // generalizing blocks.
+    #[test]
+    fn historical_sketch_call_recognition() {
+        for version in ["1.0", "2.0", "3.0"] {
+            let header = format!("@settings(kclVersion = \"{version}\", experimentalFeatures = allow)\n");
+            for code in [
+                "sketch(on = XY) {}",
+                "on = XY\nsketch(on) {}",
+                "sketch = 123\ns = sketch(on = XY) {}",
+                "fn sketch() { return 123 }\ns = sketch(on = XY) {}",
+            ] {
+                crate::Program::parse_no_errs(&format!("{header}{code}\n"))
+                    .unwrap_or_else(|e| panic!("literal sketch call under {version:?}: {code}: {e:?}"));
+            }
+            for code in [
+                "std::sketch::sketch(on = XY) {}",
+                "::sketch(on = XY) {}",
+                "draw(on = XY) {}",
+                "sketch(on = XY, on = XZ) {}",
+                "sketch(on = XY) { value = var foo }",
+            ] {
+                let result = crate::Program::parse_no_errs(&format!("{header}{code}\n"));
+                assert!(
+                    result.is_err(),
+                    "invalid sketch call under {version:?}: {code}: {result:?}"
+                );
+            }
+        }
     }
 
     #[test]
     fn reserved_words() {
-        // Since these are stored in a set, we sort to make the tests
-        // deterministic.
-        for word in crate::parsing::token::RESERVED_WORDS.keys().sorted() {
+        // The default parser uses KCL 1.0, where `use` remains an identifier.
+        // Sort the other reserved words for deterministic assertion order.
+        for word in crate::parsing::token::RESERVED_WORDS
+            .iter()
+            .filter(|word| **word != "use")
+            .sorted()
+        {
             assert_reserved(word);
         }
-        assert_reserved("import");
     }
 
     #[test]
@@ -4153,7 +4859,7 @@ e
         let Expr::MemberExpression(expr) = in_ctx(|| expression.parse(tokens)).unwrap() else {
             panic!();
         };
-        let Expr::BinaryExpression(be) = expr.inner.property else {
+        let Expr::BinaryExpression(be) = expr.into_node().inner.property else {
             panic!();
         };
         assert_eq!(be.inner.operator, BinaryOperator::Add);
@@ -4187,6 +4893,20 @@ e
         let tokens = tokens.as_slice();
         let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
         assert!(matches!(actual, Expr::SketchBlock { .. }));
+    }
+
+    #[test]
+    fn parse_sketch_block_arg_shorthand() {
+        let tokens = crate::parsing::token::lex("sketch(on) {}", ModuleId::default()).unwrap();
+        let tokens = tokens.as_slice();
+        let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
+        let Expr::SketchBlock(sketch_block) = actual else {
+            panic!("not a sketch block")
+        };
+        assert_eq!(sketch_block.arguments.len(), 1);
+        let arg = &sketch_block.arguments[0];
+        assert!(arg.label.is_none());
+        assert_eq!(arg.arg.ident_name(), Some("on"));
     }
 
     #[test]
@@ -4385,11 +5105,11 @@ mySk1 = startSketchOn(XY)
         let BodyItem::VariableDeclaration(item) = body.remove(0) else {
             panic!("expected vardec");
         };
-        let val = item.inner.declaration.inner.init;
+        let val = item.into_node().inner.declaration.inner.init;
         let Expr::PipeExpression(pipe) = val else {
             panic!("expected pipe");
         };
-        let mut noncode = pipe.inner.non_code_meta;
+        let mut noncode = pipe.into_node().inner.non_code_meta;
         assert_eq!(noncode.non_code_nodes.len(), 1);
         let comment = noncode.non_code_nodes.remove(&0).unwrap().pop().unwrap();
         assert_eq!(
@@ -4443,7 +5163,10 @@ mySk1 = startSketchOn(XY)
 
         let tokens = crate::parsing::token::lex(test_input, ModuleId::default()).unwrap();
         let (body, non_code_meta) = match in_ctx(|| expression.parse_next(&mut tokens.as_slice())).unwrap() {
-            Expr::PipeExpression(e) => (e.inner.body, e.inner.non_code_meta),
+            Expr::PipeExpression(e) => {
+                let e = e.into_node();
+                (e.inner.body, e.inner.non_code_meta)
+            }
             _ => panic!(),
         };
 
@@ -4690,7 +5413,7 @@ mySk1 = startSketchOn(XY)
         };
 
         assert_eq!(middle.operator, BinaryOperator::Div);
-        let BinaryPart::BinaryExpression(inner) = middle.inner.left else {
+        let BinaryPart::BinaryExpression(inner) = middle.into_node().inner.left else {
             panic!("expected nested binary expression");
         };
         assert_eq!(inner.operator, BinaryOperator::Sub);
@@ -4756,7 +5479,7 @@ mySk1 = startSketchOn(XY)
         // Hi
         |> f(%)",
             "1
-        /* Hi 
+        /* Hi
         there
         */
         |> f(%)",
@@ -4953,7 +5676,10 @@ mySk1 = startSketchOn(XY)
         let cause = err.cause.unwrap();
         // This is the token `let`
         assert_eq!(cause.source_range, SourceRange::new(1, 4, ModuleId::from_usize(2)));
-        assert_eq!(cause.message, "Cannot assign a variable to a reserved keyword: let");
+        assert_eq!(
+            cause.message,
+            "Expected an identifier, but found the reserved keyword `let`."
+        );
     }
 
     #[test]
@@ -4970,26 +5696,6 @@ mySk1 = startSketchOn(XY)
              "
             .into()
         );
-    }
-
-    #[test]
-    fn pipes_on_pipes_minimal() {
-        let test_program = r#"startSketchOn(XY)
-        |> startProfile(at = [0, 0])
-        |> line(endAbsolute = [0, -0]) // MoveRelative
-
-        "#;
-        let tokens = crate::parsing::token::lex(test_program, ModuleId::default()).unwrap();
-        let tokens = &mut tokens.as_slice();
-        let _actual = in_ctx(|| expression.parse_next(tokens)).unwrap();
-        assert_eq!(tokens.first().unwrap().token_type, TokenType::Whitespace);
-    }
-
-    #[test]
-    fn test_pipes_on_pipes() {
-        let test_program = include_str!("../../e2e/executor/inputs/pipes_on_pipes.kcl");
-        let tokens = crate::parsing::token::lex(test_program, ModuleId::default()).unwrap();
-        let _ = run_parser(tokens.as_slice()).unwrap();
     }
 
     #[test]
@@ -5108,7 +5814,7 @@ mySk1 = startSketchOn(XY)
             },
             BinaryExpression {
                 operator: BinaryOperator::Add,
-                left: BinaryPart::Literal(Box::new(Node::with_node_path(
+                left: BinaryPart::Literal(BoxNode::new(Node::with_node_path(
                     Literal {
                         value: LiteralValue::Number {
                             value: 5.0,
@@ -5128,7 +5834,7 @@ mySk1 = startSketchOn(XY)
                         ],
                     },
                 ))),
-                right: BinaryPart::Literal(Box::new(Node::with_node_path(
+                right: BinaryPart::Literal(BoxNode::new(Node::with_node_path(
                     Literal {
                         value: "a".into(),
                         raw: r#""a""#.to_owned(),
@@ -5183,7 +5889,7 @@ mySk1 = startSketchOn(XY)
                                 ],
                             },
                             BinaryExpression {
-                                left: BinaryPart::Literal(Box::new(Node::with_node_path(
+                                left: BinaryPart::Literal(BoxNode::new(Node::with_node_path(
                                     Literal {
                                         value: LiteralValue::Number {
                                             value: 5.0,
@@ -5204,7 +5910,7 @@ mySk1 = startSketchOn(XY)
                                     },
                                 ))),
                                 operator: BinaryOperator::Add,
-                                right: BinaryPart::Literal(Box::new(Node::with_node_path(
+                                right: BinaryPart::Literal(BoxNode::new(Node::with_node_path(
                                     Literal {
                                         value: LiteralValue::Number {
                                             value: 6.0,
@@ -5261,7 +5967,7 @@ mySk1 = startSketchOn(XY)
         let result = crate::parsing::top_level_parse(p);
         let result = result.0.unwrap();
         assert!(result.1.iter().all(|e| !e.severity.is_err()), "found: {:#?}", result.1);
-        (result.0.unwrap(), result.1)
+        (result.0.unwrap().ast, result.1)
     }
 
     #[track_caller]
@@ -5273,7 +5979,7 @@ mySk1 = startSketchOn(XY)
             "found: {:#?}",
             result.1
         );
-        (result.0.unwrap(), result.1)
+        (result.0.unwrap().ast, result.1)
     }
 
     #[track_caller]
@@ -5304,6 +6010,205 @@ mySk1 = startSketchOn(XY)
             .expect("Expected an error but found none")
             .message;
         assert!(err.contains(expected), "actual='{err}'");
+    }
+
+    #[track_caller]
+    fn assert_statement_comma_error(code: &str, comma_start: usize) -> String {
+        let (program, issues) = crate::parsing::top_level_parse(code).0.unwrap();
+        assert!(program.is_none(), "Unexpected AST for `{code}`");
+        assert_eq!(issues.len(), 1, "Unexpected diagnostics for `{code}`: {issues:#?}");
+        let issue = &issues[0];
+        assert_eq!(issue.severity, Severity::Fatal);
+        assert_eq!(
+            issue.message,
+            "Unexpected comma after a statement. Remove the comma; statements are separated by newlines."
+        );
+        assert_eq!(
+            issue.source_range,
+            SourceRange::new(comma_start, comma_start + 1, ModuleId::default()),
+            "Incorrect comma range for `{code}`"
+        );
+        assert_eq!(&code[comma_start..comma_start + 1], ",");
+        format!("{}{}", &code[..comma_start], &code[comma_start + 1..])
+    }
+
+    #[test]
+    fn test_statement_comma_issue_13876() {
+        let body = r#"plateSketch = sketch(on = XY) {
+  s1 = line(start = [var 0, var 0], end = [var 1, var 0]),
+  s2 = line(start = [var 1, var 0], end = [var 1, var 1]),
+  s3 = line(start = [var 1, var 1], end = [var 0, var 1]),
+  s4 = line(start = [var 0, var 1], end = [var 0, var 0]),
+  distance([s1.start, s1.end]) == plateDim,
+  distance([s2.start, s2.end]) == plateDim,
+  distance([s3.start, s3.end]) == plateDim,
+  distance([s4.start, s4.end]) == plateDim,
+}"#;
+        for version in ["2.0", "3.0"] {
+            let mut code = format!("@settings(kclVersion = {version})\n{body}");
+            // Check the diagnostic for the comma after every statement in the reported source.
+            for _ in 0..8 {
+                let comma_start = code.find(",\n").unwrap();
+                code = assert_statement_comma_error(&code, comma_start);
+            }
+            assert_no_err(&code);
+        }
+    }
+
+    /// Check that parsing fails with one fatal error, with this exact message and range.
+    #[track_caller]
+    fn assert_single_fatal(code: &str, msg: &str, start: usize, end: usize) {
+        let (program, issues) = crate::parsing::top_level_parse(code).0.unwrap();
+        assert!(program.is_none(), "Unexpected AST for `{code}`");
+        assert_eq!(issues.len(), 1, "Unexpected diagnostics for `{code}`: {issues:#?}");
+        let issue = &issues[0];
+        assert_eq!(issue.severity, Severity::Fatal);
+        assert_eq!(issue.message, msg);
+        assert_eq!(
+            issue.source_range,
+            SourceRange::new(start, end, ModuleId::default()),
+            "Incorrect range for `{code}`"
+        );
+    }
+
+    #[test]
+    fn test_stray_token_in_sketch_block() {
+        // A stray token after a statement in a sketch block used to be reported at `sketch(`.
+        for version in ["2.0", "3.0"] {
+            for stray in [";", ")", "]"] {
+                let code = format!(
+                    "@settings(kclVersion = {version})
+s = sketch(on = XY) {{
+  s1 = line(start = [var 0, var 0], end = [var 1, var 0]){stray}
+  s2 = line(start = [var 1, var 0], end = [var 1, var 1])
+}}"
+                );
+                let start = code.find(&format!("]){stray}")).unwrap() + 2;
+                assert_single_fatal(&code, &format!("Unexpected token: {stray}"), start, start + 1);
+                // Without the stray token, the code is valid.
+                assert_no_err(&format!("{}{}", &code[..start], &code[start + 1..]));
+            }
+        }
+    }
+
+    #[test]
+    fn test_stray_token_in_embedded_sketch_block() {
+        // Used to be reported at the array's `[`.
+        for version in ["2.0", "3.0"] {
+            let code = format!("@settings(kclVersion = {version})\nvalues = [sketch(on = XY) {{ x = 1; }}]");
+            let start = code.find(';').unwrap();
+            assert_single_fatal(&code, "Unexpected token: ;", start, start + 1);
+            assert_no_err(&format!("{}{}", &code[..start], &code[start + 1..]));
+        }
+    }
+
+    #[test]
+    fn test_unclosed_sketch_block() {
+        // Used to be reported at `sketch(`.
+        for version in ["2.0", "3.0"] {
+            let code = format!("@settings(kclVersion = {version})\ns = sketch(on = XY) {{\n  x = 1");
+            let end = code.len();
+            assert_single_fatal(&code, "Unexpected end of file. The compiler expected }", end - 1, end);
+        }
+    }
+
+    #[test]
+    fn test_sketch_block_recovered_error_keeps_ast() {
+        // An error the parser recovers from inside a sketch block is not made fatal.
+        for version in ["2.0", "3.0"] {
+            let code = format!("@settings(kclVersion = {version})\ns = sketch(on = XY) {{\n  x = f(a = 1, a = 2)\n}}");
+            let (program, issues) = crate::parsing::top_level_parse(&code).0.unwrap();
+            assert!(program.is_some(), "Expected an AST for `{code}`");
+            assert_eq!(issues.len(), 1, "Unexpected diagnostics for `{code}`: {issues:#?}");
+            assert_eq!(issues[0].severity, Severity::Error);
+            assert!(
+                issues[0]
+                    .message
+                    .starts_with("You've used the parameter labelled 'a' 2 times"),
+                "found: {}",
+                issues[0].message
+            );
+        }
+    }
+
+    #[test]
+    fn test_statement_comma_body_contexts() {
+        for version in ["2.0", "3.0"] {
+            for body in [
+                "x = 1,\n",
+                "f(),\n",
+                "fn f() {\n  x = 1,\n  return x\n}",
+                "fn f() {\n  return 1,\n}",
+                "f = fn() {\n  return 1,\n}",
+                "s = sketch(on = XY) {\n  distance([a, b]) == 1,\n}",
+                "x = if true {\n  1,\n} else {\n  2\n}",
+                "x = if true {\n  1\n} else if false {\n  2,\n} else {\n  3\n}",
+                "x = if true {\n  1\n} else {\n  2,\n}",
+            ] {
+                let code = format!("@settings(kclVersion = {version})\n{body}");
+                let comma_start = code.rfind(',').unwrap();
+                let corrected = assert_statement_comma_error(&code, comma_start);
+                assert_no_err(&corrected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_statement_comma_whitespace_and_comments() {
+        for version in ["2.0", "3.0"] {
+            for (statement, marker) in [
+                ("x = 1  ,\n", ",\n"),
+                ("x = 1,\r\n", ",\r\n"),
+                ("x = 1\n  ,\n", ",\n"),
+                (
+                    "x = 1, // Commas, including this one, are permitted in comments.\n",
+                    ", //",
+                ),
+                (
+                    "x = 1 /* Commas, including this one, are permitted in comments. */ ,\n",
+                    ",\n",
+                ),
+                (
+                    "x = 1\n// Commas, including this one, are permitted in comments.\n,\n",
+                    "\n,\n",
+                ),
+            ] {
+                let code = format!("@settings(kclVersion = {version})\ns = sketch(on = XY) {{\n{statement}}}");
+                let comma_start = code.find(marker).unwrap() + marker.find(',').unwrap();
+                let corrected = assert_statement_comma_error(&code, comma_start);
+                assert_no_err(&corrected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_statement_comma_valid_expression_commas() {
+        for version in ["2.0", "3.0"] {
+            for body in [
+                "values = [1, 2,]\n",
+                "properties = {x = 1, y = 2,}\n",
+                "value = f(1, x = 2,)\n",
+                "fn f(a, b) { return a }\n",
+                "values = [fn() { return 1 }, fn() { return 2 },]\n",
+                "sketches = [sketch(on = XY) { x = 1 },]\n",
+                "s = sketch(on = XY) {\n  x = f(a = [1, 2,], b = {c = 3,})\n}\n",
+                "s = sketch(on = XY) {\n  x = 1 // Commas, including this one, are permitted in comments.\n}\n",
+            ] {
+                let code = format!("@settings(kclVersion = {version})\n{body}");
+                assert_no_err(&code);
+            }
+        }
+    }
+
+    #[test]
+    fn test_statement_comma_empty_else_recovery() {
+        for version in ["2.0", "3.0"] {
+            let code = format!("@settings(kclVersion = {version})\nx = if true {{ 1 }} else {{}}");
+            let (_, issues) = assert_no_fatal(&code);
+            assert_eq!(issues.len(), 1);
+            assert_eq!(issues[0].message, IF_ELSE_CANNOT_BE_EMPTY);
+            assert_eq!(issues[0].severity, Severity::Error);
+        }
     }
 
     #[test]
@@ -5402,6 +6307,301 @@ height = [obj["a"] -1, 0]"#;
     }
 
     #[test]
+    fn test_param_deprecated_annotation() {
+        crate::parsing::top_level_parse(
+            r#"fn foo(
+  @(deprecated = true)
+  x?: number,
+) {
+  return x
+}"#,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn test_param_deprecated_and_deprecated_since_conflict() {
+        assert_err_contains(
+            r#"fn foo(
+  @(deprecated = true, deprecated_since = "2.0")
+  x?: number,
+) {
+  return x
+}"#,
+            "cannot set both `deprecated` and `deprecated_since`",
+        );
+    }
+
+    #[test]
+    fn test_param_removed_in_annotation() {
+        let tokens = crate::parsing::token::lex(
+            r#"fn foo(
+  @(deprecated_since = "2.0", removed_in = "3.0")
+  x?: number,
+) {
+  return x
+}"#,
+            ModuleId::default(),
+        )
+        .unwrap();
+        let mut body = in_ctx(|| program.parse(tokens.as_slice())).unwrap().inner.body;
+        let BodyItem::VariableDeclaration(item) = body.remove(0) else {
+            panic!("expected function declaration");
+        };
+        let Expr::FunctionExpression(func) = item.into_node().inner.declaration.inner.init else {
+            panic!("expected function expression");
+        };
+        let param = &func.params[0];
+        assert_eq!(param.deprecated_since, VersionConstraint::parse("2.0"));
+        assert_eq!(param.removed_in, VersionConstraint::parse("3.0"));
+    }
+
+    #[test]
+    fn test_param_removed_in_invalid_value() {
+        assert_err_contains(
+            r#"fn foo(
+  @(removed_in = "3.x")
+  x?: number,
+) {
+  return x
+}"#,
+            "Invalid value for `removed_in`",
+        );
+    }
+
+    #[test]
+    fn test_param_removed_in_on_unlabeled_param() {
+        assert_err_contains(
+            r#"fn foo(
+  @(removed_in = "3.0")
+  @x: number,
+) {
+  return x
+}"#,
+            "`removed_in` cannot be used on the unlabeled parameter",
+        );
+    }
+
+    /// Byte range of the last occurrence of `needle` in `src`.
+    fn last_range(src: &str, needle: &str) -> [usize; 2] {
+        let start = src.rfind(needle).unwrap();
+        [start, start + needle.len()]
+    }
+
+    #[test]
+    fn test_attribute_key_repeated_in_one_annotation() {
+        let src = r#"@(added_in = "2.0", added_in = "3.0")
+fn f() {
+  return 1
+}"#;
+        assert_err(
+            src,
+            "`added_in` is specified more than once. Remove all but one.",
+            last_range(src, r#"added_in = "3.0""#),
+        );
+    }
+
+    #[test]
+    fn test_attribute_key_repeated_across_stacked_annotations() {
+        let src = r#"@(added_in = "2.0")
+@(added_in = "3.0")
+fn f() {
+  return 1
+}"#;
+        assert_err(
+            src,
+            "`added_in` is specified more than once. Remove all but one.",
+            last_range(src, r#"added_in = "3.0""#),
+        );
+    }
+
+    #[test]
+    fn test_distinct_attribute_keys_across_stacked_annotations_are_fine() {
+        crate::parsing::top_level_parse(
+            r#"@(added_in = "2.0")
+@(experimental = true)
+fn f() {
+  return 1
+}"#,
+        )
+        .parse_errs_as_err()
+        .unwrap();
+    }
+
+    #[test]
+    fn test_setting_repeated_in_one_annotation() {
+        let src = "@settings(kclVersion = 2.0, kclVersion = 3.0)\nx = 1\n";
+        assert_err(
+            src,
+            "`kclVersion` is specified more than once. Remove all but one.",
+            last_range(src, "kclVersion = 3.0"),
+        );
+    }
+
+    #[test]
+    fn test_parameter_attribute_key_repeated() {
+        let src = r#"fn f(
+  @(added_in = "2.0", added_in = "3.0")
+  x?: number,
+) {
+  return x
+}"#;
+        assert_err(
+            src,
+            "`added_in` is specified more than once. Remove all but one.",
+            last_range(src, r#"added_in = "3.0""#),
+        );
+    }
+
+    #[test]
+    fn test_param_removed_in_requires_optional_param() {
+        assert_err(
+            r#"fn foo(
+  @(removed_in = "3.0")
+  x: number,
+) {
+  return x
+}"#,
+            "A parameter with `removed_in` must be optional; add `?` after `x`",
+            [34, 35],
+        );
+    }
+
+    #[test]
+    fn test_param_removed_in_allows_optional_param_with_default() {
+        crate::parsing::top_level_parse(
+            r#"fn foo(
+  @(removed_in = "3.0")
+  x?: number = 7,
+) {
+  return x
+}"#,
+        )
+        .unwrap();
+    }
+
+    /// The first parameter of the function declared by the program's first
+    /// statement.
+    fn first_fn_param(mut program: Node<Program>) -> Parameter {
+        let BodyItem::VariableDeclaration(item) = program.inner.body.remove(0) else {
+            panic!("expected function declaration");
+        };
+        let Expr::FunctionExpression(func) = item.into_node().inner.declaration.inner.init else {
+            panic!("expected function expression");
+        };
+        func.params[0].clone()
+    }
+
+    #[test]
+    fn test_param_added_in_annotation() {
+        // `added_in` may equal `deprecated_since`: a parameter can arrive
+        // already deprecated.
+        let (program, _) = assert_no_err(
+            r#"fn foo(
+  @(added_in = "2.0", deprecated_since = "2.0", removed_in = "3.0")
+  x?: number,
+) {
+  return x
+}"#,
+        );
+        let param = first_fn_param(program);
+        assert_eq!(param.added_in, VersionConstraint::parse("2.0"));
+        assert_eq!(param.deprecated_since, VersionConstraint::parse("2.0"));
+        assert_eq!(param.removed_in, VersionConstraint::parse("3.0"));
+    }
+
+    #[test]
+    fn test_param_added_in_invalid_value() {
+        assert_err_contains(
+            r#"fn foo(
+  @(added_in = "3.x")
+  x?: number,
+) {
+  return x
+}"#,
+            "Invalid value for `added_in`",
+        );
+    }
+
+    #[test]
+    fn test_param_added_in_on_unlabeled_param() {
+        assert_err_contains(
+            r#"fn foo(
+  @(added_in = "3.0")
+  @x: number,
+) {
+  return x
+}"#,
+            "`added_in` cannot be used on the unlabeled parameter",
+        );
+    }
+
+    #[test]
+    fn test_param_added_in_requires_optional_param() {
+        assert_err(
+            r#"fn foo(
+  @(added_in = "3.0")
+  x: number,
+) {
+  return x
+}"#,
+            "A parameter with `added_in` must be optional; add `?` after `x`",
+            [32, 33],
+        );
+    }
+
+    #[test]
+    fn test_param_added_in_allows_optional_param_with_default() {
+        assert_no_err(
+            r#"fn foo(
+  @(added_in = "3.0")
+  x?: number = 7,
+) {
+  return x
+}"#,
+        );
+    }
+
+    #[test]
+    fn test_param_added_in_later_than_deprecated_since_is_nonfatal_error() {
+        // The declaration's metadata is inconsistent, but the program can
+        // still run, so the error is not fatal and the AST is kept.
+        let (program, issues) = assert_no_fatal(
+            r#"fn foo(
+  @(added_in = "3.0", deprecated_since = "2.0")
+  x?: number,
+) {
+  return x
+}"#,
+        );
+        let errors: Vec<_> = issues.iter().filter(|e| e.severity == Severity::Error).collect();
+        assert_eq!(errors.len(), 1, "found: {issues:#?}");
+        assert_eq!(
+            errors[0].message,
+            "`deprecated_since` (KCL 2.0) must not be earlier than `added_in` (KCL 3.0)"
+        );
+        assert_eq!(first_fn_param(program).added_in, VersionConstraint::parse("3.0"));
+    }
+
+    #[test]
+    fn test_param_added_in_not_before_removed_in_is_nonfatal_error() {
+        let (_, issues) = assert_no_fatal(
+            r#"fn foo(
+  @(added_in = "3.0", removed_in = "3.0")
+  x?: number,
+) {
+  return x
+}"#,
+        );
+        let errors: Vec<_> = issues.iter().filter(|e| e.severity == Severity::Error).collect();
+        assert_eq!(errors.len(), 1, "found: {issues:#?}");
+        assert_eq!(
+            errors[0].message,
+            "`removed_in` (KCL 3.0) must be later than `added_in` (KCL 3.0)"
+        );
+    }
+
+    #[test]
     fn test_anon_fn_no_fn() {
         assert_err_contains("foo(42, (x) { return x + 1 })", "Anonymous function requires `fn`");
     }
@@ -5446,6 +6646,12 @@ secondExtrude = startSketchOn(XY)
     #[test]
     fn test_parse_z_percent_parens() {
         assert_err("z%)", "Unexpected token: %", [1, 2]);
+    }
+
+    #[test]
+    fn test_parse_ascription_in_binop() {
+        crate::parsing::top_level_parse("foo = tan(0): number(rad) - 4deg").unwrap();
+        crate::parsing::top_level_parse("foo = tan(0): rad - 4deg").unwrap();
     }
 
     #[test]
@@ -5516,6 +6722,10 @@ e
             (
                 vec![Parameter {
                     experimental: Default::default(),
+                    added_in: None,
+                    deprecated: false,
+                    deprecated_since: None,
+                    removed_in: None,
                     identifier: Node::no_src(Identifier {
                         name: "a".to_owned(),
                         digest: None,
@@ -5530,6 +6740,10 @@ e
             (
                 vec![Parameter {
                     experimental: Default::default(),
+                    added_in: None,
+                    deprecated: false,
+                    deprecated_since: None,
+                    removed_in: None,
                     identifier: Node::no_src(Identifier {
                         name: "a".to_owned(),
                         digest: None,
@@ -5545,6 +6759,10 @@ e
                 vec![
                     Parameter {
                         experimental: Default::default(),
+                        added_in: None,
+                        deprecated: false,
+                        deprecated_since: None,
+                        removed_in: None,
                         identifier: Node::no_src(Identifier {
                             name: "a".to_owned(),
                             digest: None,
@@ -5556,6 +6774,10 @@ e
                     },
                     Parameter {
                         experimental: Default::default(),
+                        added_in: None,
+                        deprecated: false,
+                        deprecated_since: None,
+                        removed_in: None,
                         identifier: Node::no_src(Identifier {
                             name: "b".to_owned(),
                             digest: None,
@@ -5572,6 +6794,10 @@ e
                 vec![
                     Parameter {
                         experimental: Default::default(),
+                        added_in: None,
+                        deprecated: false,
+                        deprecated_since: None,
+                        removed_in: None,
                         identifier: Node::no_src(Identifier {
                             name: "a".to_owned(),
                             digest: None,
@@ -5583,6 +6809,10 @@ e
                     },
                     Parameter {
                         experimental: Default::default(),
+                        added_in: None,
+                        deprecated: false,
+                        deprecated_since: None,
+                        removed_in: None,
                         identifier: Node::no_src(Identifier {
                             name: "b".to_owned(),
                             digest: None,
@@ -5632,7 +6862,7 @@ e
     fn test_error_keyword_in_variable() {
         assert_err(
             r#"const let = "thing""#,
-            "Cannot assign a variable to a reserved keyword: let",
+            "Expected an identifier, but found the reserved keyword `let`.",
             [6, 9],
         );
     }
@@ -5641,7 +6871,7 @@ e
     fn test_error_keyword_in_fn_name() {
         assert_err(
             r#"fn let = () {}"#,
-            "Cannot assign a variable to a reserved keyword: let",
+            "Expected an identifier, but found the reserved keyword `let`.",
             [3, 6],
         );
     }
@@ -5652,7 +6882,7 @@ e
             r#"fn thing = (let) => {
     return 1
 }"#,
-            "Cannot assign a variable to a reserved keyword: let",
+            "Expected an identifier, but found the reserved keyword `let`.",
             [12, 15],
         )
     }
@@ -5661,17 +6891,17 @@ e
     fn bad_imports() {
         assert_err(
             r#"import cube from "../cube.kcl""#,
-            "import path may not start with '..'. Cannot traverse to something outside the bounds of your project. If this path is inside your project please find a better way to reference it.",
+            "import path may not start with '..'. Cannot reference a parent module or anything outside the bounds of your project.",
             [17, 30],
         );
         assert_err(
             r#"import cube from "/cube.kcl""#,
-            "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project please find a better way to reference it.",
+            "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project, use a relative path.",
             [17, 28],
         );
         assert_err(
             r#"import cube from "C:\cube.kcl""#,
-            "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project please find a better way to reference it.",
+            "import path may not start with '/' or '\\'. Cannot traverse to something outside the bounds of your project. If this path is inside your project, use a relative path.",
             [17, 30],
         );
         assert_err(
@@ -5714,6 +6944,13 @@ e
             "Import path is not a valid identifier and must be aliased using `as someName`. For example: `import \"my-part.kcl\" as myPart`",
             [7, 20],
         );
+    }
+
+    #[test]
+    fn creo_import_paths() {
+        for path in ["part.prt", "part.prt.1", "parts/part.PRT.23"] {
+            assert_no_err(&format!(r#"import "{path}" as part"#));
+        }
     }
 
     #[test]
@@ -5768,7 +7005,7 @@ e
 ///      )
 ///   |> yLine(endAbsolute = 0)
 ///   |> close(%)
-/// 
+///
 /// example = extrude(exampleSketch, length = 5)
 /// ```
 @(impl = std_rust)
@@ -5935,7 +7172,7 @@ export fn cos(num: number(rad)): number(_) {}"#;
     #[test]
     fn basic_if_else_if() {
         let some_program_string = "if true {
-            3  
+            3
         } else if true {
             4
         } else {
@@ -6113,6 +7350,86 @@ type foo = fn(fn, f: fn(number(_))): [fn([any]): string]
     }
 
     #[test]
+    fn qualified_type_path_in_parameter_types() {
+        assert_no_err("fn labeled(@o: view::Orientation) {}\nfn unlabeled(o: view::Orientation) {}");
+    }
+
+    #[test]
+    fn qualified_type_path_in_return_type() {
+        assert_no_err("fn front(): view::Orientation {}");
+    }
+
+    #[test]
+    fn qualified_type_path_in_type_alias() {
+        assert_no_err("@settings(experimentalFeatures = allow)\ntype Front = view::Orientation");
+    }
+
+    #[test]
+    fn qualified_type_path_in_ascription() {
+        assert_no_err("front = orientation: view::Orientation");
+    }
+
+    #[test]
+    fn qualified_type_path_in_union_member() {
+        assert_no_err("@settings(experimentalFeatures = allow)\ntype Direction = view::Orientation | math::Axis");
+    }
+
+    #[test]
+    fn qualified_type_path_in_array_element() {
+        assert_no_err("@settings(experimentalFeatures = allow)\ntype Views = [view::Orientation; 3]");
+    }
+
+    #[test]
+    fn qualified_type_path_in_object_field() {
+        assert_no_err("@settings(experimentalFeatures = allow)\ntype View = { front: view::Orientation }");
+    }
+
+    #[test]
+    fn qualified_type_path_in_function_type() {
+        assert_no_err(
+            "@settings(experimentalFeatures = allow)\ntype Mapper = fn(view::Orientation, axis: math::Axis): view::Orientation",
+        );
+    }
+
+    #[test]
+    fn qualified_type_path_in_ascription_binary_lookahead() {
+        assert_no_err("x: a::b > 1");
+    }
+
+    #[test]
+    fn qualified_type_path_named_number_is_not_a_primitive() {
+        let tokens = crate::parsing::token::lex("view::number", ModuleId::default()).unwrap();
+        let ty = in_ctx(|| type_.parse(tokens.as_slice())).unwrap();
+
+        let Type::Named { name } = &*ty else {
+            panic!("expected a named type, found {ty:?}");
+        };
+        assert_eq!(name.path.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["view"]);
+        assert_eq!(name.name.name, "number");
+        assert_eq!(ty.to_string(), "view::number");
+        assert_eq!(ty.human_friendly_type(), "a value with type `view::number`");
+    }
+
+    #[test]
+    fn qualified_type_path_rejects_numeric_suffix() {
+        assert_err(
+            "fn front(@o: view::Orientation(mm)) {}",
+            "Numeric suffixes cannot be applied to qualified type names",
+            [13, 30],
+        );
+    }
+
+    #[test]
+    fn qualified_type_path_rejects_absolute_path() {
+        let code = "fn front(@o: ::view::Orientation) {}";
+        let result = crate::parsing::top_level_parse(code);
+        let errors = result.unwrap_errs().collect::<Vec<_>>();
+
+        assert_eq!(errors.len(), 1, "found errors: {errors:#?}");
+        assert_eq!(errors[0].message, ABSOLUTE_PATHS_NOT_SUPPORTED);
+    }
+
+    #[test]
     fn experimental() {
         let code = r#"4 as foo"#;
         assert_err(code, "Use of `as` for tagging expressions is experimental", [5, 8]);
@@ -6127,6 +7444,316 @@ type foo = fn(fn, f: fn(number(_))): [fn([any]): string]
     "#;
         let (_, errs) = assert_no_err(code);
         assert_eq!(errs.len(), 1);
+    }
+
+    #[test]
+    fn never_type_requires_v3() {
+        for (settings, version) in [
+            ("", "1.0"),
+            ("@settings(kclVersion = 1.0, experimentalFeatures = allow)\n", "1.0"),
+            ("@settings(kclVersion = 2.0, experimentalFeatures = allow)\n", "2.0"),
+        ] {
+            for body in [
+                "fn stop(): never {}",
+                "fn accept(@stop: fn(): never) {}",
+                "type impossible = never",
+            ] {
+                let code = format!("{settings}{body}");
+                let start = code.find("never").unwrap();
+                assert_err(
+                    &code,
+                    &format!("The `never` type requires KCL 3.0-preview, but this program uses KCL {version}."),
+                    [start, start + "never".len()],
+                );
+            }
+        }
+
+        assert_no_err("@settings(kclVersion = \"3.0-preview\")\nfn stop(): never {}");
+        assert_no_err("never = 1\nvalue = never\nmessage = \"never\"");
+        assert_no_err("fn stop(): never {}\n@settings(kclVersion = \"3.0-preview\")");
+        let code = "@settings(kclVersion = \"3.0-preview\")\n@settings(kclVersion = 2.0)\nfn stop(): never {}";
+        let start = code.find("never").unwrap();
+        assert_err(
+            code,
+            "The `never` type requires KCL 3.0-preview, but this program uses KCL 2.0.",
+            [start, start + "never".len()],
+        );
+    }
+
+    fn assert_enum(program: &Node<Program>, index: usize) -> (&Node<TypeDeclaration>, &EnumDeclaration) {
+        let BodyItem::TypeDeclaration(decl) = &program.body[index] else {
+            panic!("expected a type declaration, found {:?}", program.body[index]);
+        };
+        let TypeDeclarationDefinition::Enum(e) = &decl.definition else {
+            panic!("expected an enum definition, found {:?}", decl.definition);
+        };
+        (decl, e)
+    }
+
+    #[test]
+    fn parse_enum_basic() {
+        let code = r#"@settings(experimentalFeatures = allow)
+type Color { | Red | Green | Blue }
+"#;
+        let (program, _) = assert_no_err(code);
+        let (decl, e) = assert_enum(&program, 0);
+        assert_eq!(decl.name.name, "Color");
+        assert_eq!(decl.visibility, ItemVisibility::Default);
+        let names: Vec<_> = e.variants.iter().map(|v| v.name.name.as_str()).collect();
+        assert_eq!(names, ["Red", "Green", "Blue"]);
+        assert!(e.non_code_meta.is_empty());
+        // A variant's range covers its arm, from `|` through the name.
+        let red = &e.variants[0];
+        assert_eq!(&code[red.start..red.end], "| Red");
+        // The declaration's range covers the whole body.
+        assert_eq!(&code[decl.start..decl.end], "type Color { | Red | Green | Blue }");
+    }
+
+    #[test]
+    fn parse_enum_export() {
+        let code = r#"@settings(experimentalFeatures = allow)
+export type Color { | Red }
+"#;
+        let (program, _) = assert_no_err(code);
+        let (decl, e) = assert_enum(&program, 0);
+        assert_eq!(decl.visibility, ItemVisibility::Export);
+        assert_eq!(e.variants.len(), 1);
+    }
+
+    #[test]
+    fn parse_enum_no_variants() {
+        let code = r#"@settings(experimentalFeatures = allow)
+type Empty { | }
+"#;
+        let (program, _) = assert_no_err(code);
+        let (_, e) = assert_enum(&program, 0);
+        assert!(e.variants.is_empty());
+        assert!(e.non_code_meta.is_empty());
+    }
+
+    #[test]
+    fn parse_enum_no_variants_with_comments() {
+        let code = r#"@settings(experimentalFeatures = allow)
+type Empty { /* a */ | /* b */ }
+"#;
+        let (program, _) = assert_no_err(code);
+        let (_, e) = assert_enum(&program, 0);
+        assert!(e.variants.is_empty());
+        let comments: Vec<_> = e
+            .non_code_meta
+            .start_nodes
+            .iter()
+            .map(|nc| match &nc.value {
+                NonCodeValue::BlockComment { value, .. } => value.as_str(),
+                other => panic!("expected a block comment, found {other:?}"),
+            })
+            .collect();
+        assert_eq!(comments, ["a", "b"]);
+    }
+
+    #[test]
+    fn parse_enum_brace_on_next_line() {
+        // Like a type alias' `=`, the enum body may start on a later line.
+        let code = "@settings(experimentalFeatures = allow)
+type Color
+{ | Red }
+";
+        let (program, _) = assert_no_err(code);
+        let (_, e) = assert_enum(&program, 0);
+        assert_eq!(e.variants.len(), 1);
+    }
+
+    #[test]
+    fn parse_enum_followed_by_code() {
+        let code = r#"@settings(experimentalFeatures = allow)
+type Color { | Red | Green }
+x = 1
+"#;
+        let (program, _) = assert_no_err(code);
+        assert_enum(&program, 0);
+        assert_eq!(program.body.len(), 2);
+    }
+
+    #[test]
+    fn parse_enum_comments() {
+        let code = r#"@settings(experimentalFeatures = allow)
+type Color {
+  // before red
+  | Red // after red
+  | /* inside green arm */ Green
+
+  | Blue
+  // trailing
+}
+"#;
+        let (program, _) = assert_no_err(code);
+        let (_, e) = assert_enum(&program, 0);
+        let names: Vec<_> = e.variants.iter().map(|v| v.name.name.as_str()).collect();
+        assert_eq!(names, ["Red", "Green", "Blue"]);
+
+        // Comments directly above an arm, or between its `|` and name, are
+        // strongly associated with the variant.
+        assert_eq!(e.variants[0].pre_comments, vec!["// before red".to_owned()]);
+        assert_eq!(e.variants[1].pre_comments, vec!["/* inside green arm */".to_owned()]);
+        assert!(e.variants[2].pre_comments.is_empty());
+
+        // A comment on the same line as a variant stays inline with it.
+        let after_red = &e.non_code_meta.non_code_nodes[&0];
+        assert!(
+            matches!(&after_red[0].value, NonCodeValue::InlineComment { value, .. } if value == "after red"),
+            "found {after_red:?}"
+        );
+        // The deliberate blank line between Green and Blue is preserved.
+        let after_green = &e.non_code_meta.non_code_nodes[&1];
+        assert!(
+            matches!(&after_green[0].value, NonCodeValue::NewLine),
+            "found {after_green:?}"
+        );
+        // A comment after the last variant belongs to the declaration.
+        let after_blue = &e.non_code_meta.non_code_nodes[&2];
+        assert!(
+            matches!(&after_blue[0].value, NonCodeValue::BlockComment { value, .. } if value == "trailing"),
+            "found {after_blue:?}"
+        );
+    }
+
+    #[test]
+    fn aliases_and_enums_have_no_parser_experimental_diagnostic() {
+        for declaration in ["type Color { | Red }", "type Distance = number(mm)"] {
+            for settings in ["", "@settings(experimentalFeatures = warn)\n"] {
+                let (_, issues) = assert_no_err(&format!("{settings}{declaration}"));
+                assert!(issues.is_empty(), "declaration: {declaration}; issues: {issues:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn enum_body_rejections() {
+        // An empty body still needs the arm marker which classifies the
+        // declaration as an enum.
+        assert_err(
+            "type Empty { }",
+            "An enum without variants still needs its arm marker; write it as `{ | }`",
+            [13, 14],
+        );
+
+        // The first variant must have its arm marker.
+        assert_err("type Color { Red }", "Enum variants must each begin with `|`", [13, 16]);
+
+        // Commas do not separate variants.
+        assert_err(
+            "type Color { | Red, Green }",
+            "Commas are not used between enum variants; each variant begins with `|`",
+            [18, 19],
+        );
+
+        // Every later variant must have its arm marker too.
+        assert_err(
+            "type Color { | Red Green }",
+            "Enum variants must each begin with `|`",
+            [19, 24],
+        );
+
+        // Payload variants are planned, but not part of enum V1.
+        assert_err(
+            "type Color { | Red(1) }",
+            "Enum variants with payloads are not supported yet",
+            [18, 19],
+        );
+
+        // Variant annotations (`@repr`) follow in a later round.
+        assert_err(
+            "type Color { | @repr(1) Red }",
+            "Annotations on enum variants, such as `@repr(...)`, are not supported yet",
+            [15, 20],
+        );
+
+        // Generic enum declarations follow with parametric polymorphism.
+        assert_err(
+            "type Option(T) { | None }",
+            "Generic enum declarations are not supported yet",
+            [11, 14],
+        );
+
+        // An arm marker must be followed by a variant name; only the
+        // standalone marker of an empty enum stands alone.
+        assert_err("type Color { | | }", "Expected a variant name after `|`", [15, 16]);
+        assert_err("type Color { | Red | }", "Expected a variant name after `|`", [21, 22]);
+
+        // An unclosed enum body.
+        assert_err(
+            "type Color { | Red",
+            "This enum body is never closed; expected `}`",
+            [18, 18],
+        );
+    }
+
+    #[test]
+    fn enum_outer_comment_rejections() {
+        // Comments between `type` and the name are rejected, exactly as for
+        // alias and bare type declarations.
+        assert_err(
+            "type /* c */ Color { | Red }",
+            "Expected an identifier, but found a comment.",
+            [5, 12],
+        );
+
+        // A comment between the name and the body stops definition detection
+        // (alias and enum alike), leaving a bare declaration followed by an
+        // unparsable `{...}` statement.
+        let code = r#"@settings(experimentalFeatures = allow)
+type Color /* c */ { | Red }
+"#;
+        assert_err(code, "Unexpected token: {", [59, 60]);
+    }
+
+    #[test]
+    fn identifier_from_keyword_token_names_the_keyword() {
+        // The keyword branch reports which reserved keyword was found.
+        let token = Token::from_range(0..3, ModuleId::from_usize(0), TokenType::Keyword, "let".to_owned());
+        let err = Node::<Identifier>::try_from(token).unwrap_err();
+        assert_eq!(
+            err.message,
+            "Expected an identifier, but found the reserved keyword `let`."
+        );
+    }
+
+    #[test]
+    fn identifier_from_comment_token_reports_a_comment() {
+        // A comment is never a keyword; the old fallback quoted the comment body
+        // as if it were the keyword's name. Regression test for `type /* c */ Color`.
+        for token_type in [TokenType::BlockComment, TokenType::LineComment] {
+            let token = Token::from_range(0..7, ModuleId::from_usize(0), token_type, "/* c */".to_owned());
+            let err = Node::<Identifier>::try_from(token).unwrap_err();
+            assert_eq!(err.message, "Expected an identifier, but found a comment.");
+        }
+    }
+
+    #[test]
+    fn identifier_from_other_token_names_what_was_found() {
+        // Any other non-word token names the offending value rather than claiming
+        // a reserved keyword.
+        for (token_type, value) in [
+            (TokenType::Number, "42"),
+            (TokenType::Brace, "{"),
+            (TokenType::Operator, "+"),
+        ] {
+            let token = Token::from_range(0..value.len(), ModuleId::from_usize(0), token_type, value.to_owned());
+            let err = Node::<Identifier>::try_from(token).unwrap_err();
+            assert_eq!(err.message, format!("Expected an identifier, but found `{value}`."));
+        }
+    }
+
+    #[test]
+    fn bare_type_decl_followed_by_object_literal_is_an_enum_error() {
+        // A `{` after a type declaration's name is committed to as an enum
+        // body (like `=` commits to an alias), even across a newline, so it
+        // cannot be a separate object-literal expression statement.
+        assert_err(
+            "type Foo\n{ a = 1 }",
+            "Enum variants must each begin with `|`",
+            [11, 12],
+        );
     }
 
     #[test]
@@ -6397,6 +8024,27 @@ bar = 1
     }
 
     #[test]
+    fn test_sensible_error_when_operation_undefined_in_sketch_block() {
+        let program_source = "sketch(on = XY) {
+  line001 = line(start = [var 0mm, var 0mm], end = [var 0mm, var 1mm])
+  distance([line001.start, line001.end]) = 5mm
+}";
+        let expected_src_start = program_source.find("= 5mm").unwrap();
+        let tokens = crate::parsing::token::lex(program_source, ModuleId::default()).unwrap();
+        ParseContext::init();
+        let err = program
+            .parse(tokens.as_slice())
+            .expect_err("Program succeeded, but it should have failed");
+        let cause = err
+            .inner()
+            .cause
+            .as_ref()
+            .expect("Found an error, but there was no cause. Add a cause.");
+        assert_eq!(cause.source_range.start(), expected_src_start);
+        assert_eq!(cause.message, ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK,);
+    }
+
+    #[test]
     fn test_sensible_error_when_missing_rhs_of_kw_arg() {
         for (i, program) in ["f(x, y=)"].into_iter().enumerate() {
             let tokens = crate::parsing::token::lex(program, ModuleId::default()).unwrap();
@@ -6516,7 +8164,10 @@ bar = 1
         let expected_src_start = source.find("type").unwrap();
         let cause = must_fail_compilation(source);
         assert!(cause.was_fatal);
-        assert_eq!(cause.err.message, KEYWORD_EXPECTING_IDENTIFIER);
+        assert_eq!(
+            cause.err.message,
+            "Expected an identifier, but found the reserved keyword `type`."
+        );
         assert_eq!(cause.err.source_range.start(), expected_src_start);
     }
 

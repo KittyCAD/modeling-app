@@ -5,6 +5,8 @@ excerpt: "Start a new 2-dimensional sketch on a specific plane or face."
 layout: manual
 ---
 
+**WARNING:** This function is deprecated as of KCL 2.0.
+
 Start a new 2-dimensional sketch on a specific plane or face.
 
 ```kcl
@@ -16,6 +18,11 @@ startSketchOn(
   normalOffset?: number(Length),
 ): Plane | Face
 ```
+
+This is part of sketch v1 and is deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver).
+Legacy sketch functions cannot be used with constraints; strongly prefer
+a [`sketch` block](/docs/kcl-lang/sketches) instead.
 
 ### Sketch on Face Behavior
 
@@ -127,7 +134,7 @@ example003 = extrude(exampleSketch003, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn0.png"
@@ -173,7 +180,7 @@ example003 = extrude(exampleSketch003, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn1.png"
@@ -217,7 +224,7 @@ example003 = extrude(exampleSketch003, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn2.png"
@@ -256,7 +263,7 @@ example002 = extrude(exampleSketch002, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn3.png"
@@ -302,7 +309,7 @@ example002 = extrude(exampleSketch002, length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn4_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn4_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn4.png"
@@ -314,11 +321,11 @@ example002 = extrude(exampleSketch002, length = 5)
 
 ```kcl
 a1 = startSketchOn({
-       origin = { x = 0, y = 0, z = 0 },
-       xAxis = { x = 1, y = 0, z = 0 },
-       yAxis = { x = 0, y = 1, z = 0 },
-       zAxis = { x = 0, y = 0, z = 1 }
-     })
+  origin = { x = 0, y = 0, z = 0 },
+  xAxis = { x = 1, y = 0, z = 0 },
+  yAxis = { x = 0, y = 1, z = 0 },
+  zAxis = { x = 0, y = 0, z = 1 }
+})
   |> startProfile(at = [0, 0])
   |> line(end = [100.0, 0])
   |> yLine(length = -100.0)
@@ -333,7 +340,7 @@ a1 = startSketchOn({
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn5_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn5_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn5.png"
@@ -366,7 +373,7 @@ subtract(cube001, tools = cube002)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn6_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn6_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn6.png"
@@ -392,7 +399,7 @@ baseProfile = sketch(on = XY) {
   vertical(line4)
 }
 
-baseRegion = region(point = [3mm, 2mm], sketch = baseProfile)
+baseRegion = region(segments = [baseProfile.line1, baseProfile.line2])
 block = extrude(baseRegion, length = 4mm, tagEnd = $top)
 
 sideSketch = startSketchOn(block, face = top)
@@ -410,7 +417,7 @@ tower = extrude(sideSketch, length = 1mm)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the startSketchOn function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn7_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-startSketchOn7_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-startSketchOn7.png"

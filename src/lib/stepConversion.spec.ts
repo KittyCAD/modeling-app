@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { validateNativeConversion } from '@src/lib/stepConversion'
-import { getModule, reloadModule } from '@src/lib/wasm_lib_wrapper'
 import { beforeAll, expect, test } from 'vitest'
 
 beforeAll(async () => {
-  await reloadModule()
-  getModule().initSync({ module: readFileSync('public/kcl_wasm_lib_bg.wasm') })
+  await initialiseWasmNode()
 })
 
 test('validates native import dependencies using the real KCL parser', () => {

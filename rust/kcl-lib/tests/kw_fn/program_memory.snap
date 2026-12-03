@@ -4,20 +4,20 @@ description: Variables in memory after executing kw_fn.kcl
 ---
 {
   "add": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "increment": {
-    "type": "Function",
-    "value": null
+    "type": "Function"
   },
   "three": {
     "type": "Number",
     "value": 3.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   },
   "two": {
@@ -25,8 +25,10 @@ description: Variables in memory after executing kw_fn.kcl
     "value": 2.0,
     "ty": {
       "type": "Default",
-      "len": "mm",
-      "angle": "degrees"
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

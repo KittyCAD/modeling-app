@@ -1,7 +1,9 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import {
   createArrayExpression,
+  createAnnotation,
   createCallExpressionStdLibKw,
   createIdentifier,
   createLabeledArg,
@@ -14,6 +16,7 @@ import {
   findUniqueName,
 } from '@src/lang/create'
 import {
+  addModuleImport,
   addSketchTo,
   createPathToNodeForLastVariable,
   createVariableExpressionsArray,
@@ -25,20 +28,20 @@ import {
 } from '@src/lang/modifyAst'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
 import { giveSketchFnCallTag } from '@src/lang/modifyAst/giveSketchFnCallTag'
+import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import {
+  artifactToEntityRef,
   findUsesOfTagInPipe,
   getNodeFromPath,
   getVariableExprsFromSelection,
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type { Artifact } from '@src/lang/std/artifactGraph'
-import { codeRefFromRange } from '@src/lang/std/artifactGraph'
-import { topLevelRange } from '@src/lang/util'
-import type { Identifier, Literal } from '@src/lang/wasm'
-import { assertParse, recast } from '@src/lang/wasm'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import { enginelessExecutor } from '@src/lib/testHelpers'
-import { err } from '@src/lib/trap'
+import {
+  codeRefFromRange,
+  getArtifactFromRange,
+  getFaceCodeRef,
+} from '@src/lang/std/artifactGraph'
 import {
   addTagForSketchOnFace,
   getConstraintInfoKw,
@@ -47,38 +50,27 @@ import {
   removeSingleConstraint,
   transformAstSketchLines,
 } from '@src/lang/std/sketchcombos'
+import { topLevelRange } from '@src/lang/util'
+import type { Identifier, Literal } from '@src/lang/wasm'
+import { assertParse, getAllOperations, recast } from '@src/lang/wasm'
+import { enginelessExecutor } from '@src/lib/testHelpers'
+import { err } from '@src/lib/trap'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/network/connectionManager'
 import type RustContext from '@src/lib/rustContext'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, expect, beforeEach, describe, test, it } from 'vitest'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { describe, expect, it, test } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, rustContext }) => {
+    instanceInThisFile = instance
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('Testing createLiteral', () => {
   it('should create a literal number without units', () => {
@@ -107,6 +99,17 @@ describe('Testing createIdentifier', () => {
     const result = createIdentifier('myVar')
     expect(result.type).toBe('Identifier')
     expect(result.name).toBe('myVar')
+  })
+})
+describe('Testing createAnnotation', () => {
+  it('should create an anonymous annotation', () => {
+    const result = createAnnotation({
+      targetRepresentation: createLocalName('mesh'),
+    })
+    expect(result.type).toBe('Annotation')
+    expect(result.name).toBeNull()
+    expect(result.properties?.[0].key.name).toBe('targetRepresentation')
+    expect(result.properties?.[0].value).toEqual(createLocalName('mesh'))
   })
 })
 describe('Testing createObjectExpression', () => {
@@ -263,6 +266,7 @@ describe('Testing addSketchTo', () => {
   it('should add a sketch to a program', () => {
     const result = addSketchTo(
       {
+        type: 'Program',
         body: [],
         shebang: null,
         start: 0,
@@ -283,6 +287,26 @@ describe('Testing addSketchTo', () => {
   |> line(end = "default")
 `)
   })
+})
+
+describe('Testing addModuleImport', () => {
+  const emptyProgram = () => assertParse('', instanceInThisFile)
+
+  it.each(['mesh', 'brep'] as const)(
+    'adds the %s STEP representation annotation',
+    (representation) => {
+      const result = addModuleImport({
+        ast: emptyProgram(),
+        path: 'cube.step',
+        localName: 'cube',
+        representation,
+      })
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toBe(
+        `@(targetRepresentation = ${representation})\nimport "cube.step" as cube\n`
+      )
+    }
+  )
 })
 
 function giveSketchFnCallTagTestHelper(
@@ -565,6 +589,45 @@ sketch001 = startSketchOn(part001, face = seg01)`)
   |> extrude(length = 5 + 7)
 sketch001 = startSketchOn(part001, face = END)`)
   })
+  test('it should reuse an existing extrusion cap tag', async () => {
+    const code = `part001 = startSketchOn(-XZ)
+  |> startProfile(at = [3.58, 2.06])
+  |> line(end = [9.7, 9.19])
+  |> line(end = [8.62, -9.57])
+  |> close()
+  |> extrude(length = 12, tagEnd = $endCap)`
+    const ast = assertParse(code, instanceInThisFile)
+    const sketchSnippet = `startProfile(at = [3.58, 2.06])`
+    const sketchPathToNode = getNodePathFromSourceRange(
+      ast,
+      topLevelRange(
+        code.indexOf(sketchSnippet),
+        code.indexOf(sketchSnippet) + sketchSnippet.length
+      )
+    )
+    const extrudeSnippet = `extrude(length = 12, tagEnd = $endCap)`
+    const extrudePathToNode = getNodePathFromSourceRange(
+      ast,
+      topLevelRange(
+        code.indexOf(extrudeSnippet),
+        code.indexOf(extrudeSnippet) + extrudeSnippet.length
+      )
+    )
+
+    const result = sketchOnExtrudedFace(
+      ast,
+      sketchPathToNode,
+      extrudePathToNode,
+      addTagForSketchOnFace,
+      instanceInThisFile,
+      { type: 'cap', subType: 'end' }
+    )
+    if (err(result)) throw result
+
+    expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+      'sketch001 = startSketchOn(part001, face = endCap)'
+    )
+  })
   test('it should ensure that the new sketch is inserted after the extrude', async () => {
     const code = `sketch001 = startSketchOn(-XZ)
     |> startProfile(at = [3.29, 7.86])
@@ -736,6 +799,346 @@ ${!replace1 ? `  |> ${line}\n` : ''}  |> angledLine(angle = -65deg, length = ${
 })
 
 describe('Testing deleteFromSelection', () => {
+  it('deletes a surface loft selected from the feature tree operation range', async () => {
+    const codeBefore = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XZ) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
+}
+sketch002 = sketch(on = YZ) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
+}
+loft001 = loft([sketch001.line1, sketch002.line1], bodyType = SURFACE)`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const loftOperation = getAllOperations(execState.operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'loft'
+    )
+    if (!loftOperation || loftOperation.type !== 'StdLibCall') {
+      throw new Error('Could not find loft operation')
+    }
+    const artifact =
+      getArtifactFromRange(
+        loftOperation.sourceRange,
+        execState.artifactGraph
+      ) ?? undefined
+    expect(artifact?.type).toBe('path')
+    if (artifact?.type === 'path') {
+      expect(artifact.subType).toBe('sketch')
+    }
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: codeRefFromRange(loftOperation.sourceRange, ast),
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).not.toContain('loft001 = loft')
+  })
+
+  it('deletes a surface extrude of a sketch segment selected from the feature tree operation range', async () => {
+    const codeBefore = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XZ) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
+}
+extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const extrudeOperation = getAllOperations(execState.operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'extrude'
+    )
+    if (!extrudeOperation || extrudeOperation.type !== 'StdLibCall') {
+      throw new Error('Could not find extrude operation')
+    }
+    const artifact =
+      getArtifactFromRange(
+        extrudeOperation.sourceRange,
+        execState.artifactGraph
+      ) ?? undefined
+    expect(artifact?.type).toBe('path')
+    if (artifact?.type === 'path') {
+      expect(artifact.subType).toBe('sketch')
+    }
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: codeRefFromRange(extrudeOperation.sourceRange, ast),
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).not.toContain('extrude001 = extrude')
+  })
+
+  it('deletes an unused planeOf helper when deleting a face-derived offset plane', async () => {
+    const codeBefore = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -2.6mm, var 2.85mm], end = [var 2.6mm, var 2.85mm])
+  line2 = line(start = [var 2.6mm, var 2.85mm], end = [var 2.6mm, var -2.85mm])
+  line3 = line(start = [var 2.6mm, var -2.85mm], end = [var -2.6mm, var -2.85mm])
+  line4 = line(start = [var -2.6mm, var -2.85mm], end = [var -2.6mm, var 2.85mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
+extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
+plane001 = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(plane001, offset = 5)`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const offsetPlaneOperation = getAllOperations(execState.operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
+    )
+    if (!offsetPlaneOperation || offsetPlaneOperation.type !== 'StdLibCall') {
+      throw new Error('Could not find offsetPlane operation')
+    }
+    const artifact =
+      getArtifactFromRange(
+        offsetPlaneOperation.sourceRange,
+        execState.artifactGraph
+      ) ?? undefined
+    expect(artifact?.type).toBe('plane')
+
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: codeRefFromRange(offsetPlaneOperation.sourceRange, ast),
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).toContain('extrude001 = extrude(')
+    expect(newCode).not.toContain('plane001 = planeOf(')
+    expect(newCode).not.toContain('plane002 = offsetPlane(')
+    await enginelessExecutor(result, rustContextInThisFile)
+  })
+
+  it('preserves a planeOf helper when another offset plane still references it', async () => {
+    const codeBefore = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -2.6mm, var 2.85mm], end = [var 2.6mm, var 2.85mm])
+  line2 = line(start = [var 2.6mm, var 2.85mm], end = [var 2.6mm, var -2.85mm])
+  line3 = line(start = [var 2.6mm, var -2.85mm], end = [var -2.6mm, var -2.85mm])
+  line4 = line(start = [var -2.6mm, var -2.85mm], end = [var -2.6mm, var 2.85mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
+extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
+plane001 = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(plane001, offset = 5)
+plane003 = offsetPlane(plane001, offset = 10)`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const offsetPlaneOperation = getAllOperations(execState.operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
+    )
+    if (!offsetPlaneOperation || offsetPlaneOperation.type !== 'StdLibCall') {
+      throw new Error('Could not find offsetPlane operation')
+    }
+    const artifact =
+      getArtifactFromRange(
+        offsetPlaneOperation.sourceRange,
+        execState.artifactGraph
+      ) ?? undefined
+    expect(artifact?.type).toBe('plane')
+
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: codeRefFromRange(offsetPlaneOperation.sourceRange, ast),
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).toContain('plane001 = planeOf(')
+    expect(newCode).not.toContain('plane002 = offsetPlane(')
+    expect(newCode).toContain('plane003 = offsetPlane(plane001, offset = 10)')
+    await enginelessExecutor(result, rustContextInThisFile)
+  })
+
+  it('deletes a KCL named view selected from the named views pane', async () => {
+    const codeBefore = `@settings(kclVersion = "3.0-preview")
+
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 4mm, var 0mm])
+}
+region001 = region(segments = [sketch001.line1])
+extrude001 = extrude(region001, length = 5mm)
+generatedTopView = view::named(
+  "Generated top",
+  camera = view::oriented(view::Orientation::Top, distance = 200mm),
+  baseline = view::Visibility::Show,
+)`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const artifact = [...execState.artifactGraph.values()].find(
+      (candidate) => candidate.type === 'namedView'
+    )
+    if (!artifact || artifact.type !== 'namedView') {
+      throw new Error('Could not find named view artifact')
+    }
+
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: artifact.codeRef,
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).toContain('extrude001 = extrude')
+    expect(newCode).not.toContain('generatedTopView = view::named')
+    expect(newCode).not.toContain('"Generated top"')
+  })
+
+  it.each([
+    ['transform', `translate(bracket, x = 1, y = 2)`],
+    [
+      'fillet',
+      `fillet(extrude001, radius = 5, tags = [getOppositeEdge(seg02)])`,
+    ],
+    ['appearance', `appearance(extrude001, color = "#00ff00")`],
+    [
+      'gdt flatness',
+      `gdt::flatness(
+  faces = [capEnd001],
+  tolerance = 0.2in,
+  precision = 3,
+  framePlane = XZ,
+  framePosition = [20, 30],
+  fontSize = 24,
+)`,
+    ],
+    [
+      'gdt datum',
+      `gdt::datum(
+  face = capEnd001,
+  name = "B",
+  framePlane = YZ,
+  framePosition = [10, 5],
+  fontSize = 32,
+)`,
+    ],
+  ])(
+    'deletes an unassigned %s call expression selected from the feature tree operation range',
+    async (_name, codeBefore) => {
+      const ast = assertParse(codeBefore, instanceInThisFile)
+      const result = await deleteFromSelection(
+        ast,
+        {
+          codeRef: codeRefFromRange([0, codeBefore.length, 0], ast),
+        },
+        {},
+        new Map(),
+        instanceInThisFile
+      )
+      if (err(result)) throw result
+      expect(recast(result, instanceInThisFile)).toBe('')
+    }
+  )
+
+  it('deletes a piped face-API edge treatment through its execution artifact', async () => {
+    const codeBefore = `@settings(defaultLengthUnit = mm)
+
+sketch001 = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [30, 0])
+  right = line(start = [30, 0], end = [30, 20])
+  top = line(start = [30, 20], end = [0, 20])
+  left = line(start = [0, 20], end = [0, 0])
+}
+region001 = region(point = [15, 10], sketch = sketch001)
+body001 = extrude(
+  region001,
+  length = 12,
+  tagStart = $startCap,
+  tagEnd = $endCap,
+)
+  |> fillet(
+       radius = 2,
+       edges = [{ sideFaces = [region001.tags.bottom, endCap] }],
+     )
+  |> chamfer(
+       length = 3,
+       edges = [{ sideFaces = [region001.tags.top, endCap] }],
+     )`
+    const ast = assertParse(codeBefore, instanceInThisFile)
+    const execState = await enginelessExecutor(ast, rustContextInThisFile)
+    const filletOperation = getAllOperations(execState.operations).find(
+      (operation) =>
+        operation.type === 'StdLibCall' && operation.name === 'fillet'
+    )
+    if (!filletOperation || filletOperation.type !== 'StdLibCall') {
+      throw new Error('Could not find fillet operation')
+    }
+    const artifact =
+      getArtifactFromRange(
+        filletOperation.sourceRange,
+        execState.artifactGraph,
+        'edgeCut'
+      ) ?? undefined
+    expect(artifact?.type).toBe('edgeCut')
+    if (artifact?.type === 'edgeCut') {
+      expect(artifact.consumedEdgeId).toBeUndefined()
+    }
+
+    const result = await deleteFromSelection(
+      ast,
+      {
+        codeRef: codeRefFromRange(filletOperation.sourceRange, ast),
+        artifact,
+      },
+      execState.variables,
+      execState.artifactGraph,
+      instanceInThisFile
+    )
+    if (err(result)) throw result
+
+    const newCode = recast(result, instanceInThisFile)
+    expect(newCode).toContain('body001 = extrude(')
+    expect(newCode).toContain('region001,')
+    expect(newCode).not.toContain('|> fillet(')
+    expect(newCode).not.toContain('|> chamfer(')
+  })
+
   const cases = [
     [
       'basicCase',
@@ -901,7 +1304,12 @@ sketch003 = startSketchOn(XZ)
         codeBefore.indexOf(lineOfInterest),
         codeBefore.indexOf(lineOfInterest) + lineOfInterest.length
       )
-      const artifact = { type } as Artifact
+      const artifact = [...execState.artifactGraph.values()].find(
+        (candidate) => candidate.type === type
+      )
+      if (!artifact) {
+        throw new Error(`Expected execution to produce a ${type} artifact`)
+      }
       const newAst = await deleteFromSelection(
         ast,
         {
@@ -1153,8 +1561,8 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
       ],
       otherSelections: [],
@@ -1200,8 +1608,8 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
       ],
       otherSelections: [],
@@ -1230,5 +1638,99 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const newCode = recast(ast, instanceInThisFile)
     expect(newCode).toContain(code)
     expect(newCode).toContain(`extrude001 = extrude(profile001, length = 5)`)
+  })
+
+  describe('temporary legacy sketch-on-face helpers', () => {
+    test('sketchBlockOnExtrudedFace tags the legacy wall segment and inserts a sketch block', async () => {
+      const code = `sketch001 = startSketchOn(XY)
+profile001 = startProfile(sketch001, at = [-3.5, -2.23])
+  |> line(end = [4.53, 5.73])
+  |> line(end = [5.18, -3.74])
+  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
+  |> close()
+extrude001 = extrude(profile001, length = 5)
+`
+      const ast = assertParse(code, instanceInThisFile)
+      const { artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContextInThisFile
+      )
+      const segmentSnippet =
+        'line(endAbsolute = [profileStartX(%), profileStartY(%)])'
+      const segmentPathToNode = getNodePathFromSourceRange(ast, [
+        code.indexOf(segmentSnippet),
+        code.indexOf(segmentSnippet) + segmentSnippet.length,
+        0,
+      ])
+      const segmentArtifact = [...artifactGraph.values()].find(
+        (artifact): artifact is Extract<Artifact, { type: 'segment' }> =>
+          artifact.type === 'segment' &&
+          artifact.codeRef.pathToNode.at(-1)?.[0] ===
+            segmentPathToNode.at(-1)?.[0]
+      )
+      expect(segmentArtifact).toBeDefined()
+
+      const extrudeSnippet = 'extrude(profile001, length = 5)'
+      const extrudePathToNode = getNodePathFromSourceRange(ast, [
+        code.indexOf(extrudeSnippet),
+        code.indexOf(extrudeSnippet) + extrudeSnippet.length,
+        0,
+      ])
+      const sweepArtifact = [...artifactGraph.values()].find(
+        (artifact): artifact is Extract<Artifact, { type: 'sweep' }> =>
+          artifact.type === 'sweep' &&
+          artifact.codeRef.pathToNode.at(-1)?.[0] ===
+            extrudePathToNode.at(-1)?.[0]
+      )
+      expect(sweepArtifact).toBeDefined()
+
+      const legacyWall: Extract<Artifact, { type: 'wall' }> = {
+        type: 'wall',
+        id: 'legacy-wall-1',
+        cmdId: 'cmd-1',
+        segId: segmentArtifact!.id,
+        edgeCutEdgeIds: [],
+        pathIds: [],
+        sweepId: sweepArtifact!.id,
+        faceCodeRef: {
+          range: [0, 0, 0],
+          pathToNode: extrudePathToNode,
+          nodePath: { steps: [] },
+        },
+      }
+      artifactGraph.set(legacyWall.id, legacyWall)
+      const legacyWallCodeRef = getFaceCodeRef(legacyWall)
+      expect(legacyWallCodeRef).not.toBeNull()
+
+      const result = sketchBlockOnExtrudedFace(
+        ast,
+        {
+          codeRef: legacyWallCodeRef!,
+        },
+        segmentPathToNode,
+        extrudePathToNode,
+        artifactGraph,
+        instanceInThisFile
+      )
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        'line(endAbsolute = [profileStartX(%), profileStartY(%)], tag = $seg01)'
+      )
+      expect(newCode).toContain(
+        `extrude001 = extrude(profile001, length = 5)
+sketch002 = sketch(on = faceOf(extrude001, face = seg01)) {
+}`
+      )
+
+      const insertedSketchBlock = getNodeFromPath<any>(
+        result.modifiedAst,
+        result.pathToNode,
+        instanceInThisFile
+      )
+      if (err(insertedSketchBlock)) throw insertedSketchBlock
+      expect(insertedSketchBlock.node.type).toBe('SketchBlock')
+    })
   })
 })

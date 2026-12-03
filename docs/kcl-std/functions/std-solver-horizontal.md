@@ -1,14 +1,14 @@
 ---
 title: "solver::horizontal"
 subtitle: "Function in std::solver"
-excerpt: "Constrain a line to be horizontal."
+excerpt: "Constrain a line, or a list of points, to be horizontal."
 layout: manual
 ---
 
-Constrain a line to be horizontal.
+Constrain a line, or a list of points, to be horizontal.
 
 ```kcl
-solver::horizontal(@input: Segment)
+solver::horizontal(@input: Segment | [Segment | Point2d; 2+])
 ```
 
 
@@ -17,7 +17,7 @@ solver::horizontal(@input: Segment)
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `input` | [`Segment`](/docs/kcl-std/types/std-types-Segment) | The line segment that should remain horizontal. | Yes |
+| `input` | [`Segment`](/docs/kcl-std/types/std-types-Segment) or [[`Segment`](/docs/kcl-std/types/std-types-Segment) or [`Point2d`](/docs/kcl-std/types/std-types-Point2d); 2+] | Either - A single line segment that should remain horizontal. - A list of points which should all be horizontal. | Yes |
 
 
 ### Examples
@@ -35,7 +35,7 @@ profile = sketch(on = XY) {
   horizontal(edge1)
 }
 
-solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.edge1, profile.edge2]), length = 2)
 
 ```
 
@@ -43,7 +43,7 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::horizontal function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-horizontal0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-horizontal0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-horizontal0.png"
@@ -52,5 +52,38 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
   touch-action="pan-y"
 >
 </model-viewer>
+
+```kcl
+profile = sketch(on = XY) {
+  p0 = [var 0mm, var 0mm]
+  p1 = [var 4mm, var 0mm]
+  horizontal([p0, p1])
+}
+
+```
+
+
+
+```kcl
+sketch001 = sketch(on = XY) {
+  p0 = point(at = [var -0.04mm, var 2.3mm])
+  horizontal([p0, ORIGIN])
+}
+
+```
+
+
+
+```kcl
+sketch001 = sketch(on = XY) {
+  p0 = point(at = [var -2.23mm, var 3.1mm])
+  p1 = point(at = [var -3.05mm, var -1.89mm])
+  pf = point(at = [4, 4])
+  horizontal([p0, p1, pf])
+}
+
+```
+
+
 
 

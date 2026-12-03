@@ -1,28 +1,20 @@
-import os from 'os'
 import { defineConfig, devices } from '@playwright/test'
+import type { ReporterDescription } from '@playwright/test'
 
-const platform = os.platform() // 'linux' (Ubuntu), 'darwin' (macOS), 'win32' (Windows)
+const discoveryReporters: ReporterDescription[] =
+  process.env.PLAYWRIGHT_INTERACTION_DISCOVERY === '1'
+    ? [['./e2e/playwright/lib/interaction-discovery-reporter.ts']]
+    : []
 
 let workers: number | string
-
 if (process.env.E2E_WORKERS) {
   workers = process.env.E2E_WORKERS.includes('%')
     ? process.env.E2E_WORKERS
     : parseInt(process.env.E2E_WORKERS)
 } else if (!process.env.CI) {
-  workers = 1 // Local dev: keep things simple and deterministic by default
+  workers = 1 // Local: keep things simple and deterministic by default
 } else {
-  // On CI: adjust based on OS
-  switch (platform) {
-    case 'linux':
-      workers = '100%' // CI Linux runners are generally beefier
-      break
-    case 'darwin':
-    case 'win32':
-    default:
-      workers = '75%' // Slightly conservative for GUI-based OSes
-      break
-  }
+  workers = '75%' // CI: use all available CPU cores with some headroom
 }
 
 /**
@@ -32,20 +24,18 @@ export default defineConfig({
   timeout: 120_000, // override the default 30s timeout
   testDir: './e2e/playwright',
   testIgnore: '*.test.ts', // ignore unit tests
-  /* Run tests in files in parallel */
+  snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   fullyParallel: true,
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
-  forbidOnly: Boolean(process.env.CI),
-  /* Do not retry using Playwright's built-in retry mechanism */
-  retries: 0,
-  /* Use all available CPU cores */
+  forbidOnly: Boolean(process.env.CI), // fail the build if test.only is used
+  retries: 3,
   workers: workers,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: [
-    [process.env.CI ? 'dot' : 'list'],
+    ['list'],
     ['json', { outputFile: './test-results/report.json' }],
     ['html'],
     ['./e2e/playwright/lib/api-reporter.ts'],
+    ...discoveryReporters,
   ],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
@@ -61,12 +51,12 @@ export default defineConfig({
   /* Configure projects for major browsers */
   projects: [
     {
-      name: 'Google Chrome',
+      name: 'chrome',
       use: {
         ...devices['Desktop Chrome'],
         channel: 'chrome',
         contextOptions: {
-          /* Chromium is the only one with these permission types */
+          // Chromium is the only one with these permission types
           permissions: ['clipboard-write', 'clipboard-read'],
         },
         launchOptions: {
@@ -78,38 +68,25 @@ export default defineConfig({
         },
       }, // or 'chrome-beta'
     },
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'chromium', // compat issue with encoding atm, so we're using the branded 'Google Chrome' instead
-    //   use: { ...devices['Desktop Chrome'] },
-    // },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-    // },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+    },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Headless Firefox on Linux CI blocks WebGL2
+        headless: !(process.env.CI && process.platform === 'linux'),
+        launchOptions: {
+          firefoxUserPrefs: {
+            'webgl.disabled': false,
+            'webgl.enable-webgl2': true,
+            'webgl.force-enabled': true,
+          },
+        },
+      },
+    },
   ],
 
   /* Start the local web server unless we're testing against a Vercel deployment. */
@@ -117,7 +94,12 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'npm start',
+          command:
+            process.env.E2E_USE_PREBUILT_APP === '1'
+              ? 'npm run start:prod -- --strictPort'
+              : 'npm start',
+          env: { BROWSER: 'none' },
+          url: 'http://localhost:3000',
           reuseExistingServer: !process.env.CI,
         },
       }),

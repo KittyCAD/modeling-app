@@ -1,6 +1,8 @@
 // Clock
 // A clock with roman numerals
-// Categories: Maker
+// Categories: Home & Lifestyle
+
+@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
 
 // Define parameters
 clockDiameter = 500
@@ -22,7 +24,7 @@ hourHandArmLength = clockDiameter / 2 * .25
 minuteHandArmLength = clockDiameter / 2 * .40
 
 // Add assert for clockDiameter
-assert(clockDiameter, isGreaterThan = 450, error = "clock diameter needs to be greater than 400")
+assert(clockDiameter, isGreaterThan = 450, error = "clock diameter needs to be greater than 450")
 
 // What time is it?
 hour = 9
@@ -33,37 +35,41 @@ hourHandAngle = 90deg - (hour * 30deg)
 minuteHandAngle = 90deg - (minute * 6deg)
 
 // Create the clock body
-clockBodySketch = startSketchOn(XY)
-profile001 = circle(
-  clockBodySketch,
-  center = [0, 0],
-  diameter = clockDiameter,
-  tag = $seg02,
-)
+profile001 = sketch(on = XY) {
+  circle1 = circle(start = [var 250mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([circle1.center, ORIGIN])
+  diameter(circle1) == clockDiameter
+}
 
-clockBody = extrude(profile001, length = clockThickness, tagStart = $capStart001)
+region001 = region(segments = [profile001.circle1])
+clockBody = extrude(region001, length = clockThickness, tagStart = $capStart001)
   |> fillet(
        radius = filletRadius,
-       tags = [
-         getCommonEdge(faces = [seg02, capStart001])
+       edges = [
+         {
+           sideFaces = [region001.tags.circle1, capStart001]
+         }
        ],
      )
 
-// Create the ridge on the top face of the body
-clockRidgeSketch = startSketchOn(clockBody, face = END)
-profile002 = circle(
-  clockRidgeSketch,
-  center = [0, 0],
-  diameter = clockDiameter,
-  tag = $seg01,
-)
-profile003 = circle(clockRidgeSketch, center = [0, 0], diameter = ridgeDiameter)
-subtract2d(profile002, tool = profile003)
-clockRidge = extrude(profile002, length = ridgeThickness, tagEnd = $capEnd001)
+// Create the ridge as one annular region on the body. The inner loop removes
+// the center before extrusion, so this does not need a cutter solid or CSG.
+profile002 = sketch(on = faceOf(clockBody, face = END)) {
+  outerCircle = circle(start = [var 250mm, var 0mm], center = [var 0mm, var 0mm])
+  innerCircle = circle(start = [var 225mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([outerCircle.center, ORIGIN])
+  coincident([innerCircle.center, ORIGIN])
+  diameter(outerCircle) == clockDiameter
+  diameter(innerCircle) == ridgeDiameter
+}
+region002 = region(segments = [profile002.outerCircle])
+clockRidge = extrude(region002, length = ridgeThickness, tagEnd = $capEnd001)
   |> fillet(
        radius = filletRadius,
-       tags = [
-         getCommonEdge(faces = [seg01, capEnd001])
+       edges = [
+         {
+           sideFaces = [region002.tags.outerCircle, capEnd001]
+         }
        ],
      )
   |> appearance(color = "#ab4321")
@@ -201,66 +207,75 @@ numberObject = {
   }
 }
 
-// Function for the letter I
+// Build each Roman-numeral glyph once, then clone and translate it. This keeps
+// the function calls parametric without relying on sketch-v1 inside functions.
+iGlyphSketch = sketch(on = offsetPlane(XY, offset = clockThickness)) {
+  line1 = line(start = [var -4mm, var 20mm], end = [var 4mm, var 20mm])
+  line2 = line(start = [var 4mm, var 20mm], end = [var 4mm, var -20mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 4mm, var -20mm], end = [var -4mm, var -20mm])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -4mm, var -20mm], end = [var -4mm, var 20mm])
+  coincident([line3.end, line4.start])
+}
+iGlyph = extrude(region(segments = [iGlyphSketch.line1, iGlyphSketch.line2]), length = numberThickness)
+  |> appearance(color = "#140f0f")
+
+xGlyphSketch = sketch(on = offsetPlane(XY, offset = clockThickness)) {
+  line1 = line(start = [var -20mm, var 20mm], end = [var -13.333333333mm, var 20mm])
+  line2 = line(start = [var -13.333333333mm, var 20mm], end = [var -8.480396876mm, var 6.666666667mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var -8.480396876mm, var 6.666666667mm], end = [var -3.62746042mm, var 20mm])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -3.62746042mm, var 20mm], end = [var 3.039206247mm, var 20mm])
+  coincident([line3.end, line4.start])
+  line5 = line(start = [var 3.039206247mm, var 20mm], end = [var -4.240198438mm, var 0mm])
+  coincident([line4.end, line5.start])
+  line6 = line(start = [var -4.240198438mm, var 0mm], end = [var 3.039206247mm, var -20mm])
+  coincident([line5.end, line6.start])
+  line7 = line(start = [var 3.039206247mm, var -20mm], end = [var -3.62746042mm, var -20mm])
+  coincident([line6.end, line7.start])
+  line8 = line(start = [var -3.62746042mm, var -20mm], end = [var -8.480396876mm, var -6.666666667mm])
+  coincident([line7.end, line8.start])
+  line9 = line(start = [var -8.480396876mm, var -6.666666667mm], end = [var -13.333333333mm, var -20mm])
+  coincident([line8.end, line9.start])
+  line10 = line(start = [var -13.333333333mm, var -20mm], end = [var -20mm, var -20mm])
+  coincident([line9.end, line10.start])
+  line11 = line(start = [var -20mm, var -20mm], end = [var -12.720595315mm, var 0mm])
+  coincident([line10.end, line11.start])
+  line12 = line(start = [var -12.720595315mm, var 0mm], end = [var -20mm, var 20mm])
+  coincident([line11.end, line12.start])
+}
+xGlyph = extrude(region(segments = [xGlyphSketch.line1, xGlyphSketch.line2]), length = numberThickness)
+  |> appearance(color = "#140f0f")
+
+vGlyphSketch = sketch(on = offsetPlane(XY, offset = clockThickness)) {
+  line1 = line(start = [var -12.5mm, var 20mm], end = [var -4.166666667mm, var 20mm])
+  line2 = line(start = [var -4.166666667mm, var 20mm], end = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 0mm, var 0mm], end = [var 4.166666667mm, var 20mm])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var 4.166666667mm, var 20mm], end = [var 12.5mm, var 20mm])
+  coincident([line3.end, line4.start])
+  line5 = line(start = [var 12.5mm, var 20mm], end = [var 0mm, var -20mm])
+  coincident([line4.end, line5.start])
+  line6 = line(start = [var 0mm, var -20mm], end = [var -12.5mm, var 20mm])
+  coincident([line5.end, line6.start])
+}
+vGlyph = extrude(region(segments = [vGlyphSketch.line1, vGlyphSketch.line2]), length = numberThickness)
+  |> appearance(color = "#140f0f")
+
 fn letterI(startX, startY) {
-  iWidth = 8
-  iLength = 40
-  return startSketchOn(offsetPlane(XY, offset = 50))
-    |> startProfile(at = [
-         startX - (iWidth / 2),
-         startY + iLength / 2
-       ])
-    |> xLine(length = iWidth)
-    |> yLine(length = -iLength)
-    |> xLine(length = -iWidth)
-    |> close()
-    |> extrude(length = numberThickness)
-    |> appearance(color = "#140f0f")
+  return clone(iGlyph)
+    |> translate(x = startX, y = startY)
 }
-
-// Function for the letter X
 fn letterX(startX, startY) {
-  xWidth = 40
-  xLength = 40
-
-  return startSketchOn(offsetPlane(XY, offset = 50))
-    |> startProfile(at = [
-         startX - (xWidth / 2),
-         startY + xLength / 2
-       ])
-    |> xLine(length = xWidth / 6)
-    |> angledLine(%, angle = -70deg, lengthY = xLength * 1 / 3)
-    |> angledLine(%, angle = 70deg, lengthY = xLength * 1 / 3)
-    |> xLine(%, length = xWidth / 6)
-    |> angledLine(%, angle = 70deg + 180deg, lengthY = xLength * 1 / 2)
-    |> angledLine(%, angle = -70deg, lengthY = xLength * 1 / 2)
-    |> xLine(%, length = -xWidth / 6)
-    |> angledLine(%, angle = -70deg - 180deg, lengthY = xLength * 1 / 3)
-    |> angledLine(%, angle = 70deg + 180deg, lengthY = xLength * 1 / 3)
-    |> xLine(%, length = -xWidth / 6)
-    |> angledLine(%, angle = 70deg, lengthY = xLength * 1 / 2)
-    |> close(%)
-    |> extrude(%, length = numberThickness)
-    |> appearance(%, color = "#140f0f")
+  return clone(xGlyph)
+    |> translate(x = startX, y = startY)
 }
-
-// Function for the letter V
 fn letterV(startX, startY) {
-  vWidth = 25
-  vLength = 40
-  return startSketchOn(offsetPlane(XY, offset = 50))
-    |> startProfile(at = [
-         startX - (vWidth / 2),
-         startY + vLength / 2
-       ])
-    |> xLine(length = vWidth * 1 / 3)
-    |> line(end = [vWidth / 6, -vLength / 2])
-    |> line(end = [vWidth / 6, vLength / 2])
-    |> xLine(length = vWidth * 1 / 3)
-    |> line(end = [-vWidth * 1 / 2, -vLength])
-    |> close()
-    |> extrude(length = numberThickness)
-    |> appearance(color = "#140f0f")
+  return clone(vGlyph)
+    |> translate(x = startX, y = startY)
 }
 
 // Create the numbers on the face of the clock
@@ -314,85 +329,154 @@ letterI(startX = numberObject.eleven.i[0], startY = numberObject.eleven.i[1])
 letterX(startX = numberObject.twelve.x[0], startY = numberObject.twelve.x[1])
 letterI(startX = numberObject.twelve.i[0], startY = numberObject.twelve.i[1])
 letterI(startX = numberObject.twelve.i2[0], startY = numberObject.twelve.i2[1])
+hide(iGlyph)
+hide(xGlyph)
+hide(vGlyph)
 
 // Create nub for the minute and hour hands
-startSketchOn(clockBody, face = END)
-  |> circle(center = [0, 0], diameter = nubDiameter)
-  |> extrude(length = numHeight)
+sketch002 = sketch(on = faceOf(clockBody, face = END)) {
+  circle1 = circle(start = [var 15mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([circle1.center, ORIGIN])
+  diameter(circle1) == nubDiameter
+}
+region004 = region(segments = [sketch002.circle1])
+nub = extrude(region004, length = numHeight)
 
 // Create the hour hand
-sketch005 = startSketchOn(offsetPlane(XY, offset = 55))
-profile007 = startProfile(
-       sketch005,
-       at = [
-         nubDiameter / 2 * 1.375 * cos(hourHandAngle + 20deg),
-         nubDiameter / 2 * 1.375 * sin(hourHandAngle + 20deg)
-       ],
-     )
-  |> arc(
-       interiorAbsolute = [
-         nubDiameter / 2 * 1.375 * cos(hourHandAngle + 180deg),
-         nubDiameter / 2 * 1.375 * sin(hourHandAngle + 180deg)
-       ],
-       endAbsolute = [
-         nubDiameter / 2 * 1.375 * cos(hourHandAngle + 340deg),
-         nubDiameter / 2 * 1.375 * sin(hourHandAngle + 340deg)
-       ],
-     )
-  |> angledLine(angle = hourHandAngle, length = hourHandArmLength)
-  |> angledLine(angle = hourHandAngle - 90deg, length = hourHandWidth / 2, tag = $seg004)
-  |> line(
-       endAbsolute = [
-         hourHandLargeDiameter / 2 * cos(hourHandAngle),
-         hourHandLargeDiameter / 2 * sin(hourHandAngle)
-       ],
-       tag = $seg002,
-     )
-  |> angledLine(angle = segAng(seg002) + 120deg, length = segLen(seg002))
-  // |> angledLineThatIntersects(angle = segAng(seg002) + hourHandAngle - 90deg, intersectTag = seg004)
-  |> angledLine(angle = hourHandAngle - 90deg, length = segLen(seg004))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-profile008 = circle(sketch005, center = [0, 0], diameter = nubDiameter)
-subtract2d(profile007, tool = profile008)
-  |> extrude(length = 5)
+profile007 = sketch(on = offsetPlane(XY, offset = 55)) {
+  arc1 = arc(
+    start = [
+      var -19.381160304mm,
+      var -7.054165456mm
+    ],
+    end = [var -19.381160304mm, var 7.054165456mm],
+    center = [var 0mm, var 0mm],
+  )
+  line2 = line(start = [var -19.381160304mm, var 7.054165456mm], end = [var -81.881160304mm, var 7.054165456mm])
+  coincident([arc1.end, line2.start])
+  line3 = line(
+    start = [var -81.881160304mm, var 7.054165456mm],
+    end = [
+      var -81.881160304mm,
+      var 19.554165456mm
+    ],
+  )
+  coincident([line2.end, line3.start])
+  line4 = line(
+    start = [
+      var -81.881160304mm,
+      var 19.554165456mm
+    ],
+    end = [var -115mm, var 0mm],
+  )
+  coincident([line3.end, line4.start])
+  line5 = line(
+    start = [var -115mm, var 0mm],
+    end = [
+      var -81.506176117mm,
+      var -18.904673793mm
+    ],
+  )
+  coincident([line4.end, line5.start])
+  line6 = line(
+    start = [
+      var -81.506176117mm,
+      var -18.904673793mm
+    ],
+    end = [
+      var -81.506176117mm,
+      var -6.404673793mm
+    ],
+  )
+  coincident([line5.end, line6.start])
+  line7 = line(
+    start = [
+      var -81.506176117mm,
+      var -6.404673793mm
+    ],
+    end = [
+      var -19.381160304mm,
+      var -7.054165456mm
+    ],
+  )
+  coincident([line6.end, line7.start])
+  bore = circle(start = [var 15mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region005 = region(segments = [profile007.arc1, profile007.line2])
+hourHand = extrude(region005, length = 5)
   |> appearance(color = "#404040")
 
 // create the minute hand
-sketch006 = startSketchOn(offsetPlane(XY, offset = 50))
-profile009 = startProfile(
-       sketch006,
-       at = [
-         nubDiameter / 2 * 1.375 * cos(minuteHandAngle + 20deg),
-         nubDiameter / 2 * 1.375 * sin(minuteHandAngle + 20deg)
-       ],
-     )
-  |> arc(
-       interiorAbsolute = [
-         nubDiameter / 2 * 1.375 * cos(minuteHandAngle + 180deg),
-         nubDiameter / 2 * 1.375 * sin(minuteHandAngle + 180deg)
-       ],
-       endAbsolute = [
-         nubDiameter / 2 * 1.375 * cos(minuteHandAngle + 340deg),
-         nubDiameter / 2 * 1.375 * sin(minuteHandAngle + 340deg)
-       ],
-     )
-  |> angledLine(angle = minuteHandAngle, length = minuteHandArmLength)
-  |> angledLine(angle = minuteHandAngle - 90deg, length = minuteHandWidth / 2, tag = $seg003)
-  |> line(
-       endAbsolute = [
-         minuteHandLargeDiameter / 2 * cos(minuteHandAngle),
-         minuteHandLargeDiameter / 2 * sin(minuteHandAngle)
-       ],
-       tag = $seg005,
-     )
-  |> angledLine(angle = segAng(seg005) + 120deg, length = segLen(seg005))
-  |> angledLine(angle = minuteHandAngle - 90deg, length = segLen(seg003))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-profile010 = circle(sketch006, center = [0, 0], diameter = 30)
-subtract2d(profile009, tool = profile010)
-  |> extrude(length = 5)
+profile009 = sketch(on = offsetPlane(XY, offset = 50)) {
+  arc1 = arc(
+    start = [var 9.041404903mm, var -18.537627205mm],
+    end = [
+      var -4.989639097mm,
+      var -20.012349354mm
+    ],
+    center = [var 0mm, var 0mm],
+  )
+  line2 = line(
+    start = [
+      var -4.989639097mm,
+      var -20.012349354mm
+    ],
+    end = [var 5.46320723mm, var -119.464538891mm],
+  )
+  coincident([arc1.end, line2.start])
+  line3 = line(
+    start = [var 5.46320723mm, var -119.464538891mm],
+    end = [
+      var -6.968316462mm,
+      var -120.771144682mm
+    ],
+  )
+  coincident([line2.end, line3.start])
+  line4 = line(
+    start = [
+      var -6.968316462mm,
+      var -120.771144682mm
+    ],
+    end = [
+      var 16.201911806mm,
+      var -154.150893782mm
+    ],
+  )
+  coincident([line3.end, line4.start])
+  line5 = line(
+    start = [
+      var 16.201911806mm,
+      var -154.150893782mm
+    ],
+    end = [
+      var 33.524508365mm,
+      var -117.39501294mm
+    ],
+  )
+  coincident([line4.end, line5.start])
+  line6 = line(
+    start = [
+      var 33.524508365mm,
+      var -117.39501294mm
+    ],
+    end = [
+      var 21.092984673mm,
+      var -118.701618731mm
+    ],
+  )
+  coincident([line5.end, line6.start])
+  line7 = line(
+    start = [
+      var 21.092984673mm,
+      var -118.701618731mm
+    ],
+    end = [var 9.041404903mm, var -18.537627205mm],
+  )
+  coincident([line6.end, line7.start])
+  bore = circle(start = [var 15mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region007 = region(segments = [profile009.arc1, profile009.line2])
+minuteHand = extrude(region007, length = 5)
   |> appearance(color = "#404040")
 
 // Define parameters of the screw slot for hanging the clock
@@ -401,14 +485,15 @@ screwTolerance = .5
 slotWidth = (screwHeadDiameter + screwTolerance) / 2
 slotLength = 40
 
-// Create the screw slot
-sketch003 = startSketchOn(clockBody, face = START)
-profile004 = startProfile(sketch003, at = [-slotWidth / 2, 200])
-  |> yLine(length = -slotLength)
-  |> arc(radius = screwHeadDiameter / 2 + screwTolerance, angleStart = 120deg, angleEnd = 420deg)
-  |> yLine(%, length = slotLength)
-  |> tangentialArc(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-  |> extrude(length = -20)
-
-// todo: create cavity for the screw to slide into (need csg update)
+// Create the screw slot directly on the back face.
+sketch008 = sketch(on = faceOf(clockBody, face = START)) {
+  line1 = line(start = [var -2.5075mm, var 200mm], end = [var -2.5075mm, var 160mm])
+  arc2 = arc(start = [var -2.5075mm, var 160mm], end = [var 2.7575mm, var 160mm], center = [var 0.125mm, var 155.440376249mm])
+  coincident([line1.end, arc2.start])
+  line3 = line(start = [var 2.7575mm, var 160mm], end = [var 2.7575mm, var 200mm])
+  coincident([arc2.end, line3.start])
+  arc4 = arc(start = [var 2.7575mm, var 200mm], end = [var -2.5075mm, var 200mm], center = [var 0.125mm, var 200mm])
+  coincident([line3.end, arc4.start])
+}
+region009 = region(segments = [sketch008.line1, sketch008.arc2])
+extrude(region009, length = -20)

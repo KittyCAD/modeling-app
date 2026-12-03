@@ -9,12 +9,20 @@ layout: manual
 **WARNING:** This constant is deprecated.
 
 {{/if}}
+{{#if deprecated_since}}
+**WARNING:** This constant is deprecated as of KCL {{deprecated_since}}.
+
+{{/if}}
 {{#if experimental}}
 **WARNING:** This constant is experimental and may change or be removed.
 
 {{/if}}
 {{{summary}}}
 
+{{#if added_in}}
+**Added in KCL {{added_in}}.**
+
+{{/if}}
 ```kcl
 {{{name}}}{{#if type_}}: {{{type_}}}{{/if}}{{#if value}} = {{{value}}}{{/if}}
 ```

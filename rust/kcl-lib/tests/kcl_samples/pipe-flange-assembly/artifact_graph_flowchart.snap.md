@@ -1,900 +1,1269 @@
 ```mermaid
 flowchart LR
   subgraph path2 [Path]
-    2["Path<br>[510, 548, 0]<br>Consumed: true"]
+    2["Path<br>[513, 551, 0]<br>Consumed: false"]
       %% [ProgramBodyItem { index: 1 }]
-    3["Segment<br>[510, 548, 0]"]
+    3["Segment<br>[513, 551, 0]"]
       %% [ProgramBodyItem { index: 1 }]
-    4[Solid2d]
+    4["Segment<br>[513, 551, 0]"]
+      %% [ProgramBodyItem { index: 1 }]
   end
-  subgraph path11 [Path]
-    11["Path<br>[510, 548, 0]<br>Consumed: true"]
+  subgraph path5 [Path]
+    5["Path Region<br>[513, 551, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 1 }]
-    12["Segment<br>[510, 548, 0]"]
+    6["Segment<br>[513, 551, 0]"]
       %% [ProgramBodyItem { index: 1 }]
-    13[Solid2d]
+    7["Segment<br>[513, 551, 0]"]
+      %% [ProgramBodyItem { index: 1 }]
   end
-  subgraph path19 [Path]
-    19["Path<br>[613, 703, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    20["Segment<br>[613, 703, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    21[Solid2d]
+  subgraph path18 [Path]
+    18["Path<br>[437, 540, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    19["Segment<br>[473, 536, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path23 [Path]
-    23["Path<br>[920, 972, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    24["Segment<br>[920, 972, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    25[Solid2d]
+  subgraph path20 [Path]
+    20["Path Region<br>[556, 599, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    21["Segment<br>[556, 599, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path29 [Path]
+    29["Path<br>[689, 846, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    30["Segment<br>[767, 842, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
   subgraph path31 [Path]
-    31["Path<br>[1199, 1255, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    32["Segment<br>[1199, 1255, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    33[Solid2d]
+    31["Path Region<br>[870, 922, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    32["Segment<br>[870, 922, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path40 [Path]
-    40["Path<br>[1359, 1416, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    41["Segment<br>[1359, 1416, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    42[Solid2d]
+  subgraph path42 [Path]
+    42["Path<br>[1262, 1368, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    43["Segment<br>[1298, 1364, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path48 [Path]
-    48["Path<br>[1575, 1625, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    49["Segment<br>[1575, 1625, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    50[Solid2d]
+  subgraph path44 [Path]
+    44["Path Region<br>[1392, 1435, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    45["Segment<br>[1392, 1435, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
-  subgraph path56 [Path]
-    56["Path<br>[613, 703, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    57["Segment<br>[613, 703, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    58[Solid2d]
+  subgraph path53 [Path]
+    53["Path<br>[1482, 1631, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    54["Segment<br>[1561, 1627, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path60 [Path]
-    60["Path<br>[920, 972, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    61["Segment<br>[920, 972, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    62[Solid2d]
+  subgraph path55 [Path]
+    55["Path Region<br>[1656, 1700, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    56["Segment<br>[1656, 1700, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
-  subgraph path68 [Path]
-    68["Path<br>[1199, 1255, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    69["Segment<br>[1199, 1255, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    70[Solid2d]
+  subgraph path65 [Path]
+    65["Path<br>[1835, 1984, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    66["Segment<br>[1914, 1980, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path67 [Path]
+    67["Path Region<br>[2009, 2057, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    68["Segment<br>[2009, 2057, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
   subgraph path77 [Path]
-    77["Path<br>[1359, 1416, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    78["Segment<br>[1359, 1416, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    79[Solid2d]
+    77["Path<br>[437, 540, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    78["Segment<br>[473, 536, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path85 [Path]
-    85["Path<br>[1575, 1625, 3]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    86["Segment<br>[1575, 1625, 3]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    87[Solid2d]
+  subgraph path79 [Path]
+    79["Path Region<br>[556, 599, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    80["Segment<br>[556, 599, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path93 [Path]
-    93["Path<br>[429, 481, 4]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    94["Segment<br>[429, 481, 4]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    95[Solid2d]
+  subgraph path88 [Path]
+    88["Path<br>[689, 846, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    89["Segment<br>[767, 842, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path102 [Path]
-    102["Path<br>[619, 671, 4]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    103["Segment<br>[619, 671, 4]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    104[Solid2d]
+  subgraph path90 [Path]
+    90["Path Region<br>[870, 922, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    91["Segment<br>[870, 922, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path110 [Path]
-    110["Path<br>[457, 527, 5]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    111["Segment<br>[457, 527, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    112[Solid2d]
+  subgraph path101 [Path]
+    101["Path<br>[1262, 1368, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    102["Segment<br>[1298, 1364, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path120 [Path]
-    120["Path<br>[796, 883, 5]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    121["Segment<br>[891, 942, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-    122["Segment<br>[950, 1001, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-    123["Segment<br>[1009, 1060, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 4 }]
-    124["Segment<br>[1068, 1118, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 5 }]
-    125["Segment<br>[1126, 1176, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 6 }]
-    126["Segment<br>[1184, 1191, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 7 }]
-    127[Solid2d]
+  subgraph path103 [Path]
+    103["Path Region<br>[1392, 1435, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    104["Segment<br>[1392, 1435, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
-  subgraph path148 [Path]
-    148["Path<br>[1330, 1399, 5]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    149["Segment<br>[1330, 1399, 5]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    150[Solid2d]
+  subgraph path112 [Path]
+    112["Path<br>[1482, 1631, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    113["Segment<br>[1561, 1627, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path114 [Path]
+    114["Path Region<br>[1656, 1700, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    115["Segment<br>[1656, 1700, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+  end
+  subgraph path124 [Path]
+    124["Path<br>[1835, 1984, 3]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    125["Segment<br>[1914, 1980, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path126 [Path]
+    126["Path Region<br>[2009, 2057, 3]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    127["Segment<br>[2009, 2057, 3]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+  end
+  subgraph path136 [Path]
+    136["Path<br>[263, 455, 4]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    137["Segment<br>[299, 366, 4]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    138["Segment<br>[385, 451, 4]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path139 [Path]
+    139["Path Region<br>[474, 519, 4]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    140["Segment<br>[474, 519, 4]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    141["Segment<br>[474, 519, 4]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
   subgraph path157 [Path]
-    157["Path<br>[443, 533, 6]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    158["Segment<br>[541, 591, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-    159["Segment<br>[599, 649, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-    160["Segment<br>[657, 707, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 4 }]
-    161["Segment<br>[715, 764, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 5 }]
-    162["Segment<br>[772, 821, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 6 }]
-    163["Segment<br>[829, 836, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 7 }]
-    164[Solid2d]
+    157["Path<br>[269, 375, 5]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    158["Segment<br>[304, 371, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path186 [Path]
-    186["Path<br>[985, 1037, 6]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    187["Segment<br>[985, 1037, 6]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    188[Solid2d]
+  subgraph path159 [Path]
+    159["Path Region<br>[391, 433, 5]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    160["Segment<br>[391, 433, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path194 [Path]
-    194["Path<br>[343, 398, 7]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    195["Segment<br>[343, 398, 7]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    196[Solid2d]
+  subgraph path170 [Path]
+    170["Path<br>[1050, 1930, 5]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    171["Segment<br>[1118, 1205, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    172["Segment<br>[1217, 1302, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    173["Segment<br>[1353, 1439, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    174["Segment<br>[1490, 1579, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    175["Segment<br>[1630, 1714, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    176["Segment<br>[1765, 1848, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path203 [Path]
-    203["Path<br>[539, 594, 7]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    204["Segment<br>[539, 594, 7]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    205[Solid2d]
+  subgraph path177 [Path]
+    177["Path Region<br>[1945, 2012, 5]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    178["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    179["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    180["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    181["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    182["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    183["Segment<br>[1945, 2012, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  subgraph path211 [Path]
-    211["Path<br>[343, 398, 7]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    212["Segment<br>[343, 398, 7]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    213[Solid2d]
+  subgraph path207 [Path]
+    207["Path<br>[2146, 2254, 5]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    208["Segment<br>[2182, 2250, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path209 [Path]
+    209["Path Region<br>[2273, 2317, 5]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
+    210["Segment<br>[2273, 2317, 5]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwUnlabeledArg]
   end
   subgraph path220 [Path]
-    220["Path<br>[539, 594, 7]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    221["Segment<br>[539, 594, 7]"]
-      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    222[Solid2d]
+    220["Path<br>[282, 1227, 6]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    221["Segment<br>[311, 404, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    222["Segment<br>[416, 504, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    223["Segment<br>[555, 644, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    224["Segment<br>[695, 790, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    225["Segment<br>[841, 928, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    226["Segment<br>[979, 1065, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    227["Segment<br>[1155, 1223, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  1["Plane<br>[510, 548, 0]"]
+  subgraph path228 [Path]
+    228["Path Region<br>[1243, 1310, 6]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    229["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    230["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    231["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    232["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    233["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    234["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    235["Segment<br>[1243, 1310, 6]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path262 [Path]
+    262["Path<br>[244, 434, 7]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    263["Segment<br>[280, 348, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    264["Segment<br>[367, 430, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path265 [Path]
+    265["Path Region<br>[451, 494, 7]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    266["Segment<br>[451, 494, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    267["Segment<br>[451, 494, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path278 [Path]
+    278["Path<br>[244, 434, 7]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    279["Segment<br>[280, 348, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    280["Segment<br>[367, 430, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  subgraph path281 [Path]
+    281["Path Region<br>[451, 494, 7]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    282["Segment<br>[451, 494, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    283["Segment<br>[451, 494, 7]"]
+      %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  1["Plane<br>[513, 551, 0]"]
     %% [ProgramBodyItem { index: 1 }]
-  5["Sweep Extrusion<br>[510, 548, 0]<br>Consumed: false"]
+  8["Sweep Extrusion<br>[513, 551, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 1 }]
-  6[Wall]
+  9[Wall]
     %% face_code_ref=Missing NodePath
-  7["Cap Start"]
+  10[Wall]
     %% face_code_ref=Missing NodePath
-  8["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }]
-  9["SweepEdge Opposite"]
-  10["SweepEdge Adjacent"]
-  14["Sweep Extrusion<br>[510, 548, 0]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }]
-  15[Wall]
+  11["Cap Start"]
     %% face_code_ref=Missing NodePath
-  16["SweepEdge Opposite"]
-  17["SweepEdge Adjacent"]
-  18["Plane<br>[588, 605, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  22["Plane<br>[895, 912, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  26["Sweep Extrusion<br>[1020, 1057, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-  27[Wall]
+  12["Cap End"]
     %% face_code_ref=Missing NodePath
-  28["SweepEdge Opposite"]
-  29["SweepEdge Adjacent"]
-  30["Plane<br>[1199, 1255, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  34["Sweep Extrusion<br>[1263, 1297, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  35[Wall]
+  13["SweepEdge Opposite"]
+  14["SweepEdge Adjacent"]
+  15["SweepEdge Opposite"]
+  16["SweepEdge Adjacent"]
+  17["Plane<br>[437, 540, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  22["Sweep Extrusion<br>[615, 664, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  23[Wall]
+    %% face_code_ref=Missing NodePath
+  24["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  25["Cap End"]
+    %% face_code_ref=Missing NodePath
+  26["SweepEdge Opposite"]
+  27["SweepEdge Adjacent"]
+  28["Plane<br>[701, 744, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  33["Sweep Extrusion<br>[944, 1002, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  34[Wall]
+    %% face_code_ref=Missing NodePath
+  35["Cap Start"]
     %% face_code_ref=Missing NodePath
   36["Cap End"]
     %% face_code_ref=Missing NodePath
   37["SweepEdge Opposite"]
   38["SweepEdge Adjacent"]
-  39["Plane<br>[1359, 1416, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  43["Sweep Extrusion<br>[1424, 1459, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  44[Wall]
+  39["Pattern Circular<br>[1010, 1174, 3]<br>Copies: 3<br>Faces: 9<br>Edges: 9"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
+  40["CompositeSolid Subtract<br>[1199, 1245, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 6 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  41["Plane<br>[1262, 1368, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  46["Sweep Extrusion<br>[1384, 1464, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  47[Wall]
     %% face_code_ref=Missing NodePath
-  45["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  46["SweepEdge Opposite"]
-  47["SweepEdge Adjacent"]
-  51["Sweep Extrusion<br>[1633, 1672, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  52[Wall]
+  48["Cap Start"]
     %% face_code_ref=Missing NodePath
-  53["SweepEdge Opposite"]
-  54["SweepEdge Adjacent"]
-  55["Plane<br>[588, 605, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  59["Plane<br>[895, 912, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  63["Sweep Extrusion<br>[1020, 1057, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-  64[Wall]
+  49["Cap End"]
     %% face_code_ref=Missing NodePath
-  65["SweepEdge Opposite"]
-  66["SweepEdge Adjacent"]
-  67["Plane<br>[1199, 1255, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  71["Sweep Extrusion<br>[1263, 1297, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  72[Wall]
+  50["SweepEdge Opposite"]
+  51["SweepEdge Adjacent"]
+  52["Plane<br>[1494, 1539, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  57["Sweep Extrusion<br>[1648, 1729, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  58[Wall]
     %% face_code_ref=Missing NodePath
-  73["Cap End"]
+  59["Cap Start"]
     %% face_code_ref=Missing NodePath
-  74["SweepEdge Opposite"]
-  75["SweepEdge Adjacent"]
-  76["Plane<br>[1359, 1416, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  80["Sweep Extrusion<br>[1424, 1459, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  81[Wall]
+  60["Cap End"]
     %% face_code_ref=Missing NodePath
-  82["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  83["SweepEdge Opposite"]
-  84["SweepEdge Adjacent"]
-  88["Sweep Extrusion<br>[1633, 1672, 3]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  89[Wall]
+  61["SweepEdge Opposite"]
+  62["SweepEdge Adjacent"]
+  63["CompositeSolid Union<br>[1746, 1815, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 11 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  64["Plane<br>[1847, 1890, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  69["Sweep Extrusion<br>[2001, 2089, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  70[Wall]
     %% face_code_ref=Missing NodePath
-  90["SweepEdge Opposite"]
-  91["SweepEdge Adjacent"]
-  92["Plane<br>[404, 421, 4]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  96["Sweep Extrusion<br>[489, 522, 4]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  97[Wall]
+  71["Cap Start"]
     %% face_code_ref=Missing NodePath
-  98["Cap Start"]
+  72["Cap End"]
     %% face_code_ref=Missing NodePath
-  99["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  100["SweepEdge Opposite"]
-  101["SweepEdge Adjacent"]
-  105["Sweep Extrusion<br>[679, 713, 4]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
+  73["SweepEdge Opposite"]
+  74["SweepEdge Adjacent"]
+  75["CompositeSolid Subtract<br>[2108, 2151, 3]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 14 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  76["Plane<br>[437, 540, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  81["Sweep Extrusion<br>[615, 664, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  82[Wall]
+    %% face_code_ref=Missing NodePath
+  83["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  84["Cap End"]
+    %% face_code_ref=Missing NodePath
+  85["SweepEdge Opposite"]
+  86["SweepEdge Adjacent"]
+  87["Plane<br>[701, 744, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  92["Sweep Extrusion<br>[944, 1002, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  93[Wall]
+    %% face_code_ref=Missing NodePath
+  94["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  95["Cap End"]
+    %% face_code_ref=Missing NodePath
+  96["SweepEdge Opposite"]
+  97["SweepEdge Adjacent"]
+  98["Pattern Circular<br>[1010, 1174, 3]<br>Copies: 3<br>Faces: 9<br>Edges: 9"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
+  99["CompositeSolid Subtract<br>[1199, 1245, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 6 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  100["Plane<br>[1262, 1368, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  105["Sweep Extrusion<br>[1384, 1464, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   106[Wall]
     %% face_code_ref=Missing NodePath
-  107["SweepEdge Opposite"]
-  108["SweepEdge Adjacent"]
-  109["Plane<br>[432, 449, 5]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  113["Sweep Extrusion<br>[535, 568, 5]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  114[Wall]
+  107["Cap Start"]
     %% face_code_ref=Missing NodePath
-  115["Cap Start"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  116["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  117["SweepEdge Opposite"]
-  118["SweepEdge Adjacent"]
-  119["EdgeCut Fillet<br>[576, 642, 5]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-  128["Sweep Extrusion<br>[1199, 1239, 5]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 8 }]
+  108["Cap End"]
+    %% face_code_ref=Missing NodePath
+  109["SweepEdge Opposite"]
+  110["SweepEdge Adjacent"]
+  111["Plane<br>[1494, 1539, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  116["Sweep Extrusion<br>[1648, 1729, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  117[Wall]
+    %% face_code_ref=Missing NodePath
+  118["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  119["Cap End"]
+    %% face_code_ref=Missing NodePath
+  120["SweepEdge Opposite"]
+  121["SweepEdge Adjacent"]
+  122["CompositeSolid Union<br>[1746, 1815, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 11 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  123["Plane<br>[1847, 1890, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  128["Sweep Extrusion<br>[2001, 2089, 3]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 13 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   129[Wall]
     %% face_code_ref=Missing NodePath
-  130[Wall]
+  130["Cap Start"]
     %% face_code_ref=Missing NodePath
-  131[Wall]
+  131["Cap End"]
     %% face_code_ref=Missing NodePath
-  132[Wall]
+  132["SweepEdge Opposite"]
+  133["SweepEdge Adjacent"]
+  134["CompositeSolid Subtract<br>[2108, 2151, 3]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 14 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  135["Plane<br>[263, 455, 4]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  142["Sweep Extrusion<br>[535, 582, 4]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  143[Wall]
     %% face_code_ref=Missing NodePath
-  133[Wall]
+  144[Wall]
     %% face_code_ref=Missing NodePath
-  134[Wall]
+  145["Cap Start"]
     %% face_code_ref=Missing NodePath
-  135["Cap Start"]
+  146["Cap End"]
     %% face_code_ref=Missing NodePath
-  136["SweepEdge Opposite"]
-  137["SweepEdge Adjacent"]
-  138["SweepEdge Opposite"]
-  139["SweepEdge Adjacent"]
-  140["SweepEdge Opposite"]
-  141["SweepEdge Adjacent"]
-  142["SweepEdge Opposite"]
-  143["SweepEdge Adjacent"]
-  144["SweepEdge Opposite"]
-  145["SweepEdge Adjacent"]
-  146["SweepEdge Opposite"]
-  147["SweepEdge Adjacent"]
-  151["Sweep Extrusion<br>[1407, 1435, 5]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  152[Wall]
+  147["SweepEdge Opposite"]
+  148["SweepEdge Adjacent"]
+  149["SweepEdge Opposite"]
+  150["SweepEdge Adjacent"]
+  151["Pattern Circular<br>[1070, 1222, 0]<br>Copies: 3<br>Faces: 12<br>Edges: 18"]
+    %% [ProgramBodyItem { index: 10 }, ExpressionStatementExpr, PipeBodyItem { index: 2 }]
+  152["Pattern Transform<br>[1228, 1366, 0]<br>Copies: 1<br>Faces: 4<br>Edges: 6"]
+    %% [ProgramBodyItem { index: 10 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
+  153["Pattern Transform<br>[1228, 1366, 0]<br>Copies: 1<br>Faces: 4<br>Edges: 6"]
+    %% [ProgramBodyItem { index: 10 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
+  154["Pattern Transform<br>[1228, 1366, 0]<br>Copies: 1<br>Faces: 4<br>Edges: 6"]
+    %% [ProgramBodyItem { index: 10 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
+  155["Pattern Transform<br>[1228, 1366, 0]<br>Copies: 1<br>Faces: 4<br>Edges: 6"]
+    %% [ProgramBodyItem { index: 10 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
+  156["Plane<br>[269, 375, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  161["Sweep Extrusion<br>[447, 555, 5]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  162[Wall]
     %% face_code_ref=Missing NodePath
-  153["Cap End"]
+  163["Cap Start"]
     %% face_code_ref=Missing NodePath
-  154["SweepEdge Opposite"]
-  155["SweepEdge Adjacent"]
-  156["Plane<br>[418, 435, 6]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  165["Sweep Extrusion<br>[844, 877, 6]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 8 }]
-  166[Wall]
+  164["Cap End"]
     %% face_code_ref=Missing NodePath
-  167[Wall]
+  165["SweepEdge Opposite"]
+  166["SweepEdge Adjacent"]
+  167["EdgeCut Fillet<br>[563, 816, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
+  168["EdgeCut Fillet<br>[563, 816, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
+  169["Plane<br>[1062, 1103, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockArgs]
+  184["Sweep Extrusion<br>[2024, 2074, 5]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  185[Wall]
     %% face_code_ref=Missing NodePath
-  168[Wall]
+  186[Wall]
     %% face_code_ref=Missing NodePath
-  169[Wall]
+  187[Wall]
     %% face_code_ref=Missing NodePath
-  170[Wall]
+  188[Wall]
     %% face_code_ref=Missing NodePath
-  171[Wall]
+  189[Wall]
     %% face_code_ref=Missing NodePath
-  172["Cap Start"]
-    %% face_code_ref=Missing NodePath
-  173["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  174["SweepEdge Opposite"]
-  175["SweepEdge Adjacent"]
-  176["SweepEdge Opposite"]
-  177["SweepEdge Adjacent"]
-  178["SweepEdge Opposite"]
-  179["SweepEdge Adjacent"]
-  180["SweepEdge Opposite"]
-  181["SweepEdge Adjacent"]
-  182["SweepEdge Opposite"]
-  183["SweepEdge Adjacent"]
-  184["SweepEdge Opposite"]
-  185["SweepEdge Adjacent"]
-  189["Sweep Extrusion<br>[1045, 1079, 6]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
   190[Wall]
     %% face_code_ref=Missing NodePath
-  191["SweepEdge Opposite"]
-  192["SweepEdge Adjacent"]
-  193["Plane<br>[318, 335, 7]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  197["Sweep Extrusion<br>[406, 434, 7]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  198[Wall]
+  191["Cap Start"]
     %% face_code_ref=Missing NodePath
-  199["Cap Start"]
+  192["Cap End"]
     %% face_code_ref=Missing NodePath
-  200["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  193["SweepEdge Opposite"]
+  194["SweepEdge Adjacent"]
+  195["SweepEdge Opposite"]
+  196["SweepEdge Adjacent"]
+  197["SweepEdge Opposite"]
+  198["SweepEdge Adjacent"]
+  199["SweepEdge Opposite"]
+  200["SweepEdge Adjacent"]
   201["SweepEdge Opposite"]
   202["SweepEdge Adjacent"]
-  206["Sweep Extrusion<br>[602, 631, 7]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  207[Wall]
+  203["SweepEdge Opposite"]
+  204["SweepEdge Adjacent"]
+  205["CompositeSolid Subtract<br>[2092, 2128, 5]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 6 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  206["Plane<br>[2146, 2254, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  211["Sweep Extrusion<br>[2265, 2339, 5]<br>Consumed: true"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  212[Wall]
     %% face_code_ref=Missing NodePath
-  208["SweepEdge Opposite"]
-  209["SweepEdge Adjacent"]
-  210["Plane<br>[318, 335, 7]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  214["Sweep Extrusion<br>[406, 434, 7]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  215[Wall]
+  213["Cap Start"]
     %% face_code_ref=Missing NodePath
-  216["Cap Start"]
+  214["Cap End"]
     %% face_code_ref=Missing NodePath
-  217["Cap End"]
-    %% face_code_ref=[ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  218["SweepEdge Opposite"]
-  219["SweepEdge Adjacent"]
-  223["Sweep Extrusion<br>[602, 631, 7]<br>Consumed: false"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-  224[Wall]
+  215["SweepEdge Opposite"]
+  216["SweepEdge Adjacent"]
+  217["CompositeSolid Union<br>[2356, 2384, 5]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  218["Pattern Circular<br>[1536, 1688, 0]<br>Copies: 3<br>Faces: 54<br>Edges: 120"]
+    %% [ProgramBodyItem { index: 11 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
+  219["Plane<br>[282, 1227, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  236["Sweep Extrusion<br>[1323, 1367, 6]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  237[Wall]
     %% face_code_ref=Missing NodePath
-  225["SweepEdge Opposite"]
-  226["SweepEdge Adjacent"]
-  227["StartSketchOnFace<br>[510, 548, 0]"]
+  238[Wall]
+    %% face_code_ref=Missing NodePath
+  239[Wall]
+    %% face_code_ref=Missing NodePath
+  240[Wall]
+    %% face_code_ref=Missing NodePath
+  241[Wall]
+    %% face_code_ref=Missing NodePath
+  242[Wall]
+    %% face_code_ref=Missing NodePath
+  243[Wall]
+    %% face_code_ref=Missing NodePath
+  244["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  245["Cap End"]
+    %% face_code_ref=Missing NodePath
+  246["SweepEdge Opposite"]
+  247["SweepEdge Adjacent"]
+  248["SweepEdge Opposite"]
+  249["SweepEdge Adjacent"]
+  250["SweepEdge Opposite"]
+  251["SweepEdge Adjacent"]
+  252["SweepEdge Opposite"]
+  253["SweepEdge Adjacent"]
+  254["SweepEdge Opposite"]
+  255["SweepEdge Adjacent"]
+  256["SweepEdge Opposite"]
+  257["SweepEdge Adjacent"]
+  258["SweepEdge Opposite"]
+  259["SweepEdge Adjacent"]
+  260["Pattern Circular<br>[1870, 2022, 0]<br>Copies: 3<br>Faces: 27<br>Edges: 63"]
+    %% [ProgramBodyItem { index: 12 }, ExpressionStatementExpr, PipeBodyItem { index: 2 }]
+  261["Plane<br>[244, 434, 7]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  268["Sweep Extrusion<br>[508, 548, 7]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  269[Wall]
+    %% face_code_ref=Missing NodePath
+  270[Wall]
+    %% face_code_ref=Missing NodePath
+  271["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  272["Cap End"]
+    %% face_code_ref=Missing NodePath
+  273["SweepEdge Opposite"]
+  274["SweepEdge Adjacent"]
+  275["SweepEdge Opposite"]
+  276["SweepEdge Adjacent"]
+  277["Plane<br>[244, 434, 7]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  284["Sweep Extrusion<br>[508, 548, 7]<br>Consumed: false"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  285[Wall]
+    %% face_code_ref=Missing NodePath
+  286[Wall]
+    %% face_code_ref=Missing NodePath
+  287["Cap Start"]
+    %% face_code_ref=Missing NodePath
+  288["Cap End"]
+    %% face_code_ref=Missing NodePath
+  289["SweepEdge Opposite"]
+  290["SweepEdge Adjacent"]
+  291["SweepEdge Opposite"]
+  292["SweepEdge Adjacent"]
+  293["SketchBlock<br>[513, 551, 0]"]
     %% [ProgramBodyItem { index: 1 }]
-  228["StartSketchOnFace<br>[1152, 1191, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  229["StartSketchOnFace<br>[1314, 1351, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  230["StartSketchOnFace<br>[1529, 1567, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  231["StartSketchOnFace<br>[1152, 1191, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  232["StartSketchOnFace<br>[1314, 1351, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  233["StartSketchOnFace<br>[1529, 1567, 3]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  234["StartSketchOnFace<br>[574, 611, 4]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  235["StartSketchOnFace<br>[751, 788, 5]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  236["StartSketchOnFace<br>[1287, 1322, 5]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  237["StartSketchOnFace<br>[940, 977, 6]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  238["StartSketchOnFace<br>[496, 531, 7]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  239["StartSketchOnFace<br>[496, 531, 7]"]
-    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
+  294["SketchBlock<br>[437, 540, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  295["SketchBlock<br>[689, 846, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  296["SketchBlock<br>[1262, 1368, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  297["SketchBlock<br>[1482, 1631, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  298["SketchBlock<br>[1835, 1984, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  299["SketchBlock<br>[437, 540, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  300["SketchBlock<br>[689, 846, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  301["SketchBlock<br>[1262, 1368, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  302["SketchBlock<br>[1482, 1631, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  303["SketchBlock<br>[1835, 1984, 3]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  304["SketchBlock<br>[263, 455, 4]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  305["SketchBlock<br>[269, 375, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  306["SketchBlock<br>[1050, 1930, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  307["SketchBlockConstraint Coincident<br>[1307, 1341, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 2 }, ExpressionStatementExpr]
+  308["SketchBlockConstraint Coincident<br>[1444, 1478, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 4 }, ExpressionStatementExpr]
+  309["SketchBlockConstraint Coincident<br>[1584, 1618, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 6 }, ExpressionStatementExpr]
+  310["SketchBlockConstraint Coincident<br>[1719, 1753, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 8 }, ExpressionStatementExpr]
+  311["SketchBlockConstraint Coincident<br>[1853, 1887, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 10 }, ExpressionStatementExpr]
+  312["SketchBlockConstraint Coincident<br>[1892, 1926, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 11 }, ExpressionStatementExpr]
+  313["SketchBlock<br>[2146, 2254, 5]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 7 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  314["SketchBlock<br>[282, 1227, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  315["SketchBlockConstraint Coincident<br>[509, 543, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 2 }, ExpressionStatementExpr]
+  316["SketchBlockConstraint Coincident<br>[649, 683, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 4 }, ExpressionStatementExpr]
+  317["SketchBlockConstraint Coincident<br>[795, 829, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 6 }, ExpressionStatementExpr]
+  318["SketchBlockConstraint Coincident<br>[933, 967, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 8 }, ExpressionStatementExpr]
+  319["SketchBlockConstraint Coincident<br>[1070, 1104, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 10 }, ExpressionStatementExpr]
+  320["SketchBlockConstraint Coincident<br>[1109, 1143, 6]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 11 }, ExpressionStatementExpr]
+  321["SketchBlock<br>[244, 434, 7]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  322["SketchBlock<br>[244, 434, 7]"]
+    %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   1 --- 2
+  1 <--x 5
+  1 <--x 293
   2 --- 3
   2 --- 4
-  2 ---- 5
-  3 --- 6
-  3 x--> 7
-  3 --- 9
-  3 --- 10
+  2 <--x 5
+  293 --- 2
+  3 <--x 6
+  4 <--x 7
   5 --- 6
   5 --- 7
-  5 --- 8
-  5 --- 9
-  5 --- 10
-  6 --- 9
+  5 ---- 8
   6 --- 10
-  16 <--x 7
-  9 <--x 8
+  6 x--> 11
+  6 --- 15
+  6 --- 16
+  7 --- 9
+  7 x--> 11
+  7 --- 13
+  7 --- 14
+  8 --- 9
+  8 --- 10
   8 --- 11
-  12 <--x 8
-  8 <--x 227
-  11 --- 12
-  11 --- 13
-  11 ---- 14
-  12 --- 15
-  12 --- 16
-  12 --- 17
-  14 --- 15
-  14 --- 16
-  14 --- 17
-  15 --- 16
-  15 --- 17
+  8 --- 12
+  8 --- 13
+  8 --- 14
+  8 --- 15
+  8 --- 16
+  9 --- 13
+  9 --- 14
+  10 --- 15
+  10 --- 16
+  13 <--x 12
+  15 <--x 12
+  17 --- 18
+  17 <--x 20
+  17 <--x 294
   18 --- 19
-  19 --- 20
-  19 --- 21
-  23 x--> 19
-  20 x--> 30
+  18 <--x 20
+  294 --- 18
+  19 <--x 21
+  20 --- 21
+  20 ---- 22
+  20 --- 40
+  21 --- 23
+  21 x--> 24
+  21 --- 26
+  21 --- 27
   22 --- 23
-  23 --- 24
-  23 --- 25
-  23 ---- 26
-  24 --- 27
-  24 --- 28
-  24 --- 29
-  24 x--> 30
-  26 --- 27
-  26 --- 28
-  26 --- 29
-  27 --- 28
-  27 --- 29
-  28 x--> 39
-  30 --- 31
-  32 <--x 30
-  30 <--x 228
+  22 --- 24
+  22 --- 25
+  22 --- 26
+  22 --- 27
+  23 --- 26
+  23 --- 27
+  26 <--x 25
+  28 --- 29
+  28 <--x 31
+  28 <--x 295
+  29 --- 30
+  29 <--x 31
+  295 --- 29
+  30 <--x 32
   31 --- 32
-  31 --- 33
-  31 ---- 34
-  32 --- 35
+  31 ---- 33
+  31 --- 39
+  31 --- 40
+  32 --- 34
+  32 x--> 35
   32 --- 37
   32 --- 38
-  34 --- 35
-  34 --- 36
+  33 --- 34
+  33 --- 35
+  33 --- 36
+  33 --- 37
+  33 --- 38
+  33 x--> 39
   34 --- 37
   34 --- 38
-  35 --- 37
-  35 --- 38
   37 <--x 36
-  53 <--x 36
-  39 --- 40
-  41 <--x 39
-  39 <--x 229
-  40 --- 41
-  40 --- 42
-  40 ---- 43
-  41 --- 44
-  41 --- 46
-  41 --- 47
-  43 --- 44
-  43 --- 45
-  43 --- 46
-  43 --- 47
-  44 --- 46
-  44 --- 47
-  46 <--x 45
-  45 --- 48
-  49 <--x 45
-  45 <--x 230
-  48 --- 49
-  48 --- 50
-  48 ---- 51
-  49 --- 52
-  49 --- 53
-  49 --- 54
-  51 --- 52
-  51 --- 53
-  51 --- 54
+  40 --- 63
+  41 --- 42
+  41 <--x 44
+  41 <--x 296
+  42 --- 43
+  42 <--x 44
+  296 --- 42
+  43 <--x 45
+  44 --- 45
+  44 ---- 46
+  44 --- 63
+  45 --- 106
+  45 x--> 108
+  45 --- 109
+  45 --- 110
+  46 --- 47
+  46 --- 48
+  46 --- 49
+  46 --- 50
+  46 --- 51
+  47 --- 50
+  47 --- 51
+  50 <--x 48
   52 --- 53
-  52 --- 54
+  52 <--x 55
+  52 <--x 297
+  53 --- 54
+  53 <--x 55
+  297 --- 53
+  54 <--x 56
   55 --- 56
-  56 --- 57
-  56 --- 58
-  60 x--> 56
-  57 x--> 67
-  59 --- 60
-  60 --- 61
-  60 --- 62
-  60 ---- 63
-  61 --- 64
-  61 --- 65
-  61 --- 66
-  61 x--> 67
-  63 --- 64
-  63 --- 65
-  63 --- 66
+  55 ---- 57
+  55 --- 63
+  56 --- 117
+  56 x--> 118
+  56 --- 120
+  56 --- 121
+  57 --- 58
+  57 --- 59
+  57 --- 60
+  57 --- 61
+  57 --- 62
+  58 --- 61
+  58 --- 62
+  61 <--x 60
+  63 --- 75
   64 --- 65
-  64 --- 66
-  65 x--> 76
+  64 <--x 67
+  64 <--x 298
+  65 --- 66
+  65 <--x 67
+  298 --- 65
+  66 <--x 68
   67 --- 68
-  69 <--x 67
-  67 <--x 231
-  68 --- 69
-  68 --- 70
-  68 ---- 71
+  67 ---- 69
+  67 --- 75
+  68 --- 129
+  68 x--> 130
+  68 --- 132
+  68 --- 133
+  69 --- 70
+  69 --- 71
   69 --- 72
+  69 --- 73
   69 --- 74
-  69 --- 75
-  71 --- 72
-  71 --- 73
-  71 --- 74
-  71 --- 75
-  72 --- 74
-  72 --- 75
-  74 <--x 73
-  90 <--x 73
+  70 --- 73
+  70 --- 74
+  73 <--x 72
   76 --- 77
-  78 <--x 76
-  76 <--x 232
+  76 <--x 79
+  76 <--x 299
   77 --- 78
-  77 --- 79
-  77 ---- 80
-  78 --- 81
-  78 --- 83
-  78 --- 84
-  80 --- 81
+  77 <--x 79
+  299 --- 77
+  78 <--x 80
+  79 --- 80
+  79 ---- 81
+  79 --- 99
   80 --- 82
-  80 --- 83
-  80 --- 84
+  80 x--> 83
+  80 --- 85
+  80 --- 86
+  81 --- 82
   81 --- 83
   81 --- 84
-  83 <--x 82
+  81 --- 85
+  81 --- 86
   82 --- 85
-  86 <--x 82
-  82 <--x 233
-  85 --- 86
-  85 --- 87
-  85 ---- 88
-  86 --- 89
-  86 --- 90
-  86 --- 91
+  82 --- 86
+  85 <--x 84
+  87 --- 88
+  87 <--x 90
+  87 <--x 300
   88 --- 89
-  88 --- 90
-  88 --- 91
-  89 --- 90
-  89 --- 91
+  88 <--x 90
+  300 --- 88
+  89 <--x 91
+  90 --- 91
+  90 ---- 92
+  90 --- 98
+  90 --- 99
+  91 --- 93
+  91 x--> 94
+  91 --- 96
+  91 --- 97
   92 --- 93
-  93 --- 94
-  93 --- 95
-  93 ---- 96
-  94 --- 97
-  94 x--> 98
-  94 --- 100
-  94 --- 101
-  96 --- 97
-  96 --- 98
-  96 --- 99
-  96 --- 100
-  96 --- 101
-  97 --- 100
-  97 --- 101
-  107 <--x 98
-  100 <--x 99
-  99 --- 102
-  103 <--x 99
-  99 <--x 234
-  102 --- 103
-  102 --- 104
-  102 ---- 105
-  103 --- 106
-  103 --- 107
-  103 --- 108
+  92 --- 94
+  92 --- 95
+  92 --- 96
+  92 --- 97
+  92 x--> 98
+  93 --- 96
+  93 --- 97
+  96 <--x 95
+  99 --- 122
+  100 --- 101
+  100 <--x 103
+  100 <--x 301
+  101 --- 102
+  101 <--x 103
+  301 --- 101
+  102 <--x 104
+  103 --- 104
+  103 ---- 105
+  103 --- 122
+  104 --- 47
+  104 x--> 49
+  104 --- 50
+  104 --- 51
   105 --- 106
   105 --- 107
   105 --- 108
-  106 --- 107
-  106 --- 108
-  109 --- 110
-  110 --- 111
-  110 --- 112
-  110 ---- 113
-  111 --- 114
-  111 x--> 116
-  111 --- 117
-  111 --- 118
-  111 --- 119
-  113 --- 114
-  113 --- 115
-  113 --- 116
-  113 --- 117
-  113 --- 118
-  114 --- 117
-  114 --- 118
-  117 <--x 115
-  115 --- 120
-  121 <--x 115
-  122 <--x 115
-  123 <--x 115
-  124 <--x 115
-  125 <--x 115
-  126 <--x 115
-  115 <--x 235
-  116 --- 148
-  149 <--x 116
-  116 <--x 236
-  120 --- 121
-  120 --- 122
-  120 --- 123
-  120 --- 124
-  120 --- 125
-  120 --- 126
-  120 --- 127
-  120 ---- 128
-  121 --- 134
-  121 --- 146
-  121 --- 147
-  122 --- 133
-  122 --- 144
-  122 --- 145
-  123 --- 132
-  123 --- 142
-  123 --- 143
-  124 --- 131
-  124 --- 140
-  124 --- 141
-  125 --- 130
-  125 --- 138
-  125 --- 139
-  126 --- 129
-  126 --- 136
-  126 --- 137
+  105 --- 109
+  105 --- 110
+  106 --- 109
+  106 --- 110
+  109 <--x 107
+  111 --- 112
+  111 <--x 114
+  111 <--x 302
+  112 --- 113
+  112 <--x 114
+  302 --- 112
+  113 <--x 115
+  114 --- 115
+  114 ---- 116
+  114 --- 122
+  115 --- 58
+  115 x--> 59
+  115 --- 61
+  115 --- 62
+  116 --- 117
+  116 --- 118
+  116 --- 119
+  116 --- 120
+  116 --- 121
+  117 --- 120
+  117 --- 121
+  120 <--x 119
+  122 --- 134
+  123 --- 124
+  123 <--x 126
+  123 <--x 303
+  124 --- 125
+  124 <--x 126
+  303 --- 124
+  125 <--x 127
+  126 --- 127
+  126 ---- 128
+  126 --- 134
+  127 --- 70
+  127 x--> 71
+  127 --- 73
+  127 --- 74
   128 --- 129
   128 --- 130
   128 --- 131
   128 --- 132
   128 --- 133
-  128 --- 134
-  128 --- 135
-  128 --- 136
-  128 --- 137
-  128 --- 138
-  128 --- 139
-  128 --- 140
-  128 --- 141
-  128 --- 142
-  128 --- 143
-  128 --- 144
-  128 --- 145
-  128 --- 146
-  128 --- 147
-  129 --- 136
-  129 --- 137
-  139 <--x 129
-  130 --- 138
-  130 --- 139
-  141 <--x 130
-  131 --- 140
-  131 --- 141
-  143 <--x 131
-  132 --- 142
-  132 --- 143
-  145 <--x 132
-  133 --- 144
-  133 --- 145
-  147 <--x 133
-  137 <--x 134
-  134 --- 146
-  134 --- 147
-  136 <--x 135
-  138 <--x 135
-  140 <--x 135
-  142 <--x 135
-  144 <--x 135
-  146 <--x 135
-  148 --- 149
-  148 --- 150
-  148 ---- 151
-  149 --- 152
-  149 --- 154
-  149 --- 155
-  151 --- 152
-  151 --- 153
-  151 --- 154
-  151 --- 155
-  152 --- 154
-  152 --- 155
-  154 <--x 153
+  129 --- 132
+  129 --- 133
+  132 <--x 131
+  135 --- 136
+  135 <--x 139
+  135 <--x 304
+  136 --- 137
+  136 --- 138
+  136 <--x 139
+  304 --- 136
+  137 <--x 140
+  138 <--x 141
+  139 --- 140
+  139 --- 141
+  139 ---- 142
+  139 --- 151
+  139 --- 152
+  140 --- 143
+  140 x--> 145
+  140 --- 147
+  140 --- 148
+  141 --- 144
+  141 x--> 145
+  141 --- 149
+  141 --- 150
+  142 --- 143
+  142 --- 144
+  142 --- 145
+  142 --- 146
+  142 --- 147
+  142 --- 148
+  142 --- 149
+  142 --- 150
+  142 x--> 151
+  142 x--> 152
+  143 --- 147
+  143 --- 148
+  144 --- 149
+  144 --- 150
+  147 <--x 146
+  149 <--x 146
   156 --- 157
+  156 <--x 159
+  156 <--x 305
   157 --- 158
-  157 --- 159
-  157 --- 160
-  157 --- 161
-  157 --- 162
-  157 --- 163
-  157 --- 164
-  157 ---- 165
-  158 --- 171
-  158 x--> 172
-  158 --- 184
-  158 --- 185
-  159 --- 170
-  159 x--> 172
-  159 --- 182
-  159 --- 183
-  160 --- 169
-  160 x--> 172
-  160 --- 180
-  160 --- 181
-  161 --- 168
-  161 x--> 172
-  161 --- 178
-  161 --- 179
-  162 --- 167
-  162 x--> 172
-  162 --- 176
-  162 --- 177
-  163 --- 166
-  163 x--> 172
-  163 --- 174
-  163 --- 175
-  165 --- 166
-  165 --- 167
-  165 --- 168
-  165 --- 169
-  165 --- 170
-  165 --- 171
-  165 --- 172
-  165 --- 173
-  165 --- 174
-  165 --- 175
-  165 --- 176
-  165 --- 177
-  165 --- 178
-  165 --- 179
-  165 --- 180
-  165 --- 181
-  165 --- 182
-  165 --- 183
-  165 --- 184
-  165 --- 185
-  166 --- 174
-  166 --- 175
-  177 <--x 166
-  167 --- 176
-  167 --- 177
-  179 <--x 167
-  168 --- 178
-  168 --- 179
-  181 <--x 168
-  169 --- 180
-  169 --- 181
-  183 <--x 169
-  170 --- 182
-  170 --- 183
-  185 <--x 170
-  175 <--x 171
-  171 --- 184
-  171 --- 185
-  191 <--x 172
-  174 <--x 173
-  176 <--x 173
-  178 <--x 173
-  180 <--x 173
-  182 <--x 173
-  184 <--x 173
-  173 --- 186
-  187 <--x 173
-  173 <--x 237
-  186 --- 187
-  186 --- 188
-  186 ---- 189
-  187 --- 190
-  187 --- 191
-  187 --- 192
-  189 --- 190
-  189 --- 191
-  189 --- 192
-  190 --- 191
-  190 --- 192
-  193 --- 194
-  194 --- 195
-  194 --- 196
-  194 ---- 197
-  195 --- 198
-  195 x--> 199
-  195 --- 201
-  195 --- 202
-  197 --- 198
-  197 --- 199
-  197 --- 200
-  197 --- 201
-  197 --- 202
-  198 --- 201
-  198 --- 202
-  208 <--x 199
-  201 <--x 200
-  200 --- 203
-  204 <--x 200
-  200 <--x 238
-  203 --- 204
-  203 --- 205
-  203 ---- 206
-  204 --- 207
-  204 --- 208
-  204 --- 209
+  157 <--x 159
+  305 --- 157
+  158 <--x 160
+  159 --- 160
+  159 ---- 161
+  159 --- 205
+  160 --- 162
+  160 x--> 164
+  160 --- 165
+  160 --- 166
+  161 --- 162
+  161 --- 163
+  161 --- 164
+  161 --- 165
+  161 --- 166
+  161 x--> 167
+  161 x--> 168
+  162 --- 165
+  162 --- 166
+  165 <--x 163
+  169 --- 170
+  169 <--x 177
+  169 <--x 306
+  170 --- 171
+  170 --- 172
+  170 --- 173
+  170 --- 174
+  170 --- 175
+  170 --- 176
+  170 <--x 177
+  306 --- 170
+  171 <--x 178
+  172 <--x 179
+  173 <--x 180
+  174 <--x 181
+  175 <--x 182
+  176 <--x 183
+  177 --- 178
+  177 --- 179
+  177 --- 180
+  177 --- 181
+  177 --- 182
+  177 --- 183
+  177 ---- 184
+  177 --- 205
+  178 --- 185
+  178 x--> 191
+  178 --- 193
+  178 --- 194
+  179 --- 186
+  179 x--> 191
+  179 --- 195
+  179 --- 196
+  180 --- 187
+  180 x--> 191
+  180 --- 197
+  180 --- 198
+  181 --- 188
+  181 x--> 191
+  181 --- 199
+  181 --- 200
+  182 --- 189
+  182 x--> 191
+  182 --- 201
+  182 --- 202
+  183 --- 190
+  183 x--> 191
+  183 --- 203
+  183 --- 204
+  184 --- 185
+  184 --- 186
+  184 --- 187
+  184 --- 188
+  184 --- 189
+  184 --- 190
+  184 --- 191
+  184 --- 192
+  184 --- 193
+  184 --- 194
+  184 --- 195
+  184 --- 196
+  184 --- 197
+  184 --- 198
+  184 --- 199
+  184 --- 200
+  184 --- 201
+  184 --- 202
+  184 --- 203
+  184 --- 204
+  185 --- 193
+  185 --- 194
+  204 <--x 185
+  194 <--x 186
+  186 --- 195
+  186 --- 196
+  196 <--x 187
+  187 --- 197
+  187 --- 198
+  198 <--x 188
+  188 --- 199
+  188 --- 200
+  200 <--x 189
+  189 --- 201
+  189 --- 202
+  202 <--x 190
+  190 --- 203
+  190 --- 204
+  193 <--x 192
+  195 <--x 192
+  197 <--x 192
+  199 <--x 192
+  201 <--x 192
+  203 <--x 192
+  205 --- 217
   206 --- 207
-  206 --- 208
-  206 --- 209
+  206 <--x 209
+  206 <--x 313
   207 --- 208
-  207 --- 209
-  210 --- 211
+  207 <--x 209
+  313 --- 207
+  208 <--x 210
+  209 --- 210
+  209 ---- 211
+  209 --- 217
+  210 --- 212
+  210 x--> 213
+  210 --- 215
+  210 --- 216
   211 --- 212
   211 --- 213
-  211 ---- 214
+  211 --- 214
+  211 --- 215
+  211 --- 216
   212 --- 215
-  212 x--> 216
-  212 --- 218
-  212 --- 219
-  214 --- 215
-  214 --- 216
-  214 --- 217
-  214 --- 218
-  214 --- 219
-  215 --- 218
-  215 --- 219
-  225 <--x 216
-  218 <--x 217
-  217 --- 220
-  221 <--x 217
-  217 <--x 239
+  212 --- 216
+  215 <--x 214
+  217 --- 218
+  219 --- 220
+  219 <--x 228
+  219 <--x 314
   220 --- 221
   220 --- 222
-  220 ---- 223
-  221 --- 224
-  221 --- 225
-  221 --- 226
-  223 --- 224
-  223 --- 225
-  223 --- 226
-  224 --- 225
-  224 --- 226
+  220 --- 223
+  220 --- 224
+  220 --- 225
+  220 --- 226
+  220 --- 227
+  220 <--x 228
+  314 --- 220
+  221 <--x 229
+  222 <--x 230
+  223 <--x 231
+  224 <--x 232
+  225 <--x 233
+  226 <--x 234
+  227 <--x 235
+  228 --- 229
+  228 --- 230
+  228 --- 231
+  228 --- 232
+  228 --- 233
+  228 --- 234
+  228 --- 235
+  228 ---- 236
+  228 --- 260
+  229 --- 237
+  229 x--> 244
+  229 --- 246
+  229 --- 247
+  230 --- 238
+  230 x--> 244
+  230 --- 248
+  230 --- 249
+  231 --- 239
+  231 x--> 244
+  231 --- 250
+  231 --- 251
+  232 --- 240
+  232 x--> 244
+  232 --- 252
+  232 --- 253
+  233 --- 241
+  233 x--> 244
+  233 --- 254
+  233 --- 255
+  234 --- 242
+  234 x--> 244
+  234 --- 256
+  234 --- 257
+  235 --- 243
+  235 x--> 244
+  235 --- 258
+  235 --- 259
+  236 --- 237
+  236 --- 238
+  236 --- 239
+  236 --- 240
+  236 --- 241
+  236 --- 242
+  236 --- 243
+  236 --- 244
+  236 --- 245
+  236 --- 246
+  236 --- 247
+  236 --- 248
+  236 --- 249
+  236 --- 250
+  236 --- 251
+  236 --- 252
+  236 --- 253
+  236 --- 254
+  236 --- 255
+  236 --- 256
+  236 --- 257
+  236 --- 258
+  236 --- 259
+  236 x--> 260
+  237 --- 246
+  237 --- 247
+  249 <--x 237
+  238 --- 248
+  238 --- 249
+  251 <--x 238
+  239 --- 250
+  239 --- 251
+  253 <--x 239
+  240 --- 252
+  240 --- 253
+  255 <--x 240
+  241 --- 254
+  241 --- 255
+  257 <--x 241
+  247 <--x 242
+  242 --- 256
+  242 --- 257
+  243 --- 258
+  243 --- 259
+  246 <--x 245
+  248 <--x 245
+  250 <--x 245
+  252 <--x 245
+  254 <--x 245
+  256 <--x 245
+  258 <--x 245
+  261 --- 262
+  261 <--x 265
+  261 <--x 321
+  262 --- 263
+  262 --- 264
+  262 <--x 265
+  321 --- 262
+  263 <--x 266
+  264 <--x 267
+  265 --- 266
+  265 --- 267
+  265 ---- 268
+  266 --- 269
+  266 x--> 271
+  266 --- 273
+  266 --- 274
+  267 --- 270
+  267 x--> 271
+  267 --- 275
+  267 --- 276
+  268 --- 269
+  268 --- 270
+  268 --- 271
+  268 --- 272
+  268 --- 273
+  268 --- 274
+  268 --- 275
+  268 --- 276
+  269 --- 273
+  269 --- 274
+  270 --- 275
+  270 --- 276
+  273 <--x 272
+  275 <--x 272
+  277 --- 278
+  277 <--x 281
+  277 <--x 322
+  278 --- 279
+  278 --- 280
+  278 <--x 281
+  322 --- 278
+  279 <--x 282
+  280 <--x 283
+  281 --- 282
+  281 --- 283
+  281 ---- 284
+  282 --- 285
+  282 x--> 287
+  282 --- 289
+  282 --- 290
+  283 --- 286
+  283 x--> 287
+  283 --- 291
+  283 --- 292
+  284 --- 285
+  284 --- 286
+  284 --- 287
+  284 --- 288
+  284 --- 289
+  284 --- 290
+  284 --- 291
+  284 --- 292
+  285 --- 289
+  285 --- 290
+  286 --- 291
+  286 --- 292
+  289 <--x 288
+  291 <--x 288
 ```

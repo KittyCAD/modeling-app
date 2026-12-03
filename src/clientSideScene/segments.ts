@@ -1,3 +1,4 @@
+import { selectCommand } from '@src/lib/commandUtils'
 import type { NormalBufferAttributes } from 'three'
 import {
   BoxGeometry,
@@ -21,9 +22,9 @@ import {
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { calculate_circle_from_3_points } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
+import { calculate_circle_from_3_points } from '@src/lib/wasm_lib_wrapper'
 
-import type { Sketch } from '@rust/kcl-lib/bindings/Sketch'
+import type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
 import {
   ARC_ANGLE_END,
   ARC_ANGLE_REFERENCE_LINE,
@@ -73,27 +74,27 @@ import {
   SEGMENT_LENGTH_LABEL_TEXT,
 } from '@src/clientSideScene/sceneUtils'
 import { angleLengthInfo } from '@src/components/Toolbar/angleLengthInfo'
+import type { KclManager } from '@src/lang/KclManager'
 import { ARG_INTERIOR_ABSOLUTE } from '@src/lang/constants'
-import type { Coords2d } from '@src/lang/util'
 import type { SegmentInputs } from '@src/lang/std/stdTypes'
+import type { Coords2d } from '@src/lang/util'
 import type { PathToNode } from '@src/lang/wasm'
 import { getTangentialArcToInfo } from '@src/lang/wasm'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { Themes } from '@src/lib/theme'
 import { getThemeColorForThreeJs } from '@src/lib/theme'
 import { err } from '@src/lib/trap'
 import { isClockwise, normaliseAngle, roundOff } from '@src/lib/utils'
 import { getTangentPointFromPreviousArc } from '@src/lib/utils2d'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type {
   SegmentOverlay,
   SegmentOverlayPayload,
   SegmentOverlays,
 } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { ActorRefFrom } from 'xstate'
-import type { KclManager } from '@src/lang/KclManager'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 const ANGLE_INDICATOR_RADIUS = 30 // in px
 interface CreateSegmentArgs {
@@ -1833,18 +1834,20 @@ function createLengthIndicator({
       return
     }
 
+    const firstGraphSelection = selection.graphSelections?.[0]
+    if (!firstGraphSelection) return
     sceneInfra.modelingSend({
       type: 'Set selection',
       data: {
         selectionType: 'singleCodeCursor',
-        selection: selection.graphSelections[0],
+        selection: firstGraphSelection,
       },
     })
 
     const canConstrainLength = angleLengthInfo({
       selectionRanges: {
         ...selection,
-        graphSelections: [selection.graphSelections[0]],
+        graphSelections: [firstGraphSelection],
       },
       angleOrLength: 'setLength',
       kclManager,
@@ -1858,14 +1861,11 @@ function createLengthIndicator({
     }
 
     // Command Bar
-    commandBarActor.send({
-      type: 'Find and select command',
-      data: {
-        name: 'Constrain length',
-        groupId: 'modeling',
-        argDefaultValues: {
-          selection,
-        },
+    selectCommand(commandBarActor, {
+      name: 'Constrain length',
+      groupId: 'modeling',
+      argDefaultValues: {
+        selection,
       },
     })
   }

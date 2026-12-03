@@ -50,19 +50,23 @@ description: Variables in memory after executing sketch_block_coincident_constra
                   "line": {
                     "start": [
                       {
-                        "n": 0.0000000000000000016972654291179558,
+                        "n": 0.00000000000000000016972918988975575,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.0000000051562505236703345,
+                        "n": 0.0000000005156246760256065,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -70,17 +74,21 @@ description: Variables in memory after executing sketch_block_coincident_constra
                       {
                         "n": 10.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": -0.0000000014062501626932377,
+                        "n": -0.0000000001406249777007383,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -170,19 +178,23 @@ description: Variables in memory after executing sketch_block_coincident_constra
                   "line": {
                     "start": [
                       {
-                        "n": -3.7499999562816027,
+                        "n": -3.7499999562816084,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.000000011367188967881248,
+                        "n": 0.0000000011367173868848113,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -190,17 +202,21 @@ description: Variables in memory after executing sketch_block_coincident_constra
                       {
                         "n": 15.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
                         "n": 0.0,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -293,8 +309,8 @@ description: Variables in memory after executing sketch_block_coincident_constra
                     "sourceRange": []
                   },
                   "from": [
-                    0.0000000000000000016972654291179558,
-                    0.0000000051562505236703345
+                    0.00000000000000000016972918988975575,
+                    0.0000000005156246760256065
                   ],
                   "tag": {
                     "commentStart": 238,
@@ -306,7 +322,7 @@ description: Variables in memory after executing sketch_block_coincident_constra
                   },
                   "to": [
                     10.0,
-                    -0.0000000014062501626932377
+                    -0.0000000001406249777007383
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -318,12 +334,12 @@ description: Variables in memory after executing sketch_block_coincident_constra
                   },
                   "from": [
                     10.0,
-                    -0.0000000014062501626932377
+                    -0.0000000001406249777007383
                   ],
                   "tag": null,
                   "to": [
-                    -3.7499999562816027,
-                    0.000000011367188967881248
+                    -3.7499999562816084,
+                    0.0000000011367173868848113
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -334,8 +350,8 @@ description: Variables in memory after executing sketch_block_coincident_constra
                     "sourceRange": []
                   },
                   "from": [
-                    -3.7499999562816027,
-                    0.000000011367188967881248
+                    -3.7499999562816084,
+                    0.0000000011367173868848113
                   ],
                   "tag": {
                     "commentStart": 456,
@@ -354,17 +370,17 @@ description: Variables in memory after executing sketch_block_coincident_constra
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -386,12 +402,12 @@ description: Variables in memory after executing sketch_block_coincident_constra
               },
               "start": {
                 "from": [
-                  0.0000000000000000016972654291179558,
-                  0.0000000051562505236703345
+                  0.00000000000000000016972918988975575,
+                  0.0000000005156246760256065
                 ],
                 "to": [
-                  0.0000000000000000016972654291179558,
-                  0.0000000051562505236703345
+                  0.00000000000000000016972918988975575,
+                  0.0000000005156246760256065
                 ],
                 "units": "mm",
                 "tag": null,

@@ -1,7 +1,7 @@
 // Global parameters for the CPU cooler
 
 // Set units
-@settings(defaultLengthUnit = mm)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
 
 // Define Parameters
 export fanSize = 120

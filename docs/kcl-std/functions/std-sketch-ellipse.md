@@ -20,7 +20,11 @@ ellipse(
 ): Sketch
 ```
 
-
+This is part of sketch v1 and is soft deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver). Legacy sketch functions
+cannot be used with constraints; strongly prefer constraint-based sketch
+functions when possible. No constraint-based ellipse is available yet; first
+try approximating the shape with one or more constrained arcs.
 
 ### Arguments
 
@@ -49,17 +53,6 @@ exampleSketch = startSketchOn(XY)
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the ellipse function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-ellipse0_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-ellipse0.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of ellipse 0](/kcl-test-outputs/serial_test_example_fn_std-sketch-ellipse0.png)
 
 

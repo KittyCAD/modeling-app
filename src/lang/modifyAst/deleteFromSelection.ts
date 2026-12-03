@@ -8,6 +8,7 @@ import {
   createLiteral,
   createObjectExpression,
 } from '@src/lang/create'
+import { deleteEdgeTreatment } from '@src/lang/modifyAst/edges'
 import {
   findPipesWithImportAlias,
   getNodeFromPath,
@@ -15,6 +16,7 @@ import {
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
+  type ResolvedGraphSelection,
   expandCap,
   expandPlane,
   expandWall,
@@ -25,22 +27,69 @@ import {
 import type {
   ArtifactGraph,
   CallExpressionKw,
-  KclValue,
+  KclValueView,
   PathToNode,
   PipeExpression,
   Program,
   VariableDeclarator,
   VariableMap,
 } from '@src/lang/wasm'
-import type { Selection } from '@src/machines/modelingSharedTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import { isArray, roundOff } from '@src/lib/utils'
-import { deleteEdgeTreatment } from '@src/lang/modifyAst/edges'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selection } from '@src/machines/modelingSharedTypes'
+
+function hasLocalNameReference(ast: Node<Program>, name: string) {
+  let hasReference = false
+  traverse(ast, {
+    enter(node) {
+      if (
+        node.type === 'Name' &&
+        node.path.length === 0 &&
+        node.name.name === name
+      ) {
+        hasReference = true
+      }
+    },
+  })
+  return hasReference
+}
+
+function deleteUnusedPlaneOfInput(
+  ast: Node<Program>,
+  deletedCall: CallExpressionKw | null,
+  deletedExpressionIndex: number
+) {
+  if (
+    deletedCall?.callee.name.name !== 'offsetPlane' ||
+    deletedCall.unlabeled?.type !== 'Name' ||
+    deletedCall.unlabeled.path.length !== 0
+  ) {
+    return
+  }
+
+  const planeName = deletedCall.unlabeled.name.name
+  if (hasLocalNameReference(ast, planeName)) {
+    return
+  }
+
+  const candidateIndex = deletedExpressionIndex - 1
+  const candidate = ast.body[candidateIndex]
+  if (
+    candidate?.type !== 'VariableDeclaration' ||
+    candidate.declaration.id.name !== planeName ||
+    candidate.declaration.init.type !== 'CallExpressionKw' ||
+    candidate.declaration.init.callee.name.name !== 'planeOf'
+  ) {
+    return
+  }
+
+  ast.body.splice(candidateIndex, 1)
+}
 
 export async function deleteFromSelection(
   ast: Node<Program>,
-  selection: Selection,
+  selection: ResolvedGraphSelection,
   variables: VariableMap,
   artifactGraph: ArtifactGraph,
   wasmInstance: ModuleType,
@@ -154,38 +203,121 @@ export async function deleteFromSelection(
   }
 
   // Below is all AST-based deletion logic
-  const varDec = getNodeFromPath<VariableDeclarator>(
+  if (selection.artifact?.type === 'edgeCut') {
+    return deleteEdgeTreatment(astClone, selection, wasmInstance)
+  }
+
+  const selectedAstNode = getNodeFromPath<
+    VariableDeclarator | CallExpressionKw
+  >(ast, selection.codeRef.pathToNode, wasmInstance, [
+    'VariableDeclarator',
+    'CallExpressionKw',
+  ])
+  if (err(selectedAstNode)) return selectedAstNode
+
+  const varDec = getNodeFromPath<VariableDeclarator | CallExpressionKw>(
     ast,
-    selection?.codeRef?.pathToNode,
+    selection.codeRef.pathToNode,
     wasmInstance,
     'VariableDeclarator'
   )
   if (err(varDec)) return varDec
+  const varDecNode =
+    varDec.node.type === 'VariableDeclarator' ? varDec.node : null
+  const varDecNodeInit = varDecNode?.init ?? null
+  const selectedCallExpression =
+    selectedAstNode.node.type === 'CallExpressionKw'
+      ? selectedAstNode.node
+      : varDecNodeInit?.type === 'CallExpressionKw'
+        ? varDecNodeInit
+        : varDec.node.type === 'CallExpressionKw'
+          ? varDec.node
+          : null
+  const selectedCallName = selectedCallExpression?.callee.name.name ?? null
+  const isSweepLikePathSelection =
+    selection.artifact?.type === 'path' &&
+    selectedCallName !== null &&
+    ['extrude', 'revolve', 'sweep', 'loft', 'blend'].includes(selectedCallName)
+  const isSelectedCallExpression =
+    selectedAstNode.node.type === 'CallExpressionKw'
+  if (varDecNodeInit?.type === 'PipeExpression') {
+    const pipeBodyIndex = selection.codeRef.pathToNode.findIndex(
+      ([key, kind]) => key === 'body' && kind === 'PipeExpression'
+    )
+    const pipeItemIndex = selection.codeRef.pathToNode[pipeBodyIndex + 1]?.[0]
+    const pipeItem =
+      typeof pipeItemIndex === 'number' && pipeItemIndex > 0
+        ? varDecNodeInit.body[pipeItemIndex]
+        : undefined
+    // Legacy Sketch 1 segment, wall, and cap selections can point to a sketch
+    // pipe stage. Removing that stage would delete sketch code instead of the
+    // selected sketch or extrusion, so let the geometry handlers below handle it.
+    // TODO: Handle geometry selections before generic pipe deletion so this
+    // exclusion is unnecessary. Retire the Sketch 1 paths with its support/tests.
+    const isGeometrySelection =
+      selection.artifact?.type === 'segment' ||
+      selection.artifact?.type === 'wall' ||
+      selection.artifact?.type === 'cap'
+    if (
+      !isGeometrySelection &&
+      pipeItem?.type === 'CallExpressionKw' &&
+      typeof pipeItemIndex === 'number' &&
+      varDecNodeInit.body.length > 1
+    ) {
+      // Match the whole pipe stage so selecting a nested call (e.g. translate
+      // inside union) cannot delete the enclosing operation instead.
+      if (
+        pipeItem.start !== selection.codeRef.range[0] ||
+        pipeItem.end !== selection.codeRef.range[1]
+      ) {
+        return new Error('Cannot delete a nested call as a pipe stage')
+      }
+      const varDecClone = getNodeFromPath<VariableDeclarator>(
+        astClone,
+        selection.codeRef.pathToNode,
+        wasmInstance,
+        'VariableDeclarator'
+      )
+      if (err(varDecClone)) return varDecClone
+      if (varDecClone.node.init.type === 'PipeExpression') {
+        varDecClone.node.init.body.splice(pipeItemIndex, 1)
+        return astClone
+      }
+    }
+  }
+
   if (
+    isSelectedCallExpression ||
     ((selection?.artifact?.type === 'wall' ||
       selection?.artifact?.type === 'cap') &&
-      varDec.node.init.type === 'PipeExpression') ||
+      varDecNodeInit?.type === 'PipeExpression') ||
     selection.artifact?.type === 'sweep' ||
     selection.artifact?.type === 'plane' ||
     (selection.artifact?.type === 'path' &&
-      selection.artifact.subType === 'region') ||
+      (selection.artifact.subType === 'region' || isSweepLikePathSelection)) ||
     selection.artifact?.type === 'compositeSolid' ||
+    selection.artifact?.type === 'pattern' ||
     selection.artifact?.type === 'helix' ||
     selection.artifact?.type === 'planeOfFace' ||
+    selection.artifact?.type === 'namedView' ||
     !selection.artifact // aka expected to be a shell at this point
   ) {
     let extrudeNameToDelete = ''
     let pathToNode: PathToNode | null = null
     if (
+      !isSelectedCallExpression &&
       selection.artifact &&
       selection.artifact.type !== 'sweep' &&
       selection.artifact.type !== 'plane' &&
       selection.artifact.type !== 'compositeSolid' &&
+      selection.artifact.type !== 'pattern' &&
       selection.artifact.type !== 'helix' &&
       selection.artifact.type !== 'path' &&
-      selection.artifact.type !== 'planeOfFace'
+      selection.artifact.type !== 'planeOfFace' &&
+      selection.artifact.type !== 'namedView'
     ) {
-      const varDecName = varDec.node.id.name
+      if (!varDecNode) return new Error('Could not find sketch variable')
+      const varDecName = varDecNode.id.name
       traverse(astClone, {
         enter: (node, path) => {
           if (node.type === 'VariableDeclaration') {
@@ -236,13 +368,14 @@ export async function deleteFromSelection(
 
     const expressionIndex = pathToNode[1][0] as number
     astClone.body.splice(expressionIndex, 1)
+    deleteUnusedPlaneOfInput(astClone, selectedCallExpression, expressionIndex)
     if (extrudeNameToDelete) {
       await new Promise((resolve) => {
         ;(async () => {
           const pathsDependingOnExtrude: {
             [id: string]: {
               path: PathToNode
-              variable: KclValue
+              variable: KclValueView
             }
           } = {}
           const roundLiteral = (x: number) =>
@@ -417,10 +550,8 @@ export async function deleteFromSelection(
     }
     // await prom
     return astClone
-  } else if (selection.artifact?.type === 'edgeCut') {
-    return deleteEdgeTreatment(astClone, selection, wasmInstance)
-  } else if (varDec.node.init.type === 'PipeExpression') {
-    const pipeBody = varDec.node.init.body
+  } else if (varDecNodeInit?.type === 'PipeExpression') {
+    const pipeBody = varDecNodeInit.body
     const doNotDeleteProfileIfItHasBeenExtruded = !(
       selection?.artifact?.type === 'segment' && selection?.artifact?.surfaceId
     )
@@ -436,9 +567,9 @@ export async function deleteFromSelection(
       return astClone
     }
   } else if (
-    // single expression profiles
-    varDec.node.init.type === 'CallExpressionKw' &&
-    ['circleThreePoint', 'circle'].includes(varDec.node.init.callee.name.name)
+    // single expression profiles or clone
+    varDecNodeInit?.type === 'CallExpressionKw' &&
+    ['circleThreePoint', 'circle', 'clone'].includes(selectedCallName ?? '')
   ) {
     const varDecIndex = varDec.shallowPath[1][0] as number
     astClone.body.splice(varDecIndex, 1)

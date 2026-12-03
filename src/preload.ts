@@ -1,7 +1,10 @@
-import path from 'path'
-import fs from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
+import fs from 'node:fs/promises'
+import type { StatOptions } from '@src/lib/fs-zds/interface'
+import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
+import path from 'path'
+import type { DeviceFlowAuthorization, StepCascadeMode } from '@root/interface'
 import packageJson from '@root/package.json'
 import type { MachinesListing } from '@src/lib/MachineManager'
 import chokidar from 'chokidar'
@@ -9,7 +12,19 @@ import type { IpcRendererEvent } from 'electron'
 import { contextBridge, ipcRenderer } from 'electron'
 
 import type { Channel } from '@src/channels'
+import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import {
+  ELECTRON_LIFECYCLE_DRAIN_REPORTS_CHANNEL,
+  ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL,
+  type ElectronLifecycleReport,
+} from '@src/lib/electronLifecycle'
+import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import type { WebContentSendPayload } from '@src/menu/channels'
+import {
+  PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
+  type PluginIpcChannel,
+  isPluginIpcChannel,
+} from '@src/registry/pluginIpc'
 
 const typeSafeIpcRendererOn = (
   channel: Channel,
@@ -20,29 +35,52 @@ const resizeWindow = (width: number, height: number) =>
   ipcRenderer.invoke('app.resizeWindow', [width, height])
 const open = (args: any) => ipcRenderer.invoke('dialog.showOpenDialog', args)
 const save = (args: any) => ipcRenderer.invoke('dialog.showSaveDialog', args)
-const openExternal = (url: any) => ipcRenderer.invoke('shell.openExternal', url)
+export const openExternal = (url: unknown) => {
+  const allowedURL = getAllowedExternalURL(url)
+  if (allowedURL instanceof Error) {
+    return Promise.reject(allowedURL)
+  }
+
+  return ipcRenderer.invoke('shell.openExternal', allowedURL)
+}
 const openInNewWindow = (url: any) => ipcRenderer.invoke('openInNewWindow', url)
-const takeElectronWindowScreenshot = ({
-  width,
-  height,
-}: {
-  width: number
-  height: number
-}) => ipcRenderer.invoke('take.screenshot', { width, height })
 const showInFolder = (path: string) =>
   ipcRenderer.invoke('shell.showItemInFolder', path)
-const startDeviceFlow = (host: string): Promise<string> =>
+const pluginIpc = {
+  invoke: <T>(channel: PluginIpcChannel, payload?: unknown): Promise<T> => {
+    if (!isPluginIpcChannel(channel)) {
+      return Promise.reject(
+        new Error('Plugin IPC channels must start with plugin:')
+      )
+    }
+    if (channel === PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL) {
+      return Promise.reject(new Error('Plugin IPC channel is reserved.'))
+    }
+    return ipcRenderer.invoke(channel, payload)
+  },
+  syncActivePlugins: (pluginIds: readonly string[]): Promise<void> =>
+    ipcRenderer.invoke(PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, pluginIds),
+}
+const startDeviceFlow = (host: string): Promise<DeviceFlowAuthorization> =>
   ipcRenderer.invoke('startDeviceFlow', host)
 const loginWithDeviceFlow = (): Promise<string> =>
   ipcRenderer.invoke('loginWithDeviceFlow')
+const cancelDeviceFlow = (): Promise<void> =>
+  ipcRenderer.invoke('cancelDeviceFlow')
 const onUpdateDownloaded = (
   callback: (value: { version: string; releaseNotes: string }) => void
 ) =>
   ipcRenderer.on('update-downloaded', (_event: any, value) => callback(value))
 const onUpdateDownloadStart = (
-  callback: (value: { version: string }) => void
+  callback: (value: AutoUpdateDownloadProgress) => void
 ) =>
   ipcRenderer.on('update-download-start', (_event: any, value) =>
+    callback(value)
+  )
+const onUpdateDownloadProgress = (
+  callback: (value: AutoUpdateDownloadProgress) => void
+) =>
+  ipcRenderer.on('update-download-progress', (_event: any, value) =>
     callback(value)
   )
 const onUpdateChecking = (callback: () => void) =>
@@ -59,6 +97,22 @@ const getMachineApiRunning = (): Promise<boolean> =>
   ipcRenderer.invoke('machine-api.get-state')
 const setMachineApiState = (signal: 'on' | 'off'): Promise<boolean> =>
   ipcRenderer.invoke('machine-api.set-state', signal)
+const drainElectronLifecycleReports = (): Promise<ElectronLifecycleReport[]> =>
+  ipcRenderer.invoke(ELECTRON_LIFECYCLE_DRAIN_REPORTS_CHANNEL)
+const onElectronLifecycleReportAvailable = (callback: () => void) => {
+  const subscription = () => callback()
+  typeSafeIpcRendererOn(
+    ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL,
+    subscription
+  )
+
+  return () => {
+    ipcRenderer.removeListener(
+      ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL,
+      subscription
+    )
+  }
+}
 
 const isMac = os.platform() === 'darwin'
 const isWindows = os.platform() === 'win32'
@@ -78,13 +132,17 @@ let fsWatchListeners = new Map<
 const watchFileOn = (
   path: string,
   key: string,
-  callback: (eventType: string, path: string) => void
+  callback: (eventType: string, path: string) => void,
+  options: { depth?: number } = {}
 ) => {
   let watchers = fsWatchListeners.get(path)
   if (!watchers) {
     watchers = new Map()
   }
-  const watcher = chokidar.watch(path, { depth: 1, ignoreInitial: true })
+  const watcher = chokidar.watch(path, {
+    depth: options.depth ?? 1,
+    ignoreInitial: true,
+  })
   watcher.on('all', callback)
   watchers.set(key, { watcher, callback })
   fsWatchListeners.set(path, watchers)
@@ -101,6 +159,9 @@ const watchFileOff = (path: string, key: string) => {
   }
   const { watcher, callback } = data
   watcher.off('all', callback)
+  void watcher.close().catch((error) => {
+    console.warn('Failed to close file watcher.', error)
+  })
   watchers.delete(key)
   if (watchers.size === 0) {
     fsWatchListeners.delete(path)
@@ -110,11 +171,16 @@ const watchFileOff = (path: string, key: string) => {
 }
 const readFile = fs.readFile
 const rename = (prev: string, next: string) => fs.rename(prev, next)
-const writeFile = (path: string, data: string | Uint8Array) =>
-  fs.writeFile(path, data, 'utf-8')
+const writeFile = (
+  path: string,
+  data: string | Uint8Array,
+  options?: { flag?: 'w' | 'wx' }
+) => fs.writeFile(path, data, { encoding: 'utf-8', flag: options?.flag ?? 'w' })
 const readdir = (path: string) => fs.readdir(path, 'utf-8')
-const stat = (path: string) => {
-  return fs.stat(path).catch((e) => Promise.reject(e.code))
+const stat = (path: string, options?: StatOptions) => {
+  const result =
+    options?.followSymlinks === false ? fs.lstat(path) : fs.stat(path)
+  return result.catch((e) => Promise.reject(e.code))
 }
 
 /**
@@ -237,6 +303,10 @@ const createHomePageMenu = async (): Promise<any> => {
 
 // Creating a menu will refresh the state of the menu
 // Anything that was enabled will be reset to the hard coded state of the original menu
+const createEditorPageMenu = async (): Promise<void> => {
+  return ipcRenderer.invoke('create-menu', { page: 'editor' })
+}
+
 const createModelingPageMenu = async (): Promise<any> => {
   return ipcRenderer.invoke('create-menu', { page: 'modeling' })
 }
@@ -247,14 +317,14 @@ const createFallbackMenu = async (): Promise<any> => {
   return ipcRenderer.invoke('create-menu', { page: 'fallback' })
 }
 
-// Given the application menu, try to enable the menu
+// Given the active native menu, try to enable the menu item.
 const enableMenu = async (menuId: string): Promise<any> => {
   return ipcRenderer.invoke('enable-menu', {
     menuId,
   })
 }
 
-// Given the application menu, try to disable the menu
+// Given the active native menu, try to disable the menu item.
 const disableMenu = async (menuId: string): Promise<any> => {
   return ipcRenderer.invoke('disable-menu', {
     menuId,
@@ -302,7 +372,7 @@ contextBridge.exposeInMainWorld('electron', {
           run: (
             id: string,
             attempt: number,
-            mode: import('@root/interface').StepCascadeMode,
+            mode: StepCascadeMode,
             bytes: Uint8Array,
             expectedFiles?: Record<string, string>
           ) =>
@@ -317,8 +387,11 @@ contextBridge.exposeInMainWorld('electron', {
           cancel: (id: string) => ipcRenderer.invoke('step-cascade.cancel', id),
         }
       : undefined,
+  drainElectronLifecycleReports,
+  onElectronLifecycleReportAvailable,
   startDeviceFlow,
   loginWithDeviceFlow,
+  cancelDeviceFlow,
   // Passing fs directly is not recommended since it gives a lot of power
   // to the browser side / potential malicious code. We restrict what is
   // exported.
@@ -327,6 +400,7 @@ contextBridge.exposeInMainWorld('electron', {
   access: fs.access,
   copyFile: fs.copyFile,
   readFile,
+  readFileBounded,
   writeFile,
   readdir,
   rename,
@@ -341,13 +415,13 @@ contextBridge.exposeInMainWorld('electron', {
   openExternal,
   openInNewWindow,
   showInFolder,
+  pluginIpc,
   getPath,
   packageJson,
   arch: process.arch,
   platform: process.platform,
   version: process.version,
   path: path,
-  takeElectronWindowScreenshot,
   os: {
     isMac,
     isWindows,
@@ -363,8 +437,9 @@ contextBridge.exposeInMainWorld('electron', {
       exposeProcessEnvs([
         'NODE_ENV',
         'VITE_ZOO_BASE_DOMAIN',
+        'VITE_ZOO_API_BASE_URL',
         'VITE_KITTYCAD_WEBSOCKET_URL',
-        'VITE_MLEPHANT_WEBSOCKET_URL',
+        'VITE_ZOOKEEPER_WEBSOCKET_URL',
         'VITE_ZOO_API_TOKEN',
       ])
     ),
@@ -375,6 +450,7 @@ contextBridge.exposeInMainWorld('electron', {
   onUpdateChecking,
   onUpdateNotAvailable,
   onUpdateDownloadStart,
+  onUpdateDownloadProgress,
   onUpdateDownloaded,
   onUpdateError,
   appRestart,
@@ -384,6 +460,7 @@ contextBridge.exposeInMainWorld('electron', {
   getMachineApiRunning,
   setMachineApiState,
   createHomePageMenu,
+  createEditorPageMenu,
   createModelingPageMenu,
   createFallbackMenu,
   enableMenu,

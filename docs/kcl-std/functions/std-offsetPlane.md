@@ -52,7 +52,7 @@ loft([squareSketch, circleSketch])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the offsetPlane function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-offsetPlane0.png"
@@ -83,7 +83,7 @@ loft([squareSketch, circleSketch])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the offsetPlane function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-offsetPlane1.png"
@@ -114,7 +114,7 @@ loft([squareSketch, circleSketch])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the offsetPlane function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-offsetPlane2.png"
@@ -145,7 +145,7 @@ loft([squareSketch, circleSketch])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the offsetPlane function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-offsetPlane3.png"
@@ -171,17 +171,6 @@ startSketchOn(offsetPlane(XY, offset = 4))
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the offsetPlane function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-offsetPlane4_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-offsetPlane4.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of offsetPlane 4](/kcl-test-outputs/serial_test_example_fn_std-offsetPlane4.png)
 
 

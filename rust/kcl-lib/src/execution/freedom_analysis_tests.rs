@@ -1,22 +1,29 @@
 use std::sync::Arc;
 
+use kcl_api::Freedom;
+use kcl_api::ObjectId;
+use kcl_api::ObjectKind;
+
 use crate::ExecutorContext;
 use crate::ExecutorSettings;
-use crate::engine::conn_mock::EngineConnection;
+use crate::engine::engine_manager::EngineManager;
 use crate::execution::ContextType;
 use crate::execution::MockConfig;
-use crate::front::Freedom;
-use crate::front::ObjectKind;
-use crate::frontend::api::ObjectId;
 
 async fn run_with_freedom_analysis(kcl: &str) -> Vec<(ObjectId, Freedom)> {
     let program = crate::Program::parse_no_errs(kcl).unwrap();
 
     let exec_ctxt = ExecutorContext {
-        engine: Arc::new(Box::new(EngineConnection::new().unwrap())),
-        fs: Arc::new(crate::fs::FileManager::new()),
+        engine: Arc::new(EngineManager::new_mock()),
+        cache: crate::Cache::default(),
+        engine_batch: crate::engine::EngineBatchContext::default(),
+        fs: crate::fs::new_file_system_handle(crate::fs::FileManager::new()),
         settings: ExecutorSettings::default(),
         context_type: ContextType::Mock,
+        execution_callbacks: Default::default(),
+        machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
+        configure_engine_render: true,
+        needs_oit: Default::default(),
     };
 
     let mock_config = MockConfig {
@@ -29,7 +36,7 @@ async fn run_with_freedom_analysis(kcl: &str) -> Vec<(ObjectId, Freedom)> {
     let mut point_freedoms = Vec::new();
     for obj in &outcome.scene_objects {
         if let ObjectKind::Segment {
-            segment: crate::front::Segment::Point(point),
+            segment: kcl_api::Segment::Point(point),
         } = &obj.kind
         {
             point_freedoms.push((obj.id, point.freedom));
@@ -179,8 +186,6 @@ async fn test_freedom_analysis_with_zero_constraints() {
     // This test verifies the fix for the bug where segments with no constraints
     // incorrectly showed as Fixed (white) instead of Free (blue).
     let kcl = r#"
-@settings(experimentalFeatures = allow)
-
 sketch(on = YZ) {
   line1 = line(start = [var 1.32mm, var -1.93mm], end = [var 6.08mm, var 2.51mm])
   line2 = line(start = [var -5.98mm, var 3.5mm], end = [var -8.52mm, var -1.59mm])

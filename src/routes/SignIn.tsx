@@ -1,25 +1,39 @@
-import type { CSSProperties } from 'react'
-import { useCallback, useEffect, useState } from 'react'
-import toast from 'react-hot-toast'
-import { Link } from 'react-router-dom'
-
 import type { IElectronAPI } from '@root/interface'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Logo } from '@src/components/Logo'
-import { updateEnvironment } from '@src/env'
-import env from '@src/env'
-import { APP_NAME } from '@src/lib/constants'
+import { AutoUpdateStatus } from '@src/components/StatusBar/AutoUpdateStatus'
+import env, { updateEnvironment } from '@src/env'
+import { noAutofillInputProps } from '@src/lib/autofill'
+import { useApp } from '@src/lib/boot'
+import {
+  ClientErrorCode,
+  errorToMessage,
+  reportClientError,
+} from '@src/lib/clientErrors'
+import {
+  APP_NAME,
+  SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
+} from '@src/lib/constants'
 import { readEnvironmentFile, writeEnvironmentFile } from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { Themes, getSystemTheme } from '@src/lib/theme'
+import { mark } from '@src/lib/performance'
+import { getSystemTheme, Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
 import { returnSelfOrGetHostNameFromURL, toSync } from '@src/lib/utils'
 import { withAPIBaseURL, withSiteBaseURL } from '@src/lib/withBaseURL'
 import { AdvancedSignInOptions } from '@src/routes/AdvancedSignInOptions'
 import { APP_VERSION, generateSignInUrl } from '@src/routes/utils'
-import { useApp } from '@src/lib/boot'
+import type { CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: sign-in forwards browser query data to device authentication (useLocation).
+import { Link, useLocation } from 'react-router-dom'
+
+type SignInRouteState = {
+  [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]?: boolean
+}
 
 const subtleBorder =
   'border border-solid border-chalkboard-30 dark:border-chalkboard-80'
@@ -28,17 +42,12 @@ const cardArea = `${subtleBorder} rounded-lg px-6 py-3 text-chalkboard-70 dark:t
 let didReadFromDiskCacheForEnvironment = false
 
 const SignIn = () => {
-  const { auth, settings } = useApp()
-  // Only create the native file menus on desktop
-  if (window.electron) {
-    window.electron.createFallbackMenu().catch(reportRejection)
-    // Disable these since they cannot be accessed within the sign in page.
-    window.electron
-      .disableMenu('Help.Replay onboarding tutorial')
-      .catch(reportRejection)
-    window.electron.disableMenu('Help.Show all commands').catch(reportRejection)
-  }
+  const { auth, fileOperations, settings } = useApp()
+  const routerLocation = useLocation()
   const [userCode, setUserCode] = useState('')
+  const [verificationUri, setVerificationUri] = useState('')
+  const signInAttemptRef = useRef(0)
+  const autoSignInAttemptedRef = useRef(false)
 
   // Last saved environment
   // TODO: Reduce this logic
@@ -54,27 +63,80 @@ const SignIn = () => {
     setSelectedEnvironment(requestedEnvironmentFormatted)
   }
 
+  const reportSignInClientError = ({
+    code,
+    error,
+    message,
+    dedupeKeyPrefix,
+    extra,
+    suppressWhenOffline,
+  }: {
+    code: ClientErrorCode
+    error?: unknown
+    message?: string
+    dedupeKeyPrefix: string
+    extra?: Record<string, unknown>
+    suppressWhenOffline?: boolean
+  }) => {
+    const online =
+      typeof navigator === 'undefined' ? undefined : navigator.onLine
+    if (suppressWhenOffline && online === false) return
+
+    const reportMessage = message ?? errorToMessage(error, 'Unknown auth error')
+
+    void reportClientError({
+      code,
+      message: reportMessage,
+      error,
+      dedupeKey: `${dedupeKeyPrefix}:${selectedEnvironment}:${reportMessage}`,
+      extra: {
+        source: 'SignIn',
+        selectedEnvironment,
+        isDesktop: isDesktop(),
+        ...extra,
+        online,
+      },
+    })
+  }
+
   const commitEnvironmentChange = (requestedEnvironment: string) => {
     const electron = window.electron
     if (!electron) return
     const requestedEnvironmentFormatted =
       returnSelfOrGetHostNameFromURL(requestedEnvironment)
     void (async () => {
-      const persistedEnvironment = await readEnvironmentFile().catch(() => '')
+      const persistedEnvironment = await readEnvironmentFile(
+        fileOperations
+      ).catch(() => '')
       if (requestedEnvironmentFormatted === persistedEnvironment) {
         return
       }
-      await writeEnvironmentFile(requestedEnvironmentFormatted).catch(
-        reportRejection
-      )
+      await writeEnvironmentFile(
+        fileOperations,
+        requestedEnvironmentFormatted
+      ).catch(reportRejection)
       window.location.reload()
     })()
   }
 
   useEffect(() => {
+    const electron = window.electron
+    if (!electron) {
+      return
+    }
+
+    electron.createFallbackMenu().catch(reportRejection)
+    // Disable these since they cannot be accessed within the sign in page.
+    electron
+      .disableMenu('Help.Replay onboarding tutorial')
+      .catch(reportRejection)
+    electron.disableMenu('Help.Show all commands').catch(reportRejection)
+  }, [])
+
+  useEffect(() => {
     if (!didReadFromDiskCacheForEnvironment) {
       didReadFromDiskCacheForEnvironment = true
-      readEnvironmentFile()
+      readEnvironmentFile(fileOperations)
         .then((environment) => {
           if (environment) {
             setSelectedEnvironmentFormatter(environment)
@@ -86,7 +148,7 @@ const SignIn = () => {
         })
         .catch(reportRejection)
     }
-  }, [])
+  }, [fileOperations])
 
   const {
     app: { theme },
@@ -109,24 +171,97 @@ const SignIn = () => {
   )
 
   const signInDesktop = async (electron: IElectronAPI) => {
+    const signInAttempt = signInAttemptRef.current + 1
+    signInAttemptRef.current = signInAttempt
     const requestedEnvironment = selectedEnvironment.trim()
     updateEnvironment(requestedEnvironment)
+    mark('config/env', {
+      name: 'config/env',
+      startTime: performance.now(),
+      entryType: 'mark',
+      detail: {
+        env: {
+          NODE_ENV: env().NODE_ENV,
+          VITE_ZOO_BASE_DOMAIN: env().VITE_ZOO_BASE_DOMAIN,
+          VITE_ZOO_API_BASE_URL: env().VITE_ZOO_API_BASE_URL,
+          VITE_KITTYCAD_WEBSOCKET_URL: env().VITE_KITTYCAD_WEBSOCKET_URL,
+          VITE_ZOOKEEPER_WEBSOCKET_URL: env().VITE_ZOOKEEPER_WEBSOCKET_URL,
+        },
+      },
+    })
+    setUserCode('')
+    setVerificationUri('')
 
     // We want to invoke our command to login via device auth.
-    const userCodeToDisplay = await electron
+    const deviceFlowAuthorization = await electron
       .startDeviceFlow(withAPIBaseURL(location.search))
-      .catch(reportError)
-    if (!userCodeToDisplay) {
-      console.error('No user code received while trying to log in')
+      .catch((error) => {
+        if (signInAttemptRef.current === signInAttempt) {
+          reportError(error)
+          reportSignInClientError({
+            code: ClientErrorCode.AuthDeviceFlowStartError,
+            error,
+            dedupeKeyPrefix: 'SignIn:device-flow-start',
+            suppressWhenOffline: true,
+            extra: {
+              requestedEnvironment,
+            },
+          })
+        }
+      })
+    if (signInAttemptRef.current !== signInAttempt) return
+    if (!deviceFlowAuthorization) {
+      console.error(
+        'No device flow authorization received while trying to log in'
+      )
+      reportSignInClientError({
+        code: ClientErrorCode.AuthDeviceFlowStartError,
+        message: 'No device flow authorization received while trying to log in',
+        dedupeKeyPrefix: 'SignIn:device-flow-start-empty',
+        suppressWhenOffline: true,
+        extra: {
+          requestedEnvironment,
+        },
+      })
       toast.error('Error while trying to log in.')
       return
     }
-    setUserCode(userCodeToDisplay)
+    setUserCode(deviceFlowAuthorization.userCode)
+    setVerificationUri(deviceFlowAuthorization.verificationUri)
 
     // Now that we have the user code, we can kick off the final login step.
-    const token = await electron.loginWithDeviceFlow().catch(reportError)
+    const token = await electron.loginWithDeviceFlow().catch((error) => {
+      if (signInAttemptRef.current === signInAttempt) {
+        reportError(error)
+        reportSignInClientError({
+          code: ClientErrorCode.AuthDeviceFlowLoginError,
+          error,
+          dedupeKeyPrefix: 'SignIn:device-flow-login',
+          suppressWhenOffline: true,
+          extra: {
+            requestedEnvironment,
+            hasUserCode: Boolean(deviceFlowAuthorization.userCode),
+            hasVerificationUri: Boolean(
+              deviceFlowAuthorization.verificationUri
+            ),
+          },
+        })
+      }
+    })
+    if (signInAttemptRef.current !== signInAttempt) return
     if (!token) {
       console.error('No token received while trying to log in')
+      reportSignInClientError({
+        code: ClientErrorCode.AuthDeviceFlowLoginError,
+        message: 'No token received while trying to log in',
+        dedupeKeyPrefix: 'SignIn:device-flow-login-empty',
+        suppressWhenOffline: true,
+        extra: {
+          requestedEnvironment,
+          hasUserCode: Boolean(deviceFlowAuthorization.userCode),
+          hasVerificationUri: Boolean(deviceFlowAuthorization.verificationUri),
+        },
+      })
       toast.error('Error while trying to log in.')
       return
     }
@@ -134,9 +269,39 @@ const SignIn = () => {
     auth.send({ type: 'Log in', token })
   }
 
+  useEffect(() => {
+    const electron = window.electron
+    const routeState = routerLocation.state as SignInRouteState | null
+    if (
+      autoSignInAttemptedRef.current ||
+      !electron ||
+      !routeState?.[SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]
+    ) {
+      return
+    }
+
+    autoSignInAttemptedRef.current = true
+    void signInDesktop(electron)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The router state is a one-shot intent to start desktop sign-in with the current environment.
+  }, [routerLocation.state])
+
   const cancelSignIn = async () => {
+    signInAttemptRef.current += 1
+    await window.electron?.cancelDeviceFlow().catch(reportRejection)
     auth.send({ type: 'Log out' })
     setUserCode('')
+    setVerificationUri('')
+  }
+
+  const copyDeviceFlowSignInUrl = async () => {
+    if (!verificationUri) return
+
+    try {
+      await navigator.clipboard.writeText(verificationUri)
+      toast.success('Sign-in URL copied to clipboard.')
+    } catch {
+      toast.error('Failed to copy sign-in URL.')
+    }
   }
 
   return (
@@ -158,15 +323,18 @@ const SignIn = () => {
       >
         <div className="max-w-7xl flex flex-col md:grid gap-5 grid-cols-3 xl:grid-cols-4 xl:grid-rows-5">
           <div className="md:col-span-2 xl:col-span-3 xl:row-span-3 max-w-3xl mr-8 mb-8">
-            <div className="flex flex-row items-baseline mb-8">
+            <div className="flex flex-row flex-wrap items-baseline gap-y-2 mb-8">
               <Logo className="text-primary h-8 md:h-10 lg:h-12 xl:h-16 relative translate-y-1 mr-4 lg:mr-6 xl:mr-8" />
               <h1 className="text-2xl md:text-3xl lg:text-4xl xl:text-5xl">
                 {APP_NAME}
               </h1>
               {isDesktop() && (
-                <span className="px-2 md:px-3 py-1 text-xs md:text-base rounded-full bg-primary/10 text-primary self-start">
-                  v{APP_VERSION}
-                </span>
+                <div className="flex items-center gap-2 self-start">
+                  <span className="px-2 md:px-3 py-1 text-xs md:text-base rounded-full bg-primary/10 text-primary">
+                    v{APP_VERSION}
+                  </span>
+                  <AutoUpdateStatus tooltipPosition="bottom-left" />
+                </div>
               )}
             </div>
             <p className="my-4 text-lg xl:text-xl">
@@ -227,6 +395,42 @@ const SignIn = () => {
                         </span>
                       ))}
                     </p>
+                    {verificationUri && (
+                      <div className="mt-4 flex max-w-2xl flex-col gap-2">
+                        <p className="text-xs">
+                          If your browser did not open, copy and paste this
+                          sign-in URL.
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            {...noAutofillInputProps}
+                            readOnly
+                            aria-label="Sign-in URL"
+                            value={verificationUri}
+                            onFocus={(event) => event.currentTarget.select()}
+                            className={
+                              'min-w-0 flex-1 rounded-sm border border-solid ' +
+                              'border-chalkboard-30 bg-chalkboard-10 px-2 py-1 ' +
+                              'text-sm text-chalkboard-90 dark:border-chalkboard-70 ' +
+                              'dark:bg-chalkboard-90 dark:text-chalkboard-10'
+                            }
+                            data-testid="sign-in-url"
+                          />
+                          <ActionButton
+                            Element="button"
+                            type="button"
+                            onClick={toSync(
+                              copyDeviceFlowSignInUrl,
+                              reportRejection
+                            )}
+                            iconStart={{ icon: 'clipboard' }}
+                            data-testid="copy-sign-in-url-button"
+                          >
+                            Copy URL
+                          </ActionButton>
+                        </div>
+                      </div>
+                    )}
                     <button
                       onClick={toSync(cancelSignIn, reportRejection)}
                       className={
@@ -288,7 +492,7 @@ const SignIn = () => {
             </video>
             <div
               className={
-                'absolute bottom-0 left-0 right-0 transition translate-y-4 opacity-0 ' +
+                'absolute bottom-0 left-0 right-0 translate-y-4 opacity-0 ' +
                 'group-hover:translate-y-0 group-hover:opacity-100 ' +
                 'm-0 mt-8 flex gap-4 items-center px-3 py-1 ' +
                 '!border-transparent !text-lg !text-chalkboard-10 !bg-primary hover:hue-rotate-15'
@@ -350,7 +554,7 @@ const SignIn = () => {
                 </ActionButton>
                 <ActionButton
                   Element="externalLink"
-                  to={withSiteBaseURL('/docs/zoo-design-studio/text-to-cad')}
+                  to={withSiteBaseURL('/docs/zoo-design-studio/zookeeper')}
                   iconStart={{
                     icon: 'sparkles',
                     bgClassName: '!bg-transparent',

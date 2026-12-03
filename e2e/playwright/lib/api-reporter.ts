@@ -8,7 +8,7 @@ import type {
 class APIReporter implements Reporter {
   private pendingRequests: Promise<void>[] = []
   private allResults: Record<string, any>[] = []
-  private blockingResults: Record<string, any>[] = []
+  private blockByTest = new Map<string, { retry: number; block: boolean }>()
 
   async onEnd(result: FullResult): Promise<void> {
     await Promise.all(this.pendingRequests)
@@ -17,10 +17,18 @@ class APIReporter implements Reporter {
       return
     }
 
-    if (this.blockingResults.length === 0) {
+    const hasBlocking = [...this.blockByTest.values()].some(
+      (entry) => entry.block
+    )
+    if (!hasBlocking) {
       result.status = 'passed'
       if (!process.env.CI) {
         console.log('TAB API - Marked failures as non-blocking')
+      }
+    } else if (result.status === 'passed') {
+      result.status = 'failed'
+      if (!process.env.CI) {
+        console.log('TAB API - Marked flaky rerun as blocking')
       }
     }
 
@@ -58,6 +66,7 @@ class APIReporter implements Reporter {
       return
     }
 
+    const testProject = test.parent.project()
     const logs = result.attachments.find((a) => {
       return a.name === 'logs'
     })
@@ -91,6 +100,10 @@ class APIReporter implements Reporter {
       message: result.error?.stack,
       target: process.env.TARGET || null,
       platform: process.env.RUNNER_OS || process.platform,
+      browser:
+        testProject?.use.browserName ??
+        testProject?.use.defaultBrowserType ??
+        null,
       url: process.env.VERCEL_BASE_URL || null,
       // Extra test and result data
       annotations: test.annotations.map((a) => a.type), // e.g. 'fail' or 'fixme'
@@ -106,6 +119,7 @@ class APIReporter implements Reporter {
       GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || null,
       GITHUB_REF_NAME: process.env.GITHUB_REF_NAME || null,
       GITHUB_REF: process.env.GITHUB_REF || null,
+      GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY || null,
       GITHUB_RUN_ID: process.env.GITHUB_RUN_ID || null,
       GITHUB_SHA: process.env.GITHUB_SHA || null,
       GITHUB_WORKFLOW: process.env.GITHUB_WORKFLOW || null,
@@ -124,10 +138,13 @@ class APIReporter implements Reporter {
         })
 
         if (response.ok) {
-          const result = await response.json()
-          this.allResults.push(result)
-          if (result.block) {
-            this.blockingResults.push(result)
+          const apiResult = await response.json()
+          this.allResults.push(apiResult)
+          const key = payload.id || payload.test
+          const retry = payload.retry ?? 0
+          const prev = this.blockByTest.get(key)
+          if (!prev || retry >= prev.retry) {
+            this.blockByTest.set(key, { retry, block: !!apiResult.block })
           }
         } else {
           const error = await response.json()

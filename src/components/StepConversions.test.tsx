@@ -5,8 +5,9 @@ import {
   useStepConversionJobs,
 } from '@src/components/StepConversions'
 import { webSafeJoin } from '@src/lib/paths'
-import type { StepConversion } from '@src/lib/stepConversion'
 import type * as ConversionModule from '@src/lib/stepConversion'
+import type { StepConversion } from '@src/lib/stepConversion'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   act,
   fireEvent,
@@ -28,25 +29,33 @@ const mocks = vi.hoisted(() => ({
   verifyNative: vi.fn().mockResolvedValue(undefined),
   repairNative: vi.fn().mockResolvedValue(undefined),
   savePath: vi.fn().mockResolvedValue(undefined),
-  navigate: vi.fn(),
+  openFile: vi.fn().mockResolvedValue(undefined),
   mkdir: vi.fn().mockResolvedValue(undefined),
   writeFile: vi.fn().mockResolvedValue(undefined),
   error: vi.fn(),
 }))
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    projectSession: {
+      openFile: mocks.openFile,
+      storageFor: () => ({
+        batch: (
+          _root: string,
+          run: (
+            operations: Partial<FileOperationsRegistryService>
+          ) => Promise<unknown>
+        ) => run({ createDirectory: mocks.mkdir, createFile: mocks.writeFile }),
+      }),
+    },
     auth: { useToken: () => 'token', useUser: () => ({ id: 'owner' }) },
   }),
 }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({ getModule: vi.fn() }))
 vi.mock('react-hot-toast', () => ({ default: { error: mocks.error } }))
 vi.mock('@src/lib/fs-zds', () => ({
   default: {
     join: (...parts: string[]) => webSafeJoin(parts),
     dirname: (path: string) => path.substring(0, path.lastIndexOf('/')),
-    mkdir: mocks.mkdir,
-    writeFile: mocks.writeFile,
   },
 }))
 vi.mock('@src/lib/stepConversion', async (original) => ({
@@ -448,16 +457,13 @@ describe('background conversion status', () => {
     openStatusPanel()
     expandStepJob()
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
+    await waitFor(() => expect(mocks.openFile).toHaveBeenCalledOnce())
     const path = mocks.savePath.mock.calls[0][1] as string
     expect(path).toMatch(/^\/original-project\/converted-[^/]+\/main.kcl$/)
-    expect(mocks.writeFile).toHaveBeenCalledWith(
-      path,
-      new TextEncoder().encode('width = 10mm')
-    )
-    expect(mocks.navigate).toHaveBeenCalledWith(
-      `/file/${encodeURIComponent(path)}`
-    )
+    expect(mocks.writeFile).toHaveBeenCalledWith(path, 'width = 10mm')
+    expect(mocks.openFile).toHaveBeenCalledWith(path, {
+      projectPath: completed.projectPath,
+    })
   })
   test('opening a saved result again preserves user edits', async () => {
     mocks.jobs = [
@@ -467,7 +473,7 @@ describe('background conversion status', () => {
     openStatusPanel()
     expandStepJob()
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
+    await waitFor(() => expect(mocks.openFile).toHaveBeenCalledOnce())
     expect(mocks.writeFile).not.toHaveBeenCalled()
   })
   test('disk write failure retains the result and lets the user try opening again', async () => {
@@ -482,14 +488,14 @@ describe('background conversion status', () => {
         expect.stringContaining('conversion is retained')
       )
     )
-    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.openFile).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Open KCL' })).toBeEnabled()
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open KCL' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
+    await waitFor(() => expect(mocks.openFile).toHaveBeenCalledOnce())
     expect(mocks.mkdir.mock.calls[0][0]).not.toEqual(
-      mocks.mkdir.mock.calls[2][0]
+      mocks.mkdir.mock.calls[1][0]
     )
   })
 })

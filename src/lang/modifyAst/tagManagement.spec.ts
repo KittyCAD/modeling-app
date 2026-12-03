@@ -1,37 +1,26 @@
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
-import { assertParse, recast, type ArtifactGraph } from '@src/lang/wasm'
-import { err } from '@src/lib/trap'
+import { createLocalName } from '@src/lang/create'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
-import type { Selection } from '@src/machines/modelingSharedTypes'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
+import type {
+  CodeRef,
+  ResolvedGraphSelection,
+} from '@src/lang/std/artifactGraph'
+import { type ArtifactGraph, assertParse, recast } from '@src/lang/wasm'
+import { err } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 const executeCode = async (
   code: string,
@@ -60,35 +49,35 @@ const createSelectionWithFirstMatchingArtifact = async (
   })
 
   // get first artifact of this type
+  if (allArtifactsOfType.length === 0) {
+    return new Error(`No artifacts of type ${artifactType} found`)
+  }
   const firstArtifactsOfType = allArtifactsOfType[0][1]
   if (!firstArtifactsOfType) {
     return new Error(`No artifacts of type ${artifactType} found`)
   }
 
-  // get codeRef
-  let codeRef = null
+  // get codeRef. Segment and edgeCut carry codeRef directly; wall/cap use faceCodeRef.
+  let codeRef: CodeRef | null = null
 
   if (firstArtifactsOfType.type === 'segment') {
     codeRef = firstArtifactsOfType.codeRef
-  } else if (firstArtifactsOfType.type === 'sweepEdge') {
-    // find the parent segment
-    const segment = [...artifactGraph].filter(([, artifact]) => {
-      if (artifact.id !== firstArtifactsOfType.segId) return false
-      return true
-    })
-    if ('codeRef' in segment[0][1]) {
-      codeRef = segment[0][1].codeRef
-    }
+  } else if (firstArtifactsOfType.type === 'edgeCut') {
+    codeRef = (firstArtifactsOfType as { codeRef: CodeRef }).codeRef
+  } else if (
+    firstArtifactsOfType.type === 'wall' ||
+    firstArtifactsOfType.type === 'cap'
+  ) {
+    codeRef = firstArtifactsOfType.faceCodeRef
   }
 
   if (!codeRef) {
     return new Error('No codeRef found for artifact')
   }
 
-  // Create selection from found artifact
-  const selection: Selection = {
+  const selection: ResolvedGraphSelection = {
+    codeRef,
     artifact: firstArtifactsOfType,
-    codeRef: codeRef,
   }
 
   return { selection }
@@ -106,7 +95,7 @@ describe('tagManagement.test.ts', () => {
   //
   // Key functionality tested:
   // - Face tagging: wall faces, cap faces, edgeCut faces (chamfers/fillets)
-  // - Edge tagging: segments, sweep edges
+  // - Edge tagging: segments (sweepEdge was removed from the artifact graph)
   // - Complex scenarios: multi-tag breakup, tag deduplication
   const basicExampleCode = `
 sketch001 = startSketchOn(XY)
@@ -145,7 +134,6 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
           getCommonEdge(faces = [seg01, capEnd001])
         ],
       )`
-
   describe('modifyAstWithTagsForSelection', () => {
     // ----------------------------------------
     // 2D Entities
@@ -167,7 +155,8 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
     // TODO: Add handling for VERTEX selections
 
-    // Handle EDGE selections (commonEdge approach)
+    // Handle EDGE selections (commonEdge approach). Segment and edgeCut are supported;
+    // sweepEdge was removed from the artifact graph (reference-first Face API / selectionsV2).
     it('should tag a segment and capStart using commonEdge approach', async () => {
       const { ast, artifactGraph } = await executeCode(
         basicExampleCode,
@@ -177,10 +166,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       // Find an edge artifact
       const selectionResult = await createSelectionWithFirstMatchingArtifact(
         artifactGraph,
-        'segment' // segment // sweepEdge // edgeCutEdge
-        // adjacent // opposite
+        'segment'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const { selection } = selectionResult
 
       // Apply tagging
@@ -190,7 +178,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         artifactGraph,
         instanceInThisFile
       )
-      if (err(result)) return result
+      if (err(result)) throw result
       const { modifiedAst, exprs: tags } = result
       const newCode = recast(modifiedAst, instanceInThisFile)
 
@@ -199,71 +187,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(newCode).toContain('tag = $seg01')
       expect(newCode).toContain('tagStart = $capStart001')
       expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
-    it('should tag 2 segments using commonEdge approach', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        basicExampleCode,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      // Find an edge artifact
-      const selectionResult = await createSelectionWithFirstMatchingArtifact(
-        artifactGraph,
-        'sweepEdge', // segment // sweepEdge // edgeCutEdge
-        'adjacent' // adjacent // opposite
-      )
-      if (err(selectionResult)) return selectionResult
-      const { selection } = selectionResult
-
-      // Apply tagging
-      const result = modifyAstWithTagsForSelection(
-        ast,
-        selection,
-        artifactGraph,
-        instanceInThisFile
-      )
-      if (err(result)) return result
-      const { modifiedAst, exprs: tags } = result
-      const newCode = recast(modifiedAst, instanceInThisFile)
-
-      // Verify results
-      expect(tags.length).toBe(2) // Should add two tags
-      expect(newCode).toContain('tag = $seg01')
-      expect(newCode).toContain('tag = $seg02')
-      expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
-    it('should tag a segment and capEnd using commonEdge approach', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        basicExampleCode,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      // Find an edge artifact
-      const selectionResult = await createSelectionWithFirstMatchingArtifact(
-        artifactGraph,
-        'sweepEdge', // segment // sweepEdge // edgeCutEdge
-        'opposite' // adjacent // opposite
-      )
-      if (err(selectionResult)) return selectionResult
-      const { selection } = selectionResult
-
-      // Apply tagging
-      const result = modifyAstWithTagsForSelection(
-        ast,
-        selection,
-        artifactGraph,
-        instanceInThisFile
-      )
-      if (err(result)) return result
-      const { modifiedAst, exprs: tags } = result
-      const newCode = recast(modifiedAst, instanceInThisFile)
-
-      // Verify results
-      expect(tags.length).toBe(2) // Should add two tags
-      expect(newCode).toContain('tag = $seg01')
-      expect(newCode).toContain('tagEnd = $capEnd001')
-      expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
+    })
     // Handle EDGE selections (getOpposite/AdjacentEdge approach)
     it('should tag a segment using legacy oppositeAndAdjacentEdges approach for base edge selection', async () => {
       const { ast, artifactGraph } = await executeCode(
@@ -274,10 +198,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       // Find an edge artifact
       const selectionResult = await createSelectionWithFirstMatchingArtifact(
         artifactGraph,
-        'segment' // segment // sweepEdge // edgeCutEdge
-        // adjacent // opposite
+        'segment'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const { selection } = selectionResult
 
       // Apply tagging
@@ -288,7 +211,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         instanceInThisFile,
         ['oppositeAndAdjacentEdges']
       )
-      if (err(result)) return result
+      if (err(result)) throw result
       const { modifiedAst, exprs: tags } = result
       const newCode = recast(modifiedAst, instanceInThisFile)
 
@@ -296,71 +219,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(tags.length).toBe(1) // Should add one tag
       expect(newCode).toContain('tag = $seg01')
       expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
-    it('should tag a segment using legacy oppositeAndAdjacentEdges approach for adjacent edge selection', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        basicExampleCode,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      // Find an edge artifact
-      const selectionResult = await createSelectionWithFirstMatchingArtifact(
-        artifactGraph,
-        'sweepEdge', // segment // sweepEdge // edgeCutEdge
-        'adjacent' // adjacent // opposite
-      )
-      if (err(selectionResult)) return selectionResult
-      const { selection } = selectionResult
-      // Apply tagging
-      const result = modifyAstWithTagsForSelection(
-        ast,
-        selection,
-        artifactGraph,
-        instanceInThisFile,
-        ['oppositeAndAdjacentEdges']
-      )
-      if (err(result)) return result
-      const { modifiedAst, exprs: tags } = result
-      const newCode = recast(modifiedAst, instanceInThisFile)
-
-      // Verify results
-      expect(tags.length).toBe(1) // Should add one tag
-      expect(newCode).toContain('tag = $seg01')
-      expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
-    it('should tag a segment using legacy oppositeAndAdjacentEdges approach for opposite edge selection', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        basicExampleCode,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      // Find an edge artifact
-      const selectionResult = await createSelectionWithFirstMatchingArtifact(
-        artifactGraph,
-        'sweepEdge', // segment // sweepEdge // edgeCutEdge
-        'opposite' // adjacent // opposite
-      )
-      if (err(selectionResult)) return selectionResult
-      const { selection } = selectionResult
-
-      // Apply tagging
-      const result = modifyAstWithTagsForSelection(
-        ast,
-        selection,
-        artifactGraph,
-        instanceInThisFile,
-        ['oppositeAndAdjacentEdges']
-      )
-      if (err(result)) return result
-      const { modifiedAst, exprs: tags } = result
-      const newCode = recast(modifiedAst, instanceInThisFile)
-
-      // Verify results
-      expect(tags.length).toBe(1) // Should add one tag
-      expect(newCode).toContain('tag = $seg01')
-      expect(tags).toBeTruthy() // Tags should be non-empty strings
-    }, 5_000)
-
+    })
     // Handle FACE selections
     it('should tag a wall face by tagging the underlying segment', async () => {
       const { ast, artifactGraph } = await executeCode(
@@ -378,7 +237,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         artifactGraph,
         'wall'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const wallFaceSelection = selectionResult.selection
 
       // Apply tagging
@@ -397,8 +256,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       expect(tags.length).toBe(1)
       expect(newCode).toContain('tag = $seg01')
       expect(tags[0]).toBeTruthy()
-    }, 5_000)
-
+    })
     it('should tag a cap face by tagging the extrusion', async () => {
       const { ast, artifactGraph } = await executeCode(
         basicExampleCode,
@@ -410,7 +268,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         artifactGraph,
         'cap'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const capFaceSelection = selectionResult.selection
 
       // Apply tagging
@@ -432,8 +290,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       const hasTagEnd = newCode.includes('tagEnd = $capEnd001')
       expect(hasTagStart || hasTagEnd).toBe(true)
       expect(tags[0]).toBeTruthy()
-    }, 5_000)
-
+    })
     it('should tag an edgeCut face by tagging the edgeCut expression', async () => {
       const { ast, artifactGraph } = await executeCode(
         boxWithOneTagAndChamfer,
@@ -445,7 +302,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         artifactGraph,
         'edgeCut'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const edgeCutFaceSelection = selectionResult.selection
 
       // Apply tagging
@@ -462,9 +319,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       // Verify results - should tag the chamfer operation (edgeCut expression)
       expect(tags.length).toBe(1)
-      expect(newCode).toContain('tag = $seg02') // The NEW chamfer tag that was added
-      expect(tags[0]).toBe('seg02') // The returned tag should be seg02
-    }, 5_000)
+      expect(newCode).toContain('tag = $chamferFace01')
+      expect(tags[0]).toEqual(createLocalName('chamferFace01'))
+    })
   })
 
   describe('mutateAstWithTagForSketchSegment', () => {
@@ -481,7 +338,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         'edgeCut',
         'chamfer'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const chamferFaceSelection = selectionResult.selection
 
       const result = modifyAstWithTagsForSelection(
@@ -498,9 +355,8 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
 
       // Verify chamfer tagging worked
       expect(tag).toBeTruthy()
-      expect(newCode).toContain('tag = $seg02')
-    }, 5_000)
-
+      expect(newCode).toContain('tag = $chamferFace01')
+    })
     it('should successfully tag a fillet edgeCut', async () => {
       const { ast, artifactGraph } = await executeCode(
         boxWithOneTagAndFillet,
@@ -514,7 +370,7 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         'edgeCut',
         'fillet'
       )
-      if (err(selectionResult)) return selectionResult
+      if (err(selectionResult)) throw selectionResult
       const filletFaceSelection = selectionResult.selection
 
       const result = modifyAstWithTagsForSelection(
@@ -533,9 +389,9 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
         if (!err(newCode)) {
           // Verify fillet tagging worked
           expect(tag).toBeTruthy()
-          expect(newCode).toContain('tag = $seg02')
+          expect(newCode).toContain('tag = $filletFace01')
         }
       }
-    }, 5_000)
+    })
   })
 })

@@ -5,7 +5,8 @@ use indexmap::IndexMap;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
-use kcmc::shared::CutType;
+use kcmc::shared::CutTypeV2;
+use kcmc::shared::EdgeCutVersion;
 use kittycad_modeling_cmds as kcmc;
 use serde::Deserialize;
 use serde::Serialize;
@@ -21,6 +22,7 @@ use crate::execution::ExtrudeSurface;
 use crate::execution::FilletSurface;
 use crate::execution::GeoMeta;
 use crate::execution::KclValue;
+use crate::execution::KclVersion;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Solid;
 use crate::execution::TagIdentifier;
@@ -87,31 +89,131 @@ pub(super) fn validate_unique<T: Eq + std::hash::Hash>(tags: &[(T, SourceRange)]
     Ok(())
 }
 
+pub(super) enum TaggedEdgeInputs {
+    Tags(Vec<(EdgeReference, SourceRange)>),
+    EngineRefs(Vec<kcmc::shared::EdgeSpecifier>),
+}
+
+pub(super) async fn parse_tagged_edge_inputs(
+    edge_refs: Option<Vec<KclValue>>,
+    tags_with_source: Option<Vec<(EdgeReference, SourceRange)>>,
+    solid: Option<&Solid>,
+    exec_state: &mut ExecState,
+    args: &Args,
+    missing_args_message: &str,
+    both_args_message: &str,
+) -> Result<TaggedEdgeInputs, KclError> {
+    match (edge_refs, tags_with_source) {
+        (Some(_), Some(_)) => Err(KclError::new_semantic(KclErrorDetails::new(
+            both_args_message.to_owned(),
+            vec![args.source_range],
+        ))),
+        (Some(edge_refs), None) => {
+            let edge_refs_parsed =
+                super::edge::parse_edge_refs_to_references(edge_refs, solid, exec_state, args).await?;
+            Ok(TaggedEdgeInputs::EngineRefs(edge_refs_parsed))
+        }
+        (None, Some(tags_with_source)) => {
+            validate_unique(&tags_with_source)?;
+            Ok(TaggedEdgeInputs::Tags(tags_with_source))
+        }
+        (None, None) => Err(KclError::new_semantic(KclErrorDetails::new(
+            missing_args_message.to_owned(),
+            vec![args.source_range],
+        ))),
+    }
+}
+
 /// Create fillets on tagged paths.
 pub async fn fillet(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let solid = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec_state)?;
+    let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec_state)?;
     let radius: TyF64 = args.get_kw_arg("radius", &RuntimeType::length(), exec_state)?;
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
-    let tags = args.kw_arg_edge_array_and_source("tags")?;
     let tag = args.get_kw_arg_opt("tag", &RuntimeType::tag_decl(), exec_state)?;
     let legacy_csg: Option<bool> = args.get_kw_arg_opt("legacyMethod", &RuntimeType::bool(), exec_state)?;
     let csg_algorithm = CsgAlgorithm::legacy(legacy_csg.unwrap_or_default());
+    let edge_cut_number: Option<u32> = args.get_kw_arg_opt("version", &RuntimeType::count(), exec_state)?;
+    let tangent_chain: Option<bool> = args.get_kw_arg_opt("tangentChain", &RuntimeType::bool(), exec_state)?;
+    let tangent_chain = tangent_chain.unwrap_or(exec_state.kcl_version() >= KclVersion::V3Preview);
+    let edge_cut_version: EdgeCutVersion = edge_cut_number
+        .map(|num| {
+            num.try_into().map_err(|()| {
+                KclError::new_semantic(KclErrorDetails::new(
+                    format!("{} is not a version of the Zoo edge cut algorithm", num),
+                    vec![args.source_range],
+                ))
+            })
+        })
+        .transpose()?
+        .unwrap_or_else(|| default_edge_cut_version(exec_state.kcl_version()));
 
-    // Run the function.
-    validate_unique(&tags)?;
-    let tags: Vec<EdgeReference> = tags.into_iter().map(|item| item.0).collect();
-    let value = inner_fillet(solid, radius, tags, tolerance, csg_algorithm, tag, exec_state, args).await?;
-    Ok(KclValue::Solid { value })
+    // Edge specifiers are object-shaped payloads, so there is no narrow RuntimeType for them yet.
+    // Keep this broad at the boundary and validate the shape in parse_tagged_edge_inputs.
+    let edge_refs: Option<Vec<KclValue>> = args.get_kw_arg_opt("edges", &RuntimeType::any_array(), exec_state)?;
+    let tags = args.kw_arg_edge_array_and_source_opt("tags")?;
+
+    let edge_inputs = parse_tagged_edge_inputs(
+        edge_refs,
+        tags,
+        Some(solid.as_ref()),
+        exec_state,
+        &args,
+        "You must provide either 'tags' or 'edges' to fillet edges",
+        "You must provide either 'tags' or 'edges' to fillet edges, not both",
+    )
+    .await?;
+
+    match edge_inputs {
+        TaggedEdgeInputs::EngineRefs(edge_refs) => {
+            let params = FilletEdgeRefParams {
+                radius,
+                tolerance,
+                csg_algorithm,
+                edge_cut_version,
+                tangent_chain,
+                tag,
+            };
+            let value = inner_fillet_with_engine_refs(solid, edge_refs, params, exec_state, args).await?;
+            Ok(KclValue::Solid { value })
+        }
+        TaggedEdgeInputs::Tags(tags) => {
+            let value = inner_fillet(
+                solid,
+                radius,
+                tags,
+                tolerance,
+                csg_algorithm,
+                tag,
+                edge_cut_version,
+                tangent_chain,
+                exec_state,
+                args,
+            )
+            .await?;
+            Ok(KclValue::Solid { value })
+        }
+    }
+}
+
+/// What version of the fillet/chamfer algorithm should this KCL version use?
+pub(super) fn default_edge_cut_version(kcl_version: KclVersion) -> EdgeCutVersion {
+    if kcl_version <= KclVersion::V2 {
+        EdgeCutVersion::V1
+    } else {
+        EdgeCutVersion::V2
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn inner_fillet(
     solid: Box<Solid>,
     radius: TyF64,
-    tags: Vec<EdgeReference>,
+    tags: Vec<(EdgeReference, SourceRange)>,
     tolerance: Option<TyF64>,
     csg_algorithm: CsgAlgorithm,
     tag: Option<TagNode>,
+    edge_cut_version: EdgeCutVersion,
+    tangent_chain: bool,
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Box<Solid>, KclError> {
@@ -133,16 +235,37 @@ async fn inner_fillet(
     }
 
     let mut solid = solid.clone();
-    let edge_ids = tags
-        .into_iter()
-        .map(|edge_tag| edge_tag.get_all_engine_ids(exec_state, &args))
-        .try_fold(Vec::new(), |mut acc, item| match item {
-            Ok(ids) => {
-                acc.extend(ids);
-                Ok(acc)
+    let mut edge_ids = Vec::new();
+    let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
+    for (edge_ref, source_range) in &tags {
+        let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
+        edge_ids.extend(ids.iter().copied());
+        let tag_identifier = match edge_ref {
+            EdgeReference::Tag(t) => t.value.clone(),
+            EdgeReference::Uuid(_) => String::new(),
+        };
+        for edge_id in ids {
+            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
+                && let [a, b] = face_ids.as_slice()
+            {
+                if !tag_identifier.is_empty() {
+                    tag_entries.push(crate::execution::DirectTagFilletTagEntry {
+                        tag_identifier: tag_identifier.clone(),
+                        edge_id,
+                        face_ids: [*a, *b],
+                    });
+                } else {
+                    exec_state.record_edge_refactor_meta_from_pending(edge_id, *source_range, [*a, *b]);
+                }
             }
-            Err(e) => Err(e),
-        })?;
+        }
+    }
+    if !tag_entries.is_empty() {
+        exec_state.record_direct_tag_fillet_meta(crate::execution::DirectTagFilletMeta {
+            call_source_range: args.source_range,
+            tags: tag_entries,
+        });
+    }
 
     let id = exec_state.next_uuid();
     let mut extra_face_ids = Vec::new();
@@ -151,20 +274,27 @@ async fn inner_fillet(
         extra_face_ids.push(exec_state.next_uuid());
     }
     exec_state
-        .batch_end_cmd(
+        .batch_edge_cut_cmd(
             ModelingCmdMeta::from_args_id(exec_state, &args, id),
             ModelingCmd::from(
-                mcmd::Solid3dFilletEdge::builder()
+                mcmd::Solid3dCutEdges::builder()
                     .use_legacy(csg_algorithm.is_legacy())
                     .edge_ids(edge_ids.clone())
                     .extra_face_ids(extra_face_ids)
                     .strategy(Default::default())
                     .object_id(solid.id)
-                    .radius(LengthUnit(radius.to_mm()))
+                    .version(edge_cut_version)
+                    .tangent_chain(tangent_chain)
                     .tolerance(LengthUnit(
-                        tolerance.as_ref().map(|t| t.to_mm()).unwrap_or(DEFAULT_TOLERANCE_MM),
+                        tolerance
+                            .as_ref()
+                            .map(|t| t.unwrap_to_mm())
+                            .unwrap_or(DEFAULT_TOLERANCE_MM),
                     ))
-                    .cut_type(CutType::Fillet)
+                    .cut_type(CutTypeV2::Fillet {
+                        radius: LengthUnit(radius.unwrap_to_mm()),
+                        second_length: None,
+                    })
                     .build(),
             ),
         )
@@ -192,9 +322,246 @@ async fn inner_fillet(
     Ok(solid)
 }
 
+struct FilletEdgeRefParams {
+    radius: TyF64,
+    tolerance: Option<TyF64>,
+    csg_algorithm: CsgAlgorithm,
+    edge_cut_version: EdgeCutVersion,
+    tangent_chain: bool,
+    tag: Option<TagNode>,
+}
+
+async fn inner_fillet_with_engine_refs(
+    solid: Box<Solid>,
+    edge_references: Vec<kcmc::shared::EdgeSpecifier>,
+    params: FilletEdgeRefParams,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Box<Solid>, KclError> {
+    if edge_references.is_empty() {
+        return Err(KclError::new_semantic(KclErrorDetails {
+            source_ranges: vec![args.source_range],
+            message: "You must provide at least one edge".to_owned(),
+            backtrace: Default::default(),
+        }));
+    }
+
+    if params.tag.is_some() && edge_references.len() > 1 {
+        return Err(KclError::new_type(KclErrorDetails {
+            message: "You can only tag one edge at a time with a tagged fillet. Either delete the tag for the fillet fn if you don't need it OR separate into individual fillet functions for each edge.".to_string(),
+            source_ranges: vec![args.source_range],
+            backtrace: Default::default(),
+        }));
+    }
+
+    let mut solid = solid.clone();
+
+    let id = exec_state.next_uuid();
+    let num_extra_ids = edge_references.len().saturating_sub(1);
+    let mut extra_face_ids = Vec::with_capacity(num_extra_ids);
+    for _ in 0..num_extra_ids {
+        extra_face_ids.push(exec_state.next_uuid());
+    }
+
+    exec_state
+        .batch_edge_cut_cmd(
+            ModelingCmdMeta::from_args_id(exec_state, &args, id),
+            ModelingCmd::from(
+                mcmd::Solid3dCutEdgeReferences::builder()
+                    .object_id(solid.id)
+                    .edges_references(edge_references.clone())
+                    .cut_type(CutTypeV2::Fillet {
+                        radius: LengthUnit(params.radius.unwrap_to_mm()),
+                        second_length: None,
+                    })
+                    .tolerance(LengthUnit(
+                        params
+                            .tolerance
+                            .as_ref()
+                            .map(|t| t.unwrap_to_mm())
+                            .unwrap_or(DEFAULT_TOLERANCE_MM),
+                    ))
+                    .strategy(Default::default())
+                    .extra_face_ids(extra_face_ids)
+                    .use_legacy(params.csg_algorithm.is_legacy())
+                    .version(params.edge_cut_version)
+                    .tangent_chain(params.tangent_chain)
+                    .build(),
+            ),
+        )
+        .await?;
+
+    solid.pending_edge_cut_ids.push(id);
+
+    if let Some(ref tag) = params.tag {
+        solid.value.push(ExtrudeSurface::Fillet(FilletSurface {
+            face_id: id,
+            tag: Some(tag.clone()),
+            geo_meta: GeoMeta {
+                id,
+                metadata: args.source_range.into(),
+            },
+        }));
+    }
+
+    Ok(solid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::execution::ExecTestResults;
+    use crate::execution::parse_execute;
+
+    /// Test what version of fillet each KCL version uses by default.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn fillet_default_depends_on_kcl_version() {
+        assert_eq!(emitted_fillet_version("1.0", None).await, EdgeCutVersion::V1);
+        assert_eq!(emitted_fillet_version("2.0", None).await, EdgeCutVersion::V1);
+        assert_eq!(
+            emitted_fillet_version("\"3.0-preview\"", None).await,
+            EdgeCutVersion::V2
+        );
+    }
+
+    /// If the user chooses a fillet algorithm version, KCL should respect it,
+    /// and not use that KCL version's default fillet algorithm version.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn explicit_fillet_version_overrides_kcl_default() {
+        assert_eq!(emitted_fillet_version("2.0", Some(2)).await, EdgeCutVersion::V2);
+    }
+
+    /// KCL 3.0 removed `fillet(version = )`. Passing it is reported like any
+    /// other unknown argument, and the default algorithm is used.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn fillet_version_is_removed_in_kcl_3() {
+        let result = run_fillet("\"3.0-preview\"", Some(1)).await;
+        assert!(
+            result
+                .issues()
+                .iter()
+                .any(|issue| {
+                    issue.message
+                        == "`version` is not an argument of `fillet`; it was removed in KCL 3.0, but this program uses KCL 3.0-preview"
+                }),
+            "issues: {:#?}",
+            result.issues()
+        );
+        assert_eq!(emitted_cut_edges_version(&result), EdgeCutVersion::V2);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn tangent_chain_requires_kcl_3_and_is_sent_to_engine() {
+        let body = r#"
+profile = sketch(on = XY) {
+  edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+  edge2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 10mm])
+  edge3 = line(start = [var 10mm, var 10mm], end = [var 0mm, var 10mm])
+  edge4 = line(start = [var 0mm, var 10mm], end = [var 0mm, var 0mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge1.start])
+}
+profileRegion = region(point = [5mm, 5mm], sketch = profile)
+solid = extrude(profileRegion, length = 10mm, tagEnd = $top)
+fillet(solid, tags = [getCommonEdge(faces = [profileRegion.tags.edge1, top])], radius = 1mm, tangentChain = true)
+"#;
+
+        let result = parse_execute(&format!("@settings(kclVersion = 2.0)\n{body}"))
+            .await
+            .unwrap();
+        assert!(result.issues().iter().any(|issue| {
+            issue.message
+                == "`tangentChain` is not an argument of `fillet`; it was added in KCL 3.0, but this program uses KCL 2.0"
+        }));
+
+        let result = parse_execute(&format!("@settings(kclVersion = \"3.0-preview\")\n{body}"))
+            .await
+            .unwrap();
+        let tangent_chain = result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|artifact_command| match &artifact_command.command {
+                ModelingCmd::Solid3dCutEdges(command) => Some(command.tangent_chain),
+                _ => None,
+            })
+            .expect("fillet should emit a Solid3dCutEdges command");
+        assert!(tangent_chain);
+
+        let default_body = body.replace(", tangentChain = true", "");
+        let result = parse_execute(&format!("@settings(kclVersion = \"3.0-preview\")\n{default_body}"))
+            .await
+            .unwrap();
+        let tangent_chain = result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|artifact_command| match &artifact_command.command {
+                ModelingCmd::Solid3dCutEdges(command) => Some(command.tangent_chain),
+                _ => None,
+            })
+            .expect("fillet should emit a Solid3dCutEdges command");
+        assert!(tangent_chain, "tangentChain should default to true after KCL 2");
+
+        let disabled_body = body.replace("tangentChain = true", "tangentChain = false");
+        let result = parse_execute(&format!("@settings(kclVersion = \"3.0-preview\")\n{disabled_body}"))
+            .await
+            .unwrap();
+        let tangent_chain = result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|artifact_command| match &artifact_command.command {
+                ModelingCmd::Solid3dCutEdges(command) => Some(command.tangent_chain),
+                _ => None,
+            })
+            .expect("fillet should emit a Solid3dCutEdges command");
+        assert!(!tangent_chain, "an explicit false should override the default");
+    }
+
+    /// For a given KCL version, and optional `fillet(version = )` version,
+    /// show what fillet algorithm version the runtime sent to the engine.
+    async fn emitted_fillet_version(kcl_version: &str, explicit_version: Option<u32>) -> EdgeCutVersion {
+        emitted_cut_edges_version(&run_fillet(kcl_version, explicit_version).await)
+    }
+
+    /// Fillet one edge of a box under the given KCL version, optionally
+    /// passing `fillet(version = )`.
+    async fn run_fillet(kcl_version: &str, explicit_version: Option<u32>) -> ExecTestResults {
+        let version_arg = explicit_version
+            .map(|version| format!(", version = {version}"))
+            .unwrap_or_default();
+        let code = format!(
+            r#"@settings(kclVersion = {kcl_version}, experimentalFeatures = allow)
+
+profile = sketch(on = XY) {{
+  edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+  edge2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 10mm])
+  edge3 = line(start = [var 10mm, var 10mm], end = [var 0mm, var 10mm])
+  edge4 = line(start = [var 0mm, var 10mm], end = [var 0mm, var 0mm])
+  coincident([edge1.end, edge2.start])
+  coincident([edge2.end, edge3.start])
+  coincident([edge3.end, edge4.start])
+  coincident([edge4.end, edge1.start])
+}}
+profileRegion = region(point = [5mm, 5mm], sketch = profile)
+solid = extrude(profileRegion, length = 10mm, tagEnd = $top)
+fillet(solid, tags = [getCommonEdge(faces = [profileRegion.tags.edge1, top])], radius = 1mm{version_arg})
+"#
+        );
+        parse_execute(&code).await.unwrap()
+    }
+
+    /// The fillet algorithm version the runtime sent to the engine.
+    fn emitted_cut_edges_version(result: &ExecTestResults) -> EdgeCutVersion {
+        result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|artifact_command| match &artifact_command.command {
+                ModelingCmd::Solid3dCutEdges(command) => Some(command.version),
+                _ => None,
+            })
+            .expect("fillet should emit a Solid3dCutEdges command")
+    }
 
     #[test]
     fn test_validate_unique() {

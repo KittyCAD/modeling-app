@@ -1,9 +1,9 @@
 import type { CallExpressionKw, SourceRange } from '@src/lang/wasm'
+import type { BaseUnit, RgbaColor } from '@src/lib/settings/settingsTypes'
 import type { AsyncFn } from '@src/lib/types'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { v4 } from 'uuid'
 import type { AnyMachineSnapshot } from 'xstate'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type { BaseUnit, RgbaColor } from '@src/lib/settings/settingsTypes'
 
 export const uuidv4 = v4
 
@@ -54,7 +54,7 @@ export function allLabels(callExpression: CallExpressionKw): string[] {
 /**
  * A safer type guard for arrays since the built-in Array.isArray() asserts `any[]`.
  */
-export function isArray(val: any): val is unknown[] {
+export function isArray(val: unknown): val is readonly unknown[] {
   // eslint-disable-next-line no-restricted-syntax
   return Array.isArray(val)
 }
@@ -120,7 +120,7 @@ export function clamp(value: number, min: number, max: number): number {
 
 /**
  * Calculates the angle in degrees between two vectors in 2D.
- * The angle is normalized to the range [-180, 180].
+ * The angle is normalized to the range (-180, 180].
  *
  * @param a The first vector as a tuple [x, y].
  * @param b The second vector as a tuple [x, y].
@@ -129,6 +129,9 @@ export function clamp(value: number, min: number, max: number): number {
 export function getAngle(a: [number, number], b: [number, number]): number {
   const x = b[0] - a[0]
   const y = b[1] - a[1]
+  // Note that this normalization is only meaningful in edge-cases and could
+  // potentially be removed.
+  // It turns -180 into 180, so makes the output [-180, 180] -> (-180, 180].
   return normaliseAngle((Math.atan2(y, x) * 180) / Math.PI)
 }
 
@@ -143,42 +146,6 @@ export function getAngle(a: [number, number], b: [number, number]): number {
 export function normaliseAngle(angle: number): number {
   const result = ((angle % 360) + 360) % 360
   return result > 180 ? result - 360 : result
-}
-
-/**
- * Computes the directed angular distance from startAngle to endAngle
- * in radians, going either CCW or CW.
- *
- * Notes:
- * - If startAngle === endAngle, the result is 0 for both directions (not 2π).
- * - Inputs are typically within [-π, π], but any value work,
- *
- * @param startAngle - Start angle in radians.
- * @param endAngle - End angle in radians.
- * @param ccw - If true, measure the CCW distance from start to end. If false, measure CW.
- * @returns Angular distance in radians in the range [0, 2π).
- *
- * @example
- * getAngleDiff(0, Math.PI / 2, true)  => Math.PI / 2
- * getAngleDiff(0, Math.PI / 2, false) => 3 * Math.PI / 2
- * getAngleDiff(0.1, -0.1, true)       => 2 * Math.PI - 0.2
- * getAngleDiff(0.1, -0.1, false)      => 0.2
- * getAngleDiff(-0.1, 0.1, true)       => 0.2
- */
-export function getAngleDiff(
-  startAngle: number,
-  endAngle: number,
-  ccw: boolean
-) {
-  const TWO_PI = Math.PI * 2
-
-  let d = endAngle - startAngle
-
-  // Wrap into [0, 2π)
-  d = ((d % TWO_PI) + TWO_PI) % TWO_PI
-
-  // If going CW, take the other way around (but still wrap into [0, 2π))
-  return ccw ? d : (TWO_PI - d) % TWO_PI
 }
 
 export function throttle<T>(
@@ -199,6 +166,14 @@ export function throttle<T>(
     latestArgs = args
 
     if (!latestTimestamp || currentTimestamp - latestTimestamp >= wait) {
+      // The wait is over
+
+      if (timeout) {
+        // The wait is over but a delayed call is still pending. That would
+        // send these same args a second time, so cancel it.
+        clearTimeout(timeout)
+        timeout = null
+      }
       latestTimestamp = currentTimestamp
       func(latestArgs)
     } else if (!timeout) {
@@ -213,10 +188,25 @@ export function throttle<T>(
 export function deferredCallback<T>(func: (args: T) => any, wait: number) {
   let timeout: ReturnType<typeof setTimeout> | null
   let latestArgs: T
+  let running: Promise<void> | null = null
+
+  function invoke() {
+    timeout = null
+    const invocation = Promise.resolve(func(latestArgs)).then(() => undefined)
+    running = invocation
+    void invocation.then(
+      () => {
+        if (running === invocation) running = null
+      },
+      () => {
+        if (running === invocation) running = null
+      }
+    )
+    return invocation
+  }
 
   function later() {
-    timeout = null
-    func(latestArgs)
+    void invoke()
   }
 
   function deferred(args: T) {
@@ -225,6 +215,18 @@ export function deferredCallback<T>(func: (args: T) => any, wait: number) {
       clearTimeout(timeout)
     }
     timeout = setTimeout(later, wait)
+  }
+
+  deferred.flush = async () => {
+    while (running || timeout) {
+      if (running) {
+        await running
+        continue
+      }
+
+      clearTimeout(timeout as ReturnType<typeof setTimeout>)
+      await invoke()
+    }
   }
 
   return deferred
@@ -254,8 +256,8 @@ export function toSync<F extends AsyncFn<F>>(
 }
 
 export function getNormalisedCoordinates(
-  e: PointerEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
-  elVideo: HTMLVideoElement,
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
+  elVideo: Pick<HTMLElement, 'getBoundingClientRect'>,
   streamDimensions: {
     width: number
     height: number
@@ -342,15 +344,6 @@ export function platform(): Platform {
   return ''
 }
 
-export function isReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    // TODO/Note I (Kurt) think '(prefers-reduced-motion: reduce)' and '(prefers-reduced-motion)' are equivalent, but not 100% sure
-    window.matchMedia('(prefers-reduced-motion)').matches
-  )
-}
-
 /**
  * Get the list of delete key names for the current platform.
  * Backspace only on macOS as Windows and Linux have dedicated Delete key.
@@ -399,8 +392,7 @@ export function baseUnitToMm(baseUnit: BaseUnit): number {
       return 914.4
   }
 
-  const _exhaustiveCheck: never = baseUnit
-  console.error(`Unsupported base unit: ${String(_exhaustiveCheck)}`)
+  console.error(`Unsupported base unit: ${String(baseUnit)}`)
   return Number.NaN
 }
 
@@ -804,4 +796,15 @@ export function hexToRgba(hex: string): RgbaColor | null {
     b: b / 255,
     a: 1,
   }
+}
+
+/** Increment a per-key counter, starting missing keys at zero. */
+export function incrementMapCounter<Key>(counts: Map<Key, number>, key: Key) {
+  return counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+/** Register a listener and return its disposer. */
+export function subscribeToSet<T>(listeners: Set<T>, listener: T) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }

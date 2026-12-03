@@ -1,35 +1,51 @@
 // Walkie Talkie Antenna
 // Antenna for the walkie talkie assembly
 
-// Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
 
-// Import parameters
-import antennaLength, antennaBaseWidth, antennaBaseHeight, antennaTopWidth, antennaTopHeight from "parameters.kcl"
+import antennaLength from "parameters.kcl"
 
-// Create the antenna base sketch
-antennaBaseSketch = startSketchOn(XY)
-  |> startProfile(at = [
-       -antennaBaseWidth / 2,
-       antennaBaseHeight / 2
-     ])
-  |> line(end = [antennaBaseWidth, 0])
-  |> line(end = [0, -antennaBaseHeight])
-  |> line(end = [-antennaBaseWidth, 0])
-  |> close()
+antennaBaseSketch = sketch(on = XY) {
+  line1 = line(start = [var -0.25in, var 0.125in], end = [var 0.25in, var 0.125in])
+  line2 = line(start = [var 0.25in, var 0.125in], end = [var 0.25in, var -0.125in])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 0.25in, var -0.125in], end = [var -0.25in, var -0.125in])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -0.25in, var -0.125in], end = [var -0.25in, var 0.125in])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  horizontal(line1)
+  vertical(line2)
+  horizontal(line3)
+  vertical(line4)
+}
 
-// Create the antenna top sketch
 loftPlane = offsetPlane(XY, offset = antennaLength)
-antennaTopSketch = startSketchOn(loftPlane)
-  |> startProfile(at = [
-       -(antennaBaseWidth - antennaTopWidth) / 2,
-       (antennaBaseHeight - antennaTopHeight) / 2
-     ])
-  |> xLine(length = antennaTopWidth)
-  |> yLine(length = -antennaTopHeight)
-  |> xLine(length = -antennaTopWidth)
-  |> close()
+antennaTopSketch = sketch(on = loftPlane) {
+  line1 = line(start = [var -0.125in, var 0.0625in], end = [var 0.125in, var 0.0625in])
+  line2 = line(start = [var 0.125in, var 0.0625in], end = [var 0.125in, var -0.0625in])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 0.125in, var -0.0625in], end = [var -0.125in, var -0.0625in])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var -0.125in, var -0.0625in], end = [var -0.125in, var 0.0625in])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  horizontal(line1)
+  vertical(line2)
+  horizontal(line3)
+  vertical(line4)
+}
 
-// Create the antenna using a loft
-loft([antennaBaseSketch, antennaTopSketch])
+antennaBaseRegion = region(segments = [
+  antennaBaseSketch.line1,
+  antennaBaseSketch.line2
+])
+antennaTopRegion = region(segments = [
+  antennaTopSketch.line1,
+  antennaTopSketch.line2
+])
+antenna = loft([antennaBaseRegion, antennaTopRegion])
   |> appearance(color = "#000000")
+hide([antennaBaseSketch, antennaTopSketch])
+
+antenna

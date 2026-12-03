@@ -33,43 +33,9 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -129,46 +95,15 @@ description: Artifact commands manhole-cover.kcl
           },
           "radius": 288.925,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -188,23 +123,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -295.01904003716055,
-            "y": 421.33085398004283,
+            "x": -150.8900420371686,
+            "y": 204.42239778004077,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -217,17 +145,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -145.6884265559255,
-            "y": 208.064608150872
+            "x": -145.6884265559144,
+            "y": 208.06460815087598
           },
-          "radius": 6.35,
+          "radius": 6.350000000019119,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -145.00000000005414
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.99999999992235
           },
           "relative": false
         }
@@ -242,11 +170,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 295.01904003716055,
-            "y": -421.3308539800429,
+            "x": 154.5322289624576,
+            "y": -209.6240354583296,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -259,51 +187,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 149.33061348123502,
-            "y": -213.2662458291709
+            "x": 149.3306134812288,
+            "y": -213.26624582916477
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007733
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -323,23 +220,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -287.0644525872697,
-            "y": 409.9705257690254,
+            "x": -196.4147481872694,
+            "y": 164.264997369018,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -352,17 +242,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -191.21313270603466,
-            "y": 167.90720773985458
+            "x": -191.2131327060406,
+            "y": 167.9072077398532
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -144.9999999999227
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.9999999999227
           },
           "relative": false
         }
@@ -377,11 +267,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 287.06445258726967,
-            "y": -409.9705257690254,
+            "x": 101.05293536245759,
+            "y": -238.42110765832962,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -394,51 +284,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 95.85131988123504,
-            "y": -242.06331802917083
+            "x": 95.85131988122879,
+            "y": -242.0633180291648
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007733
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -458,23 +317,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -261.0153640150997,
-            "y": 372.768571847232,
+            "x": -232.719611615091,
+            "y": 110.94029184724279,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -487,17 +339,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -227.5179961338646,
-            "y": 114.58250221806117
+            "x": -227.51799613386217,
+            "y": 114.58250221805258
           },
-          "radius": 6.35,
+          "radius": 6.349999999983758,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -145.00000000011056
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.9999999999225
           },
           "relative": false
         }
@@ -512,11 +364,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 261.01536401509964,
-            "y": -372.768571847232,
+            "x": 38.6989833624576,
+            "y": -254.54385925832958,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -529,51 +381,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 33.497367881235036,
-            "y": -258.18606962917085
+            "x": 33.4973678812288,
+            "y": -258.18606962916476
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007733
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -593,23 +414,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -211.0588065688072,
-            "y": 301.42321390661135,
+            "x": -257.1538883688172,
+            "y": 40.662648306621,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -622,17 +436,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -251.9522728875721,
-            "y": 44.304858677440535
+            "x": -251.95227288756297,
+            "y": 44.30485867743079
           },
-          "radius": 6.35,
+          "radius": 6.350000000004571,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -145.00000000024195
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.99999999992247
           },
           "relative": false
         }
@@ -647,11 +461,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 211.05880656880714,
-            "y": -301.4232139066114,
+            "x": -35.6918508375424,
+            "y": -253.4761448583296,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -664,51 +478,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -40.89346631876495,
-            "y": -257.1183552291709
+            "x": -40.893466318771196,
+            "y": -257.11835522916476
           },
-          "radius": 6.35,
+          "radius": 6.349999999998316,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.0000000000773
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -728,23 +511,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -287.0644525872697,
-            "y": 409.9705257690254,
+            "x": -97.58045258726939,
+            "y": 233.465925769018,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -757,17 +533,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -92.37883710603465,
-            "y": 237.1081361398546
+            "x": -92.37883710604059,
+            "y": 237.1081361398532
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -144.9999999999227
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.9999999999227
           },
           "relative": false
         }
@@ -782,11 +558,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 287.06445258726967,
-            "y": -409.9705257690254,
+            "x": 199.88723096245758,
+            "y": -169.2201792583296,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -799,51 +575,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 194.68561548123503,
-            "y": -172.86238962917085
+            "x": 194.68561548122878,
+            "y": -172.8623896291648
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007733
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -863,23 +608,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -261.0153640150997,
-            "y": 372.768571847232,
+            "x": -35.056964015091,
+            "y": 249.3448918472428,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -892,17 +630,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -29.855348533864596,
-            "y": 252.9871022180611
+            "x": -29.8553485338622,
+            "y": 252.98710221805257
           },
-          "radius": 6.35,
+          "radius": 6.349999999983741,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -145.00000000011042
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.9999999999227
           },
           "relative": false
         }
@@ -917,11 +655,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 261.01536401509964,
-            "y": -372.768571847232,
+            "x": 236.3616309624576,
+            "y": -116.13925925832959,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -934,51 +672,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 231.16001548123506,
-            "y": -119.78146962917093
+            "x": 231.16001548122878,
+            "y": -119.78146962916479
           },
-          "radius": 6.35,
+          "radius": 6.34999999999833,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007721
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.99999999992238
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -998,23 +705,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -211.0588065688072,
-            "y": 301.42321390661135,
+            "x": 39.3369334311828,
+            "y": 248.26863390662098,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1027,17 +727,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 44.538548912427906,
-            "y": 251.9108442774405
+            "x": 44.538548912436994,
+            "y": 251.91084427743075
           },
-          "radius": 6.35,
+          "radius": 6.3500000000045445,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -145.00000000024187
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -324.9999999999224
           },
           "relative": false
         }
@@ -1052,11 +752,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 211.05880656880714,
-            "y": -301.4232139066114,
+            "x": 260.7989709624576,
+            "y": -45.8701592583296,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1069,51 +769,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 255.59735548123504,
-            "y": -49.512369629170905
+            "x": 255.59735548122876,
+            "y": -49.512369629164795
           },
-          "radius": 6.35,
+          "radius": 6.3499999999983325,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007724
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.99999999992255
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -1133,23 +802,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -108.49999006285184,
-            "y": 154.95404453980106,
+            "x": -255.29187326285737,
+            "y": -67.1700222601948,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1162,17 +824,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -250.09025778161674,
-            "y": -63.52781188936979
+            "x": -250.0902577816286,
+            "y": -63.5278118893596
           },
-          "radius": 6.35,
+          "radius": 6.349999999998293,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -144.99999999992255
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -325.0000000002419
           },
           "relative": false
         }
@@ -1187,11 +849,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 108.49999006285182,
-            "y": -154.95404453980106,
+            "x": -136.38865223754237,
+            "y": -214.8396460583296,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1204,51 +866,20 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -141.59026771876492,
-            "y": -218.48185642917088
+            "x": -141.59026771877117,
+            "y": -218.4818564291648
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007733
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999227
           },
           "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -1268,23 +899,16 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "line",
           "end": {
-            "x": -108.49999006285184,
-            "y": 154.95404453980106,
+            "x": 140.0313899371426,
+            "y": 209.63770453980518,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1297,17 +921,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 145.23300541838327,
-            "y": 213.2799149106302
+            "x": 145.2330054183714,
+            "y": 213.27991491064037
           },
-          "radius": 6.35,
+          "radius": 6.34999999999831,
           "start": {
             "unit": "degrees",
-            "value": 215.0
+            "value": -144.9999999999227
           },
           "end": {
             "unit": "degrees",
-            "value": 35.0
+            "value": -325.00000000024187
           },
           "relative": false
         }
@@ -1322,11 +946,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 108.49999006285182,
-            "y": -154.95404453980106,
+            "x": 258.9346109624576,
+            "y": 61.96808074167039,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1339,17 +963,17 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 253.7329954812351,
-            "y": 58.325870370829115
+            "x": 253.73299548122878,
+            "y": 58.3258703708352
           },
-          "radius": 6.35,
+          "radius": 6.34999999999833,
           "start": {
             "unit": "degrees",
-            "value": 35.0
+            "value": 35.00000000007721
           },
           "end": {
             "unit": "degrees",
-            "value": -145.0
+            "value": -144.9999999999225
           },
           "relative": false
         }
@@ -1359,170 +983,13 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
-        "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1547,11 +1014,9 @@ description: Artifact commands manhole-cover.kcl
       "command": {
         "type": "extrude",
         "target": "[uuid]",
-        "distance": 22.224999999999998,
+        "distance": 44.449999999999996,
         "faces": null,
-        "opposite": {
-          "Other": 22.224999999999998
-        },
+        "opposite": "Symmetric",
         "extrude_method": "merge",
         "body_type": "solid"
       }
@@ -1618,20 +1083,6 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -1689,11 +1140,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 50.8,
-            "y": 0.0,
+            "x": 25.4,
+            "y": 24.764999999999997,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1706,11 +1157,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -28.575,
+            "x": 25.4,
+            "y": -3.8099999999999996,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1723,11 +1174,11 @@ description: Artifact commands manhole-cover.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -50.8,
-            "y": 0.0,
+            "x": -25.4,
+            "y": -3.8099999999999996,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1735,8 +1186,30 @@ description: Artifact commands manhole-cover.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -25.4,
+            "y": 24.764999999999997,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1814,6 +1287,24 @@ description: Artifact commands manhole-cover.kcl
         ],
         "separate_bodies": false,
         "tolerance": 0.0000001
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     }
   ]

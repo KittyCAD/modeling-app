@@ -7,7 +7,10 @@ layout: manual
 
 KCL types. This module contains fundamental types like `number`, `string`, `Solid`, and `Sketch`. 
 
-Types can (optionally) be used to describe a function's arguments and returned value. They are checked when a program runs and can help avoid errors. They are also useful to help document what a function does. 
+Types can (optionally) be used to describe a function's arguments and returned value. They are checked
+when a program runs and can help avoid errors. They are also useful to help document what a function
+does.
+
 
 
 
@@ -39,6 +42,7 @@ Types can (optionally) be used to describe a function's arguments and returned v
 * [`in`](/docs/kcl-std/types/std-types-in)
 * [`m`](/docs/kcl-std/types/std-types-m)
 * [`mm`](/docs/kcl-std/types/std-types-mm)
+* [`never`](/docs/kcl-std/types/std-types-never)
 * [`none`](/docs/kcl-std/types/std-types-none)
 * [`number`](/docs/kcl-std/types/std-types-number)
 * [`rad`](/docs/kcl-std/types/std-types-rad)

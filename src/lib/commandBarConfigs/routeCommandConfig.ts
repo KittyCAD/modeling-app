@@ -1,14 +1,16 @@
 import type { Location, NavigateFunction } from 'react-router-dom'
 
 import type { Command } from '@src/lib/commandTypes'
-import { PATHS } from '@src/lib/paths'
+import { PATHS, webSafeJoin } from '@src/lib/paths'
 
 export function createRouteCommands(
   navigate: NavigateFunction,
   location: Location,
-  filePath: string
+  filePath: string,
+  scopes: Command['scopes']
 ) {
   const RouteTelemetryCommand: Command = {
+    scopes,
     name: 'Go to Telemetry',
     displayName: `Go to Telemetry`,
     description: 'View the Telemetry metrics',
@@ -16,14 +18,16 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = location.pathname.includes(PATHS.FILE)
-        ? filePath + PATHS.TELEMETRY + '?tab=project'
-        : PATHS.HOME + PATHS.TELEMETRY
+      const path = webSafeJoin([
+        location.pathname.includes(PATHS.FILE) ? filePath : PATHS.HOME,
+        PATHS.TELEMETRY,
+      ])
       void navigate(path)
     },
   }
 
   const RouteHomeCommand: Command = {
+    scopes,
     name: 'Go to Home',
     displayName: `Go to Home`,
     description: 'Go to the home page',
@@ -36,6 +40,7 @@ export function createRouteCommands(
   }
 
   const RouteSettingsCommand: Command = {
+    scopes,
     name: 'Go to Settings',
     displayName: `Go to Settings`,
     description: 'Go to the settings page',

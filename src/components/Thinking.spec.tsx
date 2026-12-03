@@ -1,8 +1,13 @@
-import { render, screen } from '@testing-library/react'
-import { expect, vi, describe, test, beforeEach, afterEach } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { FilesSnapshot } from '@src/components/Thinking'
-import type { MlCopilotFile } from '@kittycad/lib'
+import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
+import {
+  ExportDownloadFiles,
+  FilesSnapshot,
+  Thinking,
+} from '@src/components/Thinking'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 
 // Mock a small valid PNG image (1x1 transparent pixel)
 const MOCK_PNG_DATA = [
@@ -31,7 +36,10 @@ describe('FilesSnapshot', () => {
   let revokeObjectURLMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
-    createObjectURLMock = vi.fn((blob: Blob) => `blob:mock-url-${blob.type}`)
+    let nextUrl = 0
+    createObjectURLMock = vi.fn(
+      (blob: Blob) => `blob:mock-url-${blob.type}-${++nextUrl}`
+    )
     revokeObjectURLMock = vi.fn()
 
     global.URL.createObjectURL =
@@ -42,6 +50,211 @@ describe('FilesSnapshot', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  test('renders an unavailable replay attachment without offering a download', () => {
+    const files: MlCopilotFile[] = [
+      {
+        name: 'missing.png',
+        mimetype: 'image/png',
+        data: [],
+        metadata: {
+          zoo_replay_error: 'attachment_unavailable',
+        },
+      },
+    ]
+
+    render(<FilesSnapshot files={files} />)
+
+    expect(screen.getByText('Zookeeper File')).toBeInTheDocument()
+    expect(screen.getByText('missing.png')).toBeInTheDocument()
+    expect(screen.getByText('Attachment unavailable')).toBeInTheDocument()
+
+    expect(
+      screen.getByLabelText('missing.png: Attachment unavailable')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.queryByTitle('Click to download missing.png')
+    ).not.toBeInTheDocument()
+
+    expect(createObjectURLMock).not.toHaveBeenCalled()
+  })
+
+  test('fetches a metadata-only attachment before rendering its contents', () => {
+    const attachmentRef = {
+      prompt_id: '00000000-0000-4000-8000-000000000001',
+      seq: 3,
+      index: 1,
+      content_hash:
+        'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    }
+    const attachmentKey = `${attachmentRef.prompt_id}:${attachmentRef.seq}:${attachmentRef.index}`
+    const files: MlCopilotFile[] = [
+      {
+        name: 'reference.png',
+        mimetype: 'image/png',
+        data: [],
+        attachment_ref: attachmentRef,
+      },
+    ]
+    const onFetchAttachment = vi.fn()
+    const { rerender } = render(
+      <FilesSnapshot files={files} onFetchAttachment={onFetchAttachment} />
+    )
+
+    expect(createObjectURLMock).not.toHaveBeenCalled()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'reference.png: Load attachment',
+      })
+    )
+    expect(onFetchAttachment).toHaveBeenCalledOnce()
+    expect(onFetchAttachment).toHaveBeenCalledWith(attachmentRef)
+
+    rerender(
+      <FilesSnapshot
+        files={files}
+        attachmentFetches={{
+          [attachmentKey]: { status: 'loading' },
+        }}
+        onFetchAttachment={onFetchAttachment}
+      />
+    )
+    expect(
+      screen.getByRole('button', {
+        name: 'reference.png: Loading attachment',
+      })
+    ).toBeDisabled()
+
+    rerender(
+      <FilesSnapshot
+        files={files}
+        attachmentFetches={{
+          [attachmentKey]: {
+            status: 'loaded',
+            file: { ...files[0], data: MOCK_PNG_DATA },
+          },
+        }}
+        onFetchAttachment={onFetchAttachment}
+      />
+    )
+
+    expect(screen.getByAltText('reference.png')).toBeInTheDocument()
+    expect(createObjectURLMock).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'reference.png' }))
+    expect(
+      screen.getByRole('dialog', { name: 'Image preview' })
+    ).toBeInTheDocument()
+    expect(onFetchAttachment).toHaveBeenCalledOnce()
+  })
+
+  test('preserves image URLs when the reasoning parent rerenders', () => {
+    const file: MlCopilotFile = {
+      name: 'snapshot.png',
+      mimetype: 'image/png',
+      data: MOCK_PNG_DATA,
+    }
+    const view = () => (
+      <Thinking
+        thoughts={[{ files: { files: [{ ...file, data: [...file.data] }] } }]}
+        isDone={true}
+        onlyShowImmediateThought={false}
+      />
+    )
+    const { rerender } = render(view())
+    const image = screen.getByAltText(file.name)
+    const url = image.getAttribute('src')
+
+    rerender(view())
+    rerender(view())
+
+    expect(screen.getByAltText(file.name)).toBe(image)
+    expect(image).toHaveAttribute('src', url)
+    expect(createObjectURLMock).toHaveBeenCalledOnce()
+    expect(revokeObjectURLMock).not.toHaveBeenCalled()
+  })
+
+  test('only recreates URLs when an attachment finishes loading', () => {
+    const firstRef = {
+      prompt_id: 'prompt',
+      seq: 1,
+      index: 0,
+      content_hash: 'sha256:' + '0'.repeat(64),
+    }
+    const secondRef = { ...firstRef, index: 1 }
+    const first: MlCopilotFile = {
+      name: 'first.png',
+      mimetype: 'image/png',
+      data: [],
+      attachment_ref: firstRef,
+    }
+    const second = { ...first, name: 'second.png', attachment_ref: secondRef }
+    const loadedFirst = { ...first, data: MOCK_PNG_DATA }
+    const loadedSecond = { ...second, data: MOCK_PNG_DATA }
+    const onFetchAttachment = vi.fn()
+    const { rerender, unmount } = render(
+      <FilesSnapshot
+        files={[first, second]}
+        attachmentFetches={{
+          'prompt:1:0': { status: 'loaded', file: loadedFirst },
+        }}
+        onFetchAttachment={onFetchAttachment}
+      />
+    )
+    const firstUrl = screen.getByAltText(first.name).getAttribute('src')
+
+    fireEvent.click(screen.getByRole('button', { name: /second.png: Load/ }))
+    expect(onFetchAttachment).toHaveBeenCalledExactlyOnceWith(secondRef)
+    rerender(
+      <FilesSnapshot
+        files={[first, second]}
+        attachmentFetches={{
+          'prompt:1:0': { status: 'loaded', file: loadedFirst },
+          'prompt:1:1': { status: 'loading' },
+        }}
+        onFetchAttachment={onFetchAttachment}
+      />
+    )
+    expect(screen.getByAltText(first.name)).toHaveAttribute('src', firstUrl)
+    expect(createObjectURLMock).toHaveBeenCalledOnce()
+    expect(revokeObjectURLMock).not.toHaveBeenCalled()
+
+    rerender(
+      <FilesSnapshot
+        files={[first, second]}
+        attachmentFetches={{
+          'prompt:1:0': { status: 'loaded', file: loadedFirst },
+          'prompt:1:1': { status: 'loaded', file: loadedSecond },
+        }}
+        onFetchAttachment={onFetchAttachment}
+      />
+    )
+    expect(screen.getByAltText(first.name)).not.toHaveAttribute('src', firstUrl)
+    expect(screen.getByAltText(second.name)).toBeInTheDocument()
+    expect(createObjectURLMock).toHaveBeenCalledTimes(3)
+    expect(revokeObjectURLMock).toHaveBeenCalledExactlyOnceWith(firstUrl)
+    unmount()
+    expect(revokeObjectURLMock).toHaveBeenCalledTimes(3)
+  })
+
+  test.each([
+    { label: 'inline bytes', data: [3, 2, 1], mimetype: 'image/png' },
+    { label: 'MIME type', data: [1, 2, 3], mimetype: 'image/jpeg' },
+  ])('updates the URL when $label changes', ({ data, mimetype }) => {
+    const file: MlCopilotFile = {
+      name: 'snapshot.png',
+      mimetype: 'image/png',
+      data: [1, 2, 3],
+    }
+    const { rerender } = render(<FilesSnapshot files={[file]} />)
+    const oldUrl = screen.getByAltText(file.name).getAttribute('src')
+
+    rerender(<FilesSnapshot files={[{ ...file, data, mimetype }]} />)
+
+    expect(screen.getByAltText(file.name)).not.toHaveAttribute('src', oldUrl)
+    expect(createObjectURLMock).toHaveBeenCalledTimes(2)
+    expect(revokeObjectURLMock).toHaveBeenCalledExactlyOnceWith(oldUrl)
   })
 
   test('renders a single image file with correct filename', () => {
@@ -154,22 +367,66 @@ describe('FilesSnapshot', () => {
     expect(revokeObjectURLMock).toHaveBeenCalledTimes(1)
   })
 
-  test('image has download button with correct title', () => {
-    const files: MlCopilotFile[] = [
-      {
-        name: 'clickable-image.png',
-        mimetype: 'image/png',
-        data: MOCK_PNG_DATA,
-      },
-    ]
+  test.each([
+    ['reasoning snapshots', FilesSnapshot],
+    ['final attachments', ExportDownloadFiles],
+  ])('opens %s in a preview instead of downloading', (_label, Component) => {
+    const file: MlCopilotFile = {
+      name: 'clickable-image.png',
+      mimetype: 'image/png',
+      data: MOCK_PNG_DATA,
+    }
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+    render(<Component files={[file]} />)
 
-    render(<FilesSnapshot files={files} />)
+    const trigger = screen.getByRole('button', { name: file.name })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    fireEvent.click(trigger)
 
-    const imageButton = screen.getByTitle(
-      'Click to download clickable-image.png'
+    const dialog = screen.getByRole('dialog', { name: 'Image preview' })
+    expect(
+      within(dialog).getByRole('img', { name: 'Attachment preview' })
+    ).toBeInTheDocument()
+    expect(download).not.toHaveBeenCalled()
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close preview' })
     )
-    expect(imageButton).toBeInTheDocument()
-    expect(imageButton.tagName).toBe('BUTTON')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: `Download ${file.name}` })
+    )
+    expect(download).toHaveBeenCalledOnce()
+    expect(download.mock.instances[0]).toHaveAttribute('download', file.name)
+    expect(download.mock.instances[0]).toHaveAttribute(
+      'href',
+      screen.getByAltText(file.name).getAttribute('src')
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('keeps downloading available when an image cannot be displayed', () => {
+    const file: MlCopilotFile = {
+      name: 'broken.png',
+      mimetype: 'image/png',
+      data: [0],
+    }
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+    render(<FilesSnapshot files={[file]} />)
+
+    fireEvent.error(screen.getByAltText(file.name))
+    expect(
+      screen.queryByRole('img', { name: file.name })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTitle(`Click to download ${file.name}`))
+    expect(download).toHaveBeenCalledOnce()
+    expect(download.mock.instances[0]).toHaveAttribute('download', file.name)
   })
 
   test('non-image file has download button with correct title', () => {
@@ -186,5 +443,269 @@ describe('FilesSnapshot', () => {
     const fileButton = screen.getByTitle('Click to download clickable-doc.pdf')
     expect(fileButton).toBeInTheDocument()
     expect(fileButton.tagName).toBe('BUTTON')
+  })
+})
+
+describe('Thinking', () => {
+  const activity = (
+    payload: ZookeeperActivity & { arguments?: string; output?: string }
+  ): MlCopilotServerMessage => ({ activity: payload })
+
+  test('shows a single tool without an empty disclosure', () => {
+    const thoughts: MlCopilotServerMessage[] = [
+      activity({ kind: 'commentary', text: 'Checking the project.' }),
+      {
+        reasoning: {
+          type: 'markdown',
+          content: 'The project contains one KCL file.',
+        },
+      },
+      {
+        reasoning: {
+          type: 'text',
+          content: 'Reading main.kcl',
+        },
+      },
+      activity({
+        kind: 'tool',
+        call_id: 'call-1',
+        name: 'read_project_file',
+        status: 'started',
+        label: 'Read main.kcl',
+        arguments: '{"path":"main.kcl","contents":"SECRET_KCL_CONTENT"}',
+      }),
+    ]
+    const view = () => (
+      <Thinking
+        thoughts={thoughts}
+        isDone={false}
+        onlyShowImmediateThought={false}
+      />
+    )
+    const { rerender } = render(view())
+
+    expect(screen.getByText('Checking the project.')).toBeVisible()
+    expect(screen.getByText('Read main.kcl · Running')).toBeVisible()
+    expect(
+      screen.getByText('Read main.kcl · Running').closest('details')
+    ).toBeNull()
+    expect(screen.queryByText('Reasoning summary')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('The project contains one KCL file.')
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Reading main.kcl')).not.toBeInTheDocument()
+    const activityView = screen.getByTestId('ml-response-thinking-view')
+    expect(activityView).not.toHaveStyle({ maxHeight: '20lh' })
+    expect(activityView).toHaveClass('overflow-visible')
+    expect(activityView).not.toHaveClass('border', 'shadow-md')
+
+    thoughts.push(
+      activity({
+        kind: 'tool',
+        call_id: 'call-1',
+        name: 'read_project_file',
+        status: 'completed',
+        output: 'Found main.kcl',
+        ok: true,
+      })
+    )
+    rerender(view())
+
+    const toolRow = screen.getByText('Read main.kcl')
+    expect(toolRow).toBeVisible()
+    expect(toolRow.closest('details')).toBeNull()
+    expect(screen.queryByText('Arguments')).not.toBeInTheDocument()
+    expect(screen.queryByText('SECRET_KCL_CONTENT')).not.toBeInTheDocument()
+    expect(screen.queryByText('Found main.kcl')).not.toBeInTheDocument()
+  })
+
+  test('keeps named skill calls distinct inside a concise action summary', () => {
+    const tools = [
+      ['skill-1', 'activate_skill', 'Activating skill: kcl-modeling'],
+      ['skill-2', 'activate_skill', 'Activating skill: kcl-knowledge'],
+      [
+        'skill-3',
+        'activate_skill',
+        'Activating skill: kcl-mechanical-engineering',
+      ],
+      ['selections', 'read_user_selections', 'Read user selections'],
+      ['files', 'list_user_files', 'Listed project files and attachments'],
+    ] as const
+
+    render(
+      <Thinking
+        thoughts={tools.map(([call_id, name, label]) =>
+          activity({ kind: 'tool', call_id, name, label, status: 'completed' })
+        )}
+        isDone={true}
+        onlyShowImmediateThought={false}
+      />
+    )
+
+    const summary = screen.getByText(
+      'Activated 3 skills, read user selections, listed project files'
+    )
+    const group = summary.closest('details')
+    expect(group).toHaveAttribute('open')
+    expect(screen.getByText('Activating skill: kcl-modeling')).toBeVisible()
+    expect(screen.getByText('Activating skill: kcl-knowledge')).toBeVisible()
+    expect(
+      screen.getByText('Activating skill: kcl-mechanical-engineering')
+    ).toBeVisible()
+
+    fireEvent.click(summary)
+    expect(group).not.toHaveAttribute('open')
+    expect(screen.getByText('Activating skill: kcl-modeling')).not.toBeVisible()
+  })
+
+  test('opens tool batches by default and preserves manual collapse as events arrive', () => {
+    const thoughts: MlCopilotServerMessage[] = [
+      activity({ kind: 'commentary', text: 'Inspecting the project.' }),
+      activity({
+        kind: 'tool',
+        call_id: 'read-1',
+        name: 'read_project_file',
+        status: 'started',
+        label: 'Read main.kcl',
+        arguments: '{"path":"main.kcl"}',
+      }),
+      activity({
+        kind: 'tool',
+        call_id: 'read-1',
+        name: 'read_project_file',
+        status: 'completed',
+        output: 'Found main.kcl',
+        ok: true,
+      }),
+      activity({
+        kind: 'tool',
+        call_id: 'write-1',
+        name: 'write_project_file',
+        status: 'completed',
+        label: 'Edited main.kcl',
+        output: 'Wrote main.kcl',
+        ok: true,
+      }),
+      {
+        reasoning: {
+          type: 'updated_project_file',
+          file_name: 'main.kcl',
+          content: 'thickness = 4',
+        },
+      },
+    ]
+    const view = (isDone = false) => (
+      <Thinking
+        thoughts={thoughts}
+        isDone={isDone}
+        onlyShowImmediateThought={false}
+      />
+    )
+    const { rerender } = render(view())
+
+    const groupSummary = screen.getByText('Read files, edited files')
+    const group = groupSummary.closest('details')
+    expect(group).toHaveAttribute('open')
+    expect(screen.getByText('Read main.kcl')).toBeVisible()
+    expect(screen.getByText('Edited main.kcl')).toBeVisible()
+
+    thoughts.push(
+      activity({ kind: 'commentary', text: 'Validating the model.' })
+    )
+    rerender(view())
+
+    expect(group).toHaveAttribute('open')
+    expect(screen.getByText('Validating the model.')).toBeVisible()
+    expect(screen.getByText('Read main.kcl')).toBeVisible()
+    fireEvent.click(groupSummary)
+    expect(group).not.toHaveAttribute('open')
+    expect(screen.getByText('Read main.kcl')).not.toBeVisible()
+    expect(screen.getByText('Edited main.kcl')).not.toBeVisible()
+    expect(
+      screen.getByText('Updated Project File (main.kcl)')
+    ).not.toBeVisible()
+    expect(screen.queryByText('Wrote main.kcl')).not.toBeInTheDocument()
+
+    thoughts.push(
+      activity({
+        kind: 'tool',
+        call_id: 'execute-1',
+        name: 'execute_project',
+        status: 'completed',
+        label: 'Validated project',
+        ok: true,
+      })
+    )
+    rerender(view())
+    expect(screen.getByText('Validated project')).toBeVisible()
+    expect(screen.getByText('Validated project').closest('details')).toBeNull()
+    expect(group).not.toHaveAttribute('open')
+
+    rerender(view(true))
+    expect(screen.getByText('Validated project')).toBeVisible()
+    expect(group).not.toHaveAttribute('open')
+  })
+
+  test('labels unfinished tool activity as stopped after an interrupted turn', () => {
+    render(
+      <Thinking
+        thoughts={[
+          {
+            activity: {
+              kind: 'tool',
+              call_id: 'call-interrupted',
+              name: 'read_project_file',
+              status: 'started',
+              label: 'Read main.kcl',
+            } satisfies ZookeeperActivity,
+          },
+        ]}
+        isDone={true}
+        onlyShowImmediateThought={false}
+      />
+    )
+
+    expect(screen.getByText('Read main.kcl · Stopped')).toBeVisible()
+    expect(
+      screen.getByText('Read main.kcl · Stopped').closest('details')
+    ).toBeNull()
+  })
+
+  test('shows thinking after a tool status when markdown reasoning arrives', () => {
+    const thoughts: MlCopilotServerMessage[] = [
+      {
+        reasoning: {
+          type: 'text',
+          content: 'Checking Constraints',
+        },
+      },
+    ]
+    const view = () => (
+      <Thinking
+        thoughts={thoughts}
+        isDone={false}
+        onlyShowImmediateThought={true}
+      />
+    )
+    const { rerender } = render(view())
+
+    expect(screen.getByTestId('thinking-immediate')).toHaveTextContent(
+      'Checking Constraints'
+    )
+    expect(screen.queryByLabelText('brain')).not.toBeInTheDocument()
+
+    thoughts.push({
+      reasoning: {
+        type: 'markdown',
+        content: 'Inspecting the constraint relationships.',
+      },
+    })
+    rerender(view())
+
+    expect(screen.getByTestId('thinking-immediate')).toHaveTextContent(
+      'Thinking'
+    )
+    expect(screen.getByLabelText('brain')).toBeInTheDocument()
+    expect(screen.queryByText('Checking Constraints')).not.toBeInTheDocument()
   })
 })

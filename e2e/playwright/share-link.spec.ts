@@ -1,3 +1,7 @@
+import {
+  waitForAppLoad,
+  waitForWebKitBillingToSettle,
+} from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
@@ -5,6 +9,7 @@ async function navigateAndClickOpenInDesktopApp(
   page: Page,
   codeLength: number
 ) {
+  await waitForWebKitBillingToSettle(page)
   const code = Array(codeLength).fill('0').join('')
   const targetURL = `?create-file=true&browser=test&code=${code}&ask-open-desktop=true`
   expect(targetURL.length).toEqual(codeLength + 58)
@@ -21,9 +26,10 @@ function getToastError(page: Page) {
 test.describe('Share link tests', () => {
   test(
     `Open in desktop app with 2000-long code works non-Windows`,
-    { tag: ['@web', '@macos', '@linux'] },
+    { tag: ['@web', '@browsers', '@macos', '@linux', '@localRenderer'] },
     async ({ page }) => {
       test.skip(process.platform === 'win32')
+
       const codeLength = 2000
       await navigateAndClickOpenInDesktopApp(page, codeLength)
       await expect(getToastError(page)).not.toBeVisible()
@@ -35,6 +41,7 @@ test.describe('Share link tests', () => {
     { tag: ['@web', '@windows'] },
     async ({ page }) => {
       test.skip(process.platform !== 'win32')
+
       const codeLength = 1000
       await navigateAndClickOpenInDesktopApp(page, codeLength)
       await expect(getToastError(page)).not.toBeVisible()
@@ -46,9 +53,33 @@ test.describe('Share link tests', () => {
     { tag: ['@web', '@windows'] },
     async ({ page }) => {
       test.skip(process.platform !== 'win32')
+
       const codeLength = 2000
       await navigateAndClickOpenInDesktopApp(page, codeLength)
       await expect(getToastError(page)).toBeVisible()
+    }
+  )
+
+  test(
+    'should prefill demo project name on web',
+    { tag: ['@web', '@browsers', '@localRenderer'] },
+    async ({ page }) => {
+      await waitForWebKitBillingToSettle(page)
+
+      const code = 'Zm9vYmFyID0gMQ==' // KCL: foobar = 1
+      const next = new URL(page.url())
+      next.searchParams.set('create-file', 'true')
+      next.searchParams.set('name', 'test')
+      next.searchParams.set('code', code)
+      await page.goto(next.toString())
+      await waitForAppLoad(page)
+
+      const projectTab = page
+        .getByTestId('cmd-bar-input-tab')
+        .filter({ has: page.getByTestId('arg-name-projectname') })
+      await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
+        'demo-project'
+      )
     }
   )
 })

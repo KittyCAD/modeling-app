@@ -1,13 +1,10 @@
-import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-
 import { useStepFilePicker } from '@src/hooks/useStepFilePicker'
-import fsZds from '@src/lib/fs-zds'
+import { act, renderHook } from '@testing-library/react'
 import toast from 'react-hot-toast'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', () => ({
   default: {
-    readFile: vi.fn(),
     basename: (path: string) => path.split(/[\\/]/).pop(),
   },
 }))
@@ -15,13 +12,14 @@ vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }))
 
 describe('desktop STEP file picker', () => {
   const open = vi.fn()
+  const fileOperations = { readFile: vi.fn() }
   const originalElectron = window.electron
   const sourcePath = 'C:\\models\\Claude Box.step'
 
   beforeEach(() => {
     vi.resetAllMocks()
     window.electron = { open } as unknown as typeof window.electron
-    vi.mocked(fsZds.readFile).mockResolvedValue(new Uint8Array([65, 66, 67]))
+    fileOperations.readFile.mockResolvedValue(new Uint8Array([65, 66, 67]))
   })
 
   afterEach(() => {
@@ -35,14 +33,16 @@ describe('desktop STEP file picker', () => {
       .mockResolvedValueOnce({ canceled: true, filePaths: [] })
       .mockResolvedValue({ canceled: false, filePaths: [sourcePath] })
     const onFile = vi.fn()
-    const { result, rerender } = renderHook(() => useStepFilePicker(onFile))
+    const { result, rerender } = renderHook(() =>
+      useStepFilePicker(onFile, fileOperations)
+    )
 
     await act(() => result.current.pickFile())
     rerender()
     await act(() => result.current.pickFile())
     expect(open).toHaveBeenCalledTimes(2)
     expect(onFile).not.toHaveBeenCalled()
-    expect(fsZds.readFile).not.toHaveBeenCalled()
+    expect(fileOperations.readFile).not.toHaveBeenCalled()
 
     await act(() => result.current.pickFile())
     await act(() => result.current.pickFile())
@@ -61,7 +61,9 @@ describe('desktop STEP file picker', () => {
       })
     )
     const onFile = vi.fn()
-    const { result } = renderHook(() => useStepFilePicker(onFile))
+    const { result } = renderHook(() =>
+      useStepFilePicker(onFile, fileOperations)
+    )
 
     const pending = result.current.pickFile()
     await result.current.pickFile()
@@ -79,9 +81,11 @@ describe('desktop STEP file picker', () => {
     open
       .mockRejectedValueOnce(new Error('dialog failed'))
       .mockResolvedValue({ canceled: false, filePaths: [sourcePath] })
-    vi.mocked(fsZds.readFile).mockRejectedValueOnce(new Error('file missing'))
+    fileOperations.readFile.mockRejectedValueOnce(new Error('file missing'))
     const onFile = vi.fn()
-    const { result } = renderHook(() => useStepFilePicker(onFile))
+    const { result } = renderHook(() =>
+      useStepFilePicker(onFile, fileOperations)
+    )
 
     await result.current.pickFile()
     await result.current.pickFile()

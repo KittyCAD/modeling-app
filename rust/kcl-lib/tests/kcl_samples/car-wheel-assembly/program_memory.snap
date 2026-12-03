@@ -3,42 +3,42 @@ source: kcl-lib/src/simulation_tests.rs
 description: Variables in memory after executing car-wheel-assembly.kcl
 ---
 {
-  "__mod_brakeCaliper": {
+  "__mod_brakeRotor": {
     "type": "Module",
     "value": 2
   },
-  "__mod_brakeRotor": {
+  "__mod_carTire": {
     "type": "Module",
     "value": 3
   },
-  "__mod_carTire": {
+  "__mod_carWheel": {
     "type": "Module",
     "value": 4
   },
-  "__mod_carWheel": {
-    "type": "Module",
-    "value": 5
-  },
   "__mod_lugNut": {
     "type": "Module",
-    "value": 6
+    "value": 5
   },
   "aBase": {
     "type": "Number",
     "value": 90.0,
     "ty": {
-      "degrees": null,
       "type": "Known",
-      "type": "Angle"
+      "value": {
+        "type": "Angle",
+        "value": "degrees"
+      }
     }
   },
   "aSweep": {
     "type": "Number",
     "value": 30.0,
     "ty": {
-      "degrees": null,
       "type": "Known",
-      "type": "Angle"
+      "value": {
+        "type": "Angle",
+        "value": "degrees"
+      }
     }
   },
   "aspectRatio": {
@@ -46,22 +46,21 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 30.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
-  },
-  "c1": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "c1"
   },
   "caliperThickness": {
     "type": "Number",
     "value": 2.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "dDrillDia": {
@@ -69,8 +68,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.25,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hBellAboveDiscFace": {
@@ -78,8 +79,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 1.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "hFrictionSurface": {
@@ -87,8 +90,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 2.36,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "lugCount": {
@@ -96,17 +101,21 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 5.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "lugDiameter": {
     "type": "Number",
     "value": 24.0,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "lugLength": {
@@ -114,26 +123,32 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.625,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "lugSpacing": {
     "type": "Number",
     "value": 114.3,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "lugThreadDiameter": {
     "type": "Number",
     "value": 13.714285714285714,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "nArcs": {
@@ -141,8 +156,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 12.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "nVentBosses": {
@@ -150,35 +167,43 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 36.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "offset": {
     "type": "Number",
     "value": -10.0,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "overallDiameter": {
     "type": "Number",
     "value": 610.2,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "rDraftAngle": {
     "type": "Number",
     "value": 83.0,
     "ty": {
-      "degrees": null,
       "type": "Known",
-      "type": "Angle"
+      "value": {
+        "type": "Angle",
+        "value": "degrees"
+      }
     }
   },
   "rVentFillet": {
@@ -186,8 +211,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.1,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "rimDiameter": {
@@ -195,8 +222,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 18.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "rotorBore": {
@@ -204,8 +233,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 3.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "rotorDiameter": {
@@ -213,17 +244,21 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 12.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "sidewallThickness": {
     "type": "Number",
     "value": 6.0,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "spokeCount": {
@@ -231,8 +266,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 5.0,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "tBell": {
@@ -240,8 +277,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.2,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "tDiscHalf": {
@@ -249,8 +288,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.375,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "tVent": {
@@ -258,35 +299,32 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.375,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "tireWidth": {
     "type": "Number",
     "value": 255.0,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
-    }
-  },
-  "tolerance": {
-    "type": "Number",
-    "value": 0.000000005,
-    "ty": {
-      "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "treadDepth": {
     "type": "Number",
     "value": 3.0,
     "ty": {
-      "mm": null,
       "type": "Known",
-      "type": "Length"
+      "value": {
+        "type": "Length",
+        "value": "mm"
+      }
     }
   },
   "wUndercut": {
@@ -294,8 +332,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.2,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "wVent": {
@@ -303,8 +343,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 0.25,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   },
   "wheelWidth": {
@@ -312,8 +354,10 @@ description: Variables in memory after executing car-wheel-assembly.kcl
     "value": 9.5,
     "ty": {
       "type": "Default",
-      "len": "in",
-      "angle": "degrees"
+      "value": {
+        "len": "in",
+        "angle": "degrees"
+      }
     }
   }
 }

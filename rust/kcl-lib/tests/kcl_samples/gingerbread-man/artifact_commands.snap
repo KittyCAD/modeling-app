@@ -33,6 +33,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -59,8 +68,8 @@ description: Artifact commands gingerbread-man.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.0,
-          "y": 0.0,
+          "x": 0.0000000000000000000000022540111457706842,
+          "y": -0.0000000000012697314468727578,
           "z": 0.0
         }
       }
@@ -81,166 +90,8 @@ description: Artifact commands gingerbread-man.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -88.0,
-            "y": -112.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -82.0,
-            "y": 59.0,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 93.0,
-            "y": 110.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 0.0,
-            "y": 156.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": -110.0,
-            "y": -83.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -45.0,
-            "y": 65.0,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 124.0,
-            "y": 95.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 49.0,
-            "y": 22.0,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "line",
-          "end": {
-            "x": 0.0,
-            "y": 23.0,
-            "z": 0.0
-          },
-          "relative": true
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": -114.0,
-            "y": 421.0,
-            "z": 0.0
-          },
-          "end": {
-            "x": 0.0,
-            "y": 549.0,
+            "x": -87.99933021779162,
+            "y": -112.00052622224024,
             "z": 0.0
           },
           "relative": false
@@ -251,19 +102,24 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "entity_mirror",
-        "ids": [
-          "[uuid]"
-        ],
-        "axis": {
-          "x": 0.0,
-          "y": 1.0,
-          "z": 0.0
-        },
-        "point": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 0.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -127.75276314235691,
+            "y": -80.76801187173477
+          },
+          "radius": 50.554973859576286,
+          "start": {
+            "unit": "degrees",
+            "value": -38.15515391644402
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -213.31587969710216
+          },
+          "relative": false
         }
       }
     },
@@ -271,8 +127,375 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -77.0,
+            "y": 57.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -77.0,
+            "y": 213.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -187.00007622924315,
+            "y": 130.00010102057337,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -210.8297120967499,
+            "y": 161.57958413892
+          },
+          "radius": 39.561538134909576,
+          "start": {
+            "unit": "degrees",
+            "value": -52.96207555986439
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -237.64763237477823
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -108.00032842931947,
+            "y": 290.0004286992348,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -36.88954737402531,
+            "y": 197.18020320719205
+          },
+          "radius": 116.92877080807635,
+          "start": {
+            "unit": "degrees",
+            "value": 127.45619473350126
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 100.89989316119717
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -59.00003098618816,
+            "y": 334.9997282625898,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 0.6003248734639115,
+            "y": 433.70117834057237
+          },
+          "radius": 115.3003845010659,
+          "start": {
+            "unit": "degrees",
+            "value": -121.12545970569687
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -269.7016815065844
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -0.6003248734653783,
+            "y": 433.70117834095606
+          },
+          "radius": 115.30038450068217,
+          "start": {
+            "unit": "degrees",
+            "value": 89.70168150658439
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -58.874540294302236
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 59.00003098618885,
+            "y": 311.9994696970466,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 36.88954737402919,
+            "y": 197.18020320719148
+          },
+          "radius": 116.9287708086934,
+          "start": {
+            "unit": "degrees",
+            "value": 79.10010683880428
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 52.54380526649545
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 232.00006772240883,
+            "y": 195.00010690987708,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 210.82971209664532,
+            "y": 161.57958413900514
+          },
+          "radius": 39.56153813490656,
+          "start": {
+            "unit": "degrees",
+            "value": 57.647632374536
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -127.03792443986094
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 77.0,
+            "y": 213.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 77.0,
+            "y": 57.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 169.99928821211827,
+            "y": -53.000467842088284,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 127.75276314190089,
+            "y": -80.76801187147306
+          },
+          "radius": 50.55497385947626,
+          "start": {
+            "unit": "degrees",
+            "value": 33.31587969684754
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -141.8448460834022
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.000000000000000000000002254011143516673,
+            "y": -0.0000000000012697314456030262,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -358,6 +581,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "make_plane",
         "origin": {
           "x": 0.0,
@@ -383,20 +615,6 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -432,8 +650,8 @@ description: Artifact commands gingerbread-man.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -41.0,
-          "y": 401.0,
+          "x": -41.0000000000073,
+          "y": 400.99999999999426,
           "z": 0.0
         }
       }
@@ -452,16 +670,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 0.0,
-            "y": 380.83,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -2.9989081459419396,
+            "y": 436.27002424532276
+          },
+          "radius": 51.846481002737036,
+          "start": {
+            "unit": "degrees",
+            "value": -137.13462344255078
           },
           "end": {
-            "x": 38.45,
-            "y": 399.54,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -40.32276824921373
           },
           "relative": false
         }
@@ -474,33 +695,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 14.11,
-            "y": -7.860000000000014,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 43.77134580386278,
+            "y": 395.1290523381717
           },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 0.0,
-            "y": 362.12,
-            "z": 0.0
+          "radius": 10.491710790342736,
+          "start": {
+            "unit": "degrees",
+            "value": 133.64997963027548
           },
           "end": {
-            "x": -54.93,
-            "y": 391.2,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -23.9496880236424
           },
           "relative": false
         }
@@ -513,93 +720,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 13.93,
-            "y": 9.800000000000011,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -1.270511439646043,
+            "y": 417.950003637979
           },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -37.56,
-          "y": 405.86,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 0.0,
-            "y": 389.05,
-            "z": 0.0
+          "radius": 60.97364685069695,
+          "start": {
+            "unit": "degrees",
+            "value": -26.367344507536327
           },
           "end": {
-            "x": 32.65,
-            "y": 404.69,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -154.44754396229453
           },
           "relative": false
         }
@@ -612,13 +745,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 24.25,
-            "y": -15.449999999999989,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -48.338073991895676,
+            "y": 395.83117849675324
           },
-          "angle_snap_increment": null
+          "radius": 8.975747638093962,
+          "start": {
+            "unit": "degrees",
+            "value": -152.23454700740095
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -324.8397485831006
+          },
+          "relative": false
         }
       }
     },
@@ -626,60 +767,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -117.68,
-            "y": 2.240000000000009,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 23.22,
-            "y": 14.379999999999995,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -748,6 +842,309 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "set_object_transform",
+        "object_id": "[uuid]",
+        "transforms": [
+          {
+            "translate": {
+              "property": {
+                "x": 1.0,
+                "y": -401.0,
+                "z": 0.0
+              },
+              "set": false,
+              "origin": {
+                "type": "global"
+              }
+            },
+            "rotate_rpy": null,
+            "rotate_angle_axis": null,
+            "scale": null
+          }
+        ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "set_object_transform",
+        "object_id": "[uuid]",
+        "transforms": [
+          {
+            "translate": {
+              "property": {
+                "x": -1.0,
+                "y": 401.0,
+                "z": 0.0
+              },
+              "set": false,
+              "origin": {
+                "type": "global"
+              }
+            },
+            "rotate_rpy": null,
+            "rotate_angle_axis": null,
+            "scale": null
+          }
+        ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "enable_sketch_mode",
+        "entity_id": "[uuid]",
+        "ortho": false,
+        "animated": false,
+        "adjust_camera": false,
+        "planar_normal": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "start_path"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -37.560000000004045,
+          "y": 405.8599999999951,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -1.7292183978017164,
+            "y": 443.6799850763406
+          },
+          "radius": 52.09794795766636,
+          "start": {
+            "unit": "degrees",
+            "value": -133.45289780589889
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -48.73583173552115
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 43.63460847224602,
+            "y": 395.0733924307245
+          },
+          "radius": 14.501773443065883,
+          "start": {
+            "unit": "degrees",
+            "value": 139.3562924459215
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -23.72135700427712
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -1.568759242601196,
+            "y": 414.9299767427635
+          },
+          "radius": 63.87411778171957,
+          "start": {
+            "unit": "degrees",
+            "value": -23.716095849089378
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -158.43229029729744
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -46.338906878331414,
+            "y": 393.9006728016076
+          },
+          "radius": 14.835589408860729,
+          "start": {
+            "unit": "degrees",
+            "value": -170.49109128493978
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -306.2810374697241
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "enable_sketch_mode",
+        "entity_id": "[uuid]",
+        "ortho": false,
+        "animated": false,
+        "adjust_camera": false,
+        "planar_normal": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extrude",
+        "target": "[uuid]",
+        "distance": 10.0,
+        "faces": null,
+        "opposite": "None",
+        "extrude_method": "merge",
+        "body_type": "solid"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "sketch_mode_disable"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_bring_to_front",
+        "object_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_extrusion_face_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "solid3d_get_adjacency_info",
+        "object_id": "[uuid]",
+        "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "boolean_subtract",
+        "target_ids": [
+          "[uuid]"
+        ],
+        "tool_ids": [
+          "[uuid]"
+        ],
+        "separate_bodies": false,
+        "tolerance": 0.0000001
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "object_set_material_params_pbr",
         "object_id": "[uuid]",
         "color": {
@@ -759,6 +1156,15 @@ description: Artifact commands gingerbread-man.kcl
         "metalness": 0.0,
         "roughness": 0.01,
         "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     },
     {
@@ -827,12 +1233,12 @@ description: Artifact commands gingerbread-man.kcl
           },
           "radius": 15.0,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -842,8 +1248,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -978,6 +1389,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1031,12 +1451,12 @@ description: Artifact commands gingerbread-man.kcl
           },
           "radius": 30.0,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1046,8 +1466,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1182,6 +1607,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1208,8 +1642,8 @@ description: Artifact commands gingerbread-man.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -73.02,
-          "y": 483.5,
+          "x": -37.9,
+          "y": 503.47,
           "z": 0.0
         }
       }
@@ -1228,16 +1662,57 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": -60.21,
-            "y": 500.64,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -45.818689501237955,
+            "y": 476.5302601594443
+          },
+          "radius": 28.079444903591686,
+          "start": {
+            "unit": "degrees",
+            "value": 73.61978436088371
           },
           "end": {
-            "x": -37.9,
-            "y": 503.47,
-            "z": 0.0
+            "unit": "degrees",
+            "value": 165.6276229763464
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": -37.900000000001484,
+          "y": 503.46999999999497,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -36.271704867293884,
+            "y": 509.0092379858538
+          },
+          "radius": 5.773603944087336,
+          "start": {
+            "unit": "degrees",
+            "value": -106.38104319104463
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 76.35211832678155
           },
           "relative": false
         }
@@ -1250,13 +1725,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 2.990000000000002,
-            "y": 11.149999999999977,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -45.0259455859442,
+            "y": 472.9607501940229
           },
-          "angle_snap_increment": null
+          "radius": 42.869832895604645,
+          "start": {
+            "unit": "degrees",
+            "value": 76.35043175607521
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 163.68988394670117
+          },
+          "relative": false
         }
       }
     },
@@ -1267,13 +1750,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -51.260000000000005,
-            "y": -29.620000000000005,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -79.724899377528,
+            "y": 483.1105582260992
           },
-          "angle_snap_increment": null
+          "radius": 6.716881090867528,
+          "start": {
+            "unit": "degrees",
+            "value": 163.66101111431934
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 363.3257378556755
+          },
+          "relative": false
         }
       }
     },
@@ -1281,17 +1772,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 13.150000000000006,
-            "y": -1.5,
-            "z": 0.0
-          },
-          "angle_snap_increment": null
-        }
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1407,6 +1894,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1453,16 +1949,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": -40.65,
-            "y": 88.2,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -39.39026118001429,
+            "y": 111.0500253445964
+          },
+          "radius": 23.194612009108457,
+          "start": {
+            "unit": "degrees",
+            "value": -150.5611387073142
           },
           "end": {
-            "x": -22.49,
-            "y": 96.09,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -40.52337526140007
           },
           "relative": false
         }
@@ -1475,16 +1974,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 0.0,
-            "y": 104.78,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -1.8233725839080286,
+            "y": 76.9699627734803
+          },
+          "radius": 27.54598617104228,
+          "start": {
+            "unit": "degrees",
+            "value": 136.3628723785145
           },
           "end": {
-            "x": 17.76,
-            "y": 96.49,
-            "z": 0.0
+            "unit": "degrees",
+            "value": 44.89171747610113
           },
           "relative": false
         }
@@ -1497,16 +1999,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": 41.83,
-            "y": 83.47,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 38.297897016301576,
+            "y": 105.83997776275052
+          },
+          "radius": 22.661283484543855,
+          "start": {
+            "unit": "degrees",
+            "value": -155.41265115812644
           },
           "end": {
-            "x": 58.8,
-            "y": 96.09,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -23.371993369505976
           },
           "relative": false
         }
@@ -1519,13 +2024,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 10.659999999999997,
-            "y": -3.9399999999999977,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 63.86317684296559,
+            "y": 93.66852718040995
           },
-          "angle_snap_increment": null
+          "radius": 5.728288444751593,
+          "start": {
+            "unit": "degrees",
+            "value": 146.25877926647692
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -15.994829386302133
+          },
+          "relative": false
         }
       }
     },
@@ -1536,13 +2049,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -27.629999999999995,
-            "y": -20.13000000000001,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 43.1188349048048,
+            "y": 99.19915154387414
           },
-          "angle_snap_increment": null
+          "radius": 27.19644843692538,
+          "start": {
+            "unit": "degrees",
+            "value": -15.152944457781421
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -92.715922624548
+          },
+          "relative": false
         }
       }
     },
@@ -1553,13 +2074,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -31.169999999999998,
-            "y": 17.370000000000005,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": 43.7826322512017,
+            "y": 112.19674359320672
           },
-          "angle_snap_increment": null
+          "radius": 40.21092195355593,
+          "start": {
+            "unit": "degrees",
+            "value": -92.7831389478286
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -145.46196476431643
+          },
+          "relative": false
         }
       }
     },
@@ -1570,13 +2099,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -25.259999999999998,
-            "y": -1.980000000000004,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -1.4003192328737732,
+            "y": 81.09967302386666
           },
-          "angle_snap_increment": null
+          "radius": 14.639118185551407,
+          "start": {
+            "unit": "degrees",
+            "value": 34.536442556319834
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 154.46597826959427
+          },
+          "relative": false
         }
       }
     },
@@ -1587,13 +2124,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -29.199999999999996,
-            "y": -9.469999999999999,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -33.6616689527503,
+            "y": 96.55946381633822
           },
-          "angle_snap_increment": null
+          "radius": 21.135190164190348,
+          "start": {
+            "unit": "degrees",
+            "value": -25.65240269958276
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -118.71962513778774
+          },
+          "relative": false
         }
       }
     },
@@ -1604,13 +2149,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -23.290000000000006,
-            "y": 22.89,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -15.286761018932587,
+            "y": 129.68685792351494
           },
-          "angle_snap_increment": null
+          "radius": 59.017214016711705,
+          "start": {
+            "unit": "degrees",
+            "value": -118.90986149527133
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -149.35854821055307
+          },
+          "relative": false
         }
       }
     },
@@ -1621,13 +2174,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 7.5,
-            "y": -1.1799999999999926,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -62.85034891927341,
+            "y": 103.24999770401529
           },
-          "angle_snap_increment": null
+          "radius": 4.856939213918314,
+          "start": {
+            "unit": "degrees",
+            "value": -131.4205902372644
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -407.8343414972995
+          },
+          "relative": false
         }
       }
     },
@@ -1635,8 +2196,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1731,6 +2297,15 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
         "type": "enable_sketch_mode",
         "entity_id": "[uuid]",
         "ortho": false,
@@ -1777,16 +2352,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": -220.25,
-            "y": 171.97,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -209.0730529897642,
+            "y": 183.3730108532243
+          },
+          "radius": 15.96821657339181,
+          "start": {
+            "unit": "degrees",
+            "value": 174.58469236846364
           },
           "end": {
-            "x": -207.34,
-            "y": 167.5,
-            "z": 0.0
+            "unit": "degrees",
+            "value": 276.23099172635517
           },
           "relative": false
         }
@@ -1799,16 +2377,19 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc_to",
-          "interior": {
-            "x": -191.45,
-            "y": 160.79,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -205.29894814313505,
+            "y": 150.1686022245595
+          },
+          "radius": 17.450290821821252,
+          "start": {
+            "unit": "degrees",
+            "value": 96.71660571243106
           },
           "end": {
-            "x": -189.21,
-            "y": 143.41,
-            "z": 0.0
+            "unit": "degrees",
+            "value": -22.786171547700313
           },
           "relative": false
         }
@@ -1821,13 +2402,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -7.199999999999989,
-            "y": 1.740000000000009,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -192.66946590060408,
+            "y": 144.86166643948482
           },
-          "angle_snap_increment": null
+          "radius": 3.7511164192862196,
+          "start": {
+            "unit": "degrees",
+            "value": -22.763967962760628
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -184.39038595521893
+          },
+          "relative": false
         }
       }
     },
@@ -1838,13 +2427,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -11.920000000000016,
-            "y": 13.159999999999997,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -208.60117239093364,
+            "y": 146.08390215561326
           },
-          "angle_snap_increment": null
+          "radius": 12.227404542207562,
+          "start": {
+            "unit": "degrees",
+            "value": -4.3859324764810586
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 88.72939873668298
+          },
+          "relative": false
         }
       }
     },
@@ -1855,13 +2452,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": -24.589999999999975,
-            "y": 27.069999999999993,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -207.76012760328672,
+            "y": 183.5301404833517
           },
-          "angle_snap_increment": null
+          "radius": 25.228278265386443,
+          "start": {
+            "unit": "degrees",
+            "value": -91.29442889323892
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -184.2050594555891
+          },
+          "relative": false
         }
       }
     },
@@ -1872,13 +2477,21 @@ description: Artifact commands gingerbread-man.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "tangential_arc_to",
-          "to": {
-            "x": 7.949999999999989,
-            "y": -0.5,
-            "z": 0.0
+          "type": "arc",
+          "center": {
+            "x": -228.94777143833682,
+            "y": 185.08985982530797
           },
-          "angle_snap_increment": null
+          "radius": 3.983303504149712,
+          "start": {
+            "unit": "degrees",
+            "value": 175.82241143511462
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -3.0200188725751387
+          },
+          "relative": false
         }
       }
     },
@@ -1886,8 +2499,13 @@ description: Artifact commands gingerbread-man.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": true,
+        "version": "V1"
       }
     },
     {
@@ -1988,6 +2606,15 @@ description: Artifact commands gingerbread-man.kcl
         "num_repetitions": 1,
         "arc_degrees": 360.0,
         "rotate_duplicates": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     }
   ]

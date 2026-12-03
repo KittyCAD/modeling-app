@@ -14,13 +14,262 @@ description: Result of parsing herringbone-gear.kcl
             "commentStart": 0,
             "end": 0,
             "moduleId": 0,
-            "name": "herringboneGear",
+            "name": "gearHeight",
             "start": 0,
             "type": "Identifier"
           },
           "init": {
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "raw": "8",
+            "start": 0,
+            "type": "Literal",
+            "type": "Literal",
+            "value": {
+              "value": 8.0,
+              "suffix": "None"
+            }
+          },
+          "moduleId": 0,
+          "start": 0,
+          "type": "VariableDeclarator"
+        },
+        "end": 0,
+        "kind": "const",
+        "moduleId": 0,
+        "start": 0,
+        "type": "VariableDeclaration",
+        "type": "VariableDeclaration"
+      },
+      {
+        "commentStart": 0,
+        "declaration": {
+          "commentStart": 0,
+          "end": 0,
+          "id": {
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "name": "gearBody",
+            "start": 0,
+            "type": "Identifier"
+          },
+          "init": {
+            "arguments": [
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "nTeeth",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "25",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": {
+                    "value": 25.0,
+                    "suffix": "None"
+                  }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "module",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "1",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": {
+                    "value": 1.0,
+                    "suffix": "None"
+                  }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "pressureAngle",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "14deg",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": {
+                    "value": 14.0,
+                    "suffix": "Deg"
+                  }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "helixAngle",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "40deg",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": {
+                    "value": 40.0,
+                    "suffix": "Deg"
+                  }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": null,
+                "arg": {
+                  "abs_path": false,
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "gearHeight",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "path": [],
+                  "start": 0,
+                  "type": "Name",
+                  "type": "Name"
+                }
+              }
+            ],
+            "callee": {
+              "abs_path": false,
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": {
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": "herringbone",
+                "start": 0,
+                "type": "Identifier"
+              },
+              "path": [
+                {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "gear",
+                  "start": 0,
+                  "type": "Identifier"
+                }
+              ],
+              "start": 0,
+              "type": "Name"
+            },
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "start": 0,
+            "type": "CallExpressionKw",
+            "type": "CallExpressionKw",
+            "unlabeled": null
+          },
+          "moduleId": 0,
+          "start": 0,
+          "type": "VariableDeclarator"
+        },
+        "end": 0,
+        "kind": "const",
+        "moduleId": 0,
+        "start": 0,
+        "type": "VariableDeclaration",
+        "type": "VariableDeclaration"
+      },
+      {
+        "commentStart": 0,
+        "declaration": {
+          "commentStart": 0,
+          "end": 0,
+          "id": {
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "name": "boreSketch",
+            "start": 0,
+            "type": "Identifier"
+          },
+          "init": {
+            "arguments": [
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "on",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "abs_path": false,
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "XY",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "path": [],
+                  "start": 0,
+                  "type": "Name",
+                  "type": "Name"
+                }
+              }
+            ],
             "body": {
-              "body": [
+              "commentStart": 0,
+              "end": 0,
+              "items": [
                 {
                   "commentStart": 0,
                   "declaration": {
@@ -30,54 +279,151 @@ description: Result of parsing herringbone-gear.kcl
                       "commentStart": 0,
                       "end": 0,
                       "moduleId": 0,
-                      "name": "pitchDiameter",
+                      "name": "bore",
                       "start": 0,
                       "type": "Identifier"
                     },
                     "init": {
+                      "arguments": [
+                        {
+                          "type": "LabeledArg",
+                          "label": {
+                            "commentStart": 0,
+                            "end": 0,
+                            "moduleId": 0,
+                            "name": "start",
+                            "start": 0,
+                            "type": "Identifier"
+                          },
+                          "arg": {
+                            "commentStart": 0,
+                            "elements": [
+                              {
+                                "commentStart": 0,
+                                "end": 0,
+                                "initial": {
+                                  "commentStart": 0,
+                                  "end": 0,
+                                  "moduleId": 0,
+                                  "raw": "4mm",
+                                  "start": 0,
+                                  "suffix": "Mm",
+                                  "type": "NumericLiteral",
+                                  "value": 4.0
+                                },
+                                "moduleId": 0,
+                                "start": 0,
+                                "type": "SketchVar",
+                                "type": "SketchVar"
+                              },
+                              {
+                                "commentStart": 0,
+                                "end": 0,
+                                "initial": {
+                                  "commentStart": 0,
+                                  "end": 0,
+                                  "moduleId": 0,
+                                  "raw": "0mm",
+                                  "start": 0,
+                                  "suffix": "Mm",
+                                  "type": "NumericLiteral",
+                                  "value": 0.0
+                                },
+                                "moduleId": 0,
+                                "start": 0,
+                                "type": "SketchVar",
+                                "type": "SketchVar"
+                              }
+                            ],
+                            "end": 0,
+                            "moduleId": 0,
+                            "start": 0,
+                            "type": "ArrayExpression",
+                            "type": "ArrayExpression"
+                          }
+                        },
+                        {
+                          "type": "LabeledArg",
+                          "label": {
+                            "commentStart": 0,
+                            "end": 0,
+                            "moduleId": 0,
+                            "name": "center",
+                            "start": 0,
+                            "type": "Identifier"
+                          },
+                          "arg": {
+                            "commentStart": 0,
+                            "elements": [
+                              {
+                                "commentStart": 0,
+                                "end": 0,
+                                "initial": {
+                                  "commentStart": 0,
+                                  "end": 0,
+                                  "moduleId": 0,
+                                  "raw": "0mm",
+                                  "start": 0,
+                                  "suffix": "Mm",
+                                  "type": "NumericLiteral",
+                                  "value": 0.0
+                                },
+                                "moduleId": 0,
+                                "start": 0,
+                                "type": "SketchVar",
+                                "type": "SketchVar"
+                              },
+                              {
+                                "commentStart": 0,
+                                "end": 0,
+                                "initial": {
+                                  "commentStart": 0,
+                                  "end": 0,
+                                  "moduleId": 0,
+                                  "raw": "0mm",
+                                  "start": 0,
+                                  "suffix": "Mm",
+                                  "type": "NumericLiteral",
+                                  "value": 0.0
+                                },
+                                "moduleId": 0,
+                                "start": 0,
+                                "type": "SketchVar",
+                                "type": "SketchVar"
+                              }
+                            ],
+                            "end": 0,
+                            "moduleId": 0,
+                            "start": 0,
+                            "type": "ArrayExpression",
+                            "type": "ArrayExpression"
+                          }
+                        }
+                      ],
+                      "callee": {
+                        "abs_path": false,
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "name": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": "circle",
+                          "start": 0,
+                          "type": "Identifier"
+                        },
+                        "path": [],
+                        "start": 0,
+                        "type": "Name"
+                      },
                       "commentStart": 0,
                       "end": 0,
-                      "left": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "module",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name",
-                        "type": "Name"
-                      },
                       "moduleId": 0,
-                      "operator": "*",
-                      "right": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "nTeeth",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name",
-                        "type": "Name"
-                      },
                       "start": 0,
-                      "type": "BinaryExpression",
-                      "type": "BinaryExpression"
+                      "type": "CallExpressionKw",
+                      "type": "CallExpressionKw",
+                      "unlabeled": null
                     },
                     "moduleId": 0,
                     "start": 0,
@@ -86,27 +432,16 @@ description: Result of parsing herringbone-gear.kcl
                   "end": 0,
                   "kind": "const",
                   "moduleId": 0,
-                  "preComments": [
-                    "// Calculate gear parameters"
-                  ],
                   "start": 0,
                   "type": "VariableDeclaration",
                   "type": "VariableDeclaration"
                 },
                 {
                   "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "addendum",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
+                  "end": 0,
+                  "expression": {
+                    "arguments": [],
+                    "callee": {
                       "abs_path": false,
                       "commentStart": 0,
                       "end": 0,
@@ -115,2390 +450,29 @@ description: Result of parsing herringbone-gear.kcl
                         "commentStart": 0,
                         "end": 0,
                         "moduleId": 0,
-                        "name": "module",
+                        "name": "coincident",
                         "start": 0,
                         "type": "Identifier"
                       },
                       "path": [],
                       "start": 0,
-                      "type": "Name",
                       "type": "Name"
                     },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
                     "commentStart": 0,
                     "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "deddendum",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "left": {
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "raw": "1.25",
-                        "start": 0,
-                        "type": "Literal",
-                        "type": "Literal",
-                        "value": {
-                          "value": 1.25,
-                          "suffix": "None"
-                        }
-                      },
-                      "moduleId": 0,
-                      "operator": "*",
-                      "right": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "module",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name",
-                        "type": "Name"
-                      },
-                      "start": 0,
-                      "type": "BinaryExpression",
-                      "type": "BinaryExpression"
-                    },
                     "moduleId": 0,
                     "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
+                    "type": "CallExpressionKw",
+                    "type": "CallExpressionKw",
+                    "unlabeled": {
                       "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "baseDiameter",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "left": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "pitchDiameter",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name",
-                        "type": "Name"
-                      },
-                      "moduleId": 0,
-                      "operator": "*",
-                      "right": {
-                        "arguments": [],
-                        "callee": {
-                          "abs_path": false,
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "cos",
-                            "start": 0,
-                            "type": "Identifier"
-                          },
-                          "path": [],
-                          "start": 0,
-                          "type": "Name"
-                        },
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "start": 0,
-                        "type": "CallExpressionKw",
-                        "type": "CallExpressionKw",
-                        "unlabeled": {
-                          "abs_path": false,
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "pressureAngle",
-                            "start": 0,
-                            "type": "Identifier"
-                          },
-                          "path": [],
-                          "start": 0,
-                          "type": "Name",
-                          "type": "Name"
-                        }
-                      },
-                      "start": 0,
-                      "type": "BinaryExpression",
-                      "type": "BinaryExpression"
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "tipDiameter",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "left": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "pitchDiameter",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name",
-                        "type": "Name"
-                      },
-                      "moduleId": 0,
-                      "operator": "+",
-                      "right": {
-                        "commentStart": 0,
-                        "end": 0,
-                        "left": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "raw": "2",
-                          "start": 0,
-                          "type": "Literal",
-                          "type": "Literal",
-                          "value": {
-                            "value": 2.0,
-                            "suffix": "None"
-                          }
-                        },
-                        "moduleId": 0,
-                        "operator": "*",
-                        "right": {
-                          "abs_path": false,
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "module",
-                            "start": 0,
-                            "type": "Identifier"
-                          },
-                          "path": [],
-                          "start": 0,
-                          "type": "Name",
-                          "type": "Name"
-                        },
-                        "start": 0,
-                        "type": "BinaryExpression",
-                        "type": "BinaryExpression"
-                      },
-                      "start": 0,
-                      "type": "BinaryExpression",
-                      "type": "BinaryExpression"
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "herringboneGearSketch",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "body": {
-                        "body": [
-                          {
-                            "commentStart": 0,
-                            "declaration": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "id": {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": "helixCalc",
-                                "start": 0,
-                                "type": "Identifier"
-                              },
-                              "init": {
-                                "arguments": [],
-                                "callee": {
-                                  "abs_path": false,
-                                  "commentStart": 0,
-                                  "end": 0,
-                                  "moduleId": 0,
-                                  "name": {
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "name": "acos",
-                                    "start": 0,
-                                    "type": "Identifier"
-                                  },
-                                  "path": [],
-                                  "start": 0,
-                                  "type": "Name"
-                                },
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "start": 0,
-                                "type": "CallExpressionKw",
-                                "type": "CallExpressionKw",
-                                "unlabeled": {
-                                  "commentStart": 0,
-                                  "end": 0,
-                                  "left": {
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "left": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "offsetHeight",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name",
-                                      "type": "Name"
-                                    },
-                                    "moduleId": 0,
-                                    "operator": "*",
-                                    "right": {
-                                      "arguments": [],
-                                      "callee": {
-                                        "abs_path": false,
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "tan",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "path": [],
-                                        "start": 0,
-                                        "type": "Name"
-                                      },
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "start": 0,
-                                      "type": "CallExpressionKw",
-                                      "type": "CallExpressionKw",
-                                      "unlabeled": {
-                                        "abs_path": false,
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "helixAngle",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "path": [],
-                                        "start": 0,
-                                        "type": "Name",
-                                        "type": "Name"
-                                      }
-                                    },
-                                    "start": 0,
-                                    "type": "BinaryExpression",
-                                    "type": "BinaryExpression"
-                                  },
-                                  "moduleId": 0,
-                                  "operator": "/",
-                                  "right": {
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "left": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "tipDiameter",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name",
-                                      "type": "Name"
-                                    },
-                                    "moduleId": 0,
-                                    "operator": "/",
-                                    "right": {
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "raw": "2",
-                                      "start": 0,
-                                      "type": "Literal",
-                                      "type": "Literal",
-                                      "value": {
-                                        "value": 2.0,
-                                        "suffix": "None"
-                                      }
-                                    },
-                                    "start": 0,
-                                    "type": "BinaryExpression",
-                                    "type": "BinaryExpression"
-                                  },
-                                  "start": 0,
-                                  "type": "BinaryExpression",
-                                  "type": "BinaryExpression"
-                                }
-                              },
-                              "moduleId": 0,
-                              "start": 0,
-                              "type": "VariableDeclarator"
-                            },
-                            "end": 0,
-                            "kind": "const",
-                            "moduleId": 0,
-                            "preComments": [
-                              "// Calculate the amount to rotate each planar sketch of the gear given the gear helix angle and total gear height"
-                            ],
-                            "start": 0,
-                            "type": "VariableDeclaration",
-                            "type": "VariableDeclaration"
-                          },
-                          {
-                            "commentStart": 0,
-                            "declaration": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "id": {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": "herringboneGearSketch",
-                                "start": 0,
-                                "type": "Identifier"
-                              },
-                              "init": {
-                                "body": [
-                                  {
-                                    "arguments": [],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "startSketchOn",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": {
-                                      "arguments": [
-                                        {
-                                          "type": "LabeledArg",
-                                          "label": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": "offset",
-                                            "start": 0,
-                                            "type": "Identifier"
-                                          },
-                                          "arg": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "offsetHeight",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name",
-                                            "type": "Name"
-                                          }
-                                        }
-                                      ],
-                                      "callee": {
-                                        "abs_path": false,
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "offsetPlane",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "path": [],
-                                        "start": 0,
-                                        "type": "Name"
-                                      },
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "start": 0,
-                                      "type": "CallExpressionKw",
-                                      "type": "CallExpressionKw",
-                                      "unlabeled": {
-                                        "abs_path": false,
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "XY",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "path": [],
-                                        "start": 0,
-                                        "type": "Name",
-                                        "type": "Name"
-                                      }
-                                    }
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "at",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "arguments": [
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "angle",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "abs_path": false,
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": "helixCalc",
-                                                  "start": 0,
-                                                  "type": "Identifier"
-                                                },
-                                                "path": [],
-                                                "start": 0,
-                                                "type": "Name",
-                                                "type": "Name"
-                                              }
-                                            },
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "length",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "left": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "baseDiameter",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name",
-                                                  "type": "Name"
-                                                },
-                                                "moduleId": 0,
-                                                "operator": "/",
-                                                "right": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "raw": "2",
-                                                  "start": 0,
-                                                  "type": "Literal",
-                                                  "type": "Literal",
-                                                  "value": {
-                                                    "value": 2.0,
-                                                    "suffix": "None"
-                                                  }
-                                                },
-                                                "start": 0,
-                                                "type": "BinaryExpression",
-                                                "type": "BinaryExpression"
-                                              }
-                                            }
-                                          ],
-                                          "callee": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "polar",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name"
-                                          },
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "CallExpressionKw",
-                                          "type": "CallExpressionKw",
-                                          "unlabeled": null
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "startProfile",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "startRadius",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "left": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "baseDiameter",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name",
-                                            "type": "Name"
-                                          },
-                                          "moduleId": 0,
-                                          "operator": "/",
-                                          "right": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "raw": "2",
-                                            "start": 0,
-                                            "type": "Literal",
-                                            "type": "Literal",
-                                            "value": {
-                                              "value": 2.0,
-                                              "suffix": "None"
-                                            }
-                                          },
-                                          "start": 0,
-                                          "type": "BinaryExpression",
-                                          "type": "BinaryExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "endRadius",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "left": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "tipDiameter",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name",
-                                            "type": "Name"
-                                          },
-                                          "moduleId": 0,
-                                          "operator": "/",
-                                          "right": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "raw": "2",
-                                            "start": 0,
-                                            "type": "Literal",
-                                            "type": "Literal",
-                                            "value": {
-                                              "value": 2.0,
-                                              "suffix": "None"
-                                            }
-                                          },
-                                          "start": 0,
-                                          "type": "BinaryExpression",
-                                          "type": "BinaryExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "angle",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "abs_path": false,
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": "helixCalc",
-                                            "start": 0,
-                                            "type": "Identifier"
-                                          },
-                                          "path": [],
-                                          "start": 0,
-                                          "type": "Name",
-                                          "type": "Name"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "tag",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "TagDeclarator",
-                                          "type": "TagDeclarator",
-                                          "value": "seg01"
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "involuteCircular",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "endAbsolute",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "arguments": [
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "angle",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "left": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "left": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "raw": "160deg",
-                                                    "start": 0,
-                                                    "type": "Literal",
-                                                    "type": "Literal",
-                                                    "value": {
-                                                      "value": 160.0,
-                                                      "suffix": "Deg"
-                                                    }
-                                                  },
-                                                  "moduleId": 0,
-                                                  "operator": "/",
-                                                  "right": {
-                                                    "abs_path": false,
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": {
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": "nTeeth",
-                                                      "start": 0,
-                                                      "type": "Identifier"
-                                                    },
-                                                    "path": [],
-                                                    "start": 0,
-                                                    "type": "Name",
-                                                    "type": "Name"
-                                                  },
-                                                  "start": 0,
-                                                  "type": "BinaryExpression",
-                                                  "type": "BinaryExpression"
-                                                },
-                                                "moduleId": 0,
-                                                "operator": "+",
-                                                "right": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "helixCalc",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name",
-                                                  "type": "Name"
-                                                },
-                                                "start": 0,
-                                                "type": "BinaryExpression",
-                                                "type": "BinaryExpression"
-                                              }
-                                            },
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "length",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "left": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "tipDiameter",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name",
-                                                  "type": "Name"
-                                                },
-                                                "moduleId": 0,
-                                                "operator": "/",
-                                                "right": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "raw": "2",
-                                                  "start": 0,
-                                                  "type": "Literal",
-                                                  "type": "Literal",
-                                                  "value": {
-                                                    "value": 2.0,
-                                                    "suffix": "None"
-                                                  }
-                                                },
-                                                "start": 0,
-                                                "type": "BinaryExpression",
-                                                "type": "BinaryExpression"
-                                              }
-                                            }
-                                          ],
-                                          "callee": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "polar",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name"
-                                          },
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "CallExpressionKw",
-                                          "type": "CallExpressionKw",
-                                          "unlabeled": null
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "line",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "startRadius",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "left": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "baseDiameter",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name",
-                                            "type": "Name"
-                                          },
-                                          "moduleId": 0,
-                                          "operator": "/",
-                                          "right": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "raw": "2",
-                                            "start": 0,
-                                            "type": "Literal",
-                                            "type": "Literal",
-                                            "value": {
-                                              "value": 2.0,
-                                              "suffix": "None"
-                                            }
-                                          },
-                                          "start": 0,
-                                          "type": "BinaryExpression",
-                                          "type": "BinaryExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "endRadius",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "left": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "tipDiameter",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name",
-                                            "type": "Name"
-                                          },
-                                          "moduleId": 0,
-                                          "operator": "/",
-                                          "right": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "raw": "2",
-                                            "start": 0,
-                                            "type": "Literal",
-                                            "type": "Literal",
-                                            "value": {
-                                              "value": 2.0,
-                                              "suffix": "None"
-                                            }
-                                          },
-                                          "start": 0,
-                                          "type": "BinaryExpression",
-                                          "type": "BinaryExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "angle",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "argument": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "left": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "left": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "raw": "4",
-                                                "start": 0,
-                                                "type": "Literal",
-                                                "type": "Literal",
-                                                "value": {
-                                                  "value": 4.0,
-                                                  "suffix": "None"
-                                                }
-                                              },
-                                              "moduleId": 0,
-                                              "operator": "*",
-                                              "right": {
-                                                "arguments": [],
-                                                "callee": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "atan",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name"
-                                                },
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "start": 0,
-                                                "type": "CallExpressionKw",
-                                                "type": "CallExpressionKw",
-                                                "unlabeled": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "left": {
-                                                    "arguments": [],
-                                                    "callee": {
-                                                      "abs_path": false,
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": {
-                                                        "commentStart": 0,
-                                                        "end": 0,
-                                                        "moduleId": 0,
-                                                        "name": "segEndY",
-                                                        "start": 0,
-                                                        "type": "Identifier"
-                                                      },
-                                                      "path": [],
-                                                      "start": 0,
-                                                      "type": "Name"
-                                                    },
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "start": 0,
-                                                    "type": "CallExpressionKw",
-                                                    "type": "CallExpressionKw",
-                                                    "unlabeled": {
-                                                      "abs_path": false,
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": {
-                                                        "commentStart": 0,
-                                                        "end": 0,
-                                                        "moduleId": 0,
-                                                        "name": "seg01",
-                                                        "start": 0,
-                                                        "type": "Identifier"
-                                                      },
-                                                      "path": [],
-                                                      "start": 0,
-                                                      "type": "Name",
-                                                      "type": "Name"
-                                                    }
-                                                  },
-                                                  "moduleId": 0,
-                                                  "operator": "/",
-                                                  "right": {
-                                                    "arguments": [],
-                                                    "callee": {
-                                                      "abs_path": false,
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": {
-                                                        "commentStart": 0,
-                                                        "end": 0,
-                                                        "moduleId": 0,
-                                                        "name": "segEndX",
-                                                        "start": 0,
-                                                        "type": "Identifier"
-                                                      },
-                                                      "path": [],
-                                                      "start": 0,
-                                                      "type": "Name"
-                                                    },
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "start": 0,
-                                                    "type": "CallExpressionKw",
-                                                    "type": "CallExpressionKw",
-                                                    "unlabeled": {
-                                                      "abs_path": false,
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": {
-                                                        "commentStart": 0,
-                                                        "end": 0,
-                                                        "moduleId": 0,
-                                                        "name": "seg01",
-                                                        "start": 0,
-                                                        "type": "Identifier"
-                                                      },
-                                                      "path": [],
-                                                      "start": 0,
-                                                      "type": "Name",
-                                                      "type": "Name"
-                                                    }
-                                                  },
-                                                  "start": 0,
-                                                  "type": "BinaryExpression",
-                                                  "type": "BinaryExpression"
-                                                }
-                                              },
-                                              "start": 0,
-                                              "type": "BinaryExpression",
-                                              "type": "BinaryExpression"
-                                            },
-                                            "moduleId": 0,
-                                            "operator": "-",
-                                            "right": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "left": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "raw": "3",
-                                                "start": 0,
-                                                "type": "Literal",
-                                                "type": "Literal",
-                                                "value": {
-                                                  "value": 3.0,
-                                                  "suffix": "None"
-                                                }
-                                              },
-                                              "moduleId": 0,
-                                              "operator": "*",
-                                              "right": {
-                                                "abs_path": false,
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": "helixCalc",
-                                                  "start": 0,
-                                                  "type": "Identifier"
-                                                },
-                                                "path": [],
-                                                "start": 0,
-                                                "type": "Name",
-                                                "type": "Name"
-                                              },
-                                              "start": 0,
-                                              "type": "BinaryExpression",
-                                              "type": "BinaryExpression"
-                                            },
-                                            "start": 0,
-                                            "type": "BinaryExpression",
-                                            "type": "BinaryExpression"
-                                          },
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "operator": "-",
-                                          "start": 0,
-                                          "type": "UnaryExpression",
-                                          "type": "UnaryExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "reverse",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "raw": "true",
-                                          "start": 0,
-                                          "type": "Literal",
-                                          "type": "Literal",
-                                          "value": true
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "involuteCircular",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "endAbsolute",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "arguments": [
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "angle",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "left": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "left": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "raw": "360deg",
-                                                    "start": 0,
-                                                    "type": "Literal",
-                                                    "type": "Literal",
-                                                    "value": {
-                                                      "value": 360.0,
-                                                      "suffix": "Deg"
-                                                    }
-                                                  },
-                                                  "moduleId": 0,
-                                                  "operator": "/",
-                                                  "right": {
-                                                    "abs_path": false,
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": {
-                                                      "commentStart": 0,
-                                                      "end": 0,
-                                                      "moduleId": 0,
-                                                      "name": "nTeeth",
-                                                      "start": 0,
-                                                      "type": "Identifier"
-                                                    },
-                                                    "path": [],
-                                                    "start": 0,
-                                                    "type": "Name",
-                                                    "type": "Name"
-                                                  },
-                                                  "start": 0,
-                                                  "type": "BinaryExpression",
-                                                  "type": "BinaryExpression"
-                                                },
-                                                "moduleId": 0,
-                                                "operator": "+",
-                                                "right": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "helixCalc",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name",
-                                                  "type": "Name"
-                                                },
-                                                "start": 0,
-                                                "type": "BinaryExpression",
-                                                "type": "BinaryExpression"
-                                              }
-                                            },
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "length",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "left": {
-                                                  "abs_path": false,
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "name": {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "name": "baseDiameter",
-                                                    "start": 0,
-                                                    "type": "Identifier"
-                                                  },
-                                                  "path": [],
-                                                  "start": 0,
-                                                  "type": "Name",
-                                                  "type": "Name"
-                                                },
-                                                "moduleId": 0,
-                                                "operator": "/",
-                                                "right": {
-                                                  "commentStart": 0,
-                                                  "end": 0,
-                                                  "moduleId": 0,
-                                                  "raw": "2",
-                                                  "start": 0,
-                                                  "type": "Literal",
-                                                  "type": "Literal",
-                                                  "value": {
-                                                    "value": 2.0,
-                                                    "suffix": "None"
-                                                  }
-                                                },
-                                                "start": 0,
-                                                "type": "BinaryExpression",
-                                                "type": "BinaryExpression"
-                                              }
-                                            }
-                                          ],
-                                          "callee": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "polar",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name"
-                                          },
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "CallExpressionKw",
-                                          "type": "CallExpressionKw",
-                                          "unlabeled": null
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "line",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "instances",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "abs_path": false,
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": {
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": "nTeeth",
-                                            "start": 0,
-                                            "type": "Identifier"
-                                          },
-                                          "path": [],
-                                          "start": 0,
-                                          "type": "Name",
-                                          "type": "Name"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "center",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "elements": [
-                                            {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "raw": "0",
-                                              "start": 0,
-                                              "type": "Literal",
-                                              "type": "Literal",
-                                              "value": {
-                                                "value": 0.0,
-                                                "suffix": "None"
-                                              }
-                                            },
-                                            {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "raw": "0",
-                                              "start": 0,
-                                              "type": "Literal",
-                                              "type": "Literal",
-                                              "value": {
-                                                "value": 0.0,
-                                                "suffix": "None"
-                                              }
-                                            }
-                                          ],
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "ArrayExpression",
-                                          "type": "ArrayExpression"
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "arcDegrees",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "raw": "360deg",
-                                          "start": 0,
-                                          "type": "Literal",
-                                          "type": "Literal",
-                                          "value": {
-                                            "value": 360.0,
-                                            "suffix": "Deg"
-                                          }
-                                        }
-                                      },
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "rotateDuplicates",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "raw": "true",
-                                          "start": 0,
-                                          "type": "Literal",
-                                          "type": "Literal",
-                                          "value": true
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "patternCircular2d",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "close",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  },
-                                  {
-                                    "arguments": [
-                                      {
-                                        "type": "LabeledArg",
-                                        "label": {
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "name": "tool",
-                                          "start": 0,
-                                          "type": "Identifier"
-                                        },
-                                        "arg": {
-                                          "arguments": [
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "center",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "elements": [
-                                                  {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "raw": "0",
-                                                    "start": 0,
-                                                    "type": "Literal",
-                                                    "type": "Literal",
-                                                    "value": {
-                                                      "value": 0.0,
-                                                      "suffix": "None"
-                                                    }
-                                                  },
-                                                  {
-                                                    "commentStart": 0,
-                                                    "end": 0,
-                                                    "moduleId": 0,
-                                                    "raw": "0",
-                                                    "start": 0,
-                                                    "type": "Literal",
-                                                    "type": "Literal",
-                                                    "value": {
-                                                      "value": 0.0,
-                                                      "suffix": "None"
-                                                    }
-                                                  }
-                                                ],
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "start": 0,
-                                                "type": "ArrayExpression",
-                                                "type": "ArrayExpression"
-                                              }
-                                            },
-                                            {
-                                              "type": "LabeledArg",
-                                              "label": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "name": "radius",
-                                                "start": 0,
-                                                "type": "Identifier"
-                                              },
-                                              "arg": {
-                                                "commentStart": 0,
-                                                "end": 0,
-                                                "moduleId": 0,
-                                                "raw": "4",
-                                                "start": 0,
-                                                "type": "Literal",
-                                                "type": "Literal",
-                                                "value": {
-                                                  "value": 4.0,
-                                                  "suffix": "None"
-                                                }
-                                              }
-                                            }
-                                          ],
-                                          "callee": {
-                                            "abs_path": false,
-                                            "commentStart": 0,
-                                            "end": 0,
-                                            "moduleId": 0,
-                                            "name": {
-                                              "commentStart": 0,
-                                              "end": 0,
-                                              "moduleId": 0,
-                                              "name": "circle",
-                                              "start": 0,
-                                              "type": "Identifier"
-                                            },
-                                            "path": [],
-                                            "start": 0,
-                                            "type": "Name"
-                                          },
-                                          "commentStart": 0,
-                                          "end": 0,
-                                          "moduleId": 0,
-                                          "start": 0,
-                                          "type": "CallExpressionKw",
-                                          "type": "CallExpressionKw",
-                                          "unlabeled": null
-                                        }
-                                      }
-                                    ],
-                                    "callee": {
-                                      "abs_path": false,
-                                      "commentStart": 0,
-                                      "end": 0,
-                                      "moduleId": 0,
-                                      "name": {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "name": "subtract2d",
-                                        "start": 0,
-                                        "type": "Identifier"
-                                      },
-                                      "path": [],
-                                      "start": 0,
-                                      "type": "Name"
-                                    },
-                                    "commentStart": 0,
-                                    "end": 0,
-                                    "moduleId": 0,
-                                    "start": 0,
-                                    "type": "CallExpressionKw",
-                                    "type": "CallExpressionKw",
-                                    "unlabeled": null
-                                  }
-                                ],
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "nonCodeMeta": {
-                                  "nonCodeNodes": {
-                                    "4": [
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "newLine"
-                                        }
-                                      },
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "newLine"
-                                        }
-                                      },
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "blockComment",
-                                          "value": "Position the end line of the sketch at the start of the next tooth",
-                                          "style": "line"
-                                        }
-                                      }
-                                    ],
-                                    "5": [
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "newLine"
-                                        }
-                                      },
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "newLine"
-                                        }
-                                      },
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "blockComment",
-                                          "value": "Pattern the sketch about the center by the specified number of teeth, then close the sketch",
-                                          "style": "line"
-                                        }
-                                      }
-                                    ],
-                                    "7": [
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "newLine"
-                                        }
-                                      },
-                                      {
-                                        "commentStart": 0,
-                                        "end": 0,
-                                        "moduleId": 0,
-                                        "start": 0,
-                                        "type": "NonCodeNode",
-                                        "value": {
-                                          "type": "blockComment",
-                                          "value": "Create a center hole with an 8mm diameter",
-                                          "style": "line"
-                                        }
-                                      }
-                                    ]
-                                  },
-                                  "startNodes": []
-                                },
-                                "start": 0,
-                                "type": "PipeExpression",
-                                "type": "PipeExpression"
-                              },
-                              "moduleId": 0,
-                              "start": 0,
-                              "type": "VariableDeclarator"
-                            },
-                            "end": 0,
-                            "kind": "const",
-                            "moduleId": 0,
-                            "preComments": [
-                              "// Using the gear parameters, sketch an involute tooth spanning from the base diameter to the tip diameter"
-                            ],
-                            "start": 0,
-                            "type": "VariableDeclaration",
-                            "type": "VariableDeclaration"
-                          },
-                          {
-                            "argument": {
-                              "abs_path": false,
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": "herringboneGearSketch",
-                                "start": 0,
-                                "type": "Identifier"
-                              },
-                              "path": [],
-                              "start": 0,
-                              "type": "Name",
-                              "type": "Name"
-                            },
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "start": 0,
-                            "type": "ReturnStatement",
-                            "type": "ReturnStatement"
-                          }
-                        ],
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "nonCodeMeta": {
-                          "nonCodeNodes": {
-                            "0": [
-                              {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "start": 0,
-                                "type": "NonCodeNode",
-                                "value": {
-                                  "type": "newLine"
-                                }
-                              }
-                            ]
-                          },
-                          "startNodes": []
-                        },
-                        "start": 0
-                      },
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": {
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": "herringboneGearSketch",
-                        "start": 0,
-                        "type": "Identifier"
-                      },
-                      "params": [
+                      "elements": [
                         {
-                          "type": "Parameter",
-                          "identifier": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "offsetHeight",
-                            "start": 0,
-                            "type": "Identifier"
-                          }
-                        }
-                      ],
-                      "start": 0,
-                      "type": "FunctionExpression",
-                      "type": "FunctionExpression"
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "fn",
-                  "moduleId": 0,
-                  "preComments": [
-                    "// Define a function to create a rotated gear sketch on an offset plane"
-                  ],
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "gearSketch001",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "arguments": [
-                        {
-                          "type": "LabeledArg",
-                          "label": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "offsetHeight",
-                            "start": 0,
-                            "type": "Identifier"
-                          },
-                          "arg": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "raw": "0",
-                            "start": 0,
-                            "type": "Literal",
-                            "type": "Literal",
-                            "value": {
-                              "value": 0.0,
-                              "suffix": "None"
-                            }
-                          }
-                        }
-                      ],
-                      "callee": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
                           "commentStart": 0,
+                          "computed": false,
                           "end": 0,
                           "moduleId": 0,
-                          "name": "herringboneGearSketch",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name"
-                      },
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "CallExpressionKw",
-                      "type": "CallExpressionKw",
-                      "unlabeled": null
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "preComments": [
-                    "// Draw a gear sketch on the base plane"
-                  ],
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "gearSketch002",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "arguments": [
-                        {
-                          "type": "LabeledArg",
-                          "label": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": "offsetHeight",
-                            "start": 0,
-                            "type": "Identifier"
-                          },
-                          "arg": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "left": {
-                              "abs_path": false,
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": "gearHeight",
-                                "start": 0,
-                                "type": "Identifier"
-                              },
-                              "path": [],
-                              "start": 0,
-                              "type": "Name",
-                              "type": "Name"
-                            },
-                            "moduleId": 0,
-                            "operator": "/",
-                            "right": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "raw": "2",
-                              "start": 0,
-                              "type": "Literal",
-                              "type": "Literal",
-                              "value": {
-                                "value": 2.0,
-                                "suffix": "None"
-                              }
-                            },
-                            "start": 0,
-                            "type": "BinaryExpression",
-                            "type": "BinaryExpression"
-                          }
-                        }
-                      ],
-                      "callee": {
-                        "abs_path": false,
-                        "commentStart": 0,
-                        "end": 0,
-                        "moduleId": 0,
-                        "name": {
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "name": "herringboneGearSketch",
-                          "start": 0,
-                          "type": "Identifier"
-                        },
-                        "path": [],
-                        "start": 0,
-                        "type": "Name"
-                      },
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "CallExpressionKw",
-                      "type": "CallExpressionKw",
-                      "unlabeled": null
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "preComments": [
-                    "// Draw a gear sketch that has been rotated by the helix angle"
-                  ],
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "gearSketch003",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "body": [
-                        {
-                          "arguments": [],
-                          "callee": {
+                          "object": {
                             "abs_path": false,
                             "commentStart": 0,
                             "end": 0,
@@ -2507,30 +481,7 @@ description: Result of parsing herringbone-gear.kcl
                               "commentStart": 0,
                               "end": 0,
                               "moduleId": 0,
-                              "name": "clone",
-                              "start": 0,
-                              "type": "Identifier"
-                            },
-                            "path": [],
-                            "start": 0,
-                            "type": "Name"
-                          },
-                          "commentStart": 0,
-                          "end": 0,
-                          "moduleId": 0,
-                          "start": 0,
-                          "type": "CallExpressionKw",
-                          "type": "CallExpressionKw",
-                          "unlabeled": {
-                            "abs_path": false,
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": "gearSketch001",
+                              "name": "bore",
                               "start": 0,
                               "type": "Identifier"
                             },
@@ -2538,41 +489,8 @@ description: Result of parsing herringbone-gear.kcl
                             "start": 0,
                             "type": "Name",
                             "type": "Name"
-                          }
-                        },
-                        {
-                          "arguments": [
-                            {
-                              "type": "LabeledArg",
-                              "label": {
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": "z",
-                                "start": 0,
-                                "type": "Identifier"
-                              },
-                              "arg": {
-                                "abs_path": false,
-                                "commentStart": 0,
-                                "end": 0,
-                                "moduleId": 0,
-                                "name": {
-                                  "commentStart": 0,
-                                  "end": 0,
-                                  "moduleId": 0,
-                                  "name": "gearHeight",
-                                  "start": 0,
-                                  "type": "Identifier"
-                                },
-                                "path": [],
-                                "start": 0,
-                                "type": "Name",
-                                "type": "Name"
-                              }
-                            }
-                          ],
-                          "callee": {
+                          },
+                          "property": {
                             "abs_path": false,
                             "commentStart": 0,
                             "end": 0,
@@ -2581,84 +499,58 @@ description: Result of parsing herringbone-gear.kcl
                               "commentStart": 0,
                               "end": 0,
                               "moduleId": 0,
-                              "name": "translate",
+                              "name": "center",
                               "start": 0,
                               "type": "Identifier"
                             },
                             "path": [],
                             "start": 0,
+                            "type": "Name",
                             "type": "Name"
                           },
+                          "start": 0,
+                          "type": "MemberExpression",
+                          "type": "MemberExpression"
+                        },
+                        {
+                          "abs_path": false,
                           "commentStart": 0,
                           "end": 0,
                           "moduleId": 0,
-                          "start": 0,
-                          "type": "CallExpressionKw",
-                          "type": "CallExpressionKw",
-                          "unlabeled": null
-                        }
-                      ],
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "PipeExpression",
-                      "type": "PipeExpression"
-                    },
-                    "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "preComments": [
-                    "// Draw a gear sketch at the total gear height that reverses the angle direction"
-                  ],
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "commentStart": 0,
-                  "declaration": {
-                    "commentStart": 0,
-                    "end": 0,
-                    "id": {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "name": "herringboneGear",
-                      "start": 0,
-                      "type": "Identifier"
-                    },
-                    "init": {
-                      "arguments": [
-                        {
-                          "type": "LabeledArg",
-                          "label": {
+                          "name": {
                             "commentStart": 0,
                             "end": 0,
                             "moduleId": 0,
-                            "name": "vDegree",
+                            "name": "ORIGIN",
                             "start": 0,
                             "type": "Identifier"
                           },
-                          "arg": {
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "raw": "1",
-                            "start": 0,
-                            "type": "Literal",
-                            "type": "Literal",
-                            "value": {
-                              "value": 1.0,
-                              "suffix": "None"
-                            }
-                          }
+                          "path": [],
+                          "start": 0,
+                          "type": "Name",
+                          "type": "Name"
                         }
                       ],
+                      "end": 0,
+                      "moduleId": 0,
+                      "start": 0,
+                      "type": "ArrayExpression",
+                      "type": "ArrayExpression"
+                    }
+                  },
+                  "moduleId": 0,
+                  "start": 0,
+                  "type": "ExpressionStatement",
+                  "type": "ExpressionStatement"
+                },
+                {
+                  "commentStart": 0,
+                  "end": 0,
+                  "expression": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "left": {
+                      "arguments": [],
                       "callee": {
                         "abs_path": false,
                         "commentStart": 0,
@@ -2668,7 +560,7 @@ description: Result of parsing herringbone-gear.kcl
                           "commentStart": 0,
                           "end": 0,
                           "moduleId": 0,
-                          "name": "loft",
+                          "name": "radius",
                           "start": 0,
                           "type": "Identifier"
                         },
@@ -2683,275 +575,349 @@ description: Result of parsing herringbone-gear.kcl
                       "type": "CallExpressionKw",
                       "type": "CallExpressionKw",
                       "unlabeled": {
+                        "abs_path": false,
                         "commentStart": 0,
-                        "elements": [
-                          {
-                            "abs_path": false,
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": "gearSketch001",
-                              "start": 0,
-                              "type": "Identifier"
-                            },
-                            "path": [],
-                            "start": 0,
-                            "type": "Name",
-                            "type": "Name"
-                          },
-                          {
-                            "abs_path": false,
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": "gearSketch002",
-                              "start": 0,
-                              "type": "Identifier"
-                            },
-                            "path": [],
-                            "start": 0,
-                            "type": "Name",
-                            "type": "Name"
-                          },
-                          {
-                            "abs_path": false,
-                            "commentStart": 0,
-                            "end": 0,
-                            "moduleId": 0,
-                            "name": {
-                              "commentStart": 0,
-                              "end": 0,
-                              "moduleId": 0,
-                              "name": "gearSketch003",
-                              "start": 0,
-                              "type": "Identifier"
-                            },
-                            "path": [],
-                            "start": 0,
-                            "type": "Name",
-                            "type": "Name"
-                          }
-                        ],
                         "end": 0,
                         "moduleId": 0,
+                        "name": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": "bore",
+                          "start": 0,
+                          "type": "Identifier"
+                        },
+                        "path": [],
                         "start": 0,
-                        "type": "ArrayExpression",
-                        "type": "ArrayExpression"
+                        "type": "Name",
+                        "type": "Name"
                       }
                     },
                     "moduleId": 0,
-                    "start": 0,
-                    "type": "VariableDeclarator"
-                  },
-                  "end": 0,
-                  "kind": "const",
-                  "moduleId": 0,
-                  "preComments": [
-                    "// Loft each rotated gear sketch together to form a herringbone gear"
-                  ],
-                  "start": 0,
-                  "type": "VariableDeclaration",
-                  "type": "VariableDeclaration"
-                },
-                {
-                  "argument": {
-                    "abs_path": false,
-                    "commentStart": 0,
-                    "end": 0,
-                    "moduleId": 0,
-                    "name": {
+                    "operator": "==",
+                    "right": {
                       "commentStart": 0,
                       "end": 0,
                       "moduleId": 0,
-                      "name": "herringboneGear",
+                      "raw": "4mm",
                       "start": 0,
-                      "type": "Identifier"
+                      "type": "Literal",
+                      "type": "Literal",
+                      "value": {
+                        "value": 4.0,
+                        "suffix": "Mm"
+                      }
                     },
-                    "path": [],
                     "start": 0,
-                    "type": "Name",
-                    "type": "Name"
+                    "type": "BinaryExpression",
+                    "type": "BinaryExpression"
                   },
-                  "commentStart": 0,
-                  "end": 0,
                   "moduleId": 0,
                   "start": 0,
-                  "type": "ReturnStatement",
-                  "type": "ReturnStatement"
+                  "type": "ExpressionStatement",
+                  "type": "ExpressionStatement"
                 }
               ],
-              "commentStart": 0,
-              "end": 0,
               "moduleId": 0,
-              "nonCodeMeta": {
-                "nonCodeNodes": {
-                  "4": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ],
-                  "5": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ],
-                  "6": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ],
-                  "7": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ],
-                  "8": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ],
-                  "9": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "start": 0,
-                      "type": "NonCodeNode",
-                      "value": {
-                        "type": "newLine"
-                      }
-                    }
-                  ]
-                },
-                "startNodes": []
-              },
-              "start": 0
+              "start": 0,
+              "type": "Block"
             },
             "commentStart": 0,
             "end": 0,
             "moduleId": 0,
-            "name": {
-              "commentStart": 0,
-              "end": 0,
-              "moduleId": 0,
-              "name": "herringboneGear",
-              "start": 0,
-              "type": "Identifier"
-            },
-            "params": [
-              {
-                "type": "Parameter",
-                "identifier": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "nTeeth",
-                  "start": 0,
-                  "type": "Identifier"
-                }
-              },
-              {
-                "type": "Parameter",
-                "identifier": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "module",
-                  "start": 0,
-                  "type": "Identifier"
-                }
-              },
-              {
-                "type": "Parameter",
-                "identifier": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "pressureAngle",
-                  "start": 0,
-                  "type": "Identifier"
-                }
-              },
-              {
-                "type": "Parameter",
-                "identifier": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "helixAngle",
-                  "start": 0,
-                  "type": "Identifier"
-                }
-              },
-              {
-                "type": "Parameter",
-                "identifier": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "gearHeight",
-                  "start": 0,
-                  "type": "Identifier"
-                }
-              }
-            ],
             "start": 0,
-            "type": "FunctionExpression",
-            "type": "FunctionExpression"
+            "type": "SketchBlock",
+            "type": "SketchBlock"
           },
           "moduleId": 0,
           "start": 0,
           "type": "VariableDeclarator"
         },
         "end": 0,
-        "kind": "fn",
+        "kind": "const",
         "moduleId": 0,
-        "preComments": [
-          "// Define a function to create a herringbone gear"
-        ],
+        "start": 0,
+        "type": "VariableDeclaration",
+        "type": "VariableDeclaration"
+      },
+      {
+        "commentStart": 0,
+        "declaration": {
+          "commentStart": 0,
+          "end": 0,
+          "id": {
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "name": "boreBody",
+            "start": 0,
+            "type": "Identifier"
+          },
+          "init": {
+            "arguments": [
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "length",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "abs_path": false,
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "gearHeight",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "path": [],
+                  "start": 0,
+                  "type": "Name",
+                  "type": "Name"
+                }
+              }
+            ],
+            "callee": {
+              "abs_path": false,
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": {
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": "extrude",
+                "start": 0,
+                "type": "Identifier"
+              },
+              "path": [],
+              "start": 0,
+              "type": "Name"
+            },
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "start": 0,
+            "type": "CallExpressionKw",
+            "type": "CallExpressionKw",
+            "unlabeled": {
+              "arguments": [
+                {
+                  "type": "LabeledArg",
+                  "label": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "segments",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "arg": {
+                    "commentStart": 0,
+                    "elements": [
+                      {
+                        "commentStart": 0,
+                        "computed": false,
+                        "end": 0,
+                        "moduleId": 0,
+                        "object": {
+                          "abs_path": false,
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": {
+                            "commentStart": 0,
+                            "end": 0,
+                            "moduleId": 0,
+                            "name": "boreSketch",
+                            "start": 0,
+                            "type": "Identifier"
+                          },
+                          "path": [],
+                          "start": 0,
+                          "type": "Name",
+                          "type": "Name"
+                        },
+                        "property": {
+                          "abs_path": false,
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": {
+                            "commentStart": 0,
+                            "end": 0,
+                            "moduleId": 0,
+                            "name": "bore",
+                            "start": 0,
+                            "type": "Identifier"
+                          },
+                          "path": [],
+                          "start": 0,
+                          "type": "Name",
+                          "type": "Name"
+                        },
+                        "start": 0,
+                        "type": "MemberExpression",
+                        "type": "MemberExpression"
+                      }
+                    ],
+                    "end": 0,
+                    "moduleId": 0,
+                    "start": 0,
+                    "type": "ArrayExpression",
+                    "type": "ArrayExpression"
+                  }
+                }
+              ],
+              "callee": {
+                "abs_path": false,
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "region",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "path": [],
+                "start": 0,
+                "type": "Name"
+              },
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "start": 0,
+              "type": "CallExpressionKw",
+              "type": "CallExpressionKw",
+              "unlabeled": null
+            }
+          },
+          "moduleId": 0,
+          "start": 0,
+          "type": "VariableDeclarator"
+        },
+        "end": 0,
+        "kind": "const",
+        "moduleId": 0,
+        "start": 0,
+        "type": "VariableDeclaration",
+        "type": "VariableDeclaration"
+      },
+      {
+        "commentStart": 0,
+        "declaration": {
+          "commentStart": 0,
+          "end": 0,
+          "id": {
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "name": "herringboneGear",
+            "start": 0,
+            "type": "Identifier"
+          },
+          "init": {
+            "arguments": [
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "tools",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "elements": [
+                    {
+                      "abs_path": false,
+                      "commentStart": 0,
+                      "end": 0,
+                      "moduleId": 0,
+                      "name": {
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "name": "boreBody",
+                        "start": 0,
+                        "type": "Identifier"
+                      },
+                      "path": [],
+                      "start": 0,
+                      "type": "Name",
+                      "type": "Name"
+                    }
+                  ],
+                  "end": 0,
+                  "moduleId": 0,
+                  "start": 0,
+                  "type": "ArrayExpression",
+                  "type": "ArrayExpression"
+                }
+              }
+            ],
+            "callee": {
+              "abs_path": false,
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": {
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": "subtract",
+                "start": 0,
+                "type": "Identifier"
+              },
+              "path": [],
+              "start": 0,
+              "type": "Name"
+            },
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "start": 0,
+            "type": "CallExpressionKw",
+            "type": "CallExpressionKw",
+            "unlabeled": {
+              "abs_path": false,
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": {
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": "gearBody",
+                "start": 0,
+                "type": "Identifier"
+              },
+              "path": [],
+              "start": 0,
+              "type": "Name",
+              "type": "Name"
+            }
+          },
+          "moduleId": 0,
+          "start": 0,
+          "type": "VariableDeclarator"
+        },
+        "end": 0,
+        "kind": "const",
+        "moduleId": 0,
         "start": 0,
         "type": "VariableDeclaration",
         "type": "VariableDeclaration"
@@ -2960,128 +926,7 @@ description: Result of parsing herringbone-gear.kcl
         "commentStart": 0,
         "end": 0,
         "expression": {
-          "arguments": [
-            {
-              "type": "LabeledArg",
-              "label": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "nTeeth",
-                "start": 0,
-                "type": "Identifier"
-              },
-              "arg": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "raw": "25",
-                "start": 0,
-                "type": "Literal",
-                "type": "Literal",
-                "value": {
-                  "value": 25.0,
-                  "suffix": "None"
-                }
-              }
-            },
-            {
-              "type": "LabeledArg",
-              "label": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "module",
-                "start": 0,
-                "type": "Identifier"
-              },
-              "arg": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "raw": "1",
-                "start": 0,
-                "type": "Literal",
-                "type": "Literal",
-                "value": {
-                  "value": 1.0,
-                  "suffix": "None"
-                }
-              }
-            },
-            {
-              "type": "LabeledArg",
-              "label": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "pressureAngle",
-                "start": 0,
-                "type": "Identifier"
-              },
-              "arg": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "raw": "14deg",
-                "start": 0,
-                "type": "Literal",
-                "type": "Literal",
-                "value": {
-                  "value": 14.0,
-                  "suffix": "Deg"
-                }
-              }
-            },
-            {
-              "type": "LabeledArg",
-              "label": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "helixAngle",
-                "start": 0,
-                "type": "Identifier"
-              },
-              "arg": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "raw": "40deg",
-                "start": 0,
-                "type": "Literal",
-                "type": "Literal",
-                "value": {
-                  "value": 40.0,
-                  "suffix": "Deg"
-                }
-              }
-            },
-            {
-              "type": "LabeledArg",
-              "label": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "gearHeight",
-                "start": 0,
-                "type": "Identifier"
-              },
-              "arg": {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "raw": "8",
-                "start": 0,
-                "type": "Literal",
-                "type": "Literal",
-                "value": {
-                  "value": 8.0,
-                  "suffix": "None"
-                }
-              }
-            }
-          ],
+          "arguments": [],
           "callee": {
             "abs_path": false,
             "commentStart": 0,
@@ -3091,7 +936,7 @@ description: Result of parsing herringbone-gear.kcl
               "commentStart": 0,
               "end": 0,
               "moduleId": 0,
-              "name": "herringboneGear",
+              "name": "hide",
               "start": 0,
               "type": "Identifier"
             },
@@ -3105,7 +950,24 @@ description: Result of parsing herringbone-gear.kcl
           "start": 0,
           "type": "CallExpressionKw",
           "type": "CallExpressionKw",
-          "unlabeled": null
+          "unlabeled": {
+            "abs_path": false,
+            "commentStart": 0,
+            "end": 0,
+            "moduleId": 0,
+            "name": {
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": "boreSketch",
+              "start": 0,
+              "type": "Identifier"
+            },
+            "path": [],
+            "start": 0,
+            "type": "Name",
+            "type": "Name"
+          }
         },
         "moduleId": 0,
         "start": 0,
@@ -3128,14 +990,6 @@ description: Result of parsing herringbone-gear.kcl
           "start": 0,
           "type": "Identifier"
         },
-        "preComments": [
-          "// Herringbone Gear",
-          "// A herringbone, or double-helical gear, is a cylindrical gear type with angled teeth in opposing directions. This allows the quietness and smoothness of a helical gear, without applying a directional load while turning",
-          "// Categories: Automotive, Aerospace",
-          "",
-          "",
-          "// Set units"
-        ],
         "properties": [
           {
             "commentStart": 0,
@@ -3169,6 +1023,67 @@ description: Result of parsing herringbone-gear.kcl
               "type": "Name",
               "type": "Name"
             }
+          },
+          {
+            "commentStart": 0,
+            "end": 0,
+            "key": {
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": "kclVersion",
+              "start": 0,
+              "type": "Identifier"
+            },
+            "moduleId": 0,
+            "start": 0,
+            "type": "ObjectProperty",
+            "value": {
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "raw": "2.0",
+              "start": 0,
+              "type": "Literal",
+              "type": "Literal",
+              "value": {
+                "value": 2.0,
+                "suffix": "None"
+              }
+            }
+          },
+          {
+            "commentStart": 0,
+            "end": 0,
+            "key": {
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": "experimentalFeatures",
+              "start": 0,
+              "type": "Identifier"
+            },
+            "moduleId": 0,
+            "start": 0,
+            "type": "ObjectProperty",
+            "value": {
+              "abs_path": false,
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "name": {
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": "allow",
+                "start": 0,
+                "type": "Identifier"
+              },
+              "path": [],
+              "start": 0,
+              "type": "Name",
+              "type": "Name"
+            }
           }
         ],
         "start": 0,
@@ -3178,7 +1093,7 @@ description: Result of parsing herringbone-gear.kcl
     "moduleId": 0,
     "nonCodeMeta": {
       "nonCodeNodes": {
-        "0": [
+        "1": [
           {
             "commentStart": 0,
             "end": 0,
@@ -3199,11 +1114,48 @@ description: Result of parsing herringbone-gear.kcl
           "start": 0,
           "type": "NonCodeNode",
           "value": {
+            "type": "blockComment",
+            "value": "Herringbone Gear",
+            "style": "line"
+          }
+        },
+        {
+          "commentStart": 0,
+          "end": 0,
+          "moduleId": 0,
+          "start": 0,
+          "type": "NonCodeNode",
+          "value": {
+            "type": "blockComment",
+            "value": "A double-helical involute gear with opposing tooth angles and an 8 mm center bore.",
+            "style": "line"
+          }
+        },
+        {
+          "commentStart": 0,
+          "end": 0,
+          "moduleId": 0,
+          "start": 0,
+          "type": "NonCodeNode",
+          "value": {
+            "type": "blockComment",
+            "value": "Categories: Mechanical Components",
+            "style": "line"
+          }
+        },
+        {
+          "commentStart": 0,
+          "end": 0,
+          "moduleId": 0,
+          "start": 0,
+          "type": "NonCodeNode",
+          "value": {
             "type": "newLine"
           }
         }
       ]
     },
-    "start": 0
+    "start": 0,
+    "type": "Program"
   }
 }

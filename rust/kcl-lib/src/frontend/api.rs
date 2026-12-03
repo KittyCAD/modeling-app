@@ -2,17 +2,15 @@
 
 #![allow(async_fn_in_trait)]
 
-use kcl_error::SourceRange;
-use kittycad_modeling_cmds::units::UnitLength;
+use kcl_api::Number;
+use kcl_api::Object;
+use kcl_api::ObjectId;
+use kcl_api::ObjectKind;
 use serde::Deserialize;
 use serde::Serialize;
 
 use crate::ExecOutcome;
 pub use crate::ExecutorSettings as Settings;
-use crate::NodePath;
-use crate::engine::PlaneName;
-use crate::execution::ArtifactId;
-use crate::pretty::NumericSuffix;
 
 pub trait LifecycleApi {
     async fn open_project(&self, project: ProjectId, files: Vec<File>, open_file: FileId) -> Result<()>;
@@ -126,16 +124,6 @@ pub struct RestoreSketchCheckpointOutcome {
     pub scene_graph_delta: SceneGraphDelta,
 }
 
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, PartialOrd, Ord, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiObjectId")]
-pub struct ObjectId(pub usize);
-
-impl ObjectId {
-    pub fn predecessor(self) -> Option<Self> {
-        self.0.checked_sub(1).map(ObjectId)
-    }
-}
-
 #[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize, ts_rs::TS)]
 #[ts(export, export_to = "FrontendApi.ts", rename = "ApiVersion")]
 pub struct Version(pub usize);
@@ -156,127 +144,30 @@ pub struct File {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiObject")]
-pub struct Object {
-    pub id: ObjectId,
-    pub kind: ObjectKind,
-    pub label: String,
-    pub comments: String,
-    pub artifact_id: ArtifactId,
-    pub source: SourceRef,
+/// Runtime helpers for [`ObjectKind`].
+pub trait ObjectKindExt {
+    /// What kind of object is this (point, line, arc, etc)
+    /// Suitable for use in user-facing messages.
+    fn human_friendly_kind_with_article(&self) -> &'static str;
 }
 
-impl Object {
-    pub fn placeholder(id: ObjectId, range: SourceRange, node_path: Option<NodePath>) -> Self {
-        Object {
-            id,
-            kind: ObjectKind::Nil,
-            label: Default::default(),
-            comments: Default::default(),
-            artifact_id: ArtifactId::placeholder(),
-            source: SourceRef::new(range, node_path),
+impl ObjectKindExt for ObjectKind {
+    fn human_friendly_kind_with_article(&self) -> &'static str {
+        match self {
+            Self::Nil => "a Nil",
+            Self::Plane(..) => "a Plane",
+            Self::Face(..) => "a Face",
+            Self::Wall(..) => "a Wall",
+            Self::Cap(..) => "a Cap",
+            Self::Sketch(..) => "a Sketch",
+            Self::Segment { .. } => "a Segment",
+            Self::Constraint { .. } => "a Constraint",
         }
     }
-}
-
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiObjectKind")]
-#[serde(tag = "type")]
-pub enum ObjectKind {
-    /// A placeholder for an object that will be solved and replaced later.
-    Nil,
-    Plane(Plane),
-    Face(Face),
-    Wall(Wall),
-    Cap(Cap),
-    Sketch(crate::frontend::sketch::Sketch),
-    // These need to be named since the nested types are also enums. ts-rs needs
-    // a place to put the type tag.
-    Segment {
-        segment: crate::frontend::sketch::Segment,
-    },
-    Constraint {
-        constraint: crate::frontend::sketch::Constraint,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiPlane")]
-#[serde(rename_all = "camelCase")]
-pub enum Plane {
-    Object(ObjectId),
-    Default(PlaneName),
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiFace")]
-#[serde(rename_all = "camelCase")]
-pub struct Face {
-    pub id: ObjectId,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiWall")]
-#[serde(rename_all = "camelCase")]
-pub struct Wall {
-    pub id: ObjectId,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiCap")]
-#[serde(rename_all = "camelCase")]
-pub struct Cap {
-    pub id: ObjectId,
-    pub kind: CapKind,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiCapKind")]
-#[serde(rename_all = "camelCase")]
-pub enum CapKind {
-    Start,
-    End,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts", rename = "ApiSourceRef")]
-#[serde(tag = "type")]
-pub enum SourceRef {
-    Simple {
-        range: SourceRange,
-        node_path: Option<NodePath>,
-    },
-    BackTrace {
-        ranges: Vec<(SourceRange, Option<NodePath>)>,
-    },
-}
-
-impl From<SourceRange> for SourceRef {
-    fn from(value: SourceRange) -> Self {
-        Self::Simple {
-            range: value,
-            node_path: None,
-        }
-    }
-}
-
-impl SourceRef {
-    pub fn new(range: SourceRange, node_path: Option<NodePath>) -> Self {
-        Self::Simple { range, node_path }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts")]
-pub struct Number {
-    pub value: f64,
-    pub units: NumericSuffix,
 }
 
 impl TryFrom<crate::std::args::TyF64> for Number {
-    type Error = crate::execution::types::NumericSuffixTypeConvertError;
+    type Error = kcl_api::NumericSuffixTypeConvertError;
 
     fn try_from(value: crate::std::args::TyF64) -> std::result::Result<Self, Self::Error> {
         Ok(Number {
@@ -286,8 +177,13 @@ impl TryFrom<crate::std::args::TyF64> for Number {
     }
 }
 
-impl Number {
-    pub fn round(&self, digits: u8) -> Self {
+/// Runtime helpers for [`Number`].
+pub trait NumberExt {
+    fn round(&self, digits: u8) -> Self;
+}
+
+impl NumberExt for Number {
+    fn round(&self, digits: u8) -> Self {
         let factor = 10f64.powi(digits as i32);
         let rounded_value = (self.value * factor).round() / factor;
         // Don't return negative zero.
@@ -297,27 +193,6 @@ impl Number {
             units: self.units,
         }
     }
-}
-
-impl From<(f64, UnitLength)> for Number {
-    fn from((value, units): (f64, UnitLength)) -> Self {
-        // Direct conversion from UnitLength to NumericSuffix (never panics)
-        // The From<UnitLength> for NumericSuffix impl is in execution::types
-        let units_suffix = NumericSuffix::from(units);
-        Number {
-            value,
-            units: units_suffix,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS)]
-#[ts(export, export_to = "FrontendApi.ts")]
-#[serde(tag = "type")]
-pub enum Expr {
-    Number(Number),
-    Var(Number),
-    Variable(String),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ts_rs::TS)]

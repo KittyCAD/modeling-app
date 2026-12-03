@@ -302,7 +302,7 @@ export async function runDesktopStepCascade(
       !name.endsWith('.kcl') ||
       // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control bytes in returned module paths.
       /[\\:\x00-\x1f]/.test(name) ||
-      name.split('/').some((p) => !p || p === '.' || p === '..')
+      name.split(path.posix.sep).some((p) => !p || p === '.' || p === '..')
     ) {
       throw new Error('Invalid file name in the KCL project manifest.')
     }

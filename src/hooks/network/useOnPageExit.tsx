@@ -1,6 +1,6 @@
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { EngineDebugger } from '@src/lib/debugger'
-import type { ConnectionManager } from '@src/network/connectionManager'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { useEffect } from 'react'
 
 export interface IUseOnPageExit {
@@ -32,8 +32,12 @@ export const useOnPageExit = ({
         label: 'useOnPageExit.tsx',
         message: `Exiting the page, calling tearDown()`,
       })
-      engineCommandManager.tearDown()
+      engineCommandManager.tearDown({
+        route: 'page-exit',
+        initiatedBy: 'client',
+      })
       sceneInfra.camControls.oldCameraState = undefined
+      sceneInfra.camControls.reconnectCameraState = undefined
     }
   }, [callback, engineCommandManager, sceneInfra])
 }

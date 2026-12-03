@@ -1,20 +1,18 @@
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
-import fsZds from '@src/lib/fs-zds'
-import { fsZdsConstants } from '@src/lib/fs-zds/constants'
-import { type IStat } from '@src/lib/fs-zds/interface'
 import { users } from '@kittycad/lib'
-import { createKCClient, kcCall } from '@src/lib/kcClient'
-
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
-
+import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
+import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { newKclFile } from '@src/lang/project'
 import {
   defaultAppSettings,
   parseAppSettings,
   parseProjectSettings,
 } from '@src/lang/wasm'
-import { relevantFileExtensions } from '@src/lang/wasmUtils'
+import { getAppFolderName as getAppFolderNameFromMetadata } from '@src/lib/appFolderName'
 import type { EnvironmentConfiguration } from '@src/lib/constants'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -28,26 +26,82 @@ import {
   TELEMETRY_FILE_NAME,
   TELEMETRY_RAW_FILE_NAME,
 } from '@src/lib/constants'
+import {
+  FileAlreadyExists,
+  FileNotFound,
+  type FileStat,
+} from '@src/lib/fileSystem/fileOperations'
+import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
+import fsZds from '@src/lib/fs-zds'
+import {
+  appendGitignoreForDirectoryWithFs,
+  createInitialGitignoreStackWithFs,
+  fileOperationsGitignoreFs,
+  type GitignoreStackEntry,
+  isPathIgnoredByGitignore,
+} from '@src/lib/gitignore'
+import { isDesktop } from '@src/lib/isDesktop'
+import { isPlaywright } from '@src/lib/isPlaywright'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
+import {
+  getDefaultDirectoryProjectLibraryPath,
+  isProjectLibrarySettings,
+} from '@src/lib/projectLibraries'
+import {
+  getCloudProjectIdFromProjectTomlContents,
+  getProjectIdFromProjectTomlContents,
+  getProjectTitleFromProjectTomlContents,
+  preserveProjectTomlMetadataInProjectSettingsContents,
+  setProjectTitleInProjectTomlContents,
+} from '@src/lib/projectTomlMetadata'
 import { err } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
-import { getInVariableCase } from '@src/lib/utils'
-import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import env from '@src/env'
+import { getInVariableCase, isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { getEXTNoPeriod, isExtensionARelevantExtension } from '@src/lib/paths'
-import { getAppFolderName as getAppFolderNameFromMetadata } from '@src/lib/appFolderName'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 
-const convertIStatToFileMetadata = (
-  stats: IStat | null
+function getProjectSettingsSection(
+  config: DeepPartial<Configuration> | Configuration
+): { [key: string]: JsonValue } | undefined {
+  const projectSettings = config.settings?.project
+  return projectSettings &&
+    typeof projectSettings === 'object' &&
+    !isArray(projectSettings)
+    ? projectSettings
+    : undefined
+}
+
+function getProjectDirectorySetting(
+  config: DeepPartial<Configuration> | Configuration
+): string | undefined {
+  const libraries = getProjectLibrarySettingsFromConfiguration(config)
+  if (libraries) {
+    return getDefaultDirectoryProjectLibraryPath(libraries)
+  }
+
+  const directory = getProjectSettingsSection(config)?.directory
+  return typeof directory === 'string' ? directory : undefined
+}
+
+function getProjectLibrarySettingsFromConfiguration(
+  config: DeepPartial<Configuration> | Configuration
+) {
+  const libraries = config.settings?.app?.libraries
+  return isProjectLibrarySettings(libraries) ? libraries : undefined
+}
+
+const convertFileStatToFileMetadata = (
+  stats: FileStat | null
 ): FileMetadata | null => {
   if (!stats) {
     return null
   }
   return {
-    modified: stats.mtimeMs,
-    accessed: stats.atimeMs,
-    created: stats.ctimeMs,
+    modified: stats.modifiedAt,
+    accessed: stats.accessedAt,
+    created: stats.createdAt,
     // this is not used anywhere and we use statIsDirectory in other places
     // that need to know if it's a file or directory.
     type: null,
@@ -56,7 +110,89 @@ const convertIStatToFileMetadata = (
   }
 }
 
+export function isPathNotFoundError(error: unknown) {
+  return (
+    error instanceof FileNotFound ||
+    error === 'ENOENT' ||
+    (typeof error === 'string' && error.startsWith('ENOENT')) ||
+    (typeof error === 'object' &&
+      error !== null &&
+      (('code' in error && error.code === 'ENOENT') ||
+        ('cause' in error && error.cause === 'ENOENT') ||
+        ('message' in error &&
+          typeof error.message === 'string' &&
+          error.message.startsWith('ENOENT'))))
+  )
+}
+
+async function readProjectTomlMetadata(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string
+) {
+  const projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+  try {
+    const projectToml = await readTextFile(fileOperations, projectTomlPath)
+    const environmentName = getEnvironmentNameFromEnv(env())
+    return {
+      title: getProjectTitleFromProjectTomlContents(projectToml),
+      projectId: getProjectIdFromProjectTomlContents(projectToml),
+      cloudProjectId: getCloudProjectIdFromProjectTomlContents(
+        projectToml,
+        environmentName
+      ),
+    }
+  } catch {
+    return {
+      title: undefined,
+      projectId: undefined,
+      cloudProjectId: undefined,
+    }
+  }
+}
+
+export async function ensureProjectTomlTitle({
+  fileOperations,
+  projectPath,
+  title,
+  defaultFile,
+  readExistingProjectToml = true,
+}: {
+  fileOperations: FileOperationsRegistryService
+  projectPath: string
+  title: string
+  defaultFile: string
+  readExistingProjectToml?: boolean
+}) {
+  const projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+  let projectToml = ''
+  if (readExistingProjectToml) {
+    try {
+      projectToml = await readTextFile(fileOperations, projectTomlPath)
+    } catch (error) {
+      if (!isPathNotFoundError(error)) {
+        return Promise.reject(error)
+      }
+    }
+  }
+
+  if (getProjectTitleFromProjectTomlContents(projectToml)) {
+    return
+  }
+
+  const projectTomlWithDefaultFile = /^\s*default_file\s*=/m.test(projectToml)
+    ? projectToml
+    : `default_file = ${JSON.stringify(defaultFile.replaceAll('\\', '/'))}\n${
+        projectToml.trim() ? `\n${projectToml}` : ''
+      }`
+  const nextProjectToml = setProjectTitleInProjectTomlContents(
+    projectTomlWithDefaultFile,
+    title
+  )
+  await fileOperations.writeFile(projectTomlPath, nextProjectToml)
+}
+
 export async function renameProjectDirectory(
+  fileOperations: FileOperationsRegistryService,
   projectPath: string,
   newName: string
 ): Promise<string> {
@@ -65,9 +201,9 @@ export async function renameProjectDirectory(
   }
 
   try {
-    await fsZds.stat(projectPath)
+    await fileOperations.stat(projectPath)
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       return Promise.reject(new Error(`Path ${projectPath} is not a directory`))
     }
   }
@@ -75,7 +211,7 @@ export async function renameProjectDirectory(
   // Make sure the new name does not exist.
   const newPath = fsZds.join(fsZds.dirname(projectPath), newName)
   try {
-    await fsZds.stat(newPath)
+    await fileOperations.stat(newPath)
     // If we get here it means the stat succeeded and there's a file already
     // with the same name...
     return Promise.reject(
@@ -85,8 +221,8 @@ export async function renameProjectDirectory(
     )
   } catch (e) {
     // Otherwise if it failed and the failure is "it doesn't exist" then rename it!
-    if (e === 'ENOENT') {
-      await fsZds.rename(projectPath, newPath)
+    if (isPathNotFoundError(e)) {
+      await fileOperations.rename(projectPath, newPath)
       return newPath
     }
   }
@@ -94,30 +230,50 @@ export async function renameProjectDirectory(
 }
 
 export async function ensureProjectDirectoryExists(
+  fileOperations: FileOperationsRegistryService,
   config: DeepPartial<Configuration>
 ): Promise<string | undefined> {
-  const projectDir = config.settings?.project?.directory
+  const projectDir = getProjectDirectorySetting(config)
   if (!projectDir) {
     console.error('projectDir is falsey', config)
     return Promise.reject(new Error('projectDir is falsey'))
   }
   try {
-    await fsZds.stat(projectDir)
+    await fileOperations.stat(projectDir)
   } catch (e) {
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(projectDir, { recursive: true })
+    if (isPathNotFoundError(e)) {
+      try {
+        await fileOperations.createDirectory(projectDir)
+      } catch (createError) {
+        if (!(createError instanceof FileAlreadyExists)) {
+          return Promise.reject(createError)
+        }
+      }
+    } else {
+      return Promise.reject(e)
     }
   }
 
   return projectDir
 }
 
-export async function mkdirOrNOOP(directoryPath: string) {
+export async function mkdirOrNOOP(
+  fileOperations: FileOperationsRegistryService,
+  directoryPath: string
+) {
   try {
-    await fsZds.stat(directoryPath)
+    await fileOperations.stat(directoryPath)
   } catch (e) {
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(directoryPath, { recursive: true })
+    if (isPathNotFoundError(e)) {
+      try {
+        await fileOperations.createDirectory(directoryPath)
+      } catch (createError) {
+        if (!(createError instanceof FileAlreadyExists)) {
+          return Promise.reject(createError)
+        }
+      }
+    } else {
+      return Promise.reject(e)
     }
   }
 
@@ -125,21 +281,25 @@ export async function mkdirOrNOOP(directoryPath: string) {
 }
 
 export async function createNewProjectDirectory(
+  fileOperations: FileOperationsRegistryService,
   projectName: string,
   wasmInstance: ModuleType,
   initialCode?: string,
   configuration?: DeepPartial<Configuration> | Error,
   initialFileName?: string,
-  overrideApplicationProjectDirectory?: string
+  overrideApplicationProjectDirectory?: string,
+  projectTitle = projectName
 ): Promise<Project> {
   if (!configuration) {
-    configuration = await readAppSettingsFile(wasmInstance)
+    configuration = await readAppSettingsFile(fileOperations, wasmInstance)
   }
 
-  if (err(configuration)) return Promise.reject(configuration)
+  if (err(configuration)) {
+    return Promise.reject(configuration)
+  }
   const mainDir =
     overrideApplicationProjectDirectory ||
-    (await ensureProjectDirectoryExists(configuration))
+    (await ensureProjectDirectoryExists(fileOperations, configuration))
 
   if (!projectName) {
     return Promise.reject('Project name cannot be empty.')
@@ -150,21 +310,27 @@ export async function createNewProjectDirectory(
   }
   const projectDir = fsZds.join(mainDir, projectName)
 
+  let projectDirectoryCreated = false
   try {
-    await fsZds.stat(projectDir)
+    await fileOperations.stat(projectDir)
   } catch (e) {
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(projectDir, { recursive: true })
+    if (isPathNotFoundError(e)) {
+      try {
+        await fileOperations.createDirectory(projectDir)
+        projectDirectoryCreated = true
+      } catch (createError) {
+        if (!(createError instanceof FileAlreadyExists)) {
+          return Promise.reject(createError)
+        }
+      }
+    } else {
+      return Promise.reject(e)
     }
   }
 
   const kclFileName = initialFileName || PROJECT_ENTRYPOINT
   const projectFile = fsZds.join(projectDir, kclFileName)
-  // Ensure parent directories exist for nested paths like "nested/main.kcl"
-  const projectFileDir = fsZds.dirname(projectFile)
-  if (projectFileDir !== projectDir) {
-    await fsZds.mkdir(projectFileDir, { recursive: true })
-  }
+  await ensureDirectory(fileOperations, fsZds.dirname(projectFile))
   // When initialCode is present, we're loading existing code.  If it's not
   // present, we're creating a new project, and we want to incorporate the
   // user's settings.
@@ -173,13 +339,24 @@ export async function createNewProjectDirectory(
     configuration?.settings?.modeling?.base_unit ?? DEFAULT_DEFAULT_LENGTH_UNIT,
     wasmInstance
   )
-  if (err(codeToWrite)) return Promise.reject(codeToWrite)
-  await fsZds.writeFile(projectFile, new TextEncoder().encode(codeToWrite))
+  if (err(codeToWrite)) {
+    return Promise.reject(codeToWrite)
+  }
+  await fileOperations.writeFile(projectFile, codeToWrite)
+  await ensureProjectTomlTitle({
+    fileOperations,
+    projectPath: projectDir,
+    title: projectTitle,
+    defaultFile: kclFileName,
+    readExistingProjectToml: !projectDirectoryCreated,
+  })
   let metadata: FileMetadata | null = null
   try {
-    metadata = convertIStatToFileMetadata(await fsZds.stat(projectFile))
+    metadata = convertFileStatToFileMetadata(
+      await fileOperations.stat(projectFile)
+    )
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       console.error('File does not exist')
       return Promise.reject(new Error(`File ${projectFile} does not exist`))
     }
@@ -192,6 +369,7 @@ export async function createNewProjectDirectory(
   return {
     path: projectDir,
     name: projectName,
+    title: projectTitle,
     // We don't need to recursively get all files in the project directory.
     // Because we just created it and it's empty.
     children: null,
@@ -209,6 +387,7 @@ export async function createNewProjectDirectory(
 }
 
 export async function listProjects(
+  fileOperations: FileOperationsRegistryService,
   initPromise: Promise<ModuleType> | ModuleType,
   configuration?: DeepPartial<Configuration> | Error
 ): Promise<Project[]> {
@@ -216,24 +395,36 @@ export async function listProjects(
   const wasmInstance = await initPromise
 
   if (configuration === undefined) {
-    configuration = await readAppSettingsFile(wasmInstance).catch((e) => {
+    configuration = await readAppSettingsFile(
+      fileOperations,
+      wasmInstance
+    ).catch((e) => {
       console.error(e)
       return e
     })
   }
 
-  if (err(configuration) || !configuration) return Promise.reject(configuration)
-  const projectDir = await ensureProjectDirectoryExists(configuration)
+  if (err(configuration) || !configuration) {
+    return Promise.reject(configuration)
+  }
+  const projectDir = await ensureProjectDirectoryExists(
+    fileOperations,
+    configuration
+  )
   const projects = []
-  if (!projectDir) return Promise.reject(new Error('projectDir was falsey'))
+  if (!projectDir) {
+    return Promise.reject(new Error('projectDir was falsey'))
+  }
 
   // Gotcha: readdir will list all folders at this project directory even if you do not have readwrite access on the directory path
-  const entries = await fsZds.readdir(projectDir)
+  const entries = await fileOperations.readDirectory(projectDir)
 
-  const { value: canReadWriteProjectDirectory } =
-    await canReadWriteDirectory(projectDir)
+  const { value: canReadWriteProjectDirectory } = await canReadWriteDirectory(
+    fileOperations,
+    projectDir
+  )
 
-  for (let entry of entries) {
+  for (const entry of entries) {
     // Skip directories that start with a dot
     if (entry.startsWith('.')) {
       continue
@@ -243,12 +434,16 @@ export async function listProjects(
 
     // if it's not a directory ignore.
     // Gotcha: statIsDirectory will work even if you do not have read write permissions on the project path
-    const isDirectory = await statIsDirectory(projectPath)
+    const isDirectory = await statIsDirectory(fileOperations, projectPath)
     if (!isDirectory) {
       continue
     }
 
-    const project = await getProjectInfo(projectPath, wasmInstance)
+    const project = await getProjectInfo(
+      fileOperations,
+      projectPath,
+      wasmInstance
+    )
 
     if (
       project.kcl_file_count === 0 &&
@@ -266,41 +461,41 @@ export async function listProjects(
 }
 
 const collectAllFilesRecursiveFrom = async (
+  fileOperations: FileOperationsRegistryService,
   targetPath: string,
+  projectRoot: string,
   canReadWritePath: boolean,
-  fileExtensionsForFilter: string[]
+  showAllFiles: boolean,
+  gitignoreStack: GitignoreStackEntry[]
 ) => {
-  const isRelevantFile = (filename: string): boolean => {
-    const extensionNoPeriod = getEXTNoPeriod(filename)
-    if (!extensionNoPeriod) {
-      return false
-    }
-    return isExtensionARelevantExtension(
-      extensionNoPeriod,
-      fileExtensionsForFilter
-    )
-  }
+  const configurationFileNames = new Set([
+    SETTINGS_FILE_NAME,
+    PROJECT_SETTINGS_FILE_NAME,
+  ])
 
+  let stats: FileStat
   // Make sure the filesystem object exists.
   try {
-    await fsZds.stat(targetPath)
+    stats = await fileOperations.stat(targetPath)
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       return Promise.reject(new Error(`Directory ${targetPath} does not exist`))
     }
+    return Promise.reject(e)
   }
 
   // Make sure the path is a directory.
-  const isPathDir = await statIsDirectory(targetPath)
+  const isPathDir = await statIsDirectory(fileOperations, targetPath)
   if (!isPathDir) {
     return Promise.reject(new Error(`Path ${targetPath} is not a directory`))
   }
 
   const name = fsZds.basename(targetPath)
 
-  let entry: FileEntry = {
+  const entry: FileEntry = {
     name: name,
     path: targetPath,
+    metadata: convertFileStatToFileMetadata(stats),
     children: [],
   }
 
@@ -311,7 +506,7 @@ const collectAllFilesRecursiveFrom = async (
 
   const children = []
 
-  const entries = await fsZds.readdir(targetPath)
+  const entries = [...(await fileOperations.readDirectory(targetPath))]
 
   // Sort all entries so files come first and directories last
   // so a top-most KCL file is returned first.
@@ -325,30 +520,51 @@ const collectAllFilesRecursiveFrom = async (
     return 0
   })
 
-  for (let e of entries) {
+  for (const e of entries) {
     // ignore hidden files and directories (starting with a dot)
-    if (e.indexOf('.') === 0) {
+    if (!showAllFiles && e.indexOf('.') === 0) {
       continue
     }
 
     const ePath = fsZds.join(targetPath, e)
-    const isEDir = await statIsDirectory(ePath)
+    let eStats: FileStat
+    try {
+      eStats = await fileOperations.stat(ePath)
+    } catch {
+      continue
+    }
+    const isEDir = eStats.kind === 'directory'
+    const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
+
+    if (isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)) {
+      continue
+    }
 
     if (isEDir) {
-      const subChildren = await collectAllFilesRecursiveFrom(
+      const childGitignoreStack = await appendGitignoreForDirectoryWithFs(
+        fileOperationsGitignoreFs(fileOperations),
+        gitignoreStack,
         ePath,
+        projectRoot
+      )
+      const subChildren = await collectAllFilesRecursiveFrom(
+        fileOperations,
+        ePath,
+        projectRoot,
         canReadWritePath,
-        fileExtensionsForFilter
+        showAllFiles,
+        childGitignoreStack
       )
       children.push(subChildren)
     } else {
-      if (!isRelevantFile(ePath)) {
+      if (!showAllFiles && configurationFileNames.has(e)) {
         continue
       }
       children.push(
         /* FileEntry */ {
           name: e,
           path: ePath,
+          metadata: convertFileStatToFileMetadata(eStats),
           children: null,
         }
       )
@@ -362,32 +578,66 @@ const collectAllFilesRecursiveFrom = async (
 }
 
 export async function getDefaultKclFileForDir(
+  fileOperations: FileOperationsRegistryService,
   projectDir: string,
-  file: FileEntry
+  file: FileEntry,
+  wasmInstance: ModuleType,
+  createMissingEntrypoint = true
 ) {
   // Make sure the dir is a directory.
-  const isFileEntryDir = await statIsDirectory(projectDir)
+  const isFileEntryDir = await statIsDirectory(fileOperations, projectDir)
   if (!isFileEntryDir) {
     return Promise.reject(new Error(`Path ${projectDir} is not a directory`))
   }
 
-  let defaultFilePath = fsZds.join(projectDir, PROJECT_ENTRYPOINT)
+  const defaultFilePath = fsZds.join(projectDir, PROJECT_ENTRYPOINT)
   try {
-    await fsZds.stat(defaultFilePath)
+    await fileOperations.stat(defaultFilePath)
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       // Find a kcl file in the directory.
       if (file.children) {
-        for (let entry of file.children) {
-          if (entry.name.endsWith('.kcl')) {
+        for (const entry of file.children) {
+          if (entry.children === null && entry.name.endsWith('.kcl')) {
             return fsZds.join(projectDir, entry.name)
           } else if ((entry.children?.length ?? 0) > 0) {
             // Recursively find a kcl file in the directory.
-            return getDefaultKclFileForDir(entry.path, entry)
+            return getDefaultKclFileForDir(
+              fileOperations,
+              entry.path,
+              entry,
+              wasmInstance,
+              createMissingEntrypoint
+            )
           }
         }
+        if (!createMissingEntrypoint) return defaultFilePath
         // If we didn't find a kcl file, create one.
-        await fsZds.writeFile(defaultFilePath, new Uint8Array())
+        const configuration = await readAppSettingsFile(
+          fileOperations,
+          wasmInstance
+        )
+        if (err(configuration)) {
+          return Promise.reject(configuration)
+        }
+        const codeToWrite = newKclFile(
+          undefined,
+          configuration?.settings?.modeling?.base_unit ??
+            DEFAULT_DEFAULT_LENGTH_UNIT,
+          wasmInstance
+        )
+        if (err(codeToWrite)) {
+          return Promise.reject(codeToWrite)
+        }
+        try {
+          // Discovery can race an import populating a new project directory.
+          // Only create a missing default file; never replace newly added code.
+          await fileOperations.createFile(defaultFilePath, codeToWrite)
+        } catch (error: unknown) {
+          if (!(error instanceof FileAlreadyExists)) {
+            return Promise.reject(error)
+          }
+        }
         return defaultFilePath
       }
     }
@@ -403,8 +653,8 @@ export async function getDefaultKclFileForDir(
 const kclFileCount = (file: FileEntry) => {
   let count = 0
   if (file.children) {
-    for (let entry of file.children) {
-      if (entry.name.endsWith('.kcl')) {
+    for (const entry of file.children) {
+      if (entry.children === null && entry.name.endsWith('.kcl')) {
         count += 1
       } else {
         count += kclFileCount(entry)
@@ -419,7 +669,7 @@ const kclFileCount = (file: FileEntry) => {
 const directoryCount = (file: FileEntry) => {
   let count = 0
   if (file.children) {
-    for (let entry of file.children) {
+    for (const entry of file.children) {
       // We only want to count FileEntries with children, e.g. folders
       if (entry.children !== null) {
         count += 1
@@ -432,23 +682,23 @@ const directoryCount = (file: FileEntry) => {
 }
 
 export async function getProjectInfo(
+  fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  wasmInstance: ModuleType
+  wasmInstance: ModuleType,
+  options: { createMissingEntrypoint?: boolean; readOnly?: boolean } = {}
 ): Promise<Project> {
   // Check the directory.
-  let stats: IStat | undefined
+  let stats: FileStat | undefined
   try {
-    stats = await fsZds.stat(projectPath)
+    stats = await fileOperations.stat(projectPath)
   } catch (e) {
-    if (e === 'ENOENT') {
-      return Promise.reject(
-        new Error(`Project directory does not exist: ${projectPath}`)
-      )
+    if (isPathNotFoundError(e)) {
+      return Promise.reject(e)
     }
   }
 
   // Make sure it is a directory.
-  const projectPathIsDir = await statIsDirectory(projectPath)
+  const projectPathIsDir = await statIsDirectory(fileOperations, projectPath)
 
   if (!projectPathIsDir) {
     return Promise.reject(
@@ -457,31 +707,53 @@ export async function getProjectInfo(
   }
 
   // Detect the projectPath has read write permission
-  const { value: canReadWriteProjectPath } =
-    await canReadWriteDirectory(projectPath)
+  const { value: canReadWriteProjectPath } = await canReadWriteDirectory(
+    fileOperations,
+    projectPath
+  )
 
-  const fileExtensionsForFilter = relevantFileExtensions(wasmInstance)
+  const appSettings = await readAppSettingsFile(fileOperations, wasmInstance)
+  const showAllFiles = appSettings.settings?.app?.show_all_files === true
+
+  const gitignoreStack = await createInitialGitignoreStackWithFs(
+    fileOperationsGitignoreFs(fileOperations),
+    projectPath
+  )
+
   // Return walked early if canReadWriteProjectPath is false
-  let walked = await collectAllFilesRecursiveFrom(
+  const walked = await collectAllFilesRecursiveFrom(
+    fileOperations,
+    projectPath,
     projectPath,
     canReadWriteProjectPath,
-    fileExtensionsForFilter
+    showAllFiles,
+    gitignoreStack
   )
 
   // If the projectPath does not have read write permissions, the default_file is empty string
   let default_file = ''
   if (canReadWriteProjectPath) {
     // Create the default main.kcl file only if the project path has read write permissions
-    default_file = await getDefaultKclFileForDir(projectPath, walked)
+    default_file = await getDefaultKclFileForDir(
+      fileOperations,
+      projectPath,
+      walked,
+      wasmInstance,
+      !options.readOnly && options.createMissingEntrypoint
+    )
   }
+  const projectTomlMetadata = canReadWriteProjectPath
+    ? await readProjectTomlMetadata(fileOperations, projectPath)
+    : { title: undefined, projectId: undefined, cloudProjectId: undefined }
 
-  let project = {
+  const project = {
     ...walked,
-    metadata: convertIStatToFileMetadata(stats ?? null),
+    ...projectTomlMetadata,
+    metadata: convertFileStatToFileMetadata(stats ?? null),
     kcl_file_count: 0,
     directory_count: 0,
     default_file,
-    readWriteAccess: canReadWriteProjectPath,
+    readWriteAccess: canReadWriteProjectPath && !options.readOnly,
   }
 
   // Populate the number of KCL files in the project.
@@ -494,16 +766,58 @@ export async function getProjectInfo(
 }
 
 // Write project settings file.
-export async function writeProjectSettingsFile(
+export async function overwriteProjectTomlWithNewSettings(
+  fileOperations: FileOperationsRegistryService,
   projectPath: string,
   tomlStr: string
 ): Promise<void> {
   const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
-  if (err(tomlStr)) return Promise.reject(tomlStr)
-  return fsZds.writeFile(
-    projectSettingsFilePath,
-    new TextEncoder().encode(tomlStr)
+  if (err(tomlStr)) {
+    return Promise.reject(tomlStr)
+  }
+  let projectToml = tomlStr
+  try {
+    const existingProjectToml = await readTextFile(
+      fileOperations,
+      projectSettingsFilePath
+    )
+    projectToml = preserveProjectTomlMetadataInProjectSettingsContents(
+      existingProjectToml,
+      tomlStr
+    )
+    if (projectToml === existingProjectToml) {
+      return
+    }
+  } catch (error) {
+    if (!isPathNotFoundError(error)) {
+      return Promise.reject(error)
+    }
+  }
+  await ensureDirectory(fileOperations, projectPath)
+  return fileOperations.writeFile(projectSettingsFilePath, projectToml)
+}
+
+export async function writeProjectTitleToProjectToml(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string,
+  title: string
+): Promise<void> {
+  const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
+  await ensureDirectory(fileOperations, projectPath)
+  let projectToml = ''
+  try {
+    projectToml = await readTextFile(fileOperations, projectSettingsFilePath)
+  } catch (error) {
+    if (!isPathNotFoundError(error)) {
+      return Promise.reject(error)
+    }
+  }
+
+  const nextProjectToml = setProjectTitleInProjectTomlContents(
+    projectToml,
+    title
   )
+  await fileOperations.writeFile(projectSettingsFilePath, nextProjectToml)
 }
 
 const getAppFolderName = () => {
@@ -540,14 +854,6 @@ export const getAppSettingsFilePath = async () => {
     }
   }
 
-  try {
-    await fsZds.stat(fullPath)
-  } catch (e) {
-    // File/path doesn't exist
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(fullPath, { recursive: true })
-    }
-  }
   return fsZds.join(fullPath, SETTINGS_FILE_NAME)
 }
 
@@ -575,19 +881,11 @@ export const getEnvironmentConfigurationPath = async (
   environmentName: string
 ) => {
   const fullPath = await getEnvironmentConfigurationFolderPath()
-  try {
-    await fsZds.stat(fullPath)
-  } catch (e) {
-    // File/path doesn't exist
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(fullPath, { recursive: true })
-    }
-  }
   // /envs/<subdomain>.json e.g. /envs/dev.zoo.dev.json
-  return fsZds.join(fullPath, environmentName + '.json')
+  return fsZds.join(fullPath, `${environmentName}.json`)
 }
 
-export const getEnvironmentFilePath = async () => {
+async function getAppDataFilePath(fileName: string) {
   const isTestEnv = env().NODE_ENV === 'test'
   const appConfig = await fsZds.getPath('appData')
 
@@ -602,77 +900,18 @@ export const getEnvironmentFilePath = async () => {
     }
   }
 
-  try {
-    await fsZds.stat(fullPath)
-  } catch (e) {
-    // File/path doesn't exist
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(fullPath, { recursive: true })
-    }
-  }
-  return fsZds.join(fullPath, ENVIRONMENT_FILE_NAME)
+  return fsZds.join(fullPath, fileName)
 }
 
-const getTelemetryFilePath = async () => {
-  const isTestEnv = env().NODE_ENV === 'test'
+export const getEnvironmentFilePath = () =>
+  getAppDataFilePath(ENVIRONMENT_FILE_NAME)
 
-  const appConfig = await fsZds.getPath('appData')
-  let fullPath = fsZds.join(appConfig, getAppFolderName())
+const getTelemetryFilePath = () => getAppDataFilePath(TELEMETRY_FILE_NAME)
 
-  if (isTestEnv && window.electron) {
-    const testSettingsPath = await window.electron.getAppTestProperty(
-      'TEST_SETTINGS_FILE_KEY'
-    )
-    if (testSettingsPath) {
-      fullPath = fsZds.resolve(testSettingsPath, '..')
-    }
-  }
-
-  try {
-    await fsZds.stat(fullPath)
-  } catch (e) {
-    // File/path doesn't exist
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(fullPath, { recursive: true })
-    }
-  }
-  return fsZds.join(fullPath, TELEMETRY_FILE_NAME)
-}
-
-const getRawTelemetryFilePath = async () => {
-  const isTestEnv = env().NODE_ENV === 'test'
-
-  const appConfig = await fsZds.getPath('appData')
-  let fullPath = fsZds.join(appConfig, getAppFolderName())
-
-  if (isTestEnv && window.electron) {
-    const testSettingsPath = await window.electron.getAppTestProperty(
-      'TEST_SETTINGS_FILE_KEY'
-    )
-    if (testSettingsPath) {
-      fullPath = fsZds.resolve(testSettingsPath, '..')
-    }
-  }
-
-  try {
-    await fsZds.stat(fullPath)
-  } catch (e) {
-    // File/path doesn't exist
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(fullPath, { recursive: true })
-    }
-  }
-  return fsZds.join(fullPath, TELEMETRY_RAW_FILE_NAME)
-}
+const getRawTelemetryFilePath = () =>
+  getAppDataFilePath(TELEMETRY_RAW_FILE_NAME)
 
 const getProjectSettingsFilePath = async (projectPath: string) => {
-  try {
-    await fsZds.stat(projectPath)
-  } catch (e) {
-    if (e === 'ENOENT') {
-      await fsZds.mkdir(projectPath, { recursive: true })
-    }
-  }
   return fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
 }
 
@@ -693,23 +932,22 @@ export const getInitialDefaultDir = async () => {
 }
 
 export const readProjectSettingsFile = async (
+  fileOperations: FileOperationsRegistryService,
   projectPath: string,
   wasmInstance: ModuleType
 ): Promise<DeepPartial<ProjectConfiguration>> => {
-  let settingsPath = await getProjectSettingsFilePath(projectPath)
+  const settingsPath = await getProjectSettingsFilePath(projectPath)
 
   // Check if this file exists.
   try {
-    await fsZds.stat(settingsPath)
+    await fileOperations.stat(settingsPath)
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       return {}
     }
   }
 
-  const configToml = await fsZds.readFile(settingsPath, {
-    encoding: 'utf-8',
-  })
+  const configToml = await readTextFile(fileOperations, settingsPath)
   const configObj = parseProjectSettings(configToml, wasmInstance)
   if (err(configObj)) {
     return Promise.reject(configObj)
@@ -718,29 +956,77 @@ export const readProjectSettingsFile = async (
 }
 
 /**
+ * Playwright seeds app settings into localStorage, but only the Electron path
+ * reads that seed as a settings file. Web e2e still needs plugin activation to
+ * honor it, so the seeded `plugins` section is merged in until the settings file
+ * carries a section of its own.
+ */
+const withPlaywrightSeededPlugins = (
+  configuration: DeepPartial<Configuration>,
+  wasmInstance: ModuleType
+): DeepPartial<Configuration> => {
+  if (isDesktop() || !isPlaywright() || configuration.settings?.plugins) {
+    return configuration
+  }
+
+  const seededToml = localStorage.getItem(`/${SETTINGS_FILE_NAME}`)
+  if (!seededToml) {
+    return configuration
+  }
+
+  const seededConfiguration = parseAppSettings(seededToml, wasmInstance)
+  if (err(seededConfiguration)) {
+    return configuration
+  }
+
+  const plugins = seededConfiguration.settings?.plugins
+  if (!plugins || typeof plugins !== 'object' || isArray(plugins)) {
+    return configuration
+  }
+
+  return {
+    ...configuration,
+    settings: {
+      ...configuration.settings,
+      plugins,
+    },
+  }
+}
+
+/**
  * Read the app settings file, or creates an initial one if it doesn't exist.
  */
 export const readAppSettingsFile = async (
+  fileOperations: FileOperationsRegistryService,
   wasmInstance: ModuleType
 ): Promise<DeepPartial<Configuration>> => {
-  let settingsPath = await getAppSettingsFilePath()
-  const initialProjectDirConfig: DeepPartial<
-    NonNullable<Required<Configuration>['settings']['project']>
-  > = { directory: await getInitialDefaultDir() }
+  const configuration = await readPersistedAppSettingsFile(
+    fileOperations,
+    wasmInstance
+  )
+  return withPlaywrightSeededPlugins(configuration, wasmInstance)
+}
+
+const readPersistedAppSettingsFile = async (
+  fileOperations: FileOperationsRegistryService,
+  wasmInstance: ModuleType
+): Promise<DeepPartial<Configuration>> => {
+  const settingsPath = await getAppSettingsFilePath()
+  const initialProjectDirConfig: { [key: string]: JsonValue } = {
+    directory: await getInitialDefaultDir(),
+  }
 
   // The file exists, read it and parse it.
   try {
-    await fsZds.stat(settingsPath)
-    const configToml = await fsZds.readFile(settingsPath, {
-      encoding: 'utf-8',
-    })
+    await fileOperations.stat(settingsPath)
+    const configToml = await readTextFile(fileOperations, settingsPath)
     const parsedAppConfig = parseAppSettings(configToml, wasmInstance)
     if (err(parsedAppConfig)) {
       return Promise.reject(parsedAppConfig)
     }
 
     const hasProjectDirectorySetting =
-      parsedAppConfig.settings?.project?.directory
+      getProjectDirectorySetting(parsedAppConfig)
 
     if (hasProjectDirectorySetting) {
       return parsedAppConfig
@@ -752,7 +1038,7 @@ export const readAppSettingsFile = async (
           ...parsedAppConfig.settings,
           project: Object.assign(
             {},
-            parsedAppConfig.settings?.project,
+            getProjectSettingsSection(parsedAppConfig),
             initialProjectDirConfig
           ),
         },
@@ -776,7 +1062,7 @@ export const readAppSettingsFile = async (
         ...defaultAppConfig.settings,
         project: Object.assign(
           {},
-          defaultAppConfig.settings?.project,
+          getProjectSettingsSection(defaultAppConfig),
           initialProjectDirConfig
         ),
       },
@@ -785,22 +1071,29 @@ export const readAppSettingsFile = async (
   }
 }
 
-export const writeAppSettingsFile = async (tomlStr: string) => {
+export const writeAppSettingsFile = async (
+  fileOperations: FileOperationsRegistryService,
+  tomlStr: string
+) => {
   const appSettingsFilePath = await getAppSettingsFilePath()
-  if (err(tomlStr)) return Promise.reject(tomlStr)
-  return fsZds.writeFile(appSettingsFilePath, new TextEncoder().encode(tomlStr))
+  if (err(tomlStr)) {
+    return Promise.reject(tomlStr)
+  }
+
+  return writeFileWithParents(fileOperations, appSettingsFilePath, tomlStr)
 }
 
 export const readEnvironmentConfigurationFile = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string
 ): Promise<EnvironmentConfiguration | null> => {
   const path = await getEnvironmentConfigurationPath(environmentName)
   try {
-    await fsZds.stat(path)
-    const configurationJSON: string = await fsZds.readFile(path, {
-      encoding: 'utf-8',
-    })
-    if (!configurationJSON) return null
+    await fileOperations.stat(path)
+    const configurationJSON = await readTextFile(fileOperations, path)
+    if (!configurationJSON) {
+      return null
+    }
     return JSON.parse(configurationJSON)
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
   } catch (_e: unknown) {
@@ -808,47 +1101,57 @@ export const readEnvironmentConfigurationFile = async (
   }
 }
 
+async function updateEnvironmentConfiguration(
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string,
+  update: Partial<EnvironmentConfiguration>
+) {
+  const path = await getEnvironmentConfigurationPath(environmentName)
+  const environmentConfiguration = await getEnvironmentConfigurationObject(
+    fileOperations,
+    environmentName
+  )
+  Object.assign(environmentConfiguration, update)
+  const requestedConfiguration = JSON.stringify(environmentConfiguration)
+  const result = await writeFileWithParents(
+    fileOperations,
+    path,
+    requestedConfiguration
+  )
+  console.log(`wrote ${environmentName}.json to disk`)
+  return result
+}
+
 export const writeEnvironmentConfigurationToken = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string,
   token: string
 ) => {
   environmentName = environmentName.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration =
-    await getEnvironmentConfigurationObject(environmentName)
-  environmentConfiguration.token = token
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  const result = await fsZds.writeFile(
-    path,
-    new TextEncoder().encode(requestedConfiguration)
-  )
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    token,
+  })
 }
 
 export const writeEnvironmentConfigurationKittycadWebSocketUrl = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string,
   kittycadWebSocketUrl: string
 ) => {
   kittycadWebSocketUrl = kittycadWebSocketUrl.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration =
-    await getEnvironmentConfigurationObject(environmentName)
-  environmentConfiguration.kittycadWebSocketUrl = kittycadWebSocketUrl
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  const result = await fsZds.writeFile(
-    path,
-    new TextEncoder().encode(requestedConfiguration)
-  )
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    kittycadWebSocketUrl,
+  })
 }
 
 export const getEnvironmentConfigurationObject = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string
 ) => {
-  let environmentConfiguration =
-    await readEnvironmentConfigurationFile(environmentName)
+  let environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
   if (environmentConfiguration === null) {
     const initialConfiguration: EnvironmentConfiguration = {
       token: '',
@@ -860,60 +1163,73 @@ export const getEnvironmentConfigurationObject = async (
 }
 
 export const readEnvironmentConfigurationToken = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string
 ) => {
-  const environmentConfiguration =
-    await readEnvironmentConfigurationFile(environmentName)
-  if (!environmentConfiguration?.token) return ''
+  const environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
+  if (!environmentConfiguration?.token) {
+    return ''
+  }
   return environmentConfiguration.token.trim()
 }
 
 export const readEnvironmentConfigurationKittycadWebSocketUrl = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string
 ) => {
-  const environmentConfiguration =
-    await readEnvironmentConfigurationFile(environmentName)
-  if (!environmentConfiguration?.kittycadWebSocketUrl) return ''
+  const environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
+  if (!environmentConfiguration?.kittycadWebSocketUrl) {
+    return ''
+  }
   return environmentConfiguration.kittycadWebSocketUrl.trim()
 }
 
-export const writeEnvironmentConfigurationMlephantWebSocketUrl = async (
+export const writeEnvironmentConfigurationZookeeperWebSocketUrl = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string,
-  mlephantWebSocketUrl: string
+  zookeeperWebSocketUrl: string
 ) => {
-  mlephantWebSocketUrl = mlephantWebSocketUrl.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration =
-    await getEnvironmentConfigurationObject(environmentName)
-  environmentConfiguration.mlephantWebSocketUrl = mlephantWebSocketUrl
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  const result = await fsZds.writeFile(
-    path,
-    new TextEncoder().encode(requestedConfiguration)
-  )
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  zookeeperWebSocketUrl = zookeeperWebSocketUrl.trim()
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    zookeeperWebSocketUrl,
+  })
 }
 
-export const readEnvironmentConfigurationMlephantWebSocketUrl = async (
+export const readEnvironmentConfigurationZookeeperWebSocketUrl = async (
+  fileOperations: FileOperationsRegistryService,
   environmentName: string
 ) => {
-  const environmentConfiguration =
-    await readEnvironmentConfigurationFile(environmentName)
-  if (!environmentConfiguration?.mlephantWebSocketUrl) return ''
-  return environmentConfiguration.mlephantWebSocketUrl.trim()
+  const environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
+  const zookeeperWebSocketUrl =
+    environmentConfiguration?.zookeeperWebSocketUrl ??
+    environmentConfiguration?.mlephantWebSocketUrl
+  if (!zookeeperWebSocketUrl) {
+    return ''
+  }
+  return zookeeperWebSocketUrl.trim()
 }
 
-export const readEnvironmentFile = async () => {
-  let environmentFilePath = await getEnvironmentFilePath()
+export const readEnvironmentFile = async (
+  fileOperations: FileOperationsRegistryService
+) => {
+  const environmentFilePath = await getEnvironmentFilePath()
   console.log(readEnvironmentFile)
 
   try {
-    await fsZds.stat(environmentFilePath)
-    const environment: string = await fsZds.readFile(environmentFilePath, {
-      encoding: 'utf-8',
-    })
-    if (!environment) return ''
+    await fileOperations.stat(environmentFilePath)
+    const environment = await readTextFile(fileOperations, environmentFilePath)
+    if (!environment) {
+      return ''
+    }
     return environment.trim()
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
   } catch (_e: unknown) {
@@ -925,21 +1241,30 @@ export const readEnvironmentFile = async () => {
  * Store the last selected environment on disk to allow us to sign back into the correct
  * environment when they refresh the application or update the application.
  */
-export const writeEnvironmentFile = async (environment: string) => {
+export const writeEnvironmentFile = async (
+  fileOperations: FileOperationsRegistryService,
+  environment: string
+) => {
   environment = environment.trim()
   const environmentFilePath = await getEnvironmentFilePath()
-  if (err(environment)) return Promise.reject(environment)
-  const result = await fsZds.writeFile(
+  if (err(environment)) {
+    return Promise.reject(environment)
+  }
+
+  const result = await writeFileWithParents(
+    fileOperations,
     environmentFilePath,
-    new TextEncoder().encode(environment)
+    environment
   )
   console.log('environment written to disk')
   return result
 }
 
-export const listAllEnvironments = async () => {
+export const listAllEnvironments = async (
+  fileOperations: FileOperationsRegistryService
+) => {
   const environmentFolder = await getEnvironmentConfigurationFolderPath()
-  const files = await fsZds.readdir(environmentFolder)
+  const files = await fileOperations.readDirectory(environmentFolder)
   const suffix = '.json'
   return files
     .filter((fileName: string) => {
@@ -950,12 +1275,17 @@ export const listAllEnvironments = async () => {
     })
 }
 
-export const listAllEnvironmentsWithTokens = async () => {
-  const environments = await listAllEnvironments()
+export const listAllEnvironmentsWithTokens = async (
+  fileOperations: FileOperationsRegistryService
+) => {
+  const environments = await listAllEnvironments(fileOperations)
   const environmentsWithTokens = []
   for (let i = 0; i < environments.length; i++) {
     const environment = environments[i]
-    const token = await readEnvironmentConfigurationToken(environment)
+    const token = await readEnvironmentConfigurationToken(
+      fileOperations,
+      environment
+    )
     if (token) {
       environmentsWithTokens.push(environment)
     }
@@ -963,22 +1293,31 @@ export const listAllEnvironmentsWithTokens = async () => {
   return environmentsWithTokens
 }
 
-export const writeTelemetryFile = async (content: string) => {
+export const writeTelemetryFile = async (
+  fileOperations: FileOperationsRegistryService,
+  content: string
+) => {
   const telemetryFilePath = await getTelemetryFilePath()
-  if (err(content)) return Promise.reject(content)
-  return fsZds.writeFile(telemetryFilePath, new TextEncoder().encode(content))
+  if (err(content)) {
+    return Promise.reject(content)
+  }
+
+  return writeFileWithParents(fileOperations, telemetryFilePath, content)
 }
 
-export const writeRawTelemetryFile = async (content: string) => {
+export const writeRawTelemetryFile = async (
+  fileOperations: FileOperationsRegistryService,
+  content: string
+) => {
   const rawTelemetryFilePath = await getRawTelemetryFilePath()
-  if (err(content)) return Promise.reject(content)
-  return fsZds.writeFile(
-    rawTelemetryFilePath,
-    new TextEncoder().encode(content)
-  )
+  if (err(content)) {
+    return Promise.reject(content)
+  }
+
+  return writeFileWithParents(fileOperations, rawTelemetryFilePath, content)
 }
 
-let appStateStore: Project | undefined = undefined
+let appStateStore: Project | undefined
 
 export const getState = async (): Promise<Project | undefined> => {
   return Promise.resolve(appStateStore)
@@ -991,33 +1330,28 @@ export const setState = async (state: Project | undefined): Promise<void> => {
 export const getUser = async (token: string): Promise<UserResponse> => {
   const client = createKCClient(token)
   const res = await kcCall(() => users.get_user_self({ client }))
-  if (res instanceof Error) return Promise.reject(res)
+  if (res instanceof Error) {
+    return Promise.reject(res)
+  }
   return res
 }
 
 export const writeProjectThumbnailFile = async (
-  dataUrl: string,
+  fileOperations: FileOperationsRegistryService,
+  pngBytes: Uint8Array,
   projectDirectoryPath: string
 ) => {
   const filePath = fsZds.join(projectDirectoryPath, PROJECT_IMAGE_NAME)
-  const data = atob(dataUrl.substring('data:image/png;base64,'.length))
-  const asArray = new Uint8Array(data.length)
-  for (let i = 0, len = data.length; i < len; ++i) {
-    asArray[i] = data.charCodeAt(i)
-  }
 
   // Configure Git to ignore the generated thumbnail
   const gitignorePath = fsZds.join(projectDirectoryPath, '.gitignore')
   try {
-    await fsZds.stat(gitignorePath)
+    await fileOperations.stat(gitignorePath)
   } catch {
-    await fsZds.writeFile(
-      gitignorePath,
-      new TextEncoder().encode(`${PROJECT_IMAGE_NAME}\n`)
-    )
+    await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
   }
 
-  return fsZds.writeFile(filePath, asArray)
+  return fileOperations.writeFile(filePath, pngBytes)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {
@@ -1027,9 +1361,10 @@ export function getPathFilenameInVariableCase(targetPath: string) {
 }
 
 export const canReadWriteDirectory = async (
+  fileOperations: FileOperationsRegistryService,
   targetPath: string
 ): Promise<{ value: boolean; error: unknown }> => {
-  const isDirectory = await statIsDirectory(targetPath)
+  const isDirectory = await statIsDirectory(fileOperations, targetPath)
   if (!isDirectory) {
     return {
       value: false,
@@ -1037,28 +1372,26 @@ export const canReadWriteDirectory = async (
     }
   }
 
-  // bitwise OR to check read and write permissions
   try {
-    const canReadWrite = await fsZds.access(
-      targetPath,
-      fsZdsConstants.R_OK | fsZdsConstants.W_OK
-    )
-    // This function returns undefined. If it cannot access the path it will throw an error
-    return canReadWrite === undefined
-      ? { value: true, error: undefined }
-      : { value: false, error: undefined }
+    return {
+      value: await fileOperations.canReadWrite(targetPath),
+      error: undefined,
+    }
   } catch (e) {
     console.error(e)
     return { value: false, error: e }
   }
 }
 
-export async function statIsDirectory(targetPath: string): Promise<boolean> {
+export async function statIsDirectory(
+  fileOperations: FileOperationsRegistryService,
+  targetPath: string
+): Promise<boolean> {
   try {
-    const res = await fsZds.stat(targetPath)
-    return Boolean(res.mode & fsZdsConstants.S_IFDIR)
+    const res = await fileOperations.stat(targetPath)
+    return res.kind === 'directory'
   } catch (e) {
-    if (e === 'ENOENT') {
+    if (isPathNotFoundError(e)) {
       console.error('File does not exist', e)
       return false
     }

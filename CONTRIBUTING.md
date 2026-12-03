@@ -4,18 +4,28 @@
 
 This section applies to all potential contributors, internal and external to the Zoo team.
 
-### Installing dependencies
+### Installing system dependencies
 
-Install a node version manager such as [fnm](https://github.com/Schniz/fnm?tab=readme-ov-#installation).
-
-On Windows, it's also recommended to [upgrade your PowerShell version](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows?view=powershell-7.5#winget), we're using 7.
-
-Then in the repo run the following to install and use the node version specified in `.nvmrc`. You might need to specify your processor architecture with `--arch arm64` or `--arch x64` if it's not autodetected.
+Install [asdf](https://asdf-vm.com/) to manage system dependencies for this project on POSIX operating systems. Run the following to install and use the versions specified in `.tool-versions`:
 
 ```
-fnm install
-fnm use
+asdf plugin add just
+asdf plugin add nodejs
+asdf plugin add python
+asdf install
 ```
+
+Then install the Rust toolchain:
+
+```
+# macOS/Linux
+npm run install:rust
+
+# Windows
+npm run install:rust:windows
+```
+
+### Installing project dependencies
 
 Install the NPM dependencies with:
 
@@ -23,7 +33,7 @@ Install the NPM dependencies with:
 npm install
 ```
 
-This project uses a lot of Rust compiled to [WASM](https://webassembly.org/) within it. We have package scripts to run rustup, see `package.json` for reference:
+This project uses a lot of Rust compiled to [Wasm](https://webassembly.org/) within it using wasm-pack:
 
 ```
 # macOS/Linux
@@ -37,7 +47,7 @@ npm run install:wasm-pack:cargo
 
 ### Building the app
 
-To build the WASM layer, run:
+To build the Wasm layer, run:
 
 ```
 # macOS/Linux
@@ -47,17 +57,9 @@ npm run build:wasm
 npm run build:wasm:windows
 ```
 
-Or if you have the `gh` cli installed and want to download the latest main wasm bundle. Note that on Windows, you need to associate .ps1 files with PowerShell, which can be done via the right click menu, selecting `C:\Program Files\PowerShell\7\pwsh.exe`, and you can install tools like `gh` via `npm run install:tools:windows`.
+That will build the Wasm binary and put in the `public` dir (though gitignored).
 
-```
-# macOS/Linux
-npm run fetch:wasm
-
-# Windows
-npm run fetch:wasm:windows
-```
-
-That will build the WASM binary and put in the `public` dir (though gitignored).
+During development, use `npm run build:wasm:dev:only` to only rebuild the Wasm package and copy its binary into `public/`, with no other effects.
 
 Finally, to build the desktop app locally, pointing to our production zoo.dev infrastructure, accessible to everyone, run:
 
@@ -66,6 +68,13 @@ npm run tronb:package:prod
 ```
 
 This will use electron-builder to generate runnable artifacts in the `out` directory (eg. `Zoo Design Studio.app` on macOS and `Zoo Design Studio.exe` on Windows). The regular sign-in flow should work as expected.
+
+## Shipping releases
+
+Create a new issue using the **Release** issue template: https://github.com/KittyCAD/modeling-app/issues/new?template=release.md
+
+Follow the embedded instructions to facilitate changelog discussions and release testing.
+
 
 ## Developing locally
 
@@ -115,7 +124,7 @@ Integration tests will be slower, require more dependencies, and could be flaky.
       - Component mounting and rendering
     - `integration` -- `npm run test:integration`
       - ends with `*.spec.*`
-      - Any code that requires the WASM blob loaded into memory
+      - Any code that requires the Wasm blob loaded into memory
       - Any code that requires engine connection lite (websocket)
 - Playwright [config](./playwright.config.ts)
   - Code written under `/e2e/*/*`
@@ -123,11 +132,54 @@ Integration tests will be slower, require more dependencies, and could be flaky.
 
 ## Running tests
 
+### Verifying without updating results
+
+Use these commands to compare against existing expected results. Existing
+formatting and update commands remain available for making changes and reviewing
+their diffs.
+
+| Check | Verification command | Apply changes or update expected results |
+| --- | --- | --- |
+| Formatting, TypeScript types, and ESLint | `make verify` | `make check` |
+| Formatting only | `make format-check` | `make format` |
+| Rust tests and snapshots, from `rust/` | `just verify` | Existing snapshot update commands below and in `rust/justfile` |
+| One simulation test, from `rust/` | `just verify simulation_tests::foo_bar::` | `just overwrite-sim-test foo_bar` |
+| Generated stdlib Markdown, from `rust/` | `just verify docs::gen_std_tests::test_generate_stdlib` | `just redo-kcl-stdlib-docs-no-imgs` |
+| TypeScript bindings | `npm run bindings:verify` | `npm run bindings:update` |
+| Browser snapshots | `npm run test:snapshots:verify` | `npm run test:snapshots -- --update-snapshots` |
+
+Run commands from the repository root unless the table specifies `rust/`.
+Prepare dependencies and the Wasm build separately using the setup instructions
+above. `make verify` and `make format-check` do not install dependencies or rebuild
+generated files. `bindings:verify` regenerates the ignored bindings and compares
+them with the committed copies without replacing those copies.
+
+`just verify` accepts Cargo Nextest arguments, including test filters. It disables
+snapshot updates even when update settings are exported in the calling shell.
+Engine tests still require `ZOO_API_TOKEN`; parse-only tests and generated Markdown
+checks can run without it. Browser verification fails for missing snapshots as
+well as mismatches and can write diagnostic artifacts in the test report folders.
+
+When an expected result needs to change, use the existing update command, inspect
+the resulting diff, and rerun verification. Keep local Wasm build artifacts intact;
+use a clean checkout without built Wasm when checking that unit tests work without
+it.
+
 ### Playwright tests
 
 Prepare these system dependencies:
 
-- Set `$VITE_ZOO_API_TOKEN` from https://zoo.dev/account/api-tokens
+- Set `$VITE_ZOO_API_TOKEN` from https://zoo.dev/account/developer
+
+The expensive Zookeeper replay acceptance cases are skipped by default. To run
+generated large-history, delayed-setup, and oversized-message cases serially:
+
+```bash
+npm run test:e2e:replay:acceptance
+```
+
+These cases mock Zookeeper traffic and check frontend behavior, not production
+database performance. They use disposable local projects and do not send generation prompts.
 
 #### Desktop tests (Electron on all platforms)
 
@@ -142,6 +194,31 @@ You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file
 
 ```
 npm run test:e2e:web
+```
+
+CI builds the web app once and shares it across the web and snapshot jobs. Tests
+serve that build without running Vite's development server. To use the same path
+locally after preparing Wasm and installing dependencies:
+
+```sh
+npm run build:e2e:web
+E2E_USE_PREBUILT_APP=1 npm run test:e2e:web
+```
+
+The build keeps the development environment settings. Test credentials are read
+by Playwright at runtime; the CI build does not embed an API token. Rebuild after
+changing application code. Without `E2E_USE_PREBUILT_APP=1`, local tests continue
+to use the development server. The flag also works with WebKit and snapshot tests.
+
+#### Web tests (WebKit on macOS)
+
+[Playwright WebKit](https://playwright.dev/docs/browsers#webkit) provides the
+closest automated coverage to Safari; Playwright does not automate the branded
+Safari browser itself.
+
+```
+npm run playwright -- install webkit
+npm run test:e2e:web:webkit
 ```
 
 #### Snapshot tests (Google Chrome on Ubuntu only)
@@ -162,7 +239,7 @@ Alternatively, you can simply delete `e2e/playwright/snapshot-tests.spec.ts-snap
 However, if you want a debugger I recommend using VSCode and the `playwright` extension, as the above command is a cruder debugger that steps into every function call which is annoying.
 With the extension you can set a breakpoint after `waitForDefaultPlanesVisibilityChange` in order to skip app loading, then the vscode debugger's "step over" is much better for being able to stay at the right level of abstraction as you debug the code.
 
-If you want to limit to a single browser use `--project="webkit"` or `firefox`, `Google Chrome`
+If you want to limit to a single browser use `--project=chrome`, `firefox`, or `webkit`
 Or comment out browsers in `playwright.config.ts`.
 
 note chromium has encoder compat issues which is why were testing against the branded 'Google Chrome'
@@ -233,14 +310,15 @@ Which will run our suite of [Vitest unit](https://vitest.dev/) and [React Testin
 
 Prepare these system dependencies:
 
-- Set `$ZOO_API_TOKEN` from https://zoo.dev/account/api-tokens
-- Install `just` following [these instructions](https://just.systems/man/en/packages.html)
+- Set `$ZOO_API_TOKEN` from https://zoo.dev/account/developer
+- Confirm that `just` is installed via the asdf instructions earlier.
 
 then run tests that target the KCL language:
 
 ```
 npm run test:e2e:kcl
 ```
+Note that the `TS-RS` typescript bindings generation runs as a series of "test" jobs alongside other Rust tests and under the multithreaded conditions of this command these jobs are expected to result in failures or flakiness. You may disregard test failures whose names start with `export_bindings`.
 
 ### Fuzzing the parser
 
@@ -307,6 +385,14 @@ diff --ignore-blank-lines -w /tmp/urls.txt ./scripts/known/urls.txt
 
 - `npm run circular-deps:diff`
 
+## Making issues
+
+We receive a lot of issues while we're building this app. Please follow these principles when creating issues, in order to help our team work as efficiently as possible:
+
+1. Look for duplicate issues. If you have edit access, feel free to edit an existing issue as needed. If not, please add a comment with your additional context instead of creating a new issue.
+2. If a new issue is needed, please start with a succinct one-sentence description of the request, specifying whether the request is a missing feature, bug, maintenance task, or a fun new idea along the way.
+3. For bugs, please provide reproduction steps whenever possible, as well as context around device, platform and your state. Sharing KCL is often very helpful for bugs.
+
 ## Proposing changes
 
 Before you submit a contribution PR to this repo, please ensure that:
@@ -318,9 +404,3 @@ Before you submit a contribution PR to this repo, please ensure that:
   - `npm run tsc`
   - `npm run test`
   - Here they are all together: `npm run fmt && npm run tsc && npm run test`
-
-## Shipping releases
-
-Create a new issue using the **Release** issue template: https://github.com/KittyCAD/modeling-app/issues/new?template=release.md
-
-Follow the embedded instructions to facilitate changelog discussions and release testing.

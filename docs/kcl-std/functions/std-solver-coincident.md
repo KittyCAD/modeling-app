@@ -8,7 +8,7 @@ layout: manual
 Constrain points, or a point and a segment to be coincident.
 
 ```kcl
-solver::coincident(@points: [Segment | Point2d; 2])
+solver::coincident(@points: [Segment | Point2d; 2+])
 ```
 
 Supports two points, or one point and one segment (line/arc).
@@ -18,7 +18,7 @@ A single [`Point2d`](/docs/kcl-std/types/std-types-Point2d) (e.g. `[1mm, 2.5mm]`
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `points` | [[`Segment`](/docs/kcl-std/types/std-types-Segment) or [`Point2d`](/docs/kcl-std/types/std-types-Point2d); 2] | Two points, or one point and one line/arc segment, that should occupy the same location. | Yes |
+| `points` | [[`Segment`](/docs/kcl-std/types/std-types-Segment) or [`Point2d`](/docs/kcl-std/types/std-types-Point2d); 2+] | Two or more sketch entities that should be coincident. When more than two inputs are provided, each item must be a point or `ORIGIN`. | Yes |
 
 
 ### Examples
@@ -35,7 +35,7 @@ profile = sketch(on = XY) {
   coincident([edge4.end, edge1.start])
 }
 
-solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.edge1, profile.edge2]), length = 2)
 
 ```
 
@@ -43,7 +43,7 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::coincident function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-coincident0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-coincident0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-coincident0.png"

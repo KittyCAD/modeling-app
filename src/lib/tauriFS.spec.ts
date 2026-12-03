@@ -3,7 +3,7 @@ import {
   getNextProjectIndex,
   interpolateProjectNameWithIndex,
 } from '@src/lib/desktopFS'
-import { expect, describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 describe('Test project name utility functions', () => {
   it('interpolates a project name without an index', () => {
@@ -48,6 +48,6 @@ describe('Test project name utility functions', () => {
   ]
 
   it('gets the correct next project index', () => {
-    expect(getNextProjectIndex('new-project-$n', testFiles)).toBe(8)
+    expect(getNextProjectIndex('new-project-$n.kcl', testFiles)).toBe(8)
   })
 })

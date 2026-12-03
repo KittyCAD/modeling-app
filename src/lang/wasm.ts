@@ -1,14 +1,23 @@
-import type { ArtifactGraph as RustArtifactGraph } from '@rust/kcl-lib/bindings/Artifact'
+import type {
+  CodeRef,
+  Artifact as RustArtifact,
+  ArtifactGraph as RustArtifactGraph,
+  Cap as RustCapArtifact,
+  EdgeCut as RustEdgeCut,
+  Segment as RustSegmentArtifact,
+  Sweep as RustSweepArtifact,
+  Wall as RustWallArtifact,
+} from '@rust/kcl-lib/bindings/Artifact'
 import type { ArtifactId } from '@rust/kcl-lib/bindings/ArtifactId'
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
-import type { CoreDumpInfo } from '@rust/kcl-lib/bindings/CoreDumpInfo'
 import type { DefaultPlanes } from '@rust/kcl-lib/bindings/DefaultPlanes'
 import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
 import type { ExecOutcome as RustExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
 import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
 import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
-import type { KclValue } from '@rust/kcl-lib/bindings/KclValue'
+import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
+import type { LegacyAngleRefactorMeta } from '@rust/kcl-lib/bindings/LegacyAngleRefactorMeta'
 import type { MetaSettings } from '@rust/kcl-lib/bindings/MetaSettings'
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
@@ -16,12 +25,18 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { NumericSuffix } from '@rust/kcl-lib/bindings/NumericSuffix'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import type { OperationCallbackArgs } from '@rust/kcl-lib/bindings/OperationCallbackArgs'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
-import type { Sketch } from '@rust/kcl-lib/bindings/Sketch'
+import type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 
+import type { DirectTagFilletMeta } from '@rust/kcl-lib/bindings/DirectTagFilletMeta'
+import type { EdgeRefactorMeta } from '@rust/kcl-lib/bindings/EdgeRefactorMeta'
+import type { Number } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
+import type { RefactorMetadata } from '@rust/kcl-lib/bindings/RefactorMetadata'
+import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import { KCLError } from '@src/lang/errors'
 import {
   ARG_INDEX_FIELD,
@@ -29,43 +44,82 @@ import {
   UNLABELED_ARG,
 } from '@src/lang/queryAstConstants'
 import { defaultSourceRange, sourceRangeFromRust } from '@src/lang/sourceRange'
-import {
-  type Artifact,
-  defaultArtifactGraph,
-} from '@src/lang/std/artifactGraph'
+import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
 import type { Coords2d } from '@src/lang/util'
 import { isTopLevelModule } from '@src/lang/util'
-import type { CoreDumpManager } from '@src/lib/coredump'
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import { Reason, err } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
 import { isArray } from '@src/lib/utils'
 import { distance2d } from '@src/lib/utils2d'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
-import type { Number } from '@rust/kcl-lib/bindings/FrontendApi'
-import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 
 export type { ArrayExpression } from '@rust/kcl-lib/bindings/ArrayExpression'
 export type {
-  Artifact,
-  Cap as CapArtifact,
   CodeRef,
   PrimitiveEdge as PrimitiveEdgeArtifact,
-  EdgeCut,
+  GdtAnnotationArtifact,
+  NamedViewArtifact as KclNamedViewArtifact,
   PrimitiveFace as PrimitiveFaceArtifact,
   Path as PathArtifact,
   Plane as PlaneArtifact,
-  Segment as SegmentArtifact,
   Solid2d as Solid2dArtifact,
-  Sweep as SweepArtifact,
-  SweepEdge,
-  Wall as WallArtifact,
 } from '@rust/kcl-lib/bindings/Artifact'
+export type SegmentArtifact = RustSegmentArtifact & {
+  edgeIds?: ArtifactId[]
+  commonSurfaceIds?: ArtifactId[]
+}
+export type SweepArtifact = RustSweepArtifact & {
+  edgeIds?: ArtifactId[]
+}
+export type WallArtifact = RustWallArtifact & {
+  edgeCutEdgeIds?: ArtifactId[]
+}
+export type CapArtifact = RustCapArtifact & {
+  edgeCutEdgeIds?: ArtifactId[]
+}
+export type EdgeCut = RustEdgeCut & {
+  consumedEdgeId?: ArtifactId | null
+  edgeIds?: ArtifactId[]
+}
+export type SweepEdgeArtifact = {
+  type: 'sweepEdge'
+  id: ArtifactId
+  segId: ArtifactId
+  sweepId?: ArtifactId
+  subType?: string
+  commonSurfaceIds?: ArtifactId[]
+  codeRef?: CodeRef
+}
+export type EdgeCutEdgeArtifact = {
+  type: 'edgeCutEdge'
+  id: ArtifactId
+  edgeCutId?: ArtifactId
+  segId?: ArtifactId
+  subType?: string
+  codeRef?: CodeRef
+}
+export type Artifact =
+  | Exclude<
+      RustArtifact,
+      { type: 'segment' | 'sweep' | 'wall' | 'cap' | 'edgeCut' }
+    >
+  | ({ type: 'segment' } & SegmentArtifact)
+  | ({ type: 'sweep' } & SweepArtifact)
+  | ({ type: 'wall' } & WallArtifact)
+  | ({ type: 'cap' } & CapArtifact)
+  | ({ type: 'edgeCut' } & EdgeCut)
+  | SweepEdgeArtifact
+  | EdgeCutEdgeArtifact
 export type { ArtifactId } from '@rust/kcl-lib/bindings/ArtifactId'
 export type { BinaryExpression } from '@rust/kcl-lib/bindings/BinaryExpression'
 export type { BinaryPart } from '@rust/kcl-lib/bindings/BinaryPart'
 export type { CallExpressionKw } from '@rust/kcl-lib/bindings/CallExpressionKw'
 export type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
+export type { EdgeRefactorMeta } from '@rust/kcl-lib/bindings/EdgeRefactorMeta'
+export type { DirectTagFilletMeta } from '@rust/kcl-lib/bindings/DirectTagFilletMeta'
+export type { DirectTagFilletTagEntry } from '@rust/kcl-lib/bindings/DirectTagFilletTagEntry'
 export type { Expr } from '@rust/kcl-lib/bindings/Expr'
 export type { ExpressionStatement } from '@rust/kcl-lib/bindings/ExpressionStatement'
 export type { Identifier } from '@rust/kcl-lib/bindings/Identifier'
@@ -77,6 +131,7 @@ export type { Name } from '@rust/kcl-lib/bindings/Name'
 export type { NumericSuffix } from '@rust/kcl-lib/bindings/NumericSuffix'
 export type { ObjectExpression } from '@rust/kcl-lib/bindings/ObjectExpression'
 export type { ObjectProperty } from '@rust/kcl-lib/bindings/ObjectProperty'
+export type { OperationCallbackArgs } from '@rust/kcl-lib/bindings/OperationCallbackArgs'
 export type { Parameter } from '@rust/kcl-lib/bindings/Parameter'
 export type { PipeExpression } from '@rust/kcl-lib/bindings/PipeExpression'
 export type { PipeSubstitution } from '@rust/kcl-lib/bindings/PipeSubstitution'
@@ -110,11 +165,11 @@ export type SyntaxType =
   | 'ImportStatement'
   | 'SketchBlock'
 
-export type { ExtrudeSurface } from '@rust/kcl-lib/bindings/ExtrudeSurface'
-export type { KclValue } from '@rust/kcl-lib/bindings/KclValue'
-export type { Path } from '@rust/kcl-lib/bindings/Path'
-export type { Sketch } from '@rust/kcl-lib/bindings/Sketch'
-export type { Solid } from '@rust/kcl-lib/bindings/Solid'
+export type { ExtrudeSurfaceView as ExtrudeSurface } from '@rust/kcl-lib/bindings/ExtrudeSurfaceView'
+export type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
+export type { PathView as Path } from '@rust/kcl-lib/bindings/PathView'
+export type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
+export type { SolidView as Solid } from '@rust/kcl-lib/bindings/SolidView'
 
 function bestSourceRange(error: RustKclError): SourceRange {
   if (error.details.sourceRanges.length === 0) {
@@ -155,19 +210,25 @@ const splitErrors = (
   return { errors, warnings }
 }
 
+// Rust's root Program flattens the AST and adds kcl_version. The generated
+// Program type describes only the AST (also used for function bodies).
+export type RootProgram = Program & { kcl_version: KclVersion }
 export class ParseResult {
   program: Node<Program> | null
   errors: CompilationIssue[]
   warnings: CompilationIssue[]
+  kclVersion: KclVersion | null
 
   constructor(
     program: Node<Program> | null,
+    kclVersion: KclVersion | null,
     errors: CompilationIssue[],
     warnings: CompilationIssue[]
   ) {
     this.program = program
     this.errors = errors
     this.warnings = warnings
+    this.kclVersion = kclVersion
   }
 }
 
@@ -177,19 +238,24 @@ export class ParseResult {
  */
 class SuccessParseResult extends ParseResult {
   program: Node<Program>
+  kclVersion: KclVersion
 
   constructor(
     program: Node<Program>,
+    kclVersion: KclVersion,
     errors: CompilationIssue[],
     warnings: CompilationIssue[]
   ) {
-    super(program, errors, warnings)
+    super(program, kclVersion, errors, warnings)
     this.program = program
+    this.kclVersion = kclVersion
   }
 }
 
 export function resultIsOk(result: ParseResult): result is SuccessParseResult {
-  return !!result.program && result.errors.length === 0
+  return (
+    !!result.program && result.kclVersion !== null && result.errors.length === 0
+  )
 }
 
 export const parse = (
@@ -199,10 +265,15 @@ export const parse = (
   if (err(code)) return code
 
   try {
-    const parsed: [Node<Program>, CompilationIssue[]] =
+    const parsed: [Node<RootProgram> | null, CompilationIssue[]] =
       instance.parse_wasm(code)
     let errs = splitErrors(parsed[1])
-    return new ParseResult(parsed[0], errs.errors, errs.warnings)
+    return new ParseResult(
+      parsed[0],
+      parsed[0]?.kcl_version ?? null,
+      errs.errors,
+      errs.warnings
+    )
   } catch (e: any) {
     // throw e
     console.error(e.toString())
@@ -214,7 +285,7 @@ export const parse = (
       [],
       [],
       {},
-      [],
+      emptyOperationsByModule(),
       defaultArtifactGraph(),
       {},
       null
@@ -239,7 +310,17 @@ export function assertParse(code: string, instance: ModuleType): Node<Program> {
   return result.program
 }
 
-export type VariableMap = { [key in string]?: KclValue }
+export type VariableMap = { [key in string]?: KclValueView }
+
+export interface OperationsByModule {
+  map: { [moduleId: number]: Operation[] }
+}
+
+export interface ExecCallbacks {
+  onOperation(args: OperationCallbackArgs): void
+}
+
+export const ROOT_MODULE_ID = 0
 
 export type PathToNode = [string | number, string][]
 
@@ -257,12 +338,49 @@ export const isPathToNode = (input: unknown): input is PathToNode =>
   typeof input[0][1] === 'string'
 
 export interface ExecState {
-  variables: { [key in string]?: KclValue }
-  operations: Operation[]
+  variables: { [key in string]?: KclValueView }
+  operations: OperationsByModule
   artifactGraph: ArtifactGraph
+  namedViews: RustExecOutcome['namedViews']
+  legacyAngleRefactorMetadata: LegacyAngleRefactorMeta[]
   issues: CompilationIssue[]
   filenames: { [x: number]: ModulePath | undefined }
   defaultPlanes: DefaultPlanes | null
+  /** Populated when deprecated edge stdlib functions run (e.g. getOppositeEdge in a fillet). */
+  edgeRefactorMetadata: EdgeRefactorMeta[]
+  /** Populated when fillet/chamfer is called with direct tags (e.g. tags = [e1]). Used for Z0006 code mod. */
+  directTagFilletMetadata: DirectTagFilletMeta[]
+  /**
+   * The engine scene generation when this outcome was produced: the number of
+   * runs so far that changed the engine scene. Runs answered from the cache
+   * and mock runs leave it unchanged. Null when no run reached the engine.
+   */
+  engineSceneGeneration: number | null
+}
+
+export function emptyOperationsByModule(): OperationsByModule {
+  return { map: {} }
+}
+
+export function applyOperationCallbackToOperationsByModule(input: {
+  operationsByModule: OperationsByModule
+  callback: OperationCallbackArgs
+}): OperationsByModule {
+  const {
+    operationsByModule,
+    callback: { moduleId, operation, index },
+  } = input
+  const nextOperations = [
+    ...(operationsByModule.map[moduleId] ?? []),
+  ] as Operation[]
+  nextOperations[index] = operation
+
+  return {
+    map: {
+      ...operationsByModule.map,
+      [moduleId]: nextOperations,
+    },
+  }
 }
 
 /**
@@ -272,24 +390,130 @@ export interface ExecState {
 export function emptyExecState(): ExecState {
   return {
     variables: {},
-    operations: [],
+    operations: emptyOperationsByModule(),
     artifactGraph: defaultArtifactGraph(),
+    namedViews: null,
+    legacyAngleRefactorMetadata: [],
     issues: [],
     filenames: [],
     defaultPlanes: null,
+    edgeRefactorMetadata: [],
+    directTagFilletMetadata: [],
+    engineSceneGeneration: null,
   }
+}
+
+function edgeRefactorMetadataFromUnified(
+  metadata: RefactorMetadata[]
+): EdgeRefactorMeta[] {
+  return metadata
+    .filter(
+      (entry): entry is Extract<RefactorMetadata, { kind: 'edgeRefactor' }> =>
+        entry.kind === 'edgeRefactor'
+    )
+    .map((entry) => entry.data)
+}
+
+function directTagFilletMetadataFromUnified(
+  metadata: RefactorMetadata[]
+): DirectTagFilletMeta[] {
+  return metadata
+    .filter(
+      (
+        entry
+      ): entry is Extract<RefactorMetadata, { kind: 'directTagFillet' }> =>
+        entry.kind === 'directTagFillet'
+    )
+    .map((entry) => entry.data)
+}
+
+export function getOperationsForModule(
+  operationsByModule: OperationsByModule | undefined,
+  moduleId: number | undefined
+): Operation[] {
+  if (moduleId === undefined) {
+    return []
+  }
+
+  return operationsByModule?.map[moduleId] ?? []
+}
+
+export function getRootOperations(
+  operationsByModule: OperationsByModule | undefined
+): Operation[] {
+  return getOperationsForModule(operationsByModule, ROOT_MODULE_ID)
+}
+
+export function getAllOperations(
+  operationsByModule: OperationsByModule | undefined
+): Operation[] {
+  return Object.values(operationsByModule?.map ?? {}).flatMap(
+    (operations) => operations ?? []
+  )
+}
+
+export function getOperationsForCurrentFile(input: {
+  operationsByModule: OperationsByModule | undefined
+  filenames: { [x: number]: ModulePath | undefined }
+  currentPath: string
+}): Operation[] {
+  const { operationsByModule, filenames, currentPath } = input
+  const moduleId = getCurrentModuleId(filenames, currentPath)
+
+  return getOperationsForModule(operationsByModule, moduleId ?? ROOT_MODULE_ID)
+}
+
+export function getCurrentModuleId(
+  filenames: { [x: number]: ModulePath | undefined },
+  currentPath: string
+): number | undefined {
+  const moduleId = Object.entries(filenames).find(([, modulePath]) => {
+    return modulePath?.type === 'Local' && modulePath.value === currentPath
+  })?.[0]
+
+  return moduleId === undefined ? undefined : Number(moduleId)
+}
+
+export function countOperations(
+  operationsByModule: OperationsByModule | undefined
+): number {
+  return Object.values(operationsByModule?.map ?? {}).reduce(
+    (count, operations) => {
+      return count + (operations?.length ?? 0)
+    },
+    0
+  )
 }
 
 export function execStateFromRust(execOutcome: RustExecOutcome): ExecState {
   const artifactGraph = artifactGraphFromRust(execOutcome.artifactGraph)
+  const legacyAngleRefactorMetadata = execOutcome.refactorMetadata
+    .filter(
+      (
+        metadata
+      ): metadata is Extract<RefactorMetadata, { kind: 'legacyAngle' }> =>
+        metadata.kind === 'legacyAngle'
+    )
+    .map((metadata) => metadata.data)
+  const edgeRefactorMetadata = edgeRefactorMetadataFromUnified(
+    execOutcome.refactorMetadata
+  )
+  const directTagFilletMetadata = directTagFilletMetadataFromUnified(
+    execOutcome.refactorMetadata
+  )
 
   return {
     variables: execOutcome.variables,
     operations: execOutcome.operations,
     artifactGraph,
+    namedViews: execOutcome.namedViews,
+    legacyAngleRefactorMetadata,
     issues: execOutcome.issues,
     filenames: execOutcome.filenames,
     defaultPlanes: execOutcome.defaultPlanes,
+    edgeRefactorMetadata,
+    directTagFilletMetadata,
+    engineSceneGeneration: execOutcome.engineSceneGeneration,
   }
 }
 
@@ -308,7 +532,7 @@ function artifactGraphFromRust(
   // Translate NodePath to PathToNode.
   for (const [_id, artifact] of artifactGraph) {
     if (!artifact) continue
-    if (!('codeRef' in artifact)) continue
+    if (!('codeRef' in artifact) || !artifact.codeRef) continue
     const pathToNode = pathToNodeFromRustNodePath(artifact.codeRef.nodePath)
     artifact.codeRef.pathToNode = pathToNode
   }
@@ -316,7 +540,7 @@ function artifactGraphFromRust(
 }
 
 export function sketchFromKclValueOptional(
-  obj: KclValue | undefined,
+  obj: KclValueView | undefined,
   varName: string | null
 ): Sketch | Reason {
   if (obj?.type === 'Sketch') return obj.value
@@ -348,7 +572,7 @@ export function sketchFromKclValueOptional(
 }
 
 export function sketchFromKclValue(
-  obj: KclValue | undefined,
+  obj: KclValueView | undefined,
   varName: string | null
 ): Sketch | Error {
   const result = sketchFromKclValueOptional(obj, varName)
@@ -383,7 +607,8 @@ export const errFromErrWithOutputs = (e: any): KCLError => {
     parsed.operations,
     artifactGraphFromRust(parsed.artifactGraph),
     parsed.filenames,
-    parsed.defaultPlanes
+    parsed.defaultPlanes,
+    parsed.engineSceneGeneration
   )
 }
 
@@ -555,9 +780,6 @@ function numericSuffixToUnitLength(suffix: NumericSuffix): UnitLength | null {
     case 'Unknown':
       return null
     default:
-      // this is more of a type completeness check
-      // rather then something we expect to hit at runtime
-      const _exhaustiveCheck: never = suffix
       return null
   }
 }
@@ -580,7 +802,6 @@ function unitLengthToNumericSuffix(unit: UnitLength): NumericSuffix {
     case 'yd':
       return 'Yd'
     default:
-      const _exhaustiveCheck: never = unit
       return 'Mm'
   }
 }
@@ -712,23 +933,6 @@ export function getTangentialArcToInfo({
   }
 }
 
-export async function coreDump(
-  coreDumpManager: CoreDumpManager,
-  wasmInstancePromise: Promise<ModuleType>
-): Promise<CoreDumpInfo> {
-  try {
-    console.warn('CoreDump: Initializing core dump')
-    const wasmInstance = await wasmInstancePromise
-    const dump: CoreDumpInfo = await wasmInstance.coredump(coreDumpManager)
-    console.log('CoreDump: final coredump', dump)
-    console.log('CoreDump: final coredump JSON', JSON.stringify(dump))
-    return dump
-  } catch (e: any) {
-    console.error('CoreDump: error', e)
-    return Promise.reject(new Error(`Error getting core dump: ${e}`))
-  }
-}
-
 export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
   const pathToNode: PathToNode = []
   for (const step of nodePath.steps) {
@@ -754,6 +958,13 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
         pathToNode.push(['arguments', 'CallExpressionKw'])
         pathToNode.push([step.index, ARG_INDEX_FIELD])
         pathToNode.push(['arg', LABELED_ARG_FIELD])
+        break
+      case 'CallKwBlock':
+        pathToNode.push(['block', 'CallExpressionKw'])
+        break
+      case 'BlockItem':
+        pathToNode.push(['items', 'Block'])
+        pathToNode.push([step.index, 'index'])
         break
       case 'BinaryLeft':
         pathToNode.push(['left', 'BinaryExpression'])
@@ -875,8 +1086,6 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
       case 'SketchVar':
         // TODO: sketch-api: implement initial.
         break
-      default:
-        const _exhaustiveCheck: never = step
     }
   }
   return pathToNode
@@ -958,6 +1167,23 @@ export function changeDefaultUnits(
 ): string | Error {
   try {
     return wasmInstance.change_default_units(kcl, JSON.stringify(len))
+  } catch (e) {
+    console.error('Caught error changing kcl settings', e)
+    return new Error('Caught error changing kcl settings', { cause: e })
+  }
+}
+
+/**
+ * Change the KCL version setting for the kcl file.
+ * @returns the new kcl string with the updated settings.
+ */
+export function changeKclVersion(
+  kcl: string,
+  version: KclVersion | null,
+  wasmInstance: ModuleType
+): string | Error {
+  try {
+    return wasmInstance.change_kcl_version(kcl, JSON.stringify(version))
   } catch (e) {
     console.error('Caught error changing kcl settings', e)
     return new Error('Caught error changing kcl settings', { cause: e })

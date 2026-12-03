@@ -15,6 +15,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -22,19 +24,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -49,6 +67,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -56,19 +76,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -83,6 +119,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -90,19 +128,87 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
+    - '*kcl*'
+    - '*zoo*'
+    - '*kittycad*'
+- package-ecosystem: cargo
+  directory: /rust/manual/blns-lexer-tests
+  schedule:
+    interval: weekly
+    day: saturday
+    timezone: America/Los_Angeles
+  open-pull-requests-limit: 5
+  groups:
+    security:
+      applies-to: security-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    patch:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - patch
+    minor:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
+  cooldown:
+    default-days: 7
+    exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -117,6 +223,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -124,19 +232,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -151,6 +275,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -158,19 +284,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -185,6 +327,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -192,19 +336,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -219,6 +379,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -226,19 +388,139 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
+    - '*kcl*'
+    - '*zoo*'
+    - '*kittycad*'
+- package-ecosystem: npm
+  directory: /packages/plankton
+  schedule:
+    interval: weekly
+    day: saturday
+    timezone: America/Los_Angeles
+  open-pull-requests-limit: 5
+  groups:
+    security:
+      applies-to: security-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    patch:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - patch
+    minor:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
+  cooldown:
+    default-days: 7
+    exclude:
+    - ezpz
+    - '*kcl*'
+    - '*zoo*'
+    - '*kittycad*'
+- package-ecosystem: npm
+  directory: /packages/ui-components
+  schedule:
+    interval: weekly
+    day: saturday
+    timezone: America/Los_Angeles
+  open-pull-requests-limit: 5
+  groups:
+    security:
+      applies-to: security-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    patch:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - patch
+    minor:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
+  cooldown:
+    default-days: 7
+    exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -253,6 +535,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -260,19 +544,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -287,6 +587,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -294,19 +596,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -321,6 +639,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -328,19 +648,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'
@@ -355,6 +691,8 @@ updates:
     security:
       applies-to: security-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
@@ -362,19 +700,35 @@ updates:
     patch:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - patch
     minor:
       applies-to: version-updates
       exclude-patterns:
+      - ezpz
+      - kcl*
       - kittycad*
       update-types:
       - minor
       - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
+    - ezpz
     - '*kcl*'
     - '*zoo*'
     - '*kittycad*'

@@ -1,0 +1,3 @@
+// KCL V2 cannot access the view module even with experimental features allowed.
+@settings(kclVersion = 2.0, experimentalFeatures = allow)
+orientation = view::Orientation::Front

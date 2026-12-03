@@ -1,13 +1,20 @@
+import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
-import { ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { APP_NAME, ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { getEXTNoPeriod } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
+import { webSafeJoin } from '@src/lib/pathUtils'
+import { PATHS } from '@src/lib/routePaths'
+import {
+  getDefaultDirectoryProjectLibraryPath,
+  isProjectLibrarySettings,
+} from '@src/lib/projectLibraries'
 
+import type { FileEntry, Project } from '@src/lib/project'
 import { err } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
+import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-
-const SETTINGS = '/settings'
-const HOME = '/home'
 
 export type ProjectRoute = {
   projectName: string | null
@@ -16,19 +23,79 @@ export type ProjectRoute = {
   currentFilePath: string | null
 }
 
-export const PATHS = {
-  INDEX: '/',
-  HOME,
-  FILE: '/file',
-  SETTINGS,
-  SETTINGS_USER: `${SETTINGS}?tab=user` as const,
-  SETTINGS_PROJECT: `${SETTINGS}?tab=project` as const,
-  SETTINGS_KEYBINDINGS: `${SETTINGS}?tab=keybindings` as const,
-  HOME_SETTINGS: `${HOME}${SETTINGS}` as const,
-  SIGN_IN: '/signin',
-  ONBOARDING: '/onboarding',
-  TELEMETRY: '/telemetry',
-} as const
+function getProjectDirectorySetting(
+  configuration: DeepPartial<Configuration>
+): string | undefined {
+  const libraries = configuration.settings?.app?.libraries
+  if (isProjectLibrarySettings(libraries)) {
+    return getDefaultDirectoryProjectLibraryPath(libraries)
+  }
+
+  const projectSettings = configuration.settings?.project
+  if (
+    !projectSettings ||
+    typeof projectSettings !== 'object' ||
+    isArray(projectSettings)
+  ) {
+    return undefined
+  }
+
+  const directory = projectSettings.directory
+  return typeof directory === 'string' ? directory : undefined
+}
+
+export function getRelativePathIfContained(
+  parentDirectory: string,
+  targetPath: string
+) {
+  return getContainedRelativePath(
+    { relative: fsZds.relative, sep: fsZds.sep },
+    parentDirectory,
+    targetPath
+  )
+}
+
+export function normalizeFilesystemPathForComparison(path: string): string {
+  const hasWindowsSeparator = path.includes('\\')
+  const normalizedPath = path.replace(/\\/g, '/').replace(/\/+$/g, '')
+  const hasWindowsDrive = /^[a-zA-Z]:\//.test(normalizedPath)
+
+  return hasWindowsSeparator || hasWindowsDrive
+    ? normalizedPath.toLowerCase()
+    : normalizedPath
+}
+
+function areFilesystemPathsEqual(left: string, right: string): boolean {
+  return (
+    normalizeFilesystemPathForComparison(left) ===
+    normalizeFilesystemPathForComparison(right)
+  )
+}
+
+export { PATHS } from '@src/lib/routePaths'
+
+export function getRouterSearchFromRequestUrl(
+  requestUrl: string,
+  usesHashRouter: boolean
+): string {
+  const url = new URL(requestUrl)
+  if (!usesHashRouter || !url.hash) {
+    return url.search
+  }
+
+  const hashPath = url.hash.slice(1)
+  const searchIndex = hashPath.indexOf('?')
+  if (searchIndex === -1) {
+    return url.search
+  }
+
+  const hashSearch = hashPath.slice(searchIndex)
+  const nestedHashIndex = hashSearch.indexOf('#')
+  const routerSearch =
+    nestedHashIndex === -1 ? hashSearch : hashSearch.slice(0, nestedHashIndex)
+
+  return routerSearch === '?' ? '' : routerSearch
+}
 
 export async function getProjectMetaByRouteId(
   readAppSettingsFile: (
@@ -62,35 +129,56 @@ export async function getProjectMetaByRouteId(
 
 export function parseProjectRoute(
   configuration: DeepPartial<Configuration>,
-  id: string
+  id: string,
+  {
+    activeProjectPath,
+    candidateProjectDirectories = [],
+  }: {
+    activeProjectPath?: string
+    candidateProjectDirectories?: readonly string[]
+  } = {}
 ): ProjectRoute {
   let projectName = null
   let projectPath = ''
   let currentFileName = null
   let currentFilePath = null
-  if (
-    configuration.settings?.project?.directory &&
-    id.startsWith(configuration.settings.project.directory)
-  ) {
-    const relativeToRoot = fsZds.relative(
-      configuration.settings.project.directory,
-      id
-    )
-    projectName = relativeToRoot.split(fsZds.sep)[0]
-    projectPath = fsZds.join(
-      configuration.settings.project.directory,
-      projectName
-    )
-    projectName = projectName === '' ? null : projectName
+  const relativeToActiveProject = activeProjectPath
+    ? getRelativePathIfContained(activeProjectPath, id)
+    : undefined
+  if (activeProjectPath && relativeToActiveProject !== undefined) {
+    projectName = fsZds.basename(activeProjectPath)
+    projectPath = activeProjectPath
   } else {
-    projectPath = id
-    if (fsZds.extname(id) === '.kcl') {
-      projectPath = fsZds.dirname(id)
+    const configuredProjectDirectory = getProjectDirectorySetting(configuration)
+    const projectDirectory = [
+      ...candidateProjectDirectories,
+      configuredProjectDirectory,
+    ]
+      .filter((directory): directory is string => Boolean(directory))
+      .filter(
+        (directory) => getRelativePathIfContained(directory, id) !== undefined
+      )
+      .toSorted((left, right) => right.length - left.length)
+      .at(0)
+    const relativeToRoot = projectDirectory
+      ? getRelativePathIfContained(projectDirectory, id)
+      : undefined
+    if (projectDirectory && relativeToRoot !== undefined) {
+      projectName = relativeToRoot.split(fsZds.sep)[0]
+      projectPath = projectName
+        ? fsZds.join(projectDirectory, projectName)
+        : projectDirectory
+      projectName = projectName === '' ? null : projectName
+    } else {
+      projectPath = id
+      if (fsZds.extname(id) === '.kcl') {
+        projectPath = fsZds.dirname(id)
+      }
+      projectName = fsZds.basename(projectPath)
     }
-    projectName = fsZds.basename(projectPath)
   }
 
-  if (projectPath !== id) {
+  if (!areFilesystemPathsEqual(projectPath, id)) {
     currentFileName = fsZds.basename(id)
     currentFilePath = id
   }
@@ -168,53 +256,66 @@ export function getProjectDirectoryFromKCLFilePath(
   targetPath: string,
   applicationProjectDirectory: string
 ): string {
-  const replacedPath = targetPath.replace(applicationProjectDirectory, '')
-  const [iAmABlankString, projectDirectory] = desktopSafePathSplit(replacedPath)
-  if (iAmABlankString === '') {
-    return projectDirectory
-  }
-  return ''
+  const relativePath = getRelativePathIfContained(
+    applicationProjectDirectory,
+    targetPath
+  )
+  if (relativePath === undefined) return ''
+  return desktopSafePathSplit(relativePath)[0] ?? ''
 }
 
 export function parentPathRelativeToProject(
   absoluteFilePath: string,
   applicationProjectDirectory: string
 ): string {
-  const replacedPath = absoluteFilePath.replace(applicationProjectDirectory, '')
-  const [iAmABlankString, _projectDirectory, ...rest] =
-    desktopSafePathSplit(replacedPath)
-  if (iAmABlankString === '') {
-    return desktopSafePathJoin(rest)
-  }
-  return ''
+  const relativePath = getRelativePathIfContained(
+    applicationProjectDirectory,
+    absoluteFilePath
+  )
+  if (relativePath === undefined) return ''
+  const [_projectDirectory, ...rest] = desktopSafePathSplit(relativePath)
+  return desktopSafePathJoin(rest)
 }
 
 export function parentPathRelativeToApplicationDirectory(
   absoluteFilePath: string,
   applicationProjectDirectory: string
 ): string {
-  const replacedPath = absoluteFilePath.replace(applicationProjectDirectory, '')
-  const [iAmABlankString, ...rest] = desktopSafePathSplit(replacedPath)
-  if (iAmABlankString === '') {
-    return desktopSafePathJoin(rest)
+  return (
+    getRelativePathIfContained(applicationProjectDirectory, absoluteFilePath) ??
+    ''
+  )
+}
+
+export { webSafeJoin, webSafePathSplit } from '@src/lib/pathUtils'
+
+export function toWebSafePath(targetPath: string, sep = fsZds.sep): string {
+  return sep && sep !== '/' ? targetPath.replaceAll(sep, '/') : targetPath
+}
+
+export function toProjectRelativePath(
+  projectPath: string,
+  filePath: string
+): string {
+  return toWebSafePath(fsZds.relative(projectPath, filePath))
+}
+
+export function getProjectRelativeFilePath(
+  project?: Project,
+  file?: FileEntry
+): string {
+  if (!file) {
+    return APP_NAME
   }
-  return ''
-}
 
-/**
- * Use this for only web related paths not paths in OS or on disk
- * e.g. document.location.pathname
- * WARNING (lee): THIS IS TRULY FOR ALL WEB USES, EVEN IN ELECTRON RENDERER!
- * I got bit hard by this.
- */
-export function webSafePathSplit(targetPath: string): string[] {
-  // eslint-disable-next-line no-restricted-syntax
-  return targetPath.split('/')
-}
+  if (project?.path && file.path) {
+    const relativeFilePath = toProjectRelativePath(project.path, file.path)
+    if (relativeFilePath) {
+      return relativeFilePath
+    }
+  }
 
-export function webSafeJoin(paths: string[]): string {
-  // eslint-disable-next-line no-restricted-syntax
-  return paths.join('/')
+  return toWebSafePath(file.name || APP_NAME)
 }
 
 /**
@@ -228,22 +329,16 @@ export function desktopSafePathJoin(paths: string[]): string {
   return paths.join(fsZds.sep)
 }
 
-/**
- * Don't pass a folder path, only files with extensions for best results.
- */
-export const enforceFileEXT = (
-  filePath: string,
-  ext: string | null
-): string | null => {
-  if (ext === null) {
-    return null
-  }
-  return filePath ? (filePath.endsWith(ext) ? filePath : filePath + ext) : null
-}
+export { getEXTNoPeriod }
 
-export const getEXTNoPeriod = (filePath: string) => {
-  const extension = filePath.split('.').pop() || null
-  return extension
+/**
+ * Whether a file name includes a user-typed extension: a `.` that is neither the
+ * first character (so dotfiles like `.gitignore` don't count) nor the last.
+ * `bracket` -> false, `notes.txt` -> true, `archive.tar.gz` -> true.
+ */
+export const fileNameHasExtension = (fileName: string): boolean => {
+  const lastDot = fileName.lastIndexOf('.')
+  return lastDot > 0 && lastDot < fileName.length - 1
 }
 
 export const getEXTWithPeriod = (filePath: string) => {
@@ -254,6 +349,32 @@ export const getEXTWithPeriod = (filePath: string) => {
   return extension
 }
 
+export const getVersionedCreoExtensionWithPeriod = (filePath: string) => {
+  const lastSeparatorIndex = Math.max(
+    filePath.lastIndexOf('/'),
+    filePath.lastIndexOf('\\')
+  )
+  const fileName = filePath.slice(lastSeparatorIndex + 1)
+  const normalizedFileName = fileName.toLowerCase()
+  const marker = '.prt.'
+  const markerIndex = normalizedFileName.lastIndexOf(marker)
+  if (markerIndex <= 0) {
+    return null
+  }
+
+  const version = normalizedFileName.slice(markerIndex + marker.length)
+  if (version.length === 0 || version[0] < '1' || version[0] > '9') {
+    return null
+  }
+  for (const digit of version) {
+    if (digit < '0' || digit > '9') {
+      return null
+    }
+  }
+
+  return fileName.slice(markerIndex)
+}
+
 export const getParentAbsolutePath = (absolutePath: string) => {
   const split = desktopSafePathSplit(absolutePath)
   split.pop()
@@ -262,20 +383,41 @@ export const getParentAbsolutePath = (absolutePath: string) => {
 }
 
 /**
- * Helper function to detect if an extension is an import extension
+ * Match a raw extension or complete file path against supported extensions.
  */
+const isExtensionOrPathInList = (
+  extensionOrPath: string,
+  extensions: string[]
+) => {
+  const normalized = extensionOrPath.toLowerCase()
+  if (extensions.includes(normalized)) {
+    return true
+  }
+
+  const extension = getEXTNoPeriod(normalized)
+  if (extension && extensions.includes(extension)) {
+    return true
+  }
+
+  if (!extensions.includes('prt')) {
+    return false
+  }
+
+  return getVersionedCreoExtensionWithPeriod(normalized) !== null
+}
+
 export const isExtensionAnImportExtension = (
   extension: string,
   importExtensions: string[]
 ) => {
-  return importExtensions.includes(extension.toLowerCase())
+  return isExtensionOrPathInList(extension, importExtensions)
 }
 
 export const isExtensionARelevantExtension = (
   extension: string,
   relevantExtensions: string[]
 ) => {
-  return relevantExtensions.includes(extension.toLowerCase())
+  return isExtensionOrPathInList(extension, relevantExtensions)
 }
 
 /**
@@ -316,4 +458,9 @@ export async function toArchivePath(absolutePath: string) {
   // Make that make sense, right? So our archive paths need to replace that character.
   const absolutePathWithSafeDriveName = absolutePath.replace(':', '_DRIVE')
   return fsZds.join(basePath, absolutePathWithSafeDriveName)
+}
+
+/** Route to a file whose path is encoded as one router segment. */
+export function getFileRoute(path: string): string {
+  return `${PATHS.FILE}/${safeEncodeForRouterPaths(path)}`
 }

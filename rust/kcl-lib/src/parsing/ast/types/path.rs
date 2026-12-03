@@ -1,90 +1,38 @@
-use serde::Serialize;
+pub use kcl_api::NodePath;
+pub use kcl_api::Step;
 
-#[cfg(feature = "artifact-graph")]
 use super::BinaryPart;
-#[cfg(feature = "artifact-graph")]
 use super::BodyItem;
-#[cfg(feature = "artifact-graph")]
+use super::CallExpressionKw;
 use super::Expr;
-#[cfg(feature = "artifact-graph")]
 use crate::SourceRange;
-#[cfg(feature = "artifact-graph")]
 use crate::execution::ProgramLookup;
-#[cfg(feature = "artifact-graph")]
 use crate::parsing::ast::types::Node;
-#[cfg(feature = "artifact-graph")]
 use crate::parsing::ast::types::Program;
 
-/// A traversal path through the AST to a node.
-///
-/// Similar to the idea of a `NodeId`, a `NodePath` uniquely identifies a node,
-/// assuming you know the root node.
-///
-/// The implementation doesn't cover all parts of the tree. It currently only
-/// works on parts of the tree that the frontend uses.
-#[derive(Debug, Default, Clone, Serialize, PartialEq, Eq, Hash, ts_rs::TS)]
-#[ts(export_to = "NodePath.ts")]
-pub struct NodePath {
-    pub steps: Vec<Step>,
+pub trait NodePathExt: Sized {
+    fn placeholder() -> Self;
+    fn fill_placeholder(&mut self, programs: &ProgramLookup, cached_body_items: usize, range: SourceRange);
+    fn from_range(
+        programs: &crate::execution::ProgramLookup,
+        cached_body_items: usize,
+        range: SourceRange,
+    ) -> Option<Self>;
+    fn from_body(body: &[BodyItem], cached_body_items: usize, range: SourceRange, path: NodePath) -> Option<NodePath>;
+    fn from_body_item(body_item: &BodyItem, range: SourceRange, path: NodePath) -> Option<NodePath>;
+    fn from_expr(expr: &Expr, range: SourceRange, path: NodePath) -> Option<NodePath>;
+    fn is_empty(&self) -> bool;
+    fn push(&mut self, step: Step);
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq, Hash, ts_rs::TS)]
-#[ts(export_to = "NodePath.ts")]
-#[serde(tag = "type")]
-pub enum Step {
-    ProgramBodyItem { index: usize },
-    CallCallee,
-    CallArg { index: usize },
-    CallKwCallee,
-    CallKwUnlabeledArg,
-    CallKwArg { index: usize },
-    BinaryLeft,
-    BinaryRight,
-    UnaryArg,
-    PipeBodyItem { index: usize },
-    ArrayElement { index: usize },
-    ArrayRangeStart,
-    ArrayRangeEnd,
-    ObjectProperty { index: usize },
-    ObjectPropertyKey,
-    ObjectPropertyValue,
-    ExpressionStatementExpr,
-    VariableDeclarationDeclaration,
-    VariableDeclarationInit,
-    FunctionExpressionName,
-    FunctionExpressionParam { index: usize },
-    FunctionExpressionBody,
-    FunctionExpressionBodyItem { index: usize },
-    ReturnStatementArg,
-    MemberExpressionObject,
-    MemberExpressionProperty,
-    IfExpressionCondition,
-    IfExpressionThen,
-    IfExpressionElseIf { index: usize },
-    IfExpressionElseIfCond,
-    IfExpressionElseIfBody,
-    IfExpressionElse,
-    ImportStatementItem { index: usize },
-    ImportStatementItemName,
-    ImportStatementItemAlias,
-    LabeledExpressionExpr,
-    LabeledExpressionLabel,
-    AscribedExpressionExpr,
-    SketchBlockArgs,
-    SketchBlockBody,
-    SketchBlockBodyItem { index: usize },
-    SketchVar,
-}
-
-impl NodePath {
+impl NodePathExt for NodePath {
     /// Placeholder for when the AST isn't available to create a real path.  It
     /// will be filled in later.
-    pub(crate) fn placeholder() -> Self {
+    fn placeholder() -> Self {
         Self::default()
     }
 
-    #[cfg(feature = "artifact-graph")]
-    pub(crate) fn fill_placeholder(&mut self, programs: &ProgramLookup, cached_body_items: usize, range: SourceRange) {
+    fn fill_placeholder(&mut self, programs: &ProgramLookup, cached_body_items: usize, range: SourceRange) {
         if !self.is_empty() {
             return;
         }
@@ -93,8 +41,7 @@ impl NodePath {
 
     /// Given a program and a [`SourceRange`], return the path to the node that
     /// contains the range.
-    #[cfg(feature = "artifact-graph")]
-    pub(crate) fn from_range(
+    fn from_range(
         programs: &crate::execution::ProgramLookup,
         cached_body_items: usize,
         range: SourceRange,
@@ -103,7 +50,6 @@ impl NodePath {
         Self::from_body(&program.body, cached_body_items, range, NodePath::default())
     }
 
-    #[cfg(feature = "artifact-graph")]
     fn from_body(
         body: &[BodyItem],
         cached_body_items: usize,
@@ -122,7 +68,6 @@ impl NodePath {
         None
     }
 
-    #[cfg(feature = "artifact-graph")]
     fn from_body_item(body_item: &BodyItem, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
         match body_item {
             BodyItem::ImportStatement(node) => match &node.selector {
@@ -164,6 +109,12 @@ impl NodePath {
                     }
                 }
             }
+            // Nothing to descend into: `Step` has no variant that could name a
+            // position inside a type declaration, so the statement's own path is
+            // the finest answer available, and nothing asks for more -- a type
+            // declaration emits no operation. Pinned by
+            // `type_declaration_resolves_to_the_statement`, together with its
+            // TypeScript counterpart in `getNodePathFromSourceRange.spec.ts`.
             BodyItem::TypeDeclaration(_) => {}
             BodyItem::ReturnStatement(node) => {
                 if node.argument.contains_range(&range) {
@@ -176,7 +127,6 @@ impl NodePath {
         Some(path)
     }
 
-    #[cfg(feature = "artifact-graph")]
     fn from_expr(expr: &Expr, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
         match expr {
             Expr::Literal(node) => {
@@ -246,6 +196,18 @@ impl NodePath {
                         path.push(Step::CallKwArg { index: i });
                         return Self::from_expr(&arg.arg, range, path);
                     }
+                }
+                if let Some(block) = &node.block
+                    && block.contains_range(&range)
+                {
+                    path.push(Step::CallKwBlock);
+                    for (i, item) in block.items.iter().enumerate() {
+                        if item.contains_range(&range) {
+                            path.push(Step::BlockItem { index: i });
+                            return Self::from_body_item(item, range, path);
+                        }
+                    }
+                    return Some(path);
                 }
             }
             Expr::PipeExpression(node) => {
@@ -373,7 +335,6 @@ impl NodePath {
                 }
             }
             Expr::SketchVar(node) => {
-                // TODO: sketch-api: implement initial.
                 if node.contains_range(&range) {
                     path.push(Step::SketchVar);
                     return Some(path);
@@ -385,11 +346,10 @@ impl NodePath {
         Some(path)
     }
 
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.steps.is_empty()
     }
 
-    #[cfg(feature = "artifact-graph")]
     fn push(&mut self, step: Step) {
         self.steps.push(step);
     }
@@ -397,7 +357,6 @@ impl NodePath {
 
 /// Given a program and a [`SourceRange`], return the path to the node that
 /// contains the range.
-#[cfg(feature = "artifact-graph")]
 pub(crate) fn fill_node_paths(program: &mut Node<Program>) {
     for (i, item) in program.body.iter_mut().enumerate() {
         let mut path = NodePath::default();
@@ -406,7 +365,6 @@ pub(crate) fn fill_node_paths(program: &mut Node<Program>) {
     }
 }
 
-#[cfg(feature = "artifact-graph")]
 fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath) {
     match item {
         BodyItem::ImportStatement(node) => {
@@ -436,7 +394,6 @@ fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath) {
     }
 }
 
-#[cfg(feature = "artifact-graph")]
 fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
     match expr {
         Expr::Literal(node) => {
@@ -476,22 +433,7 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
                 fill_node_paths_body_item(item, item_path);
             }
         }
-        Expr::CallExpressionKw(node) => {
-            node.node_path = Some(path.clone());
-            let mut callee_path = path.clone();
-            callee_path.push(Step::CallKwCallee);
-            node.callee.node_path = Some(callee_path);
-            if let Some(unlabeled) = &mut node.unlabeled {
-                let mut unlabeled_path = path.clone();
-                unlabeled_path.push(Step::CallKwUnlabeledArg);
-                fill_node_paths_expr(unlabeled, unlabeled_path);
-            }
-            for (i, arg) in node.arguments.iter_mut().enumerate() {
-                let mut arg_path = path.clone();
-                arg_path.push(Step::CallKwArg { index: i });
-                fill_node_paths_expr(&mut arg.arg, arg_path);
-            }
-        }
+        Expr::CallExpressionKw(node) => fill_node_paths_call(node, path),
         Expr::PipeExpression(node) => {
             node.node_path = Some(path.clone());
             for (i, item) in node.body.iter_mut().enumerate() {
@@ -610,7 +552,6 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
     }
 }
 
-#[cfg(feature = "artifact-graph")]
 fn fill_node_paths_body(body: &mut [BodyItem], path: NodePath) {
     for (i, item) in body.iter_mut().enumerate() {
         let mut item_path = path.clone();
@@ -619,7 +560,34 @@ fn fill_node_paths_body(body: &mut [BodyItem], path: NodePath) {
     }
 }
 
-#[cfg(feature = "artifact-graph")]
+// Keep these steps in sync with NodePath::from_expr so a visitor and a source
+// selection identify the same node, including inside a call used as a binary operand.
+fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath) {
+    node.node_path = Some(path.clone());
+    let mut callee_path = path.clone();
+    callee_path.push(Step::CallKwCallee);
+    node.callee.node_path = Some(callee_path);
+    if let Some(unlabeled) = &mut node.unlabeled {
+        let mut unlabeled_path = path.clone();
+        unlabeled_path.push(Step::CallKwUnlabeledArg);
+        fill_node_paths_expr(unlabeled, unlabeled_path);
+    }
+    for (i, arg) in node.arguments.iter_mut().enumerate() {
+        let mut arg_path = path.clone();
+        arg_path.push(Step::CallKwArg { index: i });
+        fill_node_paths_expr(&mut arg.arg, arg_path);
+    }
+    if let Some(block) = &mut node.block {
+        path.push(Step::CallKwBlock);
+        block.node_path = Some(path.clone());
+        for (i, item) in block.items.iter_mut().enumerate() {
+            let mut item_path = path.clone();
+            item_path.push(Step::BlockItem { index: i });
+            fill_node_paths_body_item(item, item_path);
+        }
+    }
+}
+
 fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
     match part {
         BinaryPart::Literal(node) => {
@@ -636,22 +604,7 @@ fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
             path.push(Step::BinaryRight);
             fill_node_paths_binary_part(&mut node.right, path);
         }
-        BinaryPart::CallExpressionKw(node) => {
-            node.node_path = Some(path.clone());
-            let mut callee_path = path.clone();
-            callee_path.push(Step::CallKwCallee);
-            node.callee.node_path = Some(callee_path);
-            if let Some(unlabeled) = &mut node.unlabeled {
-                let mut unlabeled_path = path.clone();
-                unlabeled_path.push(Step::CallKwUnlabeledArg);
-                fill_node_paths_expr(unlabeled, unlabeled_path);
-            }
-            for (i, arg) in node.arguments.iter_mut().enumerate() {
-                let mut arg_path = path.clone();
-                arg_path.push(Step::CallKwArg { index: i });
-                fill_node_paths_expr(&mut arg.arg, arg_path);
-            }
-        }
+        BinaryPart::CallExpressionKw(node) => fill_node_paths_call(node, path),
         BinaryPart::UnaryExpression(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::UnaryArg);
@@ -730,13 +683,134 @@ fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
     }
 }
 
-#[cfg(all(test, feature = "artifact-graph"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ModuleId;
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange::new(start, end, ModuleId::default())
+    }
+
+    // Simulation tests cannot call these Rust lookup and traversal functions.
+    // Check that they find the same source locations after a JSON round trip,
+    // even if the AST and path representation change.
+    #[test]
+    fn sketch_source_lookup_agrees_with_traversal_after_transport() {
+        let code = r#"@settings(kclVersion = "3.0", experimentalFeatures = allow)
+planeArg = XY
+fn makeProfile() {
+  return sketch(on = planeArg) {
+    arc1 = arc(start = [var 1mm, 0mm], end = [0mm, var 2mm], center = [0mm, 0mm])
+    guess = var
+  }
+}
+// First statements in different sketches must have different paths.
+sketch(on = YZ) {
+  marker = point(at = [var 7mm, var 8mm])
+}
+"#;
+        let parsed = crate::Program::parse_no_errs(code).unwrap();
+        let serialized = serde_json::to_value(&parsed.ast).unwrap();
+        let mut restored: Node<Program> = serde_json::from_value(serialized).unwrap();
+        // JSON omits node paths. Rebuild them for the walker, then compare them
+        // with the paths computed from source ranges.
+        fill_node_paths(&mut restored);
+        let programs = ProgramLookup::new(restored.clone(), Default::default());
+
+        let needles = [
+            "planeArg",
+            "arc(start = [var 1mm, 0mm], end = [0mm, var 2mm], center = [0mm, 0mm])",
+            "var 1mm",
+            "var 2mm",
+            "var\n",
+            "point(at = [var 7mm, var 8mm])",
+            "var 7mm",
+            "var 8mm",
+        ];
+        let mut paths = Vec::new();
+        for needle in needles {
+            let start = code.rfind(needle).unwrap();
+            let text = needle.trim_end();
+            let source_range = range(start, start + text.len());
+            let resolved = NodePath::from_range(&programs, 0, source_range).unwrap();
+            let visited = std::cell::RefCell::new(Vec::new());
+            crate::walk::walk(&restored, |node: crate::walk::Node<'_>| {
+                if SourceRange::try_from(&node).ok() == Some(source_range)
+                    && let Some(path) = Option::<NodePath>::try_from(&node).unwrap()
+                {
+                    visited.borrow_mut().push(path);
+                }
+                Ok::<_, anyhow::Error>(true)
+            })
+            .unwrap();
+            assert!(visited.borrow().contains(&resolved), "source lookup for `{text}`");
+            assert!(
+                !paths.contains(&resolved),
+                "distinct sketch locations share a path: `{text}`"
+            );
+            paths.push(resolved);
+        }
+    }
+
+    #[test]
+    fn trailing_block_survives_transport_and_source_lookup() {
+        use crate::parsing::ast::types::Block;
+        use crate::parsing::ast::types::BoxNode;
+
+        // Assemble the block from parsed statements so its children retain real source locations.
+        let code = "1 + shapes::draw(2, scale = 3)\nwidth = 4mm";
+        let module = ModuleId::from_usize(7);
+        let mut ast = crate::parsing::parse_str(code, module).parse_errs_as_err().unwrap().ast;
+        let items = ast.body.split_off(1);
+        let block = Node::new(
+            Block {
+                items,
+                ..Default::default()
+            },
+            code.find("width").unwrap(),
+            code.len(),
+            module,
+        );
+        let BodyItem::ExpressionStatement(stmt) = &mut ast.body[0] else {
+            panic!("expected expression statement");
+        };
+        stmt.end = code.len();
+        let Expr::BinaryExpression(binary) = &mut stmt.expression else {
+            panic!("expected binary expression");
+        };
+        binary.end = code.len();
+        let BinaryPart::CallExpressionKw(call) = &mut binary.right else {
+            panic!("expected call operand");
+        };
+        let ordinary_digest = call.clone().compute_digest();
+        call.end = code.len();
+        call.block = Some(BoxNode::new(block));
+        assert_ne!(call.compute_digest(), ordinary_digest);
+
+        let mut restored: Node<Program> = serde_json::from_value(serde_json::to_value(&ast).unwrap()).unwrap();
+        fill_node_paths(&mut restored);
+        assert_eq!(
+            restored.recast_top(&Default::default(), 0).trim_end(),
+            "1 + shapes::draw(2, scale = 3) {\n  width = 4mm\n}"
+        );
+
+        let literal = SourceRange::new(code.find("4mm").unwrap(), code.len(), module);
+        let path = NodePath::from_body(&restored.body, 0, literal, NodePath::default()).unwrap();
+        assert!(path.steps.contains(&Step::BinaryRight));
+        assert!(path.steps.contains(&Step::CallKwBlock));
+        let visited = std::cell::Cell::new(false);
+        crate::walk::walk(&restored, |node| {
+            if let crate::walk::Node::Literal(node) = node
+                && SourceRange::from(node) == literal
+            {
+                assert_eq!(node.node_path.as_ref(), Some(&path));
+                visited.set(true);
+            }
+            Ok::<_, anyhow::Error>(true)
+        })
+        .unwrap();
+        assert!(visited.get());
     }
 
     #[test]
@@ -749,7 +823,7 @@ mod tests {
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
@@ -805,6 +879,80 @@ mod tests {
                     Step::ArrayElement { index: 1 }
                 ],
             }
+        );
+    }
+
+    /// A range anywhere inside a type declaration resolves to the declaration
+    /// statement, never to something within it. `Step` has no variant that could
+    /// name a position inside one, so this is the only answer the type can give,
+    /// and nothing needs a finer one: a type declaration emits no operation.
+    ///
+    /// The TypeScript side answers identically -- `moreNodePathFromSourceRange`
+    /// has no `TypeDeclaration` branch, so it returns the statement's path. This
+    /// test and its TypeScript counterpart pin that agreement, so teaching one
+    /// side to descend without the other fails a test rather than resolving a
+    /// range to the wrong node.
+    #[test]
+    fn type_declaration_resolves_to_the_statement() {
+        let code = "@settings(experimentalFeatures = allow)\ntype Color { | Red | Green }\nshade = Color::Red\n";
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let module_infos = indexmap::IndexMap::from([(
+            ModuleId::default(),
+            crate::modules::ModuleInfo {
+                id: ModuleId::default(),
+                path: crate::modules::ModulePath::Main,
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
+            },
+        )]);
+        let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
+
+        let statement = NodePath {
+            steps: vec![Step::ProgramBodyItem { index: 0 }],
+        };
+        // The declared name, a variant, and the enum body all answer the same way.
+        for needle in ["Color", "Red", "{ | Red | Green }"] {
+            let start = code.find(needle).unwrap();
+            assert_eq!(
+                NodePath::from_range(&programs, 0, range(start, start + needle.len())).unwrap(),
+                statement,
+                "range covering `{needle}`"
+            );
+        }
+
+        // For contrast, a range in the following statement is reached normally, so
+        // the assertions above are about type declarations rather than about
+        // `from_range` returning the enclosing statement for everything.
+        let use_site = code.find("Color::Red").unwrap();
+        assert_eq!(
+            NodePath::from_range(&programs, 0, range(use_site, use_site + "Color::Red".len())).unwrap(),
+            NodePath {
+                steps: vec![
+                    Step::ProgramBodyItem { index: 1 },
+                    Step::VariableDeclarationDeclaration,
+                    Step::VariableDeclarationInit,
+                ],
+            }
+        );
+    }
+
+    /// `fill_node_paths` gives a type declaration its own path and stops, the same
+    /// way it treats an import statement.
+    #[test]
+    fn test_fill_node_paths_type_declaration() {
+        let code = "@settings(experimentalFeatures = allow)\ntype Color { | Red | Green }\n";
+        let parsed = crate::Program::parse_no_errs(code).unwrap();
+        let mut ast = parsed.ast;
+        fill_node_paths(&mut ast);
+
+        let ty_decl = match &ast.body[0] {
+            BodyItem::TypeDeclaration(n) => n,
+            _ => panic!("expected TypeDeclaration"),
+        };
+        assert_eq!(
+            ty_decl.node_path,
+            Some(NodePath {
+                steps: vec![Step::ProgramBodyItem { index: 0 }]
+            })
         );
     }
 
@@ -980,7 +1128,7 @@ mod tests {
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
@@ -1063,7 +1211,7 @@ import "cylinder.kcl" as cylinder
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);

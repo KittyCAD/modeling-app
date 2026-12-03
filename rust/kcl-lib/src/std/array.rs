@@ -5,8 +5,9 @@ use crate::NodePath;
 use crate::SourceRange;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
-use crate::execution::ControlFlowKind;
 use crate::execution::ExecState;
+use crate::execution::KclValueControlFlow;
+use crate::execution::control_normal;
 use crate::execution::fn_call::Arg;
 use crate::execution::fn_call::Args;
 use crate::execution::kcl_value::FunctionSource;
@@ -14,14 +15,54 @@ use crate::execution::kcl_value::KclValue;
 use crate::execution::types::RuntimeType;
 
 /// Apply a function to each element of an array.
-pub async fn map(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+pub async fn map(exec_state: &mut ExecState, args: Args) -> Result<KclValueControlFlow, KclError> {
+    let (array, f) = map_parse_args(&args, exec_state)?;
+    inner_map(array, f, exec_state, &args).await
+}
+
+/// Parse map's arguments for the native and resumable entries.
+pub(crate) fn map_parse_args(
+    args: &Args,
+    exec_state: &mut ExecState,
+) -> Result<(Vec<KclValue>, FunctionSource), KclError> {
     let array: Vec<KclValue> = args.get_unlabeled_kw_arg("array", &RuntimeType::any_array(), exec_state)?;
     let f: FunctionSource = args.get_kw_arg("f", &RuntimeType::function(), exec_state)?;
-    let new_array = inner_map(array, f, exec_state, &args).await?;
-    Ok(KclValue::HomArray {
-        value: new_array,
+    Ok((array, f))
+}
+
+/// Build the per-element callback arguments for map.
+pub(crate) fn map_callback_args(
+    input: KclValue,
+    source_range: SourceRange,
+    node_path: Option<NodePath>,
+    exec_state: &mut ExecState,
+    ctxt: &ExecutorContext,
+) -> Args<crate::execution::fn_call::Sugary> {
+    Args::new(
+        Default::default(),
+        vec![(None, Arg::new(input, source_range))],
+        source_range,
+        node_path,
+        exec_state,
+        ctxt.clone(),
+        Some("map closure".to_owned()),
+    )
+}
+
+/// The result of map's whole iteration.
+pub(crate) fn map_result(done: Vec<KclValue>) -> KclValue {
+    KclValue::HomArray {
+        value: done,
         ty: RuntimeType::any(),
-    })
+    }
+}
+
+/// Error when a map callback produces no value.
+pub(crate) fn map_missing_value_error(source_range: SourceRange) -> KclError {
+    KclError::new_semantic(KclErrorDetails::new(
+        "Map function must return a value".to_owned(),
+        vec![source_range],
+    ))
 }
 
 async fn inner_map(
@@ -29,10 +70,10 @@ async fn inner_map(
     f: FunctionSource,
     exec_state: &mut ExecState,
     args: &Args,
-) -> Result<Vec<KclValue>, KclError> {
+) -> Result<KclValueControlFlow, KclError> {
     let mut new_array = Vec::with_capacity(array.len());
     for elem in array {
-        let new_elem = call_map_closure(
+        let new_elem_cf = call_map_closure(
             elem,
             &f,
             args.source_range,
@@ -41,9 +82,12 @@ async fn inner_map(
             &args.ctx,
         )
         .await?;
+        // If the callback exited, e.g. by calling exit(), stop mapping, and
+        // propagate the exit so that it terminates the enclosing module.
+        let new_elem = control_normal!(new_elem_cf);
         new_array.push(new_elem);
     }
-    Ok(new_array)
+    Ok(map_result(new_array).normal())
 }
 
 async fn call_map_closure(
@@ -53,44 +97,58 @@ async fn call_map_closure(
     node_path: Option<NodePath>,
     exec_state: &mut ExecState,
     ctxt: &ExecutorContext,
-) -> Result<KclValue, KclError> {
-    let args = Args::new(
-        Default::default(),
-        vec![(None, Arg::new(input, source_range))],
-        source_range,
-        node_path,
-        exec_state,
-        ctxt.clone(),
-        Some("map closure".to_owned()),
-    );
+) -> Result<KclValueControlFlow, KclError> {
+    let args = map_callback_args(input, source_range, node_path, exec_state, ctxt);
     let output = map_fn.call_kw(None, exec_state, ctxt, args, source_range).await?;
-    let source_ranges = vec![source_range];
-    let output = output.ok_or_else(|| {
-        KclError::new_semantic(KclErrorDetails::new(
-            "Map function must return a value".to_owned(),
-            source_ranges,
-        ))
-    })?;
-    let output = match output.control {
-        ControlFlowKind::Continue => output.into_value(),
-        ControlFlowKind::Exit => {
-            let message = "Early return inside map function is currently not supported".to_owned();
-            debug_assert!(false, "{}", &message);
-            return Err(KclError::new_internal(KclErrorDetails::new(
-                message,
-                vec![source_range],
-            )));
-        }
-    };
+    let output = output.ok_or_else(|| map_missing_value_error(source_range))?;
     Ok(output)
 }
 
 /// For each item in an array, update a value.
-pub async fn reduce(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+pub async fn reduce(exec_state: &mut ExecState, args: Args) -> Result<KclValueControlFlow, KclError> {
+    let (array, f, initial) = reduce_parse_args(&args, exec_state)?;
+    inner_reduce(array, initial, f, exec_state, &args).await
+}
+
+/// Parse reduce's arguments.
+pub(crate) fn reduce_parse_args(
+    args: &Args,
+    exec_state: &mut ExecState,
+) -> Result<(Vec<KclValue>, FunctionSource, KclValue), KclError> {
     let array: Vec<KclValue> = args.get_unlabeled_kw_arg("array", &RuntimeType::any_array(), exec_state)?;
     let f: FunctionSource = args.get_kw_arg("f", &RuntimeType::function(), exec_state)?;
     let initial: KclValue = args.get_kw_arg("initial", &RuntimeType::any(), exec_state)?;
-    inner_reduce(array, initial, f, exec_state, &args).await
+    Ok((array, f, initial))
+}
+
+/// Build the per-element callback arguments for reduce.
+pub(crate) fn reduce_callback_args(
+    elem: KclValue,
+    accum: KclValue,
+    source_range: SourceRange,
+    node_path: Option<NodePath>,
+    exec_state: &mut ExecState,
+    ctxt: &ExecutorContext,
+) -> Args<crate::execution::fn_call::Sugary> {
+    let mut labeled = IndexMap::with_capacity(1);
+    labeled.insert("accum".to_string(), Arg::new(accum, source_range));
+    Args::new(
+        labeled,
+        vec![(None, Arg::new(elem, source_range))],
+        source_range,
+        node_path,
+        exec_state,
+        ctxt.clone(),
+        Some("reduce closure".to_owned()),
+    )
+}
+
+/// Error when a reduce callback produces no value.
+pub(crate) fn reduce_missing_value_error(source_range: SourceRange) -> KclError {
+    KclError::new_semantic(KclErrorDetails::new(
+        "Reducer function must return a value".to_string(),
+        vec![source_range],
+    ))
 }
 
 async fn inner_reduce(
@@ -99,10 +157,10 @@ async fn inner_reduce(
     f: FunctionSource,
     exec_state: &mut ExecState,
     args: &Args,
-) -> Result<KclValue, KclError> {
+) -> Result<KclValueControlFlow, KclError> {
     let mut reduced = initial;
     for elem in array {
-        reduced = call_reduce_closure(
+        let reduced_cf = call_reduce_closure(
             elem,
             reduced,
             &f,
@@ -112,9 +170,12 @@ async fn inner_reduce(
             &args.ctx,
         )
         .await?;
+        // If the callback exited, e.g. by calling exit(), stop reducing, and
+        // propagate the exit so that it terminates the enclosing module.
+        reduced = control_normal!(reduced_cf);
     }
 
-    Ok(reduced)
+    Ok(reduced.normal())
 }
 
 async fn call_reduce_closure(
@@ -125,42 +186,13 @@ async fn call_reduce_closure(
     node_path: Option<NodePath>,
     exec_state: &mut ExecState,
     ctxt: &ExecutorContext,
-) -> Result<KclValue, KclError> {
+) -> Result<KclValueControlFlow, KclError> {
     // Call the reduce fn for this repetition.
-    let mut labeled = IndexMap::with_capacity(1);
-    labeled.insert("accum".to_string(), Arg::new(accum, source_range));
-    let reduce_fn_args = Args::new(
-        labeled,
-        vec![(None, Arg::new(elem, source_range))],
-        source_range,
-        node_path,
-        exec_state,
-        ctxt.clone(),
-        Some("reduce closure".to_owned()),
-    );
+    let reduce_fn_args = reduce_callback_args(elem, accum, source_range, node_path, exec_state, ctxt);
     let transform_fn_return = reduce_fn
         .call_kw(None, exec_state, ctxt, reduce_fn_args, source_range)
         .await?;
-
-    // Unpack the returned transform object.
-    let source_ranges = vec![source_range];
-    let out = transform_fn_return.ok_or_else(|| {
-        KclError::new_semantic(KclErrorDetails::new(
-            "Reducer function must return a value".to_string(),
-            source_ranges.clone(),
-        ))
-    })?;
-    let out = match out.control {
-        ControlFlowKind::Continue => out.into_value(),
-        ControlFlowKind::Exit => {
-            let message = "Early return inside reduce function is currently not supported".to_owned();
-            debug_assert!(false, "{}", &message);
-            return Err(KclError::new_internal(KclErrorDetails::new(
-                message,
-                vec![source_range],
-            )));
-        }
-    };
+    let out = transform_fn_return.ok_or_else(|| reduce_missing_value_error(source_range))?;
     Ok(out)
 }
 
@@ -333,4 +365,85 @@ fn infer_flattened_type(original_ty: RuntimeType, values: &[KclValue]) -> Runtim
     }
 
     original_ty
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::errors::Severity;
+    use crate::errors::Tag;
+    use crate::execution::KclValueView;
+    use crate::execution::MockConfig;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn flatten_consumed_solid_reports_deprecation_warning() {
+        let code = r#"
+targetSketch = sketch(on = XY) {
+  line1 = line(start = [var -10, var -10], end = [var 10, var -10])
+  line2 = line(start = [var 10, var -10], end = [var 10, var 10])
+  line3 = line(start = [var 10, var 10], end = [var -10, var 10])
+  line4 = line(start = [var -10, var 10], end = [var -10, var -10])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  equalLength([line1, line2, line3, line4])
+}
+
+target = extrude(region(point = [0, 0], sketch = targetSketch), length = 20)
+
+toolSketch = sketch(on = XY) {
+  line1 = line(start = [var -2, var -2], end = [var 2, var -2])
+  line2 = line(start = [var 2, var -2], end = [var 2, var 2])
+  line3 = line(start = [var 2, var 2], end = [var -2, var 2])
+  line4 = line(start = [var -2, var 2], end = [var -2, var -2])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  equalLength([line1, line2, line3, line4])
+}
+
+tool = extrude(region(point = [0, 0], sketch = toolSketch), length = 4)
+
+result = subtract(target, tools = [tool])
+flattened = flatten([[target]])
+"#;
+
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let result = ctx.run_mock(&program, &MockConfig::default()).await;
+        ctx.close().await;
+
+        match result {
+            Ok(outcome) => {
+                let flattened = outcome.variables.get("flattened").unwrap();
+                let KclValueView::HomArray { value, .. } = flattened else {
+                    panic!("expected `flattened` to be an array, got: {flattened:?}");
+                };
+                assert_eq!(value.len(), 1);
+                assert!(
+                    outcome.issues.iter().any(|issue| {
+                        issue.severity == Severity::Warning
+                            && issue.tag == Tag::Deprecated
+                            && issue
+                                .message
+                                .contains("Calling `flatten` with a consumed solid is deprecated")
+                            && issue
+                                .message
+                                .contains("`target` was already consumed by a `subtract` operation")
+                    }),
+                    "expected flatten consumed-solid deprecation warning, got: {:#?}",
+                    outcome.issues
+                );
+            }
+            Err(err) => {
+                let message = err.error.message();
+                assert!(
+                    message.contains("`target` was already consumed by a `subtract` operation"),
+                    "{message}"
+                );
+                panic!("flatten should warn for consumed-solid validation, but failed with: {message}");
+            }
+        }
+    }
 }

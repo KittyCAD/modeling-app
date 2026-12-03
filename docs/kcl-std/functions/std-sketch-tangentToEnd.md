@@ -44,7 +44,7 @@ pillExtrude = extrude(pillSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentToEnd function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd0.png"
@@ -72,7 +72,7 @@ pillExtrude = extrude(pillSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentToEnd function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd1.png"
@@ -99,7 +99,7 @@ rectangleExtrude = extrude(rectangleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentToEnd function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd2.png"
@@ -119,18 +119,7 @@ bottom = startSketchOn(XY)
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the tangentToEnd function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd3_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd3.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of tangentToEnd 3](/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd3.png)
 
 ```kcl
 circSketch = startSketchOn(XY)
@@ -145,17 +134,6 @@ triangleSketch = startSketchOn(XY)
 ```
 
 
-<model-viewer
-  class="kcl-example"
-  alt="Example showing a rendered KCL program that uses the tangentToEnd function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentToEnd4_output.gltf"
-  ar
-  environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd4.png"
-  shadow-intensity="1"
-  camera-controls
-  touch-action="pan-y"
->
-</model-viewer>
+![Rendered example of tangentToEnd 4](/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentToEnd4.png)
 
 

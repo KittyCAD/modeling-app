@@ -15,7 +15,10 @@ solver::circle(
 ): Segment
 ```
 
-
+The starting point is currently free to float around the circumference of the circle.
+So if you want to fully constrain the circle, you'll need to fix the start point
+to somewhere along the circumference. We suggest adding `vertical([myCircle.start, myCircle.center])`
+or `horizontal([myCircle.start, myCircle.center])`.
 
 ### Arguments
 
@@ -45,7 +48,7 @@ profile = sketch(on = XY) {
   coincident([edge4.end, edge1.start])
 }
 
-solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.circle1, profile.edge1]), length = 2)
 
 ```
 
@@ -53,7 +56,7 @@ solid = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::circle function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-circle0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-circle0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-circle0.png"

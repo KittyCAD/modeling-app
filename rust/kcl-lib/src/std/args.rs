@@ -1,11 +1,14 @@
 use std::num::NonZeroU32;
 
 use anyhow::Result;
+use kcl_api::Number;
+use kcl_api::NumericSuffixTypeConvertError;
+use kcl_api::UnitAngle;
+use kcl_api::UnitLength;
 use kcmc::shared::BodyType;
-use kcmc::units::UnitAngle;
-use kcmc::units::UnitLength;
 use kittycad_modeling_cmds as kcmc;
 use serde::Serialize;
+use uuid::Uuid;
 
 use super::fillet::EdgeReference;
 use crate::CompilationIssue;
@@ -18,6 +21,9 @@ use crate::execution::BoundedEdge;
 use crate::execution::ExecState;
 use crate::execution::Extrudable;
 use crate::execution::ExtrudeSurface;
+use crate::execution::Face;
+use crate::execution::Geometry;
+use crate::execution::HasAppearance;
 use crate::execution::Helix;
 use crate::execution::KclObjectFields;
 use crate::execution::KclValue;
@@ -32,12 +38,12 @@ use crate::execution::TagIdentifier;
 use crate::execution::annotations;
 pub use crate::execution::fn_call::Args;
 use crate::execution::kcl_value::FunctionSource;
-use crate::execution::types::NumericSuffixTypeConvertError;
+use crate::execution::types::CoercionMode;
 use crate::execution::types::NumericType;
+use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::execution::types::UnitType;
-use crate::front::Number;
 use crate::parsing::ast::types::TagNode;
 use crate::std::CircularDirection;
 use crate::std::edge::check_tag_not_ambiguous;
@@ -48,6 +54,29 @@ use crate::std::sweep::SweepPath;
 
 const ERROR_STRING_SKETCH_TO_SOLID_HELPER: &str =
     "You can convert a sketch (2D) into a Solid (3D) by calling a function like `extrude` or `revolve`";
+
+pub(super) fn coerce_geometry_array(
+    mut value: KclValue,
+    target: RuntimeType,
+    source_range: SourceRange,
+    exec_state: &mut ExecState,
+) -> Result<Vec<KclValue>, KclError> {
+    // KCL treats `[Sketch; 1]` as a subtype of `Sketch`, so the array coercer
+    // can leave the inner array intact. Use `any` on this argument copy to make
+    // the coercer check each element and unwrap singletons.
+    if let KclValue::HomArray { ty, .. } = &mut value {
+        *ty = RuntimeType::any();
+    }
+    value
+        .coerce(&target, CoercionMode::implicit(), exec_state)
+        .map(KclValue::into_array)
+        .map_err(|_| {
+            KclError::new_semantic(KclErrorDetails::new(
+                format!("Expected {} for this argument.", target.human_friendly_type()),
+                vec![source_range],
+            ))
+        })
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
@@ -69,21 +98,59 @@ impl TyF64 {
         }
     }
 
-    pub fn to_mm(&self) -> f64 {
+    /// Soft-deprecated. Use [`Self::to_mm()`] instead. This is legacy, and all
+    /// callers should stop using this.
+    pub fn unwrap_to_mm(&self) -> f64 {
+        self.unwrap_to_length_units(UnitLength::Millimeters)
+    }
+
+    /// The original that returns `f64` was renamed to [`Self::unwrap_to_mm()`].
+    pub fn to_mm(&self) -> Option<f64> {
         self.to_length_units(UnitLength::Millimeters)
     }
 
-    pub fn to_length_units(&self, units: UnitLength) -> f64 {
+    /// Returns true if this can be used as a length unit (e.g. mm, inches, etc)
+    pub fn is_length_compatible(&self) -> bool {
+        #[expect(
+            clippy::match_like_matches_macro,
+            reason = "Want to mirror the structure of `to_length_units` below"
+        )]
+        match self.ty {
+            NumericType::Default { .. } => true,
+            NumericType::Known(UnitType::Length(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// Soft-deprecated. Use [`Self::to_length_units()`] instead.
+    /// This is legacy, and all callers should stop using this.
+    pub fn unwrap_to_length_units(&self, units: UnitLength) -> f64 {
+        self.to_length_units(units)
+            .unwrap_or_else(|| panic!("expected length, found {:?}", self.ty))
+    }
+
+    /// The original that returns `f64` was renamed to
+    /// [`Self::unwrap_to_length_units()`].
+    pub fn to_length_units(&self, units: UnitLength) -> Option<f64> {
         let len = match &self.ty {
             NumericType::Default { len, .. } => *len,
             NumericType::Known(UnitType::Length(len)) => *len,
-            t => unreachable!("expected length, found {t:?}"),
+            _ => return None,
         };
 
-        crate::execution::types::adjust_length(len, self.n, units).0
+        Some(crate::execution::types::adjust_length(len, self.n, units).0)
     }
 
-    pub fn to_degrees(&self, exec_state: &mut ExecState, source_range: SourceRange) -> f64 {
+    /// Soft-deprecated. Use [`Self::to_degrees()`] instead. This is legacy, and
+    /// all callers should stop using this.
+    pub fn unwrap_to_degrees(&self, exec_state: &mut ExecState, source_range: SourceRange) -> f64 {
+        self.to_degrees(exec_state, source_range)
+            .unwrap_or_else(|| panic!("expected angle, found {:?}", self.ty))
+    }
+
+    /// The original that returns `f64` was renamed to
+    /// [`Self::unwrap_to_degrees()`].
+    pub fn to_degrees(&self, exec_state: &mut ExecState, source_range: SourceRange) -> Option<f64> {
         let angle = match self.ty {
             NumericType::Default { angle, .. } => {
                 if self.n != 0.0 {
@@ -95,13 +162,22 @@ impl TyF64 {
                 angle
             }
             NumericType::Known(UnitType::Angle(angle)) => angle,
-            _ => unreachable!(),
+            _ => return None,
         };
 
-        crate::execution::types::adjust_angle(angle, self.n, UnitAngle::Degrees).0
+        Some(crate::execution::types::adjust_angle(angle, self.n, UnitAngle::Degrees).0)
     }
 
-    pub fn to_radians(&self, exec_state: &mut ExecState, source_range: SourceRange) -> f64 {
+    /// Soft-deprecated. Use [`Self::to_radians()`] instead. This is legacy, and
+    /// all callers should stop using this.
+    pub fn unwrap_to_radians(&self, exec_state: &mut ExecState, source_range: SourceRange) -> f64 {
+        self.to_radians(exec_state, source_range)
+            .unwrap_or_else(|| panic!("expected angle, found {:?}", self.ty))
+    }
+
+    /// The original that returns `f64` was renamed to
+    /// [`Self::unwrap_to_radians()`].
+    pub fn to_radians(&self, exec_state: &mut ExecState, source_range: SourceRange) -> Option<f64> {
         let angle = match self.ty {
             NumericType::Default { angle, .. } => {
                 if self.n != 0.0 {
@@ -113,11 +189,12 @@ impl TyF64 {
                 angle
             }
             NumericType::Known(UnitType::Angle(angle)) => angle,
-            _ => unreachable!(),
+            _ => return None,
         };
 
-        crate::execution::types::adjust_angle(angle, self.n, UnitAngle::Radians).0
+        Some(crate::execution::types::adjust_angle(angle, self.n, UnitAngle::Radians).0)
     }
+
     pub fn count(n: f64) -> Self {
         Self {
             n,
@@ -132,8 +209,8 @@ impl TyF64 {
 
     // This can't be a TryFrom impl because `Point2d` is defined in another
     // crate.
-    pub fn to_point2d(value: &[TyF64; 2]) -> Result<crate::front::Point2d<Number>, NumericSuffixTypeConvertError> {
-        Ok(crate::front::Point2d {
+    pub fn to_point2d(value: &[TyF64; 2]) -> Result<kcl_api::Point2d<Number>, NumericSuffixTypeConvertError> {
+        Ok(kcl_api::Point2d {
             x: Number {
                 value: value[0].n,
                 units: value[0].ty.try_into()?,
@@ -144,6 +221,11 @@ impl TyF64 {
             },
         })
     }
+}
+
+/// Are all numbers in this slice compatible with being lengths?
+fn is_lengths(nums: &[TyF64]) -> bool {
+    nums.iter().all(|num| num.is_length_compatible())
 }
 
 impl Args {
@@ -183,7 +265,7 @@ impl Args {
             )));
         };
 
-        let arg = arg.value.coerce(ty, true, exec_state).map_err(|_| {
+        let arg = arg.value.coerce(ty, CoercionMode::implicit(), exec_state).map_err(|_| {
             let actual_type = arg.value.principal_type();
             let actual_type_name = actual_type
                 .as_ref()
@@ -209,7 +291,7 @@ impl Args {
                 None => msg_base,
                 Some(sugg) => format!("{msg_base}. {sugg}"),
             };
-            if message.contains("one or more Solids or ImportedGeometry but it's actually of type Sketch") {
+            if message.contains("one or more Solids or ImportedGeometry") && message.contains("actually of type Sketch") {
                 message = format!("{message}. {ERROR_STRING_SKETCH_TO_SOLID_HELPER}");
             }
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
@@ -257,6 +339,17 @@ impl Args {
             .collect::<Result<Vec<_>, _>>()
     }
 
+    pub(crate) fn kw_arg_edge_array_and_source_opt(
+        &self,
+        label: &str,
+    ) -> Result<Option<Vec<(EdgeReference, SourceRange)>>, KclError> {
+        if !self.labeled.contains_key(label) {
+            return Ok(None);
+        }
+
+        self.kw_arg_edge_array_and_source(label).map(Some)
+    }
+
     pub(crate) fn get_unlabeled_kw_arg_array_and_type(
         &self,
         label: &str,
@@ -294,7 +387,7 @@ impl Args {
                 vec![self.source_range],
             )))?;
 
-        let arg = arg.value.coerce(ty, true, exec_state).map_err(|_| {
+        let arg = arg.value.coerce(ty, CoercionMode::implicit(), exec_state).map_err(|_| {
             let actual_type = arg.value.principal_type();
             let actual_type_name = actual_type
                 .as_ref()
@@ -327,7 +420,7 @@ impl Args {
                 Some(sugg) => format!("{msg_base}. {sugg}"),
             };
 
-            if message.contains("one or more Solids or ImportedGeometry but it's actually of type Sketch") {
+            if message.contains("one or more Solids or ImportedGeometry") && message.contains("actually of type Sketch") {
                 message = format!("{message}. {ERROR_STRING_SKETCH_TO_SOLID_HELPER}");
             }
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
@@ -342,61 +435,89 @@ impl Args {
     }
 
     // TODO: Move this to the modeling module.
-    fn get_tag_info_from_memory<'a, 'e>(
-        &'a self,
-        exec_state: &'e mut ExecState,
-        tag: &'a TagIdentifier,
-    ) -> Result<&'e crate::execution::TagEngineInfo, KclError> {
-        if let (epoch, KclValue::TagIdentifier(t)) =
-            exec_state.stack().get_from_call_stack(&tag.value, self.source_range)?
-        {
-            let info = t.get_info(epoch).ok_or_else(|| {
-                KclError::new_type(KclErrorDetails::new(
-                    format!("Tag `{}` does not have engine info", tag.value),
-                    vec![self.source_range],
-                ))
-            })?;
-            Ok(info)
-        } else {
-            Err(KclError::new_type(KclErrorDetails::new(
-                format!("Tag `{}` does not exist", tag.value),
+    fn get_tag_info_from_memory(
+        &self,
+        exec_state: &mut ExecState,
+        tag: &TagIdentifier,
+    ) -> Result<crate::execution::TagEngineInfo, KclError> {
+        match exec_state.stack().get_from_call_stack(&tag.value, self.source_range)? {
+            (epoch, KclValue::TagIdentifier(t)) => {
+                let info = t.get_info(epoch).ok_or_else(|| {
+                    KclError::new_type(KclErrorDetails::new(
+                        format!("Tag `{}` does not have engine info", tag.value),
+                        vec![self.source_range],
+                    ))
+                })?;
+                Ok(info.clone())
+            }
+            _ => Err(KclError::new_internal(KclErrorDetails::new(
+                format!("Tag `{}` is bound to an unexpected type", tag.value),
                 vec![self.source_range],
-            )))
+            ))),
         }
     }
 
     // TODO: Move this to the modeling module.
-    pub(crate) fn get_tag_engine_info<'a, 'e>(
-        &'a self,
-        exec_state: &'e mut ExecState,
-        tag: &'a TagIdentifier,
-    ) -> Result<&'a crate::execution::TagEngineInfo, KclError>
-    where
-        'e: 'a,
-    {
+    pub(crate) fn get_tag_engine_info(
+        &self,
+        exec_state: &mut ExecState,
+        tag: &TagIdentifier,
+    ) -> Result<crate::execution::TagEngineInfo, KclError> {
         if let Some(info) = tag.get_cur_info() {
-            return Ok(info);
+            return Ok(info.clone());
         }
 
         self.get_tag_info_from_memory(exec_state, tag)
     }
 
     // TODO: Move this to the modeling module.
-    fn get_tag_engine_info_check_surface<'a, 'e>(
-        &'a self,
-        exec_state: &'e mut ExecState,
-        tag: &'a TagIdentifier,
-    ) -> Result<&'a crate::execution::TagEngineInfo, KclError>
-    where
-        'e: 'a,
-    {
-        if let Some(info) = tag.get_cur_info()
+    fn get_tag_engine_info_check_surface(
+        &self,
+        exec_state: &mut ExecState,
+        tag: &TagIdentifier,
+    ) -> Result<crate::execution::TagEngineInfo, KclError> {
+        let info = tag.get_cur_info();
+        if let Some(info) = info
             && info.surface.is_some()
         {
-            return Ok(info);
+            return Ok(info.clone());
         }
 
-        self.get_tag_info_from_memory(exec_state, tag)
+        self.get_tag_info_from_memory(exec_state, tag).map_err(|err| {
+            if err.is_undefined_value() {
+                // Looking the tag up in memory didn't find it. Provide a more
+                // helpful message.
+                self.tag_requires_face_error(tag, info)
+            } else {
+                err
+            }
+        })
+    }
+
+    fn tag_requires_face_error(&self, tag: &TagIdentifier, info: Option<&crate::execution::TagEngineInfo>) -> KclError {
+        let what = if let Some(info) = info {
+            if info.path.is_some() {
+                match &info.geometry {
+                    Geometry::Sketch(_) => "a sketch edge",
+                    Geometry::Solid(_) => "a solid edge",
+                }
+            } else {
+                match &info.geometry {
+                    Geometry::Sketch(_) => "sketch geometry",
+                    Geometry::Solid(_) => "solid geometry",
+                }
+            }
+        } else {
+            "non-face geometry"
+        };
+
+        KclError::new_type(KclErrorDetails::new(
+            format!(
+                "Tag `{}` refers to {what}, but this operation requires a face tag",
+                tag.value
+            ),
+            vec![self.source_range],
+        ))
     }
 
     pub(crate) fn make_kcl_val_from_point(&self, p: [f64; 2], ty: NumericType) -> Result<KclValue, KclError> {
@@ -447,12 +568,10 @@ impl Args {
 
         let engine_info = self.get_tag_engine_info_check_surface(exec_state, tag)?;
 
-        let surface = engine_info.surface.as_ref().ok_or_else(|| {
-            KclError::new_type(KclErrorDetails::new(
-                format!("Tag `{}` does not have a surface", tag.value),
-                vec![self.source_range],
-            ))
-        })?;
+        let surface = engine_info
+            .surface
+            .as_ref()
+            .ok_or_else(|| self.tag_requires_face_error(tag, Some(&engine_info)))?;
 
         if let Some(face_from_surface) = match surface {
             ExtrudeSurface::ExtrudePlane(extrude_plane) => {
@@ -948,8 +1067,10 @@ impl_from_kcl_for_vec!(Segment);
 impl_from_kcl_for_vec!(TyF64);
 impl_from_kcl_for_vec!(Solid);
 impl_from_kcl_for_vec!(Sketch);
+impl_from_kcl_for_vec!(crate::execution::GdtAnnotation);
 impl_from_kcl_for_vec!(crate::execution::GeometryWithImportedGeometry);
 impl_from_kcl_for_vec!(crate::execution::BoundedEdge);
+impl_from_kcl_for_vec!(String);
 
 impl<'a> FromKclValue<'a> for SourceRange {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
@@ -982,34 +1103,16 @@ impl<'a> FromKclValue<'a> for crate::execution::Solid {
     }
 }
 
-impl<'a> FromKclValue<'a> for crate::execution::SolidOrSketchOrImportedGeometry {
+impl<'a> FromKclValue<'a> for crate::execution::GdtAnnotation {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
-        match arg {
-            KclValue::Solid { value } => Some(Self::SolidSet(vec![(**value).clone()])),
-            KclValue::Sketch { value } => Some(Self::SketchSet(vec![(**value).clone()])),
-            KclValue::HomArray { value, .. } => {
-                let mut solids = vec![];
-                let mut sketches = vec![];
-                for item in value {
-                    match item {
-                        KclValue::Solid { value } => solids.push((**value).clone()),
-                        KclValue::Sketch { value } => sketches.push((**value).clone()),
-                        _ => return None,
-                    }
-                }
-                if !solids.is_empty() {
-                    Some(Self::SolidSet(solids))
-                } else {
-                    Some(Self::SketchSet(sketches))
-                }
-            }
-            KclValue::ImportedGeometry(value) => Some(Self::ImportedGeometry(Box::new(value.clone()))),
-            _ => None,
-        }
+        let KclValue::GdtAnnotation { value } = arg else {
+            return None;
+        };
+        Some(value.as_ref().to_owned())
     }
 }
 
-impl<'a> FromKclValue<'a> for crate::execution::HideableGeometry {
+impl<'a> FromKclValue<'a> for crate::execution::SolidOrSketchOrImportedGeometry {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
         match arg {
             KclValue::Solid { value } => Some(Self::SolidSet(vec![(**value).clone()])),
@@ -1029,10 +1132,52 @@ impl<'a> FromKclValue<'a> for crate::execution::HideableGeometry {
                 }
                 if !solids.is_empty() {
                     Some(Self::SolidSet(solids))
+                } else if !helices.is_empty() {
+                    Some(Self::HelixSet(helices))
+                } else {
+                    Some(Self::SketchSet(sketches))
+                }
+            }
+            KclValue::ImportedGeometry(value) => Some(Self::ImportedGeometry(Box::new(value.clone()))),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> FromKclValue<'a> for crate::execution::HideableGeometry {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        match arg {
+            KclValue::Solid { value } => Some(Self::SolidSet(vec![(**value).clone()])),
+            KclValue::Plane { value } => Some(Self::PlaneSet(vec![(**value).clone()])),
+            KclValue::Sketch { value } => Some(Self::SketchSet(vec![(**value).clone()])),
+            KclValue::Helix { value } => Some(Self::HelixSet(vec![(**value).clone()])),
+            KclValue::GdtAnnotation { value } => Some(Self::GdtAnnotationSet(vec![(**value).clone()])),
+            KclValue::HomArray { value, .. } => {
+                let mut solids = vec![];
+                let mut planes = vec![];
+                let mut sketches = vec![];
+                let mut helices = vec![];
+                let mut annotations = vec![];
+                for item in value {
+                    match item {
+                        KclValue::Solid { value } => solids.push((**value).clone()),
+                        KclValue::Plane { value } => planes.push((**value).clone()),
+                        KclValue::Sketch { value } => sketches.push((**value).clone()),
+                        KclValue::Helix { value } => helices.push((**value).clone()),
+                        KclValue::GdtAnnotation { value } => annotations.push((**value).clone()),
+                        _ => return None,
+                    }
+                }
+                if !solids.is_empty() {
+                    Some(Self::SolidSet(solids))
+                } else if !planes.is_empty() {
+                    Some(Self::PlaneSet(planes))
                 } else if !sketches.is_empty() {
                     Some(Self::SketchSet(sketches))
-                } else {
+                } else if !helices.is_empty() {
                     Some(Self::HelixSet(helices))
+                } else {
+                    Some(Self::GdtAnnotationSet(annotations))
                 }
             }
             KclValue::ImportedGeometry(value) => Some(Self::ImportedGeometry(Box::new(value.clone()))),
@@ -1091,6 +1236,14 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Axis2dOrEdgeReference {
             let obj = arg.as_object()?;
             let_field_of!(obj, direction);
             let_field_of!(obj, origin);
+            let origin: [TyF64; 2] = origin;
+            if !is_lengths(&origin) {
+                return None;
+            }
+            let direction: [TyF64; 2] = direction;
+            if !is_lengths(&direction) {
+                return None;
+            }
             Some(Self::Axis { direction, origin })
         };
         let case2 = super::fillet::EdgeReference::from_kcl_val;
@@ -1106,7 +1259,15 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Axis3dOrEdgeReference {
         let case1 = |arg: &KclValue| {
             let obj = arg.as_object()?;
             let_field_of!(obj, direction);
+            let direction: [TyF64; 3] = direction;
+            if !is_lengths(&direction) {
+                return None;
+            }
             let_field_of!(obj, origin);
+            let origin: [TyF64; 3] = origin;
+            if !is_lengths(&origin) {
+                return None;
+            }
             Some(Self::Axis { direction, origin })
         };
         let case2 = super::fillet::EdgeReference::from_kcl_val;
@@ -1114,6 +1275,48 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Axis3dOrEdgeReference {
         case1(arg)
             .or_else(|| case2(arg).map(Self::Edge))
             .or_else(|| case3(arg).and_then(|seg| Self::from_segment(&seg).ok()))
+    }
+}
+
+impl<'a> FromKclValue<'a> for super::axis_or_reference::Point3dOrEdgeReference {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let case1 = <[TyF64; 3]>::from_kcl_val;
+        let case2 = super::fillet::EdgeReference::from_kcl_val;
+        let case3 = Segment::from_kcl_val;
+        case1(arg)
+            .map(Self::Point)
+            .or_else(|| case2(arg).map(Self::Edge))
+            .or_else(|| case3(arg).and_then(|seg| Self::from_segment(&seg).ok()))
+    }
+}
+
+impl<'a> FromKclValue<'a> for super::axis_or_reference::MirrorAcross3d {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let case1 = crate::execution::Plane::from_kcl_val;
+        let case2 = |arg: &KclValue| {
+            let obj = arg.as_object()?;
+            let_field_of!(obj, direction);
+            let direction: [TyF64; 3] = direction;
+            if !is_lengths(&direction) {
+                return None;
+            }
+            let_field_of!(obj, origin);
+            let origin: [TyF64; 3] = origin;
+            if !is_lengths(&origin) {
+                return None;
+            }
+            Some(Self::Axis {
+                direction: Box::new(direction),
+                origin: Box::new(origin),
+            })
+        };
+        let case3 = super::fillet::EdgeReference::from_kcl_val;
+        let case4 = Segment::from_kcl_val;
+        case1(arg)
+            .map(|p| Self::Plane(Box::new(p)))
+            .or_else(|| case2(arg))
+            .or_else(|| case3(arg).map(|e| Self::Edge(Box::new(e))))
+            .or_else(|| case4(arg).and_then(|seg| Self::from_segment(&seg).ok()))
     }
 }
 
@@ -1148,10 +1351,24 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Point3dAxis3dOrGeometryR
         let case1 = |arg: &KclValue| {
             let obj = arg.as_object()?;
             let_field_of!(obj, direction);
+            let direction: [TyF64; 3] = direction;
+            if !is_lengths(&direction) {
+                return None;
+            }
             let_field_of!(obj, origin);
+            let origin: [TyF64; 3] = origin;
+            if !is_lengths(&origin) {
+                return None;
+            }
             Some(Self::Axis { direction, origin })
         };
-        let case2 = <[TyF64; 3]>::from_kcl_val;
+        let case2 = |arg: &KclValue| {
+            let point: [TyF64; 3] = FromKclValue::from_kcl_val(arg)?;
+            if !is_lengths(&point) {
+                return None;
+            }
+            Some(point)
+        };
         let case3 = super::fillet::EdgeReference::from_kcl_val;
         let case4 = FaceTag::from_kcl_val;
         let case5 = Box::<Solid>::from_kcl_val;
@@ -1170,11 +1387,28 @@ impl<'a> FromKclValue<'a> for super::axis_or_reference::Point3dAxis3dOrGeometryR
     }
 }
 
+impl<'a> FromKclValue<'a> for Box<Face> {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::Face { value } = arg else {
+            return None;
+        };
+        Some(value.to_owned())
+    }
+}
+
 impl<'a> FromKclValue<'a> for Extrudable {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
         let case1 = Box::<Sketch>::from_kcl_val;
         let case2 = FaceTag::from_kcl_val;
-        case1(arg).map(Self::Sketch).or_else(|| case2(arg).map(Self::Face))
+        let case3 = Box::<Face>::from_kcl_val;
+        let case4 = Uuid::from_kcl_val;
+        let case5 = Box::<TagIdentifier>::from_kcl_val;
+        case1(arg)
+            .map(Self::Sketch)
+            .or_else(|| case2(arg).map(Self::FaceTag))
+            .or_else(|| case3(arg).map(Self::Face))
+            .or_else(|| case4(arg).map(Self::Edge))
+            .or_else(|| case5(arg).map(Self::EdgeTag))
     }
 }
 
@@ -1244,6 +1478,45 @@ impl<'a> FromKclValue<'a> for TyF64 {
             KclValue::Number { value, ty, .. } => Some(TyF64::new(*value, *ty)),
             _ => None,
         }
+    }
+}
+
+// The next three impls map by variant name alone. The declared KCL signature
+// has already coerced the argument, and enum coercion is nominal, so a value
+// reaching them is a variant of the right enum.
+impl<'a> FromKclValue<'a> for crate::execution::Orientation {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::Enum { value } = arg else {
+            return None;
+        };
+        Self::from_kcl_variant(value.variant())
+    }
+}
+
+impl<'a> FromKclValue<'a> for crate::execution::Visibility {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::Enum { value } = arg else {
+            return None;
+        };
+        Self::from_kcl_variant(value.variant())
+    }
+}
+
+impl<'a> FromKclValue<'a> for crate::execution::Projection {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::Enum { value } = arg else {
+            return None;
+        };
+        Self::from_kcl_variant(value.variant())
+    }
+}
+
+impl<'a> FromKclValue<'a> for crate::execution::CameraView {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        let KclValue::CameraView { value } = arg else {
+            return None;
+        };
+        Some((**value).clone())
     }
 }
 
@@ -1403,6 +1676,27 @@ impl<'a> FromKclValue<'a> for Box<TagIdentifier> {
 impl<'a> FromKclValue<'a> for FunctionSource {
     fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
         arg.as_function().cloned()
+    }
+}
+
+impl<'a> FromKclValue<'a> for HasAppearance {
+    fn from_kcl_val(arg: &'a KclValue) -> Option<Self> {
+        match arg {
+            KclValue::Solid { value } => Some(Self::SolidSet(vec![(**value).clone()])),
+            KclValue::Plane { value } => Some(Self::Plane(value.to_owned())),
+            KclValue::HomArray { value, .. } => {
+                let mut solids = vec![];
+                for item in value {
+                    match item {
+                        KclValue::Solid { value } => solids.push((**value).clone()),
+                        _ => return None,
+                    }
+                }
+                Some(Self::SolidSet(solids))
+            }
+            KclValue::ImportedGeometry(value) => Some(Self::ImportedGeometry(Box::new(value.clone()))),
+            _ => None,
+        }
     }
 }
 

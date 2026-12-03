@@ -1,6 +1,42 @@
-* @KittyCAD/frontend
-/docs/ @KittyCAD/kcl
-/src/ @KittyCAD/frontend
-/rust/ @KittyCAD/kcl
-/public/kcl-samples/ @KittyCAD/kcl
-/e2e/playwright/benchmark/ @KittyCAD/mech
+*                                 @KittyCAD/frontend
+
+# ZDS
+/src/                             @KittyCAD/frontend
+
+# KCL
+/rust/                            @KittyCAD/kcl
+
+# ZDS-KCL bridge
+/rust/**/frontend.rs              @KittyCAD/frontend @KittyCAD/kcl
+/rust/**/frontend/                @KittyCAD/frontend @KittyCAD/kcl
+
+# CodeMirror
+/packages/codemirror-lang-kcl     @KittyCAD/frontend @KittyCAD/kcl
+/packages/codemirror-lsp-client   @KittyCAD/frontend @KittyCAD/kcl
+
+# Dependencies
+Cargo.toml                        @KittyCAD/frontend @KittyCAD/kcl
+Cargo.lock                        @KittyCAD/frontend @KittyCAD/kcl
+rust-toolchain.toml               @KittyCAD/frontend @KittyCAD/kcl
+package.json                      @KittyCAD/frontend @KittyCAD/kcl
+package-lock.json                 @KittyCAD/frontend @KittyCAD/kcl
+
+# Documentation
+AGENTS.md                         @KittyCAD/frontend @KittyCAD/kcl
+README.md                         @KittyCAD/frontend @KittyCAD/kcl
+GLOSSARY-MAP.md                   @KittyCAD/frontend @KittyCAD/kcl
+/dev-docs/                        @KittyCAD/frontend @KittyCAD/kcl
+/src/GLOSSARY.md                  @KittyCAD/frontend @KittyCAD/kcl
+CONTRIBUTING.md                   @KittyCAD/frontend @KittyCAD/kcl
+/docs/                            @KittyCAD/frontend @KittyCAD/kcl
+/public/kcl-samples/              @KittyCAD/frontend @KittyCAD/kcl
+/rust/**/kcl_samples/             @KittyCAD/frontend @KittyCAD/kcl
+
+# Other shared files
+.github/                          @KittyCAD/frontend @KittyCAD/kcl
+.github/actions/                  @KittyCAD/frontend-release
+.github/ci-cd-scripts/            @KittyCAD/frontend-release
+.github/workflows/                @KittyCAD/frontend-release
+_typos.toml                       @KittyCAD/frontend @KittyCAD/kcl
+flake.nix                         @KittyCAD/frontend @KittyCAD/kcl
+flake.lock                        @KittyCAD/frontend @KittyCAD/kcl

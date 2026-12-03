@@ -15,7 +15,7 @@ name = "My Awesome Project"
 
 [settings.app.appearance]
 # Use dark mode theme
-theme = "dark" 
+theme = "dark"
 # Set the app color to blue (240.0 = blue, 0.0 = red, 120.0 = green)
 color = 240.0
 
@@ -36,10 +36,6 @@ color = 240.0
 [settings.modeling]
 # Use millimeters as the default measurement unit
 base_unit = "mm"
-
-[settings.text_editor]
-# Disable text wrapping in the editor
-text_wrapping = false
 "#;
 
 const PROJECT_SETTINGS_DOC_PATH: &str = "../../docs/kcl-lang/settings/project.md";

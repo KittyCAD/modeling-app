@@ -1,17 +1,49 @@
 import type { SaveSettingsPayload } from '@src/lib/settings/settingsTypes'
+import { PROJECT_FOLDER } from '@src/lib/constants'
 import { Themes } from '@src/lib/theme'
 import type { DeepPartial } from '@src/lib/types'
 
 import type { Settings } from '@rust/kcl-lib/bindings/Settings'
 
 export const TEST_SETTINGS_KEY = '/settings.toml'
+export const PLAYWRIGHT_PROJECT_DIRECTORY = `/documents/${PROJECT_FOLDER}`
+export const PLAYWRIGHT_PROJECT_LIBRARY_TITLE = 'Projects'
+
+export function playwrightProjectLibraries(
+  projectDirectory: string = PLAYWRIGHT_PROJECT_DIRECTORY
+) {
+  return [
+    {
+      title: PLAYWRIGHT_PROJECT_LIBRARY_TITLE,
+      path: projectDirectory,
+      type: 'directory',
+    },
+  ]
+}
+
+export function playwrightPluginSettings({
+  cloudSyncEnabled = false,
+  zookeeperEnabled = false,
+}: {
+  cloudSyncEnabled?: boolean
+  zookeeperEnabled?: boolean
+} = {}) {
+  return {
+    'cloud-sync': cloudSyncEnabled,
+    zookeeper: zookeeperEnabled,
+  }
+}
+
 export const TEST_SETTINGS: DeepPartial<Settings> = {
   app: {
     appearance: {
       theme: Themes.Dark,
     },
     onboarding_status: 'dismissed',
-    show_debug_panel: true,
+  },
+  debug: {
+    show_panel: true,
+    show_modeling_machine_state: true,
   },
   modeling: {
     enable_ssao: false,
@@ -48,7 +80,10 @@ export const TEST_SETTINGS_CORRUPTED = {
     theme: Themes.Dark,
     onboardingStatus: 'dismissed',
     projectDirectory: 123 as any,
-    showDebugPanel: true,
+  },
+  debug: {
+    showPanel: true,
+    showModelingMachineState: true,
   },
   modeling: {
     defaultUnit: 'invalid' as any,
@@ -138,3 +173,11 @@ sketch001 = startSketchOn(XZ)
 `
 
 export const TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR = `thing = 1`
+
+/** Explicit renderer coverage must not follow the rollout setting's default. */
+export function geometryOnlyForTestTags(tags: readonly string[] = []) {
+  const local = tags.includes('@localRenderer')
+  const stream = tags.includes('@streamRenderer')
+  if (local && stream) throw new Error('A test cannot select both renderers')
+  return local ? true : stream ? false : undefined
+}

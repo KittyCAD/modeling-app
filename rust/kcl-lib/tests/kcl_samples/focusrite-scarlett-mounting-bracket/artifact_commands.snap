@@ -11,7 +11,7 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "type": "make_plane",
         "origin": {
           "x": 0.0,
-          "y": 44.0,
+          "y": 0.0,
           "z": 0.0
         },
         "x_axis": {
@@ -204,8 +204,30 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -76.0,
+            "y": 49.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -232,7 +254,7 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "target": "[uuid]",
         "distance": 88.0,
         "faces": null,
-        "opposite": "None",
+        "opposite": "Symmetric",
         "extrude_method": "merge",
         "body_type": "solid"
       }
@@ -274,58 +296,41 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_prev_adjacent_edge",
+        "type": "solid3d_cut_edge_references",
         "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_prev_adjacent_edge",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_prev_adjacent_edge",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_prev_adjacent_edge",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_fillet_edge",
-        "object_id": "[uuid]",
-        "edge_id": null,
-        "edge_ids": [
-          "[uuid]",
-          "[uuid]",
-          "[uuid]",
-          "[uuid]"
+        "edges_references": [
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          }
         ],
-        "radius": 6.0,
+        "cut_type": {
+          "fillet": {
+            "radius": 6.0,
+            "second_length": null
+          }
+        },
         "tolerance": 0.0000001,
-        "cut_type": "fillet",
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]",
@@ -354,9 +359,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
           "y": 1.0,
           "z": 0.0
         },
-        "size": 60.0,
+        "size": 100.0,
         "clobber": false,
-        "hide": true
+        "hide": false
       }
     },
     {
@@ -420,11 +425,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 12.0,
-            "y": -8.333333333333334,
+            "x": 88.0,
+            "y": 35.666666667,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -437,11 +442,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -16.666666666666668,
+            "x": 88.0,
+            "y": 19.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -454,11 +459,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -12.0,
-            "y": -8.333333333333334,
+            "x": 76.0,
+            "y": 10.666666667,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -466,40 +471,17 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 76.0,
+            "y": 44.0,
+            "z": 0.0
+          },
+          "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -510,16 +492,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "path": "[uuid]",
         "to": {
           "x": 84.5,
-          "y": 27.333333333333332,
+          "y": 27.333333333,
           "z": 0.0
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
       }
     },
     {
@@ -532,16 +507,16 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
           "type": "arc",
           "center": {
             "x": 82.0,
-            "y": 27.333333333333332
+            "y": 27.333333333
           },
           "radius": 2.5,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -551,26 +526,13 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": true,
+        "version": "V1"
       }
     },
     {
@@ -639,36 +601,29 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_next_adjacent_edge",
+        "type": "solid3d_cut_edge_references",
         "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_next_adjacent_edge",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_fillet_edge",
-        "object_id": "[uuid]",
-        "edge_id": null,
-        "edge_ids": [
-          "[uuid]",
-          "[uuid]"
+        "edges_references": [
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          }
         ],
-        "radius": 2.5,
+        "cut_type": {
+          "fillet": {
+            "radius": 2.5,
+            "second_length": null
+          }
+        },
         "tolerance": 0.0000001,
-        "cut_type": "fillet",
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
@@ -713,31 +668,6 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
             }
           ]
         ]
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "make_plane",
-        "origin": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 49.0
-        },
-        "x_axis": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0
-        },
-        "y_axis": {
-          "x": 0.0,
-          "y": 1.0,
-          "z": 0.0
-        },
-        "size": 60.0,
-        "clobber": false,
-        "hide": true
       }
     },
     {
@@ -801,11 +731,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -12.0,
-            "y": -8.333333333333334,
+            "x": -88.0,
+            "y": 35.666666667,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -818,11 +748,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -16.666666666666668,
+            "x": -88.0,
+            "y": 19.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -835,11 +765,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 12.0,
-            "y": -8.333333333333334,
+            "x": -76.0,
+            "y": 10.666666667,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -847,40 +777,17 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -76.0,
+            "y": 44.0,
+            "z": 0.0
+          },
+          "relative": false
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "start_path"
       }
     },
     {
@@ -891,16 +798,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "path": "[uuid]",
         "to": {
           "x": -79.5,
-          "y": 27.333333333333332,
+          "y": 27.333333333,
           "z": 0.0
         }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
       }
     },
     {
@@ -913,16 +813,16 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
           "type": "arc",
           "center": {
             "x": -82.0,
-            "y": 27.333333333333332
+            "y": 27.333333333
           },
           "radius": 2.5,
           "start": {
-            "unit": "degrees",
+            "unit": "radians",
             "value": 0.0
           },
           "end": {
-            "unit": "degrees",
-            "value": 360.0
+            "unit": "radians",
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -932,26 +832,13 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid2d_add_hole",
+        "type": "create_region",
         "object_id": "[uuid]",
-        "hole_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "object_visible",
-        "object_id": "[uuid]",
-        "hidden": true
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1020,36 +907,29 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "solid3d_get_next_adjacent_edge",
+        "type": "solid3d_cut_edge_references",
         "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_get_next_adjacent_edge",
-        "object_id": "[uuid]",
-        "edge_id": "[uuid]",
-        "face_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_fillet_edge",
-        "object_id": "[uuid]",
-        "edge_id": null,
-        "edge_ids": [
-          "[uuid]",
-          "[uuid]"
+        "edges_references": [
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          },
+          {
+            "side_faces": [
+              "[uuid]",
+              "[uuid]"
+            ]
+          }
         ],
-        "radius": 2.5,
+        "cut_type": {
+          "fillet": {
+            "radius": 2.5,
+            "second_length": null
+          }
+        },
         "tolerance": 0.0000001,
-        "cut_type": "fillet",
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
@@ -1182,11 +1062,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": -44.0,
             "y": 4.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1199,11 +1079,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 4.0,
-            "y": -4.0,
+            "x": -40.0,
+            "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1211,8 +1091,30 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -44.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1363,11 +1265,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
+            "x": 44.0,
             "y": 4.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1380,11 +1282,28 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -4.0,
+            "x": 40.0,
+            "y": 4.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 40.0,
             "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1397,11 +1316,11 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 0.0,
-            "y": -4.0,
+            "x": 44.0,
+            "y": 0.0,
             "z": 0.0
           },
-          "relative": true
+          "relative": false
         }
       }
     },
@@ -1409,8 +1328,13 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "close_path",
-        "path_id": "[uuid]"
+        "type": "create_region",
+        "object_id": "[uuid]",
+        "segment": "[uuid]",
+        "intersection_segment": "[uuid]",
+        "intersection_index": -1,
+        "curve_clockwise": false,
+        "version": "V1"
       }
     },
     {
@@ -1473,6 +1397,51 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "type": "solid3d_get_adjacency_info",
         "object_id": "[uuid]",
         "edge_id": "[uuid]"
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_visible",
+        "object_id": "[uuid]",
+        "hidden": true
       }
     }
   ]

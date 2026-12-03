@@ -49,7 +49,7 @@ startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the deleteFace function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-deleteFace0.png"
@@ -73,7 +73,7 @@ startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the deleteFace function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-deleteFace1.png"
@@ -133,7 +133,7 @@ deleteFace(cubeSolid, faceIndices = [0, 1])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the deleteFace function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-deleteFace2.png"
@@ -144,8 +144,6 @@ deleteFace(cubeSolid, faceIndices = [0, 1])
 </model-viewer>
 
 ```kcl
-@settings(experimentalFeatures = allow)
-
 boxProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 5mm, var 0mm])
   edge2 = line(start = [var 5mm, var 0mm], end = [var 5mm, var 5mm])
@@ -161,7 +159,7 @@ boxProfile = sketch(on = XY) {
   vertical(edge4)
 }
 
-box = extrude(region(point = [2mm, 2mm], sketch = boxProfile), length = 4mm, tagEnd = $top)
+box = extrude(region(segments = [boxProfile.edge1, boxProfile.edge2]), length = 4mm, tagEnd = $top)
 openBox = deleteFace(box, faces = [top])
 
 ```
@@ -170,7 +168,7 @@ openBox = deleteFace(box, faces = [top])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the deleteFace function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-deleteFace3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-deleteFace3.png"

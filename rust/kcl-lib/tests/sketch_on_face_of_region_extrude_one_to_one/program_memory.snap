@@ -22,201 +22,10 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
         "z": 0.0,
         "units": null
       },
-      "solid": {
-        "type": "Solid",
-        "id": "[uuid]",
-        "artifactId": "[uuid]",
-        "value": [
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 31,
-              "end": 36,
-              "moduleId": 0,
-              "start": 31,
-              "type": "TagDeclarator",
-              "value": "line1"
-            },
-            "type": "extrudePlane"
-          },
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 114,
-              "end": 119,
-              "moduleId": 0,
-              "start": 114,
-              "type": "TagDeclarator",
-              "value": "line2"
-            },
-            "type": "extrudePlane"
-          },
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 234,
-              "end": 239,
-              "moduleId": 0,
-              "start": 234,
-              "type": "TagDeclarator",
-              "value": "line3"
-            },
-            "type": "extrudePlane"
-          }
-        ],
-        "sketch": {
-          "creatorType": "sketch",
-          "type": "Sketch",
-          "id": "[uuid]",
-          "paths": [
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                -0.22104745036579948,
-                0.323390814234285
-              ],
-              "tag": {
-                "commentStart": 31,
-                "end": 36,
-                "moduleId": 0,
-                "start": 31,
-                "type": "TagDeclarator",
-                "value": "line1"
-              },
-              "to": [
-                3.394380782855422,
-                0.3233908142344787
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            },
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                3.394380782855422,
-                0.3233908142344787
-              ],
-              "tag": {
-                "commentStart": 114,
-                "end": 119,
-                "moduleId": 0,
-                "start": 114,
-                "type": "TagDeclarator",
-                "value": "line2"
-              },
-              "to": [
-                1.586666666243411,
-                4.808218489067258
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            },
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                1.586666666243411,
-                4.808218489067258
-              ],
-              "tag": {
-                "commentStart": 234,
-                "end": 239,
-                "moduleId": 0,
-                "start": 234,
-                "type": "TagDeclarator",
-                "value": "line3"
-              },
-              "to": [
-                -0.2210474503658385,
-                0.3233908142340914
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            }
-          ],
-          "on": {
-            "artifactId": "[uuid]",
-            "id": "[uuid]",
-            "kind": "Custom",
-            "objectId": 0,
-            "origin": {
-              "x": 0.0,
-              "y": 0.0,
-              "z": 0.0,
-              "units": "mm"
-            },
-            "type": "plane",
-            "xAxis": {
-              "x": 1.0,
-              "y": 0.0,
-              "z": 0.0,
-              "units": null
-            },
-            "yAxis": {
-              "x": 0.0,
-              "y": 1.0,
-              "z": 0.0,
-              "units": null
-            },
-            "zAxis": {
-              "x": 0.0,
-              "y": 0.0,
-              "z": 1.0,
-              "units": null
-            }
-          },
-          "start": {
-            "from": [
-              -0.22104745036579948,
-              0.323390814234285
-            ],
-            "to": [
-              -0.22104745036579948,
-              0.323390814234285
-            ],
-            "units": "mm",
-            "tag": null,
-            "__geoMeta": {
-              "id": "[uuid]",
-              "sourceRange": []
-            }
-          },
-          "tags": {
-            "line1": {
-              "type": "TagIdentifier",
-              "value": "line1"
-            },
-            "line2": {
-              "type": "TagIdentifier",
-              "value": "line2"
-            },
-            "line3": {
-              "type": "TagIdentifier",
-              "value": "line3"
-            }
-          },
-          "artifactId": "[uuid]",
-          "originalId": "[uuid]",
-          "units": "mm"
-        },
-        "startCapId": "[uuid]",
-        "endCapId": "[uuid]",
-        "units": "mm",
-        "sectional": false
+      "parentSolid": {
+        "solidId": "[uuid]",
+        "creatorSketchId": "[uuid]",
+        "creatorSketchIsClosed": "explicitly"
       },
       "units": "mm"
     }
@@ -272,230 +81,21 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
         "z": 0.0,
         "units": null
       },
-      "solid": {
-        "type": "Solid",
-        "id": "[uuid]",
-        "artifactId": "[uuid]",
-        "value": [
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 31,
-              "end": 36,
-              "moduleId": 0,
-              "start": 31,
-              "type": "TagDeclarator",
-              "value": "line1"
-            },
-            "type": "extrudePlane"
-          },
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 114,
-              "end": 119,
-              "moduleId": 0,
-              "start": 114,
-              "type": "TagDeclarator",
-              "value": "line2"
-            },
-            "type": "extrudePlane"
-          },
-          {
-            "faceId": "[uuid]",
-            "id": "[uuid]",
-            "sourceRange": [],
-            "tag": {
-              "commentStart": 234,
-              "end": 239,
-              "moduleId": 0,
-              "start": 234,
-              "type": "TagDeclarator",
-              "value": "line3"
-            },
-            "type": "extrudePlane"
-          }
-        ],
-        "sketch": {
-          "creatorType": "sketch",
-          "type": "Sketch",
-          "id": "[uuid]",
-          "paths": [
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                -0.22104745036579948,
-                0.323390814234285
-              ],
-              "tag": {
-                "commentStart": 31,
-                "end": 36,
-                "moduleId": 0,
-                "start": 31,
-                "type": "TagDeclarator",
-                "value": "line1"
-              },
-              "to": [
-                3.394380782855422,
-                0.3233908142344787
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            },
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                3.394380782855422,
-                0.3233908142344787
-              ],
-              "tag": {
-                "commentStart": 114,
-                "end": 119,
-                "moduleId": 0,
-                "start": 114,
-                "type": "TagDeclarator",
-                "value": "line2"
-              },
-              "to": [
-                1.586666666243411,
-                4.808218489067258
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            },
-            {
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              },
-              "from": [
-                1.586666666243411,
-                4.808218489067258
-              ],
-              "tag": {
-                "commentStart": 234,
-                "end": 239,
-                "moduleId": 0,
-                "start": 234,
-                "type": "TagDeclarator",
-                "value": "line3"
-              },
-              "to": [
-                -0.2210474503658385,
-                0.3233908142340914
-              ],
-              "type": "ToPoint",
-              "units": "mm"
-            }
-          ],
-          "on": {
-            "artifactId": "[uuid]",
-            "id": "[uuid]",
-            "kind": "Custom",
-            "objectId": 0,
-            "origin": {
-              "x": 0.0,
-              "y": 0.0,
-              "z": 0.0,
-              "units": "mm"
-            },
-            "type": "plane",
-            "xAxis": {
-              "x": 1.0,
-              "y": 0.0,
-              "z": 0.0,
-              "units": null
-            },
-            "yAxis": {
-              "x": 0.0,
-              "y": 1.0,
-              "z": 0.0,
-              "units": null
-            },
-            "zAxis": {
-              "x": 0.0,
-              "y": 0.0,
-              "z": 1.0,
-              "units": null
-            }
-          },
-          "start": {
-            "from": [
-              -0.22104745036579948,
-              0.323390814234285
-            ],
-            "to": [
-              -0.22104745036579948,
-              0.323390814234285
-            ],
-            "units": "mm",
-            "tag": null,
-            "__geoMeta": {
-              "id": "[uuid]",
-              "sourceRange": []
-            }
-          },
-          "tags": {
-            "line1": {
-              "type": "TagIdentifier",
-              "value": "line1"
-            },
-            "line2": {
-              "type": "TagIdentifier",
-              "value": "line2"
-            },
-            "line3": {
-              "type": "TagIdentifier",
-              "value": "line3"
-            }
-          },
-          "artifactId": "[uuid]",
-          "originalId": "[uuid]",
-          "units": "mm"
-        },
-        "startCapId": "[uuid]",
-        "endCapId": "[uuid]",
-        "units": "mm",
-        "sectional": false
+      "parentSolid": {
+        "solidId": "[uuid]",
+        "creatorSketchId": "[uuid]",
+        "creatorSketchIsClosed": "explicitly"
       },
       "units": "mm"
     }
-  },
-  "line1": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "line1"
-  },
-  "line2": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "line2"
-  },
-  "line3": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "line3"
-  },
-  "line4": {
-    "type": "TagIdentifier",
-    "type": "TagIdentifier",
-    "value": "line4"
   },
   "prism": {
     "type": "Solid",
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -552,8 +152,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              -0.22104745036579948,
-              0.323390814234285
+              -0.22104743757752468,
+              0.32339085930211725
             ],
             "tag": {
               "commentStart": 31,
@@ -564,8 +164,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line1"
             },
             "to": [
-              3.394380782855422,
-              0.3233908142344787
+              3.3943808251606176,
+              0.3233908593021192
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -576,8 +176,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              3.394380782855422,
-              0.3233908142344787
+              3.3943808251606176,
+              0.3233908593021192
             ],
             "tag": {
               "commentStart": 114,
@@ -588,8 +188,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line2"
             },
             "to": [
-              1.586666666243411,
-              4.808218489067258
+              1.5866666937913998,
+              4.8082184115519135
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -600,8 +200,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              1.586666666243411,
-              4.808218489067258
+              1.5866666937913998,
+              4.8082184115519135
             ],
             "tag": {
               "commentStart": 234,
@@ -612,25 +212,25 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line3"
             },
             "to": [
-              -0.2210474503658385,
-              0.3233908142340914
+              -0.22104743757752507,
+              0.3233908593021153
             ],
             "type": "ToPoint",
             "units": "mm"
           }
         ],
         "on": {
+          "type": "plane",
           "artifactId": "[uuid]",
           "id": "[uuid]",
-          "kind": "Custom",
           "objectId": 0,
+          "kind": "Custom",
           "origin": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "units": "mm"
           },
-          "type": "plane",
           "xAxis": {
             "x": 1.0,
             "y": 0.0,
@@ -652,12 +252,12 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
         },
         "start": {
           "from": [
-            -0.22104745036579948,
-            0.323390814234285
+            -0.22104743757752468,
+            0.32339085930211725
           ],
           "to": [
-            -0.22104745036579948,
-            0.323390814234285
+            -0.22104743757752468,
+            0.32339085930211725
           ],
           "units": "mm",
           "tag": null,
@@ -682,7 +282,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": "[uuid]",
       "endCapId": "[uuid]",
@@ -695,6 +296,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
     "value": {
       "type": "Solid",
       "id": "[uuid]",
+      "originalId": "[uuid]",
+      "topologyId": "[uuid]",
       "artifactId": "[uuid]",
       "value": [
         {
@@ -765,8 +368,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              0.49999999799999967,
-              0.49999999756
+              0.4999999979999997,
+              0.49999999755999947
             ],
             "tag": {
               "commentStart": 657,
@@ -777,8 +380,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line1"
             },
             "to": [
-              0.7499999976799996,
-              0.49999999621546
+              0.7499999976799997,
+              0.4999999969816937
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -789,8 +392,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              0.7499999976799996,
-              0.49999999621546
+              0.7499999976799997,
+              0.4999999969816937
             ],
             "tag": {
               "commentStart": 738,
@@ -801,8 +404,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line2"
             },
             "to": [
-              0.7499999959801682,
-              0.7499999947654599
+              0.749999996996217,
+              0.7499999955316935
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -813,8 +416,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              0.7499999959801682,
-              0.7499999947654599
+              0.749999996996217,
+              0.7499999955316935
             ],
             "tag": {
               "commentStart": 819,
@@ -825,8 +428,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line3"
             },
             "to": [
-              0.4999999926749441,
-              0.7499999945746123
+              0.49999999503621706,
+              0.7499999953408464
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -837,8 +440,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "sourceRange": []
             },
             "from": [
-              0.4999999926749441,
-              0.7499999945746123
+              0.49999999503621706,
+              0.7499999953408464
             ],
             "tag": {
               "commentStart": 900,
@@ -849,8 +452,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               "value": "line4"
             },
             "to": [
-              0.4999999967399995,
-              0.4999999970700001
+              0.4999999967399997,
+              0.4999999970699994
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -874,212 +477,21 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "z": 0.0,
             "units": null
           },
-          "solid": {
-            "type": "Solid",
-            "id": "[uuid]",
-            "artifactId": "[uuid]",
-            "value": [
-              {
-                "faceId": "[uuid]",
-                "id": "[uuid]",
-                "sourceRange": [],
-                "tag": {
-                  "commentStart": 31,
-                  "end": 36,
-                  "moduleId": 0,
-                  "start": 31,
-                  "type": "TagDeclarator",
-                  "value": "line1"
-                },
-                "type": "extrudePlane"
-              },
-              {
-                "faceId": "[uuid]",
-                "id": "[uuid]",
-                "sourceRange": [],
-                "tag": {
-                  "commentStart": 114,
-                  "end": 119,
-                  "moduleId": 0,
-                  "start": 114,
-                  "type": "TagDeclarator",
-                  "value": "line2"
-                },
-                "type": "extrudePlane"
-              },
-              {
-                "faceId": "[uuid]",
-                "id": "[uuid]",
-                "sourceRange": [],
-                "tag": {
-                  "commentStart": 234,
-                  "end": 239,
-                  "moduleId": 0,
-                  "start": 234,
-                  "type": "TagDeclarator",
-                  "value": "line3"
-                },
-                "type": "extrudePlane"
-              }
-            ],
-            "sketch": {
-              "creatorType": "sketch",
-              "type": "Sketch",
-              "id": "[uuid]",
-              "paths": [
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.22104745036579948,
-                    0.323390814234285
-                  ],
-                  "tag": {
-                    "commentStart": 31,
-                    "end": 36,
-                    "moduleId": 0,
-                    "start": 31,
-                    "type": "TagDeclarator",
-                    "value": "line1"
-                  },
-                  "to": [
-                    3.394380782855422,
-                    0.3233908142344787
-                  ],
-                  "type": "ToPoint",
-                  "units": "mm"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    3.394380782855422,
-                    0.3233908142344787
-                  ],
-                  "tag": {
-                    "commentStart": 114,
-                    "end": 119,
-                    "moduleId": 0,
-                    "start": 114,
-                    "type": "TagDeclarator",
-                    "value": "line2"
-                  },
-                  "to": [
-                    1.586666666243411,
-                    4.808218489067258
-                  ],
-                  "type": "ToPoint",
-                  "units": "mm"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.586666666243411,
-                    4.808218489067258
-                  ],
-                  "tag": {
-                    "commentStart": 234,
-                    "end": 239,
-                    "moduleId": 0,
-                    "start": 234,
-                    "type": "TagDeclarator",
-                    "value": "line3"
-                  },
-                  "to": [
-                    -0.2210474503658385,
-                    0.3233908142340914
-                  ],
-                  "type": "ToPoint",
-                  "units": "mm"
-                }
-              ],
-              "on": {
-                "artifactId": "[uuid]",
-                "id": "[uuid]",
-                "kind": "Custom",
-                "objectId": 0,
-                "origin": {
-                  "x": 0.0,
-                  "y": 0.0,
-                  "z": 0.0,
-                  "units": "mm"
-                },
-                "type": "plane",
-                "xAxis": {
-                  "x": 1.0,
-                  "y": 0.0,
-                  "z": 0.0,
-                  "units": null
-                },
-                "yAxis": {
-                  "x": 0.0,
-                  "y": 1.0,
-                  "z": 0.0,
-                  "units": null
-                },
-                "zAxis": {
-                  "x": 0.0,
-                  "y": 0.0,
-                  "z": 1.0,
-                  "units": null
-                }
-              },
-              "start": {
-                "from": [
-                  -0.22104745036579948,
-                  0.323390814234285
-                ],
-                "to": [
-                  -0.22104745036579948,
-                  0.323390814234285
-                ],
-                "units": "mm",
-                "tag": null,
-                "__geoMeta": {
-                  "id": "[uuid]",
-                  "sourceRange": []
-                }
-              },
-              "tags": {
-                "line1": {
-                  "type": "TagIdentifier",
-                  "value": "line1"
-                },
-                "line2": {
-                  "type": "TagIdentifier",
-                  "value": "line2"
-                },
-                "line3": {
-                  "type": "TagIdentifier",
-                  "value": "line3"
-                }
-              },
-              "artifactId": "[uuid]",
-              "originalId": "[uuid]",
-              "units": "mm"
-            },
-            "startCapId": "[uuid]",
-            "endCapId": "[uuid]",
-            "units": "mm",
-            "sectional": false
+          "parentSolid": {
+            "solidId": "[uuid]",
+            "creatorSketchId": "[uuid]",
+            "creatorSketchIsClosed": "explicitly"
           },
           "units": "mm"
         },
         "start": {
           "from": [
-            0.49999999799999967,
-            0.49999999756
+            0.4999999979999997,
+            0.49999999755999947
           ],
           "to": [
-            0.49999999799999967,
-            0.49999999756
+            0.4999999979999997,
+            0.49999999755999947
           ],
           "units": "mm",
           "tag": null,
@@ -1108,7 +520,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
         },
         "artifactId": "[uuid]",
         "originalId": "[uuid]",
-        "units": "mm"
+        "units": "mm",
+        "isClosed": "explicitly"
       },
       "startCapId": null,
       "endCapId": "[uuid]",
@@ -1128,8 +541,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            0.49999999799999967,
-            0.49999999756
+            0.4999999979999997,
+            0.49999999755999947
           ],
           "tag": {
             "commentStart": 657,
@@ -1140,8 +553,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line1"
           },
           "to": [
-            0.7499999976799996,
-            0.49999999621546
+            0.7499999976799997,
+            0.4999999969816937
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1152,8 +565,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            0.7499999976799996,
-            0.49999999621546
+            0.7499999976799997,
+            0.4999999969816937
           ],
           "tag": {
             "commentStart": 738,
@@ -1164,8 +577,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line2"
           },
           "to": [
-            0.7499999959801682,
-            0.7499999947654599
+            0.749999996996217,
+            0.7499999955316935
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1176,8 +589,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            0.7499999959801682,
-            0.7499999947654599
+            0.749999996996217,
+            0.7499999955316935
           ],
           "tag": {
             "commentStart": 819,
@@ -1188,8 +601,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line3"
           },
           "to": [
-            0.4999999926749441,
-            0.7499999945746123
+            0.49999999503621706,
+            0.7499999953408464
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1200,8 +613,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            0.4999999926749441,
-            0.7499999945746123
+            0.49999999503621706,
+            0.7499999953408464
           ],
           "tag": {
             "commentStart": 900,
@@ -1212,8 +625,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line4"
           },
           "to": [
-            0.4999999967399995,
-            0.4999999970700001
+            0.4999999967399997,
+            0.4999999970699994
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -1237,212 +650,21 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
           "z": 0.0,
           "units": null
         },
-        "solid": {
-          "type": "Solid",
-          "id": "[uuid]",
-          "artifactId": "[uuid]",
-          "value": [
-            {
-              "faceId": "[uuid]",
-              "id": "[uuid]",
-              "sourceRange": [],
-              "tag": {
-                "commentStart": 31,
-                "end": 36,
-                "moduleId": 0,
-                "start": 31,
-                "type": "TagDeclarator",
-                "value": "line1"
-              },
-              "type": "extrudePlane"
-            },
-            {
-              "faceId": "[uuid]",
-              "id": "[uuid]",
-              "sourceRange": [],
-              "tag": {
-                "commentStart": 114,
-                "end": 119,
-                "moduleId": 0,
-                "start": 114,
-                "type": "TagDeclarator",
-                "value": "line2"
-              },
-              "type": "extrudePlane"
-            },
-            {
-              "faceId": "[uuid]",
-              "id": "[uuid]",
-              "sourceRange": [],
-              "tag": {
-                "commentStart": 234,
-                "end": 239,
-                "moduleId": 0,
-                "start": 234,
-                "type": "TagDeclarator",
-                "value": "line3"
-              },
-              "type": "extrudePlane"
-            }
-          ],
-          "sketch": {
-            "creatorType": "sketch",
-            "type": "Sketch",
-            "id": "[uuid]",
-            "paths": [
-              {
-                "__geoMeta": {
-                  "id": "[uuid]",
-                  "sourceRange": []
-                },
-                "from": [
-                  -0.22104745036579948,
-                  0.323390814234285
-                ],
-                "tag": {
-                  "commentStart": 31,
-                  "end": 36,
-                  "moduleId": 0,
-                  "start": 31,
-                  "type": "TagDeclarator",
-                  "value": "line1"
-                },
-                "to": [
-                  3.394380782855422,
-                  0.3233908142344787
-                ],
-                "type": "ToPoint",
-                "units": "mm"
-              },
-              {
-                "__geoMeta": {
-                  "id": "[uuid]",
-                  "sourceRange": []
-                },
-                "from": [
-                  3.394380782855422,
-                  0.3233908142344787
-                ],
-                "tag": {
-                  "commentStart": 114,
-                  "end": 119,
-                  "moduleId": 0,
-                  "start": 114,
-                  "type": "TagDeclarator",
-                  "value": "line2"
-                },
-                "to": [
-                  1.586666666243411,
-                  4.808218489067258
-                ],
-                "type": "ToPoint",
-                "units": "mm"
-              },
-              {
-                "__geoMeta": {
-                  "id": "[uuid]",
-                  "sourceRange": []
-                },
-                "from": [
-                  1.586666666243411,
-                  4.808218489067258
-                ],
-                "tag": {
-                  "commentStart": 234,
-                  "end": 239,
-                  "moduleId": 0,
-                  "start": 234,
-                  "type": "TagDeclarator",
-                  "value": "line3"
-                },
-                "to": [
-                  -0.2210474503658385,
-                  0.3233908142340914
-                ],
-                "type": "ToPoint",
-                "units": "mm"
-              }
-            ],
-            "on": {
-              "artifactId": "[uuid]",
-              "id": "[uuid]",
-              "kind": "Custom",
-              "objectId": 0,
-              "origin": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 0.0,
-                "units": "mm"
-              },
-              "type": "plane",
-              "xAxis": {
-                "x": 1.0,
-                "y": 0.0,
-                "z": 0.0,
-                "units": null
-              },
-              "yAxis": {
-                "x": 0.0,
-                "y": 1.0,
-                "z": 0.0,
-                "units": null
-              },
-              "zAxis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0,
-                "units": null
-              }
-            },
-            "start": {
-              "from": [
-                -0.22104745036579948,
-                0.323390814234285
-              ],
-              "to": [
-                -0.22104745036579948,
-                0.323390814234285
-              ],
-              "units": "mm",
-              "tag": null,
-              "__geoMeta": {
-                "id": "[uuid]",
-                "sourceRange": []
-              }
-            },
-            "tags": {
-              "line1": {
-                "type": "TagIdentifier",
-                "value": "line1"
-              },
-              "line2": {
-                "type": "TagIdentifier",
-                "value": "line2"
-              },
-              "line3": {
-                "type": "TagIdentifier",
-                "value": "line3"
-              }
-            },
-            "artifactId": "[uuid]",
-            "originalId": "[uuid]",
-            "units": "mm"
-          },
-          "startCapId": "[uuid]",
-          "endCapId": "[uuid]",
-          "units": "mm",
-          "sectional": false
+        "parentSolid": {
+          "solidId": "[uuid]",
+          "creatorSketchId": "[uuid]",
+          "creatorSketchIsClosed": "explicitly"
         },
         "units": "mm"
       },
       "start": {
         "from": [
-          0.49999999799999967,
-          0.49999999756
+          0.4999999979999997,
+          0.49999999755999947
         ],
         "to": [
-          0.49999999799999967,
-          0.49999999756
+          0.4999999979999997,
+          0.49999999755999947
         ],
         "units": "mm",
         "tag": null,
@@ -1471,7 +693,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   },
   "towerSketch": {
@@ -1489,37 +712,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": 0.49999999799999967,
+                        "n": 0.4999999979999997,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.49999999756,
+                        "n": 0.49999999755999947,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 0.7499999976799996,
+                        "n": 0.7499999976799997,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.49999999621546,
+                        "n": 0.4999999969816937,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1574,201 +805,10 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "z": 0.0,
                     "units": null
                   },
-                  "solid": {
-                    "type": "Solid",
-                    "id": "[uuid]",
-                    "artifactId": "[uuid]",
-                    "value": [
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 31,
-                          "end": 36,
-                          "moduleId": 0,
-                          "start": 31,
-                          "type": "TagDeclarator",
-                          "value": "line1"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 114,
-                          "end": 119,
-                          "moduleId": 0,
-                          "start": 114,
-                          "type": "TagDeclarator",
-                          "value": "line2"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 234,
-                          "end": 239,
-                          "moduleId": 0,
-                          "start": 234,
-                          "type": "TagDeclarator",
-                          "value": "line3"
-                        },
-                        "type": "extrudePlane"
-                      }
-                    ],
-                    "sketch": {
-                      "creatorType": "sketch",
-                      "type": "Sketch",
-                      "id": "[uuid]",
-                      "paths": [
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            -0.22104745036579948,
-                            0.323390814234285
-                          ],
-                          "tag": {
-                            "commentStart": 31,
-                            "end": 36,
-                            "moduleId": 0,
-                            "start": 31,
-                            "type": "TagDeclarator",
-                            "value": "line1"
-                          },
-                          "to": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "tag": {
-                            "commentStart": 114,
-                            "end": 119,
-                            "moduleId": 0,
-                            "start": 114,
-                            "type": "TagDeclarator",
-                            "value": "line2"
-                          },
-                          "to": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "tag": {
-                            "commentStart": 234,
-                            "end": 239,
-                            "moduleId": 0,
-                            "start": 234,
-                            "type": "TagDeclarator",
-                            "value": "line3"
-                          },
-                          "to": [
-                            -0.2210474503658385,
-                            0.3233908142340914
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        }
-                      ],
-                      "on": {
-                        "artifactId": "[uuid]",
-                        "id": "[uuid]",
-                        "kind": "Custom",
-                        "objectId": 0,
-                        "origin": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": "mm"
-                        },
-                        "type": "plane",
-                        "xAxis": {
-                          "x": 1.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "yAxis": {
-                          "x": 0.0,
-                          "y": 1.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "zAxis": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 1.0,
-                          "units": null
-                        }
-                      },
-                      "start": {
-                        "from": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "to": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "units": "mm",
-                        "tag": null,
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        }
-                      },
-                      "tags": {
-                        "line1": {
-                          "type": "TagIdentifier",
-                          "value": "line1"
-                        },
-                        "line2": {
-                          "type": "TagIdentifier",
-                          "value": "line2"
-                        },
-                        "line3": {
-                          "type": "TagIdentifier",
-                          "value": "line3"
-                        }
-                      },
-                      "artifactId": "[uuid]",
-                      "originalId": "[uuid]",
-                      "units": "mm"
-                    },
-                    "startCapId": "[uuid]",
-                    "endCapId": "[uuid]",
-                    "units": "mm",
-                    "sectional": false
+                  "parentSolid": {
+                    "solidId": "[uuid]",
+                    "creatorSketchId": "[uuid]",
+                    "creatorSketchIsClosed": "explicitly"
                   },
                   "units": "mm"
                 },
@@ -1796,35 +836,43 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                       {
                         "n": 0.7499999974399996,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.4999999952454599,
+                        "n": 0.4999999960116935,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 0.7499999959801682,
+                        "n": 0.749999996996217,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.7499999947654599,
+                        "n": 0.7499999955316935,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -1879,201 +927,10 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "z": 0.0,
                     "units": null
                   },
-                  "solid": {
-                    "type": "Solid",
-                    "id": "[uuid]",
-                    "artifactId": "[uuid]",
-                    "value": [
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 31,
-                          "end": 36,
-                          "moduleId": 0,
-                          "start": 31,
-                          "type": "TagDeclarator",
-                          "value": "line1"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 114,
-                          "end": 119,
-                          "moduleId": 0,
-                          "start": 114,
-                          "type": "TagDeclarator",
-                          "value": "line2"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 234,
-                          "end": 239,
-                          "moduleId": 0,
-                          "start": 234,
-                          "type": "TagDeclarator",
-                          "value": "line3"
-                        },
-                        "type": "extrudePlane"
-                      }
-                    ],
-                    "sketch": {
-                      "creatorType": "sketch",
-                      "type": "Sketch",
-                      "id": "[uuid]",
-                      "paths": [
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            -0.22104745036579948,
-                            0.323390814234285
-                          ],
-                          "tag": {
-                            "commentStart": 31,
-                            "end": 36,
-                            "moduleId": 0,
-                            "start": 31,
-                            "type": "TagDeclarator",
-                            "value": "line1"
-                          },
-                          "to": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "tag": {
-                            "commentStart": 114,
-                            "end": 119,
-                            "moduleId": 0,
-                            "start": 114,
-                            "type": "TagDeclarator",
-                            "value": "line2"
-                          },
-                          "to": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "tag": {
-                            "commentStart": 234,
-                            "end": 239,
-                            "moduleId": 0,
-                            "start": 234,
-                            "type": "TagDeclarator",
-                            "value": "line3"
-                          },
-                          "to": [
-                            -0.2210474503658385,
-                            0.3233908142340914
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        }
-                      ],
-                      "on": {
-                        "artifactId": "[uuid]",
-                        "id": "[uuid]",
-                        "kind": "Custom",
-                        "objectId": 0,
-                        "origin": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": "mm"
-                        },
-                        "type": "plane",
-                        "xAxis": {
-                          "x": 1.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "yAxis": {
-                          "x": 0.0,
-                          "y": 1.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "zAxis": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 1.0,
-                          "units": null
-                        }
-                      },
-                      "start": {
-                        "from": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "to": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "units": "mm",
-                        "tag": null,
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        }
-                      },
-                      "tags": {
-                        "line1": {
-                          "type": "TagIdentifier",
-                          "value": "line1"
-                        },
-                        "line2": {
-                          "type": "TagIdentifier",
-                          "value": "line2"
-                        },
-                        "line3": {
-                          "type": "TagIdentifier",
-                          "value": "line3"
-                        }
-                      },
-                      "artifactId": "[uuid]",
-                      "originalId": "[uuid]",
-                      "units": "mm"
-                    },
-                    "startCapId": "[uuid]",
-                    "endCapId": "[uuid]",
-                    "units": "mm",
-                    "sectional": false
+                  "parentSolid": {
+                    "solidId": "[uuid]",
+                    "creatorSketchId": "[uuid]",
+                    "creatorSketchIsClosed": "explicitly"
                   },
                   "units": "mm"
                 },
@@ -2099,37 +956,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": 0.7499999959001682,
+                        "n": 0.749999996916217,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.7499999944054598,
+                        "n": 0.7499999951716936,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 0.4999999926749441,
+                        "n": 0.49999999503621706,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.7499999945746123,
+                        "n": 0.7499999953408464,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -2184,201 +1049,10 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "z": 0.0,
                     "units": null
                   },
-                  "solid": {
-                    "type": "Solid",
-                    "id": "[uuid]",
-                    "artifactId": "[uuid]",
-                    "value": [
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 31,
-                          "end": 36,
-                          "moduleId": 0,
-                          "start": 31,
-                          "type": "TagDeclarator",
-                          "value": "line1"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 114,
-                          "end": 119,
-                          "moduleId": 0,
-                          "start": 114,
-                          "type": "TagDeclarator",
-                          "value": "line2"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 234,
-                          "end": 239,
-                          "moduleId": 0,
-                          "start": 234,
-                          "type": "TagDeclarator",
-                          "value": "line3"
-                        },
-                        "type": "extrudePlane"
-                      }
-                    ],
-                    "sketch": {
-                      "creatorType": "sketch",
-                      "type": "Sketch",
-                      "id": "[uuid]",
-                      "paths": [
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            -0.22104745036579948,
-                            0.323390814234285
-                          ],
-                          "tag": {
-                            "commentStart": 31,
-                            "end": 36,
-                            "moduleId": 0,
-                            "start": 31,
-                            "type": "TagDeclarator",
-                            "value": "line1"
-                          },
-                          "to": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "tag": {
-                            "commentStart": 114,
-                            "end": 119,
-                            "moduleId": 0,
-                            "start": 114,
-                            "type": "TagDeclarator",
-                            "value": "line2"
-                          },
-                          "to": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "tag": {
-                            "commentStart": 234,
-                            "end": 239,
-                            "moduleId": 0,
-                            "start": 234,
-                            "type": "TagDeclarator",
-                            "value": "line3"
-                          },
-                          "to": [
-                            -0.2210474503658385,
-                            0.3233908142340914
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        }
-                      ],
-                      "on": {
-                        "artifactId": "[uuid]",
-                        "id": "[uuid]",
-                        "kind": "Custom",
-                        "objectId": 0,
-                        "origin": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": "mm"
-                        },
-                        "type": "plane",
-                        "xAxis": {
-                          "x": 1.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "yAxis": {
-                          "x": 0.0,
-                          "y": 1.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "zAxis": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 1.0,
-                          "units": null
-                        }
-                      },
-                      "start": {
-                        "from": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "to": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "units": "mm",
-                        "tag": null,
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        }
-                      },
-                      "tags": {
-                        "line1": {
-                          "type": "TagIdentifier",
-                          "value": "line1"
-                        },
-                        "line2": {
-                          "type": "TagIdentifier",
-                          "value": "line2"
-                        },
-                        "line3": {
-                          "type": "TagIdentifier",
-                          "value": "line3"
-                        }
-                      },
-                      "artifactId": "[uuid]",
-                      "originalId": "[uuid]",
-                      "units": "mm"
-                    },
-                    "startCapId": "[uuid]",
-                    "endCapId": "[uuid]",
-                    "units": "mm",
-                    "sectional": false
+                  "parentSolid": {
+                    "solidId": "[uuid]",
+                    "creatorSketchId": "[uuid]",
+                    "creatorSketchIsClosed": "explicitly"
                   },
                   "units": "mm"
                 },
@@ -2404,37 +1078,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": 0.49999999309494414,
+                        "n": 0.49999999545621715,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.7499999944546123,
+                        "n": 0.7499999952208464,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 0.4999999967399995,
+                        "n": 0.4999999967399997,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.4999999970700001,
+                        "n": 0.4999999970699994,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -2489,201 +1171,10 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "z": 0.0,
                     "units": null
                   },
-                  "solid": {
-                    "type": "Solid",
-                    "id": "[uuid]",
-                    "artifactId": "[uuid]",
-                    "value": [
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 31,
-                          "end": 36,
-                          "moduleId": 0,
-                          "start": 31,
-                          "type": "TagDeclarator",
-                          "value": "line1"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 114,
-                          "end": 119,
-                          "moduleId": 0,
-                          "start": 114,
-                          "type": "TagDeclarator",
-                          "value": "line2"
-                        },
-                        "type": "extrudePlane"
-                      },
-                      {
-                        "faceId": "[uuid]",
-                        "id": "[uuid]",
-                        "sourceRange": [],
-                        "tag": {
-                          "commentStart": 234,
-                          "end": 239,
-                          "moduleId": 0,
-                          "start": 234,
-                          "type": "TagDeclarator",
-                          "value": "line3"
-                        },
-                        "type": "extrudePlane"
-                      }
-                    ],
-                    "sketch": {
-                      "creatorType": "sketch",
-                      "type": "Sketch",
-                      "id": "[uuid]",
-                      "paths": [
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            -0.22104745036579948,
-                            0.323390814234285
-                          ],
-                          "tag": {
-                            "commentStart": 31,
-                            "end": 36,
-                            "moduleId": 0,
-                            "start": 31,
-                            "type": "TagDeclarator",
-                            "value": "line1"
-                          },
-                          "to": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            3.394380782855422,
-                            0.3233908142344787
-                          ],
-                          "tag": {
-                            "commentStart": 114,
-                            "end": 119,
-                            "moduleId": 0,
-                            "start": 114,
-                            "type": "TagDeclarator",
-                            "value": "line2"
-                          },
-                          "to": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        },
-                        {
-                          "__geoMeta": {
-                            "id": "[uuid]",
-                            "sourceRange": []
-                          },
-                          "from": [
-                            1.586666666243411,
-                            4.808218489067258
-                          ],
-                          "tag": {
-                            "commentStart": 234,
-                            "end": 239,
-                            "moduleId": 0,
-                            "start": 234,
-                            "type": "TagDeclarator",
-                            "value": "line3"
-                          },
-                          "to": [
-                            -0.2210474503658385,
-                            0.3233908142340914
-                          ],
-                          "type": "ToPoint",
-                          "units": "mm"
-                        }
-                      ],
-                      "on": {
-                        "artifactId": "[uuid]",
-                        "id": "[uuid]",
-                        "kind": "Custom",
-                        "objectId": 0,
-                        "origin": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": "mm"
-                        },
-                        "type": "plane",
-                        "xAxis": {
-                          "x": 1.0,
-                          "y": 0.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "yAxis": {
-                          "x": 0.0,
-                          "y": 1.0,
-                          "z": 0.0,
-                          "units": null
-                        },
-                        "zAxis": {
-                          "x": 0.0,
-                          "y": 0.0,
-                          "z": 1.0,
-                          "units": null
-                        }
-                      },
-                      "start": {
-                        "from": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "to": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "units": "mm",
-                        "tag": null,
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        }
-                      },
-                      "tags": {
-                        "line1": {
-                          "type": "TagIdentifier",
-                          "value": "line1"
-                        },
-                        "line2": {
-                          "type": "TagIdentifier",
-                          "value": "line2"
-                        },
-                        "line3": {
-                          "type": "TagIdentifier",
-                          "value": "line3"
-                        }
-                      },
-                      "artifactId": "[uuid]",
-                      "originalId": "[uuid]",
-                      "units": "mm"
-                    },
-                    "startCapId": "[uuid]",
-                    "endCapId": "[uuid]",
-                    "units": "mm",
-                    "sectional": false
+                  "parentSolid": {
+                    "solidId": "[uuid]",
+                    "creatorSketchId": "[uuid]",
+                    "creatorSketchIsClosed": "explicitly"
                   },
                   "units": "mm"
                 },
@@ -2712,8 +1203,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    0.49999999799999967,
-                    0.49999999756
+                    0.4999999979999997,
+                    0.49999999755999947
                   ],
                   "tag": {
                     "commentStart": 657,
@@ -2724,8 +1215,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line1"
                   },
                   "to": [
-                    0.7499999976799996,
-                    0.49999999621546
+                    0.7499999976799997,
+                    0.4999999969816937
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -2736,8 +1227,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    0.7499999976799996,
-                    0.49999999621546
+                    0.7499999976799997,
+                    0.4999999969816937
                   ],
                   "tag": {
                     "commentStart": 738,
@@ -2748,8 +1239,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line2"
                   },
                   "to": [
-                    0.7499999959801682,
-                    0.7499999947654599
+                    0.749999996996217,
+                    0.7499999955316935
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -2760,8 +1251,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    0.7499999959801682,
-                    0.7499999947654599
+                    0.749999996996217,
+                    0.7499999955316935
                   ],
                   "tag": {
                     "commentStart": 819,
@@ -2772,8 +1263,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line3"
                   },
                   "to": [
-                    0.4999999926749441,
-                    0.7499999945746123
+                    0.49999999503621706,
+                    0.7499999953408464
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -2784,8 +1275,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    0.4999999926749441,
-                    0.7499999945746123
+                    0.49999999503621706,
+                    0.7499999953408464
                   ],
                   "tag": {
                     "commentStart": 900,
@@ -2796,8 +1287,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line4"
                   },
                   "to": [
-                    0.4999999967399995,
-                    0.4999999970700001
+                    0.4999999967399997,
+                    0.4999999970699994
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -2821,212 +1312,21 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "z": 0.0,
                   "units": null
                 },
-                "solid": {
-                  "type": "Solid",
-                  "id": "[uuid]",
-                  "artifactId": "[uuid]",
-                  "value": [
-                    {
-                      "faceId": "[uuid]",
-                      "id": "[uuid]",
-                      "sourceRange": [],
-                      "tag": {
-                        "commentStart": 31,
-                        "end": 36,
-                        "moduleId": 0,
-                        "start": 31,
-                        "type": "TagDeclarator",
-                        "value": "line1"
-                      },
-                      "type": "extrudePlane"
-                    },
-                    {
-                      "faceId": "[uuid]",
-                      "id": "[uuid]",
-                      "sourceRange": [],
-                      "tag": {
-                        "commentStart": 114,
-                        "end": 119,
-                        "moduleId": 0,
-                        "start": 114,
-                        "type": "TagDeclarator",
-                        "value": "line2"
-                      },
-                      "type": "extrudePlane"
-                    },
-                    {
-                      "faceId": "[uuid]",
-                      "id": "[uuid]",
-                      "sourceRange": [],
-                      "tag": {
-                        "commentStart": 234,
-                        "end": 239,
-                        "moduleId": 0,
-                        "start": 234,
-                        "type": "TagDeclarator",
-                        "value": "line3"
-                      },
-                      "type": "extrudePlane"
-                    }
-                  ],
-                  "sketch": {
-                    "creatorType": "sketch",
-                    "type": "Sketch",
-                    "id": "[uuid]",
-                    "paths": [
-                      {
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        },
-                        "from": [
-                          -0.22104745036579948,
-                          0.323390814234285
-                        ],
-                        "tag": {
-                          "commentStart": 31,
-                          "end": 36,
-                          "moduleId": 0,
-                          "start": 31,
-                          "type": "TagDeclarator",
-                          "value": "line1"
-                        },
-                        "to": [
-                          3.394380782855422,
-                          0.3233908142344787
-                        ],
-                        "type": "ToPoint",
-                        "units": "mm"
-                      },
-                      {
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        },
-                        "from": [
-                          3.394380782855422,
-                          0.3233908142344787
-                        ],
-                        "tag": {
-                          "commentStart": 114,
-                          "end": 119,
-                          "moduleId": 0,
-                          "start": 114,
-                          "type": "TagDeclarator",
-                          "value": "line2"
-                        },
-                        "to": [
-                          1.586666666243411,
-                          4.808218489067258
-                        ],
-                        "type": "ToPoint",
-                        "units": "mm"
-                      },
-                      {
-                        "__geoMeta": {
-                          "id": "[uuid]",
-                          "sourceRange": []
-                        },
-                        "from": [
-                          1.586666666243411,
-                          4.808218489067258
-                        ],
-                        "tag": {
-                          "commentStart": 234,
-                          "end": 239,
-                          "moduleId": 0,
-                          "start": 234,
-                          "type": "TagDeclarator",
-                          "value": "line3"
-                        },
-                        "to": [
-                          -0.2210474503658385,
-                          0.3233908142340914
-                        ],
-                        "type": "ToPoint",
-                        "units": "mm"
-                      }
-                    ],
-                    "on": {
-                      "artifactId": "[uuid]",
-                      "id": "[uuid]",
-                      "kind": "Custom",
-                      "objectId": 0,
-                      "origin": {
-                        "x": 0.0,
-                        "y": 0.0,
-                        "z": 0.0,
-                        "units": "mm"
-                      },
-                      "type": "plane",
-                      "xAxis": {
-                        "x": 1.0,
-                        "y": 0.0,
-                        "z": 0.0,
-                        "units": null
-                      },
-                      "yAxis": {
-                        "x": 0.0,
-                        "y": 1.0,
-                        "z": 0.0,
-                        "units": null
-                      },
-                      "zAxis": {
-                        "x": 0.0,
-                        "y": 0.0,
-                        "z": 1.0,
-                        "units": null
-                      }
-                    },
-                    "start": {
-                      "from": [
-                        -0.22104745036579948,
-                        0.323390814234285
-                      ],
-                      "to": [
-                        -0.22104745036579948,
-                        0.323390814234285
-                      ],
-                      "units": "mm",
-                      "tag": null,
-                      "__geoMeta": {
-                        "id": "[uuid]",
-                        "sourceRange": []
-                      }
-                    },
-                    "tags": {
-                      "line1": {
-                        "type": "TagIdentifier",
-                        "value": "line1"
-                      },
-                      "line2": {
-                        "type": "TagIdentifier",
-                        "value": "line2"
-                      },
-                      "line3": {
-                        "type": "TagIdentifier",
-                        "value": "line3"
-                      }
-                    },
-                    "artifactId": "[uuid]",
-                    "originalId": "[uuid]",
-                    "units": "mm"
-                  },
-                  "startCapId": "[uuid]",
-                  "endCapId": "[uuid]",
-                  "units": "mm",
-                  "sectional": false
+                "parentSolid": {
+                  "solidId": "[uuid]",
+                  "creatorSketchId": "[uuid]",
+                  "creatorSketchIsClosed": "explicitly"
                 },
                 "units": "mm"
               },
               "start": {
                 "from": [
-                  0.49999999799999967,
-                  0.49999999756
+                  0.4999999979999997,
+                  0.49999999755999947
                 ],
                 "to": [
-                  0.49999999799999967,
-                  0.49999999756
+                  0.4999999979999997,
+                  0.49999999755999947
                 ],
                 "units": "mm",
                 "tag": null,
@@ -3080,37 +1380,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": -0.22104745036579948,
+                        "n": -0.22104743757752468,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.323390814234285,
+                        "n": 0.32339085930211725,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 3.394380782855422,
+                        "n": 3.3943808251606176,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.3233908142344787,
+                        "n": 0.3233908593021192,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -3200,37 +1508,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": 3.394380782855383,
+                        "n": 3.394380825160617,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.32339081423467236,
+                        "n": 0.32339085930212114,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": 1.586666666243411,
+                        "n": 1.5866666937913998,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 4.808218489067258,
+                        "n": 4.8082184115519135,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -3320,37 +1636,45 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                   "line": {
                     "start": [
                       {
-                        "n": 1.586666666243411,
+                        "n": 1.5866666937913998,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 4.8082184890674515,
+                        "n": 4.808218411551916,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
                     "end": [
                       {
-                        "n": -0.2210474503658385,
+                        "n": -0.22104743757752507,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       },
                       {
-                        "n": 0.3233908142340914,
+                        "n": 0.3233908593021153,
                         "ty": {
-                          "mm": null,
                           "type": "Known",
-                          "type": "Length"
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
                         }
                       }
                     ],
@@ -3443,8 +1767,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    -0.22104745036579948,
-                    0.323390814234285
+                    -0.22104743757752468,
+                    0.32339085930211725
                   ],
                   "tag": {
                     "commentStart": 31,
@@ -3455,8 +1779,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line1"
                   },
                   "to": [
-                    3.394380782855422,
-                    0.3233908142344787
+                    3.3943808251606176,
+                    0.3233908593021192
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -3467,8 +1791,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    3.394380782855422,
-                    0.3233908142344787
+                    3.3943808251606176,
+                    0.3233908593021192
                   ],
                   "tag": {
                     "commentStart": 114,
@@ -3479,8 +1803,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line2"
                   },
                   "to": [
-                    1.586666666243411,
-                    4.808218489067258
+                    1.5866666937913998,
+                    4.8082184115519135
                   ],
                   "type": "ToPoint",
                   "units": "mm"
@@ -3491,8 +1815,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "sourceRange": []
                   },
                   "from": [
-                    1.586666666243411,
-                    4.808218489067258
+                    1.5866666937913998,
+                    4.8082184115519135
                   ],
                   "tag": {
                     "commentStart": 234,
@@ -3503,25 +1827,25 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
                     "value": "line3"
                   },
                   "to": [
-                    -0.2210474503658385,
-                    0.3233908142340914
+                    -0.22104743757752507,
+                    0.3233908593021153
                   ],
                   "type": "ToPoint",
                   "units": "mm"
                 }
               ],
               "on": {
+                "type": "plane",
                 "artifactId": "[uuid]",
                 "id": "[uuid]",
-                "kind": "Custom",
                 "objectId": 0,
+                "kind": "Custom",
                 "origin": {
                   "x": 0.0,
                   "y": 0.0,
                   "z": 0.0,
                   "units": "mm"
                 },
-                "type": "plane",
                 "xAxis": {
                   "x": 1.0,
                   "y": 0.0,
@@ -3543,12 +1867,12 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
               },
               "start": {
                 "from": [
-                  -0.22104745036579948,
-                  0.323390814234285
+                  -0.22104743757752468,
+                  0.32339085930211725
                 ],
                 "to": [
-                  -0.22104745036579948,
-                  0.323390814234285
+                  -0.22104743757752468,
+                  0.32339085930211725
                 ],
                 "units": "mm",
                 "tag": null,
@@ -3595,8 +1919,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            -0.22104745036579948,
-            0.323390814234285
+            -0.22104743757752468,
+            0.32339085930211725
           ],
           "tag": {
             "commentStart": 31,
@@ -3607,8 +1931,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line1"
           },
           "to": [
-            3.394380782855422,
-            0.3233908142344787
+            3.3943808251606176,
+            0.3233908593021192
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3619,8 +1943,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            3.394380782855422,
-            0.3233908142344787
+            3.3943808251606176,
+            0.3233908593021192
           ],
           "tag": {
             "commentStart": 114,
@@ -3631,8 +1955,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line2"
           },
           "to": [
-            1.586666666243411,
-            4.808218489067258
+            1.5866666937913998,
+            4.8082184115519135
           ],
           "type": "ToPoint",
           "units": "mm"
@@ -3643,8 +1967,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "sourceRange": []
           },
           "from": [
-            1.586666666243411,
-            4.808218489067258
+            1.5866666937913998,
+            4.8082184115519135
           ],
           "tag": {
             "commentStart": 234,
@@ -3655,25 +1979,25 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
             "value": "line3"
           },
           "to": [
-            -0.2210474503658385,
-            0.3233908142340914
+            -0.22104743757752507,
+            0.3233908593021153
           ],
           "type": "ToPoint",
           "units": "mm"
         }
       ],
       "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
         "id": "[uuid]",
-        "kind": "Custom",
         "objectId": 0,
+        "kind": "Custom",
         "origin": {
           "x": 0.0,
           "y": 0.0,
           "z": 0.0,
           "units": "mm"
         },
-        "type": "plane",
         "xAxis": {
           "x": 1.0,
           "y": 0.0,
@@ -3695,12 +2019,12 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
       },
       "start": {
         "from": [
-          -0.22104745036579948,
-          0.323390814234285
+          -0.22104743757752468,
+          0.32339085930211725
         ],
         "to": [
-          -0.22104745036579948,
-          0.323390814234285
+          -0.22104743757752468,
+          0.32339085930211725
         ],
         "units": "mm",
         "tag": null,
@@ -3725,7 +2049,8 @@ description: Variables in memory after executing sketch_on_face_of_region_extrud
       },
       "artifactId": "[uuid]",
       "originalId": "[uuid]",
-      "units": "mm"
+      "units": "mm",
+      "isClosed": "explicitly"
     }
   }
 }

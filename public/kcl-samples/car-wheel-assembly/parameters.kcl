@@ -1,9 +1,7 @@
 // Car wheel assembly parameters
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
-
-export tolerance = 0.000000005
+@settings(defaultLengthUnit = in, kclVersion = 2.0)
 
 // Lugs
 export lugCount = 5

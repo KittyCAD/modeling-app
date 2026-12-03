@@ -1,15 +1,17 @@
+import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
+import { emptyOperationsByModule } from '@src/lang/wasm'
+import type { MachineManager } from '@src/lib/MachineManager'
 import type RustContext from '@src/lib/rustContext'
-import type { ConnectionManager } from '@src/network/connectionManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import type {
   ModelingMachineContext,
   ModelingMachineInternalContext,
 } from '@src/machines/modelingSharedTypes'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { MachineManager } from '@src/lib/MachineManager'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
-export const dummyInitSketchGraphDelta = Object.freeze({
+export const dummyInitSketchGraphDelta: SceneGraphDelta = Object.freeze({
   new_graph: {
     project: 0,
     file: 0,
@@ -23,6 +25,7 @@ export const dummyInitSketchGraphDelta = Object.freeze({
       project_directory: null,
       current_file: null,
       fixed_size_grid: true,
+      geometry_only: false,
     },
     sketch_mode: null,
   },
@@ -31,15 +34,19 @@ export const dummyInitSketchGraphDelta = Object.freeze({
   exec_outcome: {
     issues: [],
     variables: {},
-    operations: [],
+    operations: emptyOperationsByModule(),
     artifactGraph: { map: {}, itemCount: 0 },
+    namedViews: null,
     filenames: {},
     defaultPlanes: null,
+    refactorMetadata: [],
+    engineSceneGeneration: 0,
   },
 })
 
-export const modelingMachineInitialInternalContext: ModelingMachineInternalContext =
-  {
+/** Mutable selection, visibility, overlays, and sketch data belong to one actor. */
+export function createModelingMachineInternalContext(): ModelingMachineInternalContext {
+  return {
     currentTool: 'none',
     showNonVisualConstraints: false,
     toastId: null,
@@ -70,8 +77,13 @@ export const modelingMachineInitialInternalContext: ModelingMachineInternalConte
     planesInitialized: false,
     sketchSolveToolName: null,
     sketchSolveTool: null,
-    initialSceneGraphDelta: dummyInitSketchGraphDelta,
+    initialSceneGraphDelta: structuredClone(dummyInitSketchGraphDelta),
   }
+}
+
+// Retain the exported template for existing test inputs; actors allocate their own defaults.
+export const modelingMachineInitialInternalContext =
+  createModelingMachineInternalContext()
 
 export function generateModelingMachineDefaultContext(systemDeps: {
   kclManager: KclManager
@@ -80,40 +92,6 @@ export function generateModelingMachineDefaultContext(systemDeps: {
   engineCommandManager: ConnectionManager
   commandBarActor: CommandBarActorType
   machineManager: MachineManager
-}) {
-  const context: ModelingMachineContext = {
-    currentTool: 'none',
-    showNonVisualConstraints: false,
-    toastId: null,
-    selection: [],
-    selectionRanges: {
-      graphSelections: [],
-      otherSelections: [],
-    },
-    sketchDetails: null,
-    sketchSolveInit: null,
-    sketchPlaneId: '',
-    sketchEnginePathId: '',
-    moveDescs: [],
-    mouseState: { type: 'idle' },
-    segmentOverlays: {},
-    segmentHoverMap: {},
-    store: {},
-    defaultPlaneVisibility: {
-      xy: true,
-      xz: true,
-      yz: true,
-    },
-    savedDefaultPlaneVisibility: {
-      xy: true,
-      xz: true,
-      yz: true,
-    },
-    planesInitialized: false,
-    sketchSolveTool: null,
-    sketchSolveToolName: null,
-    initialSceneGraphDelta: dummyInitSketchGraphDelta,
-    ...systemDeps,
-  }
-  return context
+}): ModelingMachineContext {
+  return { ...createModelingMachineInternalContext(), ...systemDeps }
 }

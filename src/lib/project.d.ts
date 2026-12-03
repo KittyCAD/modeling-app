@@ -1,3 +1,5 @@
+import type { ProjectLibraryType } from '@src/lib/projectLibraries'
+
 /**
  * The permissions of a file.
  */
@@ -24,6 +26,7 @@ export type FileMetadata = {
  * Information about a file or directory.
  */
 export type FileEntry = {
+  metadata?: FileMetadata | null
   /**
    * Absolute path
    * /home/kevin/Documents/zoo-design-studio-projects/level1/main.kcl
@@ -40,7 +43,7 @@ export type FileEntry = {
    * children : [FileEntry, ...] is a folder
    * children : null is a file
    */
-  children: Array<FileEntry> | null
+  children: FileEntry[] | null
 }
 
 /**
@@ -51,6 +54,24 @@ export type Project = {
   kcl_file_count: number
   directory_count: number
   /**
+   * Human-facing project title from project.toml.
+   * This may differ from the local project directory name.
+   */
+  title?: string
+  /**
+   * Local project identity from project.toml settings metadata.
+   */
+  projectId?: string
+  /**
+   * Cloud project id when this local project is bound to a remote project.
+   */
+  cloudProjectId?: string
+  /**
+   * Cloud sync conflict metadata when this local project needs manual
+   * resolution against a remote version.
+   */
+  cloudConflict?: unknown
+  /**
    * Absolute path most likely to main.kcl within the project
    */
   default_file: string
@@ -58,6 +79,15 @@ export type Project = {
    * Absolute path
    */
   path: string
+  /**
+   * Local root path for the configured library that owns this project.
+   * Undefined when a project was opened outside configured project libraries.
+   */
+  libraryPath?: string
+  /**
+   * Type of the configured library that owns this project.
+   */
+  libraryType?: ProjectLibraryType
   /**
    * Folder name of the project
    */
@@ -67,6 +97,14 @@ export type Project = {
    * children : [FileEntry, ...] is a folder
    * children : null is a file
    */
-  children: Array<FileEntry> | null
+  children: FileEntry[] | null
   readWriteAccess: boolean
 }
+
+/** Metadata expected by legacy project consumers, without file trees or storage
+ * operations. New project sessions adapt to this shape for legacy controllers.
+ */
+export type LegacyProjectMetadata = Pick<
+  Project,
+  'path' | 'name' | 'title' | 'default_file'
+>

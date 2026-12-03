@@ -1,15 +1,37 @@
-// The Origin Private File System. Used for browser environments.
-import type { IZooDesignStudioFS, IStat } from '@src/lib/fs-zds/interface'
+import path from 'path'
 import { reportClientError } from '@src/lib/clientErrors'
 import { fsZdsConstants } from '@src/lib/fs-zds/constants'
-import OPFSWriteWorker from '@src/lib/fs-zds/opfsWriteWorker.ts?worker'
-import path from 'path'
+import { conservativePathLockKey } from '@src/lib/fileSystem/pathLocking'
+// The Origin Private File System. Used for browser environments.
+import type { IStat, IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { resolveOPFSHandle as walk } from '@src/lib/fs-zds/opfsHandle'
+import OPFSWorker from '@src/lib/fs-zds/opfsWorker.ts?worker&inline'
+import type {
+  OPFSWorkerRequest,
+  OPFSWorkerResponse,
+} from '@src/lib/fs-zds/opfsWorker'
 
 // Holds onto directory metadata that is not stored by the File System API.
 const META_FILE = '._meta'
 
 interface MetaFileDirectoryData {
   mtimeMs: number
+}
+
+function createDirectoryMetadata(): MetaFileDirectoryData {
+  return {
+    mtimeMs: new Date().getTime(),
+  }
+}
+
+async function writeDirectoryMetadata(
+  metaFilePath: string,
+  metadata: MetaFileDirectoryData
+) {
+  await writeFile(
+    path.resolve(metaFilePath),
+    new TextEncoder().encode(JSON.stringify(metadata))
+  )
 }
 
 const isMetaFileDirectoryData = (x: unknown): x is MetaFileDirectoryData => {
@@ -24,57 +46,44 @@ const isMetaFileDirectoryData = (x: unknown): x is MetaFileDirectoryData => {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export type OPFSOptions = {}
 
-type OPFSWriteWorkerRequest = {
-  id: number
-  type: 'write-file'
-  targetPath: string
-  data: Uint8Array<ArrayBuffer>
-}
-
-type OPFSWriteWorkerResponse =
-  | { id: number; ok: true }
-  | { id: number; ok: false; error: string }
-
-const pendingWorkerWrites = new Map<
+const pendingWorkerRequests = new Map<
   number,
   {
-    resolve: () => void
+    resolve: (data?: Uint8Array<ArrayBuffer>) => void
     reject: (reason?: unknown) => void
   }
 >()
 
-let writeWorkerId = 0
-let opfsWriteWorker: Worker | null = null
+let workerRequestId = 0
+let opfsWorker: Worker | null = null
 
-const getOPFSWriteWorker = () => {
-  if (opfsWriteWorker) return opfsWriteWorker
+const getOPFSWorker = () => {
+  if (opfsWorker) return opfsWorker
 
-  opfsWriteWorker = new OPFSWriteWorker({ name: 'opfs-write' })
-  opfsWriteWorker.onmessage = (
-    event: MessageEvent<OPFSWriteWorkerResponse>
-  ) => {
-    const pending = pendingWorkerWrites.get(event.data.id)
+  opfsWorker = new OPFSWorker({ name: 'opfs-io' })
+  opfsWorker.onmessage = (event: MessageEvent<OPFSWorkerResponse>) => {
+    const pending = pendingWorkerRequests.get(event.data.id)
     if (!pending) return
 
-    pendingWorkerWrites.delete(event.data.id)
+    pendingWorkerRequests.delete(event.data.id)
     if (event.data.ok) {
-      pending.resolve()
+      pending.resolve(event.data.data)
       return
     }
 
     pending.reject(event.data.error)
   }
 
-  return opfsWriteWorker
+  return opfsWorker
 }
 
 const writeFileViaWorker = (
   targetPath: string,
   data: Uint8Array<ArrayBuffer>
 ): Promise<void> => {
-  const worker = getOPFSWriteWorker()
-  const id = writeWorkerId++
-  const request: OPFSWriteWorkerRequest = {
+  const worker = getOPFSWorker()
+  const id = workerRequestId++
+  const request: OPFSWorkerRequest = {
     id,
     type: 'write-file',
     targetPath,
@@ -82,58 +91,24 @@ const writeFileViaWorker = (
   }
 
   return new Promise((resolve, reject) => {
-    pendingWorkerWrites.set(id, { resolve, reject })
+    pendingWorkerRequests.set(id, { resolve: () => resolve(), reject })
     worker.postMessage(request)
   })
 }
 
-const walk = async (
-  targetPath: string,
-  onTargetNode?: (part: string) => void
-): Promise<undefined | FileSystemDirectoryHandle | FileSystemFileHandle> => {
-  let current = await navigator.storage.getDirectory()
-  let cwd = ''
-  let looped = true
-  let currentChanged = true
-
-  // '/'.split('/').length === 2 always.
-  if (targetPath.split(path.sep).length === 2) {
-    return current
-  }
-
-  while (looped && currentChanged) {
-    let entries = current.entries()
-    looped = false
-    currentChanged = false
-    for await (let [name, handle] of entries) {
-      looped = true
-      const currentPath = path.resolve(cwd, name)
-
-      if (targetPath.startsWith(currentPath) === false) {
-        continue
-      }
-
-      if (onTargetNode) {
-        onTargetNode(name)
-      }
-
-      if (targetPath === currentPath) {
-        return handle
-      }
-
-      if (handle instanceof FileSystemDirectoryHandle) {
-        cwd = currentPath
-        current = handle
-        currentChanged = true
-        break
-      }
-
-      return undefined
-    }
-  }
-
-  // We never found it. The result should be found in the loop.
-  return undefined
+const readFileViaWorker = (
+  targetPath: string
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const worker = getOPFSWorker()
+  const id = workerRequestId++
+  return new Promise((resolve, reject) => {
+    pendingWorkerRequests.set(id, {
+      resolve: (data) =>
+        data ? resolve(data) : reject(new Error('Missing OPFS read response')),
+      reject,
+    })
+    worker.postMessage({ id, type: 'read-file', targetPath })
+  })
 }
 
 // Similar to walk, but more powerful, scan will visit every single edge
@@ -213,35 +188,25 @@ const stat = async (targetPath: string): Promise<IStat> => {
   // update it as necessary. For now it will only store: creation and
   // modification time.
   const metaFilePath = path.resolve(targetPath, META_FILE)
-  let json
+  let obj
   try {
-    json = await readFile(metaFilePath, { encoding: 'utf-8' })
+    const json = await readFile(metaFilePath, { encoding: 'utf-8' })
+    try {
+      obj = JSON.parse(json)
+    } catch {
+      obj = undefined
+    }
   } catch (e: unknown) {
-    if (typeof e !== 'string') {
+    if (e !== 'ENOENT') {
       // eslint-disable-next-line suggest-no-throw/suggest-no-throw
       throw e
     }
-
-    // The metafile didn't exist in the first place. Let's create it.
-    if (e === 'ENOENT') {
-      await writeFile(
-        path.resolve(metaFilePath),
-        new TextEncoder().encode(
-          JSON.stringify({
-            mtimeMs: new Date().getTime(),
-          })
-        )
-      )
-    }
-
-    // This will work now.
-    json = await readFile(metaFilePath, { encoding: 'utf-8' })
   }
 
-  const obj = JSON.parse(json)
-  if (!isMetaFileDirectoryData(obj))
-    // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-    throw new Error(`Corrupt ${META_FILE} file`)
+  if (!isMetaFileDirectoryData(obj)) {
+    obj = createDirectoryMetadata()
+    await writeDirectoryMetadata(metaFilePath, obj)
+  }
 
   return {
     dev: 0,
@@ -270,8 +235,10 @@ const readdir = async (path: string) => {
   if (dir === undefined) return []
   if (!(dir instanceof FileSystemDirectoryHandle)) return []
   let entries = []
-  for await (let [name] of dir.entries()) {
-    entries.push(name)
+  for await (const [name] of dir.entries()) {
+    // Adapter-owned timestamps are not project contents. Rebuilding a directory
+    // changes them, so exposing them also makes content-based redo unstable.
+    if (name !== META_FILE) entries.push(name)
   }
   return entries
 }
@@ -281,44 +248,24 @@ type ReadFileReturn<T> = T extends 'utf8' | { encoding: 'utf-8' }
   ? string
   : Uint8Array
 
-const readFileTry = async <T extends ReadFileOptions>(
-  attemptN: number,
-  handle: FileSystemFileHandle,
-  options?: T
-): Promise<ReadFileReturn<T>> => {
-  try {
-    const file = await handle.getFile()
-
-    if (options === 'utf8' || options?.encoding === 'utf-8') {
-      return (await file.text()) as ReadFileReturn<T>
-    }
-
-    return new Uint8Array(await file.arrayBuffer()) as ReadFileReturn<T>
-  } catch (e: unknown) {
-    console.error(e)
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        if (attemptN === 3) {
-          return reject(e)
-        }
-        void readFileTry<T>(attemptN + 1, handle, options).then(resolve)
-      }, attemptN * 1000)
-    })
-  }
-}
-
 const readFile = async <T extends ReadFileOptions>(
   targetPath: string,
   options?: T
 ): Promise<ReadFileReturn<T>> => {
-  const handle = await walk(targetPath)
-  if (handle === undefined) return Promise.reject('ENOENT')
-
-  if (handle instanceof FileSystemFileHandle) {
-    return readFileTry(0, handle, options)
-  }
-
-  return Promise.reject()
+  // Sync access handles exclude writable streams too. Use the existing writer
+  // lock so metadata reads cannot race a write through Window.createWritable.
+  const read = () => readFileViaWorker(targetPath)
+  const data = navigator.locks
+    ? await navigator.locks.request(
+        `zds-opfs-write:${path.resolve(targetPath)}`,
+        read
+      )
+    : await read()
+  return (
+    options === 'utf8' || options?.encoding === 'utf-8'
+      ? new TextDecoder().decode(data)
+      : data
+  ) as ReadFileReturn<T>
 }
 
 const mkdir = async (targetPath: string, options?: { recursive: boolean }) => {
@@ -364,20 +311,54 @@ const rm = async (targetPath: string, options?: { recursive: boolean }) => {
 const writeFile = async (
   targetPath: string,
   data: Uint8Array<ArrayBuffer>,
-  options?: any
+  options?: { flag?: 'w' | 'wx' }
+) => {
+  const write = () => writeFileUnlocked(targetPath, data, options)
+  if (navigator.locks) {
+    // All writers share the lock so checking for existence and creating a file
+    // is exclusive across tabs, including when a normal write races creation.
+    return navigator.locks.request(
+      `zds-opfs-write:${path.resolve(targetPath)}`,
+      write
+    )
+  }
+  if (options?.flag === 'wx') {
+    return Promise.reject(
+      new Error('Exclusive OPFS file creation requires Web Locks')
+    )
+  }
+  return write()
+}
+
+const writeFileUnlocked = async (
+  targetPath: string,
+  data: Uint8Array<ArrayBuffer>,
+  options?: { flag?: 'w' | 'wx' }
 ) => {
   const parts = targetPath.split(path.sep)
   const parent = parts.slice(0, -1).join(path.sep)
   const handle = await walk(parent)
   if (handle === undefined) return Promise.reject('ENOENT')
   if (handle instanceof FileSystemFileHandle) return Promise.reject('EISFILE')
+  if (options?.flag === 'wx') {
+    let exists = false
+    try {
+      await handle.getFileHandle(parts.slice(-1)[0])
+      exists = true
+    } catch (error: unknown) {
+      if (!(error instanceof DOMException) || error.name !== 'NotFoundError') {
+        return Promise.reject(error)
+      }
+    }
+    if (exists) return Promise.reject('EEXIST')
+  }
   const fileHandle = await handle.getFileHandle(parts.slice(-1)[0], {
     create: true,
   })
   const writableMethod = (
     fileHandle as FileSystemFileHandle & {
       createWritable?: () => Promise<{
-        write: (data: Blob) => Promise<void>
+        write: (data: Uint8Array<ArrayBuffer>) => Promise<void>
         close: () => Promise<void>
       }>
     }
@@ -385,7 +366,7 @@ const writeFile = async (
 
   if (typeof writableMethod === 'function') {
     const writer = await writableMethod.call(fileHandle)
-    await writer.write(new Blob([data], { type: 'application/octet-stream' }))
+    await writer.write(data)
     await writer.close()
   } else {
     void reportClientError({
@@ -432,11 +413,7 @@ const writeFile = async (
 
   await writeFile(
     path.resolve(targetPath, '..', META_FILE),
-    new TextEncoder().encode(
-      JSON.stringify({
-        mtimeMs: new Date().getTime(),
-      })
-    )
+    new TextEncoder().encode(JSON.stringify(createDirectoryMetadata()))
   )
 
   return undefined
@@ -451,6 +428,33 @@ const access = async (_path: string, _bitflags: number): Promise<undefined> => {
   return undefined
 }
 
+const isSameEntry = async (
+  source: string,
+  destination: string
+): Promise<boolean> => {
+  const [left, right] = await Promise.all([walk(source), walk(destination)])
+  if (!left || !right) return Promise.reject('ENOENT')
+  if (await left.isSameEntry(right)) return true
+  if (left.kind !== right.kind) return false
+
+  // WebKit compares handle path strings, so aliases on macOS can compare false.
+  // OPFS has no links: two successful lookups in the same directory identify
+  // one entry when its listing contains exactly one matching folded name.
+  const sourceParent = path.dirname(source)
+  const destinationParent = path.dirname(destination)
+  if (sourceParent === source || destinationParent === destination) return false
+  const key = conservativePathLockKey(path.basename(source))
+  if (key !== conservativePathLockKey(path.basename(destination))) return false
+  if (!(await isSameEntry(sourceParent, destinationParent))) return false
+  const parent = await walk(sourceParent)
+  if (!(parent instanceof FileSystemDirectoryHandle)) return false
+  let matches = 0
+  for await (const [name] of parent.entries()) {
+    if (conservativePathLockKey(name) === key) matches++
+  }
+  return matches === 1
+}
+
 // Kind of a misnomer coming from NodeJS. This should be called `move`.
 const rename = async (
   sourcePath: string,
@@ -458,13 +462,31 @@ const rename = async (
 ): Promise<undefined> => {
   const handle = await walk(sourcePath)
   if (handle === undefined) return Promise.reject('ENOENT')
+  if (path.resolve(sourcePath) === path.resolve(targetPath)) return
+
+  const move = (
+    handle as typeof handle & {
+      move?: (parent: FileSystemDirectoryHandle, name: string) => Promise<void>
+    }
+  ).move
+  if (move) {
+    const parent = await walk(path.dirname(targetPath))
+    if (!parent) return Promise.reject('ENOENT')
+    if (!(parent instanceof FileSystemDirectoryHandle))
+      return Promise.reject('ENOTDIR')
+    await move.call(handle, parent, path.basename(targetPath))
+    return
+  }
+  const target = await walk(targetPath)
+  if (target && (await isSameEntry(sourcePath, targetPath)))
+    return Promise.reject('ENOTSUP')
 
   if (handle instanceof FileSystemFileHandle) {
     await cp(sourcePath, targetPath)
     await rm(sourcePath)
   } else {
     await mkdir(targetPath)
-    await cp(sourcePath, targetPath)
+    await cp(sourcePath, targetPath, { recursive: true })
     await rm(sourcePath, { recursive: true })
   }
   return undefined
@@ -473,14 +495,18 @@ const rename = async (
 // OPFS takes a very minimal approach to its API surface via primitives.
 // cp is not a primitive, since you can implement `cp` with `read` and `write`.
 // https://chromestatus.com/feature/5640802622504960
-const cp = async (
-  sourcePath: string,
-  targetPath: string
-): Promise<undefined> => {
+const cp: IZooDesignStudioFS['cp'] = async (
+  sourcePath,
+  targetPath,
+  options
+) => {
   const handleSource = await walk(sourcePath)
   if (handleSource === undefined) return Promise.reject('ENOENT')
 
   if (handleSource instanceof FileSystemFileHandle) {
+    if (options?.force === false && (await walk(targetPath)) !== undefined) {
+      return undefined
+    }
     const data = await readFile(sourcePath)
 
     if (typeof data === 'string') {
@@ -489,8 +515,9 @@ const cp = async (
       await writeFile(targetPath, Uint8Array.from(data))
     }
   } else {
+    if (options?.recursive !== true) return Promise.reject('EISDIR')
     await scan(sourcePath, async (cwd, handle) => {
-      const relativePathToSourcePath = path.basename(cwd, sourcePath)
+      const relativePathToSourcePath = path.relative(sourcePath, cwd)
       const absolutePath = path.resolve(
         targetPath,
         relativePathToSourcePath,
@@ -499,6 +526,12 @@ const cp = async (
       if (handle[1] instanceof FileSystemDirectoryHandle) {
         await mkdir(absolutePath)
       } else {
+        if (
+          options.force === false &&
+          (await walk(absolutePath)) !== undefined
+        ) {
+          return
+        }
         const sourceFile = await handle[1].getFile()
         const data = await sourceFile.arrayBuffer()
         await writeFile(absolutePath, new Uint8Array(data))
@@ -524,16 +557,17 @@ const impl: IZooDesignStudioFS = {
   writeFile,
   readdir,
   stat,
+  isSameEntry,
   mkdir,
   rm,
   detach: async () => {
-    if (!opfsWriteWorker) return
-    opfsWriteWorker.terminate()
-    opfsWriteWorker = null
-    for (const pending of pendingWorkerWrites.values()) {
+    if (!opfsWorker) return
+    opfsWorker.terminate()
+    opfsWorker = null
+    for (const pending of pendingWorkerRequests.values()) {
       pending.reject('OPFS worker detached')
     }
-    pendingWorkerWrites.clear()
+    pendingWorkerRequests.clear()
   },
   attach: async () => {},
 }

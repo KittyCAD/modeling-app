@@ -40,7 +40,7 @@ import lspIndentExt from './indent'
 import lspRenameExt from './rename'
 import type { SemanticToken } from './semantic-tokens'
 import lspSemanticTokensExt, { addToken } from './semantic-tokens'
-import lspSignatureHelpExt from './signature-help'
+import lspSignatureHelpExt, { setSignatureHelpTooltip } from './signature-help'
 import {
   formatContents,
   offsetToPos,
@@ -89,8 +89,6 @@ export interface LanguageServerOptions {
     notification: LSP.NotificationMessage
   ) => void
 
-  changesDelay?: number
-
   doSemanticTokens?: boolean
   doFoldingRanges?: boolean
 
@@ -106,7 +104,6 @@ export class LanguageServerPlugin implements PluginValue {
   private previousSemanticTokens: SemanticToken[] = []
 
   private allowHTMLContent: boolean = true
-  private changesDelay: number = 600
   private processLspNotification?: (
     plugin: LanguageServerPlugin,
     notification: LSP.NotificationMessage
@@ -115,10 +112,9 @@ export class LanguageServerPlugin implements PluginValue {
   private doSemanticTokens: boolean = false
   private doFoldingRanges: boolean = false
 
-  // When a doc update needs to be sent to the server, this holds the
-  // timeout handle for it. When null, the server has the up-to-date
-  // document.
-  private sendScheduled: number | null = null
+  // Coalesce synchronous edits without delaying diagnostics behind a timer.
+  private sendScheduled: symbol | null = null
+  private destroyed = false
 
   private onGoToDefinition: ((result: DefinitionResult) => void) | undefined
 
@@ -132,10 +128,6 @@ export class LanguageServerPlugin implements PluginValue {
     this.doSemanticTokens = options.doSemanticTokens ?? false
     this.doFoldingRanges = options.doFoldingRanges ?? false
 
-    if (options.changesDelay) {
-      this.changesDelay = options.changesDelay
-    }
-
     if (options.allowHTMLContent !== undefined) {
       this.allowHTMLContent = options.allowHTMLContent
     }
@@ -147,9 +139,7 @@ export class LanguageServerPlugin implements PluginValue {
     this.onGoToDefinition = options.onGoToDefinition
 
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.initialize({
-      documentText: this.getDocText(),
-    })
+    this.initialize()
   }
 
   private getDocPath(view = this.view) {
@@ -175,20 +165,23 @@ export class LanguageServerPlugin implements PluginValue {
   }
 
   destroy() {
+    this.destroyed = true
+    this.sendScheduled = null
     this.client.detachPlugin(this)
   }
 
-  async initialize({ documentText }: { documentText: string }) {
+  async initialize() {
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
     if (this.client.initializePromise) {
       await this.client.initializePromise
     }
+    if (this.destroyed) return
 
     this.client.textDocumentDidOpen({
       textDocument: {
         uri: this.getDocUri(),
         languageId: this.getLanguageId(),
-        text: documentText,
+        text: this.getDocText(),
         version: this.documentVersion,
       },
     })
@@ -233,20 +226,17 @@ export class LanguageServerPlugin implements PluginValue {
   }
 
   scheduleSendDoc() {
-    if (this.sendScheduled != null) window.clearTimeout(this.sendScheduled)
-    this.sendScheduled = window.setTimeout(
-      () => this.sendDoc(),
-      this.changesDelay
-    )
+    if (this.destroyed || this.sendScheduled !== null) return
+    const scheduled = Symbol()
+    this.sendScheduled = scheduled
+    queueMicrotask(() => {
+      if (!this.destroyed && this.sendScheduled === scheduled) this.sendDoc()
+    })
   }
 
   sendDoc() {
-    if (this.sendScheduled != null) {
-      window.clearTimeout(this.sendScheduled)
-      this.sendScheduled = null
-    }
-
-    if (!this.client.ready) return
+    this.sendScheduled = null
+    if (this.destroyed || !this.client.ready) return
 
     try {
       // Update the state (not the editor) with the new code.
@@ -273,22 +263,45 @@ export class LanguageServerPlugin implements PluginValue {
 
   async getFoldingRanges(): Promise<LSP.FoldingRange[] | null> {
     if (
+      this.destroyed ||
       !this.doFoldingRanges ||
       !this.client.ready ||
       !this.client.getServerCapabilities().foldingRangeProvider
     )
       return null
 
+    this.ensureDocSent()
+    const document = this.view.state.doc
+    const uri = this.getDocUri()
+    const version = this.documentVersion
     const result = await this.client.textDocumentFoldingRange({
-      textDocument: { uri: this.getDocUri() },
+      textDocument: { uri },
     })
+    if (
+      this.destroyed ||
+      this.view.state.doc !== document ||
+      this.getDocUri() !== uri ||
+      this.documentVersion !== version
+    )
+      return null
 
     return result || null
   }
 
   async updateFoldingRanges() {
+    this.ensureDocSent()
+    const document = this.view.state.doc
+    const uri = this.getDocUri()
+    const version = this.documentVersion
     const foldingRanges = await this.getFoldingRanges()
-    if (foldingRanges === null) return
+    if (
+      foldingRanges === null ||
+      this.destroyed ||
+      this.view.state.doc !== document ||
+      this.getDocUri() !== uri ||
+      this.documentVersion !== version
+    )
+      return
     // Update the folding ranges.
     this.foldingRanges = foldingRanges
   }
@@ -616,6 +629,7 @@ export class LanguageServerPlugin implements PluginValue {
           )
         } finally {
           popup.remove()
+          view.focus()
         }
       }
 
@@ -739,13 +753,31 @@ export class LanguageServerPlugin implements PluginValue {
       }
 
       // Position tooltip at cursor
-      let pos = posToOffset(view.state.doc, { line, character })
+      const pos = posToOffset(view.state.doc, { line, character })
       if (pos === null || pos === undefined) return null
 
       return {
         pos,
         end: pos,
-        create: (_view) => ({ dom }),
+        create: (view) => {
+          let timeout: ReturnType<typeof setTimeout> | undefined
+          const removeTooltip = () => {
+            view.dispatch({ effects: setSignatureHelpTooltip.of(null) })
+          }
+          return {
+            dom,
+            mount: () => {
+              timeout = setTimeout(removeTooltip, 10000)
+              view.dom.addEventListener('keydown', removeTooltip)
+              view.dom.addEventListener('mousedown', removeTooltip)
+            },
+            destroy: () => {
+              clearTimeout(timeout)
+              view.dom.removeEventListener('keydown', removeTooltip)
+              view.dom.removeEventListener('mousedown', removeTooltip)
+            },
+          }
+        },
         above: true,
       }
     } catch (error) {
@@ -769,42 +801,7 @@ export class LanguageServerPlugin implements PluginValue {
     )
 
     if (tooltip) {
-      // Create and show the tooltip manually
-      const { pos: tooltipPos } = tooltip
-      const tooltipView = tooltip.create(view)
-
-      const tooltipElement = document.createElement('div')
-      tooltipElement.className =
-        'documentation hover-tooltip cm-tooltip cm-signature-tooltip'
-      tooltipElement.style.position = 'absolute'
-      tooltipElement.style.zIndex = '99999999'
-
-      tooltipElement.appendChild(tooltipView.dom)
-
-      // Position the tooltip
-      const coords = view.coordsAtPos(tooltipPos)
-      if (coords) {
-        tooltipElement.style.left = `${coords.left}px`
-        tooltipElement.style.top = `${coords.bottom + 5}px`
-
-        // Add to DOM
-        document.body.appendChild(tooltipElement)
-
-        // Remove after a delay or on editor changes
-        setTimeout(() => {
-          removeTooltip() // Use the function that also cleans up event listeners
-        }, 10000) // Show for 10 seconds
-
-        // Also remove on any user input
-        const removeTooltip = () => {
-          tooltipElement.remove()
-          view.dom.removeEventListener('keydown', removeTooltip)
-          view.dom.removeEventListener('mousedown', removeTooltip)
-        }
-
-        view.dom.addEventListener('keydown', removeTooltip)
-        view.dom.addEventListener('mousedown', removeTooltip)
-      }
+      view.dispatch({ effects: setSignatureHelpTooltip.of(tooltip) })
     }
   }
 
@@ -813,7 +810,9 @@ export class LanguageServerPlugin implements PluginValue {
    */
   private createTooltipContainer(): HTMLElement {
     const dom = document.createElement('div')
-    dom.classList.add('cm-signature-help')
+    dom.className =
+      'documentation hover-tooltip cm-signature-help cm-signature-tooltip'
+    dom.style.zIndex = '99999999'
     return dom
   }
 
@@ -1153,6 +1152,7 @@ export class LanguageServerPlugin implements PluginValue {
 
   async requestSemanticTokens() {
     if (
+      this.destroyed ||
       !this.doSemanticTokens ||
       !this.client.ready ||
       !this.client.getServerCapabilities().semanticTokensProvider
@@ -1160,10 +1160,21 @@ export class LanguageServerPlugin implements PluginValue {
       return null
     }
 
+    this.ensureDocSent()
+    const document = this.view.state.doc
+    const uri = this.getDocUri()
+    const version = this.documentVersion
     const result = await this.client.textDocumentSemanticTokensFull({
-      textDocument: { uri: this.getDocUri() },
+      textDocument: { uri },
     })
-    if (!result) return null
+    if (
+      !result ||
+      this.destroyed ||
+      this.view.state.doc !== document ||
+      this.getDocUri() !== uri ||
+      this.documentVersion !== version
+    )
+      return null
 
     const { data } = result
     this.previousSemanticTokens = this.parseSemanticTokens(this.view, data)
@@ -1292,15 +1303,7 @@ export class LanguageServerPlugin implements PluginValue {
         ({ from, to }) =>
           from !== null && to !== null && from !== undefined && to !== undefined
       )
-      .sort((a, b) => {
-        switch (true) {
-          case a.from < b.from:
-            return -1
-          case a.from > b.from:
-            return 1
-        }
-        return 0
-      })
+      .sort((a, b) => a.from - b.from)
 
     /* This creates infighting with the others.
      * TODO: turn it back on when we have a better way to handle it.

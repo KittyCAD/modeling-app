@@ -1,11 +1,12 @@
 //! Standard library plane helpers.
 
+use kcl_api::SourceRef;
+use kcl_api::UnitLength;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
 use kcmc::shared::Color;
 use kittycad_modeling_cmds::ok_response::OkModelingCmdResponse;
-use kittycad_modeling_cmds::units::UnitLength;
 use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
 use kittycad_modeling_cmds::{self as kcmc};
 
@@ -13,6 +14,7 @@ use super::args::TyF64;
 use super::sketch::PlaneData;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
+use crate::execution::ArtifactId;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::Metadata;
@@ -165,21 +167,15 @@ pub(crate) async fn inner_plane_of(
     let plane_info = plane_info.make_right_handed();
 
     let plane_object_id = exec_state.next_object_id();
-    #[cfg(feature = "artifact-graph")]
-    {
-        use crate::execution::ArtifactId;
-        use crate::front::SourceRef;
-
-        let plane_object = crate::front::Object {
-            id: plane_object_id,
-            kind: crate::front::ObjectKind::Plane(crate::front::Plane::Object(plane_object_id)),
-            label: Default::default(),
-            comments: Default::default(),
-            artifact_id: ArtifactId::new(plane_id),
-            source: SourceRef::new(args.source_range, args.node_path.clone()),
-        };
-        exec_state.add_scene_object(plane_object, args.source_range);
-    }
+    let plane_object = kcl_api::Object {
+        id: plane_object_id,
+        kind: kcl_api::ObjectKind::Plane(kcl_api::Plane::Object(plane_object_id)),
+        label: Default::default(),
+        comments: Default::default(),
+        artifact_id: ArtifactId::new(plane_id),
+        source: SourceRef::new(args.source_range, args.node_path.clone()),
+    };
+    exec_state.add_scene_object(plane_object, args.source_range);
 
     Ok(Plane {
         artifact_id: plane_id.into(),
@@ -210,7 +206,7 @@ async fn inner_offset_plane(
     let mut info = PlaneInfo::try_from(plane)?;
 
     let normal = info.x_axis.axes_cross_product(&info.y_axis);
-    info.origin += normal * offset.to_length_units(info.origin.units.unwrap_or(UnitLength::Millimeters));
+    info.origin += normal * offset.unwrap_to_length_units(info.origin.units.unwrap_or(UnitLength::Millimeters));
 
     let id = exec_state.next_uuid();
     let mut plane = Plane {
@@ -230,27 +226,22 @@ async fn inner_offset_plane(
 
 // Engine-side effectful creation of an actual plane object.
 // offset planes are shown by default, and hidden by default if they
-// are used as a sketch plane. That hiding command is sent within inner_start_profile_at
+// are used as a sketch plane. That hiding command is sent within create_sketch.
 async fn make_offset_plane_in_engine(
     plane: &mut Plane,
     exec_state: &mut ExecState,
     args: &Args,
 ) -> Result<(), KclError> {
     let plane_object_id = exec_state.next_object_id();
-    #[cfg(feature = "artifact-graph")]
-    {
-        use crate::front::SourceRef;
-
-        let plane_object = crate::front::Object {
-            id: plane_object_id,
-            kind: crate::front::ObjectKind::Plane(crate::front::Plane::Object(plane_object_id)),
-            label: Default::default(),
-            comments: Default::default(),
-            artifact_id: plane.artifact_id,
-            source: SourceRef::new(args.source_range, args.node_path.clone()),
-        };
-        exec_state.add_scene_object(plane_object, args.source_range);
-    }
+    let plane_object = kcl_api::Object {
+        id: plane_object_id,
+        kind: kcl_api::ObjectKind::Plane(kcl_api::Plane::Object(plane_object_id)),
+        label: Default::default(),
+        comments: Default::default(),
+        artifact_id: plane.artifact_id,
+        source: SourceRef::new(args.source_range, args.node_path.clone()),
+    };
+    exec_state.add_scene_object(plane_object, args.source_range);
 
     // Create new default planes.
     let default_size = 100.0;
@@ -274,12 +265,15 @@ async fn make_offset_plane_in_engine(
         .await?;
 
     // Set the color.
-    exec_state
-        .batch_modeling_cmd(
-            ModelingCmdMeta::from_args(exec_state, args),
-            ModelingCmd::from(mcmd::PlaneSetColor::builder().color(color).plane_id(plane.id).build()),
-        )
-        .await?;
+    // PlaneSetColor is blocked on CPU engines until https://github.com/KittyCAD/engine/pull/5127 or similar is merged
+    if !exec_state.geometry_only() {
+        exec_state
+            .batch_modeling_cmd(
+                ModelingCmdMeta::from_args(exec_state, args),
+                ModelingCmd::from(mcmd::PlaneSetColor::builder().color(color).plane_id(plane.id).build()),
+            )
+            .await?;
+    }
 
     // Though offset planes might be derived from standard planes, they are
     // not standard planes themselves.

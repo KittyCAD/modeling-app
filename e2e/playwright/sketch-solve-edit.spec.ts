@@ -1,8 +1,8 @@
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
+import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
-import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { settingsToToml } from '@e2e/playwright/test-utils'
-import { TEST_SETTINGS, TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
+import { isArray } from '@src/lib/utils'
 
 /**
  * Extract a specific line from code string (1-based line number).
@@ -24,7 +24,9 @@ async function waitForCodeChange(
   page: Page,
   previousCode: string
 ): Promise<string> {
-  await expect(page.locator('.cm-content')).not.toHaveText(previousCode)
+  await expect(page.locator('.cm-content')).not.toHaveText(previousCode, {
+    useInnerText: true,
+  })
   return await page.locator('.cm-content').innerText()
 }
 
@@ -74,6 +76,29 @@ async function clickSegmentById(
   await page.mouse.click(box.x, box.y) // box size is 1x1 px so we can ignore width, height
 }
 
+async function selectSketchSolveConstraintFromDropdown(
+  page: Page,
+  constraintId:
+    | 'coincident'
+    | 'Tangent'
+    | 'Parallel'
+    | 'Perpendicular'
+    | 'equalLength'
+    | 'vertical'
+    | 'Horizontal'
+    | 'Fixed'
+) {
+  await page.getByRole('button', { name: 'constraints: open menu' }).click()
+  await expect(page.getByTestId(`dropdown-${constraintId}`)).toBeVisible()
+  await page.getByTestId(`dropdown-${constraintId}`).click()
+}
+
+async function expectNoUnsupportedSelectionToast(page: Page) {
+  await expect(
+    page.getByText('Some faces and edges are not currently selectable.')
+  ).not.toBeVisible()
+}
+
 async function dragBetweenRatios(
   page: Page,
   scene: SceneFixture,
@@ -94,12 +119,10 @@ async function dragBetweenRatios(
   await page.mouse.up()
 }
 
-const TEST_CODE = `@settings(experimentalFeatures = allow)
-
-mySketch = startSketchOn(XZ)
+const TEST_CODE = `mySketch = startSketchOn(XZ)
 myProfile = startProfile(mySketch, at = [0, 1])
   |> line(end = [-2.5, 3.75])
-sketch(on = XZ) {
+newSketch = sketch(on = XZ) {
   line(start = [var -0.88mm, var 0.54mm], end = [var 0.63mm, var 1.18mm])
   line(start = [var 0.85mm, var -0.57mm], end = [var -0.21mm, var 1.55mm])
   line(start = [var -1.59mm, var -0.49mm], end = [var 0.09mm, var -0.56mm])
@@ -109,27 +132,17 @@ sketch(on = XZ) {
 }
 `
 
-const userSettingsToml = settingsToToml({
-  settings: {
-    ...TEST_SETTINGS,
-    modeling: {
-      ...TEST_SETTINGS.modeling,
-      use_sketch_solve_mode: true,
-    },
-  },
-})
-
 function withDefaultLengthUnitInches(code: string): string {
-  return code.replace(
-    '@settings(experimentalFeatures = allow)',
-    '@settings(defaultLengthUnit = in, experimentalFeatures = allow)'
-  )
+  return `@settings(defaultLengthUnit = in)
+
+${code}`
 }
 
-test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
+test.use({ useTestSettings: true })
+
+test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
   test("can edit an existing sketch and edit it's segments", async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
@@ -137,14 +150,13 @@ test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
     toolbar,
   }) => {
     await test.step('Set up the app with test code', async () => {
-      await context.addInitScript(async (code) => {
-        localStorage.setItem('persistCode', code)
-      }, TEST_CODE)
-
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', TEST_CODE)
+      )
 
       await editor.expectEditor.toContain('sketch(on = XZ)')
     })
@@ -165,7 +177,7 @@ test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
       })
 
       const solveSketchOperation = await toolbar.getFeatureTreeOperation(
-        'Solve Sketch',
+        'newSketch',
         0
       )
       await solveSketchOperation.dblclick()
@@ -187,7 +199,7 @@ test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
       const centerX = segmentBox.x + segmentBox.width / 2
       const centerY = segmentBox.y + segmentBox.height / 2
 
-      const lineToEdit = getCodeLine({ code: TEST_CODE, line: 11 })
+      const lineToEdit = getCodeLine({ code: TEST_CODE, line: 9 })
       await editor.expectEditor.toContain(lineToEdit)
 
       await page.mouse.move(centerX, centerY)
@@ -203,7 +215,7 @@ test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
     await test.step('Drag line segment by dragging midpoint between points 8 and 9 down', async () => {
       const midpoint = await getMidpointBetweenSegments(scene, '9', '10')
 
-      const lineToEdit = getCodeLine({ code: TEST_CODE, line: 8 })
+      const lineToEdit = getCodeLine({ code: TEST_CODE, line: 6 })
       await editor.expectEditor.toContain(lineToEdit)
 
       await page.mouse.move(midpoint.x, midpoint.y)
@@ -217,333 +229,488 @@ test.describe('Sketch solve edit tests', { tag: '@desktop' }, () => {
     })
   })
 
-  test('add new sketch, add segments and verify a constraint can be added', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-    tronApp,
-  }) => {
-    const INITIAL_CODE = `@settings(experimentalFeatures = allow)
-`
-    const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
+  test(
+    'add new sketch, add segments and verify a constraint can be added',
+    { tag: '@web' },
+    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+      const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
 
-    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-      // Set useSketchSolveMode in user settings (it's stored at user level even though hideOnLevel is 'project')
-      // This ensures it's available immediately when the app loads, regardless of IS_STAGING_OR_DEBUG
-      if (tronApp) {
-        // Electron: settings via file system using cleanProjectDir
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
+      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
 
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          // Set useSketchSolveMode in user settings
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: INITIAL_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
+        await homePage.goToModelingScene()
+        await scene.settled()
+      })
+
+      await test.step('Start a new sketch and select a plane', async () => {
+        await toolbar.startSketchOnDefaultPlane('Top plane')
+      })
+
+      await test.step('Add three line segments', async () => {
+        await toolbar.lineBtn.click()
+        await page.waitForTimeout(200) // Brief wait for tool to be active
+
+        let previousCode = await editor.getCurrentCode()
+
+        const cancelLineChaining = async () => {
+          await page.waitForTimeout(60)
+          return page.keyboard.press('Escape')
         }
-      )
-
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-    })
-
-    await test.step('Start a new sketch and select a plane', async () => {
-      await toolbar.startSketchOnDefaultPlane('Top plane')
-      await editor.expectEditor.toContain('sketch(on = XY) {')
-    })
-
-    await test.step('Add three line segments', async () => {
-      await toolbar.lineBtn.click()
-      await page.waitForTimeout(200) // Brief wait for tool to be active
-
-      let previousCode = await editor.getCurrentCode()
-
-      const cancelLineChaining = async () => {
-        await page.waitForTimeout(60)
-        return page.keyboard.press('Escape')
-      }
-      // First line segment
-      const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
-        format: 'ratio',
-      })
-      const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
-        format: 'ratio',
-      })
-      await line1Start()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await line1End()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await cancelLineChaining()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await expect(pointHandles).toHaveCount(2)
-
-      // Second line segment
-      // Keep this start point away from the Y axis so origin/axis snapping
-      // does not inject an extra horizontalDistance constraint.
-      const [line2Start] = scene.makeMouseHelpers(0.6, 0.4, {
-        format: 'ratio',
-      })
-      const [line2End] = scene.makeMouseHelpers(0.8, 0.3, {
-        format: 'ratio',
-      })
-      await line2Start()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await line2End()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await cancelLineChaining()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await expect(pointHandles).toHaveCount(4)
-
-      // Third line segment
-      const [line3Start] = scene.makeMouseHelpers(0.7, 0.4, {
-        format: 'ratio',
-      })
-      const [line3End] = scene.makeMouseHelpers(0.15, 0.3, {
-        format: 'ratio',
-      })
-      await line3Start()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await line3End()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await cancelLineChaining()
-      await waitForCodeChange(page, previousCode)
-      await expect(pointHandles).toHaveCount(6)
-    })
-
-    await test.step('Add three points', async () => {
-      await page.getByTestId('point').click()
-
-      let previousCode = await editor.getCurrentCode()
-
-      // First point
-      const [point1Click] = scene.makeMouseHelpers(0.2, 0.6, {
-        format: 'ratio',
-      })
-      await point1Click()
-      previousCode = await waitForCodeChange(page, previousCode)
-
-      // Second point
-      const [point2Click] = scene.makeMouseHelpers(0.5, 0.6, {
-        format: 'ratio',
-      })
-      await point2Click()
-      previousCode = await waitForCodeChange(page, previousCode)
-
-      // Third point
-      const [point3Click] = scene.makeMouseHelpers(0.6, 0.6, {
-        format: 'ratio',
-      })
-      await point3Click()
-      await waitForCodeChange(page, previousCode)
-      await page.getByTestId('point').click()
-    })
-
-    await test.step('Select segments 2 and 9, then apply coincident constraint', async () => {
-      await clickSegmentById(page, scene, '2')
-      // await page.waitForTimeout(100)
-      await clickSegmentById(page, scene, '9')
-      // await page.waitForTimeout(100)
-
-      // Click the coincident tool
-      await page.getByTestId('coincident').click()
-
-      await editor.expectEditor.toContain(
-        'coincident([line1.start, line2.end])'
-      )
-      await page.waitForTimeout(100)
-    })
-    const [clearSelection] = scene.makeMouseHelpers(0.5, 0.5, {
-      format: 'ratio',
-    })
-    await test.step('Select lines between segments 2-3 and 5-6, then apply parallel constraint', async () => {
-      await clearSelection()
-      const segmentBox = await scene.getBoundingBoxOrThrow(
-        '[data-segment_id="2"]'
-      )
-      const centerX = segmentBox.x + segmentBox.width / 2
-      const centerY = segmentBox.y + segmentBox.height / 2
-      await page.mouse.move(centerX, centerY)
-      await page.mouse.down()
-      await page.mouse.move(centerX + 200, centerY + 0, { steps: 5 })
-      await page.mouse.up()
-    })
-
-    await test.step('Select lines between segments 2-3 and 5-6, then apply parallel constraint', async () => {
-      // Click in dead space to clear selections
-      const midpoint1_2 = await getMidpointBetweenSegments(scene, '2', '3')
-      const midpoint4_5 = await getMidpointBetweenSegments(scene, '5', '6')
-
-      await clearSelection()
-      // await page.waitForTimeout(100)
-      await page.mouse.click(midpoint1_2.x, midpoint1_2.y)
-      // await page.waitForTimeout(100)
-      await page.mouse.click(midpoint4_5.x, midpoint4_5.y)
-      // await page.waitForTimeout(100)
-
-      // Click the parallel tool
-      // await page.waitForTimeout(100)
-      await page.getByTestId('Parallel').click()
-
-      await editor.expectEditor.toContain('parallel([line1, line3])')
-    })
-
-    await test.step('Create a circle in sketch solve mode and verify code updates', async () => {
-      await toolbar.circleBtn.click()
-      await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
-
-      let previousCode = await editor.getCurrentCode()
-      const [circleCenterClick] = scene.makeMouseHelpers(0.75, 0.65, {
-        format: 'ratio',
-      })
-      const [circleRadiusClick] = scene.makeMouseHelpers(0.85, 0.78, {
-        format: 'ratio',
-      })
-
-      await circleCenterClick()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await circleRadiusClick()
-      await waitForCodeChange(page, previousCode)
-
-      await editor.expectEditor.toContain('circle(start = [')
-      await expect(pointHandles).toHaveCount(11)
-    })
-  })
-
-  test('unequipping line tool should not drop committed segments from the scene', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-    tronApp,
-  }) => {
-    const INITIAL_CODE = `@settings(experimentalFeatures = allow)
-`
-    const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
-    const getLineCount = (code: string) => (code.match(/line\(/g) ?? []).length
-
-    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
+        // First line segment
+        const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
+          format: 'ratio',
         })
-      }
+        const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
+          format: 'ratio',
+        })
+        await line1Start()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await line1End()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await cancelLineChaining()
+        await expect(pointHandles).toHaveCount(2)
 
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          localStorage.setItem('debug:mixed-history', '1')
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: INITIAL_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
+        // Second line segment
+        // Keep this start point away from the Y axis so origin/axis snapping
+        // does not inject an extra horizontalDistance constraint.
+        const [line2Start] = scene.makeMouseHelpers(0.6, 0.4, {
+          format: 'ratio',
+        })
+        const [line2End] = scene.makeMouseHelpers(0.8, 0.3, {
+          format: 'ratio',
+        })
+        await line2Start()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await line2End()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await cancelLineChaining()
+        await expect(pointHandles).toHaveCount(4)
+
+        // Third line segment
+        const [line3Start] = scene.makeMouseHelpers(0.7, 0.4, {
+          format: 'ratio',
+        })
+        const [line3End] = scene.makeMouseHelpers(0.15, 0.3, {
+          format: 'ratio',
+        })
+        await line3Start()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await line3End()
+        await waitForCodeChange(page, previousCode)
+        await cancelLineChaining()
+        await expect(pointHandles).toHaveCount(6)
+      })
+
+      await test.step('Add three points', async () => {
+        await page.getByTestId('point').click()
+
+        let previousCode = await editor.getCurrentCode()
+
+        // First point
+        const [point1Click] = scene.makeMouseHelpers(0.2, 0.6, {
+          format: 'ratio',
+        })
+        await point1Click()
+        previousCode = await waitForCodeChange(page, previousCode)
+
+        // Second point
+        const [point2Click] = scene.makeMouseHelpers(0.5, 0.6, {
+          format: 'ratio',
+        })
+        await point2Click()
+        previousCode = await waitForCodeChange(page, previousCode)
+
+        // Third point
+        const [point3Click] = scene.makeMouseHelpers(0.6, 0.6, {
+          format: 'ratio',
+        })
+        await point3Click()
+        await waitForCodeChange(page, previousCode)
+        await page.getByTestId('point').click()
+      })
+
+      await test.step('Select segments 2 and 9, then apply coincident constraint', async () => {
+        await clickSegmentById(page, scene, '2')
+        // await page.waitForTimeout(100)
+        await clickSegmentById(page, scene, '9')
+        // await page.waitForTimeout(100)
+
+        // Click the coincident tool
+        await selectSketchSolveConstraintFromDropdown(page, 'coincident')
+
+        await editor.expectEditor.toContain(
+          'coincident([line1.start, line2.end])'
+        )
+        await page.waitForTimeout(100)
+      })
+      const [clearSelection] = scene.makeMouseHelpers(0.9, 0.5, {
+        format: 'ratio',
+      })
+      await test.step('Select lines between segments 2-3 and 5-6, then apply parallel constraint', async () => {
+        await clearSelection()
+        const segmentBox = await scene.getBoundingBoxOrThrow(
+          '[data-segment_id="2"]'
+        )
+        const centerX = segmentBox.x + segmentBox.width / 2
+        const centerY = segmentBox.y + segmentBox.height / 2
+        await page.mouse.move(centerX, centerY)
+        await page.mouse.down()
+        await page.mouse.move(centerX + 200, centerY + 0, { steps: 5 })
+        await page.mouse.up()
+      })
+
+      await test.step('Select lines between segments 2-3 and 5-6, then apply parallel constraint', async () => {
+        // Click in dead space to clear selections
+        const midpoint1_2 = await getMidpointBetweenSegments(scene, '2', '3')
+        const midpoint4_5 = await getMidpointBetweenSegments(scene, '5', '6')
+
+        await clearSelection()
+        // await page.waitForTimeout(100)
+        await page.mouse.click(midpoint1_2.x, midpoint1_2.y)
+        // await page.waitForTimeout(100)
+        await page.mouse.click(midpoint4_5.x, midpoint4_5.y)
+        // await page.waitForTimeout(100)
+
+        // Click the parallel tool
+        // await page.waitForTimeout(100)
+        await selectSketchSolveConstraintFromDropdown(page, 'Parallel')
+
+        await editor.expectEditor.toContain('parallel([line1, line3])')
+      })
+
+      await test.step('Create a circle in sketch solve mode and verify code updates', async () => {
+        await toolbar.circleBtn.click()
+        await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
+
+        let previousCode = await editor.getCurrentCode()
+        const [circleCenterClick] = scene.makeMouseHelpers(0.75, 0.65, {
+          format: 'ratio',
+        })
+        const [circleRadiusClick] = scene.makeMouseHelpers(0.85, 0.78, {
+          format: 'ratio',
+        })
+
+        await circleCenterClick()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await circleRadiusClick()
+        await waitForCodeChange(page, previousCode)
+
+        await editor.expectEditor.toContain('circle(start = [')
+        await expect(pointHandles).toHaveCount(11)
+      })
+    }
+  )
+
+  test(
+    'sketch solve tool hotkeys equip tools and update the sketch',
+    { tag: ['@web'] },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      await test.step('Set up the app and enter sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+
+        await toolbar.startSketchOnDefaultPlane('Top plane')
+      })
+
+      await test.step('Equip the line tool with its keybinding and draw a line', async () => {
+        await page.keyboard.press('l')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
+
+        let previousCode = await editor.getCurrentCode()
+        const [lineStart] = scene.makeMouseHelpers(0.35, 0.45, {
+          format: 'ratio',
+        })
+        const [lineEnd] = scene.makeMouseHelpers(0.55, 0.45, {
+          format: 'ratio',
+        })
+
+        await lineStart()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await lineEnd()
+        await waitForCodeChange(page, previousCode)
+
+        await editor.expectEditor.toContain('line(start = [')
+      })
+
+      await test.step('Equip the circle tool with its keybinding and draw a circle', async () => {
+        await page.keyboard.press('c')
+        await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'false')
+
+        let previousCode = await editor.getCurrentCode()
+        const [circleCenter] = scene.makeMouseHelpers(0.7, 0.55, {
+          format: 'ratio',
+        })
+        const [circleRadius] = scene.makeMouseHelpers(0.78, 0.62, {
+          format: 'ratio',
+        })
+
+        await circleCenter()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await circleRadius()
+        await waitForCodeChange(page, previousCode)
+
+        await editor.expectEditor.toContain('circle(start = [')
+      })
+
+      await test.step('Equip the center arc tool with its keybinding and draw an arc', async () => {
+        await page.keyboard.press('a')
+        await expect(page.getByTestId('center-arc')).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        )
+
+        let previousCode = await editor.getCurrentCode()
+        const [arcCenter] = scene.makeMouseHelpers(0.25, 0.7, {
+          format: 'ratio',
+        })
+        const [arcStart] = scene.makeMouseHelpers(0.35, 0.7, {
+          format: 'ratio',
+        })
+        const [arcEnd] = scene.makeMouseHelpers(0.31, 0.62, {
+          format: 'ratio',
+        })
+
+        await arcCenter()
+        await arcStart()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await arcEnd()
+        await waitForCodeChange(page, previousCode)
+
+        await editor.expectEditor.toContain('arc(start = [')
+      })
+
+      await test.step('Pick hovered tools with P and unequip over empty space', async () => {
+        const [, moveToLine] = scene.makeMouseHelpers(0.45, 0.45, {
+          format: 'ratio',
+        })
+        const [, moveToCircle] = scene.makeMouseHelpers(0.78, 0.62, {
+          format: 'ratio',
+        })
+        const [, moveToArc] = scene.makeMouseHelpers(0.35, 0.7, {
+          format: 'ratio',
+        })
+        const [, moveToEmptySpace] = scene.makeMouseHelpers(0.1, 0.85, {
+          format: 'ratio',
+        })
+        const getPlanePointerKey = () =>
+          page.evaluate(() => {
+            const point =
+              window.app.singletons.kclManager.sceneInfra.getPlaneIntersectPoint()
+            return point?.twoD ? `${point.twoD.x}:${point.twoD.y}` : null
+          })
+        const moveAndWaitForScenePointer = async (
+          move: () => Promise<unknown>
+        ) => {
+          const previousPointer = await getPlanePointerKey()
+          await move()
+          await expect.poll(getPlanePointerKey).not.toBe(previousPointer)
         }
-      )
 
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-    })
+        await moveAndWaitForScenePointer(moveToEmptySpace)
+        await page.keyboard.press('p')
+        await expect(page.getByTestId('center-arc')).toHaveAttribute(
+          'aria-pressed',
+          'false'
+        )
 
-    await test.step('Start a new sketch and equip line tool', async () => {
-      await toolbar.startSketchOnDefaultPlane('Top plane')
-      await editor.expectEditor.toContain('sketch(on = XY) {')
-      await toolbar.lineBtn.click()
-      await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
-    })
+        await moveAndWaitForScenePointer(moveToLine)
+        await page.keyboard.press('p')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
 
-    await test.step('Draw first line and assert code plus scene', async () => {
-      let previousCode = await editor.getCurrentCode()
-      const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
+        await moveAndWaitForScenePointer(moveToEmptySpace)
+        await page.keyboard.press('p')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'false')
+
+        await moveAndWaitForScenePointer(moveToCircle)
+        await page.keyboard.press('p')
+        await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
+
+        await moveAndWaitForScenePointer(moveToEmptySpace)
+        await page.keyboard.press('p')
+        await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'false')
+
+        await moveAndWaitForScenePointer(moveToArc)
+        await page.keyboard.press('p')
+        await expect(page.getByTestId('center-arc')).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        )
+
+        await moveAndWaitForScenePointer(moveToEmptySpace)
+        await page.keyboard.press('p')
+        await expect(page.getByTestId('center-arc')).toHaveAttribute(
+          'aria-pressed',
+          'false'
+        )
+      })
+    }
+  )
+
+  test(
+    'horizontal and vertical hotkeys constrain the draft line while drawing',
+    { tag: '@web' },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      await test.step('Set up the app and enter sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+
+        await toolbar.startSketchOnDefaultPlane('Top plane')
+      })
+
+      const [lineStart] = scene.makeMouseHelpers(0.35, 0.45, {
         format: 'ratio',
       })
-      const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
-        format: 'ratio',
-      })
-
-      await line1Start()
-      previousCode = await waitForCodeChange(page, previousCode)
-      await line1End()
-      const codeAfterLine1 = await waitForCodeChange(page, previousCode)
-
-      expect(getLineCount(codeAfterLine1)).toBe(1)
-      await expect(pointHandles).toHaveCount(2)
-    })
-
-    await test.step('Click once to add second line and assert committed code plus scene', async () => {
-      let previousCode = await editor.getCurrentCode()
-      const [line2Click, moveToDraftLineEnd] = scene.makeMouseHelpers(
-        0.8,
-        0.3,
+      const [line1EndClick, moveToLine1End] = scene.makeMouseHelpers(
+        0.55,
+        0.6,
         {
           format: 'ratio',
         }
       )
-      const [, moveDraftLine] = scene.makeMouseHelpers(0.7, 0.55, {
-        format: 'ratio',
+      const [line2EndClick, moveToLine2End] = scene.makeMouseHelpers(
+        0.75,
+        0.4,
+        {
+          format: 'ratio',
+        }
+      )
+
+      await test.step('Draw a draft line and constrain it vertically with the hotkey', async () => {
+        await page.keyboard.press('l')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
+
+        let previousCode = await editor.getCurrentCode()
+        await lineStart()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await moveToLine1End()
+        previousCode = await waitForCodeChange(page, previousCode)
+
+        await page.keyboard.press('v')
+        await editor.expectEditor.toContain('vertical(line1)')
+
+        // The line tool must stay equipped so drawing can continue
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
+
+        previousCode = await editor.getCurrentCode()
+        await line1EndClick()
+        await waitForCodeChange(page, previousCode)
+        await editor.expectEditor.toContain('vertical(line1)')
       })
 
-      await moveToDraftLineEnd()
-      await line2Click()
-      const codeAfterLine2 = await waitForCodeChange(page, previousCode)
+      await test.step('Constrain the chained draft line horizontally with the hotkey', async () => {
+        let previousCode = await editor.getCurrentCode()
+        await moveToLine2End()
+        previousCode = await waitForCodeChange(page, previousCode)
 
-      expect(getLineCount(codeAfterLine2)).toBe(2)
-      await expect(pointHandles).toHaveCount(4)
+        await page.keyboard.press('h')
+        await editor.expectEditor.toContain('horizontal(line2)')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
 
-      await moveDraftLine()
-      const codeWithDraftLine = await waitForCodeChange(page, codeAfterLine2)
-      expect(getLineCount(codeWithDraftLine)).toBe(3)
-      await expect(pointHandles).toHaveCount(6)
-    })
+        previousCode = await editor.getCurrentCode()
+        await line2EndClick()
+        await waitForCodeChange(page, previousCode)
+      })
 
-    await test.step('Unequip line tool and assert committed code plus scene remain', async () => {
-      await toolbar.lineBtn.click()
-      await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'false')
+      await test.step('Finish drawing and assert both constraints remain', async () => {
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Escape')
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'false')
 
-      const codeAfterUnequip = await editor.getCurrentCode()
-      expect(getLineCount(codeAfterUnequip)).toBe(2)
-      await expect(pointHandles).toHaveCount(4)
-    })
-  })
+        await editor.expectEditor.toContain('vertical(line1)')
+        await editor.expectEditor.toContain('horizontal(line2)')
+      })
+    }
+  )
+
+  test(
+    'unequipping line tool should not drop committed segments from the scene',
+    { tag: '@web' },
+    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+      const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
+      const getLineCount = (code: string) =>
+        (code.match(/line\(/g) ?? []).length
+
+      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+      })
+
+      await test.step('Start a new sketch and equip line tool', async () => {
+        await toolbar.startSketchOnDefaultPlane('Top plane')
+
+        await toolbar.lineBtn.click()
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
+      })
+
+      await test.step('Draw first line and assert code plus scene', async () => {
+        let previousCode = await editor.getCurrentCode()
+        const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
+          format: 'ratio',
+        })
+        const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
+          format: 'ratio',
+        })
+
+        await line1Start()
+        previousCode = await waitForCodeChange(page, previousCode)
+        await line1End()
+        const codeAfterLine1 = await waitForCodeChange(page, previousCode)
+
+        expect(getLineCount(codeAfterLine1)).toBe(1)
+        await expect(pointHandles).toHaveCount(2)
+      })
+
+      await test.step('Click once to add second line and assert committed code plus scene', async () => {
+        let previousCode = await editor.getCurrentCode()
+        const [line2Click, moveToDraftLineEnd] = scene.makeMouseHelpers(
+          0.8,
+          0.3,
+          {
+            format: 'ratio',
+          }
+        )
+        const [, moveDraftLine] = scene.makeMouseHelpers(0.7, 0.55, {
+          format: 'ratio',
+        })
+
+        await moveToDraftLineEnd()
+        await line2Click()
+        const codeAfterLine2 = await waitForCodeChange(page, previousCode)
+
+        expect(getLineCount(codeAfterLine2)).toBe(2)
+        await expect(pointHandles).toHaveCount(4)
+
+        await moveDraftLine()
+        await expect
+          .poll(async () => getLineCount(await editor.getCurrentCode()))
+          .toBe(3)
+        await expect(pointHandles).toHaveCount(6)
+      })
+
+      await test.step('Unequip line tool and assert committed code plus scene remain', async () => {
+        await toolbar.lineBtn.click()
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'false')
+
+        const codeAfterUnequip = await editor.getCurrentCode()
+        expect(getLineCount(codeAfterUnequip)).toBe(2)
+        await expect(pointHandles).toHaveCount(4)
+      })
+    }
+  )
 
   test('undo still works after mixing point-click edits with direct kcl edits in sketch solve mode', async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
     editor,
     toolbar,
-    tronApp,
   }) => {
-    const INITIAL_CODE = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+    const INITIAL_CODE = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var -11.38mm, var 3.66mm], end = [var -11.5mm, var 0.43mm])
 }
 `
@@ -587,31 +754,12 @@ sketch001 = sketch(on = XY) {
     }
 
     await test.step('Set up the app with initial sketch code and enable sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: INITIAL_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
-        }
-      )
-
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', INITIAL_CODE)
+      )
       await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
     })
 
@@ -765,51 +913,307 @@ sketch001 = sketch(on = XY) {
     })
   })
 
+  test(
+    'treats fresh direct editor sketch executions as derived source updates',
+    { tag: '@localRenderer' },
+    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+}
+`
+      const addedLine =
+        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+      const isDirectEditorOutcome = (
+        event: unknown
+      ): event is {
+        sourceText: string
+        updateEditor: unknown
+        writeToDisk: unknown
+        addToHistory: unknown
+      } =>
+        typeof event === 'object' &&
+        event !== null &&
+        'sourceText' in event &&
+        typeof event.sourceText === 'string'
+      const getDirectEditorOutcomeForLine = async (line: string) => {
+        const events = await page.evaluate(() =>
+          Reflect.get(window, 'directEditorOutcomesForTest')
+        )
+        if (!isArray(events)) return null
+        return events
+          .filter(isDirectEditorOutcome)
+          .find((event) => event.sourceText.includes(line))
+      }
+      const getUpdateCodeEditorCalls = async () => {
+        const calls = await page.evaluate(() =>
+          Reflect.get(window, 'updateCodeEditorCallsForTest')
+        )
+        if (!isArray(calls)) return []
+        return calls.filter((call): call is string => typeof call === 'string')
+      }
+
+      await test.step('Set up a sketch and enter sketch edit mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 600 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', INITIAL_CODE)
+        )
+        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
+
+        await toolbar.openFeatureTreePane()
+        await expect(page.getByText('Building feature tree')).not.toBeVisible({
+          timeout: 10000,
+        })
+        const sketchOperation = await toolbar.getFeatureTreeOperation(
+          'sketch001',
+          0
+        )
+        await sketchOperation.dblclick()
+        await page.waitForTimeout(600)
+        await expect(toolbar.exitSketchBtn).toBeEnabled()
+      })
+
+      await test.step('Observe the fresh direct-editor execution result', async () => {
+        await page.evaluate(() => {
+          const directEditorOutcomes: Array<{
+            sourceText: string
+            updateEditor: unknown
+            writeToDisk: unknown
+            addToHistory: unknown
+          }> = []
+          const updateCodeEditorCalls: string[] = []
+          const { kclManager } = window.app.singletons
+
+          const originalSendModelingEvent =
+            kclManager.sendModelingEvent.bind(kclManager)
+          kclManager.sendModelingEvent = ((
+            ...args: Parameters<typeof kclManager.sendModelingEvent>
+          ) => {
+            const [event] = args
+            if (event.type === 'update sketch outcome') {
+              directEditorOutcomes.push({
+                sourceText: event.data.sourceDelta.text,
+                updateEditor: event.data.updateEditor,
+                writeToDisk: event.data.writeToDisk,
+                addToHistory: event.data.addToHistory,
+              })
+            }
+
+            return originalSendModelingEvent(...args)
+          }) satisfies typeof kclManager.sendModelingEvent
+
+          const originalUpdateCodeEditor =
+            kclManager.updateCodeEditor.bind(kclManager)
+          kclManager.updateCodeEditor = ((
+            ...args: Parameters<typeof kclManager.updateCodeEditor>
+          ) => {
+            const [code] = args
+            updateCodeEditorCalls.push(code)
+            return originalUpdateCodeEditor(...args)
+          }) satisfies typeof kclManager.updateCodeEditor
+
+          Reflect.set(
+            window,
+            'directEditorOutcomesForTest',
+            directEditorOutcomes
+          )
+          Reflect.set(
+            window,
+            'updateCodeEditorCallsForTest',
+            updateCodeEditorCalls
+          )
+        })
+      })
+
+      await test.step('Type KCL and let its current execution finish', async () => {
+        await editor.replaceCodeByTyping('\n}', `\n${addedLine}\n}`)
+        await editor.expectEditor.toContain(addedLine)
+
+        await expect
+          .poll(async () => getDirectEditorOutcomeForLine(addedLine))
+          .toEqual({
+            sourceText: expect.stringContaining(addedLine),
+            updateEditor: false,
+            writeToDisk: false,
+            addToHistory: false,
+          })
+
+        const updateCodeEditorCalls = await getUpdateCodeEditorCalls()
+        expect(
+          updateCodeEditorCalls.some((code) => code.includes(addedLine))
+        ).toBe(false)
+        await editor.expectEditor.toContain(addedLine)
+      })
+    }
+  )
+
+  test(
+    'keeps newer copied sketch block edits when stale execution finishes',
+    { tag: '@localRenderer' },
+    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+}
+`
+      const copiedLine =
+        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+      const editedLine =
+        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
+      const getWriteToFileCalls = async () => {
+        const calls = await page.evaluate(() =>
+          Reflect.get(window, 'kclWriteToFileCallsForTest')
+        )
+        if (!isArray(calls)) return []
+        return calls.filter((call): call is string => typeof call === 'string')
+      }
+
+      await test.step('Set up a sketch and enter sketch edit mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 600 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', INITIAL_CODE)
+        )
+        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
+
+        await toolbar.openFeatureTreePane()
+        await expect(page.getByText('Building feature tree')).not.toBeVisible({
+          timeout: 10000,
+        })
+        const sketchOperation = await toolbar.getFeatureTreeOperation(
+          'sketch001',
+          0
+        )
+        await sketchOperation.dblclick()
+        await page.waitForTimeout(600)
+        await expect(toolbar.exitSketchBtn).toBeEnabled()
+      })
+
+      await test.step('Delay the next sketch execution and observe editor saves', async () => {
+        await page.evaluate(() => {
+          const writeToFileCalls: string[] = []
+          const { kclManager } = window.app.singletons
+          const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
+          /*
+           * This is only a spy on the save path. The test still edits through
+           * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
+           * to write. Recording writeToFile calls here proves raw typing still
+           * reaches the normal save listener, and that the delayed execution does
+           * not add a stale out-of-band save afterward.
+           */
+          kclManager.writeToFile = (async (
+            ...args: Parameters<typeof kclManager.writeToFile>
+          ) => {
+            const [newCode = kclManager.code] = args
+            writeToFileCalls.push(newCode)
+            return originalWriteToFile(...args)
+          }) satisfies typeof kclManager.writeToFile
+          Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
+
+          const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
+            window.rustContext
+          )
+          let shouldDelayNextHackSetProgram = true
+          let releaseDelayedHackSetProgram: (() => void) | undefined
+
+          window.addEventListener('release-delayed-sketch-execution', () => {
+            releaseDelayedHackSetProgram?.()
+          })
+
+          const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
+            async (...args) => {
+              if (shouldDelayNextHackSetProgram) {
+                shouldDelayNextHackSetProgram = false
+                window.dispatchEvent(
+                  new Event('delayed-sketch-execution-started')
+                )
+                await new Promise<void>((resolve) => {
+                  releaseDelayedHackSetProgram = resolve
+                })
+              }
+
+              return originalHackSetProgram(...args)
+            }
+
+          window.rustContext.hackSetProgram = delayedHackSetProgram
+        })
+      })
+
+      await test.step('Copy a sketch line, then edit its endpoint before execution returns', async () => {
+        const delayedExecutionStarted = page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              window.addEventListener(
+                'delayed-sketch-execution-started',
+                () => resolve(),
+                { once: true }
+              )
+            })
+        )
+
+        await editor.replaceCodeByTyping('\n}', `\n${copiedLine}\n}`)
+        await delayedExecutionStarted
+        await editor.expectEditor.toContain(copiedLine)
+
+        await editor.replaceCodeByTyping(
+          'end = [var 10mm, var 5mm]',
+          'end = [var 10mm, var 8mm]'
+        )
+        await editor.expectEditor.toContain(editedLine)
+
+        await expect
+          .poll(async () => {
+            const writeToFileCalls = await getWriteToFileCalls()
+            return writeToFileCalls.at(-1) ?? ''
+          })
+          .toContain(editedLine)
+        const writeToFileCountBeforeStaleExecutionReturns = (
+          await getWriteToFileCalls()
+        ).length
+
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event('release-delayed-sketch-execution'))
+        })
+        await page.waitForTimeout(100)
+
+        const writeToFileCallsAfterStaleExecutionReturns =
+          await getWriteToFileCalls()
+        expect(writeToFileCallsAfterStaleExecutionReturns).toHaveLength(
+          writeToFileCountBeforeStaleExecutionReturns
+        )
+        expect(writeToFileCallsAfterStaleExecutionReturns.at(-1)).toContain(
+          editedLine
+        )
+      })
+
+      await test.step('The newer endpoint value should still be in the editor', async () => {
+        const currentCode = await editor.getCurrentCode()
+
+        expect(currentCode).toContain(editedLine)
+        expect(currentCode).not.toContain(copiedLine)
+      })
+    }
+  )
+
   test('undoing center arcs removes one arc at a time in sketch solve mode', async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
     editor,
     toolbar,
-    tronApp,
   }) => {
     const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
-    const INITIAL_CODE = `@settings(experimentalFeatures = allow)
-`
 
     await test.step('Set up app with sketch solve mode enabled', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: INITIAL_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
-        }
-      )
-
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+      await scene.settled()
     })
 
     await test.step('Start a new sketch and equip center arc', async () => {
       await toolbar.startSketchOnDefaultPlane('Top plane')
-      await editor.expectEditor.toContain('sketch(on = XY) {')
 
       await page.getByRole('button', { name: 'caret down arcs:' }).click()
       await expect(page.getByTestId('dropdown-center-arc')).toBeVisible()
@@ -846,9 +1250,7 @@ sketch001 = sketch(on = XY) {
     }
 
     const pressUndo = async () => {
-      await page.keyboard.down('Control')
-      await page.keyboard.press('KeyZ')
-      await page.keyboard.up('Control')
+      await page.keyboard.press('ControlOrMeta+z')
     }
 
     const getCodeCounts = (code: string) => ({
@@ -869,8 +1271,10 @@ sketch001 = sketch(on = XY) {
         end: [0.31, 0.48],
         previousCode,
       })
-      const codeAfterArc1 = previousCode
-      expect((codeAfterArc1.match(/arc\(/g) ?? []).length).toBe(1)
+      await expect
+        .poll(async () => getCodeCounts(await editor.getCurrentCode()).arcs)
+        .toBe(1)
+      const codeAfterArc1 = await editor.getCurrentCode()
       await expect(pointHandles).toHaveCount(3)
 
       previousCode = await addCenterArc({
@@ -879,8 +1283,10 @@ sketch001 = sketch(on = XY) {
         end: [0.62, 0.43],
         previousCode,
       })
-      const codeAfterArc2 = previousCode
-      expect((codeAfterArc2.match(/arc\(/g) ?? []).length).toBe(2)
+      await expect
+        .poll(async () => getCodeCounts(await editor.getCurrentCode()).arcs)
+        .toBe(2)
+      const codeAfterArc2 = await editor.getCurrentCode()
       await expect(pointHandles).toHaveCount(6)
 
       previousCode = await addCenterArc({
@@ -889,12 +1295,16 @@ sketch001 = sketch(on = XY) {
         end: [0.52, 0.74],
         previousCode,
       })
-      const codeAfterArc3 = previousCode
-      expect((codeAfterArc3.match(/arc\(/g) ?? []).length).toBe(3)
+      await expect
+        .poll(async () => getCodeCounts(await editor.getCurrentCode()).arcs)
+        .toBe(3)
+      const codeAfterArc3 = await editor.getCurrentCode()
       await expect(pointHandles).toHaveCount(9)
 
       await pressUndo()
-      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterArc3)
+      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterArc3, {
+        useInnerText: true,
+      })
       const codeAfterUndo1 = await editor.getCurrentCode()
       expect(normaliseCode(codeAfterUndo1)).toBe(normaliseCode(codeAfterArc2))
       expect((codeAfterUndo1.match(/arc\(/g) ?? []).length).toBe(2)
@@ -904,7 +1314,9 @@ sketch001 = sketch(on = XY) {
       await expect(pointHandles).toHaveCount(6)
 
       await pressUndo()
-      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterUndo1)
+      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterUndo1, {
+        useInnerText: true,
+      })
       const codeAfterUndo2 = await editor.getCurrentCode()
       expect(normaliseCode(codeAfterUndo2)).toBe(normaliseCode(codeAfterArc1))
       expect((codeAfterUndo2.match(/arc\(/g) ?? []).length).toBe(1)
@@ -914,7 +1326,9 @@ sketch001 = sketch(on = XY) {
       await expect(pointHandles).toHaveCount(3)
 
       await pressUndo()
-      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterUndo2)
+      await expect(page.locator('.cm-content')).not.toHaveText(codeAfterUndo2, {
+        useInnerText: true,
+      })
       const codeAfterUndo3 = await editor.getCurrentCode()
       expect(normaliseCode(codeAfterUndo3)).toBe(
         normaliseCode(codeAfterSketchStart)
@@ -984,10 +1398,9 @@ sketch001 = sketch(on = XY) {
 
       await line3End()
       previousCode = await waitForCodeChange(page, previousCode)
-      const codeAfterThreeLines = previousCode
-      counts = getCodeCounts(codeAfterThreeLines)
-      expect(counts.lines).toBe(3)
-      expect(counts.coincidents).toBe(2)
+      await expect
+        .poll(async () => getCodeCounts(await editor.getCurrentCode()))
+        .toMatchObject({ lines: 3, coincidents: 2 })
       await expect(pointHandles).toHaveCount(9)
 
       await toolbar.lineBtn.click()
@@ -1185,7 +1598,7 @@ sketch001 = sketch(on = XY) {
       const threePointCodeAfter = await waitForCodeChange(page, previousCode)
       counts = getCodeCounts(threePointCodeAfter)
       expect(counts.arcs).toBe(threePointCountsBefore.arcs + 1)
-      expect(counts.coincidents).toBe(threePointCountsBefore.coincidents + 1)
+      expect(counts.coincidents).toBe(threePointCountsBefore.coincidents)
       expect(await pointHandles.count()).toBeGreaterThan(
         threePointHandlesBefore
       )
@@ -1207,17 +1620,13 @@ sketch001 = sketch(on = XY) {
 
   test('constraints can be added and undone one at a time in sketch solve mode', async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
     editor,
     toolbar,
-    tronApp,
   }) => {
-    const CONSTRAINT_TEST_CODE = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+    const CONSTRAINT_TEST_CODE = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var -11.38mm, var 3.66mm], end = [var -11.5mm, var 0.43mm])
   line2 = line(start = [var -10.75mm, var 2.17mm], end = [var -9.21mm, var 2.05mm])
   line3 = line(start = [var -10.86mm, var 0.39mm], end = [var -9.48mm, var 0.39mm])
@@ -1240,31 +1649,13 @@ sketch001 = sketch(on = XY) {
 `
 
     await test.step('Set up app with existing sketch code in sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: CONSTRAINT_TEST_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
-        }
-      )
-
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', CONSTRAINT_TEST_CODE)
+      )
+      await resetView(scene)
       await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
     })
 
@@ -1283,9 +1674,7 @@ sketch001 = sketch(on = XY) {
     })
 
     const pressUndo = async () => {
-      await page.keyboard.down('Control')
-      await page.keyboard.press('KeyZ')
-      await page.keyboard.up('Control')
+      await page.keyboard.press('ControlOrMeta+z')
     }
 
     const clickMidpoint = async (id1: string, id2: string) => {
@@ -1324,37 +1713,53 @@ sketch001 = sketch(on = XY) {
       select,
       apply,
       assertChanged,
+      applyBeforeSelect = false,
+      cleanupAfterStep,
     }: {
       label: string
       select: () => Promise<void>
       apply: () => Promise<void>
       assertChanged: (code: string) => void
+      applyBeforeSelect?: boolean
+      cleanupAfterStep?: () => Promise<void>
     }) => {
       await test.step(label, async () => {
         await scene.clickNoWhere()
         const codeBefore = await editor.getCurrentCode()
         expect(normaliseCode(codeBefore)).toBe(normaliseCode(initialCode))
 
-        await select()
-        await apply()
+        if (applyBeforeSelect) {
+          await apply()
+          await select()
+        } else {
+          await select()
+          await apply()
+        }
 
         const changedCode = await waitForCodeChange(page, codeBefore)
         assertChanged(changedCode)
+        await expectNoUnsupportedSelectionToast(page)
 
         await expectBackToInitialCode(changedCode)
         await scene.clickNoWhere()
+        if (cleanupAfterStep) {
+          await cleanupAfterStep()
+        } else if (applyBeforeSelect) {
+          await page.keyboard.press('Escape')
+        }
       })
     }
 
     await applyConstraintStep({
       label: 'coincident 1',
       select: async () => {
-        await clickMidpoint('2', '3')
         await clickPoint('5')
+        await clickMidpoint('2', '3')
       },
       apply: async () => {
-        await page.getByTestId('coincident').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'coincident')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/coincident\(/g) ?? []).length).toBe(1)
       },
@@ -1367,10 +1772,27 @@ sketch001 = sketch(on = XY) {
         await clickPoint('8')
       },
       apply: async () => {
+        await selectSketchSolveConstraintFromDropdown(page, 'coincident')
+      },
+      applyBeforeSelect: true,
+      assertChanged: (code) => {
+        expect((code.match(/coincident\(/g) ?? []).length).toBe(1)
+      },
+    })
+
+    await applyConstraintStep({
+      label: 'coincident 3 points',
+      select: async () => {
+        await clickPoint('3')
+        await clickPoint('8')
+        await clickPoint('11')
+      },
+      apply: async () => {
         await page.getByTestId('coincident').click()
       },
       assertChanged: (code) => {
         expect((code.match(/coincident\(/g) ?? []).length).toBe(1)
+        expect(code).toMatch(/coincident\(\[[^\]]*,[^\]]*,[^\]]+\]\)/)
       },
     })
 
@@ -1381,8 +1803,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('14', '15')
       },
       apply: async () => {
-        await page.getByTestId('Tangent').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'Tangent')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/tangent\(/g) ?? []).length).toBe(1)
       },
@@ -1395,8 +1818,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('21', '22')
       },
       apply: async () => {
-        await page.getByTestId('Parallel').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'Parallel')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/parallel\(/g) ?? []).length).toBe(1)
       },
@@ -1409,8 +1833,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('27', '28')
       },
       apply: async () => {
-        await page.getByTestId('Perpendicular').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'Perpendicular')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/perpendicular\(/g) ?? []).length).toBe(1)
       },
@@ -1423,8 +1848,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('33', '34')
       },
       apply: async () => {
-        await page.getByTestId('equalLength').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'equalLength')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/equalLength\(/g) ?? []).length).toBe(1)
       },
@@ -1436,8 +1862,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('36', '37')
       },
       apply: async () => {
-        await page.getByTestId('vertical').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'vertical')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/vertical\(/g) ?? []).length).toBe(1)
       },
@@ -1449,8 +1876,9 @@ sketch001 = sketch(on = XY) {
         await clickMidpoint('39', '40')
       },
       apply: async () => {
-        await page.getByTestId('Horizontal').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'Horizontal')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect((code.match(/horizontal\(/g) ?? []).length).toBe(1)
       },
@@ -1462,8 +1890,9 @@ sketch001 = sketch(on = XY) {
         await clickPoint('42')
       },
       apply: async () => {
-        await page.getByTestId('Fixed').click()
+        await selectSketchSolveConstraintFromDropdown(page, 'Fixed')
       },
+      applyBeforeSelect: true,
       assertChanged: (code) => {
         expect(code).toMatch(/fixed\(|coincident\(/)
       },
@@ -1483,32 +1912,6 @@ sketch001 = sketch(on = XY) {
     })
 
     await applyConstraintStep({
-      label: 'horizontal length',
-      select: async () => {
-        await clickMidpoint('46', '47')
-      },
-      apply: async () => {
-        await page.getByTestId('HorizontalDistance').click()
-      },
-      assertChanged: (code) => {
-        expect((code.match(/horizontalDistance\(/g) ?? []).length).toBe(1)
-      },
-    })
-
-    await applyConstraintStep({
-      label: 'vertical length',
-      select: async () => {
-        await clickMidpoint('49', '50')
-      },
-      apply: async () => {
-        await page.getByTestId('VerticalDistance').click()
-      },
-      assertChanged: (code) => {
-        expect((code.match(/verticalDistance\(/g) ?? []).length).toBe(1)
-      },
-    })
-
-    await applyConstraintStep({
       label: 'construction',
       select: async () => {
         await clickMidpoint('52', '53')
@@ -1524,17 +1927,13 @@ sketch001 = sketch(on = XY) {
 
   test('trim operations can be undone in sketch solve mode', async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
     editor,
     toolbar,
-    tronApp,
   }) => {
-    const TRIM_TEST_CODE = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = YZ) {
+    const TRIM_TEST_CODE = `sketch001 = sketch(on = YZ) {
   line1 = line(start = [var -8.66mm, var 2.52mm], end = [var -8.77mm, var -2.76mm])
   line(start = [var -6.49mm, var 2.4mm], end = [var -6.45mm, var -2.72mm])
   line2 = line(start = [var -10mm, var -0.31mm], end = [var -5.38mm, var 0.2mm])
@@ -1547,31 +1946,13 @@ sketch001 = sketch(on = YZ) {
     const pointHandles = page.locator('[data-handle="sketch-point-handle"]')
 
     await test.step('Set up app with trim fixture in sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code: TRIM_TEST_CODE,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
-        }
-      )
-
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', TRIM_TEST_CODE)
+      )
+      await resetView(scene)
       await editor.expectEditor.toContain('sketch001 = sketch(on = YZ) {')
     })
 
@@ -1591,9 +1972,7 @@ sketch001 = sketch(on = YZ) {
     })
 
     const pressUndo = async () => {
-      await page.keyboard.down('Control')
-      await page.keyboard.press('KeyZ')
-      await page.keyboard.up('Control')
+      await page.keyboard.press('ControlOrMeta+z')
     }
     const getHandleIds = async () =>
       await page
@@ -1647,91 +2026,7 @@ sketch001 = sketch(on = YZ) {
     })
   })
 
-  test('can delete individual constraints and the sketch block from the feature tree', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-  }) => {
-    await test.step('Set up the app with test code', async () => {
-      const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
-  line1 = line(start = [var -3.58mm, var 3.79mm], end = [var 6.18mm, var 5.34mm])
-  horizontal(line1)
-  line2 = line(start = [var 6.79mm, var 3.56mm], end = [var 6.5mm, var -2.56mm])
-  coincident([line2.start, line1.end])
-}`
-      await context.addInitScript(async (code) => {
-        localStorage.setItem('persistCode', code)
-      }, code)
-      await page.setBodyDimensions({ width: 1200, height: 1000 })
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.toContain('sketch(on')
-      await toolbar.openFeatureTreePane()
-    })
-
-    // TODO: figure out why this is needed for frontend's deleteObjects to work
-    await test.step('Enter sketch edit mode and exit it', async () => {
-      await expect(page.getByText('Building feature tree')).not.toBeVisible({
-        timeout: 10000,
-      })
-      const solveSketchOperation = await toolbar.getFeatureTreeOperation(
-        'sketch001',
-        0
-      )
-      await solveSketchOperation.dblclick()
-      await page.waitForTimeout(1000)
-      await expect(toolbar.exitSketchBtn).toBeEnabled()
-      await toolbar.exitSketchBtn.click()
-      await page.waitForTimeout(1000)
-      await expect(toolbar.startSketchBtn).toBeEnabled()
-    })
-
-    await test.step('Delete first constraint from feature tree and verify code updates', async () => {
-      const caret = await toolbar.getFeatureTreeSketchBlockGroupCaret(0)
-      await caret.click()
-      const op = await toolbar.getFeatureTreeOperation(
-        'Horizontal Constraint',
-        0
-      )
-      await op.click({ button: 'right' })
-      await page.getByRole('button', { name: 'Delete' }).click()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.not.toContain('horizontal(line1)')
-    })
-
-    await test.step('Delete second constraint from feature tree and verify code updates', async () => {
-      const caret = await toolbar.getFeatureTreeSketchBlockGroupCaret(0)
-      await caret.click()
-      const op = await toolbar.getFeatureTreeOperation(
-        'Coincident Constraint',
-        0
-      )
-      await op.click({ button: 'right' })
-      await page.getByRole('button', { name: 'Delete' }).click()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.not.toContain(
-        'coincident([line2.start, line1.end])'
-      )
-    })
-
-    await test.step('Delete sketch block from feature tree and verify code updates', async () => {
-      const op = await toolbar.getFeatureTreeOperation('sketch001', 0)
-      await op.click({ button: 'right' })
-      await page.getByRole('button', { name: 'Delete' }).click()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.not.toContain('sketch(on')
-    })
-  })
-
-  const square = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XZ) {
+  const square = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -2.05mm, var -1.99mm], end = [var 2.1mm, var -1.99mm])
   line2 = line(start = [var 2.1mm, var -1.99mm], end = [var 2.1mm, var 2.23mm])
   line3 = line(start = [var 2.1mm, var 2.23mm], end = [var -2.05mm, var 2.23mm])
@@ -1748,303 +2043,376 @@ sketch001 = sketch(on = XZ) {
 
   const squareInches = withDefaultLengthUnitInches(square)
 
-  test('can extrude sketch regions', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-  }) => {
-    const [clickCenter] = scene.makeMouseHelpers(0.5, 0.5, {
-      format: 'ratio',
-    })
-
-    await test.step('Set up scene with a closed sketch block', async () => {
-      await context.addInitScript(async (square) => {
-        localStorage.setItem('persistCode', square)
-      }, square)
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
-    })
-
-    await test.step('Extrude region by clicking center', async () => {
-      await toolbar.extrudeButton.click()
-      await clickCenter()
-      await cmdBar.expectState({
-        stage: 'arguments',
-        currentArgKey: 'sketches',
-        currentArgValue: '',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '',
-          Length: '5',
-        },
-        highlightedHeaderArg: 'Profiles',
+  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+    test(`can extrude sketch regions ${rendererTag}`, async ({
+      page,
+      homePage,
+      scene,
+      modelingDialog,
+      editor,
+      toolbar,
+    }) => {
+      await test.step('Set up scene with a closed sketch block', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', square)
+        )
+        await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
       })
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'arguments',
-        currentArgKey: 'length',
-        currentArgValue: '5',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '1 region',
-          Length: '5',
-        },
-        highlightedHeaderArg: 'length',
+
+      await test.step('Extrude region by clicking center', async () => {
+        // Keep the region clear of the modeling dialog on narrow scene panes.
+        await editor.closePane()
+        await toolbar.extrudeButton.click()
+        const [clickCenter] = await scene.makeSelectionHelpers({
+          kind: 'face',
+          index: 0,
+          stream: { x: 0.5, y: 0.5, format: 'ratio' },
+        })
+        await clickCenter()
+        await expect(modelingDialog.selection('Profiles')).toHaveText(
+          '1 region'
+        )
+        await modelingDialog.selection('Profiles').click()
+
+        await expect(modelingDialog.input('length')).toHaveText('5')
+
+        await expect(modelingDialog.submitButton).toBeEnabled()
+        await modelingDialog.submit()
       })
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'review',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '1 region',
-          Length: '5',
-        },
+
+      await test.step('Expect extrusion', async () => {
+        await scene.settled()
+        await editor.openPane()
+        await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
+        await editor.expectEditor.toContain(
+          'region(segments = [sketch001.line4, sketch001.line1])'
+        )
+        await editor.expectEditor.toContain(
+          'extrude001 = extrude(region001, length = 5)'
+        )
+        await expect(
+          page.locator('.cm-lint-marker-error').first()
+        ).not.toBeInViewport()
       })
-      await cmdBar.submit()
-    })
 
-    await test.step('Expect extrusion', async () => {
-      await scene.settled(cmdBar)
-      await editor.expectEditor.toContain(
-        'region(point = [0.025mm, -1.9875mm], sketch = sketch001)'
-      )
-      await editor.expectEditor.toContain(
-        'extrude001 = extrude(region001, length = 5)'
-      )
-      await expect(
-        page.locator('.cm-lint-marker-error').first()
-      ).not.toBeInViewport()
-    })
-
-    await test.step('Delete extrude from feature tree', async () => {
-      await toolbar.openFeatureTreePane()
-      const extrudeOp = toolbar.featureTreePane
-        .getByRole('button', { name: /^(Extrude|extrude001)$/ })
-        .first()
-      await expect(extrudeOp).toBeVisible()
-      await extrudeOp.click({ button: 'right' })
-      await page.getByRole('button', { name: 'Delete' }).click()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.not.toContain('extrude(')
-    })
-
-    await test.step('Delete region from feature tree and expect original code', async () => {
-      await toolbar.openFeatureTreePane()
-      const regionOp = toolbar.featureTreePane
-        .getByRole('button', { name: /^(Region|region001)$/ })
-        .first()
-      await expect(regionOp).toBeVisible()
-      await regionOp.click({ button: 'right' })
-      await page.getByRole('button', { name: 'Delete' }).click()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.not.toContain('region(')
-      await editor.expectEditor.toContain(square, { shouldNormalise: true })
-    })
-  })
-
-  test('can extrude sketch regions with defaultLengthUnit = inches', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-  }) => {
-    const [clickCenter] = scene.makeMouseHelpers(0.5, 0.5, {
-      format: 'ratio',
-    })
-
-    await test.step('Set up scene with a closed sketch block in inches', async () => {
-      await context.addInitScript(async (code) => {
-        localStorage.setItem('persistCode', code)
-      }, squareInches)
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-      await editor.expectEditor.toContain('@settings(defaultLengthUnit = in')
-      await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
-    })
-
-    await test.step('Extrude region by clicking center', async () => {
-      await toolbar.extrudeButton.click()
-      await clickCenter()
-      await cmdBar.expectState({
-        stage: 'arguments',
-        currentArgKey: 'sketches',
-        currentArgValue: '',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '',
-          Length: '5',
-        },
-        highlightedHeaderArg: 'Profiles',
+      await test.step('Remove extrude from feature tree', async () => {
+        await toolbar.openFeatureTreePane()
+        const extrudeOp = toolbar.featureTreePane
+          .getByRole('button', { name: /^(Extrude|extrude001)$/ })
+          .first()
+        await expect(extrudeOp).toBeVisible()
+        await toolbar.removeFeatureTreeOperation(extrudeOp)
+        await scene.settled()
+        await editor.expectEditor.not.toContain('extrude(')
       })
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'arguments',
-        currentArgKey: 'length',
-        currentArgValue: '5',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '1 region',
-          Length: '5',
-        },
-        highlightedHeaderArg: 'length',
+
+      await test.step('Remove region from feature tree and expect original code', async () => {
+        await toolbar.openFeatureTreePane()
+        const regionOp = toolbar.featureTreePane
+          .getByRole('button', { name: /^(Region|region001)$/ })
+          .first()
+        await expect(regionOp).toBeVisible()
+        await toolbar.removeFeatureTreeOperation(regionOp)
+        await scene.settled()
+        await editor.expectEditor.not.toContain('region(')
+        await editor.expectEditor.toContain(square, { shouldNormalise: true })
       })
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'review',
-        commandName: 'Extrude',
-        headerArguments: {
-          Profiles: '1 region',
-          Length: '5',
-        },
-      })
-      await cmdBar.submit()
     })
 
-    await test.step('Expect extrusion uses inches for region point', async () => {
-      await scene.settled(cmdBar)
-      await editor.expectEditor.toContain(
-        'region(point = [0.0009843in, -0.078248in], sketch = sketch001)'
-      )
-      await editor.expectEditor.toContain(
-        'extrude001 = extrude(region001, length = 5)'
-      )
-      await expect(
-        page.locator('.cm-lint-marker-error').first()
-      ).not.toBeInViewport()
-    })
-  })
+    test(`can extrude sketch regions with defaultLengthUnit = inches ${rendererTag}`, async ({
+      page,
+      homePage,
+      scene,
+      modelingDialog,
+      editor,
+      toolbar,
+    }) => {
+      await test.step('Set up scene with a closed sketch block in inches', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', squareInches)
+        )
+        await editor.expectEditor.toContain('@settings(defaultLengthUnit = in')
+        await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
+      })
 
-  test('can sketch on extrude cap', async ({
-    page,
-    context,
-    homePage,
-    scene,
-    cmdBar,
-    editor,
-    toolbar,
-    tronApp,
-  }) => {
-    const code = `${square}
+      await test.step('Extrude region by clicking center', async () => {
+        // Keep the region clear of the modeling dialog on narrow scene panes.
+        await editor.closePane()
+        await toolbar.extrudeButton.click()
+        const [clickCenter] = await scene.makeSelectionHelpers({
+          kind: 'face',
+          index: 0,
+          stream: { x: 0.5, y: 0.5, format: 'ratio' },
+        })
+        await clickCenter()
+        await expect(modelingDialog.selection('Profiles')).toHaveText(
+          '1 region'
+        )
+        await modelingDialog.selection('Profiles').click()
+
+        await expect(modelingDialog.input('length')).toHaveText('5')
+
+        await expect(modelingDialog.submitButton).toBeEnabled()
+        await modelingDialog.submit()
+      })
+
+      await test.step('Expect extrusion with inches as the default unit', async () => {
+        await scene.settled()
+        await editor.openPane()
+        await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
+        await editor.expectEditor.toContain(
+          'region(segments = [sketch001.line4, sketch001.line1])'
+        )
+        await editor.expectEditor.toContain(
+          'extrude001 = extrude(region001, length = 5)'
+        )
+        await expect(
+          page.locator('.cm-lint-marker-error').first()
+        ).not.toBeInViewport()
+      })
+    })
+  }
+
+  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+    test(`can sketch on extrude cap ${rendererTag}`, async ({
+      page,
+      homePage,
+      scene,
+      cmdBar,
+      editor,
+      toolbar,
+    }) => {
+      const code = `${square}
+hidden001 = hide(sketch001)
 region001 = region(point = [0.025mm, -1.9875mm], sketch = sketch001)
 extrude001 = extrude(region001, length = 5)`
-    const [clickCenter] = scene.makeMouseHelpers(0.5, 0.5, {
-      format: 'ratio',
-    })
 
-    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
+      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 1000 })
+
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', code)
+        )
+        if (
+          await page.evaluate(() => window.engineCommandManager.geometryOnly)
+        ) {
+          // Frame the small body from its end-cap/top side before showing planes.
+          await scene.moveCameraTo(
+            { x: 7, y: -12, z: 7 },
+            { x: 0, y: -2.5, z: 0 }
+          )
+        } else {
+          await scene.moveCameraTo(
+            { x: 0, y: -25, z: 1 },
+            { x: 0, y: -2.5, z: 0 }
+          )
         }
-      )
+      })
 
-      await page.setBodyDimensions({ width: 1200, height: 1000 })
+      await test.step('Start sketch and click center face', async () => {
+        await toolbar.startSketchPlaneSelection()
+        const [clickCenter] = await scene.makeSelectionHelpers({
+          kind: 'face',
+          index: 2,
+          stream: { x: 0.5, y: 0.5, format: 'ratio' },
+        })
+        await clickCenter()
+      })
 
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
-    })
-
-    await test.step('Start sketch and click center face', async () => {
-      await toolbar.startSketchPlaneSelection()
-      await clickCenter()
-    })
-
-    await test.step('Expect sketch on end cap', async () => {
-      await expect(toolbar.exitSketchBtn).toBeEnabled()
-      await editor.expectEditor.toContain(
-        `
+      await test.step('Expect sketch on end cap', async () => {
+        await expect(toolbar.exitSketchBtn).toBeEnabled()
+        await editor.expectEditor.toContain(
+          `
         face001 = faceOf(extrude001, face = END)
         sketch002 = sketch(on = face001) {
         }`,
-        { shouldNormalise: true }
-      )
+          { shouldNormalise: true }
+        )
+      })
     })
-  })
 
-  test('can sketch on extrude wall', async ({
+    test(`can sketch on extrude wall ${rendererTag}`, async ({
+      page,
+      homePage,
+      scene,
+      cmdBar,
+      editor,
+      toolbar,
+    }) => {
+      const code = `sketch001 = startSketchOn(XZ)
+profile001 = startProfile(sketch001, at = [-2.05mm, -1.99mm])
+  |> line(endAbsolute = [2.1mm, -1.99mm], tag = $line1)
+  |> line(endAbsolute = [2.1mm, 2.23mm], tag = $line2)
+  |> line(endAbsolute = [-2.05mm, 2.23mm], tag = $line3)
+  |> close(tag = $line4)
+extrude001 = extrude(profile001, length = 5)`
+
+      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+        await page.setBodyDimensions({ width: 1200, height: 1000 })
+
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', code)
+        )
+        if (
+          await page.evaluate(() => window.engineCommandManager.geometryOnly)
+        ) {
+          // Frame the small body from its end-cap/top side before showing planes.
+          await scene.moveCameraTo(
+            { x: 7, y: -12, z: 7 },
+            { x: 0, y: -2.5, z: 0 }
+          )
+        } else {
+          await scene.moveCameraTo(
+            { x: 0, y: -20, z: 25 },
+            { x: 0, y: -2.5, z: 2.23 }
+          )
+        }
+      })
+
+      await test.step('Start sketch and click top face', async () => {
+        await toolbar.startSketchPlaneSelection()
+        const [clickAboveCenter] = await scene.makeSelectionHelpers({
+          kind: 'face',
+          index: 1,
+          stream: { x: 0.5, y: 0.5, format: 'ratio' },
+        })
+        await clickAboveCenter()
+      })
+
+      await test.step('Expect sketch on wall', async () => {
+        await expect(toolbar.exitSketchBtn).toBeEnabled()
+        await editor.expectEditor.toContain(
+          `
+        sketch002 = sketch(on = faceOf(extrude001, face = line3)) {
+        }`,
+          { shouldNormalise: true }
+        )
+      })
+    })
+  }
+
+  test('starts a sketch block on an extruded sketch-block wall', async ({
     page,
-    context,
     homePage,
     scene,
     cmdBar,
     editor,
     toolbar,
-    tronApp,
   }) => {
-    const code = `${square}
-region001 = region(point = [0.025mm, -1.9875mm], sketch = sketch001)
-extrude001 = extrude(region001, length = 5)`
-    const [clickAboveCenter] = scene.makeMouseHelpers(0.5, 0.35, {
+    const code = `@settings(defaultLengthUnit = mm)
+
+sketch001 = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [30, 0])
+  right = line(start = [30, 0], end = [30, 20])
+  top = line(start = [30, 20], end = [0, 20])
+  left = line(start = [0, 20], end = [0, 0])
+}
+region001 = region(point = [15, 10], sketch = sketch001)
+body001 = extrude(region001, length = 12, tagEnd = $endCap)
+hide(sketch001)`
+
+    await page.setBodyDimensions({ width: 1200, height: 800 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+    await editor.expectEditor.toContain('body001 = extrude')
+    await scene.moveCameraTo(
+      { x: 43.8, y: -79.54, z: 9.08 },
+      { x: 15, y: 0, z: 6 }
+    )
+
+    const [clickWall] = scene.makeMouseHelpers(0.5373, 0.4864, {
       format: 'ratio',
     })
+    await toolbar.startSketchPlaneSelection()
+    await expect(
+      page.getByText('Select a plane or face to start sketching.')
+    ).toBeVisible()
+    await toolbar.openFeatureTreePane()
+    await toolbar.getDefaultPlaneVisibilityButton('XZ').locator('..').hover()
+    await toolbar.getDefaultPlaneVisibilityButton('XZ').click()
+    await expect(
+      toolbar
+        .getDefaultPlaneVisibilityButton('XZ')
+        .locator('[aria-label="eye crossed out"]')
+    ).toBeVisible()
+    await clickWall()
 
-    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-      if (tronApp) {
-        await tronApp.cleanProjectDir({
-          modeling: {
-            use_sketch_solve_mode: true,
-          },
-        })
-      }
-      await context.addInitScript(
-        async ({ code, settingsKey, settingsToml }) => {
-          localStorage.setItem('persistCode', code)
-          if (settingsToml) {
-            localStorage.setItem(settingsKey, settingsToml)
-          }
-        },
-        {
-          code,
-          settingsKey: TEST_SETTINGS_KEY,
-          settingsToml: userSettingsToml,
-        }
-      )
+    await expect(toolbar.exitSketchBtn).toBeEnabled()
+    await editor.expectEditor.toContain(
+      'face001 = faceOf(body001, face = region001.tags.bottom)'
+    )
+    await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
+  })
 
-      await page.setBodyDimensions({ width: 1200, height: 1000 })
+  test('starts and re-edits a sketch on a chamfer face', async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const code = `@settings(defaultLengthUnit = mm)
 
-      await homePage.goToModelingScene()
-      await scene.settled(cmdBar)
+sketch001 = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [30, 0])
+  right = line(start = [30, 0], end = [30, 20])
+  top = line(start = [30, 20], end = [0, 20])
+  left = line(start = [0, 20], end = [0, 0])
+}
+region001 = region(point = [15, 10], sketch = sketch001)
+body001 = extrude(region001, length = 12, tagEnd = $endCap)
+chamfer001 = chamfer(
+  body001,
+  edges = [{ sideFaces = [region001.tags.bottom, endCap] }],
+  length = 3,
+)
+hide(sketch001)`
+
+    await page.setBodyDimensions({ width: 1200, height: 800 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+    await editor.closePane()
+    await scene.moveCameraTo(
+      { x: 39.68, y: -7.24, z: 19.4 },
+      { x: 15, y: 10, z: 6 }
+    )
+
+    await toolbar.startSketchPlaneSelection()
+    await expect(
+      page.getByText('Select a plane or face to start sketching.')
+    ).toBeVisible()
+    await toolbar.openFeatureTreePane()
+    await toolbar.getDefaultPlaneVisibilityButton('XZ').locator('..').hover()
+    await toolbar.getDefaultPlaneVisibilityButton('XZ').click()
+    await expect(
+      toolbar
+        .getDefaultPlaneVisibilityButton('XZ')
+        .locator('[aria-label="eye crossed out"]')
+    ).toBeVisible()
+    const [clickChamferFace] = scene.makeMouseHelpers(0.3456, 0.4701, {
+      format: 'ratio',
     })
+    await clickChamferFace()
 
-    await test.step('Start sketch and click top face', async () => {
-      await toolbar.startSketchPlaneSelection()
-      await clickAboveCenter()
-    })
-
-    await test.step('Expect sketch on wall', async () => {
-      await expect(toolbar.exitSketchBtn).toBeEnabled()
-      await editor.expectEditor.toContain(
-        `
-        face001 = faceOf(extrude001, face = region001.tags.line4)
-        sketch002 = sketch(on = face001){
-        }`,
-        { shouldNormalise: true }
-      )
-    })
+    await expect(toolbar.exitSketchBtn).toBeEnabled()
+    await editor.expectEditor.toContain('tag = $')
+    await editor.expectEditor.toContain(
+      'sketch002 = sketch(on = faceOf(chamfer001, face = chamferFace01))'
+    )
+    await toolbar.exitSketch()
+    await toolbar.editSketch(1)
   })
 })

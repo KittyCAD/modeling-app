@@ -1,20 +1,21 @@
 // @ts-ignore: No types available
 import { lezer } from '@lezer/generator/rollup'
-import vitePluginEslint from '@nabla/vite-plugin-eslint'
 import viteJsPluginReact from '@vitejs/plugin-react'
-import type { ConfigEnv, UserConfig as ViteUserConfig } from 'vite'
+import type { ConfigEnv, UserConfig } from 'vite'
 import { mergeConfig } from 'vite'
-import { defineConfig } from 'vitest/config'
 import vitePluginPackageVersion from 'vite-plugin-package-version'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
+import { defineConfig } from 'vitest/config'
 import { configDefaults } from 'vitest/config'
 
 import {
   external,
   getBuildConfig,
   getBuildDefine,
+  ignoredWatchPathGlobs,
   pluginHotRestart,
 } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
@@ -26,13 +27,7 @@ export default defineConfig((env) => {
       open: true,
       port: 3000,
       watch: {
-        ignored: [
-          '**/target/**',
-          '**/dist/**',
-          '**/build/**',
-          '**/test-results/**',
-          '**/playwright-report/**',
-        ],
+        ignored: ignoredWatchPathGlobs,
       },
     },
     test: {
@@ -85,6 +80,7 @@ export default defineConfig((env) => {
       },
     },
     plugins: [
+      wasmFactory(),
       pluginHotRestart('restart'),
       viteJsPluginReact({
         babel: {
@@ -92,12 +88,11 @@ export default defineConfig((env) => {
         },
       }),
       viteTsconfigPaths(),
-      vitePluginEslint(),
       vitePluginPackageVersion(),
       lezer(),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
     define,
   }

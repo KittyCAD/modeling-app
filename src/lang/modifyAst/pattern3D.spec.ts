@@ -1,65 +1,36 @@
-import {
-  type Artifact,
-  assertParse,
-  type CodeRef,
-  recast,
-} from '@src/lang/wasm'
-import { err } from '@src/lib/trap'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import type RustContext from '@src/lib/rustContext'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   addPatternCircular3D,
   addPatternLinear3D,
 } from '@src/lang/modifyAst/pattern3D'
+import { artifactToEntityRef } from '@src/lang/queryAst'
+import {
+  type Artifact,
+  type ArtifactGraph,
+  type CodeRef,
+  recast,
+} from '@src/lang/wasm'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
+import type RustContext from '@src/lib/rustContext'
+import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
+import { err } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
-
-async function getAstAndArtifactGraph(
-  code: string,
-  instance: ModuleType,
-  kclManager: KclManager
-) {
-  const ast = assertParse(code, instance)
-  await kclManager.executeAst({ ast })
-  const {
-    artifactGraph,
-    execState: { operations },
-    variables,
-  } = kclManager
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  return { ast, artifactGraph, operations, variables }
-}
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 async function getKclCommandValue(value: string, rustContext: RustContext) {
   const allowArrays = value.trim().startsWith('[')
@@ -76,15 +47,23 @@ async function getKclCommandValue(value: string, rustContext: RustContext) {
 
 describe('pattern3D.test.ts', () => {
   function createSelectionFromPathArtifact(
-    artifacts: (Artifact & { codeRef: CodeRef })[]
+    artifacts: (Artifact & { codeRef: CodeRef })[],
+    artifactGraph: ArtifactGraph
   ): Selections {
-    const graphSelections = artifacts.map(
-      (artifact) =>
-        ({
-          codeRef: artifact.codeRef,
-          artifact,
-        }) as Selection
-    )
+    const graphSelections = artifacts.map((artifact) => {
+      let id: string | undefined
+      for (const [k, a] of artifactGraph) {
+        if (a === artifact) {
+          id = k
+          break
+        }
+      }
+      return {
+        entityRef:
+          id != null ? artifactToEntityRef(artifact.type, id) : undefined,
+        codeRef: artifact.codeRef,
+      }
+    })
     return {
       graphSelections,
       otherSelections: [],
@@ -108,7 +87,7 @@ describe('pattern3D.test.ts', () => {
     if (artifacts.length === 0) {
       throw new Error('Sweep artifact not found in the graph')
     }
-    const selections = createSelectionFromPathArtifact(artifacts)
+    const selections = createSelectionFromPathArtifact(artifacts, artifactGraph)
     return { ast, selections, artifactGraph }
   }
 

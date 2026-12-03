@@ -1,8 +1,12 @@
 import type { MachinesListing } from 'components/MachineManagerProvider'
 import 'electron'
-import type fs from 'node:fs/promises'
 import type { Stats } from 'fs'
+import type { StatOptions } from '@src/lib/fs-zds/interface'
+import type fs from 'node:fs/promises'
 import type path from 'path'
+import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
+import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
 import type { WebContentSendPayload } from 'menu/channels'
 import type { ZooLabel } from 'menu/roles'
@@ -15,6 +19,11 @@ declare module 'electron' {
 }
 
 type EnvFn = (value?: string) => string
+
+export type DeviceFlowAuthorization = {
+  userCode: string
+  verificationUri: string
+}
 
 export type StepFallbackInput = 'blank' | 'kangaroo_partial' | 'search_pending'
 export type StepCreditRequest = {
@@ -53,39 +62,43 @@ export interface IElectronAPI {
     >
     cancel: (id: string) => Promise<void>
   }
+  drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
+  onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>
   open: typeof dialog.showOpenDialog
   save: typeof dialog.showSaveDialog
   openExternal: typeof shell.openExternal
   openInNewWindow: (name: string) => void
-  takeElectronWindowScreenshot: ({
-    width,
-    height,
-  }: {
-    width: number
-    height: number
-  }) => Promise<string>
   showInFolder: typeof shell.showItemInFolder
+  pluginIpc: {
+    invoke: <T>(channel: PluginIpcChannel, payload?: unknown) => Promise<T>
+    syncActivePlugins: (pluginIds: readonly string[]) => Promise<void>
+  }
   /** Require to be called first before {@link loginWithDeviceFlow} */
-  startDeviceFlow: (host: string) => Promise<string>
+  startDeviceFlow: (host: string) => Promise<DeviceFlowAuthorization>
   /** Registered by first calling {@link startDeviceFlow}, which sets up the device flow handle */
   loginWithDeviceFlow: () => Promise<string>
+  cancelDeviceFlow: () => Promise<void>
   platform: typeof process.env.platform
   arch: typeof process.env.arch
   version: typeof process.env.version
   watchFileOn: (
     path: string,
     key: string,
-    callback: (eventType: string, path: string) => void
+    callback: (eventType: string, path: string) => void,
+    options?: { depth?: number }
   ) => void
   readFile: typeof fs.readFile
+  readFileBounded: (path: string, maxBytes: number) => Promise<Uint8Array>
   watchFileOff: (path: string, key: string) => void
   writeFile: (path: string, data: string | Uint8Array) => Promise<undefined>
   readdir: (path: string) => Promise<string[]>
-  getPath: (name: 'appData' | 'documents' | 'userData') => Promise<string>
+  getPath: (
+    name: 'appData' | 'documents' | 'home' | 'userData'
+  ) => Promise<string>
   rm: typeof fs.rm
   access: typeof fs.access
-  stat: (path: string) => Promise<Stats>
+  stat: (path: string, options?: StatOptions) => Promise<Stats>
   statIsDirectory: (path: string) => Promise<boolean>
   canReadWriteDirectory: (
     path: string
@@ -98,7 +111,7 @@ export interface IElectronAPI {
   move: (
     source: string | URL,
     destination: string | URL
-  ) => Promise<void | Error>
+  ) => Promise<undefined | Error>
   rename: (prev: string, next: string) => Promise<undefined>
   packageJson: {
     name: string
@@ -126,7 +139,10 @@ export interface IElectronAPI {
   onUpdateChecking: (callback: () => void) => Electron.IpcRenderer
   onUpdateNotAvailable: (callback: () => void) => Electron.IpcRenderer
   onUpdateDownloadStart: (
-    callback: (value: { version: string }) => void
+    callback: (value: AutoUpdateDownloadProgress) => void
+  ) => Electron.IpcRenderer
+  onUpdateDownloadProgress: (
+    callback: (value: AutoUpdateDownloadProgress) => void
   ) => Electron.IpcRenderer
   onUpdateDownloaded: (
     callback: (value: { version: string; releaseNotes: string }) => void
@@ -138,6 +154,7 @@ export interface IElectronAPI {
   getAppTestProperty: (propertyName: string) => any
 
   // Helper functions to create application Menus
+  createEditorPageMenu: () => Promise<void>
   createHomePageMenu: () => Promise<any>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>

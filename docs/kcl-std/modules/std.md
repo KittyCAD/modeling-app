@@ -7,29 +7,36 @@ layout: manual
 
 The KCL standard library 
 
-Contains frequently used constants, functions for interacting with the KittyCAD servers to create sketches and geometry, and utility functions. 
+Contains frequently used constants, functions for interacting with the KittyCAD servers to
+create sketches and geometry, and utility functions.
 
-The standard library is organised into modules (listed below), but most things are always available in KCL programs. 
+The standard library is organised into modules (listed below), but most things are always available
+in KCL programs.
 
-You might also want the [KCL language reference](/docs/kcl-lang) or the [KCL guide](https://zoo.dev/docs/kcl-book/intro.html). 
+You might also want the [KCL language reference](/docs/kcl-lang) or the [KCL guide](https://zoo.dev/docs/kcl-book/intro.html).
+
 
 ## Modules
 
 * [`appearance::appearance`](/docs/kcl-std/modules/std-appearance)
 * [`array`](/docs/kcl-std/modules/std-array)
+* [`drawing::drawing`](/docs/kcl-std/modules/std-drawing)
 * [`gdt::gdt`](/docs/kcl-std/modules/std-gdt)
+* [`gear::gear`](/docs/kcl-std/modules/std-gear)
 * [`hole::hole`](/docs/kcl-std/modules/std-hole)
 * [`math`](/docs/kcl-std/modules/std-math)
 * [`runtime`](/docs/kcl-std/modules/std-runtime)
 * [`sketch`](/docs/kcl-std/modules/std-sketch)
 * [`solid`](/docs/kcl-std/modules/std-solid)
-* [`solver::solver`](/docs/kcl-std/modules/std-solver)
+* [`solver`](/docs/kcl-std/modules/std-solver)
+* [`string::string`](/docs/kcl-std/modules/std-string)
 * [`sweep::sweep`](/docs/kcl-std/modules/std-sweep)
 * [`transform`](/docs/kcl-std/modules/std-transform)
 * [`turns::turns`](/docs/kcl-std/modules/std-turns)
 * [`types`](/docs/kcl-std/modules/std-types)
 * [`units::units`](/docs/kcl-std/modules/std-units)
 * [`vector::vector`](/docs/kcl-std/modules/std-vector)
+* [`view::view`](/docs/kcl-std/modules/std-view)
 
 ## Functions and constants
 
@@ -52,6 +59,7 @@ You might also want the [KCL language reference](/docs/kcl-lang) or the [KCL gui
 * [`clone`](/docs/kcl-std/functions/std-clone)
 * [`edgeId`](/docs/kcl-std/functions/std-edgeId)
 * [`faceId`](/docs/kcl-std/functions/std-faceId)
+* [`fail`](/docs/kcl-std/functions/std-fail)
 * [`helix`](/docs/kcl-std/functions/std-helix)
 * [`offsetPlane`](/docs/kcl-std/functions/std-offsetPlane)
 

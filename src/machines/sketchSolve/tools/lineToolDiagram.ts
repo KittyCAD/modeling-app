@@ -11,6 +11,8 @@ import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { roundOff } from '@src/lib/utils'
 import {
+  isArcSegment,
+  isConstraint,
   isLineSegment,
   isPointSegment,
   pointToCoords2d,
@@ -25,11 +27,16 @@ import type {
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
   type SnapTarget,
+  applyConstraintsForSnapTarget,
   getCoincidentSegmentsForSnapTarget,
-  getConstraintForSnapTarget,
 } from '@src/machines/sketchSolve/snapping'
+import type {
+  DraftEntities,
+  DraftLineConstraintPlan,
+} from '@src/machines/sketchSolve/tools/draftLineConstraint'
 import {
   type CONFIRMING_DIMENSIONS,
+  type CONSTRAINING_DRAFT_LINE,
   type TOOL_ID,
   type ToolContext,
   type ToolEvents,
@@ -37,6 +44,7 @@ import {
   addPointListener,
   animateDraftSegmentListener,
   removePointListener,
+  sendDraftConstraintOutcomeToParent,
   sendResultToParent,
   sendStoredResultToParent,
   storePendingSketchOutcome,
@@ -48,6 +56,9 @@ export const toolId: typeof TOOL_ID = 'Line tool'
 
 export const confirmingDimensions: typeof CONFIRMING_DIMENSIONS =
   'Confirming dimensions'
+
+export const constrainingDraftLine: typeof CONSTRAINING_DRAFT_LINE =
+  'Constraining draft line'
 
 export const machine = setup({
   types: {
@@ -65,6 +76,8 @@ export const machine = setup({
     'add next draft line listener': addNextDraftLineListener,
     'remove point listener': removePointListener,
     'send result to parent': assign(sendResultToParent),
+    'send draft constraint outcome to parent':
+      sendDraftConstraintOutcomeToParent,
     'toast sketch solve error': ({ event }) => {
       toastSketchSolveError(event)
     },
@@ -120,6 +133,7 @@ export const machine = setup({
           }
 
           const settings = jsAppSettings(rustContext.settingsActor)
+          await rustContext.prepareForSketchInsertion()
           const result = await rustContext.addSegment(
             0, // version - TODO: Get this from actual context
             sketchId, // sketchId from context
@@ -142,21 +156,17 @@ export const machine = setup({
             }
           }
 
-          const snapConstraint = getConstraintForSnapTarget(
-            startPointId,
-            snapTarget,
-            units
-          )
-          if (snapConstraint === null) {
+          const snapResult = await applyConstraintsForSnapTarget({
+            segmentId: startPointId,
+            target: snapTarget,
+            rustContext,
+            sketchId,
+            settings,
+          })
+          if (snapResult.result === null) {
             return result
           }
-
-          const snapResult = await rustContext.addConstraint(
-            0,
-            sketchId,
-            snapConstraint,
-            settings
-          )
+          const appliedSnapResult = snapResult.result
 
           const segmentIds = result.sceneGraphDelta.new_objects.filter(
             (objId) => {
@@ -164,20 +174,19 @@ export const machine = setup({
               return obj?.kind.type === 'Segment'
             }
           )
-          const constraintIds = snapResult.sceneGraphDelta.new_objects.filter(
-            (objId) => {
-              const obj = snapResult.sceneGraphDelta.new_graph.objects[objId]
-              return obj?.kind.type === 'Constraint'
-            }
-          )
+          const constraintIds = snapResult.newObjectIds.filter((objId) => {
+            const obj =
+              appliedSnapResult.sceneGraphDelta.new_graph.objects[objId]
+            return obj?.kind.type === 'Constraint'
+          })
 
           return {
-            kclSource: snapResult.kclSource,
+            kclSource: appliedSnapResult.kclSource,
             sceneGraphDelta: {
-              ...snapResult.sceneGraphDelta,
+              ...appliedSnapResult.sceneGraphDelta,
               new_objects: [
                 ...result.sceneGraphDelta.new_objects,
-                ...snapResult.sceneGraphDelta.new_objects,
+                ...snapResult.newObjectIds,
               ],
             },
             newlyAddedEntities: {
@@ -265,24 +274,57 @@ export const machine = setup({
           let latestCheckpointId = result.checkpointId
           let snapConstraintNewObjects: Array<number> = []
 
-          const snapConstraint = getConstraintForSnapTarget(
-            id,
-            snapTarget,
-            units
-          )
-          if (snapConstraint !== null) {
-            const snapResult = await rustContext.addConstraint(
-              0,
-              sketchId,
-              snapConstraint,
-              settings,
-              true
-            )
-            latestKclSource = snapResult.kclSource
-            latestSceneGraphDelta = snapResult.sceneGraphDelta
-            latestCheckpointId = snapResult.checkpointId
-            snapConstraintNewObjects = snapResult.sceneGraphDelta.new_objects
+          const snapResult = await applyConstraintsForSnapTarget({
+            segmentId: id,
+            target: snapTarget,
+            rustContext,
+            sketchId,
+            settings,
+            createCheckpoint: true,
+          })
+          if (snapResult.result !== null) {
+            latestKclSource = snapResult.result.kclSource
+            latestSceneGraphDelta = snapResult.result.sceneGraphDelta
+            latestCheckpointId = snapResult.result.checkpointId
+            snapConstraintNewObjects = snapResult.newObjectIds
           }
+
+          // Stop chaining lines when snapping to a point that is an end point of a line/arc
+          const hasNewCoincidentSnapConstraintToNonOriginPoint =
+            snapTarget?.type === 'point' &&
+            snapConstraintNewObjects.some((objId) => {
+              const obj = latestSceneGraphDelta.new_graph.objects[objId]
+
+              // First make sure this is a new coincident constraint
+              if (
+                isConstraint(obj, 'Coincident') &&
+                obj.kind.constraint.segments.includes(snapTarget.id)
+              ) {
+                // Then check the snapped point is at the end of a line or arc
+                const point =
+                  latestSceneGraphDelta.new_graph.objects[snapTarget.id]
+                if (isPointSegment(point)) {
+                  const owner = point.kind.segment.owner
+                    ? latestSceneGraphDelta.new_graph.objects[
+                        point.kind.segment.owner
+                      ]
+                    : null
+                  if (isLineSegment(owner) || isArcSegment(owner)) {
+                    if (
+                      owner.kind.segment.start === snapTarget.id ||
+                      owner.kind.segment.end === snapTarget.id
+                    ) {
+                      return true
+                    }
+                  }
+                }
+              }
+
+              // return (
+              //   isConstraint(obj, 'Coincident') &&
+              //   obj.kind.constraint.segments.includes(snapTarget.id)
+              // )
+            })
 
           return {
             kclSource: latestKclSource,
@@ -295,12 +337,90 @@ export const machine = setup({
             },
             checkpointId: latestCheckpointId,
             lastPointId:
-              snapConstraint === null && isDoubleClick !== true
+              !hasNewCoincidentSnapConstraintToNonOriginPoint &&
+              isDoubleClick !== true
                 ? id
                 : undefined,
           }
         } catch (error) {
           console.error('Failed to add point segment:', error)
+          return {
+            error: error instanceof Error ? error.message : 'Unknown error',
+          }
+        }
+      }
+    ),
+    constrainDraftLine: fromPromise(
+      async ({
+        input,
+      }: {
+        input: {
+          plan: DraftLineConstraintPlan
+          draftEntities: DraftEntities
+          rustContext: RustContext
+          sketchId: number
+        }
+      }): Promise<
+        | {
+            kclSource: SourceDelta
+            sceneGraphDelta: SceneGraphDelta
+            draftEntities: DraftEntities
+          }
+        | {
+            error: string
+          }
+      > => {
+        const { plan, draftEntities, rustContext, sketchId } = input
+        const settings = jsAppSettings(rustContext.settingsActor)
+
+        try {
+          let result = null
+          if (plan.deleteConstraintIds.length > 0) {
+            result = await rustContext.deleteObjects(
+              0,
+              sketchId,
+              plan.deleteConstraintIds,
+              [],
+              settings
+            )
+          }
+
+          let addedConstraintId: number | undefined
+          if (plan.constraint) {
+            const addResult = await rustContext.addConstraint(
+              0,
+              sketchId,
+              plan.constraint,
+              settings
+            )
+            addedConstraintId = addResult.sceneGraphDelta.new_objects.find(
+              (objId) =>
+                isConstraint(addResult.sceneGraphDelta.new_graph.objects[objId])
+            )
+            result = addResult
+          }
+
+          if (!result) {
+            return { error: 'No constraint change to apply to draft line.' }
+          }
+
+          const constraintIds = draftEntities.constraintIds.filter(
+            (id) => !plan.deleteConstraintIds.includes(id)
+          )
+          if (addedConstraintId !== undefined) {
+            constraintIds.push(addedConstraintId)
+          }
+
+          return {
+            kclSource: result.kclSource,
+            sceneGraphDelta: result.sceneGraphDelta,
+            draftEntities: {
+              segmentIds: draftEntities.segmentIds,
+              constraintIds,
+            },
+          }
+        } catch (error) {
+          console.error('Failed to constrain draft line:', error)
           return {
             error: error instanceof Error ? error.message : 'Unknown error',
           }
@@ -377,6 +497,7 @@ export const machine = setup({
             },
           }
 
+          await rustContext.prepareForSketchInsertion()
           const chainResult = await rustContext.chainSegment(
             0,
             sketchId,
@@ -650,6 +771,7 @@ export const machine = setup({
     ShowDraftLine: {
       on: {
         'add point': 'Confirming dimensions',
+        'constrain draft segment': constrainingDraftLine,
         unequip: {
           target: 'delete draft entities on unequip',
           actions: assign({
@@ -668,6 +790,37 @@ export const machine = setup({
 
       entry: 'animate draft segment listener',
       exit: 'remove point listener', // Stop the onMove listener when leaving this state
+    },
+    [constrainingDraftLine]: {
+      invoke: {
+        src: 'constrainDraftLine',
+        input: ({ event, context }) => {
+          assertEvent(event, 'constrain draft segment')
+          return {
+            plan: event.data.plan,
+            draftEntities: event.data.draftEntities,
+            rustContext: context.rustContext,
+            sketchId: context.sketchId,
+          }
+        },
+        onDone: [
+          {
+            guard: 'invoke output has error',
+            target: 'ShowDraftLine',
+            actions: 'toast sketch solve error',
+          },
+          {
+            target: 'ShowDraftLine',
+            actions: 'send draft constraint outcome to parent',
+          },
+        ],
+        onError: {
+          target: 'ShowDraftLine',
+          actions: 'toast sketch solve error',
+        },
+      },
+      description:
+        'Applies, swaps, or removes a horizontal/vertical constraint on the draft line, then returns to rubber-banding.',
     },
     'delete draft entities on unequip': {
       entry: ({ self }) => {

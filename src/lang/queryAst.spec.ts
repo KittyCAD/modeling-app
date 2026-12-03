@@ -1,8 +1,10 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Name } from '@rust/kcl-lib/bindings/Name'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 
-import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
+import type { Artifact, Plane } from '@rust/kcl-lib/bindings/Artifact'
 import { ARG_END_ABSOLUTE } from '@src/lang/constants'
 import {
   createArrayExpression,
@@ -11,19 +13,24 @@ import {
   createPipeSubstitution,
 } from '@src/lang/create'
 import {
+  artifactToEntityRef,
   doesSceneHaveExtrudedSketch,
   doesSceneHaveSweepableSketch,
   findAllPreviousVariables,
+  findOperationForArtifact,
   findOperationPlaneArtifact,
   findUsesOfTagInPipe,
   getNodeFromPath,
+  getOwningSweepForEdgeCut,
   getSelectedPlaneAsNode,
   getSelectedPlaneId,
+  getSelectedSketchTarget,
   getVariableExprsFromSelection,
   hasSketchPipeBeenExtruded,
   isCursorInFunctionDefinition,
   isNodeSafeToReplace,
   isOffsetPlane,
+  resolveToCodeRef,
   retrieveSelectionsFromOpArg,
   traverse,
 } from '@src/lang/queryAst'
@@ -31,49 +38,42 @@ import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { addCallExpressionsToPipe, addCloseToPipe } from '@src/lang/std/sketch'
 import { topLevelRange } from '@src/lang/util'
-import type { Identifier, PathToNode } from '@src/lang/wasm'
-import { assertParse, recast } from '@src/lang/wasm'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  ArtifactGraph,
+  Identifier,
+  PathToNode,
+  SourceRange,
+} from '@src/lang/wasm'
+import {
+  assertParse,
+  defaultNodePath,
+  getAllOperations,
+  recast,
+} from '@src/lang/wasm'
 import {
   enginelessExecutor,
   getAstAndArtifactGraph,
 } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type RustContext from '@src/lib/rustContext'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
 import type { KclManager } from '@src/lang/KclManager'
+import type RustContext from '@src/lib/rustContext'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('findAllPreviousVariables', () => {
   it('should find all previous variables', async () => {
@@ -106,8 +106,10 @@ variableBelowShouldNotBeIncluded = 3
     )
     const defaultTy = {
       type: 'Default',
-      angle: 'degrees',
-      len: 'mm',
+      value: {
+        angle: 'degrees',
+        len: 'mm',
+      },
     }
     expect(variables).toEqual([
       {
@@ -833,6 +835,45 @@ describe('Testing specific sketch getNodeFromPath workflow', () => {
 })
 
 describe('Testing findOperationArtifact', () => {
+  function range(start: number, end: number, moduleId = 0): SourceRange {
+    return [start, end, moduleId]
+  }
+
+  function gdtOperation(
+    sourceRange: SourceRange,
+    stdlibEntrySourceRange?: SourceRange
+  ): Operation {
+    const operation: Operation = {
+      type: 'StdLibCall',
+      name: 'gdt::flatness',
+      unlabeledArg: null,
+      labeledArgs: {},
+      nodePath: defaultNodePath(),
+      sourceRange,
+      isError: false,
+    }
+    if (stdlibEntrySourceRange) {
+      operation.stdlibEntrySourceRange = stdlibEntrySourceRange
+    }
+    return operation
+  }
+
+  function gdtAnnotationArtifact(
+    id: string,
+    sourceRange: SourceRange
+  ): Artifact {
+    return {
+      type: 'gdtAnnotation',
+      id,
+      consumed: false,
+      codeRef: {
+        range: sourceRange,
+        nodePath: defaultNodePath(),
+        pathToNode: [],
+      },
+    }
+  }
+
   it('should find the correct artifact for a given operation', async () => {
     const code = `sketch001 = startSketchOn(XY)
   |> startProfile(at = [0, 0])
@@ -854,10 +895,10 @@ part001 = startSketchOn(plane001)
     const { operations, artifactGraph } = execState
 
     expect(operations).toBeTruthy()
-    expect(operations.length).toBeGreaterThan(0)
+    expect(getAllOperations(operations).length).toBeGreaterThan(0)
 
     // Find an offsetPlane operation
-    const offsetPlaneOp = operations.find(
+    const offsetPlaneOp = getAllOperations(operations).find(
       (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
     )
     expect(offsetPlaneOp).toBeTruthy()
@@ -874,6 +915,57 @@ part001 = startSketchOn(plane001)
       const operationNodePath = JSON.stringify(offsetPlaneOp.nodePath)
       expect(artifactNodePath).toBe(operationNodePath)
     }
+  })
+
+  it('resolves a GD&T annotation artifact contained by its source operation', () => {
+    const gdtRange = range(10, 80)
+    const operation = gdtOperation(gdtRange)
+    const artifact = gdtAnnotationArtifact('gdt-artifact', range(20, 70))
+
+    expect(
+      findOperationForArtifact({
+        artifact,
+        operations: [operation],
+      })
+    ).toBe(operation)
+  })
+
+  it('resolves a GD&T annotation artifact via stdlib entry range', () => {
+    const declarationRange = range(0, 90, 1)
+    const gdtRange = range(12, 89)
+    const operation = gdtOperation(declarationRange, gdtRange)
+    const artifact = gdtAnnotationArtifact('gdt-artifact', gdtRange)
+
+    expect(
+      findOperationForArtifact({
+        artifact,
+        operations: [operation],
+      })
+    ).toBe(operation)
+  })
+
+  it('does not resolve artifacts that do not point at an operation range', () => {
+    const operation = gdtOperation(range(10, 80))
+    const artifact = gdtAnnotationArtifact('gdt-artifact', range(90, 120))
+
+    expect(
+      findOperationForArtifact({
+        artifact,
+        operations: [operation],
+      })
+    ).toBeUndefined()
+  })
+
+  it('does not resolve artifacts in another module id', () => {
+    const operation = gdtOperation(range(10, 80))
+    const artifact = gdtAnnotationArtifact('gdt-artifact', range(10, 80, 1))
+
+    expect(
+      findOperationForArtifact({
+        artifact,
+        operations: [operation],
+      })
+    ).toBeUndefined()
   })
 })
 
@@ -894,32 +986,19 @@ describe('Testing getSelectedPlaneId', () => {
   })
 
   it('should return the id of the selected offset plane', () => {
+    const codeRef = {
+      range: [0, 10, 0] as [number, number, number],
+      pathToNode: [
+        ['body', ''],
+        [0, 'index'],
+      ] as PathToNode,
+    }
     const selections: Selections = {
       otherSelections: [],
       graphSelections: [
         {
-          artifact: {
-            type: 'plane' as const,
-            id: 'offset-plane-id',
-            pathIds: [],
-            codeRef: {
-              nodePath: {
-                steps: [],
-              },
-              range: [0, 10, 0] as [number, number, number],
-              pathToNode: [
-                ['body', ''],
-                [0, 'index'],
-              ] as PathToNode,
-            },
-          },
-          codeRef: {
-            range: [0, 10, 0] as [number, number, number],
-            pathToNode: [
-              ['body', ''],
-              [0, 'index'],
-            ] as PathToNode,
-          },
+          entityRef: { type: 'plane', plane_id: 'offset-plane-id' },
+          codeRef,
         },
       ],
     }
@@ -952,14 +1031,8 @@ describe('Testing getSelectedPlaneId', () => {
       ],
       graphSelections: [
         {
-          artifact: mockPlaneArtifact,
-          codeRef: {
-            range: [0, 10, 0] as [number, number, number],
-            pathToNode: [
-              ['body', ''],
-              [0, 'index'],
-            ] as PathToNode,
-          },
+          entityRef: { type: 'plane', plane_id: mockPlaneArtifact.id },
+          codeRef: mockPlaneArtifact.codeRef,
         },
       ],
     }
@@ -973,19 +1046,6 @@ describe('Testing getSelectedPlaneId', () => {
       otherSelections: ['x-axis'],
       graphSelections: [
         {
-          artifact: {
-            type: 'startSketchOnFace' as const,
-            id: 'segment-id',
-            faceId: 'face-id',
-            codeRef: {
-              range: [0, 10, 0] as [number, number, number],
-              nodePath: { steps: [] },
-              pathToNode: [
-                ['body', ''],
-                [0, 'index'],
-              ] as PathToNode,
-            },
-          },
           codeRef: {
             range: [0, 10, 0] as [number, number, number],
             pathToNode: [
@@ -1053,7 +1113,132 @@ plane001 = offsetPlane(YZ, offset = 10)
   })
 })
 
+describe('getOwningSweepForEdgeCut', () => {
+  const makeArtifacts = (code: string) => {
+    const ast = assertParse(code, instanceInThisFile)
+    const sweepStart = code.indexOf('extrude(')
+    const edgeCutStart = code.indexOf('chamfer(')
+    const sweep: Artifact = {
+      type: 'sweep',
+      id: 'sweep-1',
+      codeRef: {
+        ...codeRefFromRange(
+          [sweepStart, code.indexOf('\n', sweepStart), 0],
+          ast
+        ),
+        nodePath: defaultNodePath(),
+      },
+      pathId: 'path-1',
+      subType: 'extrusion',
+      surfaceIds: [],
+      edgeIds: [],
+      method: 'merge',
+      trajectoryId: null,
+      consumed: false,
+    }
+    const edgeCut: Artifact = {
+      type: 'edgeCut',
+      id: 'edge-cut-1',
+      subType: 'chamfer',
+      consumedEdgeId: '',
+      edgeIds: [],
+      codeRef: {
+        ...codeRefFromRange([edgeCutStart, code.length, 0], ast),
+        nodePath: defaultNodePath(),
+      },
+    }
+    return { ast, sweep, edgeCut }
+  }
+
+  it('finds the sweep named as the edge-cut input', () => {
+    const code = `body001 = extrude(profile001, length = 5)
+chamfer001 = chamfer(body001, tags = edge001, length = 1)`
+    const { ast, sweep, edgeCut } = makeArtifacts(code)
+    if (edgeCut.type !== 'edgeCut') throw new Error('Expected edge cut')
+    const artifactGraph: ArtifactGraph = new Map()
+    artifactGraph.set(sweep.id, sweep)
+    artifactGraph.set(edgeCut.id, edgeCut)
+
+    expect(
+      getOwningSweepForEdgeCut(edgeCut, artifactGraph, ast, instanceInThisFile)
+    ).toEqual(sweep)
+  })
+
+  it('does not associate an edge cut with an unrelated sweep', () => {
+    const code = `otherBody = extrude(profile001, length = 5)
+chamfer001 = chamfer(body001, tags = edge001, length = 1)`
+    const { ast, sweep, edgeCut } = makeArtifacts(code)
+    if (edgeCut.type !== 'edgeCut') throw new Error('Expected edge cut')
+    const artifactGraph: ArtifactGraph = new Map()
+    artifactGraph.set(sweep.id, sweep)
+    artifactGraph.set(edgeCut.id, edgeCut)
+
+    expect(
+      getOwningSweepForEdgeCut(edgeCut, artifactGraph, ast, instanceInThisFile)
+    ).toBeInstanceOf(Error)
+  })
+})
+
+describe('Testing getSelectedSketchTarget', () => {
+  it('returns an engine primitive face entity', () => {
+    const selections: Selections = {
+      graphSelections: [],
+      otherSelections: [
+        {
+          type: 'enginePrimitive',
+          entityId: 'primitive-face-entity',
+          parentEntityId: 'solid-entity',
+          primitiveIndex: 6,
+          primitiveType: 'face',
+        },
+      ],
+    }
+
+    expect(getSelectedSketchTarget(selections)).toBe('primitive-face-entity')
+  })
+})
+
 describe('Testing getVariableExprsFromSelection', () => {
+  it('should use the input solid for an unassigned edge cut', () => {
+    const code = `extrude001 = extrude(profile001, length = 5)
+chamfer(extrude001, tags = edge001, length = 1)`
+    const ast = assertParse(code, instanceInThisFile)
+    const chamferStart = code.indexOf('chamfer(')
+    const codeRef = {
+      ...codeRefFromRange([chamferStart, code.length, 0], ast),
+      nodePath: defaultNodePath(),
+    }
+    const edgeCut: Artifact = {
+      type: 'edgeCut',
+      id: 'edge-cut-1',
+      subType: 'chamfer',
+      consumedEdgeId: 'edge-1',
+      edgeIds: [],
+      codeRef,
+    }
+    const artifactGraph = new Map([[edgeCut.id, edgeCut]])
+
+    const vars = getVariableExprsFromSelection(
+      {
+        graphSelections: [{ artifact: edgeCut, codeRef }],
+        otherSelections: [],
+      },
+      artifactGraph,
+      ast,
+      instanceInThisFile
+    )
+    if (err(vars)) {
+      throw vars
+    }
+
+    expect(vars.exprs).toHaveLength(1)
+    expect(vars.exprs[0]).toMatchObject({
+      type: 'Name',
+      name: { name: 'extrude001' },
+    })
+    expect(vars.pathIfPipe).toBeUndefined()
+  })
+
   it('should find the variable expr in a simple profile selection', async () => {
     const circleProfileInVar = `sketch001 = startSketchOn(XY)
 profile001 = circle(sketch001, center = [0, 0], radius = 1)
@@ -1070,8 +1255,8 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
       ],
       otherSelections: [],
@@ -1110,12 +1295,12 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         }, // duplicate selection
       ],
       otherSelections: [],
@@ -1146,8 +1331,8 @@ profile001 = circle(sketch001, center = [0, 0], radius = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
       ],
       otherSelections: [],
@@ -1190,12 +1375,10 @@ profile002 = circle(sketch001, center = [2, 2], radius = 1)
       throw new Error('Artifact not found in the graph')
     }
     const selections: Selections = {
-      graphSelections: artifacts.map((artifact) => {
-        return {
-          codeRef: artifact.codeRef,
-          artifact,
-        }
-      }),
+      graphSelections: artifacts.map((a) => ({
+        entityRef: artifactToEntityRef(a.type, a.id),
+        codeRef: a.codeRef,
+      })),
       otherSelections: [],
     }
     const vars = getVariableExprsFromSelection(
@@ -1237,12 +1420,10 @@ profile002 = circle(startSketchOn(XZ), center = [2, 2], radius = 1)
       throw new Error('Artifact not found in the graph')
     }
     const selections: Selections = {
-      graphSelections: artifacts.map((artifact) => {
-        return {
-          codeRef: artifact.codeRef,
-          artifact,
-        }
-      }),
+      graphSelections: artifacts.map((a) => ({
+        entityRef: artifactToEntityRef(a.type, a.id),
+        codeRef: a.codeRef,
+      })),
       otherSelections: [],
     }
     const vars = getVariableExprsFromSelection(
@@ -1291,8 +1472,8 @@ extrude001 = extrude(profile001, length = 1)
     const selections: Selections = {
       graphSelections: [
         {
+          entityRef: artifactToEntityRef(artifact.type, artifact.id),
           codeRef: artifact.codeRef,
-          artifact,
         },
       ],
       otherSelections: [],
@@ -1332,7 +1513,7 @@ extrude001 = extrude(profile001, length = 1)
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (o) => o.type === 'StdLibCall' && o.name === 'extrude'
     )
     if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
@@ -1346,16 +1527,15 @@ extrude001 = extrude(profile001, length = 1)
     if (err(selections)) throw selections
     expect(selections.graphSelections).toHaveLength(1)
     const selection = selections.graphSelections[0]
-    if (!selection.artifact) {
+    const resolved = resolveToCodeRef(selection, artifactGraph)
+    if (!resolved?.artifact) {
       throw new Error('Artifact not found in the selection')
     }
-    expect(selection.artifact.type).toEqual('path')
+    expect(resolved?.artifact?.type).toEqual('path')
   })
 
   it('maps sketch block segment arguments to edge selections', async () => {
-    const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XZ) {
+    const code = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -26.3mm, var 25.32mm], end = [var 21.94mm, var -21.01mm])
 }
 extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)
@@ -1365,7 +1545,7 @@ extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (operation) =>
         operation.type === 'StdLibCall' && operation.name === 'extrude'
     )
@@ -1381,16 +1561,14 @@ extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)
     if (err(selections)) throw selections
 
     expect(selections.graphSelections).toHaveLength(1)
-    expect(selections.graphSelections[0].artifact?.type).toBe('segment')
+    expect(
+      resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+        ?.type
+    ).toBe('segment')
   })
 
-  // TODO: fix once circles report the proper artifact_id to retrieve the graph selection
-  it.fails(
-    'maps sketch block a circle argument to an edge selection',
-    async () => {
-      const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+  it('maps sketch block a circle argument to an edge selection', async () => {
+    const code = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 4.52mm, var 3.82mm], center = [var 2.96mm, var 3.38mm])
 }
 
@@ -1401,35 +1579,35 @@ axis = Y,
 bodyType = SURFACE,
 )
 `
-      const ast = assertParse(code, instanceInThisFile)
-      const { artifactGraph, operations } = await enginelessExecutor(
-        ast,
-        rustContextInThisFile
-      )
-      const op = operations.find(
-        (operation) =>
-          operation.type === 'StdLibCall' && operation.name === 'revolve'
-      )
-      if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
-        throw new Error('Revolve operation not found')
-      }
-
-      expect(op.unlabeledArg.value.type).toBe('Segment')
-      const selections = retrieveSelectionsFromOpArg(
-        op.unlabeledArg,
-        artifactGraph
-      )
-      if (err(selections)) throw selections
-
-      expect(selections.graphSelections).toHaveLength(1)
-      expect(selections.graphSelections[0].artifact?.type).toBe('segment')
+    const ast = assertParse(code, instanceInThisFile)
+    const { artifactGraph, operations } = await enginelessExecutor(
+      ast,
+      rustContextInThisFile
+    )
+    const op = getAllOperations(operations).find(
+      (operation) =>
+        operation.type === 'StdLibCall' && operation.name === 'revolve'
+    )
+    if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
+      throw new Error('Revolve operation not found')
     }
-  )
+
+    expect(op.unlabeledArg.value.type).toBe('Segment')
+    const selections = retrieveSelectionsFromOpArg(
+      op.unlabeledArg,
+      artifactGraph
+    )
+    if (err(selections)) throw selections
+
+    expect(selections.graphSelections).toHaveLength(1)
+    expect(
+      resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+        ?.type
+    ).toBe('segment')
+  })
 
   it('maps sketch block segment array arguments to edge selections', async () => {
-    const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XZ) {
+    const code = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -26.3mm, var 25.32mm], end = [var 21.94mm, var -21.01mm])
   line2 = line(start = [var 21.94mm, var -21.01mm], end = [var 8.14mm, var 14.22mm])
 }
@@ -1440,7 +1618,7 @@ extrude001 = extrude([sketch001.line1, sketch001.line2], length = 5, bodyType = 
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (operation) =>
         operation.type === 'StdLibCall' && operation.name === 'extrude'
     )
@@ -1456,14 +1634,18 @@ extrude001 = extrude([sketch001.line1, sketch001.line2], length = 5, bodyType = 
     if (err(selections)) throw selections
 
     expect(selections.graphSelections).toHaveLength(2)
-    expect(selections.graphSelections[0].artifact?.type).toBe('segment')
-    expect(selections.graphSelections[1].artifact?.type).toBe('segment')
+    expect(
+      resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+        ?.type
+    ).toBe('segment')
+    expect(
+      resolveToCodeRef(selections.graphSelections[1], artifactGraph)?.artifact
+        ?.type
+    ).toBe('segment')
   })
 
   it('retrieves sweep path argument consisting of two surface sweepEdge segments', async () => {
-    const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+    const code = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var -3.31mm, var 5.27mm], end = [var 0mm, var 0mm])
   coincident([line1.end, ORIGIN])
   line2 = line(start = [var 4.03mm, var 6.68mm], end = [var -3.31mm, var 5.27mm])
@@ -1484,7 +1666,7 @@ sweep001 = sweep([sketch001.line2, sketch001.line1], path = [sketch002.line1, sk
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (operation) =>
         operation.type === 'StdLibCall' && operation.name === 'sweep'
     )
@@ -1499,8 +1681,14 @@ sweep001 = sweep([sketch001.line2, sketch001.line1], path = [sketch002.line1, sk
     if (err(pathSelections)) throw pathSelections
 
     expect(pathSelections.graphSelections).toHaveLength(2)
-    expect(pathSelections.graphSelections[0].artifact?.type).toBe('segment')
-    expect(pathSelections.graphSelections[1].artifact?.type).toBe('segment')
+    expect(
+      resolveToCodeRef(pathSelections.graphSelections[0], artifactGraph)
+        ?.artifact?.type
+    ).toBe('segment')
+    expect(
+      resolveToCodeRef(pathSelections.graphSelections[1], artifactGraph)
+        ?.artifact?.type
+    ).toBe('segment')
   })
 
   it('should find the cap selection from simple extrude on face', async () => {
@@ -1514,7 +1702,7 @@ extrude002 = extrude(capEnd001, length = 5)
       instanceInThisFile,
       kclManagerInThisFile
     )
-    const op = operations.findLast(
+    const op = getAllOperations(operations).findLast(
       (o) => o.type === 'StdLibCall' && o.name === 'extrude'
     )
     if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
@@ -1528,10 +1716,11 @@ extrude002 = extrude(capEnd001, length = 5)
     if (err(selections)) throw selections
     expect(selections.graphSelections).toHaveLength(1)
     const selection = selections.graphSelections[0]
-    if (!selection.artifact) {
+    const resolved = resolveToCodeRef(selection, artifactGraph)
+    if (!resolved?.artifact) {
       throw new Error('Artifact not found in the selection')
     }
-    expect(selection.artifact.type).toEqual('cap')
+    expect(resolved?.artifact?.type).toEqual('cap')
   })
 
   it('should find two profile selections from multi-profile revolve op', async () => {
@@ -1545,7 +1734,7 @@ revolve001 = revolve([profile001, profile002], axis = X, angle = 180)
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (o) => o.type === 'StdLibCall' && o.name === 'revolve'
     )
     if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
@@ -1559,13 +1748,20 @@ revolve001 = revolve([profile001, profile002], axis = X, angle = 180)
     if (err(selections)) throw selections
     expect(selections.graphSelections).toHaveLength(2)
     if (
-      !selections.graphSelections[0].artifact ||
-      !selections.graphSelections[1].artifact
+      !resolveToCodeRef(selections.graphSelections[0], artifactGraph)
+        ?.artifact ||
+      !resolveToCodeRef(selections.graphSelections[1], artifactGraph)?.artifact
     ) {
       throw new Error('Artifact not found in the selection')
     }
-    expect(selections.graphSelections[0].artifact.type).toEqual('path')
-    expect(selections.graphSelections[1].artifact.type).toEqual('path')
+    expect(
+      resolveToCodeRef(selections.graphSelections[0], artifactGraph)?.artifact
+        ?.type
+    ).toEqual('path')
+    expect(
+      resolveToCodeRef(selections.graphSelections[1], artifactGraph)?.artifact
+        ?.type
+    ).toEqual('path')
   })
 
   it('should find the solids selection from a variable-less transform call', async () => {
@@ -1582,7 +1778,7 @@ appearance(extrude001, color = '#FF0000')`
       ast,
       rustContextInThisFile
     )
-    const op = operations.find(
+    const op = getAllOperations(operations).find(
       (o) => o.type === 'StdLibCall' && o.name === 'appearance'
     )
     if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
@@ -1596,10 +1792,11 @@ appearance(extrude001, color = '#FF0000')`
     if (err(selections)) throw selections
     expect(selections.graphSelections).toHaveLength(1)
     const selection = selections.graphSelections[0]
-    if (!selection.artifact) {
+    const resolved = resolveToCodeRef(selection, artifactGraph)
+    if (!resolved?.artifact) {
       throw new Error('Artifact not found in the selection')
     }
-    expect(selection.artifact.type).toEqual('sweep')
+    expect(resolved?.artifact?.type).toEqual('sweep')
   })
 
   it('maps a segment tag to a wall selection when a wall exists', async () => {
@@ -1616,14 +1813,13 @@ extrude002 = extrude(seg01, length = 5, hideSeams = true)`
       instanceInThisFile,
       kclManagerInThisFile
     )
-    const op = operations.findLast(
+    const op = getAllOperations(operations).findLast(
       (o) => o.type === 'StdLibCall' && o.name === 'extrude'
     )
     if (!op || op.type !== 'StdLibCall' || !op.unlabeledArg) {
       throw new Error('Extrude operation not found')
     }
 
-    console.log('op.unlabeledArg', op.unlabeledArg)
     const selections = retrieveSelectionsFromOpArg(
       op.unlabeledArg,
       artifactGraph
@@ -1631,6 +1827,10 @@ extrude002 = extrude(seg01, length = 5, hideSeams = true)`
     if (err(selections)) throw selections
 
     expect(selections.graphSelections).toHaveLength(1)
-    expect(selections.graphSelections[0].artifact?.type).toBe('wall')
+    const resolved = resolveToCodeRef(
+      selections.graphSelections[0],
+      artifactGraph
+    )
+    expect(resolved?.artifact?.type).toBe('wall')
   })
 })

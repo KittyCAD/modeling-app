@@ -67,7 +67,7 @@ loft([triangleSketch, squareSketch])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft0.png"
@@ -94,10 +94,10 @@ circleSketch1 = startSketchOn(offsetPlane(XY, offset = 150))
   |> circle(center = [0, 100], radius = 20)
 
 loft([
-       squareSketch,
-       circleSketch0,
-       circleSketch1
-     ])
+  squareSketch,
+  circleSketch0,
+  circleSketch1
+])
   |> appearance(color = "#da7333", roughness = 50, metalness = 90)
 
 ```
@@ -106,7 +106,7 @@ loft([
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft1.png"
@@ -150,7 +150,7 @@ loft(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft2.png"
@@ -202,7 +202,7 @@ loft(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft3.png"
@@ -233,7 +233,7 @@ loft([profile001, profile002, profile003], bodyType = SURFACE)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft4_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft4_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft4.png"
@@ -266,8 +266,8 @@ upperProfile = sketch(on = offsetPlane(XY, offset = 8mm)) {
   coincident([edge8.end, edge5.start])
 }
 
-lowerRegion = region(point = [2mm, 2mm], sketch = lowerProfile)
-upperRegion = region(point = [3mm, 1.8mm], sketch = upperProfile)
+lowerRegion = region(segments = [lowerProfile.edge1, lowerProfile.edge2])
+upperRegion = region(segments = [upperProfile.edge5, upperProfile.edge6])
 
 lofted = loft([lowerRegion, upperRegion])
 
@@ -277,7 +277,7 @@ lofted = loft([lowerRegion, upperRegion])
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft5_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft5_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft5.png"
@@ -309,8 +309,8 @@ circleSketch0 = sketch(on = offsetPlane(XY, offset = 2)) {
   circle1 = circle(start = [var 2.28mm, var 2.99mm], center = [var 1.98mm, var 2.03mm])
 }
 
-squareRegion = region(point = [0.0002mm, 2.0095mm], sketch = squareSketch)
-circleRegion = region(point = [1.6807mm, 1.0724mm], sketch = circleSketch0)
+squareRegion = region(segments = [squareSketch.line1, squareSketch.line4])
+circleRegion = region(segments = [circleSketch0.circle1])
 
 shape = loft([squareRegion, circleRegion], bodyType = SURFACE)
 
@@ -320,7 +320,7 @@ shape = loft([squareRegion, circleRegion], bodyType = SURFACE)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft6_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft6_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft6.png"
@@ -332,7 +332,7 @@ shape = loft([squareRegion, circleRegion], bodyType = SURFACE)
 
 ```kcl
 // Demonstrates surface lofting of segments from multiple sketch blocks.
-@settings(defaultLengthUnit = mm, kclVersion = 1.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketch002 = sketch(on = XY) {
   arc1 = arc(start = [var -2.02mm, var -3.05mm], end = [var 2.03mm, var -3.01mm], center = [var 0.01mm, var -3.05mm])
@@ -349,8 +349,8 @@ sketch001 = sketch(on = XZ) {
 loft(
   [
     sketch003.arc1,
-    sketch002.arc1,
-    sketch001.arc1
+    sketch001.arc1,
+    sketch002.arc1
   ],
   bodyType = SURFACE,
 )
@@ -361,7 +361,7 @@ loft(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the loft function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft7_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-loft7_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-loft7.png"

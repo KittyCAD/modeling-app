@@ -1,20 +1,21 @@
 import { Dialog } from '@headlessui/react'
 import type { TrackedJob } from '@src/components/StatusBar/JobTracker'
 import { useApp } from '@src/lib/boot'
+import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
-import { PATHS, webSafePathSplit } from '@src/lib/paths'
+import { webSafePathSplit } from '@src/lib/paths'
 import {
-  type StepConversion,
   canRetryWithZookeeper,
   isCascadeJob,
   isUnverifiableSource,
   needsNativeVerification,
+  type StepConversion,
   stepConversions,
   validateConversionFiles,
 } from '@src/lib/stepConversion'
+import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
-import { useNavigate } from 'react-router-dom'
 
 export function StepConversionDialog(props: {
   source: File
@@ -85,7 +86,10 @@ export function StepConversionDialog(props: {
   )
 }
 
-async function saveResult(job: StepConversion): Promise<string> {
+async function saveResult(
+  job: StepConversion,
+  session: ProjectSessionService
+): Promise<string> {
   if (job.savedPath) {
     return job.savedPath
   }
@@ -96,12 +100,19 @@ async function saveResult(job: StepConversion): Promise<string> {
     job.projectPath,
     `converted-${crypto.randomUUID()}`
   )
-  await fsZds.mkdir(directory)
-  for (const [name, code] of Object.entries(files)) {
-    const destination = fsZds.join(directory, ...webSafePathSplit(name))
-    await fsZds.mkdir(fsZds.dirname(destination), { recursive: true })
-    await fsZds.writeFile(destination, new TextEncoder().encode(code))
-  }
+  await session
+    .storageFor(job.projectPath)
+    .batch(job.projectPath, async (operations) => {
+      await operations.createDirectory(directory)
+      for (const [name, code] of Object.entries(files)) {
+        const destination = fsZds.join(directory, ...webSafePathSplit(name))
+        const parent = fsZds.dirname(destination)
+        if (parent !== directory) {
+          await ensureDirectory(operations, parent)
+        }
+        await operations.createFile(destination, code)
+      }
+    })
   const entrypoint = fsZds.join(directory, 'main.kcl')
   await stepConversions.savePath(job.id, entrypoint)
   return entrypoint
@@ -226,7 +237,7 @@ export function useStepConversionJobs(): TrackedJob[] {
 }
 
 function StepConversionDetails({ job }: { job: StepConversion }) {
-  const navigate = useNavigate()
+  const { projectSession } = useApp()
   const [opening, setOpening] = useState(false)
   const [retrying, setRetrying] = useState(false)
   return (
@@ -345,9 +356,11 @@ function StepConversionDetails({ job }: { job: StepConversion }) {
             disabled={opening}
             onClick={() => {
               setOpening(true)
-              void saveResult(job)
+              void saveResult(job, projectSession)
                 .then((path) =>
-                  navigate(`${PATHS.FILE}/${encodeURIComponent(path)}`)
+                  projectSession.openFile(path, {
+                    projectPath: job.projectPath,
+                  })
                 )
                 .catch(() =>
                   toast.error(

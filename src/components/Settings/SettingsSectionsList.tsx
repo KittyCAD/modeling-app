@@ -1,9 +1,11 @@
+import type { Feature } from '@kittycad/lib'
+import { useApp } from '@src/lib/boot'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import {
   formatSettingsLabel,
   shouldHideSetting,
 } from '@src/lib/settings/settingsUtils'
-import { useApp } from '@src/lib/boot'
+import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 
 interface SettingsSectionsListProps {
   searchParamTab: SettingsLevel
@@ -14,14 +16,18 @@ export function SettingsSectionsList({
   searchParamTab,
   scrollRef,
 }: SettingsSectionsListProps) {
-  const { settings } = useApp()
+  const { settings, userFeatures } = useApp()
   const context = settings.useSettings()
+  const userFeaturesContext = userFeatures.useContext()
+  const hasFeature = (feature: Feature) =>
+    userFeaturesContextHas(userFeaturesContext, feature, false)
 
   const visibleCategories = Object.entries(context).filter(
     ([_, categorySettings]) =>
       // Filter out categories that don't have any non-hidden settings
       Object.values(categorySettings).some(
-        (setting) => !shouldHideSetting(setting, searchParamTab)
+        (setting) =>
+          !shouldHideSetting(setting, searchParamTab, context, hasFeature)
       )
   )
 
@@ -35,7 +41,7 @@ export function SettingsSectionsList({
               ?.querySelector(`#category-${category}`)
               ?.scrollIntoView({
                 block: 'center',
-                behavior: 'smooth',
+                behavior: 'instant',
               })
           }
           className="capitalize text-left border-none px-1"
@@ -47,7 +53,7 @@ export function SettingsSectionsList({
         onClick={() =>
           scrollRef.current?.querySelector(`#settings-resets`)?.scrollIntoView({
             block: 'center',
-            behavior: 'smooth',
+            behavior: 'instant',
           })
         }
         className="capitalize text-left border-none px-1"
@@ -58,7 +64,7 @@ export function SettingsSectionsList({
         onClick={() =>
           scrollRef.current?.querySelector(`#settings-about`)?.scrollIntoView({
             block: 'center',
-            behavior: 'smooth',
+            behavior: 'instant',
           })
         }
         className="capitalize text-left border-none px-1"

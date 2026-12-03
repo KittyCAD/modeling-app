@@ -1,66 +1,64 @@
-import { assertParse, type PathToNode, recast, type Name } from '@src/lang/wasm'
-import {
-  createSelectionFromArtifacts,
-  createSelectionFromPathArtifact,
-  enginelessExecutor,
-  getAstAndArtifactGraph,
-  getAstAndSketchSelections,
-  getCapFromCylinder,
-  getWalls,
-  getKclCommandValue,
-  runNewAstAndCheckForSweep,
-  runNewAstAndCountSweeps,
-} from '@src/lib/testHelpers'
-import { err } from '@src/lib/trap'
-import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import {
-  buildTheWorldAndConnectToEngine,
-  buildTheWorldAndNoEngineConnection,
-} from '@src/unitTestUtils'
-import type RustContext from '@src/lib/rustContext'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
+import { createLocalName, createVariableDeclaration } from '@src/lang/create'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
   addExtrude,
   addLoft,
   addRevolve,
   addSweep,
-  getAxisExpression,
   retrieveAxisOrEdgeSelectionsFromOpArg,
   retrieveBodyTypeFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
+import {
+  resolveToCodeRef,
+  retrieveSelectionsFromOpArg,
+} from '@src/lang/queryAst'
+import { getWallCodeRef } from '@src/lang/std/artifactGraph'
+import {
+  type Artifact,
+  type ArtifactGraph,
+  assertParse,
+  getAllOperations,
+  recast,
+} from '@src/lang/wasm'
+import type RustContext from '@src/lib/rustContext'
+import {
+  createSelectionFromArtifacts,
+  createSelectionFromPathArtifact,
+  clonedRegionBody,
+  enginelessExecutor,
+  getAstAndArtifactGraph,
+  getAstAndSketchSelections,
+  getCapFromCylinder,
+  getClonedSweepCapAndSecondWall,
+  getKclCommandValue,
+  getWalls,
+  runNewAstAndCheckForSweep,
+  runNewAstAndCountSweeps,
+} from '@src/lib/testHelpers'
+import { err } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type {
+  EngineRegionSelection,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
+import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 // TODO: two different methods for the same thing. Why?
 async function getAstAndArtifactGraphEngineless(
@@ -89,8 +87,51 @@ async function getAstAndSketchSelectionsEngineless(
   if (artifacts.length === 0) {
     throw new Error('Artifact not found in the graph')
   }
-  const sketches = createSelectionFromPathArtifact(artifacts)
+  const sketches = createSelectionFromPathArtifact(artifacts, artifactGraph)
   return { artifactGraph, ast, sketches }
+}
+
+function createEngineRegionSelectionForSketch({
+  artifactGraph,
+  sketchId,
+  intersectionIndex = 0,
+  intersectionCount = 1,
+}: {
+  artifactGraph: ArtifactGraph
+  sketchId: string
+  intersectionIndex?: number
+  intersectionCount?: number
+}): EngineRegionSelection {
+  const segmentIds = [...artifactGraph.values()]
+    .filter((artifact) => {
+      if (artifact.type !== 'segment') return false
+
+      const path = artifactGraph.get(artifact.pathId)
+      return path?.type === 'path' && path.sketchBlockId === sketchId
+    })
+    .map((artifact) => artifact.id)
+
+  if (segmentIds.length === 0) {
+    throw new Error('Sketch segment artifacts not found')
+  }
+  const segment = segmentIds[0]
+  if (!segment) {
+    throw new Error('Sketch segment artifact not found')
+  }
+  const intersectionSegment = segmentIds[1] ?? segment
+
+  return {
+    type: 'engineRegion',
+    id: 'region-1',
+    sketchId,
+    resolvableIntersectionInfo: {
+      segment,
+      intersection_segment: intersectionSegment,
+      intersection_index: intersectionIndex,
+      intersection_count: intersectionCount,
+      curve_clockwise: false,
+    },
+  }
 }
 
 describe('sweeps.test.ts', () => {
@@ -105,9 +146,7 @@ profile002 = rectangle(
   height = 2,
 )`
 
-  const triangleRegion = `@settings(experimentalFeatures = allow)
-
-s = sketch(on = XY) {
+  const triangleRegion = `s = sketch(on = XY) {
   line1 = line(start = [0.05, 0.05], end = [3.88, 0.81])
   line2 = line(start = [3.88, 0.81], end = [0.92, 4.67])
   coincident([line1.end, line2.start])
@@ -117,6 +156,44 @@ s = sketch(on = XY) {
 }`
 
   describe('Testing addExtrude', () => {
+    it('edits scalar arguments when selection reconstruction is unavailable', async () => {
+      const code =
+        'extrude001 = extrude(profile001, to = cap, direction = axis)'
+      const ast = assertParse(code, instanceInThisFile)
+      const length = await getKclCommandValue(
+        '2',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const unavailableSelection = {
+        graphSelections: [],
+        otherSelections: [],
+      }
+
+      const result = addExtrude({
+        ast,
+        artifactGraph: new Map() as ArtifactGraph,
+        sketches: unavailableSelection,
+        to: unavailableSelection,
+        direction: unavailableSelection,
+        length,
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      if (err(newCode)) throw newCode
+      expect(newCode.trim()).toBe(
+        `extrude001 = extrude(
+  profile001,
+  to = cap,
+  direction = axis,
+  length = 2,
+)`
+      )
+    })
+
     it('should add a basic extrude call', async () => {
       const { ast, sketches, artifactGraph } = await getAstAndSketchSelections(
         circleProfileCode,
@@ -248,15 +325,67 @@ extrude002 = extrude(seg01, length = 3)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
+    it('should edit an extrude call with multiple region profiles', async () => {
+      const code = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [-3mm, 0mm], center = [-5mm, 0mm])
+  circle2 = circle(start = [7mm, 0mm], center = [5mm, 0mm])
+}
+profile001 = region(segments = [sketch001.circle1])
+profile002 = region(segments = [sketch001.circle2])
+extrude001 = extrude([profile001, profile002], length = 5)`
+      const ast = assertParse(code, instanceInThisFile)
+      if (err(ast)) throw ast
+      const { artifactGraph, operations } = await enginelessExecutor(
+        ast,
+        rustContextInThisFile
+      )
+      const extrudeOperation = getAllOperations(operations).find(
+        (operation) =>
+          operation.type === 'StdLibCall' && operation.name === 'extrude'
+      )
+      if (
+        !extrudeOperation ||
+        extrudeOperation.type !== 'StdLibCall' ||
+        !extrudeOperation.unlabeledArg
+      ) {
+        throw new Error('Extrude operation not found')
+      }
+      const sketches = retrieveSelectionsFromOpArg(
+        extrudeOperation.unlabeledArg,
+        artifactGraph
+      )
+      if (err(sketches)) throw sketches
+      const length = await getKclCommandValue(
+        '6',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        'extrude001 = extrude([profile001, profile002], length = 6)'
+      )
+    })
+
     it('should add an extrude call from a sketch region selection', async () => {
       const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
         triangleRegion,
         instanceInThisFile,
         rustContextInThisFile
       )
-      const sketch = artifactGraph
-        .values()
-        .find((a) => a.type === 'sketchBlock')
+      const sketch = Array.from(artifactGraph.values()).find(
+        (a) => a.type === 'sketchBlock'
+      )
       const sketches: Selections = {
         graphSelections: [],
         otherSelections: [
@@ -284,9 +413,134 @@ extrude002 = extrude(seg01, length = 3)`)
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(
-        `region001 = region(point = [1mm, 1mm], sketch = s)
+        `hidden001 = hide(s)
+region001 = region(point = [1mm, 1mm], sketch = s)
 extrude001 = extrude(region001, length = 1)`
       )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add an extrude call from a segments-based sketch region selection', async () => {
+      const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
+        triangleRegion,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const sketch = Array.from(artifactGraph.values()).find(
+        (a) => a.type === 'sketchBlock'
+      )
+      const sketches: Selections = {
+        graphSelections: [],
+        otherSelections: [
+          createEngineRegionSelectionForSketch({
+            artifactGraph,
+            sketchId: sketch!.id,
+          }),
+        ],
+      }
+      const length = await getKclCommandValue(
+        '1',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `hidden001 = hide(s)
+region001 = region(segments = [s.line1, s.line2])
+extrude001 = extrude(region001, length = 1)`
+      )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should emit intersectionIndex only for ambiguous sketch region intersections', async () => {
+      const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
+        triangleRegion,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const sketch = Array.from(artifactGraph.values()).find(
+        (a) => a.type === 'sketchBlock'
+      )
+      const sketches: Selections = {
+        graphSelections: [],
+        otherSelections: [
+          createEngineRegionSelectionForSketch({
+            artifactGraph,
+            sketchId: sketch!.id,
+            intersectionIndex: 0,
+            intersectionCount: 2,
+          }),
+        ],
+      }
+      const length = await getKclCommandValue(
+        '1',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `region001 = region(segments = [s.line1, s.line2], intersectionIndex = 0)`
+      )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should omit intersectionIndex when the engine selects the final intersection', async () => {
+      const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
+        triangleRegion,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const sketch = Array.from(artifactGraph.values()).find(
+        (a) => a.type === 'sketchBlock'
+      )
+      const sketches: Selections = {
+        graphSelections: [],
+        otherSelections: [
+          createEngineRegionSelectionForSketch({
+            artifactGraph,
+            sketchId: sketch!.id,
+            intersectionIndex: 2,
+            intersectionCount: 3,
+          }),
+        ],
+      }
+      const length = await getKclCommandValue(
+        '1',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `region001 = region(segments = [s.line1, s.line2])`
+      )
+      expect(newCode).not.toContain(`intersectionIndex`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
@@ -323,6 +577,41 @@ extrude001 = extrude(region001, length = 1)`
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
+    it('should edit an extrude call with an inline region selection', async () => {
+      const code = `${triangleRegion}
+extrude001 = extrude(region(point = [1mm, 1mm], sketch = s), length = 1)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
+        code,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const region = [...artifactGraph.values()].findLast(
+        (artifact) => artifact.type === 'path'
+      )
+      const sketches = createSelectionFromArtifacts([region!], artifactGraph)
+      const length = await getKclCommandValue(
+        '2',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const nodeToEdit = createPathToNodeForLastVariable(ast)
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        nodeToEdit,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `extrude001 = extrude(region(point = [1mm, 1mm], sketch = s), length = 2)`
+      )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
     it('should add a multi-profile extrude call on a profile and a cap', async () => {
       const code = `sketch001 = startSketchOn(XY)
 profile001 = circle(sketch001, center = [0, 0], radius = 1)
@@ -345,7 +634,6 @@ extrude001 = extrude(profile002, length = 1)
       const endCap = [...artifactGraph.values()].findLast(
         (a) => a.type === 'cap'
       )
-      console.log({ profile, endCap })
       expect(profile).toBeDefined()
       expect(endCap).toBeDefined()
       const sketches = createSelectionFromArtifacts(
@@ -407,6 +695,39 @@ extrude002 = extrude([capEnd001, profile001], length = 1)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
+    it('should add an extrude call with a segment direction', async () => {
+      const { ast, sketches, artifactGraph } = await getAstAndSketchSelections(
+        triangleRegion,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const segment = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'segment'
+      )
+      if (!segment) {
+        throw new Error('segment artifact not found')
+      }
+      const direction = createSelectionFromArtifacts([segment], artifactGraph)
+      const length = await getKclCommandValue(
+        '1',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        direction,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `${triangleRegion}\nextrude001 = extrude(s, length = 1, direction = s.line1)`
+      )
+    })
+
     it('should add an extrude call with bidirectional length and twist angle', async () => {
       const { ast, sketches, artifactGraph } = await getAstAndSketchSelections(
         circleProfileCode,
@@ -447,6 +768,37 @@ extrude002 = extrude([capEnd001, profile001], length = 1)`)
   bidirectionalLength = 20,
   twistAngle = 30,
 )`)
+    })
+
+    it('should add an extrude call with draft angle', async () => {
+      const { ast, sketches, artifactGraph } = await getAstAndSketchSelections(
+        circleProfileCode,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const length = await getKclCommandValue(
+        '10',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const draftAngle = await getKclCommandValue(
+        '45deg',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches,
+        length,
+        draftAngle,
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `extrude001 = extrude(profile001, length = 10, draftAngle = 45deg)`
+      )
     })
 
     it('should edit an extrude call from symmetric true to false and new length', async () => {
@@ -537,7 +889,7 @@ extrude001 = extrude(profile001, length = 2, symmetric = false)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('should add an extrude call with bodyType "surface"', async () => {
+    it('should add a tagged surface extrude from a sketch v1 profile', async () => {
       const { ast, sketches, artifactGraph } = await getAstAndSketchSelections(
         circleProfileCode,
         instanceInThisFile,
@@ -553,6 +905,7 @@ extrude001 = extrude(profile001, length = 2, symmetric = false)`)
         sketches,
         length,
         bodyType: 'SURFACE',
+        tagEnd: 'myEndTag',
         artifactGraph,
         wasmInstance: instanceInThisFile,
       })
@@ -560,7 +913,12 @@ extrude001 = extrude(profile001, length = 2, symmetric = false)`)
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(circleProfileCode)
       expect(newCode).toContain(
-        `extrude001 = extrude(profile001, length = 1, bodyType = SURFACE)`
+        `extrude001 = extrude(
+  profile001,
+  length = 1,
+  tagEnd = $myEndTag,
+  bodyType = SURFACE,
+)`
       )
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
@@ -572,10 +930,8 @@ extrude001 = extrude(profile001, length = 2, symmetric = false)`)
         kclManagerInThisFile
       )
       const segment = createSelectionFromArtifacts(
-        artifactGraph
-          .values()
+        Array.from(artifactGraph.values())
           .filter((a) => a.type === 'segment')
-          .toArray()
           .slice(0, 2),
         artifactGraph
       )
@@ -598,6 +954,252 @@ extrude001 = extrude(profile001, length = 2, symmetric = false)`)
         `${triangleRegion}
 extrude001 = extrude([s.line1, s.line2], length = 1, bodyType = SURFACE)`
       )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add a surface extrude call from a body edge using its Face API reference', async () => {
+      const code = `@settings(kclVersion = 2.0)
+
+${triangleRegion}
+hidden001 = hide(s)
+region001 = region(point = [1mm, 1mm], sketch = s)
+extrude001 = extrude(region001, length = 1, bodyType = SURFACE)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const sweep = [...artifactGraph.values()].find(
+        (artifact): artifact is Extract<Artifact, { type: 'sweep' }> =>
+          artifact.type === 'sweep'
+      )
+      const firstSurfaceId = sweep?.surfaceIds[0]
+      const secondSurfaceId = sweep?.surfaceIds[1]
+      if (!sweep || !firstSurfaceId || !secondSurfaceId) {
+        throw new Error('Sweep faces not found')
+      }
+      const faces = [firstSurfaceId, secondSurfaceId]
+        .map((surfaceId) => artifactGraph.get(surfaceId))
+        .filter((artifact): artifact is Artifact => artifact !== undefined)
+      const wall = faces.find(
+        (artifact): artifact is Extract<Artifact, { type: 'wall' }> =>
+          artifact.type === 'wall'
+      )
+      if (faces.length !== 2 || !wall) {
+        throw new Error('Sweep first and last faces not found')
+      }
+      const codeRef = getWallCodeRef(wall, artifactGraph)
+      if (err(codeRef)) throw codeRef
+      const length = await getKclCommandValue(
+        '2',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: faces.map((face) => face.id),
+              },
+              codeRef,
+            },
+          ],
+          otherSelections: [],
+        },
+        length,
+        method: 'NEW',
+        bodyType: 'SURFACE',
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain('extrude002 = extrude(')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).toContain('length = 2')
+      expect(newCode).toContain('method = NEW')
+      expect(newCode).toContain('bodyType = SURFACE')
+      expect(newCode).not.toContain('getOppositeEdge')
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add a surface extrude from an edge on a cloned body using its Face API reference', async () => {
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        clonedRegionBody,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const clonedSweepFaces = getClonedSweepCapAndSecondWall(artifactGraph)
+      if (!clonedSweepFaces) {
+        throw new Error('Cloned sweep end cap and second wall not found')
+      }
+      const { endCap, walls } = clonedSweepFaces
+      const wall = walls[0]
+      const codeRef = getWallCodeRef(wall, artifactGraph)
+      if (err(codeRef)) throw codeRef
+      const length = await getKclCommandValue(
+        '2',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: [wall.id, endCap.id],
+              },
+              codeRef,
+            },
+          ],
+          otherSelections: [],
+        },
+        length,
+        method: 'NEW',
+        bodyType: 'SURFACE',
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain('extrude001 = extrude(')
+      expect(newCode).toContain('sideFaces = [')
+      expect(newCode).toContain('length = 2')
+      expect(newCode).not.toContain('getOppositeEdge')
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should keep the merged-body owner when extruding a Face API edge reference', async () => {
+      const code = `@settings(kclVersion = 2.0)
+
+baseSketch = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 30mm, var 0mm])
+  line2 = line(start = [var 30mm, var 0mm], end = [var 30mm, var 20mm])
+  line3 = line(start = [var 30mm, var 20mm], end = [var 0mm, var 20mm])
+  line4 = line(start = [var 0mm, var 20mm], end = [var 0mm, var 0mm])
+}
+baseRegion = region(point = [15mm, 10mm], sketch = baseSketch)
+base = extrude(baseRegion, length = 5)
+faceSketch = sketch(on = faceOf(base, face = END)) {
+  circle1 = circle(start = [var 8mm, var 10mm], center = [var 5mm, var 10mm])
+}
+faceRegion = region(point = [5mm, 10mm], sketch = faceSketch)
+merged = extrude(faceRegion, length = 2)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const mergedSweep = [...artifactGraph.values()].find(
+        (artifact): artifact is Extract<Artifact, { type: 'sweep' }> =>
+          artifact.type === 'sweep' &&
+          artifact.codeRef.range[0] >= code.indexOf('merged =')
+      )
+      if (!mergedSweep) throw new Error('Merged sweep not found')
+      const faces = mergedSweep.surfaceIds
+        .map((surfaceId) => artifactGraph.get(surfaceId))
+        .filter((artifact): artifact is Artifact => artifact !== undefined)
+      const endCap = faces.find(
+        (artifact): artifact is Extract<Artifact, { type: 'cap' }> =>
+          artifact.type === 'cap' && artifact.subType === 'end'
+      )
+      const walls = faces.filter(
+        (artifact): artifact is Extract<Artifact, { type: 'wall' }> =>
+          artifact.type === 'wall'
+      )
+      const wall = walls[0]
+      if (!endCap || !wall) {
+        throw new Error('Merged sweep end cap and wall not found')
+      }
+      const codeRef = getWallCodeRef(wall, artifactGraph)
+      if (err(codeRef)) throw codeRef
+      const length = await getKclCommandValue(
+        '2',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: [wall.id, endCap.id],
+              },
+              codeRef,
+            },
+          ],
+          otherSelections: [],
+        },
+        length,
+        method: 'NEW',
+        bodyType: 'SURFACE',
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain('extrude001 = extrude(')
+      expect(newCode).toContain(
+        'sideFaces = [faceRegion.tags.circle1, capEnd001]'
+      )
+      expect(newCode).toContain(
+        'merged = extrude(faceRegion, length = 2, tagEnd = $capEnd001)'
+      )
+      expect(newCode).not.toContain('getOppositeEdge')
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('should add a surface extrude from the previous edge of an open profile', async () => {
+      const code = `@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XZ) {
+  line1 = line(start = [var -2.2mm, var 0.4mm], end = [var 3.48mm, var 1.03mm])
+}
+extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const firstSegment = [...artifactGraph.values()].filter(
+        (artifact) => artifact.type === 'segment'
+      )[0]
+      if (!firstSegment) {
+        throw new Error('Previous adjacent sweep edge not found')
+      }
+      const length = await getKclCommandValue(
+        '5',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const result = addExtrude({
+        ast,
+        sketches: createSelectionFromArtifacts([firstSegment], artifactGraph),
+        length,
+        method: 'NEW',
+        bodyType: 'SURFACE',
+        artifactGraph,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`extrude002 = extrude(
+  sketch001.line1,
+  length = 5,
+  method = NEW,
+  bodyType = SURFACE,
+)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
@@ -849,12 +1451,12 @@ extrude001 = extrude(profile001, length = 1, tagEnd = $capEnd001)
        tags = [
          getCommonEdge(faces = [seg01, capEnd001])
        ],
-       tag = $seg02,
+       tag = $chamferFace01,
      )
 plane001 = offsetPlane(XY, offset = 2)
 sketch002 = startSketchOn(plane001)
 profile002 = circle(sketch002, center = [0, 0], radius = 0.1)
-extrude002 = extrude(profile002, to = seg02)`)
+extrude002 = extrude(profile002, to = chamferFace01)`)
       const error = await mockExecAstAndReportErrors(
         result.modifiedAst,
         rustContextInThisFile
@@ -891,8 +1493,11 @@ profile002 = startProfile(sketch002, at = [0, 0])
         throw new Error('Artifact not found in the graph')
       }
 
-      const sketches = createSelectionFromPathArtifact([artifact1])
-      const path = createSelectionFromPathArtifact([artifact2])
+      const sketches = createSelectionFromPathArtifact(
+        [artifact1],
+        artifactGraph
+      )
+      const path = createSelectionFromPathArtifact([artifact2], artifactGraph)
       return { ast, artifactGraph, sketches, path }
     }
 
@@ -914,9 +1519,57 @@ profile002 = startProfile(sketch002, at = [0, 0])
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(circleAndLineCode)
-      expect(newCode).toContain(
-        `sweep001 = sweep(profile001, path = profile002)`
+      expect(newCode).toContain(`sweep001 = sweep(
+  profile001,
+  path = profile002,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
+    })
+
+    it('should add a sweep call on a cap', async () => {
+      const code = `${circleProfileCode}
+extrude001 = extrude(profile001, length = 1)
+sketch002 = startSketchOn(XZ)
+profile002 = startProfile(sketch002, at = [0, 0])
+  |> yLine(length = 5)`
+      const { ast, artifactGraph } = await getAstAndSketchSelections(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
       )
+      const endCap = [...artifactGraph.values()].find(
+        (a) => a.type === 'cap' && a.subType === 'end'
+      )
+      expect(endCap).toBeDefined()
+      const pathArtifact = [...artifactGraph.values()].findLast(
+        (a) => a.type === 'path'
+      )
+      expect(pathArtifact).toBeDefined()
+      const sketches = createSelectionFromArtifacts([endCap!], artifactGraph)
+      const path = createSelectionFromArtifacts([pathArtifact!], artifactGraph)
+
+      const result = addSweep({
+        ast,
+        artifactGraph,
+        sketches,
+        path,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(
+        `extrude001 = extrude(profile001, length = 1, tagEnd = $capEnd001)`
+      )
+      expect(newCode).toContain(`sweep001 = sweep(
+  capEnd001,
+  path = profile002,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
     })
 
     it('should add a sweep call from a sketch region selection', async () => {
@@ -931,9 +1584,9 @@ profile001 = startProfile(sketch001, at = [0, 0])
         rustContextInThisFile
       )
 
-      const sketch = artifactGraph
-        .values()
-        .find((s) => s.type === 'sketchBlock')
+      const sketch = Array.from(artifactGraph.values()).find(
+        (s) => s.type === 'sketchBlock'
+      )
       const sketches: Selections = {
         graphSelections: [],
         otherSelections: [
@@ -961,9 +1614,16 @@ profile001 = startProfile(sketch001, at = [0, 0])
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(
-        `region001 = region(point = [1mm, 1mm], sketch = s)
-sweep001 = sweep(region001, path = profile001)`
+        `hidden001 = hide(s)
+region001 = region(point = [1mm, 1mm], sketch = s)`
       )
+      expect(newCode).toContain(`sweep001 = sweep(
+  region001,
+  path = profile001,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
@@ -981,9 +1641,9 @@ sketch002 = sketch(on = XZ) {
         rustContextInThisFile
       )
 
-      const sketch = artifactGraph
-        .values()
-        .find((s) => s.type === 'sketchBlock')
+      const sketch = Array.from(artifactGraph.values()).find(
+        (s) => s.type === 'sketchBlock'
+      )
       const sketches: Selections = {
         graphSelections: [],
         otherSelections: [
@@ -1013,16 +1673,21 @@ sketch002 = sketch(on = XZ) {
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(
-        `region001 = region(point = [1mm, 1mm], sketch = s)
-sweep001 = sweep(region001, path = sketch002.line1)`
+        `hidden001 = hide(s)
+region001 = region(point = [1mm, 1mm], sketch = s)`
       )
+      expect(newCode).toContain(`sweep001 = sweep(
+  region001,
+  path = sketch002.line1,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
     it('should add a sweep call from region001 with sketch solve line and arc path segments', async () => {
-      const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+      const code = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var -2.38mm, var 2.51mm], center = [var 0mm, var 0mm])
   coincident([circle1.center, ORIGIN])
 }
@@ -1067,9 +1732,13 @@ region001 = region(point = [2.3783mm, -2.5082mm], sketch = sketch001)`
       if (err(result)) throw result
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(
-        `sweep001 = sweep(region001, path = [sketch002.line1, sketch002.arc1])`
-      )
+      expect(newCode).toContain(`sweep001 = sweep(
+  region001,
+  path = [sketch002.line1, sketch002.arc1],
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
@@ -1136,9 +1805,14 @@ sweep001 = sweep(region001, path = profile001, sectional = true)`
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(circleAndLineCode)
-      expect(newCode).toContain(
-        `sweep001 = sweep(profile001, path = profile002, bodyType = SURFACE)`
-      )
+      expect(newCode).toContain(`sweep001 = sweep(
+  profile001,
+  path = profile002,
+  bodyType = SURFACE,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
     })
 
     it('should add a sweep call with surface bodyType on a sketch solve segment', async () => {
@@ -1155,13 +1829,11 @@ s2 = sketch(on = XZ) {
         kclManagerInThisFile
       )
       const segment = createSelectionFromArtifacts(
-        [artifactGraph.values().find((a) => a.type === 'segment')!],
+        [Array.from(artifactGraph.values()).find((a) => a.type === 'segment')!],
         artifactGraph
       )
       const path = createSelectionFromArtifacts(
-        artifactGraph
-          .values()
-          .toArray()
+        Array.from(artifactGraph.values())
           .filter((a) => a.type === 'segment')
           .slice(-2),
         artifactGraph
@@ -1176,13 +1848,18 @@ s2 = sketch(on = XZ) {
       })
       if (err(result)) throw result
       const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(
-        `sweep001 = sweep(s.line1, path = [s2.line1, s2.arc1], bodyType = SURFACE)`
-      )
+      expect(newCode).toContain(`sweep001 = sweep(
+  s.line1,
+  path = [s2.line1, s2.arc1],
+  bodyType = SURFACE,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('should add a sweep call with sectional true and relativeTo setting', async () => {
+    it('should add a sweep call with sectional true and ignore relativeTo on new calls', async () => {
       const { ast, artifactGraph, sketches, path } =
         await getAstAndSketchesForSweep(
           circleAndLineCode,
@@ -1208,8 +1885,11 @@ s2 = sketch(on = XZ) {
   profile001,
   path = profile002,
   sectional = true,
-  relativeTo = sweep::SKETCH_PLANE,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
 )`)
+      expect(newCode).not.toContain('relativeTo = sweep::SKETCH_PLANE')
     })
 
     it('should edit sweep call with sectional from true to false and relativeTo setting change', async () => {
@@ -1278,11 +1958,14 @@ profile003 = startProfile(sketch002, at = [0, 0])
         throw new Error('Artifacts not found in the graph')
       }
 
-      const sketches = createSelectionFromPathArtifact([
-        artifacts[0],
-        artifacts[1],
-      ])
-      const path = createSelectionFromPathArtifact([artifacts[2]])
+      const sketches = createSelectionFromPathArtifact(
+        [artifacts[0], artifacts[1]],
+        artifactGraph
+      )
+      const path = createSelectionFromPathArtifact(
+        [artifacts[2]],
+        artifactGraph
+      )
       const result = addSweep({
         ast,
         artifactGraph,
@@ -1294,12 +1977,153 @@ profile003 = startProfile(sketch002, at = [0, 0])
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(circleAndLineAndRectProfilesCode)
-      expect(newCode).toContain(
-        `sweep001 = sweep([profile001, profile002], path = profile003)`
-      )
+      expect(newCode).toContain(`sweep001 = sweep(
+  [profile001, profile002],
+  path = profile003,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
     })
 
-    // Note: helix sweep will be done in e2e since helix artifacts aren't created by the engineless executor
+    it('should sweep a sketch v1 profile along a helix', async () => {
+      const code = `helix001 = helix(
+  axis = X,
+  radius = 1,
+  length = 10,
+  revolutions = 10,
+  angleStart = 0,
+  ccw = false,
+)
+sketch001 = startSketchOn(XZ)
+profile001 = circle(sketch001, center = [0, -1], radius = 0.1)`
+      const { ast, artifactGraph, sketches } = await getAstAndSketchSelections(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const helix = [...artifactGraph.values()].find((a) => a.type === 'helix')
+      if (!helix) throw new Error('Helix artifact not found')
+
+      const result = addSweep({
+        ast,
+        artifactGraph,
+        sketches,
+        path: createSelectionFromArtifacts([helix], artifactGraph),
+        bodyType: 'SURFACE',
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        `sweep001 = sweep(
+  profile001,
+  path = helix001,
+  bodyType = SURFACE,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`
+      )
+      await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
+    })
+
+    const code = `sketch001 = startSketchOn(XY)
+profile001 = circle(sketch001, center = [0, 0], radius = 1)
+sketch002 = startSketchOn(XZ)
+profile002 = startProfile(sketch002, at = [0, 0])
+  |> xLine(length = -5)
+  |> tangentialArc(endAbsolute = [-20, 5])`
+
+    async function setupSweep(sourceCode = code) {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const ast = assertParse(sourceCode, instance)
+      if (err(ast)) throw ast
+
+      const { artifactGraph } = await enginelessExecutor(ast, rustContext)
+      const paths = [...artifactGraph.values()].filter(
+        (artifact) => artifact.type === 'path'
+      )
+      expect(paths).toHaveLength(2)
+
+      return {
+        ast,
+        artifactGraph,
+        instance,
+        rustContext,
+        sketches: createSelectionFromArtifacts([paths[0]], artifactGraph),
+        path: createSelectionFromArtifacts([paths[1]], artifactGraph),
+      }
+    }
+
+    it('forces version 2 when no version is provided', async () => {
+      const { ast, artifactGraph, sketches, path, instance } =
+        await setupSweep()
+      const result = addSweep({
+        ast,
+        artifactGraph,
+        sketches,
+        path,
+        wasmInstance: instance,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instance)).toContain(`sweep001 = sweep(
+  profile001,
+  path = profile002,
+  version = 2,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
+    })
+
+    it('preserves an explicit version', async () => {
+      const { ast, artifactGraph, sketches, path, instance, rustContext } =
+        await setupSweep()
+      const version = await getKclCommandValue('1', instance, rustContext)
+      const result = addSweep({
+        ast,
+        artifactGraph,
+        sketches,
+        path,
+        version,
+        wasmInstance: instance,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instance)).toContain(`sweep001 = sweep(
+  profile001,
+  path = profile002,
+  version = 1,
+  translateProfileToPath = false,
+  orientProfilePerpendicular = false,
+)`)
+    })
+
+    it('does not add version 2 when editing old sweep code without version', async () => {
+      const oldSweepCode = `${code}
+sweep001 = sweep(profile001, path = profile002)`
+      const { ast, artifactGraph, sketches, path, instance } =
+        await setupSweep(oldSweepCode)
+      const result = addSweep({
+        ast,
+        artifactGraph,
+        sketches,
+        path,
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+        wasmInstance: instance,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instance)
+      expect(newCode).toContain(
+        'sweep001 = sweep(profile001, path = profile002)'
+      )
+      expect(newCode).not.toContain('version = 2')
+      expect(newCode).not.toContain('translateProfileToPath')
+      expect(newCode).not.toContain('orientProfilePerpendicular')
+    })
   })
 
   describe('Testing addLoft', () => {
@@ -1347,9 +2171,9 @@ t = sketch(on = plane001) {
         instanceInThisFile,
         rustContextInThisFile
       )
-      const sketch1 = artifactGraph
-        .values()
-        .find((s) => s.type === 'sketchBlock')
+      const sketch1 = Array.from(artifactGraph.values()).find(
+        (s) => s.type === 'sketchBlock'
+      )
       const sketch2 = [...artifactGraph.values()].findLast(
         (s) => s.type === 'sketchBlock'
       )
@@ -1385,6 +2209,8 @@ t = sketch(on = plane001) {
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(`loft001 = loft([`)
+      expect(newCode).toContain(`hidden001 = hide(s)`)
+      expect(newCode).toContain(`hidden002 = hide(t)`)
       expect(newCode).toContain(`region(point = [1mm, 1mm], sketch = s)`)
       expect(newCode).toContain(`region(point = [1mm, 1mm], sketch = t)`)
       if (err(newCode)) throw newCode
@@ -1393,7 +2219,7 @@ t = sketch(on = plane001) {
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const loft = operations.find(
+      const loft = getAllOperations(operations).find(
         (op) => op.type === 'StdLibCall' && op.name === 'loft'
       )
       if (!loft || loft.type !== 'StdLibCall') throw new Error('Op not found')
@@ -1447,9 +2273,67 @@ loft001 = loft([region001, region002])`
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
+    it('should preserve mixed named and inline regions when editing a loft', async () => {
+      const code = `lowerSketch = sketch(on = XY) {
+  lower = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+}
+lowerRegion = region(point = [5mm, 0mm], sketch = lowerSketch)
+upperSketch = sketch(on = offsetPlane(XY, offset = 20mm)) {
+  upper = circle(center = [0mm, 0mm], start = [6mm, 0mm])
+}
+mixedLoft = loft(
+  [
+    lowerRegion,
+    region(point = [3mm, 0mm], sketch = upperSketch),
+  ],
+  vDegree = 2,
+)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraphEngineless(
+        code,
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const regions = [...artifactGraph.values()].filter(
+        (artifact) => artifact.type === 'path' && artifact.subType === 'region'
+      )
+      expect(regions).toHaveLength(2)
+      const sketches = createSelectionFromArtifacts(regions, artifactGraph)
+      const vDegree = await getKclCommandValue(
+        '3',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+
+      const result = addLoft({
+        ast,
+        artifactGraph,
+        sketches,
+        vDegree,
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      expect(newCode).toContain(`mixedLoft = loft(
+  [
+    lowerRegion,
+    region(point = [3mm, 0mm], sketch = upperSketch)
+  ],
+  vDegree = 3,
+)`)
+      expect(newCode).not.toContain('%')
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
     it('should add a basic loft call with surface bodyType', async () => {
+      const code = `sketch001 = startSketchOn(XZ)
+  |> circle(center = [0, 0], radius = 30)
+plane001 = offsetPlane(XZ, offset = 50)
+sketch002 = startSketchOn(plane001)
+  |> circle(center = [0, 0], radius = 20)`
       const { ast, artifactGraph, sketches } = await getAstAndSketchSelections(
-        twoCirclesCode,
+        code,
         instanceInThisFile,
         kclManagerInThisFile
       )
@@ -1463,17 +2347,15 @@ loft001 = loft([region001, region002])`
       })
       if (err(result)) throw result
       const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(twoCirclesCode)
+      expect(newCode).toContain(code)
       expect(newCode).toContain(
-        `loft001 = loft([profile001, profile002], bodyType = SURFACE)`
+        `loft001 = loft([sketch001, sketch002], bodyType = SURFACE)`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
     it('should add a basic loft call with surface bodyType on sketch solve segments', async () => {
-      const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XY) {
+      const code = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 5mm, var 0mm])
   coincident([line1.start, ORIGIN])
   horizontal(line1)
@@ -1643,9 +2525,9 @@ profile001 = circle(sketch001, center = [3, 0], radius = 1)`
         instanceInThisFile,
         rustContextInThisFile
       )
-      const sketch = artifactGraph
-        .values()
-        .find((s) => s.type === 'sketchBlock')
+      const sketch = Array.from(artifactGraph.values()).find(
+        (s) => s.type === 'sketchBlock'
+      )
       const sketches: Selections = {
         graphSelections: [],
         otherSelections: [
@@ -1675,7 +2557,8 @@ profile001 = circle(sketch001, center = [3, 0], radius = 1)`
 
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(
-        `region001 = region(point = [1mm, 1mm], sketch = s)
+        `hidden001 = hide(s)
+region001 = region(point = [1mm, 1mm], sketch = s)
 revolve001 = revolve(region001, angle = 10, axis = X)`
       )
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
@@ -1760,7 +2643,7 @@ revolve001 = revolve(region001, angle = 10, axis = X)`
         kclManagerInThisFile
       )
       const segment = createSelectionFromArtifacts(
-        [artifactGraph.values().find((a) => a.type === 'segment')!],
+        [Array.from(artifactGraph.values()).find((a) => a.type === 'segment')!],
         artifactGraph
       )
       const angle = await getKclCommandValue(
@@ -1888,7 +2771,7 @@ revolve001 = revolve(
       await runNewAstAndCheckForSweep(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('should add revolve call around edge', async () => {
+    it('should add and edit a surface revolve with a sketch v1 axis', async () => {
       const code = `sketch001 = startSketchOn(XZ)
   |> startProfile(at = [-102.57, 101.72])
   |> angledLine(angle = 0, length = 202.6, tag = $rectangleSegmentA001)
@@ -1907,10 +2790,16 @@ sketch002 = startSketchOn(extrude001, face = rectangleSegmentA001)
       const artifacts = [...artifactGraph.values()]
       const circleArtifact = artifacts.findLast((a) => a.type === 'path')
       if (!circleArtifact) throw new Error('Circle artifact not found in graph')
-      const sketches = createSelectionFromPathArtifact([circleArtifact])
+      const sketches = createSelectionFromPathArtifact(
+        [circleArtifact],
+        artifactGraph
+      )
       const edgeArtifact = artifacts.find((a) => a.type === 'segment')
       if (!edgeArtifact) throw new Error('Edge artifact not found in graph')
-      const edge = createSelectionFromPathArtifact([edgeArtifact])
+      const edge = createSelectionFromPathArtifact(
+        [edgeArtifact],
+        artifactGraph
+      )
       const angle = await getKclCommandValue(
         '20',
         instanceInThisFile,
@@ -1922,6 +2811,7 @@ sketch002 = startSketchOn(extrude001, face = rectangleSegmentA001)
         sketches,
         angle,
         edge,
+        bodyType: 'SURFACE',
         wasmInstance: instanceInThisFile,
       })
       if (err(result)) throw result
@@ -1929,8 +2819,50 @@ sketch002 = startSketchOn(extrude001, face = rectangleSegmentA001)
       const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(code)
       expect(newCode).toContain(
-        `revolve001 = revolve(sketch002, angle = 20, axis = rectangleSegmentA001`
+        `revolve001 = revolve(
+  sketch002,
+  angle = 20,
+  axis = rectangleSegmentA001,
+  bodyType = SURFACE,
+)`
       )
+
+      const editAngle = await getKclCommandValue(
+        '180deg',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const edited = addRevolve({
+        ast: result.modifiedAst,
+        artifactGraph,
+        sketches,
+        angle: {
+          ...editAngle,
+          variableName: 'angle001',
+          variableDeclarationAst: createVariableDeclaration(
+            'angle001',
+            editAngle.valueAst
+          ),
+          variableIdentifierAst: createLocalName('angle001'),
+          insertIndex: result.modifiedAst.body.length - 1,
+        },
+        axis: 'X',
+        bodyType: 'SURFACE',
+        nodeToEdit: result.pathToNode,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(edited)) throw edited
+
+      expect(recast(edited.modifiedAst, instanceInThisFile)).toContain(
+        `angle001 = 180deg
+revolve001 = revolve(
+  sketch002,
+  angle = angle001,
+  axis = X,
+  bodyType = SURFACE,
+)`
+      )
+      await enginelessExecutor(edited.modifiedAst, rustContextInThisFile)
     })
 
     it('should add revolve call around line segment from sketch', async () => {
@@ -1955,10 +2887,16 @@ sketch002 = startSketchOn(XY)
       const artifacts = [...artifactGraph.values()]
       const circleArtifact = artifacts.findLast((a) => a.type === 'path')
       if (!circleArtifact) throw new Error('Circle artifact not found in graph')
-      const sketches = createSelectionFromPathArtifact([circleArtifact])
+      const sketches = createSelectionFromPathArtifact(
+        [circleArtifact],
+        artifactGraph
+      )
       const edgeArtifact = artifacts.findLast((a) => a.type === 'segment')
       if (!edgeArtifact) throw new Error('Edge artifact not found in graph')
-      const edge = createSelectionFromPathArtifact([edgeArtifact])
+      const edge = createSelectionFromPathArtifact(
+        [edgeArtifact],
+        artifactGraph
+      )
       const angle = await getKclCommandValue(
         '360',
         instanceInThisFile,
@@ -1986,9 +2924,7 @@ revolve001 = revolve(sketch002, angle = 360, axis = seg01)`)
     })
 
     it('should add revolve call around a sketch block segment reference', async () => {
-      const code = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XZ) {
+      const code = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -3.34mm, var -1.89mm], end = [var -1.62mm, var -1.89mm])
   line2 = line(start = [var -1.62mm, var -1.89mm], end = [var -1.62mm, var 0.56mm])
   line3 = line(start = [var -1.62mm, var 0.56mm], end = [var -3.34mm, var 0.56mm])
@@ -2047,7 +2983,8 @@ sketch001 = sketch(on = XZ) {
       const newCode = recast(result.modifiedAst, instanceInThisFile)
 
       expect(newCode).toContain(
-        `region001 = region(point = [-2.48mm, -1.8875mm], sketch = sketch001)
+        `hidden001 = hide(sketch001)
+region001 = region(point = [-2.48mm, -1.8875mm], sketch = sketch001)
 revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)`
       )
     })
@@ -2097,71 +3034,6 @@ revolve001 = revolve(profile001, angle = 10, axis = X)`
     })
   })
 
-  describe('Testing getAxisExpression', () => {
-    it.each(['X', 'Y', 'Z'])(
-      'should return axis expression for default axis %s',
-      async (axis) => {
-        const { instance } = await buildTheWorldAndNoEngineConnection()
-        const ast = assertParse('', instance)
-        const result = getAxisExpression(
-          axis,
-          undefined,
-          ast,
-          instanceInThisFile
-        )
-        if (err(result)) throw result
-        expect(result.generatedAxis.type).toEqual('Name')
-        expect((result.generatedAxis as Node<Name>).name.name).toEqual(axis)
-      }
-    )
-
-    it('should return a generated axis pointing to the selected segment', async () => {
-      const { ast, artifactGraph } = await getAstAndArtifactGraph(
-        `sketch001 = startSketchOn(XY)
-profile001 = startProfile(sketch001, at = [0, 0])
-  |> xLine(length = 1)`,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      const edgeArtifact = [...artifactGraph.values()].find(
-        (a) => a.type === 'segment'
-      )
-      const edge: Selections = createSelectionFromPathArtifact([edgeArtifact!])
-      const nodeToEdit: PathToNode = [
-        ['body', ''],
-        [1, 'index'],
-        ['expression', 'ExpressionStatement'],
-        ['body', 'PipeExpression'],
-        [1, 'index'],
-      ]
-      const result = getAxisExpression(
-        undefined,
-        edge,
-        ast,
-        instanceInThisFile,
-        artifactGraph,
-        nodeToEdit
-      )
-      if (err(result)) throw result
-      expect(result.generatedAxis.type).toEqual('Name')
-      expect((result.generatedAxis as Node<Name>).name.name).toEqual('seg01')
-      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
-        `xLine(length = 1, tag = $seg01)`
-      )
-    })
-
-    it('should error if nothing is provided', async () => {
-      const { instance } = await buildTheWorldAndNoEngineConnection()
-      const result = getAxisExpression(
-        undefined,
-        undefined,
-        assertParse('', instance),
-        instanceInThisFile
-      )
-      expect(result).toBeInstanceOf(Error)
-    })
-  })
-
   describe('Testing retrieveAxisOrEdgeSelectionsFromOpArg', () => {
     it.each(['X', 'Y', 'Z'])(
       'should return axis selection from axis op argument %s',
@@ -2178,7 +3050,7 @@ profile001 = startProfile(sketch001, at = [0, 0])
           ast,
           rustContextInThisFile
         )
-        const op = operations.find(
+        const op = getAllOperations(operations).find(
           (o) => o.type === 'StdLibCall' && o.name === 'helix'
         )
         if (!op || op.type !== 'StdLibCall' || !op.labeledArgs.axis) {
@@ -2211,7 +3083,7 @@ helix001 = helix(
         ast,
         rustContextInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'helix'
       )
       if (!op || op.type !== 'StdLibCall' || !op.labeledArgs.axis) {
@@ -2232,9 +3104,7 @@ helix001 = helix(
     })
 
     it('should return edge selection from member-expression axis op argument', async () => {
-      const revolveCode = `@settings(experimentalFeatures = allow)
-
-sketch001 = sketch(on = XZ) {
+      const revolveCode = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -3.34mm, var -1.89mm], end = [var -1.62mm, var -1.89mm])
   line2 = line(start = [var -1.62mm, var -1.89mm], end = [var -1.62mm, var 0.56mm])
   line3 = line(start = [var -1.62mm, var 0.56mm], end = [var -3.34mm, var 0.56mm])
@@ -2256,7 +3126,7 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)`
         ast,
         rustContextInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'revolve'
       )
       if (!op || op.type !== 'StdLibCall' || !op.labeledArgs.axis) {
@@ -2273,10 +3143,16 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)`
       if (!segId) throw new Error('Segment artifact not found')
       const edgeSelection = result.edge?.graphSelections[0]
       if (!edgeSelection) throw new Error('Edge selection not found')
-      if (!edgeSelection.artifact) throw new Error('Edge artifact not found')
       expect(result.axisOrEdge).toEqual('Edge')
       expect(result.edge).toBeDefined()
-      expect(edgeSelection.artifact.id).toEqual(segId.id)
+      const resolvedEdgeSelection = resolveToCodeRef(
+        edgeSelection,
+        artifactGraph
+      )
+      if (!resolvedEdgeSelection?.artifact) {
+        throw new Error('Edge artifact not found')
+      }
+      expect(resolvedEdgeSelection.artifact.id).toEqual(segId.id)
       expect(result.axis).toBeUndefined()
     })
   })
@@ -2288,7 +3164,7 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)`
         ast,
         rustContextInThisFile
       )
-      const op = operations.find(
+      const op = getAllOperations(operations).find(
         (o) => o.type === 'StdLibCall' && o.name === 'extrude'
       )
       if (!op || op.type !== 'StdLibCall' || !op.labeledArgs.bodyType) {

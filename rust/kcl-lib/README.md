@@ -1,50 +1,51 @@
-# kcl-lib
+# KCL
 
-Our language for defining geometry and working with our Geometry Engine efficiently. Short for KittyCAD Language, named after our Design API.
+This contains the KCL standard library, executor and test suite.
 
-## Contributing a standard library function
+For using it, see [the API docs](https://docs.rs/kcl-lib).
 
-We've built a lot of tooling to make contributing to KCL easier. If you are interested in contributing a new standard library function to KCL, here is the rough process:
+For developing it, see [CONTRIBUTING.md](contributing.md)
 
-1. Open just the folder in your editor of choice. VS Code, for example, struggles to run rust-analyzer on the entire modeling-app directory because it's such a turducken of TS and Rust code.
-2. Find the definition for similar standard library functions in `rust/kcl-lib/src/std` and place your new one near it or in the same category file.
-3. Add your new code. A new standard library function consists of:
-4. An exported standard library function signature in KCL in `rust/kcl-lib/std`
-5. A doc comment block containing at least one example using your new standard library function (the Rust compiler will error if you don't provide an example our teammates are dope). When adding new examples in the KCL docs, you must register each one in `example_tests.rs` under `const TEST_NAMES`, 0-indexed.
-6. A `pub async` of the actual standard library function implementation in Rust in `rust/kcl-lib/src/std`
-7. An inner function that is visible only to the crate
-8. Add your new standard library function to [the long list of std_fn in mod.rs](https://github.com/KittyCAD/modeling-app/blob/main/rust/kcl-lib/src/std/mod.rs#L62)
-9. Get a production Zoo dev token and run `export ZOO_API_TOKEN=your-token-here` in a terminal
-10. Run `TWENTY_TWENTY=update cargo nextest run --workspace --no-fail-fast` to take snapshot tests of your example code running in the engine
-11. Run `just redo-kcl-stdlib-docs` to generate new Markdown documentation for your function that will be used [to generate docs on our website](https://zoo.dev/docs/kcl).
-12. Create a PR in GitHub.
+## Parse-only CLI
 
-## Making a Simulation Test
+`kcl-parse` is for internal use only for now.
 
-If you have KCL code that you want to test, simulation tests are the preferred way to do that.
+Build `kcl-parse` from the `rust/` directory:
 
-Make a new sim test. Replace `foo_bar` with the snake case name of your test. The name needs to be unique.
-
-```shell
-just new-sim-test foo_bar
+```sh
+cargo build --locked -p kcl-lib --bin kcl-parse > /tmp/kcl-parse-build.log 2>&1
 ```
 
-It will show the commands it ran, including the path to a new file `foo_bar/input.kcl`. Edit that with your KCL. If you need additional KCL files to import, include them in this directory.
+Parse one file:
 
-Then run it.
-
-```shell
-just overwrite-sim-test foo_bar
+```sh
+./target/debug/kcl-parse program.kcl > verdict.txt 2> diagnostics.txt
 ```
 
-The above should create a bunch of output files in the same directory.
+Read source from standard input:
 
-Make sure you actually look at them. Specifically, if there's an `execution_error.snap`, it means the execution failed. Depending on the test, this may be what you expect. But if it's not, delete the snap file and run it again.
+```sh
+./target/debug/kcl-parse - < program.kcl > verdict.txt 2> diagnostics.txt
+```
 
-When it looks good, commit all the files, including `input.kcl`, generated output files in the test directory, and changes to `simulation_tests.rs`.
+Omitting `FILE` also reads from standard input. Input must be UTF-8.
 
-## Bumping the version
+- Accepted source prints `accept` on stdout and exits with status `0`.
+- Rejected source prints `reject` on stdout and exits with status `0`. The first
+  parser error is reported on stderr with source context.
+- Invocation failures exit with status `2`.
+- Input/output failures exit with status `2`.
+- Internal parser errors exit with status `2`.
 
-If you bump the version of kcl-lib and push it to crates, be sure to update the repos we own that use it as well. These are:
+Tool failures report a diagnostic on stderr. They do not produce a source
+acceptance verdict. A failed write to stdout can leave a partial verdict.
 
-- [cli](https://github.com/kittycad/cli)
+The CLI calls `Program::parse_no_errs` using the original source.
+
+- Warnings do not cause rejection.
+- Parser version handling is unchanged.
+- Imported files are not loaded.
+- Programs are not executed.
+
+- `--help` prints usage and exits with status `0`.
+- `--version` prints the binary version and exits with status `0`.

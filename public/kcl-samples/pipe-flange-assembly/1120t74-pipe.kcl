@@ -1,23 +1,19 @@
 // Pipe
 // Piping for the pipe flange assembly
 
-// Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
 
-// Import parameters
 import pipeInnerDiameter, pipeOuterDiameter, pipeLength from "parameters.kcl"
 
-// Create a function to make the pipe. Export
 export fn pipe() {
-  // Create the pipe base
-  pipeBase = startSketchOn(XZ)
-    |> circle(center = [0, 0], radius = pipeOuterDiameter / 2)
-    |> extrude(length = pipeLength)
+  pipeSketch = sketch(on = XZ) {
+    outerCircle = circle(start = [var 1.1875in, var 0in], center = [var 0in, var 0in])
+    innerCircle = circle(start = [var 1in, var 0in], center = [var 0in, var 0in])
+  }
 
-  // Extrude a hole through the length of the pipe
-  pipe = startSketchOn(pipeBase, face = END)
-    |> circle(center = [0, 0], radius = pipeInnerDiameter / 2)
-    |> extrude(length = -pipeLength)
+  pipeRegion = region(segments = [pipeSketch.outerCircle])
+  pipeBody = extrude(pipeRegion, length = pipeLength)
     |> appearance(color = "#a24ed0")
-  return pipe
+
+  return pipeBody
 }

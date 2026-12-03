@@ -1,27 +1,82 @@
-import { Dialog, Popover, Transition } from '@headlessui/react'
-import { Fragment, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
-
+import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
+import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
+import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import CommandComboBox from '@src/components/CommandComboBox'
 import { CustomIcon } from '@src/components/CustomIcon'
-import Tooltip from '@src/components/Tooltip'
-import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
-import { useApp } from '@src/lib/boot'
-import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import Loading from '@src/components/Loading'
+import Tooltip from '@src/components/Tooltip'
+import { useApp } from '@src/lib/boot'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
-
-export const COMMAND_PALETTE_HOTKEY = 'mod+k'
+import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
+import { interactions } from '@src/lib/interactionPerformance/definitions'
+import {
+  commandScopeService,
+  commandScopesFacet,
+  getCommandPaletteScopes,
+  getEffectiveCommandScopeSet,
+  isCommandSearchable,
+} from '@src/registry/contracts/commands'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: command-bar lifecycle follows pathname (useLocation).
+import { useLocation } from 'react-router-dom'
 
 export const CommandBar = () => {
   const { pathname } = useLocation()
-  const { commands: cmd, project } = useApp()
+  const { commands: cmd, project, registry } = useApp()
+  const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
+  const isCommandBarOpen = !commandBarState.matches('Closed')
+  const [modalCommandBarHost, setModalCommandBarHost] =
+    useState<HTMLElement | null>(null)
+  const [commandPaletteSession, setCommandPaletteSession] = useState(() => ({
+    isOpen: isCommandBarOpen,
+    scopes: isCommandBarOpen
+      ? getCommandPaletteScopes(commandScopes?.getCurrentScopes() ?? [])
+      : [],
+  }))
+  let commandPaletteScopes = commandPaletteSession.scopes
+  if (commandPaletteSession.isOpen !== isCommandBarOpen) {
+    // Capture the launch context before the palette input's autofocus changes
+    // the active focus scope. React applies this update before committing.
+    commandPaletteScopes = isCommandBarOpen
+      ? getCommandPaletteScopes(commandScopes?.getCurrentScopes() ?? [])
+      : []
+    setCommandPaletteSession({
+      isOpen: isCommandBarOpen,
+      scopes: commandPaletteScopes,
+    })
+  }
+  const effectiveCommandScopes = getEffectiveCommandScopeSet(
+    commandPaletteScopes,
+    registry.observe(commandScopesFacet).value
+  )
   const {
-    context: { selectedCommand, currentArgument, commands },
+    context: {
+      selectedCommand,
+      currentArgument,
+      commands,
+      reviewValidationDetails,
+    },
   } = commandBarState
+  const isPaletteVisible =
+    isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
+  const wasPaletteVisible = useRef(isPaletteVisible)
+  useEffect(() => {
+    const didClose = wasPaletteVisible.current && !isCommandBarOpen
+    wasPaletteVisible.current = isPaletteVisible
+    if (didClose) {
+      selectedCommand?.onCancel?.()
+      cmd.send({ type: 'Clear' })
+    }
+  }, [cmd, isCommandBarOpen, isPaletteVisible, selectedCommand])
+
+  const showsCodemodReview =
+    commandBarState.matches('Review') &&
+    reviewValidationDetails?.type === 'codemod'
 
   // The command palette used to have light dismiss behavior, but we've decided
   // it's not a great fit for workflows where the user may want to review other
@@ -34,27 +89,26 @@ export const CommandBar = () => {
     ? Popover
     : Dialog
 
+  // Keep the global command bar inside the active route modal's focus boundary.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname changes which modal host is mounted.
+  useEffect(() => {
+    setModalCommandBarHost(
+      document.querySelector<HTMLElement>('[data-command-bar-host]')
+    )
+  }, [pathname])
+
   // Close the command bar when navigating
-  // but importantly not when the query parameters change
+  // but importantly not when the query parameters change.
+  // Do not close when a command is selected (e.g. edit flow from feature tree)
+  // so that programmatic "Find and select command" is not immediately closed.
   useEffect(() => {
     if (commandBarState.matches('Closed')) return
+    if (commandBarState.context.selectedCommand) return
     cmd.send({ type: 'Close' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [pathname])
 
   // Hook up keyboard shortcuts
-  useHotkeyWrapper(
-    [COMMAND_PALETTE_HOTKEY],
-    () => {
-      if (commandBarState.context.commands.length === 0) return
-      if (commandBarState.matches('Closed')) {
-        cmd.send({ type: 'Open' })
-      } else {
-        cmd.send({ type: 'Close' })
-      }
-    },
-    project?.executingEditor.value ?? undefined
-  )
   useHotkeyWrapper(
     ['esc'],
     () => cmd.send({ type: 'Close' }),
@@ -119,89 +173,83 @@ export const CommandBar = () => {
     }
   }
 
-  return (
-    <Transition.Root
-      show={!commandBarState.matches('Closed') || false}
-      afterLeave={() => {
-        if (selectedCommand?.onCancel) selectedCommand.onCancel()
-        cmd.send({ type: 'Clear' })
+  if (!isPaletteVisible) return null
+
+  const commandBar = (
+    <WrapperComponent
+      open={
+        !commandBarState.matches('Closed') ||
+        isArgumentThatShouldBeHardToDismiss
+      }
+      onClose={() => {
+        cmd.send({ type: 'Close' })
       }}
-      as={Fragment}
+      className={
+        'fixed inset-0 z-50 overflow-y-auto pb-4 pt-1 ' +
+        (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
+      }
+      data-testid="command-bar-wrapper"
     >
-      <WrapperComponent
-        open={
-          !commandBarState.matches('Closed') ||
-          isArgumentThatShouldBeHardToDismiss
-        }
-        onClose={() => {
-          cmd.send({ type: 'Close' })
-        }}
-        className={
-          'fixed inset-0 z-50 overflow-y-auto pb-4 pt-1 ' +
-          (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
-        }
-        data-testid="command-bar-wrapper"
+      <WrapperComponent.Panel
+        // The command actor owns visibility, not Popover's toggle state.
+        {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
+        className={`relative z-50 pointer-events-auto w-full ${
+          showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
+        } pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
+        as="div"
+        data-testid="command-bar"
       >
-        <Transition.Child
-          enter="duration-100 ease-out"
-          enterFrom="opacity-0 scale-95"
-          enterTo="opacity-100 scale-100"
-          leave="duration-75 ease-in"
-          leaveFrom="opacity-100 scale-100"
-          leaveTo="opacity-0 scale-95"
-        >
-          <WrapperComponent.Panel
-            className="relative z-50 pointer-events-auto w-full max-w-xl pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70"
-            as="div"
-            data-testid="command-bar"
-          >
-            {commandBarState.matches('Selecting command') ? (
-              <CommandComboBox
-                options={commands.filter((command: Command) => {
-                  return (
-                    // By default everything is undefined
-                    // If marked explicitly as false hide
-                    command.hideFromSearch === undefined ||
-                    command.hideFromSearch === false
-                  )
-                })}
-              />
-            ) : commandBarState.matches('Gathering arguments') ? (
-              <CommandBarArgument stepBack={stepBack} />
-            ) : (
-              <>
-                {commandBarState.matches('Review') && (
-                  <CommandBarReview stepBack={stepBack} />
-                )}
-                {commandBarState.matches('Checking Arguments') && (
-                  <div
-                    className="py-4"
-                    data-testid="command-bar-loading-checking-arguments"
-                  >
-                    <Loading isDummy={true}>Checking arguments...</Loading>
-                  </div>
-                )}
-              </>
+        {commandBarState.matches('Selecting command') ? (
+          <CommandComboBox
+            options={commands.filter(
+              (command: Command) =>
+                isCommandVisibleInSearch(command) &&
+                isCommandSearchable(command, effectiveCommandScopes)
             )}
-            <div className="flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent">
-              <button
-                data-testid="command-bar-close-button"
-                onClick={() => cmd.send({ type: 'Close' })}
-                className="group m-0 p-0 border-none bg-transparent hover:bg-transparent"
+          />
+        ) : commandBarState.matches('Gathering arguments') ? (
+          <CommandBarArgument stepBack={stepBack} />
+        ) : (
+          <>
+            {commandBarState.matches('Review') && (
+              <CommandBarReview stepBack={stepBack} />
+            )}
+            {commandBarState.matches('Checking Arguments') && (
+              <div
+                className="py-4"
+                data-testid="command-bar-loading-checking-arguments"
               >
-                <CustomIcon
-                  name="close"
-                  className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
-                />
-                <Tooltip position="bottom">
-                  Cancel{' '}
-                  <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">esc</kbd>
-                </Tooltip>
-              </button>
-            </div>
-          </WrapperComponent.Panel>
-        </Transition.Child>
-      </WrapperComponent>
-    </Transition.Root>
+                <Loading isDummy={true}>Checking arguments...</Loading>
+              </div>
+            )}
+          </>
+        )}
+        <div className="flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent">
+          <button
+            type="button"
+            data-testid={interactions.commandPaletteClose.testId}
+            data-interaction-id={interactions.commandPaletteClose.id}
+            data-expect-interaction-ms={
+              interactions.commandPaletteClose.budgetMs
+            }
+            onClick={() => cmd.send({ type: 'Close' })}
+            className="group m-0 p-0 border-none bg-transparent hover:bg-transparent"
+          >
+            <CustomIcon
+              name="close"
+              className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:bg-destroy-20 dark:group-hover:bg-destroy-70"
+            />
+            <Tooltip position="bottom">
+              Cancel{' '}
+              <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">esc</kbd>
+            </Tooltip>
+          </button>
+        </div>
+      </WrapperComponent.Panel>
+    </WrapperComponent>
   )
+
+  return modalCommandBarHost
+    ? createPortal(commandBar, modalCommandBarHost)
+    : commandBar
 }

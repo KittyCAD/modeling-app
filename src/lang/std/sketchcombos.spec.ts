@@ -1,5 +1,5 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { ARG_END, ARG_END_ABSOLUTE } from '@src/lang/constants'
-import type { ToolTip } from '@src/lang/langHelpers'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import {
   fnNameToTooltip,
@@ -17,46 +17,30 @@ import {
   transformAstSketchLines,
   transformSecondarySketchLinesTagFirst,
 } from '@src/lang/std/sketchcombos'
+import type { ToolTip } from '@src/lang/toolTips'
 import { findKwArg, topLevelRange } from '@src/lang/util'
 import type { Expr, Program } from '@src/lang/wasm'
 import { assertParse, recast } from '@src/lang/wasm'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
 import { allLabels } from '@src/lib/utils'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import { findAngleLengthPair } from '@src/unitTestUtils'
 
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/network/connectionManager'
 import type RustContext from '@src/lib/rustContext'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, rustContext }) => {
+    instanceInThisFile = instance
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('testing getConstraintType', () => {
   const helper = getConstraintTypeFromSourceHelper
@@ -121,31 +105,24 @@ function getConstraintTypeFromSourceHelper(
     return new Error('must be expression')
   }
   const expr = item.expression
-  switch (expr.type) {
-    case 'CallExpressionKw': {
-      const end = findKwArg(ARG_END, expr)
-      const endAbsolute = findKwArg(ARG_END_ABSOLUTE, expr)
-      const arg = end || endAbsolute || findAngleLengthPair(expr)
-      if (!arg) {
-        return new Error("couldn't find either end or endAbsolute in KW call")
-      }
-      const isAbsolute = endAbsolute ? true : false
-      const fnName = fnNameToTooltip(allLabels(expr), expr.callee.name.name)
-      if (err(fnName)) {
-        return fnName
-      }
-      if (arg.type === 'ArrayExpression') {
-        return getConstraintType(
-          arg.elements as [Expr, Expr],
-          fnName,
-          isAbsolute
-        )
-      }
-      return new Error('arg did not have any key named elements')
-    }
-    default:
-      return new Error('must be a KCL function call, but it was ' + expr.type)
+  if (expr.type !== 'CallExpressionKw') {
+    return new Error('must be a KCL function call, but it was ' + expr.type)
   }
+  const end = findKwArg(ARG_END, expr)
+  const endAbsolute = findKwArg(ARG_END_ABSOLUTE, expr)
+  const arg = end || endAbsolute || findAngleLengthPair(expr)
+  if (!arg) {
+    return new Error("couldn't find either end or endAbsolute in KW call")
+  }
+  const isAbsolute = endAbsolute ? true : false
+  const fnName = fnNameToTooltip(allLabels(expr), expr.callee.name.name)
+  if (err(fnName)) {
+    return fnName
+  }
+  if (arg.type === 'ArrayExpression') {
+    return getConstraintType(arg.elements as [Expr, Expr], fnName, isAbsolute)
+  }
+  return new Error('arg did not have any key named elements')
 }
 
 function getConstraintTypeFromSourceHelper2(
@@ -158,25 +135,18 @@ function getConstraintTypeFromSourceHelper2(
     return new Error('was not a call expression')
   }
   const callExpr = bodyItem.expression
-  let arg
-  let isAbsolute = false
-  switch (callExpr.type) {
-    case 'CallExpressionKw':
-      const argEnd = getArgForEnd(callExpr)
-      if (err(argEnd)) {
-        return argEnd
-      }
-      const maybeAbsolute = isAbsoluteLine(callExpr)
-      if (err(maybeAbsolute)) {
-        return maybeAbsolute
-      } else {
-        isAbsolute = maybeAbsolute
-      }
-      arg = argEnd.val
-      break
-    default:
-      return new Error('was not a call expression')
+  if (callExpr.type !== 'CallExpressionKw') {
+    return new Error('was not a call expression')
   }
+  const argEnd = getArgForEnd(callExpr)
+  if (err(argEnd)) {
+    return argEnd
+  }
+  const isAbsolute = isAbsoluteLine(callExpr)
+  if (err(isAbsolute)) {
+    return isAbsolute
+  }
+  const arg = argEnd.val
   const fnName = callExpr.callee.name.name as ToolTip
   const constraintType = getConstraintType(arg, fnName, isAbsolute)
   return constraintType
@@ -186,7 +156,7 @@ function makeSelections(
   graphSelections: Selections['graphSelections']
 ): Selections {
   return {
-    graphSelections: graphSelections,
+    graphSelections,
     otherSelections: [],
   }
 }

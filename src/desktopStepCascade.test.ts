@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { runDesktopStepCascade } from './desktopStepCascade'
+import { runDesktopStepCascade } from '@src/desktopStepCascade'
 
 const python = ['python3', 'python'].find(
   (command) =>

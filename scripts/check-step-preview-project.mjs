@@ -40,7 +40,7 @@ async function projectFiles(root) {
       return file
     },
     exists: async (p) => files.has(key(p)) || directories.has(key(p)),
-    getAllFiles: async (p) => directories.get(key(p)) || [],
+    getAllFiles: async (p) => JSON.stringify(directories.get(key(p)) || []),
   }
   return { files, manager }
 }

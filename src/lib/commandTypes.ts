@@ -13,12 +13,12 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   CommandBarContext,
   commandBarMachine,
 } from '@src/machines/commandBarMachine'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { MachineManager } from '@src/lib/MachineManager'
 
 type Icon = CustomIconName
 const _TARGETS = ['both', 'web', 'desktop'] as const
@@ -29,9 +29,9 @@ const _INPUT_TYPES = [
   'text',
   'kcl',
   'selection',
-  'selectionMixed',
   'boolean',
   'vector3d',
+  'camera',
 ] as const
 type INPUT_TYPE = typeof _INPUT_TYPES
 export interface KclExpression {
@@ -47,7 +47,36 @@ export interface KclExpressionWithVariable extends KclExpression {
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
 export type CommandInputType = INPUT_TYPE[number]
-type CommandStatus = 'active' | 'development' | 'inactive' | 'experimental'
+export type CommandInputValidationState = {
+  canSubmit: boolean
+  isChecking: boolean
+  message?: string
+}
+type CommandStatus =
+  | 'active'
+  | 'development'
+  | 'inactive'
+  | 'experimental'
+  | 'deprecated'
+type CommandArgumentStatus = Extract<
+  CommandStatus,
+  'experimental' | 'deprecated'
+>
+type CommandArgumentRequired<C> =
+  | boolean
+  | ((
+      commandBarContext: { argumentsToSubmit: Record<string, unknown> }, // Should be the commandbarMachine's context, but it creates a circular dependency
+      machineContext?: C
+    ) => boolean)
+type CommandArgumentStatusAndRequired<C> =
+  | {
+      status?: Extract<CommandStatus, 'experimental'>
+      required: false
+    }
+  | {
+      status?: Extract<CommandStatus, 'deprecated'> | undefined
+      required: CommandArgumentRequired<C>
+    }
 export type CommandSelectionType =
   | Artifact['type']
   | 'pathRegion'
@@ -61,6 +90,8 @@ export type FileFilter = {
   extensions: string[]
 }
 export type FiltersConfig = FileFilter[]
+
+export type CommandScopes = readonly [string, ...string[]]
 
 export type StateMachineCommandSetSchema<T extends AnyStateMachine> = Partial<{
   [EventType in EventFrom<T>['type']]: Record<string, any>
@@ -81,12 +112,23 @@ export type StateMachineCommandSetConfig<
     | CommandConfig<T, EventFrom<T>['type'], Schema[EventType]>[]
 }>
 
+export type CommandReviewValidationDetails = {
+  type: 'codemod'
+  currentCode: string
+  proposedCode: string
+}
+
+export type CommandReviewValidationError = Error & {
+  reviewDetails?: CommandReviewValidationDetails
+}
+
 export type Command<
   T extends AnyStateMachine = AnyStateMachine,
   CommandName extends EventFrom<T>['type'] = EventFrom<T>['type'],
   CommandSchema extends
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = {
+  id?: string
   name: CommandName
   groupId: T['id']
   needsReview: boolean
@@ -96,9 +138,9 @@ export type Command<
   reviewValidation?: (
     context: CommandBarContext,
     machineActor?: ActorRefFrom<T>
-  ) => Promise<undefined | Error>
+  ) => Promise<undefined | CommandReviewValidationError>
   machineActor?: Actor<T>
-  onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => void
+  onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
   onCancel?: () => void
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgument<CommandSchema[ArgName], T>
@@ -108,9 +150,14 @@ export type Command<
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
+  /** App contexts where the command palette and keymap may expose this command. */
+  scopes: CommandScopes
   disabled?: boolean
+  /** Keep unsupported modeling flows in the command bar instead of a dialog. */
+  forceCommandBar?: boolean
+  /** Resolved from the command group and forceCommandBar. */
+  useModelingDialog?: boolean
   status?: CommandStatus
-  mlBranding?: boolean
 }
 
 export type CommandConfig<
@@ -120,10 +167,20 @@ export type CommandConfig<
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = Omit<
   Command<T, CommandName, CommandSchema>,
-  'name' | 'groupId' | 'onSubmit' | 'onCancel' | 'args' | 'needsReview'
+  | 'name'
+  | 'groupId'
+  | 'onSubmit'
+  | 'onCancel'
+  | 'args'
+  | 'needsReview'
+  | 'scopes'
+  | 'useModelingDialog'
 > & {
+  /** Whether to offer this command in the current machine context. */
+  available?: (context: ContextFrom<T>) => boolean
   needsReview?: boolean
   status?: CommandStatus
+  scopes?: CommandScopes
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgumentConfig<
       CommandSchema[ArgName],
@@ -136,14 +193,15 @@ export type CommandArgumentConfig<
   OutputType,
   C = ContextFrom<AnyStateMachine>,
 > = {
+  /** Whether to offer this argument in the current machine context. */
+  available?: (context: C) => boolean
   displayName?: string
   description?: string
-  required:
-    | boolean
-    | ((
-        commandBarContext: { argumentsToSubmit: Record<string, unknown> }, // Should be the commandbarMachine's context, but it creates a circular dependency
-        machineContext?: C
-      ) => boolean)
+  /** Reference documentation shown on demand, separate from command-bar hints. */
+  documentation?: string
+  status?: CommandArgumentStatus
+  statusMessage?: string
+  required: CommandArgumentRequired<C>
   /** If `true`, arg is used as passed-through data, never for user input */
   hidden?:
     | boolean
@@ -154,6 +212,8 @@ export type CommandArgumentConfig<
   skip?: boolean
   /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
   prepopulate?: boolean
+  /** Collapse this field under Advanced; its value is still submitted. */
+  dialog?: { advanced?: boolean }
   /** For showing a summary display of the current value, such as in
    *  the command bar's header
    */
@@ -162,15 +222,17 @@ export type CommandArgumentConfig<
   | {
       inputType: 'options'
       options:
-        | CommandArgumentOption<OutputType>[]
+        | ReadonlyArray<CommandArgumentOption<OutputType>>
         | ((
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
               machineManager?: MachineManager
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
             machineContext?: C
-          ) => CommandArgumentOption<OutputType>[])
-      optionsFromContext?: (context: C) => CommandArgumentOption<OutputType>[]
+          ) => ReadonlyArray<CommandArgumentOption<OutputType>>)
+      optionsFromContext?: (
+        context: C
+      ) => ReadonlyArray<CommandArgumentOption<OutputType>>
       defaultValue?:
         | OutputType
         | ((
@@ -183,6 +245,8 @@ export type CommandArgumentConfig<
   | {
       inputType: 'selection'
       selectionTypes: CommandSelectionType[]
+      /** Accept non-empty code selections for codemod resolution. */
+      allowCodeReferences?: boolean
       clearSelectionFirst?: boolean
       selectionFilter?: EntityType[]
       multiple: boolean
@@ -191,32 +255,19 @@ export type CommandArgumentConfig<
         context: CommandBarContext
         machineContext?: C
       }) => Promise<boolean | string>
-    }
-  | {
-      inputType: 'selectionMixed'
-      selectionTypes: CommandSelectionType[]
-      selectionFilter?: EntityType[]
-      multiple: boolean
-      clearSelectionFirst?: boolean
-      allowNoSelection?: boolean
-      validation?: (props: {
-        data: any
-        context: CommandBarContext
-        machineContext?: C
-      }) => Promise<boolean | string>
-      selectionSource?: {
-        allowSceneSelection?: boolean
-        allowCodeSelection?: boolean
-      }
     }
   | {
       inputType: 'kcl'
       allowArrays?: boolean
+      allowStringArrays?: boolean
+      allowUncalculated?: boolean
+      inputToKclValue?: (value: string) => string
+      kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: C
           ) => string)
       defaultValue?:
@@ -244,7 +295,15 @@ export type CommandArgumentConfig<
       }) => Promise<boolean | string>
     }
   | {
+      inputType: 'camera'
+    }
+  | {
       inputType: 'text'
+      validation?: (props: {
+        data: any
+        context: CommandBarContext
+        machineContext?: C
+      }) => Promise<boolean | string>
       defaultValue?:
         | OutputType
         | ((
@@ -315,7 +374,8 @@ export type CommandArgumentConfig<
         machineContext?: C
       }) => Promise<boolean | string>
     }
-)
+) &
+  CommandArgumentStatusAndRequired<C>
 
 export type CommandArgument<
   OutputType,
@@ -323,6 +383,10 @@ export type CommandArgument<
 > = {
   displayName?: string
   description?: string
+  /** Reference documentation shown on demand, separate from command-bar hints. */
+  documentation?: string
+  status?: CommandArgumentStatus
+  statusMessage?: string
   required:
     | boolean
     | ((
@@ -338,6 +402,8 @@ export type CommandArgument<
       ) => boolean)
   /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
   prepopulate?: boolean
+  /** Collapse this field under Advanced; its value is still submitted. */
+  dialog?: { advanced?: boolean }
   skip?: boolean
   machineActor?: Actor<T>
   /** For showing a summary display of the current value, such as in
@@ -348,13 +414,13 @@ export type CommandArgument<
   | {
       inputType: Extract<CommandInputType, 'options'>
       options:
-        | CommandArgumentOption<OutputType>[]
+        | ReadonlyArray<CommandArgumentOption<OutputType>>
         | ((
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
             machineContext?: ContextFrom<T>
-          ) => CommandArgumentOption<OutputType>[])
+          ) => ReadonlyArray<CommandArgumentOption<OutputType>>)
       defaultValue?:
         | OutputType
         | ((
@@ -371,6 +437,7 @@ export type CommandArgument<
   | {
       inputType: 'selection'
       selectionTypes: CommandSelectionType[]
+      allowCodeReferences?: boolean
       clearSelectionFirst?: boolean
       selectionFilter?: EntityType[]
       multiple: boolean
@@ -379,32 +446,19 @@ export type CommandArgument<
         context: CommandBarContext
         machineContext?: ContextFrom<T>
       }) => Promise<boolean | string>
-    }
-  | {
-      inputType: 'selectionMixed'
-      selectionTypes: CommandSelectionType[]
-      selectionFilter?: EntityType[]
-      multiple: boolean
-      clearSelectionFirst?: boolean
-      allowNoSelection?: boolean
-      validation?: (props: {
-        data: any
-        context: CommandBarContext
-        machineContext?: ContextFrom<T>
-      }) => Promise<boolean | string>
-      selectionSource?: {
-        allowSceneSelection?: boolean
-        allowCodeSelection?: boolean
-      }
     }
   | {
       inputType: 'kcl'
       allowArrays?: boolean
+      allowStringArrays?: boolean
+      allowUncalculated?: boolean
+      inputToKclValue?: (value: string) => string
+      kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: ContextFrom<T>
           ) => string)
       defaultValue?:
@@ -442,7 +496,15 @@ export type CommandArgument<
       filters: FiltersConfig
     }
   | {
+      inputType: 'camera'
+    }
+  | {
       inputType: 'text'
+      validation?: (props: {
+        data: any
+        context: CommandBarContext
+        machineContext?: ContextFrom<T>
+      }) => Promise<boolean | string>
       defaultValue?:
         | OutputType
         | ((
@@ -516,8 +578,9 @@ export type CommandArgumentWithName<
 }
 
 export type CommandArgumentOption<A> = {
-  name: string
-  isCurrent?: boolean
-  disabled?: boolean
-  value: A
+  readonly name: string
+  readonly description?: string
+  readonly isCurrent?: boolean
+  readonly disabled?: boolean
+  readonly value: A
 }

@@ -1,10 +1,11 @@
-import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest'
-import { exportSketchToDxf } from '@src/lib/exportDxf'
-import type { StdLibCallOp } from '@src/lang/queryAst'
-import { err } from '@src/lib/trap'
 import type { WebSocketResponse } from '@kittycad/lib'
+import type { StdLibCallOp } from '@src/lang/queryAst'
 import type { Artifact } from '@src/lang/std/artifactGraph'
+import { exportSketchToDxf } from '@src/lib/exportDxf'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { err } from '@src/lib/trap'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockElectron } = vi.hoisted(() => {
   // Mock window.electron for desktop environment tests
@@ -68,12 +69,17 @@ beforeAll(async () => {
 
 // Mock dependencies
 const createMockDependencies = (): Parameters<typeof exportSketchToDxf>[1] => ({
+  fileOperations: {
+    createDirectory: vi.fn().mockResolvedValue(undefined),
+    stat: vi.fn(),
+    writeFile: mockElectron.writeFile,
+  } as unknown as FileOperationsRegistryService,
   engineCommandManager: {
     sendSceneCommand: vi.fn(),
     engineConnection: undefined,
     pendingCommands: {},
     sendCommand: vi.fn(),
-    waitForAllCommands: vi.fn().mockResolvedValue([]),
+    waitForAllModelingCommands: vi.fn().mockResolvedValue([]),
     rejectAllModelingCommands: vi.fn(),
     tearDown: vi.fn(),
   } as any,
@@ -111,6 +117,20 @@ const createMockOperation = (): StdLibCallOp => ({
     ],
   },
   sourceRange: [0, 0, 0],
+})
+
+const createMockSketchBlockOperation = (): Parameters<
+  typeof exportSketchToDxf
+>[0] => ({
+  type: 'GroupBegin',
+  group: {
+    type: 'SketchBlock',
+    sketchId: 1,
+  },
+  nodePath: {
+    steps: [{ type: 'ProgramBodyItem', index: 0 }],
+  },
+  sourceRange: [10, 20, 0],
 })
 
 describe('DXF Export', () => {
@@ -240,6 +260,89 @@ describe('DXF Export', () => {
       })
     })
 
+    it('should successfully export DXF for sketch block operations', async () => {
+      const sketchBlockOperation = createMockSketchBlockOperation()
+      const sketchBlockArtifact: Artifact = {
+        id: 'sketch-block-1',
+        type: 'sketchBlock',
+        pathId: 'path-1',
+        sketchId: 1,
+        codeRef: {
+          nodePath: sketchBlockOperation.nodePath,
+          range: sketchBlockOperation.sourceRange,
+          pathToNode: [],
+        },
+      }
+      const pathArtifact: Artifact = {
+        id: 'path-1',
+        type: 'path',
+        subType: 'sketch',
+        planeId: 'plane-id',
+        segIds: [],
+        codeRef: {
+          nodePath: sketchBlockOperation.nodePath,
+          range: sketchBlockOperation.sourceRange,
+          pathToNode: [],
+        },
+        trajectorySweepId: null,
+        consumed: false,
+        sketchBlockId: 'sketch-block-1',
+      }
+
+      mockDeps.kclManager.artifactGraph.set(
+        'sketch-block-1',
+        sketchBlockArtifact
+      )
+      mockDeps.kclManager.artifactGraph.set('path-1', pathArtifact)
+
+      const mockResponse: WebSocketResponse = {
+        success: true,
+        resp: {
+          type: 'modeling',
+          data: {
+            modeling_response: {
+              type: 'export2d',
+              data: {
+                files: [{ contents: 'base64-content', name: 'sketch.dxf' }],
+              },
+            },
+          },
+        },
+      }
+      vi.mocked(
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        mockDeps.engineCommandManager.sendSceneCommand
+      ).mockResolvedValue(mockResponse)
+
+      vi.mocked(mockDeps.base64Decode).mockReturnValue(new ArrayBuffer(8))
+      mockElectron.save.mockResolvedValue({
+        canceled: false,
+        filePath: '/path/to/sketch.dxf',
+      })
+
+      const result = await exportSketchToDxf(sketchBlockOperation, mockDeps)
+
+      expect(result).toBe(true)
+      expect(
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        mockDeps.engineCommandManager.sendSceneCommand
+      ).toHaveBeenCalledWith(
+        {
+          type: 'modeling_cmd_req',
+          cmd_id: 'test-uuid',
+          cmd: {
+            type: 'export2d',
+            entity_ids: ['path-1'],
+            format: {
+              type: 'dxf',
+              storage: 'ascii',
+            },
+          },
+        },
+        true
+      )
+    })
+
     it('should successfully export DXF in desktop environment', async () => {
       // Setup: valid plane artifact with pathIds
       const planeArtifact: Artifact = {
@@ -324,6 +427,27 @@ describe('DXF Export', () => {
         'DXF export completed.',
         { id: 'toast-id' }
       )
+
+      mockElectron.process.env.NODE_ENV = 'test'
+      try {
+        mockElectron.getAppTestProperty.mockResolvedValue('/test-settings')
+        mockElectron.path.join.mockImplementation((...parts: string[]) =>
+          parts.join(mockElectron.path.sep)
+        )
+
+        const testResult = await exportSketchToDxf(mockOperation, mockDeps)
+
+        expect(testResult).toBe(true)
+        expect(mockDeps.fileOperations.createDirectory).toHaveBeenCalledWith(
+          '/test-settings/downloads-during-playwright'
+        )
+        expect(mockElectron.writeFile).toHaveBeenCalledWith(
+          '/test-settings/downloads-during-playwright/sketch.dxf',
+          expect.any(Uint8Array)
+        )
+      } finally {
+        mockElectron.process.env.NODE_ENV = 'development'
+      }
     })
 
     it('should return error when plane artifact is not found', async () => {
@@ -430,18 +554,41 @@ describe('DXF Export', () => {
       vi.mocked(
         // eslint-disable-next-line @typescript-eslint/unbound-method
         mockDeps.engineCommandManager.sendSceneCommand
-      ).mockResolvedValue(mockFailedResponse)
+      ).mockResolvedValue([mockFailedResponse])
 
       let result = await exportSketchToDxf(mockOperation, mockDeps)
 
       expect(err(result)).toBe(true)
       if (err(result)) {
-        expect(result.message).toBe('Engine command failed')
+        expect(result.message).toBe('Engine error')
       }
-      expect(mockDeps.toast.error).toHaveBeenCalledWith(
-        'Failed to export sketch to DXF.',
-        { id: 'toast-id' }
+      expect(mockDeps.toast.error).toHaveBeenCalledWith('Engine error', {
+        id: 'toast-id',
+      })
+
+      const disconnected: WebSocketResponse = {
+        success: false,
+        errors: [
+          {
+            message:
+              'no connection to send on, connection manager called tearDown(). cmdId: test-uuid',
+            error_code: 'connection_problem',
+          },
+        ],
+      }
+      vi.clearAllMocks()
+      vi.mocked(
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        mockDeps.engineCommandManager.sendSceneCommand
+      ).mockResolvedValue([disconnected])
+      const retryMessage =
+        'The modeling connection was interrupted. Reconnect and try again.'
+      await expect(exportSketchToDxf(mockOperation, mockDeps)).resolves.toEqual(
+        new Error(retryMessage)
       )
+      expect(mockDeps.toast.error).toHaveBeenCalledWith(retryMessage, {
+        id: 'toast-id',
+      })
 
       // Test case 2: Network/exception error
       vi.clearAllMocks()

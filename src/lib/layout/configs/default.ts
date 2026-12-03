@@ -1,14 +1,34 @@
+import {
+  EXPORT_MODEL_ICON,
+  EXPORT_MODEL_LABEL,
+  EXPORT_PROJECT_ARCHIVE_ICON,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { isMobile } from '@src/lib/isMobile'
 import {
+  type Action,
   ActionType,
   AreaType,
-  LayoutType,
-  type Action,
-  type PaneChild,
   type Layout,
+  LayoutType,
+  type PaneChild,
   type PaneLayout,
 } from '@src/lib/layout/types'
+
+export const exportModelAction: Action = {
+  id: 'export',
+  label: EXPORT_MODEL_LABEL,
+  icon: EXPORT_MODEL_ICON,
+  actionType: ActionType.Export,
+}
+
+export const exportProjectArchiveAction: Action = {
+  id: 'export-project-archive',
+  label: EXPORT_PROJECT_ARCHIVE_LABEL,
+  icon: EXPORT_PROJECT_ARCHIVE_ICON,
+  actionType: ActionType.ExportProjectArchive,
+}
 
 /** Temporary ID for getting the left toolbar of the layout */
 export enum DefaultLayoutToolbarID {
@@ -20,8 +40,9 @@ export enum DefaultLayoutPaneID {
   Debug = 'debug',
   Code = 'code',
   FeatureTree = 'feature-tree',
+  NamedViews = 'named-views',
   Files = 'files',
-  TTC = 'ttc',
+  Zookeeper = 'ttc',
   Variables = 'variables',
   Logs = 'logs',
 }
@@ -41,6 +62,37 @@ export const debugPaneConfig: PaneLayout['children'][number] = {
   areaType: AreaType.Debug,
 }
 
+export const featureTreePaneConfig: PaneChild = {
+  id: DefaultLayoutPaneID.FeatureTree,
+  label: 'Feature Tree',
+  type: LayoutType.Splits,
+  orientation: 'block',
+  sizes: [70, 30],
+  icon: 'model',
+  children: [
+    {
+      id: 'operations-list',
+      label: 'Feature Tree',
+      type: LayoutType.Simple,
+      areaType: AreaType.FeatureTree,
+    },
+    {
+      id: 'bodies-list',
+      label: 'Bodies',
+      type: LayoutType.Simple,
+      areaType: AreaType.Bodies,
+    },
+  ],
+}
+
+export const namedViewsPaneConfig: PaneChild = {
+  id: DefaultLayoutPaneID.NamedViews,
+  label: 'Views',
+  type: LayoutType.Simple,
+  areaType: AreaType.NamedViews,
+  icon: 'namedView',
+}
+
 const primaryPane: Layout = {
   id: DefaultLayoutToolbarID.Left,
   label: 'left-toolbar',
@@ -53,21 +105,15 @@ const primaryPane: Layout = {
     ...(isMobile()
       ? [
           {
-            id: DefaultLayoutPaneID.TTC,
+            id: DefaultLayoutPaneID.Zookeeper,
             label: 'Zookeeper',
             type: LayoutType.Simple,
-            areaType: AreaType.TTC,
+            areaType: AreaType.Zookeeper,
             icon: 'sparkles',
           } satisfies PaneChild,
         ]
       : []),
-    {
-      id: DefaultLayoutPaneID.FeatureTree,
-      label: 'Feature Tree',
-      type: LayoutType.Simple,
-      icon: 'model',
-      areaType: AreaType.FeatureTree,
-    },
+    featureTreePaneConfig,
     {
       id: DefaultLayoutPaneID.Code,
       label: 'Code Editor',
@@ -103,6 +149,8 @@ const primaryPane: Layout = {
       type: LayoutType.Simple,
       areaType: AreaType.Debug,
     },
+    // Appended, so the indices `activeIndices` refers to do not shift.
+    namedViewsPaneConfig,
   ],
   actions: [
     ...(isMobile()
@@ -127,12 +175,8 @@ const primaryPane: Layout = {
       icon: 'importFile',
       actionType: ActionType.AddFile,
     },
-    {
-      id: 'export',
-      label: 'Export part',
-      icon: 'floppyDiskArrow',
-      actionType: ActionType.Export,
-    },
+    exportModelAction,
+    exportProjectArchiveAction,
     {
       id: 'make',
       label: 'Make part',
@@ -157,10 +201,10 @@ const secondaryPane: Layout = {
   splitOrientation: 'block',
   children: [
     {
-      id: DefaultLayoutPaneID.TTC,
+      id: DefaultLayoutPaneID.Zookeeper,
       label: 'Zookeeper',
       type: LayoutType.Simple,
-      areaType: AreaType.TTC,
+      areaType: AreaType.Zookeeper,
       icon: 'sparkles',
     },
   ],

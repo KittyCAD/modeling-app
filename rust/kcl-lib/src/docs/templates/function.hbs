@@ -9,12 +9,20 @@ layout: manual
 **WARNING:** This function is deprecated.
 
 {{/if}}
+{{#if deprecated_since}}
+**WARNING:** This function is deprecated as of KCL {{deprecated_since}}.
+
+{{/if}}
 {{#if experimental}}
 **WARNING:** This function is experimental and may change or be removed.
 
 {{/if}}
 {{{summary}}}
 
+{{#if added_in}}
+**Added in KCL {{added_in}}.**
+
+{{/if}}
 ```kcl
 {{{fn_signature}}}
 ```
@@ -27,7 +35,7 @@ layout: manual
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 {{#each args}}
-| `{{name}}` | `{{type_}}` | {{{firstLine description}}} | {{#if required}}Yes{{else}}No{{/if}} |
+| `{{name}}` | `{{type_}}` | {{#if added_in}}**Added in KCL {{added_in}}.** {{/if}}{{#if deprecated}}**Deprecated.** {{/if}}{{#if deprecated_since}}**Deprecated as of KCL {{deprecated_since}}.** {{/if}}{{#if removed_in}}**Removed in KCL {{removed_in}}.** {{/if}}{{#if experimental}}**Experimental.** {{/if}}{{{firstLineTableCell description}}} | {{#if required}}Yes{{else}}No{{/if}} |
 {{/each}}
 {{/if}}
 

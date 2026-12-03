@@ -1,9 +1,11 @@
 import type {
+  ApiObject,
   SceneGraphDelta,
   SegmentCtor,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Coords2d } from '@src/lang/util'
 import {
   baseUnitToNumericSuffix,
   distanceBetweenPoint2DExpr,
@@ -11,31 +13,37 @@ import {
 import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { roundOff } from '@src/lib/utils'
+import {
+  distance2d,
+  distancePointToLine2d,
+  linesAreParallel,
+} from '@src/lib/utils2d'
 import type {
   DefaultPlane,
   ExtrudeFacePlane,
   OffsetPlane,
 } from '@src/machines/modelingSharedTypes'
 import {
-  buildAngleConstraintInput,
-  buildFixedConstraintInput,
-  buildTangentConstraintInput,
+  buildCircularSizeDimensionConstraintInput,
+  getLinePoints,
   isArcSegment,
   isCircleSegment,
+  isControlPointSplineSegment,
   isLineSegment,
+  isOwnedLineSegment,
   isPointSegment,
+  pointToCoords2d,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
+import { findClosestApiObjects } from '@src/machines/sketchSolve/interaction/interactionHelpers'
+import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import {
-  CHILD_TOOL_DONE_EVENT,
-  type SketchSolveContext,
-  type SketchSolveMachineEvent,
-  type SolveActionArgs,
-  type SpawnToolActor,
   buildSegmentCtorFromObject,
+  CHILD_TOOL_DONE_EVENT,
   cleanupSketchSolveGroup,
   clearDraftEntities,
   clearHoverCallbacks,
+  clearHoveredCodeHighlight,
   deleteDraftEntities,
   equipTools,
   getObjectSelectionIds,
@@ -44,29 +52,55 @@ import {
   ORIGIN_TARGET,
   refreshSelectionStyling,
   refreshSketchSolveScale,
+  type SketchSolveContext,
+  type SketchSolveMachineEvent,
+  type SolveActionArgs,
+  type SpawnToolActor,
   sendToActorIfActive,
   setDraftEntities,
   spawnTool,
   tearDownSketchSolve,
+  updateHoveredId,
+  updateSelectedCodeHighlight,
   updateSelectedIds,
+  updateSelectedIdsFromCodeSelection,
   updateSketchOutcome,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
-import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
+import { applyOrEquipConstraintToolFromToolbar } from '@src/machines/sketchSolve/tools/constraintToolbarAction'
+import { getConstraintToolPreparedApply } from '@src/machines/sketchSolve/tools/constraintToolHelpers'
+import {
+  type ConstraintToolName,
+  constraintToolNames,
+} from '@src/machines/sketchSolve/tools/constraintToolModel'
+import { buildDraftLineConstraintPlan } from '@src/machines/sketchSolve/tools/draftLineConstraint'
 import { setUpOnDragAndSelectionClickCallbacks } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
+import { resolveToolPickerSelection } from '@src/machines/sketchSolve/tools/toolPicker'
+import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import { assertEvent, assign, createMachine, sendParent, setup } from 'xstate'
 
 const DEFAULT_DISTANCE_FALLBACK = 5
+const constraintToolNameSet = new Set<string>(constraintToolNames)
+
+type SketchSolveInput = {
+  kclManager: KclManager
+  initialSketchSolvePlane?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
+  sketchId: number
+  initialSceneGraphDelta: SceneGraphDelta
+}
 
 function sendToolbarConstraintOutcome(
   self: SolveActionArgs['self'],
   result:
     | Awaited<ReturnType<SketchSolveContext['rustContext']['addConstraint']>>
-    | undefined
+    | undefined,
+  keepSelection = false
 ) {
   if (result) {
     sendToActorIfActive(self, {
       type: 'update selected ids',
-      data: { selectedIds: [], duringAreaSelectIds: [] },
+      data: keepSelection
+        ? { duringAreaSelectIds: [] }
+        : { selectedIds: [], duringAreaSelectIds: [] },
     })
     sendToActorIfActive(self, {
       type: 'update sketch outcome',
@@ -91,181 +125,163 @@ async function runSketchSolveToolbarAction(
   }
 }
 
-function isPointSelectionOrOrigin(selection: unknown): boolean {
-  return (
-    selection === ORIGIN_TARGET ||
-    isPointSegment(selection as Parameters<typeof isPointSegment>[0])
-  )
+function getSelectionPointCoords(
+  selection: ApiObject | typeof ORIGIN_TARGET | undefined
+): Coords2d | null {
+  if (selection === ORIGIN_TARGET) {
+    return [0, 0]
+  }
+  if (!isPointSegment(selection)) {
+    return null
+  }
+  return pointToCoords2d(selection)
 }
 
-function getSelectionPointCoords(selection: unknown) {
-  if (selection === ORIGIN_TARGET) {
-    return { x: 0, y: 0 }
+function getPointCoordsById(objects: ApiObject[], pointId: number) {
+  const point = objects[pointId]
+  return getSelectionPointCoords(point)
+}
+
+function getCircularCoords(
+  objects: ApiObject[],
+  circular: ApiObject | undefined
+): { center: Coords2d; radius: number } | null {
+  if (!isArcSegment(circular) && !isCircleSegment(circular)) {
+    return null
   }
 
-  const pointSelection = selection as Parameters<typeof isPointSegment>[0]
-  if (!isPointSegment(pointSelection)) {
+  const center = getPointCoordsById(objects, circular.kind.segment.center)
+  const start = getPointCoordsById(objects, circular.kind.segment.start)
+  if (!center || !start) {
     return null
   }
 
   return {
-    x: pointSelection.kind.segment.position.x.value,
-    y: pointSelection.kind.segment.position.y.value,
+    center,
+    radius: distance2d(start, center),
   }
 }
 
-async function addAxisDistanceConstraint(
-  context: SketchSolveContext,
-  self: SolveActionArgs['self'],
-  axis: 'horizontal' | 'vertical',
-  providedDistance?: number
+function pointToCircularDistance(
+  point: Coords2d,
+  circular: { center: Coords2d; radius: number }
 ) {
-  let segmentsToConstrain = [...context.selectedIds]
-  if (
-    segmentsToConstrain.length === 1 &&
-    typeof segmentsToConstrain[0] === 'number'
-  ) {
-    const first =
-      context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
-        segmentsToConstrain[0]
-      ]
-    if (isLineSegment(first)) {
-      segmentsToConstrain = [first.kind.segment.start, first.kind.segment.end]
-    }
+  return Math.abs(distance2d(point, circular.center) - circular.radius)
+}
+
+function getCurrentDistanceBetweenSelections(
+  first: ApiObject | typeof ORIGIN_TARGET,
+  second: ApiObject | typeof ORIGIN_TARGET,
+  objects: ApiObject[]
+) {
+  const point1 = getSelectionPointCoords(first)
+  const point2 = getSelectionPointCoords(second)
+  if (point1 && point2) {
+    return distance2d(point2, point1)
   }
-  const currentSelections = segmentsToConstrain
-    .map((id) =>
-      id === ORIGIN_TARGET
-        ? ORIGIN_TARGET
-        : context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[id]
+
+  const firstObject = first === ORIGIN_TARGET ? undefined : first
+  const secondObject = second === ORIGIN_TARGET ? undefined : second
+  const firstLine = getLinePoints(firstObject, objects)
+  const secondLine = getLinePoints(secondObject, objects)
+  const firstCircular = getCircularCoords(objects, firstObject)
+  const secondCircular = getCircularCoords(objects, secondObject)
+
+  if (point1 && secondLine) {
+    return distancePointToLine2d(point1, secondLine)
+  }
+
+  if (firstLine && point2) {
+    return distancePointToLine2d(point2, firstLine)
+  }
+
+  if (point1 && secondCircular) {
+    return pointToCircularDistance(point1, secondCircular)
+  }
+
+  if (firstCircular && point2) {
+    return pointToCircularDistance(point2, firstCircular)
+  }
+
+  if (firstLine && secondCircular) {
+    const centerDistance = distancePointToLine2d(
+      secondCircular.center,
+      firstLine
     )
-    .filter(Boolean)
-  let distance =
-    providedDistance !== undefined
-      ? providedDistance
-      : DEFAULT_DISTANCE_FALLBACK
-  const units = baseUnitToNumericSuffix(
-    context.kclManager.fileSettings.defaultLengthUnit
-  )
-  // Calculate distance between two points if both are point segments
-  if (currentSelections.length === 2 && providedDistance === undefined) {
-    const first = currentSelections[0]
-    const second = currentSelections[1]
-    const point1 = getSelectionPointCoords(first)
-    const point2 = getSelectionPointCoords(second)
-    if (point1 && point2) {
-      const signedDistance =
-        axis === 'horizontal'
-          ? roundOff(point2.x - point1.x)
-          : roundOff(point2.y - point1.y)
-
-      if (signedDistance < 0) {
-        segmentsToConstrain = [segmentsToConstrain[1], segmentsToConstrain[0]]
-        distance = -signedDistance
-      } else {
-        distance = signedDistance
-      }
-    }
+    return centerDistance === null
+      ? null
+      : Math.abs(centerDistance - secondCircular.radius)
   }
-  const result = await context.rustContext.addConstraint(
-    0,
-    context.sketchId,
-    {
-      type: axis === 'horizontal' ? 'HorizontalDistance' : 'VerticalDistance',
-      distance: { value: distance, units },
-      points: segmentsToConstrain.map(
-        (id): ConstraintSegment => (id === ORIGIN_TARGET ? 'ORIGIN' : id)
-      ) as unknown as number[],
-      source: {
-        expr: distance.toString(),
-        is_literal: true,
-      },
-    },
-    jsAppSettings(context.kclManager.systemDeps.settings),
-    true
-  )
-  sendToolbarConstraintOutcome(self, result)
-}
 
-async function addLineOrientationConstraint(
-  context: SketchSolveContext,
-  self: SolveActionArgs['self'],
-  type: 'Horizontal' | 'Vertical'
-) {
-  let result
-  for (const id of getObjectSelectionIds(context.selectedIds)) {
-    // TODO this is not how these constraints should operate long term, as they should be equipable tools
-    result = await context.rustContext.addConstraint(
-      0,
-      context.sketchId,
-      {
-        type,
-        line: id,
-      },
-      jsAppSettings(context.kclManager.systemDeps.settings),
-      true
+  if (firstCircular && secondLine) {
+    const centerDistance = distancePointToLine2d(
+      firstCircular.center,
+      secondLine
+    )
+    return centerDistance === null
+      ? null
+      : Math.abs(centerDistance - firstCircular.radius)
+  }
+
+  if (firstCircular && secondCircular) {
+    return Math.abs(
+      distance2d(firstCircular.center, secondCircular.center) -
+        firstCircular.radius -
+        secondCircular.radius
     )
   }
-  sendToolbarConstraintOutcome(self, result)
+
+  if (firstLine && secondLine && linesAreParallel(firstLine, secondLine)) {
+    return distancePointToLine2d(firstLine[0], secondLine)
+  }
+
+  return null
 }
 
-async function addHorizontalConstraint(
+function getPreparedApplyForConstraintTool(
   context: SketchSolveContext,
-  self: SolveActionArgs['self']
-) {
-  await addLineOrientationConstraint(context, self, 'Horizontal')
-}
-
-async function addVerticalConstraint(
-  context: SketchSolveContext,
-  self: SolveActionArgs['self']
-) {
-  await addLineOrientationConstraint(context, self, 'Vertical')
-}
-
-async function addFixedConstraint(
-  context: SketchSolveContext,
-  self: SolveActionArgs['self']
+  toolName: ConstraintToolName
 ) {
   const objects =
     context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-  const fixedInput = buildFixedConstraintInput(
-    getObjectSelectionIds(context.selectedIds),
-    objects
-  )
-  if (!fixedInput) {
-    return
+
+  return getConstraintToolPreparedApply(toolName, context.selectedIds, objects)
+}
+
+function isConstraintToolName(
+  toolName: string
+): toolName is ConstraintToolName {
+  return constraintToolNameSet.has(toolName)
+}
+
+function getToolPickerSelection(context: SketchSolveContext) {
+  const planeIntersectPoint = context.sceneInfra.getPlaneIntersectPoint()
+  if (!planeIntersectPoint?.twoD) {
+    return null
   }
 
-  const result = await context.rustContext.addConstraint(
-    0,
-    context.sketchId,
-    {
-      type: 'Fixed',
-      points: fixedInput,
-    },
-    jsAppSettings(context.kclManager.systemDeps.settings),
-    true
+  const objects = getCurrentSketchObjectsById(
+    context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? [],
+    context.sketchId
   )
-  sendToolbarConstraintOutcome(self, result)
+  const candidates = findClosestApiObjects(
+    [planeIntersectPoint.twoD.x, planeIntersectPoint.twoD.y],
+    objects,
+    context.sceneInfra
+  ).map(({ apiObject }) => apiObject)
+  const excludedIds = new Set([
+    ...(context.draftEntities?.segmentIds ?? []),
+    ...(context.draftEntities?.constraintIds ?? []),
+  ])
+
+  return resolveToolPickerSelection(candidates, excludedIds)
 }
 
 export const sketchSolveMachine = setup({
   types: {
     context: {} as SketchSolveContext,
     events: {} as SketchSolveMachineEvent,
-    input: {} as {
-      // dependencies
-      kclManager: KclManager
-      // end dependencies
-      initialSketchSolvePlane?:
-        | DefaultPlane
-        | OffsetPlane
-        | ExtrudeFacePlane
-        | null
-      sketchId: number
-      initialSceneGraphDelta: SceneGraphDelta
-    },
+    input: {} as SketchSolveInput,
   },
   actions: {
     'initialize intersection plane': initializeIntersectionPlane,
@@ -285,6 +301,7 @@ export const sketchSolveMachine = setup({
     setUpOnDragAndSelectionClickCallbacks,
     'clear hover callbacks': clearHoverCallbacks,
     'cleanup sketch solve group': ({ context }) => {
+      context.sceneEntitiesManager.removeSketchGrid()
       cleanupSketchSolveGroup(context.sceneInfra)
     },
     'send unequip to tool': ({ context }) => {
@@ -293,10 +310,92 @@ export const sketchSolveMachine = setup({
     'send escape to tool': ({ context }) => {
       sendToActorIfActive(context.childTool, { type: 'escape' })
     },
-    'store pending tool': assign(({ event, system }) => {
+    'pick hovered tool': ({ context, self }) => {
+      const selection = getToolPickerSelection(context)
+      if (!selection || selection.type === 'unsupported') {
+        return
+      }
+
+      if (selection.type === 'empty') {
+        if (context.sketchSolveToolName !== null) {
+          sendToActorIfActive(self, { type: 'unequip tool' })
+        }
+        return
+      }
+
+      if (selection.tool === context.sketchSolveToolName) {
+        return
+      }
+
+      sendToActorIfActive(self, {
+        type: 'update selected ids',
+        data: { selectedIds: [], duringAreaSelectIds: [] },
+      })
+      sendToActorIfActive(self, {
+        type: 'equip tool',
+        data: { tool: selection.tool },
+        forceEquip: true,
+      })
+    },
+    'store pending tool': assign(({ event }) => {
       assertEvent(event, 'equip tool')
-      return { pendingToolName: event.data.tool }
+      return {
+        pendingToolName: event.data.tool,
+        pendingToolKeepSelection: event.keepSelection ?? false,
+      }
     }),
+    'constrain draft line': ({ context, event }) => {
+      assertEvent(event, 'equip tool')
+      if (!context.draftEntities) {
+        return
+      }
+      const plan = buildDraftLineConstraintPlan(
+        event.data.tool,
+        context.draftEntities,
+        context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
+      )
+      if (!plan) {
+        return
+      }
+      sendToActorIfActive(context.childTool, {
+        type: 'constrain draft segment',
+        data: { plan, draftEntities: context.draftEntities },
+      })
+    },
+    'apply current selection with equipped constraint tool': ({
+      context,
+      event,
+      self,
+    }) => {
+      assertEvent(event, 'equip tool')
+      const toolName = event.data.tool
+      const keepSelection = event.keepSelection ?? false
+      if (!isConstraintToolName(toolName)) {
+        return
+      }
+
+      void runSketchSolveToolbarAction(`apply ${toolName}`, async () => {
+        const result = await applyOrEquipConstraintToolFromToolbar({
+          toolName,
+          selectedIds: context.selectedIds,
+          objects:
+            context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
+          rustContext: context.rustContext,
+          sketchId: context.sketchId,
+          settings: jsAppSettings(context.kclManager.systemDeps.settings),
+          equipConstraintTool: (nextToolName) => {
+            sendToActorIfActive(self, {
+              type: 'equip tool',
+              data: { tool: nextToolName },
+            })
+          },
+        })
+
+        if (result.type === 'applied') {
+          sendToolbarConstraintOutcome(self, result.result, keepSelection)
+        }
+      })
+    },
     'send tool equipped to parent': sendParent(({ context }) => ({
       type: 'sketch solve tool changed',
       data: { tool: context.sketchSolveToolName },
@@ -305,6 +404,20 @@ export const sketchSolveMachine = setup({
       type: 'sketch solve tool changed',
       data: { tool: null },
     }),
+    'clear selection': assign({
+      selectedIds: [],
+      selectionCoordinates: {},
+      duringAreaSelectIds: [],
+    }),
+    'clear selection after tool completion': assign(({ context }) =>
+      context.keepSelectionAfterToolCompletion
+        ? { duringAreaSelectIds: [] }
+        : {
+            selectedIds: [],
+            selectionCoordinates: {},
+            duringAreaSelectIds: [],
+          }
+    ),
     'toggle non-visual constraints': assign(({ context }) => ({
       showNonVisualConstraints: !context.showNonVisualConstraints,
     })),
@@ -317,16 +430,16 @@ export const sketchSolveMachine = setup({
     'clear child tool': assign({
       sketchSolveToolName: null,
       childTool: undefined,
+      keepSelectionAfterToolCompletion: false,
     }),
     'update selected ids': assign(updateSelectedIds),
-    'update hovered id': assign(({ event }) => {
-      assertEvent(event, 'update hovered id')
-      return {
-        hoveredId: event.data.hoveredId,
-        constraintHoverPopups: event.data.constraintHoverPopups ?? [],
-      }
-    }),
+    'update selected ids from code selection': assign(
+      updateSelectedIdsFromCodeSelection
+    ),
+    'update selected code highlight': updateSelectedCodeHighlight,
+    'update hovered id': assign(updateHoveredId),
     'refresh selection styling': refreshSelectionStyling,
+    'clear hovered code highlight': clearHoveredCodeHighlight,
     'update sketch outcome': assign(updateSketchOutcome),
     'set draft entities': assign(setDraftEntities),
     'clear draft entities': assign(clearDraftEntities),
@@ -353,7 +466,9 @@ export const sketchSolveMachine = setup({
   context: ({ input }): SketchSolveContext => {
     return {
       sketchSolveToolName: null,
+      keepSelectionAfterToolCompletion: false,
       selectedIds: [],
+      selectionCoordinates: {},
       duringAreaSelectIds: [],
       hoveredId: null,
       constraintHoverPopups: [],
@@ -385,11 +500,59 @@ export const sketchSolveMachine = setup({
       description:
         'the outside world can request that sketch mode exit, but it needs to handle its own teardown first.',
     },
-    'update sketch outcome': {
-      actions: 'update sketch outcome',
-      description:
-        'Updates the sketch execution outcome in the context when tools complete operations',
+    'sketch source changed': {
+      guard: ({ context, event }) => {
+        const sketch =
+          context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
+            context.sketchId
+          ]
+        return (
+          sketch?.kind.type === 'Sketch' &&
+          Boolean(sketch.label) &&
+          !event.data.sketchNames.includes(sketch.label)
+        )
+      },
+      target: '#Sketch Solve Mode.exiting',
+      actions: [
+        'clear hover callbacks',
+        'clear draft entities',
+        'send tool unequipped to parent',
+      ],
     },
+    'update sketch outcome': [
+      {
+        guard: ({ context, event }) => {
+          const previous =
+            context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
+              context.sketchId
+            ]
+          const current =
+            event.data.sceneGraphDelta.new_graph.objects[context.sketchId]
+          return (
+            previous?.kind.type === 'Sketch' &&
+            (current?.kind.type !== 'Sketch' ||
+              current.label !== previous.label)
+          )
+        },
+        target: '#Sketch Solve Mode.exiting',
+        // Rust already replaced the file. Its old draft IDs must never be used
+        // to delete objects or recast source into the refreshed document.
+        actions: [
+          ({ context, event }) =>
+            context.kclManager.syncSketchSolveOutcome(
+              event.data.sourceDelta.text,
+              event.data.sceneGraphDelta
+            ),
+          'clear hover callbacks',
+          'clear draft entities',
+          'send tool unequipped to parent',
+        ],
+      },
+      {
+        actions: 'update sketch outcome',
+        description: 'Refreshes the active sketch while it still exists.',
+      },
+    ],
     'set draft entities': {
       actions: 'set draft entities',
       description:
@@ -413,6 +576,11 @@ export const sketchSolveMachine = setup({
       description:
         'Toggles whether non-visual constraints should be shown in sketch solve mode.',
     },
+    'pick hovered tool': {
+      actions: 'pick hovered tool',
+      description:
+        'Equips the sketch tool matching the object under the cursor, or unequips over empty sketch space.',
+    },
     escape: {
       // Only forward to tool if we're in 'using tool' state
       // If in 'move and select', the state-level handler will exit sketch mode
@@ -420,72 +588,12 @@ export const sketchSolveMachine = setup({
       description:
         'ESC key - forwarded to child tool when a tool is equipped. Handled at state level when no tool is equipped.',
     },
-    coincident: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a coincident constraint',
-          async () => {
-            // TODO this is not how coincident should operate long term, as it should be an equipable tool
-            const selectedIds = context.selectedIds.map(
-              (id): ConstraintSegment => (id === ORIGIN_TARGET ? 'ORIGIN' : id)
-            )
-            const result = await context.rustContext.addConstraint(
-              0,
-              context.sketchId,
-              {
-                type: 'Coincident',
-                segments: selectedIds,
-              },
-              jsAppSettings(context.kclManager.systemDeps.settings),
-              true
-            )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
-    Fixed: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a fixed constraint',
-          async () => {
-            await addFixedConstraint(context, self)
-          }
-        )
-      },
-    },
-    Tangent: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a tangent constraint',
-          async () => {
-            const objects =
-              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-            const tangentConstraint = buildTangentConstraintInput(
-              getObjectSelectionIds(context.selectedIds),
-              objects
-            )
-            if (!tangentConstraint) {
-              return
-            }
-
-            const result = await context.rustContext.addConstraint(
-              0,
-              context.sketchId,
-              tangentConstraint,
-              jsAppSettings(context.kclManager.systemDeps.settings),
-              true
-            )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
     Dimension: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
+      actions: ({ self, context, event }) => {
+        void runSketchSolveToolbarAction(
           'add a dimension constraint',
           async () => {
+            const keepSelection = event.keepSelection ?? false
             // TODO this is not how coincident should operate long term, as it should be an equipable tool
             const segmentsToConstrain = [...context.selectedIds]
             const objects =
@@ -498,64 +606,56 @@ export const sketchSolveMachine = setup({
               context.kclManager.fileSettings.defaultLengthUnit
             )
 
+            if (currentSelections.length === 0) {
+              sendToActorIfActive(self, {
+                type: 'equip tool',
+                data: { tool: 'dimensionTool' },
+                keepSelection,
+              })
+              return
+            }
+
             if (currentSelections.length === 2) {
               const first = currentSelections[0]
               const second = currentSelections[1]
               const firstObject = first === ORIGIN_TARGET ? undefined : first
               const secondObject = second === ORIGIN_TARGET ? undefined : second
-              if (isLineSegment(firstObject) && isLineSegment(secondObject)) {
-                const angleConstraint = buildAngleConstraintInput(
-                  firstObject,
-                  secondObject,
-                  objects
-                )
-                if (angleConstraint) {
-                  const result = await context.rustContext.addConstraint(
-                    0,
-                    context.sketchId,
-                    angleConstraint,
-                    jsAppSettings(context.kclManager.systemDeps.settings),
-                    true
-                  )
-                  sendToolbarConstraintOutcome(self, result)
-                  return
-                }
+              const firstSupportsPlacement =
+                first === ORIGIN_TARGET ||
+                isLineSegment(firstObject) ||
+                isPointSegment(firstObject)
+              const secondSupportsPlacement =
+                second === ORIGIN_TARGET ||
+                isLineSegment(secondObject) ||
+                isPointSegment(secondObject)
+              if (firstSupportsPlacement && secondSupportsPlacement) {
+                sendToActorIfActive(self, {
+                  type: 'equip tool',
+                  data: { tool: 'dimensionTool' },
+                  keepSelection,
+                })
+                return
               }
 
-              // Calculate distance between two points if both are point segments
-              if (isPointSegment(firstObject) && isPointSegment(secondObject)) {
-                // the units of these points will have already been normalized to the user's default units
-                // even `at = [var -0.09in, var 0.19in]` will be unit: 'Mm' if the user's default is mm
-                const point1 = {
-                  x: firstObject.kind.segment.position.x,
-                  y: firstObject.kind.segment.position.y,
-                }
-                const point2 = {
-                  x: secondObject.kind.segment.position.x,
-                  y: secondObject.kind.segment.position.y,
-                }
-                const distanceResult = distanceBetweenPoint2DExpr(
-                  point1,
-                  point2,
-                  await context.kclManager.wasmInstancePromise
-                )
-                if (!(distanceResult instanceof Error)) {
-                  distance = roundOff(distanceResult.distance)
-                }
+              const currentDistance = getCurrentDistanceBetweenSelections(
+                first,
+                second,
+                objects
+              )
+              if (currentDistance !== null) {
+                distance = roundOff(currentDistance)
               } else {
                 const point1 = getSelectionPointCoords(first)
                 const point2 = getSelectionPointCoords(second)
                 if (point1 && point2) {
-                  distance = roundOff(
-                    Math.hypot(point2.x - point1.x, point2.y - point1.y)
-                  )
+                  distance = roundOff(distance2d(point2, point1))
                 }
               }
             } else if (currentSelections.length === 1) {
               const first = currentSelections[0]
               const firstObject = first === ORIGIN_TARGET ? undefined : first
               if (isArcSegment(firstObject) || isCircleSegment(firstObject)) {
-                // Calculate radius for arc segment from its center and start point
+                // Calculate radius for circular segment from its center and start point.
                 const centerPoint =
                   context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
                     firstObject.kind.segment.center
@@ -582,23 +682,22 @@ export const sketchSolveMachine = setup({
                     distance = roundOff(distanceResult.distance)
                   }
                 }
-                // Apply radius constraint for arc
+                const constraint = buildCircularSizeDimensionConstraintInput({
+                  segment: firstObject,
+                  radius: distance,
+                  units,
+                })
+                if (!constraint) {
+                  return
+                }
                 const result = await context.rustContext.addConstraint(
                   0,
                   context.sketchId,
-                  {
-                    type: 'Radius',
-                    radius: { value: distance, units },
-                    arc: firstObject.id,
-                    source: {
-                      expr: distance.toString(),
-                      is_literal: true,
-                    },
-                  },
+                  constraint,
                   jsAppSettings(context.kclManager.systemDeps.settings),
                   true
                 )
-                sendToolbarConstraintOutcome(self, result)
+                sendToolbarConstraintOutcome(self, result, keepSelection)
                 return
               } else if (isLineSegment(firstObject)) {
                 // Calculate distance for line segment from its endpoints
@@ -652,7 +751,7 @@ export const sketchSolveMachine = setup({
               {
                 type: 'Distance',
                 distance: { value: distance, units },
-                points: pointsForDistance as unknown as number[],
+                segments: pointsForDistance,
                 source: {
                   expr: distance.toString(),
                   is_literal: true,
@@ -661,314 +760,207 @@ export const sketchSolveMachine = setup({
               jsAppSettings(context.kclManager.systemDeps.settings),
               true
             )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
-    HorizontalDistance: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a horizontal distance constraint',
-          async () => {
-            await addAxisDistanceConstraint(context, self, 'horizontal')
-          }
-        )
-      },
-    },
-    VerticalDistance: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a vertical distance constraint',
-          async () => {
-            await addAxisDistanceConstraint(context, self, 'vertical')
-          }
-        )
-      },
-    },
-    Parallel: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a parallel constraint',
-          async () => {
-            // TODO this is not how coincident should operate long term, as it should be an equipable tool
-            const selectedIds = getObjectSelectionIds(context.selectedIds)
-            const result = await context.rustContext.addConstraint(
-              0,
-              context.sketchId,
-              {
-                type: 'Parallel',
-                lines: selectedIds,
-              },
-              jsAppSettings(context.kclManager.systemDeps.settings),
-              true
-            )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
-    Perpendicular: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a perpendicular constraint',
-          async () => {
-            // TODO this is not how coincident should operate long term, as it should be an equipable tool
-            const selectedIds = getObjectSelectionIds(context.selectedIds)
-            const result = await context.rustContext.addConstraint(
-              0,
-              context.sketchId,
-              {
-                type: 'Perpendicular',
-                lines: selectedIds,
-              },
-              jsAppSettings(context.kclManager.systemDeps.settings),
-              true
-            )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
-    LinesEqualLength: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add an equal length constraint',
-          async () => {
-            // TODO this is not how LinesEqualLength should operate long term, as it should be an equipable tool
-            const selectedIds = getObjectSelectionIds(context.selectedIds)
-            const result = await context.rustContext.addConstraint(
-              0,
-              context.sketchId,
-              {
-                type: 'LinesEqualLength',
-                lines: selectedIds,
-              },
-              jsAppSettings(context.kclManager.systemDeps.settings),
-              true
-            )
-            sendToolbarConstraintOutcome(self, result)
-          }
-        )
-      },
-    },
-    Vertical: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a vertical constraint',
-          async () => {
-            const itemsToConstrain = context.selectedIds
-            const selectionIsAllPoints = itemsToConstrain
-              .map((id) =>
-                id === ORIGIN_TARGET
-                  ? ORIGIN_TARGET
-                  : context.sketchExecOutcome?.sceneGraphDelta.new_graph
-                      .objects[id]
-              )
-              .every((selection) => isPointSelectionOrOrigin(selection))
-
-            // If every selected item is a Point, "Vertical" really means "horizontal distance of zero"
-            if (itemsToConstrain.length > 1 && selectionIsAllPoints) {
-              await addAxisDistanceConstraint(context, self, 'horizontal', 0)
-              return
-            } else {
-              // Otherwise, just apply the horizontal constraint to each item, as if they're Lines
-              await addVerticalConstraint(context, self)
-            }
-          }
-        )
-      },
-    },
-    Horizontal: {
-      actions: async ({ self, context }) => {
-        await runSketchSolveToolbarAction(
-          'add a horizontal constraint',
-          async () => {
-            const itemsToConstrain = context.selectedIds
-            const selectionIsAllPoints = itemsToConstrain
-              .map((id) =>
-                id === ORIGIN_TARGET
-                  ? ORIGIN_TARGET
-                  : context.sketchExecOutcome?.sceneGraphDelta.new_graph
-                      .objects[id]
-              )
-              .every((selection) => isPointSelectionOrOrigin(selection))
-
-            // If every selected item is a Point, "Horizontal" really means "vertical distance of zero"
-            if (itemsToConstrain.length > 1 && selectionIsAllPoints) {
-              await addAxisDistanceConstraint(context, self, 'vertical', 0)
-              return
-            } else {
-              // Otherwise, just apply the horizontal constraint to each item, as if they're Lines
-              await addHorizontalConstraint(context, self)
-            }
+            sendToolbarConstraintOutcome(self, result, keepSelection)
           }
         )
       },
     },
     construction: {
-      actions: async ({ self, context }) => {
-        const selectedIds = getObjectSelectionIds(context.selectedIds)
-        const objects =
-          context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
+      actions: ({ self, context, event }) => {
+        void runSketchSolveToolbarAction(
+          'toggle construction geometry',
+          async () => {
+            const keepSelection = event.keepSelection ?? false
+            const selectedIds = getObjectSelectionIds(context.selectedIds)
+            const objects =
+              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
 
-        if (selectedIds.length === 0) {
-          return
-        }
+            if (selectedIds.length === 0) {
+              return
+            }
 
-        const segmentsToEdit: Array<{
-          id: number
-          ctor: SegmentCtor
-        }> = []
+            const segmentsToEdit: Array<{
+              id: number
+              ctor: SegmentCtor
+            }> = []
 
-        for (const id of selectedIds) {
-          const obj = objects[id]
-          if (!obj || obj.kind.type !== 'Segment') {
-            continue
+            for (const id of selectedIds) {
+              const obj = objects[id]
+              if (!obj || obj.kind.type !== 'Segment') {
+                continue
+              }
+
+              if (
+                obj.kind.segment.type !== 'Line' &&
+                obj.kind.segment.type !== 'Arc' &&
+                obj.kind.segment.type !== 'Circle' &&
+                obj.kind.segment.type !== 'ControlPointSpline'
+              ) {
+                continue
+              }
+
+              if (isOwnedLineSegment(obj)) {
+                continue
+              }
+
+              const baseCtor = buildSegmentCtorFromObject(obj, objects)
+              if (!baseCtor) {
+                continue
+              }
+
+              const currentConstruction =
+                isLineSegment(obj) ||
+                isArcSegment(obj) ||
+                isCircleSegment(obj) ||
+                isControlPointSplineSegment(obj)
+                  ? obj.kind.segment.construction
+                  : false
+
+              const newConstruction = !currentConstruction
+
+              if (baseCtor.type === 'Line') {
+                segmentsToEdit.push({
+                  id,
+                  ctor: {
+                    ...baseCtor,
+                    construction: newConstruction,
+                  },
+                })
+              } else if (baseCtor.type === 'Arc') {
+                segmentsToEdit.push({
+                  id,
+                  ctor: {
+                    ...baseCtor,
+                    construction: newConstruction,
+                  },
+                })
+              } else if (baseCtor.type === 'Circle') {
+                segmentsToEdit.push({
+                  id,
+                  ctor: {
+                    ...baseCtor,
+                    construction: newConstruction,
+                  },
+                })
+              } else if (baseCtor.type === 'ControlPointSpline') {
+                segmentsToEdit.push({
+                  id,
+                  ctor: {
+                    ...baseCtor,
+                    construction: newConstruction,
+                  },
+                })
+              }
+            }
+
+            if (segmentsToEdit.length === 0) {
+              return
+            }
+
+            const result = await context.rustContext
+              .editSegments(
+                0,
+                context.sketchId,
+                segmentsToEdit,
+                jsAppSettings(context.kclManager.systemDeps.settings),
+                true,
+                []
+              )
+              .catch((err) => {
+                console.error('failed to toggle construction geometry', err)
+                toastSketchSolveError(err)
+                return null
+              })
+
+            if (result) {
+              sendToActorIfActive(self, {
+                type: 'update selected ids',
+                data: keepSelection
+                  ? { duringAreaSelectIds: [] }
+                  : { selectedIds: [], duringAreaSelectIds: [] },
+              })
+              sendToActorIfActive(self, {
+                type: 'update sketch outcome',
+                data: {
+                  sourceDelta: result.kclSource,
+                  sceneGraphDelta: result.sceneGraphDelta,
+                  checkpointId: result.checkpointId ?? null,
+                },
+              })
+            }
           }
-
-          // Only Line, Arc, and Circle segments support construction geometry
-          if (
-            obj.kind.segment.type !== 'Line' &&
-            obj.kind.segment.type !== 'Arc' &&
-            obj.kind.segment.type !== 'Circle'
-          ) {
-            continue
-          }
-
-          // Build the base segment ctor
-          const baseCtor = buildSegmentCtorFromObject(obj, objects)
-          if (!baseCtor) {
-            continue
-          }
-
-          // Get current construction state
-          const currentConstruction =
-            isLineSegment(obj) || isArcSegment(obj) || isCircleSegment(obj)
-              ? obj.kind.segment.construction
-              : false
-
-          // Toggle construction state
-          const newConstruction = !currentConstruction
-
-          // Add construction property to Line or Arc ctors
-          if (baseCtor.type === 'Line') {
-            segmentsToEdit.push({
-              id,
-              ctor: {
-                ...baseCtor,
-                construction: newConstruction,
-              },
-            })
-          } else if (baseCtor.type === 'Arc') {
-            segmentsToEdit.push({
-              id,
-              ctor: {
-                ...baseCtor,
-                construction: newConstruction,
-              },
-            })
-          } else if (baseCtor.type === 'Circle') {
-            segmentsToEdit.push({
-              id,
-              ctor: {
-                ...baseCtor,
-                construction: newConstruction,
-              },
-            })
-          }
-        }
-
-        if (segmentsToEdit.length === 0) {
-          return
-        }
-
-        // Edit segments via Rust context
-        const result = await context.rustContext
-          .editSegments(
-            0,
-            context.sketchId,
-            segmentsToEdit,
-            jsAppSettings(context.kclManager.systemDeps.settings),
-            true
-          )
-          .catch((err) => {
-            console.error('failed to toggle construction geometry', err)
-            toastSketchSolveError(err)
-            return null
-          })
-
-        if (result) {
-          sendToActorIfActive(self, {
-            type: 'update sketch outcome',
-            data: {
-              sourceDelta: result.kclSource,
-              sceneGraphDelta: result.sceneGraphDelta,
-              checkpointId: result.checkpointId ?? null,
-            },
-          })
-        }
+        )
       },
     },
     'update selected ids': {
-      actions: ['update selected ids', 'refresh selection styling'],
+      actions: [
+        'update selected ids',
+        'update selected code highlight',
+        'refresh selection styling',
+      ],
+    },
+    'update selected ids from code selection': {
+      actions: [
+        'update selected ids from code selection',
+        'refresh selection styling',
+      ],
     },
     'update hovered id': {
       actions: ['update hovered id', 'refresh selection styling'],
     },
     'delete selected': {
-      actions: async ({ self, context }) => {
-        const selectedIds = getObjectSelectionIds(context.selectedIds)
+      actions: ({ self, context }) => {
+        void (async () => {
+          const selectedIds = getObjectSelectionIds(context.selectedIds)
 
-        // Only proceed if there are selected IDs
-        if (selectedIds.length === 0) {
-          return
-        }
-
-        // Partition selectedIds into constraints and segments
-        const objects =
-          context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-        const constraintIds: number[] = []
-        const segmentIds: number[] = []
-        for (const id of selectedIds) {
-          const obj = objects[id]
-          if (obj?.kind.type === 'Constraint') {
-            constraintIds.push(id)
-          } else {
-            segmentIds.push(id)
+          if (selectedIds.length === 0) {
+            return
           }
-        }
 
-        const result = await context.rustContext
-          .deleteObjects(
-            SKETCH_FILE_VERSION,
-            context.sketchId,
-            constraintIds,
-            segmentIds,
-            jsAppSettings(context.kclManager.systemDeps.settings)
-          )
-          .catch((err) => {
-            console.error('failed to delete objects', err)
-            toastSketchSolveError(err)
-            return null
-          })
+          const objects =
+            context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
+          const constraintIds: number[] = []
+          const segmentIds: number[] = []
+          for (const id of selectedIds) {
+            const obj = objects[id]
+            if (obj?.kind.type === 'Constraint') {
+              constraintIds.push(id)
+            } else {
+              segmentIds.push(id)
+            }
+          }
 
-        if (result) {
-          // Clear selection after deletion
-          sendToActorIfActive(self, {
-            type: 'update selected ids',
-            data: { selectedIds: [], duringAreaSelectIds: [] },
-          })
+          const result = await context.rustContext
+            .deleteObjects(
+              SKETCH_FILE_VERSION,
+              context.sketchId,
+              constraintIds,
+              segmentIds,
+              jsAppSettings(context.kclManager.systemDeps.settings),
+              true
+            )
+            .catch((err) => {
+              console.error('failed to delete objects', err)
+              toastSketchSolveError(err)
+              return null
+            })
 
-          // Send the update sketch outcome event
-          sendToActorIfActive(self, {
-            type: 'update sketch outcome',
-            data: {
-              sourceDelta: result.kclSource,
-              sceneGraphDelta: result.sceneGraphDelta,
-            },
-          })
-        }
+          if (result) {
+            sendToActorIfActive(self, {
+              type: 'update selected ids',
+              data: { selectedIds: [], duringAreaSelectIds: [] },
+            })
+
+            sendToActorIfActive(self, {
+              type: 'update sketch outcome',
+              data: {
+                sourceDelta: result.kclSource,
+                sceneGraphDelta: result.sceneGraphDelta,
+                checkpointId: result.checkpointId ?? null,
+              },
+            })
+          }
+        })()
       },
     },
     'start editing constraint': {
@@ -986,6 +978,9 @@ export const sketchSolveMachine = setup({
         assign({
           editingConstraintId: undefined,
         }),
+        'clear selection',
+        'update selected code highlight',
+        'refresh selection styling',
       ],
     },
   },
@@ -993,19 +988,50 @@ export const sketchSolveMachine = setup({
     'move and select': {
       entry: ['setUpOnDragAndSelectionClickCallbacks'],
       on: {
-        'equip tool': {
-          target: 'using tool',
-          actions: 'store pending tool',
-        },
-        escape: {
-          target: '#Sketch Solve Mode.exiting',
-          actions: [
-            'send tool unequipped to parent',
-            'cleanup sketch solve group',
-          ],
-          description:
-            'ESC in move and select (no tool equipped) exits sketch mode',
-        },
+        'equip tool': [
+          {
+            guard: ({ context, event }) => {
+              assertEvent(event, 'equip tool')
+              if (event.forceEquip || !isConstraintToolName(event.data.tool)) {
+                return false
+              }
+
+              if (event.data.tool === 'symmetricConstraintTool') {
+                return false
+              }
+
+              return (
+                getPreparedApplyForConstraintTool(context, event.data.tool) !==
+                null
+              )
+            },
+            actions: 'apply current selection with equipped constraint tool',
+          },
+          {
+            guard: ({ event }) => {
+              assertEvent(event, 'equip tool')
+              return event.data.tool === 'dimensionTool'
+            },
+            target: 'using tool',
+            actions: 'store pending tool',
+          },
+          {
+            guard: ({ event }) => {
+              assertEvent(event, 'equip tool')
+              return isConstraintToolName(event.data.tool)
+            },
+            target: 'using tool',
+            actions: 'store pending tool',
+          },
+          {
+            target: 'using tool',
+            actions: [
+              'clear selection',
+              'refresh selection styling',
+              'store pending tool',
+            ],
+          },
+        ],
       },
       invoke: {
         id: 'moveTool',
@@ -1031,13 +1057,39 @@ export const sketchSolveMachine = setup({
           reenter: true,
         },
 
-        'equip tool': {
-          target: 'switching tool',
-          actions: ['send unequip to tool', 'store pending tool'],
-        },
+        'equip tool': [
+          {
+            guard: ({ context, event }) => {
+              assertEvent(event, 'equip tool')
+              return (
+                !event.forceEquip &&
+                context.sketchSolveToolName === 'lineTool' &&
+                buildDraftLineConstraintPlan(
+                  event.data.tool,
+                  context.draftEntities,
+                  context.sketchExecOutcome?.sceneGraphDelta.new_graph
+                    .objects || []
+                ) !== null
+              )
+            },
+            actions: 'constrain draft line',
+            description:
+              'Pressing the horizontal/vertical constraint hotkey while drawing a line constrains the in-progress draft segment instead of switching tools.',
+          },
+          {
+            target: 'switching tool',
+            actions: ['send unequip to tool', 'store pending tool'],
+          },
+        ],
         [CHILD_TOOL_DONE_EVENT]: {
           target: 'move and select',
-          actions: ['clear child tool', 'send tool unequipped to parent'],
+          actions: [
+            'clear selection after tool completion',
+            'update selected code highlight',
+            'refresh selection styling',
+            'clear child tool',
+            'send tool unequipped to parent',
+          ],
         },
         escape: {
           // Forward escape to child tool only when tool is active
@@ -1060,7 +1112,11 @@ export const sketchSolveMachine = setup({
       on: {
         [CHILD_TOOL_DONE_EVENT]: {
           target: 'using tool',
-          actions: [],
+          actions: [
+            'clear selection',
+            'update selected code highlight',
+            'refresh selection styling',
+          ],
         },
       },
 
@@ -1070,6 +1126,10 @@ export const sketchSolveMachine = setup({
 
     'exiting with cleanup': {
       on: {
+        exit: {
+          description:
+            'Ignore repeated exit requests while teardown is already in progress.',
+        },
         'delete draft entities': {
           description: `We override the default "delete draft entities" action with a no-op here because the async invoke above is already performing that cleanup.`,
         },
@@ -1103,7 +1163,7 @@ export const sketchSolveMachine = setup({
             ({ event }) => {
               toastSketchSolveError(event, 'Failed to exit sketch cleanly')
             },
-            ({ event, context, self }) => {
+            ({ self }) => {
               // Clear draft entities even on error to allow exit to continue
               sendToActorIfActive(self, { type: 'clear draft entities' })
             },
@@ -1115,7 +1175,7 @@ export const sketchSolveMachine = setup({
     },
     exiting: {
       type: 'final',
-      entry: ['cleanup sketch solve group'],
+      entry: ['clear hovered code highlight', 'cleanup sketch solve group'],
       description: 'Place any teardown code here.',
     },
 
@@ -1123,7 +1183,13 @@ export const sketchSolveMachine = setup({
       on: {
         [CHILD_TOOL_DONE_EVENT]: {
           target: 'move and select',
-          actions: ['clear child tool', 'send tool unequipped to parent'],
+          actions: [
+            'clear selection',
+            'update selected code highlight',
+            'refresh selection styling',
+            'clear child tool',
+            'send tool unequipped to parent',
+          ],
         },
       },
 
@@ -1136,7 +1202,13 @@ export const sketchSolveMachine = setup({
     'initialize intersection plane',
     'initialize initial scene graph',
     'setUpOnDragAndSelectionClickCallbacks',
-    ({ context }) => toggleSketchExtension(context.kclManager.editorView, true),
+    ({ context, self }) =>
+      toggleSketchExtension(context.kclManager.editorView, true, (ranges) => {
+        sendToActorIfActive(self, {
+          type: 'update selected ids from code selection',
+          data: { ranges },
+        })
+      }),
   ],
 
   exit: [

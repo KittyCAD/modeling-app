@@ -1,16 +1,18 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::path::PathBuf;
 
 use anyhow::Result;
 use serde_json::json;
-use tokio::task::JoinSet;
 
 use super::kcl_doc::ConstData;
+use super::kcl_doc::DocCategory;
 use super::kcl_doc::DocData;
 use super::kcl_doc::ExampleProperties;
 use super::kcl_doc::FnData;
 use super::kcl_doc::ModData;
+use super::kcl_doc::Properties;
 use super::kcl_doc::TyData;
 use crate::ConnectionError;
 use crate::ExecutorContext;
@@ -20,9 +22,25 @@ use crate::util::execute_with_retries;
 
 mod type_formatter;
 
+const STDLIB_LINK_PREFIX: &str = "/docs/kcl-std";
+const KCL_LANG_TYPES_LINK: &str = "/docs/kcl-lang/types";
+
+fn output_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/kcl-std")
+}
+
 fn escape_frontmatter_value(value: &str) -> String {
     // YAML frontmatter is double-quoted in templates, so escape backslashes and quotes.
     value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn check_deprecation_attrs(qual_name: &str, props: &Properties) -> Result<()> {
+    if props.deprecated && props.deprecated_since.is_some() {
+        return Err(anyhow::anyhow!(
+            "{qual_name} has both `deprecated` and `deprecated_since` set; only one may be specified"
+        ));
+    }
+    Ok(())
 }
 
 fn init_handlebars() -> Result<handlebars::Handlebars<'static>> {
@@ -45,6 +63,26 @@ fn init_handlebars() -> Result<handlebars::Handlebars<'static>> {
 
                 // Write the result
                 out.write(first)?;
+                Ok(())
+            },
+        ),
+    );
+
+    hbs.register_helper(
+        "firstLineTableCell",
+        Box::new(
+            |h: &handlebars::Helper,
+             _: &handlebars::Handlebars,
+             _: &handlebars::Context,
+             _: &mut handlebars::RenderContext,
+             out: &mut dyn handlebars::Output|
+             -> handlebars::HelperResult {
+                let param = h.param(0).and_then(|v| v.value().as_str()).unwrap_or("");
+                let first = param.lines().next().unwrap_or("");
+
+                // A literal pipe starts a new Markdown table cell, even when it
+                // appears inside inline code.
+                out.write(&first.replace('|', "\\|"))?;
                 Ok(())
             },
         ),
@@ -101,6 +139,15 @@ fn init_handlebars() -> Result<handlebars::Handlebars<'static>> {
     Ok(hbs)
 }
 
+fn write_doc_output(relative_file_name: &str, output: &str) -> Result<()> {
+    let path = output_root().join(format!("{relative_file_name}.md"));
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    expectorate::assert_contents(path, output);
+    Ok(())
+}
+
 fn generate_index(kcl_lib: &ModData) -> Result<()> {
     let hbs = init_handlebars()?;
 
@@ -112,21 +159,30 @@ fn generate_index(kcl_lib: &ModData) -> Result<()> {
     let mut types = HashMap::new();
     types.insert("Primitive types".to_owned(), Vec::new());
 
+    let mut module_properties: HashMap<String, Properties> = HashMap::new();
+    module_properties.insert(kcl_lib.qual_name.clone(), kcl_lib.properties.clone());
+    for d in kcl_lib.all_docs() {
+        if let DocData::Mod(m) = d {
+            module_properties.insert(m.qual_name.clone(), m.properties.clone());
+        }
+    }
+
     for d in kcl_lib.all_docs() {
         if d.hide() {
             continue;
         }
 
-        let group = match d {
-            DocData::Fn(_) => functions.entry(d.mod_name()).or_default(),
-            DocData::Ty(_) => types.entry(d.mod_name()).or_default(),
-            DocData::Const(_) => constants.entry(d.mod_name()).or_default(),
-            DocData::Mod(_) => continue,
+        let group = match d.doc_category() {
+            DocCategory::Functions => functions.entry(d.mod_name()).or_default(),
+            DocCategory::Constants => constants.entry(d.mod_name()).or_default(),
+            DocCategory::Modules => continue,
+            DocCategory::Types => types.entry(d.mod_name()).or_default(),
         };
 
         group.push((
             d.preferred_name().to_owned(),
-            format!("/docs/kcl-std/{}", d.file_name()),
+            format!("{STDLIB_LINK_PREFIX}/{}", d.file_name()),
+            d.is_experimental(),
         ));
     }
 
@@ -134,12 +190,15 @@ fn generate_index(kcl_lib: &ModData) -> Result<()> {
         .into_iter()
         .map(|(m, mut fns)| {
             fns.sort();
+            let experimental = module_properties.get(&m).is_some_and(|p| p.experimental);
             let val = json!({
                 "name": m,
                 "file_name": format!("/docs/kcl-std/modules/{}", m.replace("::", "-")),
-                "items": fns.into_iter().map(|(n, f)| json!({
+                "experimental": experimental,
+                "items": fns.into_iter().map(|(n, f, e)| json!({
                     "name": n,
                     "file_name": f,
+                    "experimental": e,
                 })).collect::<Vec<_>>(),
             });
             (m, val)
@@ -152,12 +211,15 @@ fn generate_index(kcl_lib: &ModData) -> Result<()> {
         .into_iter()
         .map(|(m, mut consts)| {
             consts.sort();
+            let experimental = module_properties.get(&m).is_some_and(|p| p.experimental);
             let val = json!({
                 "name": m,
                 "file_name": format!("/docs/kcl-std/modules/{}", m.replace("::", "-")),
-                "items": consts.into_iter().map(|(n, f)| json!({
+                "experimental": experimental,
+                "items": consts.into_iter().map(|(n, f, e)| json!({
                     "name": n,
                     "file_name": f,
+                    "experimental": e,
                 })).collect::<Vec<_>>(),
             });
             (m, val)
@@ -170,17 +232,20 @@ fn generate_index(kcl_lib: &ModData) -> Result<()> {
         .into_iter()
         .map(|(m, mut tys)| {
             let file_name = if m == "Primitive types" {
-                "/docs/kcl-lang/types".to_owned()
+                KCL_LANG_TYPES_LINK.to_owned()
             } else {
-                format!("/docs/kcl-std/modules/{}", m.replace("::", "-"))
+                format!("{STDLIB_LINK_PREFIX}/modules/{}", m.replace("::", "-"))
             };
             tys.sort();
+            let experimental = module_properties.get(&m).is_some_and(|p| p.experimental);
             let val = json!({
                 "name": m,
                 "file_name": file_name,
-                "items": tys.into_iter().map(|(n, f)| json!({
+                "experimental": experimental,
+                "items": tys.into_iter().map(|(n, f, e)| json!({
                     "name": n,
                     "file_name": f,
+                    "experimental": e,
                 })).collect::<Vec<_>>(),
             });
             (m, val)
@@ -193,11 +258,12 @@ fn generate_index(kcl_lib: &ModData) -> Result<()> {
         "functions": functions_data,
         "consts": consts_data,
         "types": types_data,
+        "types_overview_link": KCL_LANG_TYPES_LINK,
     });
 
     let output = hbs.render("index", &data)?;
 
-    expectorate::assert_contents("../../docs/kcl-std/index.md", &output);
+    write_doc_output("index", &output)?;
 
     Ok(())
 }
@@ -218,9 +284,9 @@ fn generate_example(index: usize, src: &str, props: &ExampleProperties, file_nam
     } else {
         // Refers to the specific path of zoo.dev that assets are served under.
         // Look in website repo's ContentLayer configuration to find how this is set.
-        // Right now, we assume the GLTF export is called 'output' but in the future, we should
+        // Right now, we assume the GLB export is called 'output' but in the future, we should
         // pass its name in from the process which ran the export.
-        format!("/kcl-test-outputs/models/serial_test_example_{file_name}{index}_output.gltf")
+        format!("/kcl-test-outputs/models/serial_test_example_{file_name}{index}_output.glb")
     };
 
     let image_path = if props.norun {
@@ -238,10 +304,12 @@ fn generate_example(index: usize, src: &str, props: &ExampleProperties, file_nam
     }))
 }
 
-fn generate_type_from_kcl(ty: &TyData, file_name: String, example_name: String, kcl_std: &ModData) -> Result<()> {
-    if ty.properties.doc_hidden {
-        return Ok(());
-    }
+/// Renders a type's documentation page to markdown, without resolving type
+/// links against the stdlib and without writing output. Split from
+/// `generate_type_from_kcl` so the rendering can be unit tested with a
+/// synthetic `TyData`.
+fn render_type_page(ty: &TyData, example_name: &str) -> Result<String> {
+    check_deprecation_attrs(&ty.qual_name, &ty.properties)?;
 
     let hbs = init_handlebars()?;
 
@@ -249,23 +317,51 @@ fn generate_type_from_kcl(ty: &TyData, file_name: String, example_name: String, 
         .examples
         .iter()
         .enumerate()
-        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, &example_name))
+        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, example_name))
         .collect();
+
+    let definition = if let Some(t) = ty.alias.as_ref() {
+        Some(format!("type {} = {t}", ty.preferred_name))
+    } else if !ty.variants.is_empty() {
+        let arms = ty
+            .variants
+            .iter()
+            .map(|v| format!("  | {}", v.name))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(format!("type {} {{\n{arms}\n}}", ty.name))
+    } else {
+        None
+    };
 
     let data = json!({
         "name": ty.preferred_name,
         "module": mod_name_std(&ty.module_name),
-        "definition": ty.alias.as_ref().map(|t| format!("type {} = {t}", ty.preferred_name)),
-        "summary": ty.summary,
-        "description": ty.description,
+        "definition": definition,
+        "summary": ty.summary.clone(),
+        "description": ty.description.clone(),
+        "added_in": ty.properties.added_in.as_ref().map(ToString::to_string),
         "deprecated": ty.properties.deprecated,
+        "deprecated_since": ty.properties.deprecated_since.as_ref().map(ToString::to_string),
         "experimental": ty.properties.experimental,
         "examples": examples,
+        "variants": ty.variants.iter().map(|v| json!({
+            "name": v.name,
+            "docs": v.docs,
+        })).collect::<Vec<_>>(),
     });
 
-    let output = hbs.render("kclType", &data)?;
+    Ok(hbs.render("kclType", &data)?)
+}
+
+fn generate_type_from_kcl(ty: &TyData, file_name: String, example_name: String, kcl_std: &ModData) -> Result<()> {
+    if ty.properties.doc_hidden {
+        return Ok(());
+    }
+
+    let output = render_type_page(ty, &example_name)?;
     let output = cleanup_types(&output, kcl_std);
-    expectorate::assert_contents(format!("../../docs/kcl-std/{file_name}.md"), &output);
+    write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
@@ -276,7 +372,12 @@ fn generate_mod_from_kcl(m: &ModData, file_name: String) -> Result<()> {
             .children
             .iter()
             .filter(|(k, _)| k.starts_with(namespace))
-            .map(|(_, v)| (v.preferred_name().to_owned(), v.file_name()))
+            .map(|(_, v)| {
+                (
+                    v.preferred_name().to_owned(),
+                    format!("{STDLIB_LINK_PREFIX}/{}", v.file_name()),
+                )
+            })
             .collect();
 
         items.sort();
@@ -299,8 +400,8 @@ fn generate_mod_from_kcl(m: &ModData, file_name: String) -> Result<()> {
     let data = json!({
         "name": m.name,
         "module": mod_name_std(&m.module_name),
-        "summary": m.summary,
-        "description": m.description,
+        "summary": m.summary.clone(),
+        "description": m.description.clone(),
         "experimental": m.properties.experimental,
         "modules": modules,
         "functions": functions,
@@ -308,7 +409,7 @@ fn generate_mod_from_kcl(m: &ModData, file_name: String) -> Result<()> {
     });
 
     let output = hbs.render("module", &data)?;
-    expectorate::assert_contents(format!("../../docs/kcl-std/{file_name}.md"), &output);
+    write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
@@ -322,15 +423,11 @@ fn mod_name_std(name: &str) -> String {
     }
 }
 
-fn generate_function_from_kcl(
-    function: &FnData,
-    file_name: String,
-    example_name: String,
-    kcl_std: &ModData,
-) -> Result<()> {
-    if function.properties.doc_hidden {
-        return Ok(());
-    }
+/// Render the markdown page for a function. Split out of
+/// `generate_function_from_kcl` so the rendering can be unit tested with a
+/// synthetic `FnData`.
+fn render_function_page(function: &FnData, example_name: &str, kcl_std: &ModData) -> Result<String> {
+    check_deprecation_attrs(&function.qual_name, &function.properties)?;
 
     let hbs = init_handlebars()?;
 
@@ -338,30 +435,43 @@ fn generate_function_from_kcl(
         .examples
         .iter()
         .enumerate()
-        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, &example_name))
+        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, example_name))
         .collect();
-    let args = function.args.iter().map(|arg| {
-        let docs = arg.docs.clone();
-        if let Some(docs) = &docs {
-            // We deliberately truncate to one line in the template so that if we are using the docs
-            // from the type, then we only take the summary. However, if there's a newline in the 
-            // arg docs, then they would get truncated unintentionally.
-            assert!(!docs.contains('\n'), "Arg docs will get truncated");
-        };
-        json!({
-            "name": arg.name,
-            "type_": arg.ty,
-            "description": docs.or_else(|| arg.ty.as_ref().and_then(|t| docs_for_type(t, kcl_std))).unwrap_or_default(),
-            "required": arg.kind.required(),
+    let args = function
+        .args
+        .iter()
+        .map(|arg| {
+            let docs = arg.docs.clone();
+            if let Some(docs) = &docs {
+                // We deliberately truncate to one line in the template so that if we are using the docs
+                // from the type, then we only take the summary. However, if there's a newline in the
+                // arg docs, then they would get truncated unintentionally.
+                assert!(!docs.contains('\n'), "Arg docs will get truncated");
+            };
+            json!({
+                "name": arg.name,
+                "type_": arg.ty,
+                "description": docs
+                        .or_else(|| arg.ty.as_ref().and_then(|t| docs_for_type(t, kcl_std)))
+                        .unwrap_or_default(),
+                "required": arg.kind.required(),
+                "experimental": arg.experimental,
+                "added_in": arg.added_in.as_ref().map(ToString::to_string),
+                "deprecated": arg.deprecated,
+                "deprecated_since": arg.deprecated_since.as_ref().map(ToString::to_string),
+                "removed_in": arg.removed_in.as_ref().map(ToString::to_string),
+            })
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
 
     let data = json!({
         "name": function.preferred_name,
         "module": mod_name_std(&function.module_name),
-        "summary": function.summary,
-        "description": function.description,
+        "summary": function.summary.clone(),
+        "description": function.description.clone(),
+        "added_in": function.properties.added_in.as_ref().map(ToString::to_string),
         "deprecated": function.properties.deprecated,
+        "deprecated_since": function.properties.deprecated_since.as_ref().map(ToString::to_string),
         "experimental": function.properties.experimental,
         "fn_signature": function.preferred_name.clone() + &function.fn_signature(),
         "examples": examples,
@@ -374,9 +484,22 @@ fn generate_function_from_kcl(
         }),
     });
 
-    let output = hbs.render("function", &data)?;
-    let output = &cleanup_types(&output, kcl_std);
-    expectorate::assert_contents(format!("../../docs/kcl-std/{file_name}.md"), output);
+    Ok(hbs.render("function", &data)?)
+}
+
+fn generate_function_from_kcl(
+    function: &FnData,
+    file_name: String,
+    example_name: String,
+    kcl_std: &ModData,
+) -> Result<()> {
+    if function.properties.doc_hidden {
+        return Ok(());
+    }
+
+    let output = render_function_page(function, &example_name, kcl_std)?;
+    let output = cleanup_types(&output, kcl_std);
+    write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
@@ -394,35 +517,47 @@ fn docs_for_type(ty: &str, kcl_std: &ModData) -> Option<String> {
     None
 }
 
-fn generate_const_from_kcl(cnst: &ConstData, file_name: String, example_name: String, kcl_std: &ModData) -> Result<()> {
-    if cnst.properties.doc_hidden {
-        return Ok(());
-    }
+/// Render the markdown page for a constant; split out so it can be unit tested.
+fn render_const_page(cnst: &ConstData, example_name: &str, kcl_std: &ModData) -> Result<String> {
+    check_deprecation_attrs(&cnst.qual_name, &cnst.properties)?;
+
     let hbs = init_handlebars()?;
 
     let examples: Vec<serde_json::Value> = cnst
         .examples
         .iter()
         .enumerate()
-        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, &example_name))
+        .filter_map(|(index, example)| generate_example(index, &example.0, &example.1, example_name))
         .collect();
 
     let data = json!({
         "name": cnst.preferred_name,
         "module": mod_name_std(&cnst.module_name),
-        "summary": cnst.summary,
-        "description": cnst.description,
+        "summary": cnst.summary.clone(),
+        "description": cnst.description.clone(),
+        "added_in": cnst.properties.added_in.as_ref().map(ToString::to_string),
         "deprecated": cnst.properties.deprecated,
+        "deprecated_since": cnst.properties.deprecated_since.as_ref().map(ToString::to_string),
         "experimental": cnst.properties.experimental,
         "type_": cnst.ty,
-        "type_desc": cnst.ty.as_ref().map(|t| docs_for_type(t, kcl_std).unwrap_or_default()),
+        "type_desc": cnst.ty.as_ref().map(|t| {
+            docs_for_type(t, kcl_std).unwrap_or_default()
+        }),
         "examples": examples,
         "value": cnst.value.as_deref().unwrap_or(""),
     });
 
-    let output = hbs.render("const", &data)?;
+    Ok(hbs.render("const", &data)?)
+}
+
+fn generate_const_from_kcl(cnst: &ConstData, file_name: String, example_name: String, kcl_std: &ModData) -> Result<()> {
+    if cnst.properties.doc_hidden {
+        return Ok(());
+    }
+
+    let output = render_const_page(cnst, &example_name, kcl_std)?;
     let output = cleanup_types(&output, kcl_std);
-    expectorate::assert_contents(format!("../../docs/kcl-std/{file_name}.md"), &output);
+    write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
@@ -548,11 +683,217 @@ fn cleanup_type_string(input: &str, fmt_for_text: bool, kcl_std: &ModData) -> St
     }
 }
 
+/// Renders a synthetic enum type, constructed directly rather than parsed
+/// from a std file, so the variant rendering is covered even while std
+/// declares no enums.
+#[test]
+fn test_render_type_page_enum_variants() {
+    let mut ty = TyData {
+        name: "Direction".to_owned(),
+        preferred_name: "turns::Direction".to_owned(),
+        qual_name: "std::turns::Direction".to_owned(),
+        properties: Properties {
+            added_in: None,
+            deprecated: false,
+            deprecated_since: None,
+            experimental: true,
+            doc_hidden: false,
+            exported: true,
+            impl_kind: crate::execution::annotations::Impl::Kcl,
+            doc_category: None,
+        },
+        alias: None,
+        variants: vec![
+            super::kcl_doc::TyVariantData {
+                name: "Clockwise".to_owned(),
+                docs: Some("Turns in the direction of a clock's hands.".to_owned()),
+            },
+            super::kcl_doc::TyVariantData {
+                name: "Counterclockwise".to_owned(),
+                docs: None,
+            },
+        ],
+        summary: Some("The direction of rotation.".to_owned()),
+        description: None,
+        examples: Vec::new(),
+        module_name: "turns".to_owned(),
+    };
+
+    let page = render_type_page(&ty, "std-turns-Direction").unwrap();
+
+    assert!(page.lines().count() > 10, "expected a full page, got:\n{page}");
+    assert!(page.contains("The direction of rotation."));
+    assert!(page.contains("**WARNING:** This type is experimental"));
+    assert!(
+        page.contains("type Direction {\n  | Clockwise\n  | Counterclockwise\n}"),
+        "expected the enum definition block, got:\n{page}"
+    );
+    assert!(page.contains("### Variants"));
+    assert!(
+        page.contains("| `Clockwise` | Turns in the direction of a clock's hands. |"),
+        "expected a table row with the variant's docs, got:\n{page}"
+    );
+    assert!(page.contains("| `Counterclockwise` |"));
+
+    // A type without variants must not render the section. The exact
+    // whitespace of real pages is pinned by test_generate_stdlib_markdown_docs.
+    ty.variants.clear();
+    let page = render_type_page(&ty, "std-turns-Direction").unwrap();
+    assert!(!page.contains("### Variants"));
+    assert!(!page.contains("Clockwise"));
+}
+
+/// Renders a synthetic function page so the argument table's lifecycle
+/// markers are covered even while std declares no `added_in` parameter. The
+/// exact whitespace of real pages is pinned by
+/// test_generate_stdlib_markdown_docs.
+#[test]
+fn test_render_function_page_marks_arg_lifecycle() {
+    fn arg(name: &str, docs: &str) -> super::kcl_doc::ArgData {
+        super::kcl_doc::ArgData {
+            name: name.to_owned(),
+            experimental: false,
+            ty: Some("number".to_owned()),
+            kind: super::kcl_doc::ArgKind::Labelled(true),
+            override_in_snippet: None,
+            docs: Some(docs.to_owned()),
+            snippet_array: None,
+            added_in: None,
+            deprecated: false,
+            deprecated_since: None,
+            removed_in: None,
+        }
+    }
+    let version = crate::execution::annotations::VersionConstraint::parse;
+
+    let mut new_arg = arg("newArg", "A new argument accepting `Face | Tag`.");
+    new_arg.added_in = version("3.0");
+    let mut old_arg = arg("oldArg", "An old argument.");
+    old_arg.added_in = version("2.0");
+    old_arg.deprecated_since = version("2.0");
+    old_arg.removed_in = version("3.0");
+
+    let function = FnData {
+        name: "foo".to_owned(),
+        preferred_name: "foo".to_owned(),
+        qual_name: "std::foo".to_owned(),
+        args: vec![new_arg, old_arg],
+        return_type: None,
+        properties: Properties {
+            added_in: None,
+            deprecated: false,
+            deprecated_since: None,
+            experimental: false,
+            doc_hidden: false,
+            exported: true,
+            impl_kind: crate::execution::annotations::Impl::Kcl,
+            doc_category: None,
+        },
+        summary: Some("Does a thing.".to_owned()),
+        description: None,
+        examples: Vec::new(),
+        module_name: "std".to_owned(),
+    };
+
+    let page = render_function_page(&function, "std-foo", &crate::docs::kcl_doc::walk_stdlib()).unwrap();
+
+    assert!(
+        page.contains("| `newArg` | `number` | **Added in KCL 3.0.** A new argument accepting `Face \\| Tag`. | No |"),
+        "expected the added-in marker, got:\n{page}"
+    );
+    // Markers follow the parameter's lifecycle: added, deprecated, removed.
+    assert!(
+        page.contains(
+            "| `oldArg` | `number` | **Added in KCL 2.0.** **Deprecated as of KCL 2.0.** **Removed in KCL 3.0.** An old argument. | No |"
+        ),
+        "expected the lifecycle markers in order, got:\n{page}"
+    );
+}
+
+/// Synthetic pages cover the added-in line while std declares no `added_in`
+/// item; real-page whitespace is pinned by test_generate_stdlib_markdown_docs.
+#[test]
+fn test_render_pages_mark_added_in() {
+    let kcl_std = crate::docs::kcl_doc::walk_stdlib();
+    let properties = |added_in: Option<&str>| Properties {
+        added_in: added_in.and_then(crate::execution::annotations::VersionConstraint::parse),
+        deprecated: false,
+        deprecated_since: None,
+        experimental: false,
+        doc_hidden: false,
+        exported: true,
+        impl_kind: crate::execution::annotations::Impl::Kcl,
+        doc_category: None,
+    };
+    const ADDED_IN_LINE: &str = "**Added in KCL 3.0.**";
+
+    let mut function = FnData {
+        name: "foo".to_owned(),
+        preferred_name: "foo".to_owned(),
+        qual_name: "std::foo".to_owned(),
+        args: Vec::new(),
+        return_type: None,
+        properties: properties(Some("3.0")),
+        summary: Some("Does a thing.".to_owned()),
+        description: None,
+        examples: Vec::new(),
+        module_name: "std".to_owned(),
+    };
+    let page = render_function_page(&function, "std-foo", &kcl_std).unwrap();
+    assert!(
+        page.contains("Does a thing.\n\n**Added in KCL 3.0.**\n\n```kcl\nfoo()"),
+        "expected the added-in line between the summary and the signature, got:\n{page}"
+    );
+    assert_eq!(page.matches(ADDED_IN_LINE).count(), 1, "{page}");
+    // Without the attribute the page is unchanged.
+    function.properties = properties(None);
+    let page = render_function_page(&function, "std-foo", &kcl_std).unwrap();
+    assert!(page.contains("Does a thing.\n\n```kcl\nfoo()"), "{page}");
+    assert!(!page.contains("Added in"), "{page}");
+
+    let ty = TyData {
+        name: "Pair".to_owned(),
+        preferred_name: "Pair".to_owned(),
+        qual_name: "std::types::Pair".to_owned(),
+        properties: properties(Some("3.0")),
+        alias: Some("[number; 2]".to_owned()),
+        variants: Vec::new(),
+        summary: Some("Two numbers.".to_owned()),
+        description: None,
+        examples: Vec::new(),
+        module_name: "types".to_owned(),
+    };
+    let page = render_type_page(&ty, "std-types-Pair").unwrap();
+    assert!(
+        page.contains("Two numbers.\n\n**Added in KCL 3.0.**\n\n```kcl\ntype Pair = [number; 2]"),
+        "expected the added-in line between the summary and the definition, got:\n{page}"
+    );
+    assert_eq!(page.matches(ADDED_IN_LINE).count(), 1, "{page}");
+
+    let cnst = ConstData {
+        name: "FOO".to_owned(),
+        preferred_name: "FOO".to_owned(),
+        qual_name: "std::FOO".to_owned(),
+        value: Some("1".to_owned()),
+        ty: Some("number".to_owned()),
+        properties: properties(Some("3.0")),
+        summary: Some("A constant.".to_owned()),
+        description: None,
+        examples: Vec::new(),
+        module_name: "std".to_owned(),
+    };
+    let page = render_const_page(&cnst, "std-FOO", &kcl_std).unwrap();
+    assert!(
+        page.contains("A constant.\n\n**Added in KCL 3.0.**\n\n```kcl\n"),
+        "expected the added-in line between the summary and the value, got:\n{page}"
+    );
+    assert_eq!(page.matches(ADDED_IN_LINE).count(), 1, "{page}");
+}
+
 #[test]
 fn test_generate_stdlib_markdown_docs() {
-    let kcl_std = crate::docs::kcl_doc::walk_prelude();
+    let kcl_std = crate::docs::kcl_doc::walk_stdlib();
 
-    // Generate the index which is the table of contents.
     generate_index(&kcl_std).unwrap();
 
     for d in kcl_std.all_docs() {
@@ -568,7 +909,7 @@ fn test_generate_stdlib_markdown_docs() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_code_in_topics() {
-    let mut join_set = JoinSet::new();
+    let mut failures = Vec::new();
     for entry in fs::read_dir("../../docs/kcl-lang").unwrap() {
         let entry = entry.unwrap();
         if entry.file_type().unwrap().is_dir() {
@@ -582,17 +923,15 @@ async fn test_code_in_topics() {
                 continue;
             }
 
-            let f = path.display().to_string();
-            join_set.spawn(async move { (format!("{f}, example {i}"), run_example_with_retries(&eg).await) });
+            // This is one scheduled test, so keep at most one engine connection
+            // active instead of opening a connection for every example at once.
+            // run_example closes each connection before the next example starts.
+            if let Err(error) = run_example_with_retries(&eg).await {
+                failures.push(format!("{}, example {i}: {error}", path.display()));
+            }
         }
     }
-    let results: Vec<_> = join_set
-        .join_all()
-        .await
-        .into_iter()
-        .filter_map(|a| a.1.err().map(|e| format!("{}: {}", a.0, e)))
-        .collect();
-    assert!(results.is_empty(), "Failures: {}", results.join(", "))
+    assert!(failures.is_empty(), "Failures: {}", failures.join(", "))
 }
 
 fn find_examples(text: &str, filename: &Path) -> Vec<(String, String)> {
@@ -633,14 +972,18 @@ async fn run_example_with_retries(text: &str) -> Result<()> {
 }
 
 async fn run_example(program: &crate::Program) -> Result<(), ExecErrorWithState> {
-    let ctx = ExecutorContext::new_with_default_client()
+    let version = program
+        .language_version()
+        .map_err(crate::KclErrorWithOutputs::no_outputs)
+        .map_err(crate::ExecError::from)?;
+    let ctx = ExecutorContext::new_geometry_only_with_version(version)
         .await
         .map_err(ConnectionError::CouldNotMakeClient)?;
     let mut exec_state = crate::execution::ExecState::new(&ctx);
     let result = ctx
         .run(program, &mut exec_state)
         .await
-        .map_err(|err| ExecErrorWithState::new(err.into(), exec_state));
+        .map_err(|err| ExecErrorWithState::new(err.into(), exec_state, None));
     // Always close, even when there's an error.
     ctx.close().await;
     result.map(|_| ())
@@ -652,7 +995,7 @@ mod tests {
 
     #[test]
     fn test_cleanup_type_string() {
-        let kcl_std = crate::docs::kcl_doc::walk_prelude();
+        let kcl_std = crate::docs::kcl_doc::walk_stdlib();
 
         struct Test {
             input: &'static str,
@@ -696,10 +1039,35 @@ mod tests {
                 expected_text: "`[a, b, c]`",
                 expected_no_text: "[a, b, c]",
             },
+            // A type links to the page of the module that declares it, not to
+            // `std::types`. `CameraView`, `Orientation` and `Projection` are
+            // declared in `std::view`; `Solid` keeps the `std-types-` form, so
+            // the rule is "ask the type where its page is" rather than "swap one
+            // module for another".
+            Test {
+                input: "Solid",
+                expected_text: "[`Solid`](/docs/kcl-std/types/std-types-Solid)",
+                expected_no_text: "Solid",
+            },
+            Test {
+                input: "CameraView",
+                expected_text: "[`CameraView`](/docs/kcl-std/types/std-view-CameraView)",
+                expected_no_text: "CameraView",
+            },
+            Test {
+                input: "Orientation",
+                expected_text: "[`Orientation`](/docs/kcl-std/types/std-view-Orientation)",
+                expected_no_text: "Orientation",
+            },
+            Test {
+                input: "Projection | Solid",
+                expected_text: "[`Projection`](/docs/kcl-std/types/std-view-Projection) or [`Solid`](/docs/kcl-std/types/std-types-Solid)",
+                expected_no_text: "Projection | Solid",
+            },
         ];
         for test in tests {
             let actual_text = cleanup_type_string(test.input, true, &kcl_std);
-            assert_eq!(actual_text, test.expected_text, "Failed text");
+            assert_eq!(actual_text, test.expected_text, "Failed formatted text");
             let actual_no_text = cleanup_type_string(test.input, false, &kcl_std);
             assert_eq!(actual_no_text, test.expected_no_text, "Failed no text");
         }

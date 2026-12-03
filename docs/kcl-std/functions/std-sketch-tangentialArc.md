@@ -5,6 +5,8 @@ excerpt: "Starting at the current sketch's origin, draw a curved line segment al
 layout: manual
 ---
 
+**WARNING:** This function is deprecated as of KCL 2.0.
+
 Starting at the current sketch's origin, draw a curved line segment along some part of an imaginary circle until it reaches the desired (x, y) coordinates.
 
 ```kcl
@@ -18,6 +20,12 @@ tangentialArc(
   tag?: TagDecl,
 ): Sketch
 ```
+
+This is part of sketch v1 and is deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver).
+Legacy sketch functions cannot be used with constraints; strongly prefer
+[`solver::arc`](/docs/kcl-std/functions/std-solver-arc) with tangent
+constraints inside a `sketch` block instead.
 
 When using radius and angle, draw a curved line segment along part of an
 imaginary circle. The arc is constructed such that the last line segment is
@@ -60,7 +68,7 @@ example = extrude(exampleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentialArc function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentialArc0.png"
@@ -86,7 +94,7 @@ example = extrude(exampleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentialArc function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentialArc1.png"
@@ -112,7 +120,7 @@ example = extrude(exampleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the tangentialArc function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-tangentialArc2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-tangentialArc2.png"

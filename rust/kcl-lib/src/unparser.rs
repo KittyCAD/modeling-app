@@ -17,6 +17,7 @@ use crate::parsing::ast::types::BodyItem;
 use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::CommentStyle;
 use crate::parsing::ast::types::DefaultParamVal;
+use crate::parsing::ast::types::EnumDeclaration;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::FormatOptions;
 use crate::parsing::ast::types::FunctionExpression;
@@ -44,6 +45,7 @@ use crate::parsing::ast::types::SketchBlock;
 use crate::parsing::ast::types::SketchVar;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::TypeDeclaration;
+use crate::parsing::ast::types::TypeDeclarationDefinition;
 use crate::parsing::ast::types::UnaryExpression;
 use crate::parsing::ast::types::VariableDeclaration;
 use crate::parsing::ast::types::VariableKind;
@@ -52,7 +54,7 @@ use crate::parsing::deprecation;
 #[allow(dead_code)]
 pub fn fmt(input: &str) -> Result<String, KclError> {
     let program = crate::parsing::parse_str(input, ModuleId::default()).parse_errs_as_err()?;
-    Ok(program.recast_top(&Default::default(), 0))
+    Ok(program.ast.recast_top(&Default::default(), 0))
 }
 
 impl Program {
@@ -162,7 +164,7 @@ fn recast_body(
             BodyItem::VariableDeclaration(variable_declaration) => {
                 variable_declaration.recast(&mut result, options, indentation_level);
             }
-            BodyItem::TypeDeclaration(ty_declaration) => ty_declaration.recast(&mut result),
+            BodyItem::TypeDeclaration(ty_declaration) => ty_declaration.recast(&mut result, options, indentation_level),
             BodyItem::ReturnStatement(return_statement) => {
                 write!(&mut result, "{indentation}return ").no_fail();
                 let mut tmp_buf = String::with_capacity(256);
@@ -328,21 +330,37 @@ impl ImportStatement {
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ExprContext {
     Pipe,
+    /// The first expression in a pipe. It should not get pipe-specific child indentation,
+    /// but it also should not emit a leading indent before the expression itself.
+    PipeHead,
     FnDecl,
     /// Being used as an argument to a call expression, which is in a pipe expression.
     PipeCallArg,
     /// Being used as an argument to a call expression.
     CallArg,
+    /// An inline operator operand whose continuation lines retain the enclosing pipe offset.
+    OperatorOperand {
+        in_pipe: bool,
+    },
     Other,
 }
 
 impl ExprContext {
     fn in_pipe(self) -> bool {
-        matches!(self, ExprContext::Pipe | ExprContext::PipeCallArg)
+        matches!(
+            self,
+            ExprContext::Pipe | ExprContext::PipeCallArg | ExprContext::OperatorOperand { in_pipe: true }
+        )
     }
 
     fn needs_leading_indent(self) -> bool {
-        !matches!(self, ExprContext::CallArg | ExprContext::PipeCallArg)
+        !matches!(
+            self,
+            ExprContext::PipeHead
+                | ExprContext::CallArg
+                | ExprContext::PipeCallArg
+                | ExprContext::OperatorOperand { .. }
+        )
     }
 
     fn call_arg_context(self) -> ExprContext {
@@ -450,6 +468,10 @@ impl BinaryPart {
         indentation_level: usize,
         ctxt: ExprContext,
     ) {
+        let operand_ctxt = match ctxt {
+            ExprContext::OperatorOperand { .. } => ctxt,
+            _ => ExprContext::Other,
+        };
         match &self {
             BinaryPart::Literal(literal) => {
                 literal.recast(buf);
@@ -462,7 +484,7 @@ impl BinaryPart {
                 binary_expression.recast(buf, options, indentation_level, ctxt)
             }
             BinaryPart::CallExpressionKw(call_expression) => {
-                call_expression.recast(buf, options, indentation_level, ExprContext::Other)
+                call_expression.recast(buf, options, indentation_level, operand_ctxt)
             }
             BinaryPart::UnaryExpression(unary_expression) => {
                 unary_expression.recast(buf, options, indentation_level, ctxt)
@@ -473,8 +495,8 @@ impl BinaryPart {
             BinaryPart::ArrayExpression(e) => e.recast(buf, options, indentation_level, ctxt),
             BinaryPart::ArrayRangeExpression(e) => e.recast(buf, options, indentation_level, ctxt),
             BinaryPart::ObjectExpression(e) => e.recast(buf, options, indentation_level, ctxt),
-            BinaryPart::IfExpression(e) => e.recast(buf, options, indentation_level, ExprContext::Other),
-            BinaryPart::AscribedExpression(e) => e.recast(buf, options, indentation_level, ExprContext::Other),
+            BinaryPart::IfExpression(e) => e.recast(buf, options, indentation_level, operand_ctxt),
+            BinaryPart::AscribedExpression(e) => e.recast(buf, options, indentation_level, operand_ctxt),
             BinaryPart::SketchVar(e) => e.recast(buf),
         }
     }
@@ -486,11 +508,15 @@ impl CallExpressionKw {
             &self.callee,
             self.unlabeled.as_ref(),
             &self.arguments,
+            &self.non_code_meta,
             buf,
             options,
             indentation_level,
             ctxt,
         );
+        if let Some(block) = &self.block {
+            block.recast_trailing(buf, options, indentation_level);
+        }
     }
 }
 
@@ -517,10 +543,12 @@ fn recast_args(
     arg_list
 }
 
+#[allow(clippy::too_many_arguments)]
 fn recast_call(
     callee: &Name,
     unlabeled: Option<&Expr>,
     arguments: &[LabeledArg],
+    non_code_meta: &NonCodeMeta,
     buf: &mut String,
     options: &FormatOptions,
     indentation_level: usize,
@@ -530,15 +558,99 @@ fn recast_call(
     let name = callee;
 
     if let Some(suggestion) = deprecation(&name.name.inner.name, DeprecationKind::Function) {
-        options.write_indentation(buf, smart_indent_level);
+        if ctxt.needs_leading_indent() {
+            options.write_indentation(buf, smart_indent_level);
+        }
         return write!(buf, "{suggestion}").no_fail();
     }
 
-    let arg_list = recast_args(unlabeled, arguments, options, indentation_level, ctxt);
-    let has_lots_of_args = arg_list.len() >= 4;
-    let args = arg_list.join(", ");
-    let some_arg_is_already_multiline = arg_list.len() > 1 && arg_list.iter().any(|arg| arg.contains('\n'));
-    let multiline = has_lots_of_args || some_arg_is_already_multiline;
+    // An item is an argument (possibly with block comments glued before it),
+    // or a comment that needs its own line.
+    struct FormatItem {
+        text: String,
+        is_arg: bool,
+    }
+
+    // Reconstruct the order of arguments and non-code items (e.g. comments).
+    // Non-code nodes are keyed by their position in the source argument
+    // sequence, the same scheme as ArrayExpression. The unlabeled argument is
+    // not part of that sequence; it always comes first. Iterate enough slots
+    // that no argument or comment is dropped, even if AST edits left the
+    // indices inconsistent.
+    let build_items = |arg_indent: usize| -> Vec<FormatItem> {
+        let arg_list = recast_args(unlabeled, arguments, options, arg_indent, ctxt);
+        let mut arg_iter = arg_list.into_iter();
+        let mut items = Vec::with_capacity(arguments.len() + non_code_meta.non_code_nodes_len() + 1);
+        if unlabeled.is_some()
+            && let Some(first_arg) = arg_iter.next()
+        {
+            items.push(FormatItem {
+                text: first_arg,
+                is_arg: true,
+            });
+        }
+        let num_items = arguments.len() + non_code_meta.non_code_nodes_len();
+        let num_slots = non_code_meta
+            .non_code_nodes
+            .keys()
+            .max()
+            .map_or(num_items, |max| num_items.max(max + 1));
+        // Block comments don't need a line break, so they glue to whatever
+        // comes next instead of getting their own line.
+        let mut pending_block_comments = String::new();
+        for i in 0..num_slots {
+            if let Some(noncode) = non_code_meta.non_code_nodes.get(&i) {
+                for nc in noncode {
+                    match &nc.value {
+                        NonCodeValue::BlockComment {
+                            style: CommentStyle::Block,
+                            ..
+                        }
+                        | NonCodeValue::InlineComment {
+                            style: CommentStyle::Block,
+                            ..
+                        } => {
+                            pending_block_comments.push_str(nc.recast(options, 0).trim());
+                            pending_block_comments.push(' ');
+                        }
+                        _ => {
+                            // Line comments (and blank lines) need their own
+                            // line.
+                            let mut text = std::mem::take(&mut pending_block_comments);
+                            text.push_str(nc.recast(options, 0).trim_end_matches('\n'));
+                            items.push(FormatItem {
+                                text: text.trim().to_owned(),
+                                is_arg: false,
+                            });
+                        }
+                    }
+                }
+            } else if let Some(arg) = arg_iter.next() {
+                let mut text = std::mem::take(&mut pending_block_comments);
+                text.push_str(&arg);
+                items.push(FormatItem { text, is_arg: true });
+            }
+        }
+        items.extend(arg_iter.map(|arg| FormatItem {
+            text: arg,
+            is_arg: true,
+        }));
+        // Trailing block comments have no argument to glue to.
+        if !pending_block_comments.is_empty() {
+            items.push(FormatItem {
+                text: pending_block_comments.trim_end().to_owned(),
+                is_arg: false,
+            });
+        }
+        items
+    };
+
+    let items = build_items(indentation_level);
+    let has_lots_of_args = items.iter().filter(|item| item.is_arg).count() >= 4;
+    // Comments which need their own line force the multi-line layout.
+    let has_own_line_comment = items.iter().any(|item| !item.is_arg);
+    let some_arg_is_already_multiline = items.len() > 1 && items.iter().any(|item| item.text.contains('\n'));
+    let multiline = has_lots_of_args || some_arg_is_already_multiline || has_own_line_comment;
     if multiline {
         let next_indent = indentation_level + 1;
         let inner_indentation = if ctxt.in_pipe() {
@@ -546,10 +658,7 @@ fn recast_call(
         } else {
             options.get_indentation(next_indent)
         };
-        let arg_list = recast_args(unlabeled, arguments, options, next_indent, ctxt);
-        let mut args = arg_list.join(&format!(",\n{inner_indentation}"));
-        args.push(',');
-        let args = args;
+        let items = build_items(next_indent);
         let end_indent = if ctxt.in_pipe() {
             options.get_indentation_offset_pipe(indentation_level)
         } else {
@@ -561,9 +670,16 @@ fn recast_call(
         name.write_to(buf).no_fail();
         buf.push('(');
         buf.push('\n');
-        write!(buf, "{inner_indentation}").no_fail();
-        write!(buf, "{args}").no_fail();
-        buf.push('\n');
+        for item in items {
+            if item.is_arg {
+                writeln!(buf, "{inner_indentation}{},", item.text).no_fail();
+            } else if item.text.is_empty() {
+                // A blank line between arguments.
+                buf.push('\n');
+            } else {
+                writeln!(buf, "{inner_indentation}{}", item.text).no_fail();
+            }
+        }
         write!(buf, "{end_indent}").no_fail();
         buf.push(')');
     } else {
@@ -572,6 +688,11 @@ fn recast_call(
         }
         name.write_to(buf).no_fail();
         buf.push('(');
+        let args = items
+            .iter()
+            .map(|item| item.text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
         write!(buf, "{args}").no_fail();
         buf.push(')');
     }
@@ -617,7 +738,8 @@ impl VariableDeclaration {
 }
 
 impl TypeDeclaration {
-    pub fn recast(&self, buf: &mut String) {
+    pub fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
+        options.write_indentation(buf, indentation_level);
         match self.visibility {
             ItemVisibility::Default => {}
             ItemVisibility::Export => buf.push_str("export "),
@@ -635,10 +757,112 @@ impl TypeDeclaration {
             }
             buf.push(')');
         }
-        if let Some(alias) = &self.alias {
-            buf.push_str(" = ");
-            write!(buf, "{alias}").no_fail();
+        match &self.definition {
+            TypeDeclarationDefinition::Bare => {}
+            TypeDeclarationDefinition::Alias { ty } => {
+                buf.push_str(" = ");
+                write!(buf, "{ty}").no_fail();
+            }
+            TypeDeclarationDefinition::Enum(e) => e.recast(buf, options, indentation_level),
         }
+    }
+}
+
+impl EnumDeclaration {
+    fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
+        // Only comments decide the layout: blank lines in a body with no arms
+        // carry no information and are not re-emitted, so counting them here
+        // would make formatting non-idempotent (the multi-line output would
+        // reparse with no non-code at all and then collapse).
+        let has_start_comment = self
+            .non_code_meta
+            .start_nodes
+            .iter()
+            .any(|noncode| !matches!(noncode.value, NonCodeValue::NewLine));
+
+        // An enum with no variants and no comments stays on one line, keeping
+        // the standalone arm marker which classifies the body as an enum.
+        if self.variants.is_empty() && !has_start_comment {
+            buf.push_str(" { | }");
+            return;
+        }
+
+        let body_level = indentation_level + 1;
+        let body_indentation = options.get_indentation(body_level);
+        buf.push_str(" {\n");
+
+        // Comments before the first arm (or around a standalone `|`),
+        // mirroring how `recast_body` renders `start_nodes`.
+        if has_start_comment {
+            let mut pending_newline = false;
+            for start_node in &self.non_code_meta.start_nodes {
+                if matches!(start_node.value, NonCodeValue::NewLine) {
+                    pending_newline = true;
+                    continue;
+                }
+                if pending_newline {
+                    buf.push('\n');
+                    pending_newline = false;
+                }
+                buf.push_str(&start_node.recast(options, body_level));
+                if !buf.ends_with('\n') {
+                    buf.push('\n');
+                }
+            }
+            if pending_newline {
+                buf.push('\n');
+            }
+        }
+
+        if self.variants.is_empty() {
+            buf.push_str(&body_indentation);
+            buf.push_str("|\n");
+        }
+
+        for (index, variant) in self.variants.iter().enumerate() {
+            // Comments strongly associated with this arm, mirroring how
+            // `recast_body` renders body-item pre-comments.
+            let mut arm = String::new();
+            for comment in &variant.pre_comments {
+                if !comment.is_empty() {
+                    arm.push_str(&body_indentation);
+                    arm.push_str(comment);
+                }
+                if comment.is_empty() && !arm.ends_with('\n') {
+                    arm.push('\n');
+                }
+                if !arm.ends_with("\n\n") && arm != "\n" {
+                    arm.push('\n');
+                }
+            }
+            arm.push_str(&body_indentation);
+            arm.push_str("| ");
+            arm.push_str(&variant.name.name);
+            buf.push_str(&arm);
+
+            // Trailing comments and blank lines after this arm, mirroring how
+            // `recast_body` renders per-item non-code nodes.
+            if let Some(noncodes) = self.non_code_meta.non_code_nodes.get(&index) {
+                for (i, noncode) in noncodes.iter().enumerate() {
+                    let formatted = noncode.recast(options, body_level);
+                    if i == 0
+                        && !formatted.trim().is_empty()
+                        && matches!(noncode.value, NonCodeValue::BlockComment { .. })
+                    {
+                        buf.push('\n');
+                    }
+                    buf.push_str(&formatted);
+                }
+                if !buf.ends_with('\n') {
+                    buf.push('\n');
+                }
+            } else {
+                buf.push('\n');
+            }
+        }
+
+        options.write_indentation(buf, indentation_level);
+        buf.push('}');
     }
 }
 
@@ -927,7 +1151,7 @@ impl MemberExpression {
 }
 
 impl BinaryExpression {
-    fn recast(&self, buf: &mut String, options: &FormatOptions, _indentation_level: usize, ctxt: ExprContext) {
+    fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize, ctxt: ExprContext) {
         let maybe_wrap_it = |a: String, doit: bool| -> String { if doit { format!("({a})") } else { a } };
 
         // It would be better to always preserve the user's parentheses but since we've dropped that
@@ -955,10 +1179,13 @@ impl BinaryExpression {
             _ => false,
         };
 
+        let operand_ctxt = ExprContext::OperatorOperand {
+            in_pipe: ctxt.in_pipe(),
+        };
         let mut left = String::new();
-        self.left.recast(&mut left, options, 0, ctxt);
+        self.left.recast(&mut left, options, indentation_level, operand_ctxt);
         let mut right = String::new();
-        self.right.recast(&mut right, options, 0, ctxt);
+        self.right.recast(&mut right, options, indentation_level, operand_ctxt);
         write!(
             buf,
             "{} {} {}",
@@ -971,7 +1198,10 @@ impl BinaryExpression {
 }
 
 impl UnaryExpression {
-    fn recast(&self, buf: &mut String, options: &FormatOptions, _indentation_level: usize, ctxt: ExprContext) {
+    fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize, ctxt: ExprContext) {
+        let operand_ctxt = ExprContext::OperatorOperand {
+            in_pipe: ctxt.in_pipe(),
+        };
         match self.argument {
             BinaryPart::Literal(_)
             | BinaryPart::Name(_)
@@ -983,12 +1213,12 @@ impl UnaryExpression {
             | BinaryPart::AscribedExpression(_)
             | BinaryPart::CallExpressionKw(_) => {
                 write!(buf, "{}", self.operator).no_fail();
-                self.argument.recast(buf, options, 0, ctxt)
+                self.argument.recast(buf, options, indentation_level, operand_ctxt)
             }
             BinaryPart::BinaryExpression(_) | BinaryPart::UnaryExpression(_) | BinaryPart::SketchVar(_) => {
                 write!(buf, "{}", self.operator).no_fail();
                 buf.push('(');
-                self.argument.recast(buf, options, 0, ctxt);
+                self.argument.recast(buf, options, indentation_level, operand_ctxt);
                 buf.push(')');
             }
         }
@@ -1037,7 +1267,8 @@ impl IfExpression {
             .into_iter()
             .enumerate()
             .map(|(idx, (ind, line))| {
-                let indentation = if ctxt.in_pipe() && idx == 0 {
+                let indentation = if idx == 0 && (ctxt.in_pipe() || matches!(ctxt, ExprContext::OperatorOperand { .. }))
+                {
                     String::new()
                 } else {
                     options.get_indentation(indentation_level + ind)
@@ -1056,7 +1287,12 @@ impl Node<PipeExpression> {
             options.write_indentation(buf, indentation_level);
         }
         for (index, statement) in self.body.iter().enumerate() {
-            statement.recast(buf, options, indentation_level + 1, ExprContext::Pipe);
+            let (statement_indentation, statement_ctxt) = if index == 0 {
+                (indentation_level, ExprContext::PipeHead)
+            } else {
+                (indentation_level + 1, ExprContext::Pipe)
+            };
+            statement.recast(buf, options, statement_indentation, statement_ctxt);
             let non_code_meta = &self.non_code_meta;
             if let Some(non_code_meta_value) = non_code_meta.non_code_nodes.get(&index) {
                 for val in non_code_meta_value {
@@ -1164,21 +1400,35 @@ impl SketchBlock {
             abs_path: false,
             digest: None,
         };
-        recast_call(&name, None, &self.arguments, buf, options, indentation_level, ctxt);
+        recast_call(
+            &name,
+            None,
+            &self.arguments,
+            &self.non_code_meta,
+            buf,
+            options,
+            indentation_level,
+            ctxt,
+        );
 
-        // We don't want to end with a new line inside nested blocks.
-        let mut new_options = options.clone();
-        new_options.insert_final_newline = false;
-
-        writeln!(buf, " {{").no_fail();
-        self.body.recast(buf, &new_options, indentation_level + 1);
-        buf.push('\n');
-        options.write_indentation(buf, indentation_level);
-        buf.push('}');
+        self.body.recast_trailing(buf, options, indentation_level);
     }
 }
 
 impl Block {
+    fn recast_trailing(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
+        // This formatter supplies the newline before the closing brace. Applying
+        // the file's final-newline option to the body would add a blank line.
+        let mut new_options = options.clone();
+        new_options.insert_final_newline = false;
+
+        writeln!(buf, " {{").no_fail();
+        self.recast(buf, &new_options, indentation_level + 1);
+        buf.push('\n');
+        options.write_indentation(buf, indentation_level);
+        buf.push('}');
+    }
+
     pub fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
         recast_body(
             &self.items,
@@ -1255,6 +1505,7 @@ pub async fn recast_dir(dir: &std::path::Path, options: &crate::FormatOptions) -
                         kcl_source: contents.to_string(),
                         error: err,
                         filename: file.to_string_lossy().to_string(),
+                        label: file.to_string_lossy().to_string(),
                     };
                     let report = miette::Report::new(report);
                     anyhow::anyhow!("{:?}", report)
@@ -1265,6 +1516,7 @@ pub async fn recast_dir(dir: &std::path::Path, options: &crate::FormatOptions) -
                             kcl_source: contents.to_string(),
                             error: crate::KclError::new_semantic(ce.clone().into()),
                             filename: file.to_string_lossy().to_string(),
+                            label: file.to_string_lossy().to_string(),
                         };
                         let report = miette::Report::new(report);
                         anyhow::bail!("{:?}", report);
@@ -1376,6 +1628,186 @@ foo = 42
         assert_eq!(output, input);
     }
 
+    /// Assert that `input` formats to `expected`, and that formatting is
+    /// idempotent: recasting the output parses and formats to itself.
+    #[track_caller]
+    fn assert_recast(input: &str, expected: &str) {
+        let program = crate::parsing::top_level_parse(input).unwrap();
+        let output = program.recast_top(&Default::default(), 0);
+        assert_eq!(output, expected);
+        let reparsed = crate::parsing::top_level_parse(&output).unwrap();
+        assert_eq!(reparsed.recast_top(&Default::default(), 0), output);
+    }
+
+    #[test]
+    fn recast_enum_multi_line_is_stable() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Color {
+  | Red
+  | Green
+  | Blue
+}
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_expands_single_line() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Color { | Red | Green | Blue }
+"#;
+        let expected = r#"@settings(experimentalFeatures = allow)
+
+type Color {
+  | Red
+  | Green
+  | Blue
+}
+"#;
+        assert_recast(input, expected);
+    }
+
+    #[test]
+    fn recast_enum_export() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+export type Color {
+  | Red
+}
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_no_variants() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Empty { | }
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_no_variants_collapses_blank_lines() {
+        // Blank lines around a lone arm marker are not content: the body
+        // collapses in one pass, not two.
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Empty {
+
+  |
+
+}
+"#;
+        let expected = r#"@settings(experimentalFeatures = allow)
+
+type Empty { | }
+"#;
+        assert_recast(input, expected);
+    }
+
+    #[test]
+    fn recast_enum_no_variants_with_comments() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Empty { /* a */ | /* b */ }
+"#;
+        let expected = r#"@settings(experimentalFeatures = allow)
+
+type Empty {
+  /* a */
+  /* b */
+  |
+}
+"#;
+        assert_recast(input, expected);
+    }
+
+    #[test]
+    fn recast_enum_with_comments() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+type Color {
+  // before red
+  | Red // after red
+  | /* inside green arm */ Green
+
+  | Blue
+  // trailing
+}
+"#;
+        // Comments between an arm's `|` and its name normalize to a line
+        // above the arm; everything else keeps its position.
+        let expected = r#"@settings(experimentalFeatures = allow)
+
+type Color {
+  // before red
+  | Red // after red
+  /* inside green arm */
+  | Green
+
+  | Blue
+  // trailing
+}
+"#;
+        assert_recast(input, expected);
+    }
+
+    #[test]
+    fn recast_enum_with_comment_above_declaration() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+// palette
+type Color {
+  // before red
+  | Red
+}
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_with_outer_annotation() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+@(impl = kcl)
+type Color {
+  | Red
+}
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_export_annotation_and_comments() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+// palette
+@(impl = kcl)
+export type Color {
+  | Red // warm
+}
+"#;
+        assert_recast(input, input);
+    }
+
+    #[test]
+    fn recast_enum_in_function_body() {
+        let input = r#"@settings(experimentalFeatures = allow)
+
+fn palette() {
+  type Color {
+    | Red
+    | Green
+  }
+  return 0
+}
+"#;
+        assert_recast(input, input);
+    }
+
     #[test]
     fn test_recast_if_else_if_same() {
         let input = r#"b = if false {
@@ -1470,6 +1902,41 @@ export import a, b as bbb from "a.kcl"
     }
 
     #[test]
+    fn test_recast_sketch_block_with_arg_shorthand() {
+        let input = r#"on = XY
+sketch(on) {
+  return 0
+}
+"#;
+        let program = crate::parsing::top_level_parse(input).unwrap();
+        let output = program.recast_top(&Default::default(), 0);
+        assert_eq!(output, input);
+    }
+
+    #[test]
+    fn test_recast_sketch_block_with_arg_shorthand_and_comment() {
+        // The comment stays after the shorthand argument: the parser moves the
+        // shorthand `on` from the unlabeled slot into the argument list, which
+        // must also shift the comment positions.
+        let input = r#"on = XY
+sketch(
+  on,
+  // plane
+) {
+  return 0
+}
+"#;
+        let program = crate::parsing::top_level_parse(input).unwrap();
+        let output = program.recast_top(&Default::default(), 0);
+        assert_eq!(output, input);
+
+        // Check idempotency.
+        let program = crate::parsing::top_level_parse(&output).unwrap();
+        let output2 = program.recast_top(&Default::default(), 0);
+        assert_eq!(output2, output);
+    }
+
+    #[test]
     fn test_recast_sketch_block_with_statements_in_block() {
         let input = r#"sketch() {
   // Comments inside block.
@@ -1480,6 +1947,37 @@ export import a, b as bbb from "a.kcl"
         let program = crate::parsing::top_level_parse(input).unwrap();
         let output = program.recast_top(&Default::default(), 0);
         assert_eq!(output, input);
+    }
+
+    #[test]
+    fn test_recast_angle_dimension_constraint_indentation() {
+        let input = r#"@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XZ) {
+  line1 = line(start = [var 0mm, var 127mm], end = [var 146.65mm, var 127mm])
+  line2 = line(start = [var 146.65mm, var 127mm], end = [var 0mm, var -127mm])
+  angleDimension(
+  lines = [line1, line2],
+  sector = 2,
+  inverse = true,
+  labelPosition = [137.6mm, 121.05mm],
+) == 60deg
+}
+"#;
+        let expected = r#"@settings(kclVersion = 2.0)
+
+sketch001 = sketch(on = XZ) {
+  line1 = line(start = [var 0mm, var 127mm], end = [var 146.65mm, var 127mm])
+  line2 = line(start = [var 146.65mm, var 127mm], end = [var 0mm, var -127mm])
+  angleDimension(
+    lines = [line1, line2],
+    sector = 2,
+    inverse = true,
+    labelPosition = [137.6mm, 121.05mm],
+  ) == 60deg
+}
+"#;
+        assert_recast(input, expected);
     }
 
     #[test]
@@ -2148,13 +2646,13 @@ scarlett_body = rectShape(pos = [0, 0], w = width, l = length)
 // build the bracket sketch around the body
 fn bracketSketch(w, d, t) {
   s = startSketchOn({
-         plane = {
-           origin = { x = 0, y = length / 2 + thk, z = 0 },
-           x_axis = { x = 1, y = 0, z = 0 },
-           y_axis = { x = 0, y = 0, z = 1 },
-           z_axis = { x = 0, y = 1, z = 0 }
-         }
-       })
+    plane = {
+      origin = { x = 0, y = length / 2 + thk, z = 0 },
+      x_axis = { x = 1, y = 0, z = 0 },
+      y_axis = { x = 0, y = 0, z = 1 },
+      z_axis = { x = 0, y = 1, z = 0 }
+    }
+  })
     |> startProfile(at = [-w / 2 - t, d + t])
     |> line(endAbsolute = [-w / 2 - t, -t], tag = $edge1)
     |> line(endAbsolute = [w / 2 + t, -t], tag = $edge2)
@@ -2180,13 +2678,13 @@ bracket_body = bracketSketch(w = width, d = depth, t = thk)
      )
 // build the tabs of the mounting bracket (right side)
 tabs_r = startSketchOn({
-       plane = {
-         origin = { x = 0, y = 0, z = depth + thk },
-         x_axis = { x = 1, y = 0, z = 0 },
-         y_axis = { x = 0, y = 1, z = 0 },
-         z_axis = { x = 0, y = 0, z = 1 }
-       }
-     })
+  plane = {
+    origin = { x = 0, y = 0, z = depth + thk },
+    x_axis = { x = 1, y = 0, z = 0 },
+    y_axis = { x = 0, y = 1, z = 0 },
+    z_axis = { x = 0, y = 0, z = 1 }
+  }
+})
   |> startProfile(at = [width / 2 + thk, length / 2 + thk])
   |> line(end = [10, -5])
   |> line(end = [0, -10])
@@ -2203,13 +2701,13 @@ tabs_r = startSketchOn({
   |> patternLinear3d(axis = [0, -1, 0], repetitions = 1, distance = length - 10)
 // build the tabs of the mounting bracket (left side)
 tabs_l = startSketchOn({
-       plane = {
-         origin = { x = 0, y = 0, z = depth + thk },
-         x_axis = { x = 1, y = 0, z = 0 },
-         y_axis = { x = 0, y = 1, z = 0 },
-         z_axis = { x = 0, y = 0, z = 1 }
-       }
-     })
+  plane = {
+    origin = { x = 0, y = 0, z = depth + thk },
+    x_axis = { x = 1, y = 0, z = 0 },
+    y_axis = { x = 0, y = 1, z = 0 },
+    z_axis = { x = 0, y = 0, z = 1 }
+  }
+})
   |> startProfile(at = [-width / 2 - thk, length / 2 + thk])
   |> line(end = [-10, -5])
   |> line(end = [0, -10])
@@ -2666,7 +3164,7 @@ fn ghi(part001) {
 }
 "#;
         let mut program = crate::parsing::top_level_parse(some_program_string).unwrap();
-        program.rename_symbol("mySuperCoolPart", 6);
+        assert!(program.rename_symbol("mySuperCoolPart", 6));
 
         let recasted = program.recast_top(&Default::default(), 0);
         assert_eq!(
@@ -2694,7 +3192,7 @@ fn ghi(part001) {
   return x
 }"#;
         let mut program = crate::parsing::top_level_parse(some_program_string).unwrap();
-        program.rename_symbol("newName", 7);
+        assert!(program.rename_symbol("newName", 7));
 
         let recasted = program.recast_top(&Default::default(), 0);
         assert_eq!(
@@ -2780,6 +3278,101 @@ fn ghi(part001) {
 }
 "#
         );
+    }
+
+    #[test]
+    fn test_recast_comment_between_call_args() {
+        let some_program_string = r#"rounded = fillet(
+  body,
+  radius = 1mm,
+  // Keep this comment
+  tags = [tag1, tag2],
+)
+"#;
+        let program = crate::parsing::top_level_parse(some_program_string).unwrap();
+
+        let recasted = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted, some_program_string);
+
+        // Check idempotency.
+        let program = crate::parsing::top_level_parse(&recasted).unwrap();
+        let recasted2 = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted2, recasted);
+    }
+
+    #[test]
+    fn test_recast_line_comments_in_call_args_force_multiline() {
+        let some_program_string = r#"edged = chamfer(
+  body,
+  // leading
+  length = 1mm,
+  tags = [tag1],
+  // trailing
+)
+"#;
+        let program = crate::parsing::top_level_parse(some_program_string).unwrap();
+
+        let recasted = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted, some_program_string);
+
+        // Check idempotency.
+        let program = crate::parsing::top_level_parse(&recasted).unwrap();
+        let recasted2 = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted2, recasted);
+    }
+
+    #[test]
+    fn test_recast_block_comment_in_call_args_stays_inline() {
+        // A block comment shouldn't force the call onto multiple lines.
+        let some_program_string = r#"rounded = fillet(body, radius = 1mm, /* mid */ tags = [tag1])
+"#;
+        let program = crate::parsing::top_level_parse(some_program_string).unwrap();
+
+        let recasted = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted, some_program_string);
+
+        // Check idempotency.
+        let program = crate::parsing::top_level_parse(&recasted).unwrap();
+        let recasted2 = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted2, recasted);
+    }
+
+    #[test]
+    fn test_recast_block_comment_in_multiline_call_args_stays_inline() {
+        // In a call that's multi-line anyway, a block comment stays glued to
+        // the argument it precedes.
+        let some_program_string = r#"rounded = fillet(
+  body,
+  radius = 1mm,
+  /* mid */ tags = [tag1],
+  tag = $x,
+)
+"#;
+        let program = crate::parsing::top_level_parse(some_program_string).unwrap();
+
+        let recasted = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted, some_program_string);
+
+        // Check idempotency.
+        let program = crate::parsing::top_level_parse(&recasted).unwrap();
+        let recasted2 = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted2, recasted);
+    }
+
+    #[test]
+    fn test_recast_comment_in_call_args_in_pipe() {
+        let some_program_string = r#"part = startSketchOn(XY)
+  |> startProfile(at = [0, 0])
+  |> fillet(
+       radius = 1,
+       // why
+       tags = [a],
+     )
+"#;
+        let program = crate::parsing::top_level_parse(some_program_string).unwrap();
+
+        let recasted = program.recast_top(&Default::default(), 0);
+        assert_eq!(recasted, some_program_string);
     }
 
     #[test]
@@ -3348,6 +3941,49 @@ x = 1
     }
 
     #[test]
+    fn settings_then_code_is_stable() {
+        let code = "\
+@settings(defaultLengthUnit = in)
+
+import \"cube-inches.kcl\" as cubeIn
+import \"cube-mm.kcl\" as cubeMm
+
+cubeIn
+cubeMm
+";
+        let formatted_once = crate::parsing::top_level_parse(code)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        assert_eq!(formatted_once, code);
+
+        let formatted_twice = crate::parsing::top_level_parse(&formatted_once)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        assert_eq!(formatted_twice, formatted_once);
+    }
+
+    #[test]
+    fn settings_then_standalone_comment_is_stable() {
+        let code = "\
+@settings(defaultLengthUnit = mm)
+@settings(defaultAngleUnit = deg)
+
+// Cap for gimbal stick
+
+x = 1
+";
+        let formatted_once = crate::parsing::top_level_parse(code)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        assert_eq!(formatted_once, code);
+
+        let formatted_twice = crate::parsing::top_level_parse(&formatted_once)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        assert_eq!(formatted_twice, formatted_once);
+    }
+
+    #[test]
     fn module_prefix() {
         let code = "x = std::sweep::SKETCH_PLANE\n";
         let ast = crate::parsing::top_level_parse(code).unwrap();
@@ -3387,6 +4023,194 @@ fn foo() {
     }
 
     #[test]
+    fn recast_binary_call_operands_across_operators_and_versions() {
+        for version in ["1.0", "2.0", "\"3.0-preview\""] {
+            for operator in ["+", "-", "*", "/", "%", "^", "==", "!=", ">", ">=", "<", "<=", "&", "|"] {
+                let input = format!(
+                    "@settings(kclVersion = {version})\n\nfn example() {{\n  x = f(a = 1, b = 2, c = 3, d = 4) {operator} g(a = 1, b = 2, c = 3, d = 4)\n}}\n"
+                );
+                let expected = format!(
+                    r#"@settings(kclVersion = {version})
+
+fn example() {{
+  x = f(
+    a = 1,
+    b = 2,
+    c = 3,
+    d = 4,
+  ) {operator} g(
+    a = 1,
+    b = 2,
+    c = 3,
+    d = 4,
+  )
+}}
+"#
+                );
+                assert_recast(&input, &expected);
+            }
+        }
+    }
+
+    #[test]
+    fn recast_binary_operands_in_nested_contexts() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  fn inner() {
+    f(
+      // argument
+      a = 1,
+    ) == 10
+    x = outer(
+      value = (f(
+        a = 1,
+        b = 2,
+        c = 3,
+        d = 4,
+      ) + 10) * 20,
+      other = [
+        10 == f(
+          a = 1,
+          b = 2,
+          c = 3,
+          d = 4,
+        )
+      ],
+      third = {
+        value = f(
+          a = 1,
+          b = 2,
+          c = 3,
+          d = 4,
+        ) == 10
+      },
+    )
+    bounds = [base + 1 ..< end]
+    return 10 == f(
+      a = 1,
+      b = 2,
+      c = 3,
+      d = 4,
+    )
+  }
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_binary_operands_with_member_and_type_wrappers() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  member = f(
+    // argument
+    a = 1,
+  ).result == 10
+  ascribed = f(
+    // argument
+    a = 1,
+  ): number == 10
+  wrapped = (f(
+    // argument
+    a = 1,
+  ) + 1): number == 10
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_deprecated_calls_as_binary_operands() {
+        let input = "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = pi() + tau()\n  y = f(a = pi() + 1)\n}\n";
+        let expected = "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = PI + TAU\n  y = f(a = PI + 1)\n}\n";
+        assert_recast(input, expected);
+    }
+
+    #[test]
+    fn recast_binary_operands_in_conditionals_and_annotations() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  @meta(value = f(
+      // argument
+      a = 1,
+    ) == 10)
+
+  x = if f(
+    // argument
+    a = 1,
+  ) == 10 {
+    1
+  } else {
+    2
+  } + if other {
+    3
+  } else {
+    4
+  }
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_binary_operands_in_pipelines() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  x = f(
+    a = 1,
+    b = 2,
+    c = 3,
+    d = 4,
+  ) == 10
+    |> g(%)
+  y = seed
+    |> outer(
+         value = 10 == f(
+           a = 1,
+           b = 2,
+           c = 3,
+           d = 4,
+         ),
+         other = 1,
+       )
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_binary_operands_with_custom_indentation() {
+        let input =
+            "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = f(a = 1, b = 2, c = 3, d = 4) == g(a = 1)\n}\n";
+        let program = crate::parsing::top_level_parse(input).unwrap();
+        for (options, expected) in [
+            (
+                FormatOptions {
+                    tab_size: 4,
+                    ..Default::default()
+                },
+                "@settings(kclVersion = 2.0)\n\nfn example() {\n    x = f(\n        a = 1,\n        b = 2,\n        c = 3,\n        d = 4,\n    ) == g(a = 1)\n}\n",
+            ),
+            (
+                FormatOptions {
+                    use_tabs: true,
+                    ..Default::default()
+                },
+                "@settings(kclVersion = 2.0)\n\nfn example() {\n\tx = f(\n\t\ta = 1,\n\t\tb = 2,\n\t\tc = 3,\n\t\td = 4,\n\t) == g(a = 1)\n}\n",
+            ),
+        ] {
+            let output = program.recast_top(&options, 0);
+            assert_eq!(output, expected);
+            let reparsed = crate::parsing::top_level_parse(&output).unwrap();
+            assert_eq!(reparsed.recast_top(&options, 0), output);
+        }
+    }
+
+    #[test]
     fn indented_assignment() {
         let code = "\
 fn foo() {
@@ -3410,6 +4234,169 @@ fn foo() {
         let recasted = ast.recast_top(&FormatOptions::new(), 0);
         let expected = code;
         assert_eq!(recasted, expected);
+    }
+
+    #[test]
+    fn recast_unary_call_operands_across_operators_and_versions() {
+        for version in ["1.0", "2.0", "\"3.0-preview\""] {
+            for operator in ["-", "+", "!"] {
+                let input = format!(
+                    "@settings(kclVersion = {version})\n\nfn example() {{\n  x = {operator}f(a = 1, b = 2, c = 3, d = 4)\n  y = {operator}g(a = 1)\n}}\n"
+                );
+                let expected = format!(
+                    r#"@settings(kclVersion = {version})
+
+fn example() {{
+  x = {operator}f(
+    a = 1,
+    b = 2,
+    c = 3,
+    d = 4,
+  )
+  y = {operator}g(a = 1)
+}}
+"#
+                );
+                assert_recast(&input, &expected);
+            }
+        }
+    }
+
+    #[test]
+    fn recast_nested_unary_operands() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  nested = -(-f(
+    // This comment precedes the argument.
+    a = 1,
+  ))
+  binary = -(f(
+    // This comment precedes the argument.
+    a = 1,
+  ) + 2)
+  member = -f(
+    // This comment precedes the argument.
+    a = 1,
+  ).result
+  ascribed = (-f(
+    // This comment precedes the argument.
+    a = 1,
+  )): number
+  constant = -PI
+}
+"#;
+        assert_recast(code, code);
+        assert_recast(
+            "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = -pi()\n}\n",
+            "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = -PI\n}\n",
+        );
+    }
+
+    #[test]
+    fn recast_unary_operands_in_nested_contexts() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  fn inner() {
+    -f(
+      // This comment precedes the argument.
+      a = 1,
+    )
+    x = outer(
+      value = 10 + -f(
+        // This comment precedes the argument.
+        a = 1,
+      ),
+      other = [
+        -f(
+          // This comment precedes the argument.
+          a = 1,
+        )
+      ],
+      third = {
+        value = -f(
+          // This comment precedes the argument.
+          a = 1,
+        )
+      },
+    )
+    return -f(
+      // This comment precedes the argument.
+      a = 1,
+    )
+  }
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_unary_operands_in_conditionals() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  x = -if !f(
+    // This comment precedes the argument.
+    a = 1,
+  ) {
+    1
+  } else {
+    2
+  }
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_unary_operands_in_pipelines() {
+        let code = r#"@settings(kclVersion = 2.0)
+
+fn example() {
+  x = -f(
+    // This comment precedes the argument.
+    a = 1,
+  )
+    |> g(%)
+  y = seed
+    |> outer(
+         value = -f(
+           // This comment precedes the argument.
+           a = 1,
+         ),
+         other = 1,
+       )
+}
+"#;
+        assert_recast(code, code);
+    }
+
+    #[test]
+    fn recast_unary_operands_with_custom_indentation() {
+        let input = "@settings(kclVersion = 2.0)\n\nfn example() {\n  x = -f(a = 1, b = 2, c = 3, d = 4)\n}\n";
+        let program = crate::parsing::top_level_parse(input).unwrap();
+        for (options, expected) in [
+            (
+                FormatOptions {
+                    tab_size: 4,
+                    ..Default::default()
+                },
+                "@settings(kclVersion = 2.0)\n\nfn example() {\n    x = -f(\n        a = 1,\n        b = 2,\n        c = 3,\n        d = 4,\n    )\n}\n",
+            ),
+            (
+                FormatOptions {
+                    use_tabs: true,
+                    ..Default::default()
+                },
+                "@settings(kclVersion = 2.0)\n\nfn example() {\n\tx = -f(\n\t\ta = 1,\n\t\tb = 2,\n\t\tc = 3,\n\t\td = 4,\n\t)\n}\n",
+            ),
+        ] {
+            let output = program.recast_top(&options, 0);
+            assert_eq!(output, expected);
+            let reparsed = crate::parsing::top_level_parse(&output).unwrap();
+            assert_eq!(reparsed.recast_top(&options, 0), output);
+        }
     }
 
     #[test]
@@ -3527,5 +4514,38 @@ return union([right, left])
      )
 ";
         assert_eq!(actual_recasted, expected_recasted);
+    }
+
+    #[test]
+    fn first_in_pipeline_indent() {
+        // These code snippets are identical, except that one passes the gear into a clone,
+        // and the other doesn't.
+        let not_clone = "gear::helical(
+  nTeeth = 12,
+  module = 1.5,
+  pressureAngle = 14deg,
+  helixAngle = 25deg,
+  gearHeight = 5,
+)
+";
+        let yes_clone = "gear::helical(
+  nTeeth = 12,
+  module = 1.5,
+  pressureAngle = 14deg,
+  helixAngle = 25deg,
+  gearHeight = 5,
+)
+|> clone()
+";
+        // Both these should format their gear::helical parameters the same.
+        let not_clone_recasted = crate::parsing::top_level_parse(not_clone)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        let yes_clone_recasted = crate::parsing::top_level_parse(yes_clone)
+            .unwrap()
+            .recast_top(&FormatOptions::new(), 0);
+        assert!(not_clone_recasted.contains("\n  nTeeth"));
+        assert!(!yes_clone_recasted.contains("\n       nTeeth"));
+        assert!(yes_clone_recasted.contains("\n  nTeeth"));
     }
 }

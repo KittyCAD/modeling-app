@@ -1,22 +1,24 @@
 // @ts-ignore: No types available
 import { lezer } from '@lezer/generator/rollup'
-import MillionLint from '@million/lint'
-import eslint from '@nabla/vite-plugin-eslint'
 import react from '@vitejs/plugin-react'
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import version from 'vite-plugin-package-version'
 import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
-import { indexHtmlCsp } from './vite.base.config'
-import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig(({ command, mode }) => {
-  const runMillion = process.env.RUN_MILLION
-
   return {
+    customLogger: createCustomLogger(),
     define: {
       'import.meta.env.VERCEL_ENV': JSON.stringify(process.env.VERCEL_ENV),
+      'import.meta.env.MODELING_APP_COMMIT_SHA': JSON.stringify(
+        process.env.VERCEL_GIT_COMMIT_SHA
+      ),
     },
+    optimizeDeps: { include: ['fzstd'] },
     server: {
       open: true,
       port: 3000,
@@ -66,20 +68,61 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       outDir: 'build',
+      target: 'es2022',
+      rollupOptions:
+        process.env.E2E_USE_PREBUILT_APP === '1'
+          ? {
+              preserveEntrySignatures: 'strict',
+              input: {
+                app: 'index.html',
+                'playwright-test-utils':
+                  'e2e/playwright/lib/browserTestUtils.ts',
+              },
+              output: { entryFileNames: 'assets/[name].js' },
+            }
+          : undefined,
     },
-    resolve: {
-      alias: {
-        '@kittycad/codemirror-lsp-client':
-          '/packages/codemirror-lsp-client/src',
-        '@kittycad/codemirror-lang-kcl': '/packages/codemirror-lang-kcl/src',
-        '@rust': '/rust',
-        '@e2e': '/e2e',
-        '@src': '/src',
-        '@public': '/public',
-        '@root': '/',
+    // Three 0.184 uses class static blocks that esbuild can minify into
+    // anonymous class expressions which crash during startup.
+    esbuild: {
+      supported: {
+        'class-static-blocks': false,
       },
     },
+    resolve: {
+      alias: [
+        // Force browser-safe LSP protocol/RPC entrypoints; the node entries touch
+        // worker_threads, which Vite externalizes in client bundles.
+        {
+          find: /^vscode-jsonrpc$/,
+          replacement: 'vscode-jsonrpc/browser',
+        },
+        {
+          find: /^vscode-languageserver-protocol$/,
+          replacement: 'vscode-languageserver-protocol/browser',
+        },
+        { find: 'plankton', replacement: '/packages/plankton/src' },
+        {
+          find: '@kittycad/codemirror-lsp-client',
+          replacement: '/packages/codemirror-lsp-client/src',
+        },
+        {
+          find: '@kittycad/codemirror-lang-kcl',
+          replacement: '/packages/codemirror-lang-kcl/src',
+        },
+        {
+          find: '@kittycad/ui-components',
+          replacement: '/packages/ui-components/src',
+        },
+        { find: '@rust', replacement: '/rust' },
+        { find: '@e2e', replacement: '/e2e' },
+        { find: '@src', replacement: '/src' },
+        { find: '@public', replacement: '/public' },
+        { find: '@root', replacement: '/' },
+      ],
+    },
     plugins: [
+      wasmFactory(),
       nodePolyfills({
         include: ['path'],
       }),
@@ -90,7 +133,6 @@ export default defineConfig(({ command, mode }) => {
       }),
       indexHtmlCsp(!process.env.VERCEL && mode !== 'development'),
       viteTsconfigPaths(),
-      eslint(),
       version(),
       lezer(),
       topLevelAwait({
@@ -99,10 +141,10 @@ export default defineConfig(({ command, mode }) => {
         // The function to generate import names of top-level await promise in each chunk module
         promiseImportName: (i) => `__tla_${i}`,
       }),
-      runMillion && MillionLint.vite(),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      format: 'es',
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
   }
 })

@@ -7,7 +7,7 @@ layout: manual
 `import` can also be used to import files from other CAD systems. The format of the statement is the
 same as for KCL files. You can only import the whole file, not items from it. E.g.,
 
-```norun
+```kcl,norun
 import "tests/inputs/cube.obj"
 
 // Use `cube` just like a KCL object.
@@ -30,8 +30,7 @@ import "tests/inputs/cube.obj"
 
 When importing a GLTF file, the bin file will be imported as well.
 
-Import paths are relative to the current project directory. Imports currently only work when
-using the native Design Studio, not in the browser.
+Import paths are relative to the importing KCL file's folder.
 
 ### Supported values
 

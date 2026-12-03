@@ -51,7 +51,7 @@ sideFace = faceOf(triangle, face = side)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the faceOf function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-faceOf0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-faceOf0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-faceOf0.png"
@@ -73,7 +73,7 @@ triangle = sketch(on = XY) {
   equalLength([line2, line3])
 }
 
-triangleRegion = region(point = [1.86mm, 3.82mm], sketch = triangle)
+triangleRegion = region(segments = [triangle.line1, triangle.line2])
 prism = extrude(triangleRegion, length = 2)
 
 face001 = faceOf(prism, face = triangleRegion.tags.line1)
@@ -84,7 +84,7 @@ face001 = faceOf(prism, face = triangleRegion.tags.line1)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the faceOf function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-faceOf1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-faceOf1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-faceOf1.png"

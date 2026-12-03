@@ -1,3 +1,4 @@
+import { tryEnterSketchOnDoubleClickFromScene } from '@src/lib/kcl/scene/activateEntity'
 import toast from 'react-hot-toast'
 import { Mesh, Vector2, Vector3 } from 'three'
 import {
@@ -8,38 +9,40 @@ import {
   setup,
 } from 'xstate'
 
-import type {
-  SetSelections,
-  MouseState,
-  SegmentOverlayPayload,
-  SketchDetails,
-  SketchDetailsUpdate,
-  ExtrudeFacePlane,
-  DefaultPlane,
-  OffsetPlane,
-  SketchTool,
-  PlaneVisibilityMap,
-  ModelingMachineContext,
-  ModelingMachineInput,
-  Selections,
-} from '@src/machines/modelingSharedTypes'
 import {
   dummyInitSketchGraphDelta,
-  modelingMachineInitialInternalContext,
+  createModelingMachineInternalContext,
 } from '@src/machines/modelingSharedContext'
-
-import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
+  DefaultPlane,
+  EnginePrimitiveSelection,
+  ExtrudeFacePlane,
+  ModelingMachineContext,
+  ModelingMachineInput,
+  MouseState,
+  OffsetPlane,
+  PlaneVisibilityMap,
+  SegmentOverlayPayload,
+  Selections,
+  SetSelections,
+  SketchDetails,
+  SketchDetailsUpdate,
+  SketchTool,
+} from '@src/machines/modelingSharedTypes'
+
+import type {
+  ApiObject,
   SceneGraphDelta,
   SketchCtor,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type {
   OutputFormat3d,
   Point3d,
 } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Plane } from '@rust/kcl-lib/bindings/Plane'
-import { letEngineAnimateAndSyncCamAfter } from '@src/clientSideScene/CameraControls'
+import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
 import { deleteSegmentsOrProfiles } from '@src/clientSideScene/deleteSegment'
 import {
   orthoScale,
@@ -50,10 +53,13 @@ import {
   SEGMENT_BODIES_PLUS_PROFILE_START,
   getParentGroup,
 } from '@src/clientSideScene/sceneConstants'
+import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { OnMoveCallbackArgs } from '@src/clientSideScene/sceneInfra'
-import { DRAFT_POINT } from '@src/clientSideScene/sceneUtils'
+import {
+  DRAFT_POINT,
+  SKETCH_GROUP_SEGMENTS,
+} from '@src/clientSideScene/sceneUtils'
 import { createProfileStartHandle } from '@src/clientSideScene/segments'
-import type { MachineManager } from '@src/lib/MachineManager'
 import {
   applyConstraintEqualAngle,
   equalAngleInfo,
@@ -93,59 +99,33 @@ import {
   applyConstraintAngleLength,
   applyConstraintLength,
 } from '@src/components/Toolbar/setAngleLength'
+import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   insertNamedConstant,
   replaceValueAtNodePath,
   sketchOnExtrudedFace,
   sketchOnOffsetPlane,
-  startSketchOnDefault,
   splitPipedProfile,
+  startSketchOnDefault,
 } from '@src/lang/modifyAst'
-import {
-  addIntersect,
-  addSplit,
-  addSubtract,
-  addUnion,
-} from '@src/lang/modifyAst/boolean'
 import {
   deleteSelectionPromise,
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
-import {
-  addDeleteFace,
-  addOffsetPlane,
-  addShell,
-  addHole,
-} from '@src/lang/modifyAst/faces'
-import { addHelix } from '@src/lang/modifyAst/geometry'
-import {
-  addExtrude,
-  addLoft,
-  addRevolve,
-  addSweep,
-} from '@src/lang/modifyAst/sweeps'
-import {
-  addPatternCircular3D,
-  addPatternLinear3D,
-} from '@src/lang/modifyAst/pattern3D'
-import { addFlatnessGdt, addDatumGdt } from '@src/lang/modifyAst/gdt'
-import {
-  addAppearance,
-  addClone,
-  addHide,
-  addRotate,
-  addScale,
-  addTranslate,
-} from '@src/lang/modifyAst/transforms'
+import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
+import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
+import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   artifactIsPlaneWithPaths,
   doesSketchPipeNeedSplitting,
   getNodeFromPath,
   isCursorInFunctionDefinition,
   isNodeSafeToReplacePath,
-  traverse,
+  resolveToCodeRef,
+  selectionV2Equals,
   stringifyPathToNode,
+  traverse,
   updatePathToNodesAfterEdit,
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
@@ -154,7 +134,12 @@ import {
   getPathsFromArtifact,
   getPathsFromPlaneArtifact,
   getPlaneFromArtifact,
+  getSketchBlockArtifactForPathToNode,
+  getSketchBlockForArtifact,
+  isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
+import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
+import { addTagForSketchOnFace } from '@src/lang/std/sketch'
 import {
   crossProduct,
   isCursorInSketchCommandRange,
@@ -163,7 +148,7 @@ import {
 import type {
   Artifact,
   ArtifactId,
-  KclValue,
+  KclValueView,
   PathToNode,
   PipeExpression,
   Program,
@@ -171,7 +156,10 @@ import type {
   VariableDeclarator,
 } from '@src/lang/wasm'
 import { parse, recast, resultIsOk, sketchFromKclValue } from '@src/lang/wasm'
+import type { MachineManager } from '@src/lib/MachineManager'
+import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { StepSchema } from '@src/lib/stepSchema'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -179,43 +167,249 @@ import {
   EXECUTION_TYPE_REAL,
   EXPORT_TOAST_MESSAGES,
   MAKE_TOAST_MESSAGES,
+  PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
-import type { Project } from '@src/lib/project'
+import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
+import { toPlaneName } from '@src/lib/planes'
+import type { LegacyProjectMetadata } from '@src/lib/project'
+import { sanitizeProjectName } from '@src/lib/projectName'
+import type RustContext from '@src/lib/rustContext'
 import {
   getDefaultSketchPlaneData,
   getEventForSegmentSelection,
   getOffsetSketchPlaneData,
   getPlaneDataFromSketchBlock,
   handleSelectionBatch,
+  getEngineTopologyFallbackNormalized,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
   updateExtraSegments,
   updateSelections,
 } from '@src/lib/selections'
-import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { err, isErr, reject, reportRejection, trap } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type {
   EquipTool,
   UpdateSketchOutcomeEvent,
+  SketchSourceChangedEvent,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { sendToActorIfActive } from '@src/machines/sketchSolve/sketchSolveImpl'
-import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
-import type { KclManager } from '@src/lang/KclManager'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
-import type RustContext from '@src/lib/rustContext'
-import { addBlend, addChamfer, addFillet } from '@src/lang/modifyAst/edges'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { EditorView } from 'codemirror'
-import { addFlipSurface, addJoinSurfaces } from '@src/lang/modifyAst/surfaces'
-import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { addTagForSketchOnFace } from '@src/lang/std/sketch'
-import { toPlaneName } from '@src/lib/planes'
+
+function sourceRangesEqual(
+  a: [number, number, number],
+  b: [number, number, number]
+) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
+}
+
+function sourceRangeForPath(
+  ast: Node<Program>,
+  pathToNode: PathToNode,
+  wasmInstance: ModuleType
+): [number, number, number] | Error {
+  const nodeResult = getNodeFromPath<any>(ast, pathToNode, wasmInstance)
+  if (err(nodeResult)) return nodeResult
+  const { node } = nodeResult
+  return [node.start, node.end, node.moduleId]
+}
+
+function findSceneObjectForPlaneSelection(
+  sceneGraphObjects: ApiObject[],
+  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
+  program: Node<Program>,
+  wasmInstance: ModuleType
+): ApiObject | undefined {
+  const selectedArtifactId =
+    plane.type === 'extrudeFace' ? plane.faceId : plane.planeId
+  const selectedByArtifactId = sceneGraphObjects.find(
+    (object) => object.artifact_id === selectedArtifactId
+  )
+  if (selectedByArtifactId) return selectedByArtifactId
+
+  if (plane.type !== 'extrudeFace') return undefined
+
+  const sweepRange = sourceRangeForPath(
+    program,
+    plane.extrudePathToNode,
+    wasmInstance
+  )
+  if (err(sweepRange)) return undefined
+
+  if (plane.faceInfo.type === 'cap') {
+    const capKind = plane.faceInfo.subType
+    return sceneGraphObjects.find((object) => {
+      if (object.kind.type !== 'Cap' || object.kind.kind !== capKind) {
+        return false
+      }
+      return sourceRangesEqual(object.kind.source.sweep.range, sweepRange)
+    })
+  }
+
+  const segmentRange = sourceRangeForPath(
+    program,
+    plane.sketchPathToNode,
+    wasmInstance
+  )
+  if (err(segmentRange)) return undefined
+
+  return sceneGraphObjects.find((object) => {
+    if (object.kind.type !== 'Wall') {
+      return false
+    }
+
+    return (
+      sourceRangesEqual(object.kind.source.sweep.range, sweepRange) &&
+      sourceRangesEqual(object.kind.source.segment.range, segmentRange)
+    )
+  })
+}
+
+/**
+ * Aims the camera at a sketch solve plane before the sketch machine starts.
+ * The engine does this itself when streaming; with the local renderer we have to.
+ */
+export async function positionLocalSketchSolveCamera(
+  kclManager: KclManager,
+  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
+  signal?: AbortSignal
+) {
+  const { sceneEntitiesManager, sceneInfra } = kclManager
+  // The camera is aimed at the sketch group, which the sketch machine only
+  // orients once it starts.
+  sceneEntitiesManager.initSketchSolveEntityOrientation(plane)
+  await sceneInfra.camControls.transitionToSketch(
+    sceneEntitiesManager.sketchSolveGroup,
+    signal
+  )
+}
+
+async function enterSketchSolveFromSketchBlockArtifact({
+  sketchBlockArtifact,
+  kclManager,
+  rustContext,
+  engineCommandManager,
+  projectRef,
+  wasmInstance,
+  signal,
+}: {
+  sketchBlockArtifact: Extract<Artifact, { type: 'sketchBlock' }>
+  kclManager: KclManager
+  rustContext: RustContext
+  engineCommandManager: ConnectionManager
+  projectRef?: { current: LegacyProjectMetadata | undefined }
+  wasmInstance: ModuleType
+  signal?: AbortSignal
+}): Promise<{
+  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
+  sketchSolveId: number
+  initialSceneGraphDelta: SceneGraphDelta
+}> {
+  if (typeof sketchBlockArtifact.sketchId !== 'number') {
+    const errorMessage = 'SketchBlock does not have a sketchId'
+    toast.error(errorMessage)
+    return reject(new Error(errorMessage))
+  }
+
+  const systemDeps = {
+    sceneInfra: kclManager.sceneInfra,
+    rustContext,
+    sceneEntitiesManager: kclManager.sceneEntitiesManager,
+    ast: kclManager.ast,
+    execState: kclManager.execState,
+    wasmInstance,
+  }
+
+  const planeData = await getPlaneDataFromSketchBlock(
+    sketchBlockArtifact,
+    kclManager.artifactGraph,
+    systemDeps
+  )
+  if (!planeData) {
+    const errorMessage = 'Could not determine plane/face information'
+    toast.error(errorMessage)
+    return reject(new Error(errorMessage))
+  }
+
+  const id =
+    planeData.type === 'extrudeFace' ? planeData.faceId : planeData.planeId
+  await enterSketchModeAndSyncCamera(
+    engineCommandManager,
+    id,
+    kclManager.sceneInfra.camControls,
+    planeData.type === 'extrudeFace'
+  )
+  if (engineCommandManager.geometryOnly) {
+    await positionLocalSketchSolveCamera(kclManager, planeData, signal)
+  }
+  kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+
+  const project = projectRef?.current
+  if (!project && !kclManager.hasDocumentHost) {
+    console.warn('No project available for editSketch call')
+  }
+
+  let editSketchResult:
+    | {
+        sceneGraphDelta: SceneGraphDelta
+        checkpointId?: number | null
+      }
+    | undefined
+  try {
+    await rustContext.clearSketchCheckpoints()
+    await rustContext.hackSetProgram(
+      kclManager.ast,
+      jsAppSettings(rustContext.settingsActor)
+    )
+    editSketchResult = await rustContext.editSketch(
+      0,
+      0,
+      0,
+      sketchBlockArtifact.sketchId
+    )
+    if (!editSketchResult) {
+      const errorMessage = 'Failed to edit sketch'
+      toast.error(errorMessage)
+      return reject(new Error(errorMessage))
+    }
+    kclManager.updateCodeEditor(
+      kclManager.code,
+      {
+        shouldAddToHistory: false,
+        shouldWriteToDisk: false,
+      },
+      {
+        sketchCheckpointId: editSketchResult.checkpointId ?? null,
+      }
+    )
+  } catch (error) {
+    console.error('Error calling editSketch:', error)
+    return reject(
+      error instanceof Error ? error : new Error('Failed to edit sketch')
+    )
+  }
+
+  if (!editSketchResult) {
+    const errorMessage = 'Failed to edit sketch'
+    toast.error(errorMessage)
+    return reject(new Error(errorMessage))
+  }
+
+  return {
+    plane: planeData,
+    sketchSolveId: sketchBlockArtifact.sketchId,
+    initialSceneGraphDelta: editSketchResult.sceneGraphDelta,
+  }
+}
 
 export type ModelingMachineEvent =
   | {
@@ -233,6 +427,10 @@ export type ModelingMachineEvent =
   | {
       type: 'Select sketch solve plane'
       data: ArtifactId
+    }
+  | {
+      type: 'Edit sketch solve'
+      data: { artifactId: ArtifactId }
     }
   | {
       type: 'Set selection'
@@ -297,6 +495,7 @@ export type ModelingMachineEvent =
       data: ModelingCommandSchema['Pattern Linear 3D']
     }
   | { type: 'Make'; data: ModelingCommandSchema['Make'] }
+  | { type: 'Named View'; data: ModelingCommandSchema['Named View'] }
   | { type: 'Extrude'; data?: ModelingCommandSchema['Extrude'] }
   | { type: 'Sweep'; data?: ModelingCommandSchema['Sweep'] }
   | { type: 'Loft'; data?: ModelingCommandSchema['Loft'] }
@@ -309,7 +508,14 @@ export type ModelingMachineEvent =
   | { type: 'Blend'; data?: ModelingCommandSchema['Blend'] }
   | { type: 'Offset plane'; data: ModelingCommandSchema['Offset plane'] }
   | { type: 'Helix'; data: ModelingCommandSchema['Helix'] }
-  | { type: 'Text-to-CAD' }
+  | { type: 'Helical Gear'; data?: ModelingCommandSchema['Helical Gear'] }
+  | {
+      type: 'Herringbone Gear'
+      data?: ModelingCommandSchema['Herringbone Gear']
+    }
+  | { type: 'Spur Gear'; data?: ModelingCommandSchema['Spur Gear'] }
+  | { type: 'Ring Gear'; data?: ModelingCommandSchema['Ring Gear'] }
+  | { type: 'Zookeeper' }
   | { type: 'Prompt-to-edit'; data: ModelingCommandSchema['Prompt-to-edit'] }
   | {
       type: 'Delete selection'
@@ -320,9 +526,11 @@ export type ModelingMachineEvent =
       data: Partial<SketchDetails>
     }
   | { type: 'Appearance'; data: ModelingCommandSchema['Appearance'] }
+  | { type: 'Delete'; data: ModelingCommandSchema['Delete'] }
   | { type: 'Translate'; data: ModelingCommandSchema['Translate'] }
   | { type: 'Rotate'; data: ModelingCommandSchema['Rotate'] }
   | { type: 'Scale'; data: ModelingCommandSchema['Scale'] }
+  | { type: 'Mirror 3D'; data: ModelingCommandSchema['Mirror 3D'] }
   | { type: 'Clone'; data: ModelingCommandSchema['Clone'] }
   | {
       type: 'Hide'
@@ -331,7 +539,48 @@ export type ModelingMachineEvent =
       }
     }
   | { type: 'GDT Flatness'; data: ModelingCommandSchema['GDT Flatness'] }
+  | {
+      type: 'GDT Straightness'
+      data: ModelingCommandSchema['GDT Straightness']
+    }
+  | {
+      type: 'GDT Circularity'
+      data: ModelingCommandSchema['GDT Circularity']
+    }
+  | {
+      type: 'GDT Cylindricity'
+      data: ModelingCommandSchema['GDT Cylindricity']
+    }
   | { type: 'GDT Datum'; data: ModelingCommandSchema['GDT Datum'] }
+  | { type: 'GDT Position'; data: ModelingCommandSchema['GDT Position'] }
+  | { type: 'GDT Profile'; data: ModelingCommandSchema['GDT Profile'] }
+  | { type: 'GDT Distance'; data: ModelingCommandSchema['GDT Distance'] }
+  | {
+      type: 'GDT Perpendicularity'
+      data: ModelingCommandSchema['GDT Perpendicularity']
+    }
+  | {
+      type: 'GDT Angularity'
+      data: ModelingCommandSchema['GDT Angularity']
+    }
+  | {
+      type: 'GDT Concentricity'
+      data: ModelingCommandSchema['GDT Concentricity']
+    }
+  | {
+      type: 'GDT Symmetry'
+      data: ModelingCommandSchema['GDT Symmetry']
+    }
+  | {
+      type: 'GDT Runout'
+      data: ModelingCommandSchema['GDT Runout']
+    }
+  | {
+      type: 'GDT Parallelism'
+      data: ModelingCommandSchema['GDT Parallelism']
+    }
+  | { type: 'GDT Annotation'; data: ModelingCommandSchema['GDT Annotation'] }
+  | { type: 'GDT Note'; data: ModelingCommandSchema['GDT Note'] }
   | { type: 'Flip Surface'; data: ModelingCommandSchema['Flip Surface'] }
   | { type: 'Join Surfaces'; data: ModelingCommandSchema['Join Surfaces'] }
   | {
@@ -427,24 +676,17 @@ export type ModelingMachineEvent =
   | {
       type: 'equip tool'
       data: { tool: EquipTool }
+      keepSelection?: boolean
+      forceEquip?: boolean
     }
+  | { type: 'pick hovered tool' }
   | {
-      type:
-        | 'coincident'
-        | 'Fixed'
-        | 'Tangent'
-        | 'LinesEqualLength'
-        | 'Vertical'
-        | 'Horizontal'
-        | 'Parallel'
-        | 'Perpendicular'
-        | 'Dimension'
-        | 'HorizontalDistance'
-        | 'VerticalDistance'
-        | 'construction'
+      type: 'Dimension' | 'construction'
+      keepSelection?: boolean
     }
   | { type: 'unequip tool' }
   | UpdateSketchOutcomeEvent
+  | SketchSourceChangedEvent
   | {
       type: 'sketch solve tool changed'
       data: { tool: EquipTool | null }
@@ -466,16 +708,16 @@ export const modelingMachine = setup({
     input: {} as ModelingMachineInput,
   },
   guards: {
-    'should use sketch solve mode': ({ context }) => {
-      return context.store.useSketchSolveMode?.current === true
+    'Artifact graph is empty': ({ context }) => {
+      return context.kclManager.artifactGraph.size === 0
     },
     'Selection is sketchBlock': ({
-      context: { selectionRanges },
+      context: { selectionRanges, kclManager },
       event,
     }): boolean => {
       if (event.type !== 'Enter sketch') return false
       if (event.data?.forceNewSketch) return false
-      return isSketchBlockSelected(selectionRanges)
+      return isSketchBlockSelected(selectionRanges, kclManager.artifactGraph)
     },
     'Selection is on face': ({
       context: { selectionRanges, kclManager, wasmInstance },
@@ -483,17 +725,25 @@ export const modelingMachine = setup({
     }): boolean => {
       if (event.type !== 'Enter sketch') return false
       if (event.data?.forceNewSketch) return false
-      if (artifactIsPlaneWithPaths(selectionRanges)) {
+      if (artifactIsPlaneWithPaths(selectionRanges, kclManager.artifactGraph)) {
         return true
-      } else if (selectionRanges.graphSelections[0]?.artifact) {
-        // See if the selection is "close enough" to be coerced to the plane later
+      }
+      const firstResolved =
+        selectionRanges.graphSelections[0] != null
+          ? resolveToCodeRef(
+              selectionRanges.graphSelections[0],
+              kclManager.artifactGraph
+            )
+          : null
+      if (firstResolved?.artifact) {
         const maybePlane = getPlaneFromArtifact(
-          selectionRanges.graphSelections[0].artifact,
+          firstResolved.artifact,
           kclManager.artifactGraph
         )
         return !err(maybePlane)
       }
       if (
+        selectionRanges.graphSelections[0] != null &&
         isCursorInFunctionDefinition(
           kclManager.ast,
           selectionRanges.graphSelections[0],
@@ -693,9 +943,9 @@ export const modelingMachine = setup({
 
       const pathToNodes = event.data
         ? [event.data]
-        : selectionRanges.graphSelections.map(({ codeRef }) => {
-            return codeRef.pathToNode
-          })
+        : (selectionRanges.graphSelections
+            .map((s) => s.codeRef?.pathToNode)
+            .filter(Boolean) as PathToNode[])
       const info = removeConstrainingValuesInfo(
         pathToNodes,
         kclManager,
@@ -785,9 +1035,9 @@ export const modelingMachine = setup({
       currentTool: ({ event }) =>
         event.type === 'change tool' ? event.data.tool || 'none' : 'none',
     }),
-    'reset selections': assign({
-      selectionRanges: { graphSelections: [], otherSelections: [] },
-    }),
+    'reset selections': assign(() => ({
+      selectionRanges: { otherSelections: [], graphSelections: [] },
+    })),
     'set sketchMetadata from pathToNode': assign(
       ({ context: { sketchDetails } }) => {
         if (!sketchDetails?.sketchEntryNodePath || !sketchDetails) return {}
@@ -801,8 +1051,7 @@ export const modelingMachine = setup({
     ),
     'hide default planes': assign({
       defaultPlaneVisibility: ({ context }) => {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        context.kclManager.hidePlanes()
+        context.kclManager.hidePlanes().catch(reportRejection)
         return { xy: false, xz: false, yz: false }
       },
     }),
@@ -811,7 +1060,7 @@ export const modelingMachine = setup({
       sketchEnginePathId: '',
       sketchPlaneId: '',
       showNonVisualConstraints: false,
-      initialSceneGraphDelta: dummyInitSketchGraphDelta,
+      initialSceneGraphDelta: () => structuredClone(dummyInitSketchGraphDelta),
     }),
     'reset camera position': ({ context: { engineCommandManager } }) => {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -825,6 +1074,9 @@ export const modelingMachine = setup({
           up: { x: 0, y: 0, z: 1 },
         },
       })
+    },
+    'stop scene infra': ({ context }) => {
+      context.kclManager.sceneInfra.stop()
     },
     'set new sketch metadata': assign(({ event }) => {
       if (
@@ -842,22 +1094,15 @@ export const modelingMachine = setup({
         if (event.type !== 'Add start point') return {}
 
         // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        kclManager.sceneEntitiesManager
-          .setupDraftSegment(
-            event.data.sketchEntryNodePath || sketchDetails.sketchEntryNodePath,
-            event.data.sketchNodePaths || sketchDetails.sketchNodePaths,
-            sketchDetails.planeNodePath,
-            sketchDetails.zAxis,
-            sketchDetails.yAxis,
-            sketchDetails.origin,
-            'line'
-          )
-          .then(() => {
-            return kclManager.updateEditorWithAstAndWriteToFile(
-              kclManager.ast,
-              { shouldAddToHistory: false }
-            )
-          })
+        kclManager.sceneEntitiesManager.setupDraftSegment(
+          event.data.sketchEntryNodePath || sketchDetails.sketchEntryNodePath,
+          event.data.sketchNodePaths || sketchDetails.sketchNodePaths,
+          sketchDetails.planeNodePath,
+          sketchDetails.zAxis,
+          sketchDetails.yAxis,
+          sketchDetails.origin,
+          'line'
+        )
         return {
           sketchDetails: {
             ...sketchDetails,
@@ -873,22 +1118,15 @@ export const modelingMachine = setup({
         if (event.type !== 'Continue existing profile') return {}
 
         // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        kclManager.sceneEntitiesManager
-          .setupDraftSegment(
-            event.data.sketchEntryNodePath || sketchDetails.sketchEntryNodePath,
-            event.data.sketchNodePaths || sketchDetails.sketchNodePaths,
-            sketchDetails.planeNodePath,
-            sketchDetails.zAxis,
-            sketchDetails.yAxis,
-            sketchDetails.origin,
-            'tangentialArc'
-          )
-          .then(() => {
-            return kclManager.updateEditorWithAstAndWriteToFile(
-              kclManager.ast,
-              { shouldAddToHistory: false }
-            )
-          })
+        kclManager.sceneEntitiesManager.setupDraftSegment(
+          event.data.sketchEntryNodePath || sketchDetails.sketchEntryNodePath,
+          event.data.sketchNodePaths || sketchDetails.sketchNodePaths,
+          sketchDetails.planeNodePath,
+          sketchDetails.zAxis,
+          sketchDetails.yAxis,
+          sketchDetails.origin,
+          'tangentialArc'
+        )
         return {
           sketchDetails: {
             ...sketchDetails,
@@ -1218,8 +1456,7 @@ export const modelingMachine = setup({
     }),
     'show default planes': assign({
       defaultPlaneVisibility: ({ context }) => {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
-        context.kclManager.showPlanes()
+        context.kclManager.showPlanes().catch(reportRejection)
         return { xy: true, xz: true, yz: true }
       },
     }),
@@ -1228,8 +1465,7 @@ export const modelingMachine = setup({
         context: { kclManager, defaultPlaneVisibility },
       }) => {
         if (!kclManager.hasErrors()) {
-          // eslint-disable-next-line @typescript-eslint/no-floating-promises
-          kclManager.showPlanes()
+          kclManager.showPlanes().catch(reportRejection)
           return { xy: true, xz: true, yz: true }
         }
         return { ...defaultPlaneVisibility }
@@ -1241,7 +1477,7 @@ export const modelingMachine = setup({
         // When entering via right-click "Start sketch on selection", show planes only if not requested to keep current visibility
         return {}
       }
-      void context.kclManager.showPlanes()
+      context.kclManager.showPlanes().catch(reportRejection)
       return { defaultPlaneVisibility: { xy: true, xz: true, yz: true } }
     }),
     'setup noPoints onClick listener': ({
@@ -1276,21 +1512,49 @@ export const modelingMachine = setup({
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
         shouldAddToHistory: false,
+        shouldWriteToDisk: false,
       })
     },
     'reset client scene mouse handlers': ({ context }) => {
       // when not in sketch mode we don't need any mouse listeners
-      // (note the orbit controls are always active though)
+      // Orbit controls are always active though.
       context.kclManager.sceneInfra.resetMouseListeners()
+    },
+    'set modeling idle double-click callback': ({ context }) => {
+      const sceneInfra = context.kclManager.sceneInfra
+      if (!sceneInfra) return
+      sceneInfra.setCallbacks({
+        onClick: (args) => {
+          if (args?.mouseEvent?.detail === 2) {
+            return tryEnterSketchOnDoubleClickFromScene(
+              args,
+              sceneInfra.renderer.domElement,
+              {
+                engineCommandManager: context.engineCommandManager,
+                kclManager: context.kclManager,
+                sceneInfra,
+              }
+            ).catch(reportRejection)
+          }
+        },
+      })
     },
     'restore modeling camera controls': ({ context }) => {
       const camControls = context.kclManager.sceneInfra.camControls
+      camControls.cancelSketchCameraTransition()
       camControls.enablePan = true
       camControls.enableRotate = true
       camControls.syncDirection = 'engineToClient'
     },
     'clientToEngine cam sync direction': ({ context }) => {
       context.kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+    },
+    'disable rotate for sketch solve mode': ({ context }) => {
+      // Sketch solve currently has sync issues with engine and trouble translating world space to sketch space,
+      // so block orbit input until those controls are synchronized.
+      // When that is the case, the hidden setting "allow orbit in sketch mode" will be shown to users.
+      context.kclManager.sceneInfra.camControls.enableRotate =
+        context.kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode
     },
     /** TODO: this action is hiding unawaited asynchronous code */
     'set selection filter to faces only': ({ context }) => {
@@ -1424,12 +1688,6 @@ export const modelingMachine = setup({
         },
       }
     }),
-    'enable copilot': ({ context: { kclManager } }) => {
-      kclManager.setCopilotEnabled(true)
-    },
-    'disable copilot': ({ context: { kclManager } }) => {
-      kclManager.setCopilotEnabled(false)
-    },
     'Set selection': assign(
       ({
         context: {
@@ -1458,93 +1716,39 @@ export const modelingMachine = setup({
           otherSelections: [],
         }
         if (setSelections.selectionType === 'singleCodeCursor') {
-          if (!setSelections.selection && kclManager.isShiftDown) {
+          const sel = setSelections.selection
+          const isEmpty =
+            !sel || (typeof sel === 'object' && !sel.entityRef && !sel.codeRef)
+          if (isEmpty && kclManager.isShiftDown) {
             // if the user is holding shift, but they didn't select anything
             // don't nuke their other selections (frustrating to have one bad click ruin your
             // whole selection)
             selections = {
-              graphSelections: selectionRanges.graphSelections,
+              graphSelections: selectionRanges.graphSelections || [],
               otherSelections: selectionRanges.otherSelections,
             }
-          } else if (!setSelections.selection && !kclManager.isShiftDown) {
+          } else if (isEmpty && !kclManager.isShiftDown) {
             selections = {
               graphSelections: [],
               otherSelections: [],
             }
-          } else if (setSelections.selection && !kclManager.isShiftDown) {
+          } else if (!isEmpty && !kclManager.isShiftDown) {
             selections = {
-              graphSelections: [setSelections.selection],
+              graphSelections: [sel],
               otherSelections: [],
             }
-          } else if (setSelections.selection && kclManager.isShiftDown) {
-            // selecting and deselecting multiple objects
-
-            /**
-             * There are two scenarios:
-             * 1. General case:
-             *    When selecting and deselecting edges,
-             *    faces or segment (during sketch edit)
-             *    we use its artifact ID to identify the selection
-             * 2. Initial sketch setup:
-             *    The artifact is not yet created
-             *    so we use the codeRef.range
-             */
-
-            let updatedSelections: typeof selectionRanges.graphSelections
-
-            // 1. General case: Artifact exists, use its ID
-            if (setSelections.selection.artifact?.id) {
-              // check if already selected
-              const alreadySelected = selectionRanges.graphSelections.some(
-                (selection) =>
-                  selection.artifact?.id ===
-                  setSelections.selection?.artifact?.id
-              )
-              if (alreadySelected && setSelections.selection?.artifact?.id) {
-                // remove it
-                updatedSelections = selectionRanges.graphSelections.filter(
-                  (selection) =>
-                    selection.artifact?.id !==
-                    setSelections.selection?.artifact?.id
-                )
-              } else {
-                // add it
-                updatedSelections = [
-                  ...selectionRanges.graphSelections,
-                  setSelections.selection,
-                ]
-              }
-            } else {
-              // 2. Initial sketch setup: Artifact not yet created – use codeRef.range
-              const selectionRange = JSON.stringify(
-                setSelections.selection?.codeRef?.range
-              )
-
-              // check if already selected
-              const alreadySelected = selectionRanges.graphSelections.some(
-                (selection) => {
-                  const existingRange = JSON.stringify(selection.codeRef?.range)
-                  return existingRange === selectionRange
-                }
-              )
-
-              if (alreadySelected && setSelections.selection?.codeRef?.range) {
-                // remove it
-                updatedSelections = selectionRanges.graphSelections.filter(
-                  (selection) =>
-                    JSON.stringify(selection.codeRef?.range) !== selectionRange
-                )
-              } else {
-                // add it
-                updatedSelections = [
-                  ...selectionRanges.graphSelections,
-                  setSelections.selection,
-                ]
-              }
-            }
-
+          } else if (!isEmpty && kclManager.isShiftDown) {
+            // Handle Shift key – compare V2 to V2 via selectionV2Equals
+            const newV2 = sel
+            const current = selectionRanges.graphSelections || []
+            const alreadySelected = current.some((s) =>
+              selectionV2Equals(s, newV2)
+            )
+            const updatedSelectionsV2 = alreadySelected
+              ? current.filter((s) => !selectionV2Equals(s, newV2))
+              : [...current, newV2]
             selections = {
-              graphSelections: updatedSelections,
+              graphSelections: updatedSelectionsV2,
               otherSelections: selectionRanges.otherSelections,
             }
           }
@@ -1577,12 +1781,13 @@ export const modelingMachine = setup({
           // If there are engine commands that need sent off, send them
           // TODO: This should be handled outside of an action as its own
           // actor, so that the system state is more controlled.
-          engineEvents &&
+          if (engineEvents) {
             engineEvents.forEach((event) => {
               engineCommandManager
                 .sendSceneCommand(event)
                 .catch(reportRejection)
             })
+          }
           updateSceneObjectColors()
 
           return {
@@ -1697,7 +1902,7 @@ export const modelingMachine = setup({
         ) {
           if (kclManager.isShiftDown) {
             selections = {
-              graphSelections: selectionRanges.graphSelections,
+              graphSelections: selectionRanges.graphSelections || [],
               otherSelections: [setSelections.selection],
             }
           } else {
@@ -1706,6 +1911,31 @@ export const modelingMachine = setup({
               otherSelections: [setSelections.selection],
             }
           }
+
+          if (setSelections.selectionType === 'defaultPlaneSelection') {
+            const { engineEvents, codeMirrorSelection } = handleSelectionBatch({
+              selections,
+              artifactGraph: kclManager.artifactGraph,
+              code: kclManager.code,
+              ast: kclManager.ast,
+              systemDeps: {
+                engineCommandManager,
+                sceneEntitiesManager: kclManager.sceneEntitiesManager,
+                wasmInstance,
+              },
+            })
+
+            kclManager.editorView.dispatch({
+              selection: codeMirrorSelection,
+            })
+
+            engineEvents.forEach((event) => {
+              engineCommandManager
+                .sendSceneCommand(event)
+                .catch(reportRejection)
+            })
+          }
+
           return {
             selectionRanges: selections,
           }
@@ -1721,16 +1951,21 @@ export const modelingMachine = setup({
           })
 
           // This turns the selection into blue, needed when selecting with ctrl+A
-          const { updateSceneObjectColors } = handleSelectionBatch({
-            selections: setSelections.selection,
-            artifactGraph: kclManager.artifactGraph,
-            code: kclManager.code,
-            ast: kclManager.ast,
-            systemDeps: {
-              engineCommandManager,
-              sceneEntitiesManager: kclManager.sceneEntitiesManager,
-              wasmInstance,
-            },
+          const { engineEvents, updateSceneObjectColors } =
+            handleSelectionBatch({
+              selections: setSelections.selection,
+              artifactGraph: kclManager.artifactGraph,
+              code: kclManager.code,
+              ast: kclManager.ast,
+              systemDeps: {
+                engineCommandManager,
+                sceneEntitiesManager: kclManager.sceneEntitiesManager,
+                wasmInstance,
+              },
+            })
+
+          engineEvents.forEach((event) => {
+            engineCommandManager.sendSceneCommand(event).catch(reportRejection)
           })
           updateSceneObjectColors()
 
@@ -1761,7 +1996,7 @@ export const modelingMachine = setup({
         return {}
       }
     ),
-    'Set mouse state': assign(({ context, event }) => {
+    'Set mouse state': assign(({ context, event, self }) => {
       if (event.type !== 'Set mouse state') return {}
       const nextSegmentHoverMap = () => {
         if (event.data.type === 'isHovering') {
@@ -1791,15 +2026,27 @@ export const modelingMachine = setup({
           const pathToNodeString = JSON.stringify(
             mouseOnParent?.userData?.pathToNode
           )
-          const timeoutId = setTimeout(() => {
-            context.kclManager.sceneInfra.modelingSend({
+          const filePath = context.kclManager.path
+          const projectPath = context.kclManager.systemDeps.projectPath.peek()
+          // zds-performance-exception: feedback-lifetime -- Keep the visible toolbar reachable while the pointer crosses its 20px gap to the controls.
+          const timeoutId = window.setTimeout(() => {
+            const snapshot = self.getSnapshot()
+            if (
+              snapshot.status !== 'active' ||
+              snapshot.context.kclManager.path !== filePath ||
+              snapshot.context.kclManager.systemDeps.projectPath.peek() !==
+                projectPath ||
+              snapshot.context.segmentHoverMap[pathToNodeString] !== timeoutId
+            )
+              return
+            self.send({
               type: 'Set mouse state',
               data: {
                 type: 'timeoutEnd',
                 pathToNodeString,
               },
             })
-          }, OVERLAY_TIMEOUT_MS) as unknown as number
+          }, OVERLAY_TIMEOUT_MS)
           return {
             ...context.segmentHoverMap,
             [pathToNodeString]: timeoutId,
@@ -1838,16 +2085,9 @@ export const modelingMachine = setup({
         return {}
       },
     }),
-    'Center camera on selection': ({ context: { engineCommandManager } }) => {
-      engineCommandManager
-        .sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'default_camera_center_to_selection',
-            camera_movement: 'vantage',
-          },
-        })
+    'Center camera on selection': ({ context: { kclManager } }) => {
+      kclManager.sceneInfra.camControls
+        .centerOnSelection()
         .catch(reportRejection)
     },
     'Set sketchDetails': assign(({ context: { sketchDetails }, event }) => {
@@ -1943,21 +2183,18 @@ export const modelingMachine = setup({
       async (args: { input: { context: ModelingMachineContext } }) => {
         const context = args.input.context
         const { store, engineCommandManager, kclManager } = context
+        kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
+        const camControls = kclManager.sceneInfra.camControls
         try {
-          // When cancelling the sketch mode we should disable sketch mode within the engine.
-          await engineCommandManager.sendSceneCommand({
-            type: 'modeling_cmd_req',
-            cmd_id: uuidv4(),
-            cmd: { type: 'sketch_mode_disable' },
-          })
-
-          kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+          camControls.syncDirection = 'clientToEngine'
 
           if (store.cameraProjection?.current === 'perspective') {
-            await kclManager.sceneInfra.camControls.snapToPerspectiveBeforeHandingBackControlToEngine()
+            await camControls.snapToPerspectiveBeforeHandingBackControlToEngine()
+          } else {
+            await camControls.disableSketchMode()
           }
 
-          kclManager.sceneInfra.camControls.syncDirection = 'engineToClient'
+          camControls.syncDirection = 'engineToClient'
 
           // TODO: Re-evaluate if this pause/play logic is needed.
           // TODO: Do I need this video element?
@@ -1979,7 +2216,6 @@ export const modelingMachine = setup({
             })
             .catch(reportRejection)
         } finally {
-          const camControls = kclManager.sceneInfra.camControls
           kclManager.sceneEntitiesManager.tearDownSketch({ removeAxis: false })
           kclManager.sceneEntitiesManager.removeSketchGrid()
           camControls.enablePan = true
@@ -2900,7 +3136,12 @@ export const modelingMachine = setup({
           }
 
           const id = plane.type === 'extrudeFace' ? plane.faceId : plane.planeId
-          await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
+          await enterSketchModeAndSyncCamera(
+            engineCommandManager,
+            id,
+            kclManager.sceneInfra.camControls,
+            plane.type === 'extrudeFace'
+          )
           kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
           return {
             sketchEntryNodePath: [],
@@ -2909,6 +3150,8 @@ export const modelingMachine = setup({
             zAxis: plane.zAxis,
             yAxis: plane.yAxis,
             origin: plane.position,
+            animateTargetId: id,
+            animateTargetIsFace: plane.type === 'extrudeFace',
           }
         }
         const { modifiedAst, pathToNode } = startSketchOnDefault(
@@ -2921,9 +3164,10 @@ export const modelingMachine = setup({
           kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode
         kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
-        await letEngineAnimateAndSyncCamAfter(
+        await enterSketchModeAndSyncCamera(
           engineCommandManager,
-          plane.planeId
+          plane.planeId,
+          kclManager.sceneInfra.camControls
         )
 
         return {
@@ -2940,40 +3184,52 @@ export const modelingMachine = setup({
     'animate-to-sketch-solve': fromPromise(
       async ({
         input,
+        signal,
       }: {
+        signal: AbortSignal
         input:
           | {
               artifactOrPlaneId: ArtifactId | undefined
+              primitiveFaceSelection?: EnginePrimitiveSelection
               kclManager: KclManager
               rustContext: RustContext
               engineCommandManager: ConnectionManager
               wasmInstance: ModuleType
-              defaultUnit?: ModelingMachineContext['store']['defaultUnit']
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
         plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
         sketchSolveId: number
+        initialSceneGraphDelta: SceneGraphDelta
       }> => {
         if (!input || !input.artifactOrPlaneId) {
           return reject(new Error('No artifact or plane ID provided.'))
         }
         const {
           artifactOrPlaneId,
+          primitiveFaceSelection,
           kclManager,
           rustContext,
           engineCommandManager,
           wasmInstance,
-          defaultUnit,
           projectRef,
         } = input
+        await rustContext.prepareForSketchInsertion()
+        await kclManager.flushPendingEditorExecution()
         if (kclManager.hasParseErrors()) {
           return reject(
             new Error('Unable to enter sketch while KCL has parse errors.')
           )
         }
         let result: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null = null
+        const primitiveFace =
+          primitiveFaceSelection?.parentEntityId === undefined
+            ? null
+            : {
+                solidId: primitiveFaceSelection.parentEntityId,
+                index: primitiveFaceSelection.primitiveIndex,
+              }
 
         const defaultResult = getDefaultSketchPlaneData(artifactOrPlaneId, {
           sceneInfra: kclManager.sceneInfra,
@@ -3011,13 +3267,119 @@ export const modelingMachine = setup({
             result = sweepFaceSelected
           }
         }
+        if (!result && primitiveFaceSelection) {
+          if (!primitiveFace) {
+            return reject(
+              new Error('Could not resolve the selected primitive face in KCL.')
+            )
+          }
+          const faceInfo = await kclManager.sceneEntitiesManager.getFaceDetails(
+            primitiveFaceSelection.entityId
+          )
+          if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) {
+            return reject(
+              new Error(
+                'Could not get details for the selected primitive face.'
+              )
+            )
+          }
+          const { origin, z_axis, y_axis } = faceInfo
+          result = {
+            type: 'extrudeFace',
+            faceId: primitiveFaceSelection.entityId,
+            faceInfo: { type: 'primitiveFace' },
+            position: [origin.x, origin.y, origin.z].map(
+              (coordinate) =>
+                coordinate / kclManager.sceneInfra.baseUnitMultiplier
+            ) as [number, number, number],
+            zAxis: [z_axis.x, z_axis.y, z_axis.z],
+            yAxis: [y_axis.x, y_axis.y, y_axis.z],
+            sketchPathToNode: [],
+            extrudePathToNode: [],
+          }
+        }
         if (!result) {
           return reject(new Error('Please select a valid sketch plane.'))
         }
 
+        const selectedFaceArtifact =
+          result.type === 'extrudeFace'
+            ? kclManager.artifactGraph.get(result.faceId)
+            : undefined
+        const faceRequiringSourceMaterialization: ExtrudeFacePlane | null =
+          result.type === 'extrudeFace' &&
+          (selectedFaceArtifact?.type === 'edgeCut' ||
+            (result.faceInfo.type === 'wall' &&
+              isFaceFromLegacySketch(result.faceId, kclManager.artifactGraph)))
+            ? result
+            : null
+
+        if (faceRequiringSourceMaterialization) {
+          // Edge-cut faces and legacy sketch V1 walls need a concrete Face
+          // expression before the Rust frontend can create a sketch on them.
+          const legacyFaceArtifact = kclManager.artifactGraph.get(
+            faceRequiringSourceMaterialization.faceId
+          )
+          const legacyFaceCodeRef = legacyFaceArtifact
+            ? getFaceCodeRef(legacyFaceArtifact)
+            : null
+          if (!legacyFaceArtifact || !legacyFaceCodeRef) {
+            return reject(
+              new Error('Could not resolve the selected legacy face.')
+            )
+          }
+
+          const legacySketchBlock = sketchBlockOnExtrudedFace(
+            kclManager.ast,
+            {
+              artifact: legacyFaceArtifact,
+              entityRef: { type: 'face', face_id: legacyFaceArtifact.id },
+              codeRef: legacyFaceCodeRef,
+            },
+            faceRequiringSourceMaterialization.sketchPathToNode,
+            faceRequiringSourceMaterialization.extrudePathToNode,
+            kclManager.artifactGraph,
+            wasmInstance
+          )
+          if (err(legacySketchBlock)) {
+            return reject(legacySketchBlock)
+          }
+
+          await updateModelingState(
+            legacySketchBlock.modifiedAst,
+            EXECUTION_TYPE_REAL,
+            kclManager,
+            {
+              focusPath: [legacySketchBlock.pathToNode],
+            }
+          )
+
+          const sketchBlockArtifact = getSketchBlockArtifactForPathToNode(
+            legacySketchBlock.pathToNode,
+            kclManager.artifactGraph
+          )
+          if (!sketchBlockArtifact) {
+            return reject(
+              new Error('Could not find the generated sketch block artifact.')
+            )
+          }
+
+          return enterSketchSolveFromSketchBlockArtifact({
+            sketchBlockArtifact,
+            kclManager,
+            rustContext,
+            engineCommandManager,
+            projectRef,
+            wasmInstance,
+            signal,
+          })
+        }
+
         // Call newSketch API
         const project = projectRef?.current
-        if (!project) {
+        // A view-owned native runtime has already opened its captured project.
+        // The file route still requires its legacy project owner.
+        if (!project && !kclManager.hasDocumentHost) {
           return reject(new Error('No active project to start a sketch in.'))
         }
 
@@ -3031,6 +3393,20 @@ export const modelingMachine = setup({
           sketchArgs = {
             on: { default: toPlaneName(result.plane) },
           }
+        } else if (
+          result.type === 'extrudeFace' &&
+          result.faceInfo.type === 'primitiveFace' &&
+          primitiveFace
+        ) {
+          if (setProgramOutcome.type !== 'Success') {
+            return reject(
+              new Error('Could not update SceneGraph before creating sketch.')
+            )
+          }
+
+          sketchArgs = {
+            on: { primitiveFace },
+          }
         } else {
           if (setProgramOutcome.type !== 'Success') {
             return reject(
@@ -3038,13 +3414,16 @@ export const modelingMachine = setup({
             )
           }
 
-          const selectedArtifactId =
-            result.type === 'extrudeFace' ? result.faceId : result.planeId
-          const selectedSceneObject = setProgramOutcome.sceneGraph.objects.find(
-            (object) => object.artifact_id === selectedArtifactId
+          const selectedSceneObject = findSceneObjectForPlaneSelection(
+            setProgramOutcome.sceneGraph.objects,
+            result,
+            kclManager.ast,
+            wasmInstance
           )
 
           if (!selectedSceneObject) {
+            const selectedArtifactId =
+              result.type === 'extrudeFace' ? result.faceId : result.planeId
             return reject(
               new Error(
                 `Could not find SceneGraph object for artifact ${selectedArtifactId}.`
@@ -3057,22 +3436,38 @@ export const modelingMachine = setup({
           }
         }
 
-        await rustContext.clearSketchCheckpoints()
-        const newSketchResult = await rustContext.newSketch(
-          0, // projectId - using 0 as placeholder
-          0, // fileId - using 0 as placeholder
-          0, // version - using 0 as placeholder
-          sketchArgs,
-          {
-            settings: {
-              modeling: { base_unit: defaultUnit?.current ?? 'mm' },
-            },
-          }
-        )
+        let newSketchResult
+        try {
+          await rustContext.clearSketchCheckpoints()
+          newSketchResult = await rustContext.newSketch(
+            0, // projectId - using 0 as placeholder
+            0, // fileId - using 0 as placeholder
+            0, // version - using 0 as placeholder
+            sketchArgs
+          )
+        } catch (error) {
+          await rustContext.hackSetProgram(
+            kclManager.ast,
+            jsAppSettings(rustContext.settingsActor)
+          )
+          return reject(
+            error instanceof Error
+              ? error
+              : new Error('Failed to create sketch')
+          )
+        }
 
         const id =
           result.type === 'extrudeFace' ? result.faceId : result.planeId
-        await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
+        await enterSketchModeAndSyncCamera(
+          engineCommandManager,
+          id,
+          kclManager.sceneInfra.camControls,
+          result.type === 'extrudeFace'
+        )
+        if (engineCommandManager.geometryOnly) {
+          await positionLocalSketchSolveCamera(kclManager, result, signal)
+        }
 
         kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
         kclManager.updateCodeEditor(
@@ -3088,21 +3483,23 @@ export const modelingMachine = setup({
         return {
           plane: result,
           sketchSolveId: newSketchResult.sketchId,
+          initialSceneGraphDelta: newSketchResult.sceneGraphDelta,
         }
       }
     ),
     'animate-to-existing-sketch-solve': fromPromise(
       async ({
         input,
+        signal,
       }: {
+        signal: AbortSignal
         input:
           | {
               artifactId: ArtifactId | undefined
               kclManager: KclManager
               rustContext: RustContext
               engineCommandManager: ConnectionManager
-              defaultUnit?: ModelingMachineContext['store']['defaultUnit']
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
@@ -3120,18 +3517,9 @@ export const modelingMachine = setup({
           kclManager,
           rustContext,
           engineCommandManager,
-          defaultUnit,
           projectRef,
         } = input
-
-        const systemDeps = {
-          sceneInfra: kclManager.sceneInfra,
-          rustContext,
-          sceneEntitiesManager: kclManager.sceneEntitiesManager,
-          ast: kclManager.ast,
-          execState: kclManager.execState,
-          wasmInstance: await kclManager.wasmInstancePromise,
-        }
+        const wasmInstance = await kclManager.wasmInstancePromise
 
         // Get the sketchBlock artifact from the artifact graph
         const artifact = kclManager.artifactGraph.get(artifactId)
@@ -3141,95 +3529,15 @@ export const modelingMachine = setup({
           return reject(new Error(errorMessage))
         }
 
-        if (typeof artifact.sketchId !== 'number') {
-          const errorMessage = 'SketchBlock does not have a sketchId'
-          toast.error(errorMessage)
-          return reject(new Error(errorMessage))
-        }
-
-        // Get plane/face data from the sketchBlock
-        const planeData = await getPlaneDataFromSketchBlock(
-          artifact,
-          kclManager.artifactGraph,
-          systemDeps
-        )
-        if (!planeData) {
-          const errorMessage = 'Could not determine plane/face information'
-          toast.error(errorMessage)
-          return reject(new Error(errorMessage))
-        }
-
-        const sketchId = artifact.sketchId
-
-        const id =
-          planeData.type === 'extrudeFace'
-            ? planeData.faceId
-            : planeData.planeId
-        await letEngineAnimateAndSyncCamAfter(engineCommandManager, id)
-        kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
-
-        // Call editSketch API
-        let editSketchResult:
-          | {
-              sceneGraphDelta: SceneGraphDelta
-              checkpointId?: number | null
-            }
-          | undefined
-        try {
-          const project = projectRef?.current
-          if (!project) {
-            console.warn('No project available for editSketch call')
-          } else {
-            await rustContext.clearSketchCheckpoints()
-            await rustContext.hackSetProgram(
-              kclManager.ast,
-              jsAppSettings(rustContext.settingsActor)
-            )
-            editSketchResult = await rustContext.editSketch(
-              0, // projectId
-              0, // fileId
-              0, // version
-              sketchId,
-              {
-                settings: {
-                  modeling: { base_unit: defaultUnit?.current ?? 'mm' },
-                },
-              }
-            )
-            if (!editSketchResult) {
-              const errorMessage = 'Failed to edit sketch'
-              toast.error(errorMessage)
-              return reject(new Error(errorMessage))
-            }
-            kclManager.updateCodeEditor(
-              kclManager.code,
-              {
-                shouldAddToHistory: false,
-                shouldWriteToDisk: false,
-              },
-              {
-                sketchCheckpointId: editSketchResult.checkpointId ?? null,
-              }
-            )
-          }
-        } catch (error) {
-          console.error('Error calling editSketch:', error)
-          return reject(
-            error instanceof Error ? error : new Error('Failed to edit sketch')
-          )
-        }
-
-        if (!editSketchResult) {
-          const errorMessage = 'Failed to edit sketch'
-          toast.error(errorMessage)
-          return reject(new Error(errorMessage))
-        }
-
-        return {
-          plane: planeData,
-          sketchSolveId: sketchId,
-          initialSceneGraphDelta: editSketchResult.sceneGraphDelta,
-        }
+        return enterSketchSolveFromSketchBlockArtifact({
+          sketchBlockArtifact: artifact,
+          kclManager,
+          rustContext,
+          engineCommandManager,
+          projectRef,
+          wasmInstance,
+          signal,
+        })
       }
     ),
     'Get horizontal info': fromPromise(
@@ -3373,7 +3681,9 @@ export const modelingMachine = setup({
     'setup-client-side-sketch-segments': fromPromise(
       async ({
         input: { sketchDetails, selectionRanges, kclManager },
+        signal,
       }: {
+        signal: AbortSignal
         input: {
           sketchDetails: SketchDetails | null
           selectionRanges: Selections
@@ -3388,6 +3698,18 @@ export const modelingMachine = setup({
           // empty if its the first profile in a sketch, but we still need to tear down and cancel the current tool properly.
           kclManager.sceneInfra.resetMouseListeners()
           kclManager.sceneEntitiesManager.tearDownSketch({ removeAxis: false })
+          const plane = kclManager.sceneEntitiesManager.intersectionPlane
+          plane.quaternion.copy(
+            quaternionFromUpNForward(
+              new Vector3(...sketchDetails.yAxis),
+              new Vector3(...sketchDetails.zAxis)
+            )
+          )
+          plane.position.set(...sketchDetails.origin)
+          await kclManager.sceneInfra.camControls.transitionToSketch(
+            plane,
+            signal
+          )
           return
         }
         kclManager.sceneInfra.resetMouseListeners()
@@ -3401,6 +3723,16 @@ export const modelingMachine = setup({
           selectionRanges,
         })
         kclManager.sceneInfra.resetMouseListeners()
+
+        const sketchGroup = kclManager.sceneInfra.scene.children.find(
+          (object) => object.userData.type === SKETCH_GROUP_SEGMENTS
+        )
+        if (sketchGroup) {
+          await kclManager.sceneInfra.camControls.transitionToSketch(
+            sketchGroup,
+            signal
+          )
+        }
 
         kclManager.sceneEntitiesManager.setupSketchIdleCallbacks({
           sketchEntryNodePath: sketchDetails.sketchEntryNodePath,
@@ -3430,7 +3762,14 @@ export const modelingMachine = setup({
           engineCommandManager: ConnectionManager
         }
       }): Promise<ModelingMachineContext['sketchDetails']> => {
-        const artifact = selectionRanges.graphSelections[0].artifact
+        const firstResolved = selectionRanges.graphSelections[0]
+          ? resolveToCodeRef(
+              selectionRanges.graphSelections[0],
+              kclManager.artifactGraph
+            )
+          : null
+        const artifact = firstResolved?.artifact
+        if (!artifact) return Promise.reject(new Error('No selection artifact'))
         const plane = getPlaneFromArtifact(artifact, kclManager.artifactGraph)
         if (err(plane)) return Promise.reject(plane)
         // if the user selected a segment, make sure we enter the right sketch as there can be multiple on a plane
@@ -3439,12 +3778,12 @@ export const modelingMachine = setup({
           artifact?.type === 'segment' || artifact?.type === 'solid2d'
             ? artifact?.pathId
             : plane?.pathIds[0]
-        let sketch: KclValue | null = null
+        let sketch: KclValueView | null = null
         let planeVar: Plane | null = null
 
         for (const variable of Object.values(kclManager.execState.variables)) {
           // find programMemory that matches path artifact
-          // Note: this is similar to sketchFromKclValueOptional(), could be combined?
+          // This is similar to sketchFromKclValueOptional(), could be combined.
           if (
             variable?.type === 'Sketch' &&
             variable.value.artifactId === mainPath
@@ -3492,9 +3831,10 @@ export const modelingMachine = setup({
               kclManager.ast,
               planeCodeRef.range
             )
-            await letEngineAnimateAndSyncCamAfter(
+            await enterSketchModeAndSyncCamera(
               engineCommandManager,
-              artifact.id
+              artifact.id,
+              kclManager.sceneInfra.camControls
             )
             const normal = crossProduct(planeVar.xAxis, planeVar.yAxis)
             return {
@@ -3512,9 +3852,11 @@ export const modelingMachine = setup({
           await kclManager.sceneEntitiesManager.getSketchOrientationDetails(
             sketch.value
           )
-        await letEngineAnimateAndSyncCamAfter(
+        await enterSketchModeAndSyncCamera(
           engineCommandManager,
-          info?.sketchDetails?.faceId || ''
+          info?.sketchDetails?.faceId || '',
+          kclManager.sceneInfra.camControls,
+          sketch.value.on.type !== 'plane'
         )
 
         const sketchArtifact = kclManager.artifactGraph.get(mainPath)
@@ -3545,6 +3887,7 @@ export const modelingMachine = setup({
             (a) => a / kclManager.sceneInfra.baseUnitMultiplier
           ) as [number, number, number],
           animateTargetId: info?.sketchDetails?.faceId || '',
+          animateTargetIsFace: sketch.value.on.type !== 'plane',
         }
       }
     ),
@@ -3715,9 +4058,6 @@ export const modelingMachine = setup({
           data
         )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3743,9 +4083,6 @@ export const modelingMachine = setup({
             data.p2
           )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3770,9 +4107,6 @@ export const modelingMachine = setup({
             data
           )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3796,9 +4130,6 @@ export const modelingMachine = setup({
             data
           )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3821,9 +4152,6 @@ export const modelingMachine = setup({
           data
         )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3847,9 +4175,6 @@ export const modelingMachine = setup({
             data
           )
         if (err(result)) return reject(result)
-        await kclManager.updateEditorWithAstAndWriteToFile(kclManager.ast, {
-          shouldAddToHistory: false,
-        })
 
         return result
       }
@@ -3966,474 +4291,61 @@ export const modelingMachine = setup({
       }
     }),
     'submit-prompt-edit': fromPromise(
-      async ({}: {
-        input: ModelingCommandSchema['Prompt-to-edit']
-      }) => {}
+      async ({}: { input: ModelingCommandSchema['Prompt-to-edit'] }) => {}
     ),
 
     /* Below are recent modeling codemods that are using updateModelinState,
      * trigger toastError on Error, and have the 'no kcl errors' guard yet */
+    namedViewAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Named View'])
+    ),
     extrudeAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Extrude'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addExtrude({
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-          ...input.data,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Extrude)
     ),
     sweepAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Sweep'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addSweep({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Sweep)
     ),
     loftAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Loft'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addLoft({
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-          ...input.data,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Loft)
     ),
     revolveAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Revolve'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addRevolve({
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-          ...input.data,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Revolve)
     ),
     offsetPlaneAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Offset plane'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph, variables } = input.kclManager
-        const astResult = addOffsetPlane({
-          ...input.data,
-          ast,
-          artifactGraph,
-          variables,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Offset plane'])
     ),
     helixAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Helix'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addHelix({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Helix)
+    ),
+    helicalGearAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Helical Gear'])
+    ),
+    herringboneGearAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Herringbone Gear'])
+    ),
+    spurGearAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Spur Gear'])
+    ),
+    ringGearAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Ring Gear'])
     ),
     shellAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Shell'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addShell({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Shell)
     ),
     deleteFaceAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Delete Face'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const astResult = addDeleteFace({
-          ...input.data,
-          ast: input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Delete Face'])
     ),
     holeAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Hole'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const astResult = addHole({
-          ...input.data,
-          ast: input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Hole)
     ),
     filletAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Fillet'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              engineCommandManager: ConnectionManager
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addFillet({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: pathToNode,
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Fillet)
     ),
     chamferAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Chamfer'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              engineCommandManager: ConnectionManager
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addChamfer({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: pathToNode,
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Chamfer)
     ),
     blendAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Blend'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const { ast, artifactGraph } = input.kclManager
-        const astResult = addBlend({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(astResult)) {
-          return Promise.reject(astResult)
-        }
-
-        const { modifiedAst, pathToNode } = astResult
-
-        await updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Blend)
     ),
     deleteSelectionAstMod: fromPromise(
       ({
@@ -4450,13 +4362,19 @@ export const modelingMachine = setup({
         return new Promise((resolve, reject) => {
           if (!selectionRanges) {
             reject(new Error(deletionErrorMessage))
+            return
           }
-
-          const selection = selectionRanges.graphSelections[0]
-          if (!selectionRanges) {
+          const firstResolved = selectionRanges.graphSelections[0]
+            ? resolveToCodeRef(
+                selectionRanges.graphSelections[0],
+                systemDeps.kclManager.artifactGraph
+              )
+            : null
+          const selection = firstResolved
+          if (!selection) {
             reject(new Error(deletionErrorMessage))
+            return
           }
-
           deleteSelectionPromise({ selection, systemDeps })
             .then((result) => {
               if (err(result)) {
@@ -4470,189 +4388,22 @@ export const modelingMachine = setup({
       }
     ),
     appearanceAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Appearance'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addAppearance({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Appearance)
     ),
     translateAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Translate'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addTranslate({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Translate)
     ),
     rotateAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Rotate'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addRotate({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Rotate)
     ),
     scaleAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Scale'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addScale({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Scale)
     ),
     cloneAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Clone'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addClone({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods.Clone)
+    ),
+    mirror3DAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['Mirror 3D'])
     ),
     hideAstMod: fromPromise(
       async ({
@@ -4692,191 +4443,69 @@ export const modelingMachine = setup({
         )
       }
     ),
+    deleteAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods.Delete)
+    ),
     gdtFlatnessAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['GDT Flatness'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        // Remove once this command isn't experimental anymore
-        let astWithNewSetting: Node<Program> | undefined
-        if (
-          input.kclManager.fileSettings.experimentalFeatures?.type !== 'Allow'
-        ) {
-          const ast = setExperimentalFeatures(
-            input.kclManager.code,
-            {
-              type: 'Allow',
-            },
-            await input.kclManager.wasmInstancePromise
-          )
-          if (err(ast)) {
-            return Promise.reject(ast)
-          }
-
-          astWithNewSetting = ast
-        }
-
-        const result = addFlatnessGdt({
-          ...input.data,
-          ast: astWithNewSetting ?? input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['GDT Flatness'])
+    ),
+    gdtStraightnessAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Straightness'])
+    ),
+    gdtCircularityAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Circularity'])
+    ),
+    gdtCylindricityAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Cylindricity'])
     ),
     gdtDatumAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['GDT Datum'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        // Remove once this command isn't experimental anymore
-        let astWithNewSetting: Node<Program> | undefined
-        if (
-          input.kclManager.fileSettings.experimentalFeatures?.type !== 'Allow'
-        ) {
-          const ast = setExperimentalFeatures(
-            input.kclManager.code,
-            {
-              type: 'Allow',
-            },
-            await input.kclManager.wasmInstancePromise
-          )
-          if (err(ast)) {
-            return Promise.reject(ast)
-          }
-
-          astWithNewSetting = ast
-        }
-
-        const result = addDatumGdt({
-          ...input.data,
-          ast: astWithNewSetting ?? input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['GDT Datum'])
+    ),
+    gdtProfileAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Profile'])
+    ),
+    gdtPositionAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Position'])
+    ),
+    gdtDistanceAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Distance'])
+    ),
+    gdtPerpendicularityAstMod: fromPromise(
+      createModelingCodemodActor(
+        modelingCommandCodemods['GDT Perpendicularity']
+      )
+    ),
+    gdtAngularityAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Angularity'])
+    ),
+    gdtConcentricityAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Concentricity'])
+    ),
+    gdtSymmetryAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Symmetry'])
+    ),
+    gdtRunoutAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Runout'])
+    ),
+    gdtParallelismAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Parallelism'])
+    ),
+    gdtAnnotationAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Annotation'])
+    ),
+    gdtNoteAstMod: fromPromise(
+      createModelingCodemodActor(modelingCommandCodemods['GDT Note'])
     ),
     flipSurfaceAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Flip Surface'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const result = addFlipSurface({
-          ...input.data,
-          ast: input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Flip Surface'])
     ),
     joinSurfacesAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Join Surfaces'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const result = addJoinSurfaces({
-          ...input.data,
-          ast: input.kclManager.ast,
-          artifactGraph: input.kclManager.artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Join Surfaces'])
     ),
     exportFromEngine: fromPromise(
       async ({
         input,
+        signal,
       }: {
         input?:
           | {
@@ -4884,13 +4513,15 @@ export const modelingMachine = setup({
               kclManager: KclManager
               rustContext: RustContext
               defaultUnit?: ModelingMachineContext['store']['defaultUnit']
+              fileName: string
             }
           | undefined
+        signal: AbortSignal
       }) => {
         if (!input || !input.data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
         }
-        const { data, kclManager, rustContext, defaultUnit } = input
+        const { data, kclManager, rustContext, defaultUnit, fileName } = input
 
         if (kclManager.hasErrors() || kclManager.ast.body.length === 0) {
           let errorMessage = 'Unable to Export '
@@ -4904,16 +4535,41 @@ export const modelingMachine = setup({
           return new Error(errorMessage)
         }
 
-        let fileName = (kclManager.currentFileName ?? 'output.kcl')?.replace(
-          '.kcl',
-          `.${data.type}`
-        )
-        // Ensure the file has an extension.
-        if (!fileName.includes('.')) {
-          fileName += `.${data.type}`
+        if (data.type === 'sldprt') {
+          const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+          try {
+            const source = await gatherKclProjectSource(kclManager)
+            signal.throwIfAborted()
+            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
+            const files = await rustContext.exportSolidWorks(
+              { type: 'sldprt', default_length_unit: baseUnit },
+              { settings: { modeling: { base_unit: baseUnit } } },
+              source
+            )
+            signal.throwIfAborted()
+            await exportSave({
+              fileOperations: kclManager.systemDeps.fileOperations,
+              files,
+              toastId,
+              fileName,
+            })
+          } catch (error) {
+            if (signal.aborted) {
+              toast.dismiss(toastId)
+              return
+            }
+            console.error(error)
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : EXPORT_TOAST_MESSAGES.FAILED,
+              { id: toastId }
+            )
+          }
+          return
         }
 
-        const { up, scale, ...formatData } = data
+        const { up, scale, schema, ...formatData } = data
         const format = {
           ...formatData,
         } as Partial<OutputFormat3d>
@@ -4923,16 +4579,32 @@ export const modelingMachine = setup({
           // Fall back to app default units if the project setting is absent.
           DEFAULT_DEFAULT_LENGTH_UNIT
 
+        if (format.type === 'gltf' || format.type === 'step') {
+          const { camControls } = kclManager.sceneInfra
+          format.views = namedViewsForExport({
+            artifactGraph: kclManager.artifactGraph,
+            filenames: kclManager.execState.filenames,
+            fallbackDistance: camControls.camera.position.distanceTo(
+              camControls.target
+            ),
+          })
+        }
+
         // Set all the un-configurable defaults here.
         if (format.type === 'gltf') {
           format.presentation = 'pretty'
+        }
+
+        if (format.type === 'step') {
+          format.schema = schema ?? StepSchema.Ap242
         }
 
         if (
           format.type === 'obj' ||
           format.type === 'ply' ||
           format.type === 'step' ||
-          format.type === 'stl'
+          format.type === 'stl' ||
+          format.type === 'rhino'
         ) {
           // Configure output orientation from export options.
           format.coords =
@@ -4963,7 +4635,8 @@ export const modelingMachine = setup({
           format.type === 'obj' ||
           format.type === 'stl' ||
           format.type === 'ply' ||
-          format.type === 'step'
+          format.type === 'step' ||
+          format.type === 'rhino'
         ) {
           format.units = exportScale
         }
@@ -4986,7 +4659,12 @@ export const modelingMachine = setup({
           return
         }
 
-        await exportSave({ files, toastId, fileName })
+        await exportSave({
+          fileOperations: kclManager.systemDeps.fileOperations,
+          files,
+          toastId,
+          fileName,
+        })
       }
     ),
     makeFromEngine: fromPromise(
@@ -5062,229 +4740,24 @@ export const modelingMachine = setup({
       }
     ),
     boolSubtractAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Boolean Subtract'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addSubtract({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Boolean Subtract'])
     ),
     boolUnionAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Boolean Union'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addUnion({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Boolean Union'])
     ),
     boolIntersectAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Boolean Intersect'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addIntersect({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Boolean Intersect'])
     ),
     boolSplitAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Boolean Split'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              wasmInstance: ModuleType
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addSplit({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: input.wasmInstance,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Boolean Split'])
     ),
 
     patternCircular3dAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Pattern Circular 3D'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addPatternCircular3D({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Pattern Circular 3D'])
     ),
 
     patternLinear3dAstMod: fromPromise(
-      async ({
-        input,
-      }: {
-        input:
-          | {
-              data: ModelingCommandSchema['Pattern Linear 3D'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-            }
-          | undefined
-      }) => {
-        if (!input || !input.data) {
-          return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
-        }
-
-        const ast = input.kclManager.ast
-        const artifactGraph = input.kclManager.artifactGraph
-        const result = addPatternLinear3D({
-          ...input.data,
-          ast,
-          artifactGraph,
-          wasmInstance: await input.kclManager.wasmInstancePromise,
-        })
-        if (err(result)) {
-          return Promise.reject(result)
-        }
-        await updateModelingState(
-          result.modifiedAst,
-          EXECUTION_TYPE_REAL,
-          input.kclManager,
-          {
-            focusPath: [result.pathToNode],
-          }
-        )
-      }
+      createModelingCodemodActor(modelingCommandCodemods['Pattern Linear 3D'])
     ),
 
     /* Pierre: looks like somewhat of a one-off */
@@ -5380,10 +4853,9 @@ export const modelingMachine = setup({
   id: 'Modeling',
 
   context: ({ input }) => ({
-    ...modelingMachineInitialInternalContext,
+    ...createModelingMachineInternalContext(),
     ...input,
     store: {
-      ...modelingMachineInitialInternalContext.store,
       ...input.store,
     },
   }),
@@ -5391,6 +4863,14 @@ export const modelingMachine = setup({
   states: {
     idle: {
       on: {
+        'Edit sketch solve': {
+          target: 'animating to existing sketch solve',
+          actions: [
+            ({ context }) => {
+              context.kclManager.sceneInfra.animate()
+            },
+          ],
+        },
         'Enter sketch': [
           {
             target: 'animating to existing sketch solve',
@@ -5422,6 +4902,10 @@ export const modelingMachine = setup({
 
         // Modeling codemods
 
+        'Named View': {
+          target: 'Applying named view',
+        },
+
         Extrude: {
           target: 'Applying extrude',
         },
@@ -5444,6 +4928,22 @@ export const modelingMachine = setup({
 
         Helix: {
           target: 'Applying helix',
+        },
+
+        'Helical Gear': {
+          target: 'Applying helical gear',
+        },
+
+        'Herringbone Gear': {
+          target: 'Applying herringbone gear',
+        },
+
+        'Spur Gear': {
+          target: 'Applying spur gear',
+        },
+
+        'Ring Gear': {
+          target: 'Applying ring gear',
         },
 
         Shell: {
@@ -5486,6 +4986,10 @@ export const modelingMachine = setup({
           target: 'Applying scale',
         },
 
+        'Mirror 3D': {
+          target: 'Applying Mirror 3D',
+        },
+
         Clone: {
           target: 'Applying clone',
         },
@@ -5494,12 +4998,72 @@ export const modelingMachine = setup({
           target: 'Applying hide',
         },
 
+        Delete: {
+          target: 'Applying delete',
+        },
+
         'GDT Flatness': {
           target: 'Applying GDT Flatness',
         },
 
+        'GDT Straightness': {
+          target: 'Applying GDT Straightness',
+        },
+
+        'GDT Circularity': {
+          target: 'Applying GDT Circularity',
+        },
+
+        'GDT Cylindricity': {
+          target: 'Applying GDT Cylindricity',
+        },
+
         'GDT Datum': {
           target: 'Applying GDT Datum',
+        },
+
+        'GDT Position': {
+          target: 'Applying GDT Position',
+        },
+
+        'GDT Profile': {
+          target: 'Applying GDT Profile',
+        },
+
+        'GDT Distance': {
+          target: 'Applying GDT Distance',
+        },
+
+        'GDT Perpendicularity': {
+          target: 'Applying GDT Perpendicularity',
+        },
+
+        'GDT Angularity': {
+          target: 'Applying GDT Angularity',
+        },
+
+        'GDT Concentricity': {
+          target: 'Applying GDT Concentricity',
+        },
+
+        'GDT Symmetry': {
+          target: 'Applying GDT Symmetry',
+        },
+
+        'GDT Runout': {
+          target: 'Applying GDT Runout',
+        },
+
+        'GDT Parallelism': {
+          target: 'Applying GDT Parallelism',
+        },
+
+        'GDT Annotation': {
+          target: 'Applying GDT Annotation',
+        },
+
+        'GDT Note': {
+          target: 'Applying GDT Note',
         },
 
         'Boolean Subtract': {
@@ -5558,6 +5122,7 @@ export const modelingMachine = setup({
       entry: [
         'restore modeling camera controls',
         'reset client scene mouse handlers',
+        'set modeling idle double-click callback',
       ],
 
       states: {
@@ -5925,8 +5490,29 @@ export const modelingMachine = setup({
               target: 'SketchIdle',
               guard: 'is editing existing sketch',
             },
+            {
+              target: 'Position camera for new sketch',
+              guard: ({ context }) => context.engineCommandManager.geometryOnly,
+            },
             'Line tool',
           ],
+        },
+
+        'Position camera for new sketch': {
+          invoke: {
+            src: 'setup-client-side-sketch-segments',
+            input: ({ context }) => ({
+              sketchDetails: context.sketchDetails,
+              selectionRanges: context.selectionRanges,
+              kclManager: context.kclManager,
+              wasmInstance: context.wasmInstance,
+            }),
+            onDone: 'Line tool',
+            onError: {
+              target: 'undo startSketchOn',
+              actions: ({ event }) => reportRejection(event.error),
+            },
+          },
         },
 
         'Tangential arc to': {
@@ -6877,20 +6463,29 @@ export const modelingMachine = setup({
         },
       },
 
-      exit: ['enable copilot'],
-
       entry: ['add axis n grid', 'clientToEngine cam sync direction'],
     },
 
     'Sketch no face': {
       entry: [
-        'disable copilot',
         'show planes sketch no face',
         'set selection filter to faces only',
       ],
 
       exit: ['hide default planes', 'set selection filter to defaults'],
       on: {
+        Cancel: [
+          {
+            guard: 'Artifact graph is empty',
+            target: '#Modeling.idle.showPlanes',
+            actions: ['reset sketch metadata', 'stop scene infra'],
+          },
+          {
+            target: '#Modeling.idle.hidePlanes',
+            actions: ['reset sketch metadata', 'stop scene infra'],
+          },
+        ],
+
         'Select sketch plane': {
           target: 'animating to plane',
           actions: ['reset sketch metadata'],
@@ -6938,7 +6533,7 @@ export const modelingMachine = setup({
 
         onDone: {
           target: 'Sketch',
-          actions: ['disable copilot', 'set new sketch metadata'],
+          actions: ['set new sketch metadata'],
         },
 
         onError: 'idle',
@@ -6947,7 +6542,10 @@ export const modelingMachine = setup({
 
     sketchSolveMode: {
       id: 'sketchSolveMode',
-      entry: ['clientToEngine cam sync direction'],
+      entry: [
+        'clientToEngine cam sync direction',
+        'disable rotate for sketch solve mode',
+      ],
       initial: 'active',
       states: {
         active: {
@@ -6966,40 +6564,13 @@ export const modelingMachine = setup({
             'equip tool': {
               actions: ['forward event to sketch solve if active'],
             },
+            'pick hovered tool': {
+              actions: ['forward event to sketch solve if active'],
+            },
             'unequip tool': {
               actions: ['forward event to sketch solve if active'],
             },
-            coincident: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Fixed: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Tangent: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Parallel: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Perpendicular: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            LinesEqualLength: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Vertical: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            Horizontal: {
-              actions: ['forward event to sketch solve if active'],
-            },
             Dimension: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            HorizontalDistance: {
-              actions: ['forward event to sketch solve if active'],
-            },
-            VerticalDistance: {
               actions: ['forward event to sketch solve if active'],
             },
             construction: {
@@ -7009,6 +6580,9 @@ export const modelingMachine = setup({
               actions: ['forward event to sketch solve if active'],
             },
             'delete selected': {
+              actions: ['forward event to sketch solve if active'],
+            },
+            'sketch source changed': {
               actions: ['forward event to sketch solve if active'],
             },
             'update sketch outcome': {
@@ -7043,12 +6617,32 @@ export const modelingMachine = setup({
             },
             onError: {
               target: '#Modeling.idle',
-              actions: ['reset sketch metadata'],
+              actions: ['toastError', 'reset sketch metadata'],
             },
           },
         },
       },
       description: `Actor defined in separate file`,
+    },
+
+    'Applying named view': {
+      invoke: {
+        src: 'namedViewAstMod',
+        id: 'namedViewAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Named View') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
     },
 
     'Applying extrude': {
@@ -7171,6 +6765,86 @@ export const modelingMachine = setup({
       },
     },
 
+    'Applying helical gear': {
+      invoke: {
+        src: 'helicalGearAstMod',
+        id: 'helicalGearAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Helical Gear') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying herringbone gear': {
+      invoke: {
+        src: 'herringboneGearAstMod',
+        id: 'herringboneGearAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Herringbone Gear') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying spur gear': {
+      invoke: {
+        src: 'spurGearAstMod',
+        id: 'spurGearAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Spur Gear') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying ring gear': {
+      invoke: {
+        src: 'ringGearAstMod',
+        id: 'ringGearAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Ring Gear') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
     'Applying shell': {
       invoke: {
         src: 'shellAstMod',
@@ -7240,7 +6914,6 @@ export const modelingMachine = setup({
           return {
             data: event.data,
             kclManager: context.kclManager,
-            engineCommandManager: context.engineCommandManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
@@ -7262,7 +6935,6 @@ export const modelingMachine = setup({
           return {
             data: event.data,
             kclManager: context.kclManager,
-            engineCommandManager: context.engineCommandManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
@@ -7305,7 +6977,10 @@ export const modelingMachine = setup({
           if (event.type !== 'Prompt-to-edit' || !event.data) {
             return {
               prompt: '',
-              selection: { graphSelections: [], otherSelections: [] },
+              selection: {
+                graphSelections: [],
+                otherSelections: [],
+              },
             }
           }
           return event.data
@@ -7424,6 +7099,27 @@ export const modelingMachine = setup({
       },
     },
 
+    'Applying Mirror 3D': {
+      invoke: {
+        src: 'mirror3DAstMod',
+        id: 'mirror3DAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Mirror 3D') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+            wasmInstance: context.wasmInstance,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
     'Applying clone': {
       invoke: {
         src: 'cloneAstMod',
@@ -7466,6 +7162,27 @@ export const modelingMachine = setup({
       },
     },
 
+    'Applying delete': {
+      invoke: {
+        src: 'deleteAstMod',
+        id: 'deleteAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'Delete') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+            wasmInstance: context.wasmInstance,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
     'Applying GDT Flatness': {
       invoke: {
         src: 'gdtFlatnessAstMod',
@@ -7486,12 +7203,292 @@ export const modelingMachine = setup({
       },
     },
 
+    'Applying GDT Straightness': {
+      invoke: {
+        src: 'gdtStraightnessAstMod',
+        id: 'gdtStraightnessAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Straightness') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Circularity': {
+      invoke: {
+        src: 'gdtCircularityAstMod',
+        id: 'gdtCircularityAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Circularity') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Cylindricity': {
+      invoke: {
+        src: 'gdtCylindricityAstMod',
+        id: 'gdtCylindricityAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Cylindricity') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
     'Applying GDT Datum': {
       invoke: {
         src: 'gdtDatumAstMod',
         id: 'gdtDatumAstMod',
         input: ({ event, context }) => {
           if (event.type !== 'GDT Datum') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Profile': {
+      invoke: {
+        src: 'gdtProfileAstMod',
+        id: 'gdtProfileAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Profile') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Position': {
+      invoke: {
+        src: 'gdtPositionAstMod',
+        id: 'gdtPositionAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Position') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Distance': {
+      invoke: {
+        src: 'gdtDistanceAstMod',
+        id: 'gdtDistanceAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Distance') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Perpendicularity': {
+      invoke: {
+        src: 'gdtPerpendicularityAstMod',
+        id: 'gdtPerpendicularityAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Perpendicularity') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Angularity': {
+      invoke: {
+        src: 'gdtAngularityAstMod',
+        id: 'gdtAngularityAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Angularity') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Concentricity': {
+      invoke: {
+        src: 'gdtConcentricityAstMod',
+        id: 'gdtConcentricityAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Concentricity') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Symmetry': {
+      invoke: {
+        src: 'gdtSymmetryAstMod',
+        id: 'gdtSymmetryAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Symmetry') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Runout': {
+      invoke: {
+        src: 'gdtRunoutAstMod',
+        id: 'gdtRunoutAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Runout') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Parallelism': {
+      invoke: {
+        src: 'gdtParallelismAstMod',
+        id: 'gdtParallelismAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Parallelism') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Annotation': {
+      invoke: {
+        src: 'gdtAnnotationAstMod',
+        id: 'gdtAnnotationAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Annotation') return undefined
+          return {
+            data: event.data,
+            kclManager: context.kclManager,
+            rustContext: context.rustContext,
+          }
+        },
+        onDone: ['idle'],
+        onError: {
+          target: 'idle',
+          actions: 'toastError',
+        },
+      },
+    },
+
+    'Applying GDT Note': {
+      invoke: {
+        src: 'gdtNoteAstMod',
+        id: 'gdtNoteAstMod',
+        input: ({ event, context }) => {
+          if (event.type !== 'GDT Note') return undefined
           return {
             data: event.data,
             kclManager: context.kclManager,
@@ -7554,12 +7551,44 @@ export const modelingMachine = setup({
         id: 'exportFromEngine',
         input: ({ event, context }) => {
           if (event.type !== 'Export') return undefined
+          const project = context.projectRef?.current
+          const currentFileName = context.kclManager.currentFileName ?? ''
+          // start with the file name by default, eg. "other.kcl"
+          let fileName = currentFileName
+          if (currentFileName === PROJECT_ENTRYPOINT && project) {
+            // currentFileName is "main.kcl"
+
+            const projectRelativePath = toProjectRelativePath(
+              project.path,
+              context.kclManager.path
+            )
+            if (projectRelativePath === PROJECT_ENTRYPOINT) {
+              // root "main.kcl" -> use project title or directory name
+              fileName = project.title?.trim() || project.name
+            } else if (!projectRelativePath.startsWith('../')) {
+              // "subfolder/main.kcl" -> export as "subfolder.gltf" (in case gltf format)
+              fileName =
+                webSafePathSplit(projectRelativePath).at(-2) || currentFileName
+            }
+          }
+          fileName = fileName.replace(/\.kcl$/i, '') // remove trailing .kcl
+          fileName = sanitizeProjectName(fileName, 'output') // remove slash, backslash
+          let extension: string = event.data.type
+
+          if (event.data.type === 'gltf' && event.data.storage === 'binary') {
+            extension = 'glb'
+          } else if (event.data.type === 'rhino') {
+            extension = '3dm'
+          }
+
+          fileName += `.${extension}` // add file extension
+
           return {
             data: event.data,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             defaultUnit: context.store.defaultUnit,
-            fileName: context.fileName,
+            fileName,
           }
         },
         onDone: ['idle'],
@@ -7720,6 +7749,8 @@ export const modelingMachine = setup({
               // Pipe the plane/face data from the actor into context
               sketchSolveInit: output?.plane ?? null,
               sketchSolveId: output?.sketchSolveId ?? undefined,
+              initialSceneGraphDelta:
+                output?.initialSceneGraphDelta ?? dummyInitSketchGraphDelta,
             }
           }),
         },
@@ -7729,13 +7760,47 @@ export const modelingMachine = setup({
         },
         input: ({ event, context }) => {
           if (event.type !== 'Select sketch solve plane') return undefined
+          const graphFaceSelection =
+            context.selectionRanges.graphSelections.find(
+              (candidate) =>
+                candidate.engineEntityId === event.data ||
+                (candidate.entityRef?.type === 'face' &&
+                  candidate.entityRef.face_id === event.data)
+            )
+          const graphFaceTopology = graphFaceSelection
+            ? getEngineTopologyFallbackNormalized(graphFaceSelection)
+            : null
+          let primitiveFaceReference: EnginePrimitiveSelection | undefined
+          if (
+            graphFaceSelection?.entityRef?.type === 'face' &&
+            graphFaceTopology
+          ) {
+            primitiveFaceReference = {
+              type: 'enginePrimitive',
+              entityId:
+                graphFaceSelection.engineEntityId ??
+                graphFaceSelection.entityRef.face_id,
+              parentEntityId: graphFaceTopology.parentId,
+              primitiveIndex: graphFaceTopology.primitiveIndex,
+              primitiveType: 'face',
+            }
+          } else {
+            // Legacy selections store untagged generated faces separately.
+            primitiveFaceReference =
+              context.selectionRanges.otherSelections.find(
+                (selection): selection is EnginePrimitiveSelection =>
+                  isEnginePrimitiveSelection(selection) &&
+                  selection.entityId === event.data &&
+                  selection.primitiveType === 'face'
+              )
+          }
           return {
             artifactOrPlaneId: event.data,
+            primitiveFaceSelection: primitiveFaceReference,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             engineCommandManager: context.engineCommandManager,
             wasmInstance: context.wasmInstance,
-            defaultUnit: context.store.defaultUnit,
             projectRef: context.projectRef,
           }
         },
@@ -7746,17 +7811,34 @@ export const modelingMachine = setup({
       invoke: {
         src: 'animate-to-existing-sketch-solve',
         input: ({ event, context }) => {
+          if (event.type === 'Edit sketch solve') {
+            return {
+              artifactId: event.data.artifactId,
+              kclManager: context.kclManager,
+              rustContext: context.rustContext,
+              engineCommandManager: context.engineCommandManager,
+              projectRef: context.projectRef,
+            }
+          }
           if (event.type === 'Enter sketch') {
             // Get artifact ID from selection
-            const artifact =
-              context.selectionRanges.graphSelections[0]?.artifact
-            if (artifact?.type === 'sketchBlock' && artifact.id) {
+            const firstResolved = context.selectionRanges.graphSelections[0]
+              ? resolveToCodeRef(
+                  context.selectionRanges.graphSelections[0],
+                  context.kclManager.artifactGraph
+                )
+              : null
+            const artifact = firstResolved?.artifact
+            const sketchBlock = getSketchBlockForArtifact(
+              artifact,
+              context.kclManager.artifactGraph
+            )
+            if (sketchBlock?.id) {
               return {
-                artifactId: artifact.id,
+                artifactId: sketchBlock.id,
                 kclManager: context.kclManager,
                 rustContext: context.rustContext,
                 engineCommandManager: context.engineCommandManager,
-                defaultUnit: context.store.defaultUnit,
                 projectRef: context.projectRef,
               }
             }
@@ -7790,7 +7872,6 @@ export const modelingMachine = setup({
       // maybe cancel needs to have a guard for if else logic?
       actions: [
         'reset sketch metadata',
-        'enable copilot',
         ({ context }) => {
           context.kclManager.sceneInfra.stop()
         },

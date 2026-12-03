@@ -1,76 +1,77 @@
-import isEqual from 'react-fast-compare'
-import type { ArtifactGraph } from '@src/lang/wasm'
-import { LayoutType } from '@src/lib/layout/types'
-import type { SettingsType } from '@src/lib/settings/initialSettings'
-import type {
-  SplitLayout as SplitLayoutType,
-  PaneLayout as PaneLayoutType,
-  Closeable,
-  Direction,
-  Layout,
-  PaneChild,
-  Action,
-  Side,
-  AreaTypeDefinition,
-  ActionTypeDefinition,
-  ActionType,
-} from '@src/lib/layout/types'
-import { AreaType } from '@src/lib/layout/types'
-import type { ImperativePanelGroupHandle } from 'react-resizable-panels'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
-import { CustomIcon } from '@src/components/CustomIcon'
 import { Switch } from '@headlessui/react'
-import {
-  createContext,
-  Fragment,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  memo,
-} from 'react'
-import {
-  getOppositeSide,
-  getOppositionDirection,
-  logicalSideToTooltipPosition,
-  sideToSplitDirection,
-  sideToReactCss,
-  sideToTailwindLayoutDirection,
-  sideToTailwindTabDirection,
-  findAndUpdateSplitSizes,
-  findAndReplaceLayoutChildNode,
-  shouldEnableResizeHandle,
-  orientationToReactCss,
-  sideToOrientation,
-  orientationToDirection,
-  togglePaneLayoutNode,
-  saveLayout,
-  shouldDisableFlex,
-  defaultLayout,
-  isCollapsedPaneLayout,
-} from '@src/lib/layout/utils'
-import type {
-  IUpdateNodeSizes,
-  IReplaceLayoutChildNode,
-  ITogglePane,
-} from '@src/lib/layout/utils'
-import Tooltip from '@src/components/Tooltip'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   ContextMenu,
   ContextMenuDivider,
   ContextMenuItem,
   type ContextMenuProps,
 } from '@src/components/ContextMenu'
-import { isArray } from '@src/lib/utils'
-import { useHotkeys } from 'react-hotkeys-hook'
-import { hotkeyDisplay } from '@src/lib/hotkeys'
+import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
+import type { ArtifactGraph } from '@src/lang/wasm'
+import { hotkeyDisplay } from '@src/lib/hotkeys'
+import { LayoutType } from '@src/lib/layout/types'
+import type {
+  Action,
+  ActionLibrary,
+  ActionTypeDefinition,
+  AreaLibrary,
+  AreaTypeDefinition,
+  Closeable,
+  Direction,
+  Layout,
+  PaneChild,
+  PaneLayout as PaneLayoutType,
+  Side,
+  SplitLayout as SplitLayoutType,
+  PaneOpenBehavior,
+} from '@src/lib/layout/types'
+import {
+  defaultLayout,
+  findAndReplaceLayoutChildNode,
+  findAndUpdateSplitSizes,
+  getOppositeSide,
+  getOppositionDirection,
+  isCollapsedPaneLayout,
+  logicalSideToTooltipPosition,
+  orientationToDirection,
+  orientationToReactCss,
+  shouldDisableFlex,
+  shouldEnableResizeHandle,
+  sideToOrientation,
+  sideToReactCss,
+  sideToSplitDirection,
+  sideToTailwindLayoutDirection,
+  sideToTailwindTabDirection,
+  togglePaneLayoutNode,
+} from '@src/lib/layout/utils'
+import type {
+  IReplaceLayoutChildNode,
+  ITogglePane,
+  IUpdateNodeSizes,
+} from '@src/lib/layout/utils'
+import type { SettingsType } from '@src/lib/settings/initialSettings'
+import { isArray } from '@src/lib/utils'
+import {
+  Fragment,
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import isEqual from 'react-fast-compare'
+import { useHotkeys } from 'react-hotkeys-hook'
+import type { ImperativePanelGroupHandle } from 'react-resizable-panels'
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 
 type WithoutRootLayout<T> = Omit<T, 'rootLayout'>
 interface LayoutState {
-  areaLibrary: Record<AreaType, AreaTypeDefinition>
-  actionLibrary: Record<ActionType, ActionTypeDefinition>
+  areaLibrary: AreaLibrary
+  actionLibrary: ActionLibrary
   updateSplitSizes: (props: WithoutRootLayout<IUpdateNodeSizes>) => void
   replaceLayoutNode: (props: WithoutRootLayout<IReplaceLayoutChildNode>) => void
   togglePane: (props: WithoutRootLayout<ITogglePane>) => void
@@ -78,26 +79,18 @@ interface LayoutState {
   enableContextMenus: boolean
 }
 
-const nullAreaLibrary = Object.fromEntries(
-  Object.values(AreaType).map((type) => [
-    type,
-    {
-      hide: () => false,
-      Component: () => <></>,
-    } satisfies AreaTypeDefinition,
-  ])
-  // TS is so annoying, I've held its hand the entire way to this type inference but Object.fromEntries widens the key to string
-) as unknown as Record<AreaType, AreaTypeDefinition>
+const missingAreaDefinition = {
+  hide: () => false,
+  Component: () => <></>,
+} satisfies AreaTypeDefinition
 
-const nullActionLibrary = Object.fromEntries(
-  Object.values(AreaType).map((type) => [
-    type,
-    {
-      execute: () => {},
-    } satisfies ActionTypeDefinition,
-  ])
-  // TS is so annoying, I've held its hand the entire way to this type inference but Object.fromEntries widens the key to string
-) as unknown as Record<ActionType, ActionTypeDefinition>
+const missingActionDefinition = {
+  execute: () => {},
+  useHidden: () => true,
+} satisfies ActionTypeDefinition
+
+const nullAreaLibrary: AreaLibrary = {}
+const nullActionLibrary: ActionLibrary = {}
 
 const LayoutStateContext = createContext<LayoutState>({
   areaLibrary: nullAreaLibrary,
@@ -118,7 +111,8 @@ interface LayoutRootNodeProps {
   getLayout: () => Layout | undefined
   setLayout: (layout: Layout) => void
   // Values that affect the layout (pane buttons, menus, etc).
-  showDebugPanel: SettingsType['app']['showDebugPanel']['current']
+  paneOpenBehavior?: PaneOpenBehavior
+  showDebugPanel: SettingsType['debug']['showPanel']['current']
   notifications: boolean[]
   artifactGraph: ArtifactGraph
   layoutName?: string
@@ -134,13 +128,10 @@ export const LayoutRootNode = memo(
     getLayout,
     setLayout,
     showDebugPanel,
-    layoutName = 'default',
+    paneOpenBehavior = 'multiple',
     enableContextMenus = false,
   }: LayoutRootNodeProps) {
     const getLayoutWithFallback = () => getLayout() || defaultLayout
-    useEffect(() => {
-      saveLayout({ layout, layoutName })
-    }, [layout, layoutName])
 
     function updateSplitSizes(props: WithoutRootLayout<IUpdateNodeSizes>) {
       const rootLayout = getLayoutWithFallback()
@@ -169,6 +160,7 @@ export const LayoutRootNode = memo(
       setLayout(
         togglePaneLayoutNode({
           rootLayout: structuredClone(rootLayout),
+          paneOpenBehavior,
           ...props,
         })
       )
@@ -192,6 +184,7 @@ export const LayoutRootNode = memo(
         actionLibrary,
         togglePane,
         showDebugPanel,
+        paneOpenBehavior,
       ]
     )
 
@@ -203,6 +196,8 @@ export const LayoutRootNode = memo(
   },
   (oldProps, newProps) =>
     isEqual(oldProps.layout, newProps.layout) &&
+    oldProps.areaLibrary === newProps.areaLibrary &&
+    oldProps.actionLibrary === newProps.actionLibrary &&
     oldProps.enableContextMenus === newProps.enableContextMenus &&
     oldProps.showDebugPanel === newProps.showDebugPanel &&
     isEqual(oldProps.notifications, newProps.notifications) &&
@@ -229,8 +224,10 @@ function LayoutNode({
       )
     case LayoutType.Panes:
       return <PaneLayout layout={layout} key={`node-${layout.id}`} />
+    case LayoutType.Simple:
     default: {
-      const { Component, ...props } = areaLibrary[layout.areaType]
+      const { Component, ...props } =
+        areaLibrary[layout.areaType] ?? missingAreaDefinition
       return <Component areaConfig={props} layout={layout} onClose={onClose} />
     }
   }
@@ -242,7 +239,10 @@ function LayoutNode({
 function SplitLayout({
   layout,
   onClose,
-}: { layout: SplitLayoutType; onClose?: (id: string) => void }) {
+}: {
+  layout: SplitLayoutType
+  onClose?: (id: string) => void
+}) {
   return (
     <SplitLayoutContents
       direction={orientationToDirection(layout.orientation)}
@@ -370,8 +370,13 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
     useLayoutState()
   const paneBarRef = useRef<HTMLUListElement>(null)
   const barBorderWidthProp = `border${orientationToReactCss(sideToOrientation(layout.side))}Width`
-  const shouldHide = (l: PaneChild) =>
-    l.type === LayoutType.Simple && areaLibrary[l.areaType]?.hide()
+  const shouldHide = (l: PaneChild) => {
+    if (l.type !== LayoutType.Simple) {
+      return false
+    }
+    const areaType = areaLibrary[l.areaType]
+    return areaType === undefined || areaType.hide()
+  }
   const activePanes = layout.activeIndices
     .map((itemIndex) => ({
       activeIndex: itemIndex,
@@ -400,7 +405,7 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
 
   return (
     <div
-      className={`flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
+      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
     >
       <ul
         ref={paneBarRef}
@@ -505,6 +510,7 @@ function PaneButton({
   const isActiveIndex = parentActiveIndices.indexOf(childIndex) >= 0
   const resolvedAreaType =
     pane.type === LayoutType.Simple ? areaLibrary[pane.areaType] : undefined
+  const icon = resolvedAreaType?.icon ?? pane.icon
   useHotkeys(
     resolvedAreaType?.shortcut || '',
     () => {
@@ -532,7 +538,11 @@ function PaneButton({
         style={{ [buttonBorderWidthProp]: '2px' }}
         data-testid={`${pane.id}-pane-button`}
       >
-        <CustomIcon name={pane.icon} className="w-5 h-5" aria-hidden />
+        <CustomIcon
+          name={icon}
+          className={`w-5 h-5 ${icon === 'loading' ? 'animate-spin' : ''}`}
+          aria-hidden
+        />
         <span className="sr-only">{pane.label}</span>
       </Switch>
       <Tooltip
@@ -570,7 +580,7 @@ function NotificationBadge({ pane }: { pane: PaneChild }) {
     <p
       id={`${pane.id}-badge`}
       className={
-        'absolute m-0 p-0 top-0 right-0 min-w-3 h-3 flex items-center justify-center text-[10px] font-semibold text-white bg-primary hue-rotate-90 rounded-bl border border-chalkboard-10 dark:border-chalkboard-80 z-50 hover:cursor-pointer hover:scale-[2] transition-transform duration-200'
+        'absolute m-0 p-0 top-0 right-0 min-w-3 h-3 flex items-center justify-center text-[10px] font-semibold text-white bg-primary hue-rotate-90 rounded-bl border border-chalkboard-10 dark:border-chalkboard-80 z-50 hover:cursor-pointer hover:scale-[2]'
       }
       onClick={onClick}
       title={
@@ -596,10 +606,39 @@ function NotificationBadge({ pane }: { pane: PaneChild }) {
 
 function ActionButton({ action, side }: { action: Action; side: Side }) {
   const { actionLibrary } = useLayoutState()
+  const resolvedAction =
+    actionLibrary[action.actionType] ?? missingActionDefinition
+  const resolvedActionState =
+    resolvedAction === missingActionDefinition ? 'missing' : 'active'
+
+  return (
+    <ResolvedActionButton
+      key={`${action.actionType}-${resolvedActionState}`}
+      action={action}
+      side={side}
+      resolvedAction={resolvedAction}
+    />
+  )
+}
+
+function ResolvedActionButton({
+  action,
+  side,
+  resolvedAction,
+}: {
+  action: Action
+  side: Side
+  resolvedAction: ActionTypeDefinition
+}) {
+  useSignals()
   const platform = usePlatform()
-  const resolvedAction = actionLibrary[action.actionType]
   const disabledReason = resolvedAction.useDisabled?.()
   const hidden = resolvedAction.useHidden?.()
+  const label = resolvedAction.label ?? action.label
+  const shortcutLabel = hotkeyDisplay(
+    resolvedAction.shortcutKeystrokes ?? resolvedAction.shortcut,
+    platform
+  )
   useHotkeys(resolvedAction.shortcut || '', () => resolvedAction.execute(), {
     scopes: ['modeling'],
     enabled: !!resolvedAction.shortcut?.length,
@@ -622,8 +661,12 @@ function ActionButton({ action, side }: { action: Action; side: Side }) {
           onClick={() => resolvedAction.execute()}
           data-testid={`${action.id}-pane-button`}
         >
-          <CustomIcon name={action.icon} className="w-5 h-5" aria-hidden />
-          <span className="sr-only">{action.label}</span>
+          <CustomIcon
+            name={resolvedAction.icon ?? action.icon}
+            className="w-5 h-5"
+            aria-hidden
+          />
+          <span className="sr-only">{label}</span>
         </button>
         <Tooltip
           id={`tooltip-${action.id}`}
@@ -638,11 +681,9 @@ function ActionButton({ action, side }: { action: Action; side: Side }) {
           hoverOnly
         >
           <div className="flex items-center gap-4">
-            <span className="flex-1">{action.label}</span>
-            {resolvedAction?.shortcut ? (
-              <kbd className="hotkey text-xs capitalize">
-                {hotkeyDisplay(resolvedAction.shortcut, platform)}
-              </kbd>
+            <span className="flex-1">{label}</span>
+            {shortcutLabel ? (
+              <kbd className="hotkey text-xs capitalize">{shortcutLabel}</kbd>
             ) : null}
           </div>
           {disabledReason !== undefined && (

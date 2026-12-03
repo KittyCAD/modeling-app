@@ -1,21 +1,26 @@
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
+  type FileExplorerDropData,
   type FileExplorerEntry,
   type FileExplorerRender,
   type FileExplorerRow,
   type FileExplorerRowContextMenuProps,
-  type FileExplorerDropData,
+  isExternalFileDrag,
   isRowFake,
   shouldDroppedEntryBeMoved,
-  isExternalFileDrag,
 } from '@src/components/Explorer/utils'
-import { DeleteConfirmationDialog } from '@src/components/ProjectCard/DeleteProjectDialog'
+import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
+import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
+import fsZds from '@src/lib/fs-zds'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
-import type { Dispatch } from 'react'
+import type {
+  ProjectExplorerRowContextMenuItem,
+  ProjectExplorerRowContextMenuItemContext,
+} from '@src/registry/contracts/projectExplorer'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import fsZds from '@src/lib/fs-zds'
 
 export const StatusDot = () => {
   return <span className="text-primary hue-rotate-90">•</span>
@@ -66,18 +71,28 @@ export const FileExplorer = ({
   selectedRow,
   contextMenuRow,
   isRenaming,
+  isDeleting,
   isCopying,
+  isInteractionDisabled,
   isExternalDragOver,
   highlightedEntry,
+  rowContextMenuItems = [],
+  rowContextMenuContext,
+  onDeleteEnd,
   onExternalDragOverRow,
 }: {
   rowsToRender: FileExplorerRow[]
   selectedRow: FileExplorerEntry | null
   contextMenuRow: FileExplorerEntry | null
   isRenaming: boolean
+  isDeleting: boolean
   isCopying: boolean
+  isInteractionDisabled: boolean
   isExternalDragOver?: boolean
   highlightedEntry?: FileExplorerEntry | null
+  rowContextMenuItems?: readonly ProjectExplorerRowContextMenuItem[]
+  rowContextMenuContext?: Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
+  onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
   return (
@@ -102,9 +117,14 @@ export const FileExplorer = ({
             selectedRow={selectedRow}
             contextMenuRow={contextMenuRow}
             isRenaming={isRenaming}
+            isDeleting={isDeleting}
             isCopying={isCopying}
+            isInteractionDisabled={isInteractionDisabled}
             isExternalDragHighlighted={isHighlighted}
             isExternalDragOver={isExternalDragOver}
+            rowContextMenuItems={rowContextMenuItems}
+            rowContextMenuContext={rowContextMenuContext}
+            onDeleteEnd={onDeleteEnd}
             onExternalDragOverRow={onExternalDragOverRow}
           />
         )
@@ -118,6 +138,7 @@ export const FileExplorer = ({
  */
 function FileExplorerRowContextMenu({
   itemRef,
+  row,
   onRename,
   onDelete,
   onCopy,
@@ -125,12 +146,48 @@ function FileExplorerRowContextMenu({
   callback,
   onPaste,
   isCopying,
+  rowContextMenuItems,
+  rowContextMenuContext,
 }: FileExplorerRowContextMenuProps) {
+  const extensionItems = rowContextMenuItems.flatMap((item) => {
+    const context = { ...rowContextMenuContext, row }
+    if (item.isVisible && !item.isVisible(context)) {
+      return []
+    }
+
+    const disabled =
+      typeof item.disabled === 'function'
+        ? item.disabled(context)
+        : item.disabled
+
+    return [
+      <ContextMenuItem
+        key={item.id}
+        data-testid={item.dataTestId}
+        disabled={disabled}
+        onClick={() => item.onSelect(context)}
+      >
+        {item.label}
+      </ContextMenuItem>,
+    ]
+  })
+
   return (
     <ContextMenu
       menuTargetElement={itemRef}
       callback={callback}
       items={[
+        ...(row.isFolder && !row.isFake
+          ? [
+              <ContextMenuItem
+                key="create-file"
+                data-testid="context-menu-create-file"
+                onClick={row.onCreateFile}
+              >
+                Create new file
+              </ContextMenuItem>,
+            ]
+          : []),
         <ContextMenuItem data-testid="context-menu-rename" onClick={onRename}>
           Rename
         </ContextMenuItem>,
@@ -153,6 +210,7 @@ function FileExplorerRowContextMenu({
         >
           Open in new window
         </ContextMenuItem>,
+        ...extensionItems,
       ]}
     />
   )
@@ -166,6 +224,22 @@ function RenameForm({
   onSubmit: SubmitByPressOrBlur
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || !inputRef.current) {
+        return
+      }
+
+      inputRef.current.focus()
+      inputRef.current.select()
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function handleRenameSubmit(e: NonNullable<MaybePressOrBlur>) {
     if ('key' in e && e.key !== 'Enter') {
@@ -193,18 +267,19 @@ function RenameForm({
   }
   const formattedPlaceHolder = isRowFake(row) ? '' : row.name
   return (
-    <form onKeyUp={handleRenameSubmit}>
+    <form {...noAutofillFormProps} onKeyUp={handleRenameSubmit}>
       <label>
         <span className="sr-only">Rename file</span>
         <input
+          {...noAutofillInputProps}
           data-testid="file-rename-field"
           ref={inputRef}
           type="text"
-          autoFocus
-          autoCapitalize="off"
-          autoCorrect="off"
+          defaultValue={formattedPlaceHolder}
           placeholder={formattedPlaceHolder}
           className="p-1 overflow-hidden whitespace-nowrap text-ellipsis py-1 bg-transparent outline outline-primary -outline-offset-4 text-chalkboard-100 placeholder:text-chalkboard-70 dark:text-chalkboard-10 dark:placeholder:text-chalkboard-50 focus:ring-0"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={handleKeyDown}
           onBlur={onSubmit}
         />
@@ -218,27 +293,27 @@ function RenameForm({
 
 function DeleteFileTreeItemDialog({
   row,
-  setIsOpen,
+  onDismiss,
 }: {
   row: FileExplorerRender
-  setIsOpen: Dispatch<React.SetStateAction<boolean>>
+  onDismiss: () => void
 }) {
   return (
     <DeleteConfirmationDialog
       title={`Delete ${row.isFolder ? 'folder' : 'file'}`}
-      onDismiss={() => setIsOpen(false)}
+      onDismiss={onDismiss}
       onConfirm={() => {
         row.onDelete()
-        setIsOpen(false)
+        onDismiss()
       }}
     >
       <p className="my-4">
-        This will permanently delete "{row.name || 'this file'}"
+        This will delete "{row.name || 'this file'}"
         {row.children !== null ? ' and all of its contents. ' : '. '}
       </p>
       <p className="my-4">
         Are you sure you want to delete "{row.name || 'this file'}
-        "? This action cannot be undone.
+        "? You can undo this deletion.
       </p>
     </DeleteConfirmationDialog>
   )
@@ -253,71 +328,44 @@ export const FileExplorerRowElement = ({
   selectedRow,
   contextMenuRow,
   isRenaming,
+  isDeleting,
   isCopying,
+  isInteractionDisabled,
   isExternalDragHighlighted,
   isExternalDragOver,
+  rowContextMenuItems,
+  rowContextMenuContext,
+  onDeleteEnd,
   onExternalDragOverRow,
 }: {
   row: FileExplorerRender
   selectedRow: FileExplorerEntry | null
   contextMenuRow: FileExplorerEntry | null
   isRenaming: boolean
+  isDeleting: boolean
   isCopying: boolean
+  isInteractionDisabled: boolean
   isExternalDragHighlighted?: boolean
   isExternalDragOver?: boolean
+  rowContextMenuItems: readonly ProjectExplorerRowContextMenuItem[]
+  rowContextMenuContext?: Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
+  onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
-  const dragPreviewId = `drag-preview-${row.name}`
-  // Adds a preview element that is a pill-shaped element with the row's name
-  const createDragPreviewElem = useCallback(() => {
-    if (!window) {
-      return
-    }
-    const elem = window.document.createElement('div')
-    elem.id = dragPreviewId
-    elem.classList.add(
-      'text-xs',
-      'py-1',
-      'px-2',
-      'rounded-full',
-      'border-primary',
-      'border',
-      'bg-default'
-    )
-    elem.style.position = 'fixed'
-    elem.style.top = '-1000px'
-    elem.innerText = row.name
-    document.body.appendChild(elem)
-    return elem
-  }, [row.name, dragPreviewId])
+  const dragPreviewId = `drag-preview-${row.key}`
 
   // Removes the drag preview element from the DOM
   const removeDragPreviewElem = useCallback(() => {
-    if (!window) {
-      return
-    }
-    const dragPreviewElem = window.document.getElementById(dragPreviewId)
-    if (dragPreviewElem) {
-      document.body.removeChild(dragPreviewElem)
-    }
+    removeDragPreviewElement(dragPreviewId)
   }, [dragPreviewId])
 
-  const delayRef = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const delayedRowOpen = useCallback(
-    (timeout: number) => {
-      const handler = () => row.onOpen()
-      delayRef.current = setTimeout(handler, timeout)
-    },
-    [row]
-  )
+  const openingRowRef = useRef<string | null>(null)
 
   // Clean up any missed drag preview elements
   useEffect(() => {
     return () => {
       removeDragPreviewElem()
-      if (delayRef.current) {
-        clearTimeout(delayRef.current)
-      }
+      openingRowRef.current = null
     }
   }, [removeDragPreviewElem])
 
@@ -327,6 +375,7 @@ export const FileExplorerRowElement = ({
   const isIndexActive = row.domIndex === row.activeIndex
   const isContextMenuRow = contextMenuRow?.key === row.key
   const isMyRowRenaming = isContextMenuRow && isRenaming
+  const isMyRowDeleting = isContextMenuRow && isDeleting
   const [isConfirmingDelete, setIsConfirmingDelete] = useState<boolean>(false)
 
   const outlineCSS =
@@ -338,18 +387,25 @@ export const FileExplorerRowElement = ({
   const externalHighlightCSS = isExternalDragHighlighted
     ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/10'
     : ''
+  const interactionCSS = isInteractionDisabled
+    ? 'cursor-wait opacity-70'
+    : 'cursor-pointer hover:outline hover:outline-1 hover:bg-gray-300/50'
+  const handleDeleteDismiss = useCallback(() => {
+    setIsConfirmingDelete(false)
+    onDeleteEnd()
+  }, [onDeleteEnd])
 
-  // Complaining about role="treeitem" focus but it is reimplemented aria labels
-  /* eslint-disable */
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- The tree owner implements keyboard focus with its active row index.
     <div
       ref={rowElementRef}
       role="treeitem"
       data-testid="file-tree-item"
-      className={`h-5 flex flex-row items-center text-xs cursor-pointer -outline-offset-1 ${outlineCSS} hover:outline hover:outline-1 hover:bg-gray-300/50 ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS} transition-all duration-100`}
+      className={`h-5 flex flex-row items-center text-xs -outline-offset-1 ${outlineCSS} ${interactionCSS} ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS}`}
       data-index={row.domIndex}
       data-last-element={row.domIndex === row.domLength - 1}
       data-parity={row.domIndex % 2 === 0}
+      aria-disabled={isInteractionDisabled}
       aria-setsize={row.setSize}
       aria-posinset={row.positionInSet}
       aria-label={row.name}
@@ -357,10 +413,27 @@ export const FileExplorerRowElement = ({
       aria-level={row.level + 1}
       aria-expanded={row.isFolder && row.isOpen}
       onClick={() => {
+        if (isInteractionDisabled) {
+          return
+        }
         row.onClick(row.domIndex)
       }}
-      draggable="true"
+      onDoubleClick={
+        row.onDoubleClick
+          ? (event) => {
+              if (isInteractionDisabled) {
+                return
+              }
+              event.preventDefault()
+              row.onDoubleClick?.(row.domIndex)
+            }
+          : undefined
+      }
+      draggable={!isInteractionDisabled}
       onDragOver={(event) => {
+        if (isInteractionDisabled) {
+          return
+        }
         event.preventDefault()
 
         if (isExternalFileDrag(event)) {
@@ -372,15 +445,32 @@ export const FileExplorerRowElement = ({
           }
         } else {
           // Handle internal drag (reordering files)
-          if (!row.isOpen && row.isFolder && !delayRef.current) {
-            delayedRowOpen(400)
+          if (
+            !row.isOpen &&
+            row.isFolder &&
+            openingRowRef.current !== row.key
+          ) {
+            // Native dragover repeats before React publishes the opened row.
+            // Opening is a toggle, so the current gesture must issue it once.
+            openingRowRef.current = row.key
+            row.onOpen()
           }
           event.dataTransfer.dropEffect = 'move'
           event.currentTarget.classList.add('bg-primary/10')
         }
       }}
       onDragLeave={(event) => {
+        if (isInteractionDisabled) {
+          return
+        }
         event.preventDefault()
+
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        ) {
+          return
+        }
 
         if (isExternalFileDrag(event)) {
           return
@@ -388,12 +478,13 @@ export const FileExplorerRowElement = ({
 
         // Handle internal drag (existing behavior)
         event.currentTarget.classList.remove('bg-primary/10')
-        if (delayRef.current) {
-          clearTimeout(delayRef.current)
-          delayRef.current = undefined
-        }
+        openingRowRef.current = null
       }}
       onDragStart={(event) => {
+        if (isInteractionDisabled) {
+          event.preventDefault()
+          return
+        }
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(
           'json',
@@ -404,15 +495,20 @@ export const FileExplorerRowElement = ({
             parentPath: row.parentPath,
           } satisfies FileExplorerDropData)
         )
-        const previewElem = createDragPreviewElem()
-        if (previewElem) {
-          event.dataTransfer.setDragImage(previewElem, 0, 0)
-        }
+        setDragPreview(event.dataTransfer, {
+          id: dragPreviewId,
+          text: row.name,
+        })
       }}
       onDragEnd={() => {
+        openingRowRef.current = null
         removeDragPreviewElem()
       }}
       onDrop={(event) => {
+        openingRowRef.current = null
+        if (isInteractionDisabled) {
+          return
+        }
         event.preventDefault()
 
         if (isExternalFileDrag(event)) {
@@ -425,9 +521,8 @@ export const FileExplorerRowElement = ({
         try {
           droppedData = JSON.parse(event.dataTransfer.getData('json'))
           if (!('name' in droppedData) || !('path' in droppedData)) {
-            throw new Error(
-              'malformed drop data: ' + JSON.stringify(droppedData)
-            )
+            console.error('malformed drop data: ' + JSON.stringify(droppedData))
+            return
           }
         } catch (e) {
           console.error('invalid JSON in drop event', e)
@@ -462,31 +557,36 @@ export const FileExplorerRowElement = ({
       )}
       <div className="ml-auto">{row.status}</div>
       <div style={{ width: '0.25rem' }}></div>
-      {isConfirmingDelete && (
-        <DeleteFileTreeItemDialog row={row} setIsOpen={setIsConfirmingDelete} />
+      {(isConfirmingDelete || isMyRowDeleting) && (
+        <DeleteFileTreeItemDialog row={row} onDismiss={handleDeleteDismiss} />
       )}
-      <FileExplorerRowContextMenu
-        itemRef={rowElementRef}
-        onRename={() => {
-          row.onRenameStart()
-        }}
-        onDelete={() => {
-          setIsConfirmingDelete(true)
-        }}
-        onOpenInNewWindow={() => {
-          row.onOpenInNewWindow()
-        }}
-        onCopy={() => {
-          row.onCopy()
-        }}
-        callback={() => {
-          row.onContextMenuOpen(row.domIndex)
-        }}
-        onPaste={() => {
-          row.onPaste()
-        }}
-        isCopying={isCopying}
-      />
+      {!isInteractionDisabled && (
+        <FileExplorerRowContextMenu
+          itemRef={rowElementRef}
+          row={row}
+          onRename={() => {
+            row.onRenameStart()
+          }}
+          onDelete={() => {
+            setIsConfirmingDelete(true)
+          }}
+          onOpenInNewWindow={() => {
+            row.onOpenInNewWindow()
+          }}
+          onCopy={() => {
+            row.onCopy()
+          }}
+          callback={() => {
+            row.onContextMenuOpen(row.domIndex)
+          }}
+          onPaste={() => {
+            row.onPaste()
+          }}
+          isCopying={isCopying}
+          rowContextMenuItems={rowContextMenuItems}
+          rowContextMenuContext={rowContextMenuContext}
+        />
+      )}
     </div>
   )
 }

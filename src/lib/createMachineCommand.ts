@@ -27,8 +27,11 @@ interface CreateMachineCommandProps<
   send: Function
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
+  getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+  defaultScopes: Command['scopes']
   onCancel?: () => void
   forceDisable?: boolean
+  showExperimentalCommands?: boolean
 }
 
 // Creates a command with subcommands, ready for use in the CommandBar component,
@@ -43,8 +46,11 @@ export function createMachineCommand<
   send,
   actor,
   commandBarConfig,
+  getDefaultDescription,
+  defaultScopes,
   onCancel,
   forceDisable = false,
+  showExperimentalCommands = false,
 }: CreateMachineCommandProps<T, S>):
   | Command<T, typeof type, S[typeof type]>
   | Command<T, typeof type, S[typeof type]>[]
@@ -71,12 +77,17 @@ export function createMachineCommand<
           send,
           actor,
           commandBarConfig: recursiveCommandBarConfig,
+          getDefaultDescription,
+          defaultScopes,
           onCancel,
           forceDisable,
+          showExperimentalCommands,
         })
       })
       .filter((c) => c !== null) as Command<T, typeof type, S[typeof type]>[]
   }
+
+  if (commandConfig.available?.(state.context) === false) return null
 
   // Hide commands based on platform or development status by returning `null`
   // so the consumer can filter them out
@@ -89,6 +100,7 @@ export function createMachineCommand<
     const { status } = commandConfig
     if (status === 'inactive') return null
     if (status === 'development' && !IS_STAGING_OR_DEBUG) return null
+    if (status === 'experimental' && !showExperimentalCommands) return null
   }
 
   const icon = ('icon' in commandConfig && commandConfig.icon) || undefined
@@ -97,7 +109,8 @@ export function createMachineCommand<
     name: type,
     groupId,
     icon,
-    description: commandConfig.description,
+    description: commandConfig.description ?? getDefaultDescription?.(type),
+    scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
     machineActor: actor,
     onSubmit: (data?: S[typeof type]) => {
@@ -108,10 +121,16 @@ export function createMachineCommand<
       }
     },
     disabled: forceDisable,
+    forceCommandBar: commandConfig.forceCommandBar,
   }
 
   if (commandConfig.args) {
-    const newArgs = buildCommandArguments(state, commandConfig.args, actor)
+    const newArgs = buildCommandArguments(
+      state,
+      commandConfig.args,
+      actor,
+      showExperimentalCommands
+    )
 
     command.args = newArgs
   }
@@ -146,13 +165,20 @@ function buildCommandArguments<
 >(
   state: StateFrom<T>,
   args: CommandConfig<T, CommandName, S>['args'],
-  machineActor: Actor<T>
+  machineActor: Actor<T>,
+  showExperimentalCommands: boolean
 ): NonNullable<Command<T, CommandName, S>['args']> {
   const newArgs = {} as NonNullable<Command<T, CommandName, S>['args']>
 
   for (const arg in args) {
     const argConfig = args[arg] as CommandArgumentConfig<S[typeof arg], T>
-    const newArg = buildCommandArgument(argConfig, state.context, machineActor)
+    if (argConfig.available?.(state.context) === false) continue
+    const newArg = buildCommandArgument(
+      argConfig,
+      state.context,
+      machineActor,
+      showExperimentalCommands
+    )
     newArgs[arg] = newArg
   }
 
@@ -165,19 +191,32 @@ export function buildCommandArgument<
 >(
   arg: CommandArgumentConfig<O, T>,
   context: ContextFrom<T>,
-  machineActor: Actor<T>
+  machineActor: Actor<T>,
+  showExperimentalCommands = false
 ): CommandArgument<O, T> & { inputType: typeof arg.inputType } {
   // GOTCHA: modelingCommandConfig is not a 1:1 mapping to this baseCommandArgument
   // You need to manually add key/value pairs here.
+  const hidden =
+    arg.status === 'experimental' && !showExperimentalCommands
+      ? true
+      : arg.hidden
+  const required =
+    arg.status === 'experimental' && !showExperimentalCommands
+      ? false
+      : arg.required
   const baseCommandArgument = {
     displayName: arg.displayName,
     description: arg.description,
-    required: arg.required,
+    documentation: arg.documentation,
+    status: arg.status,
+    statusMessage: arg.statusMessage,
+    required,
     prepopulate: arg.prepopulate,
-    hidden: arg.hidden,
+    hidden,
     skip: arg.skip,
     machineActor,
     valueSummary: arg.valueSummary,
+    dialog: arg.dialog,
   } satisfies Omit<CommandArgument<O, T>, 'inputType'>
 
   if (arg.inputType === 'options') {
@@ -197,31 +236,26 @@ export function buildCommandArgument<
       ...baseCommandArgument,
       multiple: arg.multiple,
       selectionTypes: arg.selectionTypes,
+      allowCodeReferences: arg.allowCodeReferences,
       validation: arg.validation,
       clearSelectionFirst: arg.clearSelectionFirst,
       selectionFilter: arg.selectionFilter,
     } satisfies CommandArgument<O, T> & { inputType: 'selection' }
-  } else if (arg.inputType === 'selectionMixed') {
-    return {
-      inputType: arg.inputType,
-      ...baseCommandArgument,
-      multiple: arg.multiple,
-      selectionTypes: arg.selectionTypes,
-      validation: arg.validation,
-      clearSelectionFirst: arg.clearSelectionFirst,
-      allowNoSelection: arg.allowNoSelection,
-      selectionSource: arg.selectionSource,
-      selectionFilter: arg.selectionFilter,
-    } satisfies CommandArgument<O, T> & { inputType: 'selectionMixed' }
   } else if (arg.inputType === 'kcl') {
     return {
       inputType: arg.inputType,
       allowArrays: arg.allowArrays,
+      allowStringArrays: arg.allowStringArrays,
+      allowUncalculated: arg.allowUncalculated,
+      inputToKclValue: arg.inputToKclValue,
+      kclValueToInput: arg.kclValueToInput,
       createVariable: arg.createVariable,
       variableName: arg.variableName,
       defaultValue: arg.defaultValue,
       ...baseCommandArgument,
     } satisfies CommandArgument<O, T> & { inputType: 'kcl' }
+  } else if (arg.inputType === 'camera') {
+    return { inputType: arg.inputType, ...baseCommandArgument }
   } else if (arg.inputType === 'vector3d') {
     return {
       inputType: arg.inputType,
@@ -255,6 +289,15 @@ export function buildCommandArgument<
     } satisfies CommandArgument<O, T> & {
       inputType: 'string' | 'color' | 'tagDeclarator'
     }
+  } else if (arg.inputType === 'text') {
+    return {
+      inputType: arg.inputType,
+      defaultValue: arg.defaultValueFromContext
+        ? arg.defaultValueFromContext(context)
+        : arg.defaultValue,
+      validation: arg.validation,
+      ...baseCommandArgument,
+    } satisfies CommandArgument<O, T> & { inputType: 'text' }
   } else {
     return {
       inputType: arg.inputType,

@@ -1,7 +1,12 @@
 import { useSelector } from '@xstate/react'
-import { use, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { StateFrom } from 'xstate'
 
+import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
+import type { KclManager } from '@src/lang/KclManager'
+import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selectionCoercion'
+import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
+import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
 import {
   canSubmitSelectionArg,
@@ -9,13 +14,9 @@ import {
   getSelectionTypeDisplayText,
   getSemanticSelectionType,
 } from '@src/lib/selections'
-import { useApp } from '@src/lib/boot'
-import { reportRejection } from '@src/lib/trap'
-import { toSync } from '@src/lib/utils'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { Marked } from '@ts-stack/markdown'
-import type { KclManager } from '@src/lang/KclManager'
 
 const selectionSelector = (snapshot?: StateFrom<typeof modelingMachine>) =>
   snapshot?.context.selectionRanges
@@ -33,51 +34,50 @@ function CommandBarSelectionInput({
 }) {
   const { commands, wasmPromise } = useApp()
   const engineCommandManager = kclManager.engineCommandManager
-  const wasmInstance = use(wasmPromise)
   const inputRef = useRef<HTMLInputElement>(null)
   const commandBarState = commands.useState()
   const [hasSubmitted, setHasSubmitted] = useState(false)
-  const [hasClearedSelection, setHasClearedSelection] = useState(false)
-  const selection = useSelector(arg.machineActor, selectionSelector)
-  const selectionsByType = useMemo(() => {
-    return getSelectionCountByType(kclManager.astSignal.value, selection)
-  }, [selection, kclManager.astSignal.value])
+  const rawSelection = useSelector(arg.machineActor, selectionSelector)
+  const selection = useMemo(
+    () =>
+      coerceSelectionsForBodyOnlySelectionTypes(
+        rawSelection,
+        arg.selectionTypes,
+        kclManager.artifactGraph
+      ),
+    [rawSelection, arg.selectionTypes, kclManager.artifactGraph]
+  )
   const isArgRequired =
     arg.required instanceof Function
       ? arg.required(commandBarState.context)
       : arg.required
-  const canSubmitSelection = useMemo<boolean>(
-    () => canSubmitSelectionArg(selectionsByType, arg),
-    [selectionsByType, arg]
+  const hasSelection = Boolean(
+    selection &&
+      selection.graphSelections.length + selection.otherSelections.length
   )
+  const canSubmitSelection =
+    (arg.allowCodeReferences && !isArgRequired) ||
+    canSubmitSelectionArg(
+      getSelectionCountByType(
+        kclManager.astSignal.value,
+        selection,
+        kclManager.artifactGraph
+      ),
+      arg,
+      selection
+    )
+
+  useSelectionLifecycle({
+    arg,
+    kclManager,
+    wasmPromise,
+    selection,
+    showPlanes: !canSubmitSelection,
+  })
 
   useEffect(() => {
     inputRef.current?.focus()
   }, [selection, inputRef])
-
-  // Show the default planes if the selection type is 'plane'
-  useEffect(() => {
-    if (arg.selectionTypes.includes('plane') && !canSubmitSelection) {
-      toSync(() => {
-        return kclManager.showPlanes()
-      }, reportRejection)()
-    }
-
-    return () => {
-      toSync(() => {
-        const promises = [
-          new Promise(() =>
-            kclManager.setSelectionFilterToDefault(wasmInstance, selection)
-          ),
-        ]
-        if (!kclManager._isAstEmpty(kclManager.ast)) {
-          promises.push(kclManager.hidePlanes())
-        }
-        return Promise.all(promises)
-      }, reportRejection)()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [])
 
   // Fast-forward through this arg if it's marked as skippable
   // and we have a valid selection already
@@ -117,14 +117,15 @@ function CommandBarSelectionInput({
 
   // Clear selection if needed
   useEffect(() => {
-    arg.clearSelectionFirst &&
+    if (arg.clearSelectionFirst) {
       engineCommandManager.modelingSend({
         type: 'Set selection',
         data: {
           selectionType: 'singleCodeCursor',
+          selection: {},
         },
-      }) &&
-      setHasClearedSelection(true)
+      })
+    }
   }, [arg, engineCommandManager])
 
   // Watch for outside teardowns of this component
@@ -139,43 +140,35 @@ function CommandBarSelectionInput({
             otherSelections: [],
           }
 
-      if (
-        !(arg.clearSelectionFirst && !hasClearedSelection) &&
-        canSubmitSelection &&
-        resolvedSelection
-      ) {
+      if (!arg.clearSelectionFirst && canSubmitSelection && resolvedSelection) {
         onSubmit(resolvedSelection)
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [hasClearedSelection])
-
-  // Set selection filter if needed, and reset it when the component unmounts
-  useEffect(() => {
-    arg.selectionFilter &&
-      kclManager.setSelectionFilter(arg.selectionFilter, wasmInstance)
-    return () => kclManager.setSelectionFilterToDefault(wasmInstance, selection)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [arg.selectionFilter, wasmInstance])
+  }, [])
 
   return (
-    <form id="arg-form" onSubmit={handleSubmit}>
+    <form {...noAutofillFormProps} id="arg-form" onSubmit={handleSubmit}>
       <label
         className={
           'relative flex flex-col mx-4 my-4 ' +
           (!hasSubmitted || canSubmitSelection || 'text-destroy-50')
         }
       >
-        {canSubmitSelection
-          ? getSelectionTypeDisplayText(kclManager.astSignal.value, selection) +
-            ' selected'
+        {canSubmitSelection && hasSelection
+          ? getSelectionTypeDisplayText(
+              kclManager.astSignal.value,
+              selection,
+              kclManager.artifactGraph
+            ) + ' selected'
           : `Please select ${
               arg.multiple ? 'one or more ' : 'one '
-            }${getSemanticSelectionType(arg.selectionTypes).join(' or ')}`}
+            }${getSemanticSelectionType(arg.selectionTypes).join(' or ') || (arg.multiple ? 'objects' : 'object')}`}
         <span data-testid="cmd-bar-arg-name" className="sr-only">
           {arg.name}
         </span>
         <input
+          {...noAutofillInputProps}
           id="selection"
           name="selection"
           ref={inputRef}

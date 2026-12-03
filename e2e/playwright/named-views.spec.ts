@@ -3,13 +3,14 @@ import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import * as fsp from 'fs/promises'
 
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-
+import type { Page } from '@playwright/test'
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
-  createProject,
   perProjectSettingsToToml,
-  runningOnWindows,
   tomlToPerProjectSettings,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/settingsSupport'
+import { runningOnWindows } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 // Helper function to determine if the file path on disk exists
@@ -44,22 +45,37 @@ function tomlStringMakeTestDataNotAsFragile(toml: string): string {
   delete settings.settings?.meta
   const namedViews = settings.settings?.app?.named_views
   if (namedViews) {
-    const entries = Object.entries(namedViews)
-    const remappedNamedViews: { [key: string]: NamedView } = {}
-    entries.forEach(([_, value]) => {
-      if (value) {
-        // {name:'uuid1'} -> uuid1 lookup
-        const staticUuid = nameToUuid.get(value.name)
-        if (staticUuid) {
-          remappedNamedViews[staticUuid] = value
+    const entries = Object.values(namedViews)
+      .flatMap((value) => {
+        if (!value) {
+          return []
         }
-      }
+        const staticUuid = nameToUuid.get(value.name)
+        return staticUuid ? [{ staticUuid, value }] : []
+      })
+      .toSorted((left, right) =>
+        left.staticUuid.localeCompare(right.staticUuid)
+      )
+    const remappedNamedViews: { [key: string]: NamedView } = {}
+    entries.forEach(({ staticUuid, value }) => {
+      remappedNamedViews[staticUuid] = value
     })
     if (settings && settings.settings && settings.settings.app) {
       settings.settings.app.named_views = remappedNamedViews
     }
   }
   return perProjectSettingsToToml(settings)
+}
+
+async function prepareNamedViewCamera(page: Page, scene: SceneFixture) {
+  await page.evaluate(async () => {
+    const editor = window.app.project?.executingEditor.value
+    if (!editor) throw new Error('No executing editor')
+    await editor.flushPendingEditorExecution()
+  })
+  await scene.settled()
+  // Named-view persistence must not depend on a transient startup camera pose.
+  await scene.moveCameraTo({ x: 20, y: -20, z: 20 })
 }
 
 test.describe('Named view tests', { tag: '@desktop' }, () => {
@@ -74,7 +90,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create and load project
     await createProject({ name: projectName, page })
-    await scene.settled(cmdBar)
+    await prepareNamedViewCamera(page, scene)
 
     // Create named view
     const projectDirName = testInfo.outputPath('electron-test-projects-dir')
@@ -97,7 +113,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
     await expect(async () => {
       let exists = await fileExists(tempProjectSettingsFilePath)
       expect(exists).toBe(true)
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     await expect(async () => {
       // Read project.toml into memory
@@ -109,7 +125,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       // Write the entire tomlString to a snapshot.
       // There are many key/value pairs to check this is a safer match.
       expect(tomlString).toMatchSnapshot('verify-named-view-gets-created.toml')
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
   })
   test('Verify named view gets deleted', async ({
     cmdBar,
@@ -121,7 +137,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create project and go into the project
     await createProject({ name: projectName, page })
-    await scene.settled(cmdBar)
+    await prepareNamedViewCamera(page, scene)
 
     // Create a new named view
     await cmdBar.openCmdBar()
@@ -144,7 +160,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
     await expect(async () => {
       let exists = await fileExists(tempProjectSettingsFilePath)
       expect(exists).toBe(true)
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     await expect(async () => {
       // Read project.toml into memory
@@ -155,7 +171,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       // Write the entire tomlString to a snapshot.
       // There are many key/value pairs to check this is a safer match.
       expect(tomlString).toMatchSnapshot('verify-named-view-gets-created.toml')
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     // Delete a named view
     await cmdBar.openCmdBar()
@@ -175,7 +191,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       // Write the entire tomlString to a snapshot.
       // There are many key/value pairs to check this is a safer match.
       expect(tomlString).toMatchSnapshot('verify-named-view-gets-deleted.toml')
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
   })
   test('Verify named view gets loaded', async ({
     cmdBar,
@@ -187,7 +203,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create project and go into the project
     await createProject({ name: projectName, page })
-    await scene.settled(cmdBar)
+    await prepareNamedViewCamera(page, scene)
 
     // Create a new named view
     await cmdBar.openCmdBar()
@@ -210,7 +226,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
     await expect(async () => {
       let exists = await fileExists(tempProjectSettingsFilePath)
       expect(exists).toBe(true)
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     await expect(async () => {
       // Read project.toml into memory
@@ -221,7 +237,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       // Write the entire tomlString to a snapshot.
       // There are many key/value pairs to check this is a safer match.
       expect(tomlString).toMatchSnapshot('verify-named-view-gets-created.toml')
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     // Create a load a named view
     await cmdBar.openCmdBar()
@@ -245,7 +261,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create and load project
     await createProject({ name: projectName, page })
-    await scene.settled(cmdBar)
+    await prepareNamedViewCamera(page, scene)
 
     // Create named view
     const projectDirName = testInfo.outputPath('electron-test-projects-dir')
@@ -279,7 +295,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
     await expect(async () => {
       let exists = await fileExists(tempProjectSettingsFilePath)
       expect(exists).toBe(true)
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
 
     await expect(async () => {
       // Read project.toml into memory
@@ -292,6 +308,6 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       expect(tomlString).toMatchSnapshot(
         'verify-two-named-view-gets-created.toml'
       )
-    }).toPass()
+    }).toPass({ timeout: 10_000 })
   })
 })

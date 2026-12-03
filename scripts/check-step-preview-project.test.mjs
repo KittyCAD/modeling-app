@@ -35,16 +35,20 @@ test(
       await run('import width from "sizes.kcl"\ndepth = width * 2'),
       { status: 'pass' }
     )
-    const arc = await run(
+    const arcProgram =
       '@settings(kclVersion = 3.0)\npart = sketch(on = XY) {\n segment = arc(start = [2mm, 0mm], end = [0mm, 2mm], center = [0mm, 0mm])\n}'
-    )
+    assert.deepEqual(await run(arcProgram), { status: 'pass' })
+    const arc = await run(arcProgram.replace('[2mm, 0mm]', '[2mm, 0mm, 4mm]'))
     assert.equal(arc.status, 'error')
     assert.match(
       arc.reason,
-      /main.kcl line 3.*start x must be a sketch var.*arc\(start =/
+      /main.kcl line 3.*\(arc\).*start requires a value with type .*Point2d.*Expression: \[2mm, 0mm, 4mm\]/
     )
-    const vertical = await run(
+    const verticalProgram =
       '@settings(kclVersion = 3.0)\npart = sketch(on = XY) {\n segment = line(start=[var 0mm, var 0mm], end=[var 2mm, var 2mm])\n vertical([segment.start, segment.end])\n}'
+    assert.deepEqual(await run(verticalProgram), { status: 'pass' })
+    const vertical = await run(
+      verticalProgram.replace('segment.end]', 'segment.end, 4mm]')
     )
     assert.equal(vertical.status, 'error')
     assert.match(

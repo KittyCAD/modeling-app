@@ -1,21 +1,23 @@
-import { describe, it, expect, vi } from 'vitest'
+import type {
+  ApiObject,
+  SceneGraphDelta,
+  SourceDelta,
+} from '@rust/kcl-lib/bindings/FrontendApi'
+import { emptyOperationsByModule } from '@src/lang/wasm'
 import {
   createArcActor,
   finalizeArcActor,
+  getArcPointIdsForSegment,
   projectPointOntoArcRadius,
   sendResultToParent,
   storeCreatedArcResult,
 } from '@src/machines/sketchSolve/tools/centerArcToolImpl'
-import type {
-  SceneGraphDelta,
-  SourceDelta,
-  ApiObject,
-} from '@rust/kcl-lib/bindings/FrontendApi'
-import type { DoneActorEvent } from 'xstate'
 import {
   createMockKclManager,
   createMockRustContext,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
+import { describe, expect, it, vi } from 'vitest'
+import type { DoneActorEvent } from 'xstate'
 
 type FinalizingArcEvent = {
   type: 'xstate.done.actor.0.Center arc tool.Finalizing arc'
@@ -56,6 +58,7 @@ function createSceneGraphDelta(
         project_directory: null,
         current_file: null,
         fixed_size_grid: true,
+        geometry_only: false,
       },
       sketch_mode: null,
     },
@@ -64,10 +67,13 @@ function createSceneGraphDelta(
     exec_outcome: {
       issues: [],
       variables: {},
-      operations: [],
+      operations: emptyOperationsByModule(),
       artifactGraph: { map: {}, itemCount: 0 },
+      namedViews: null,
       filenames: {},
       defaultPlanes: null,
+      refactorMetadata: [],
+      engineSceneGeneration: 0,
     },
   }
 }
@@ -156,7 +162,78 @@ function createArcApiObject({
   }
 }
 
+function createArcFinalizationFixture(checkpointId?: number) {
+  const rustContext = createMockRustContext()
+  const kclManager = createMockKclManager()
+  const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
+  const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
+  const currentArc = createArcApiObject({
+    id: 4,
+    center: 1,
+    start: 2,
+    end: 3,
+    startX: 10,
+    startY: 0,
+  })
+  const inputSceneGraphDelta = createSceneGraphDelta(
+    [
+      createPointApiObject({ id: 1, x: 0, y: 0 }),
+      createPointApiObject({ id: 2, x: 10, y: 0 }),
+      createPointApiObject({ id: 3, x: 10, y: 0 }),
+      currentArc,
+    ],
+    [1, 2, 3, 4]
+  )
+  const editResult = {
+    kclSource: { text: 'edit' },
+    sceneGraphDelta: createSceneGraphDelta(
+      [
+        createPointApiObject({ id: 1, x: 0, y: 0 }),
+        createPointApiObject({ id: 2, x: 10, y: 0 }),
+        createPointApiObject({ id: 3, x: 0, y: 10 }),
+        currentArc,
+      ],
+      [4]
+    ),
+    ...(checkpointId === undefined ? {} : { checkpointId }),
+  }
+  editSegmentsSpy.mockResolvedValue(editResult)
+
+  return {
+    rustContext,
+    kclManager,
+    editSegmentsSpy,
+    addConstraintSpy,
+    inputSceneGraphDelta,
+    editResult,
+  }
+}
+
 describe('centerArcToolImpl', () => {
+  describe('getArcPointIdsForSegment', () => {
+    it('returns center, start, and end point ids for the active draft arc', () => {
+      const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
+      const startPoint = createPointApiObject({ id: 2, x: 10, y: 0 })
+      const endPoint = createPointApiObject({ id: 3, x: 0, y: 10 })
+      const arcObj = createArcApiObject({
+        id: 4,
+        center: 1,
+        start: 2,
+        end: 3,
+      })
+      const sceneGraphDelta = createSceneGraphDelta([
+        centerPoint,
+        startPoint,
+        endPoint,
+        arcObj,
+      ])
+
+      expect(
+        getArcPointIdsForSegment(sceneGraphDelta.new_graph.objects, 4)
+      ).toEqual([1, 2, 3])
+    })
+  })
+
   describe('projectPointOntoArcRadius', () => {
     it('should project a point onto the circle defined by center and start', () => {
       const center: [number, number] = [0, 0]
@@ -262,7 +339,7 @@ describe('centerArcToolImpl', () => {
 
       const event = {
         output: {
-          kclSource: { text: 'test' } as SourceDelta,
+          kclSource: { text: 'test' },
           sceneGraphDelta,
         },
       } as DoneActorEvent<{
@@ -352,7 +429,7 @@ describe('centerArcToolImpl', () => {
       const event: FinalizingArcEvent = {
         type: 'xstate.done.actor.0.Center arc tool.Finalizing arc',
         output: {
-          kclSource: { text: 'test' } as SourceDelta,
+          kclSource: { text: 'test' },
           sceneGraphDelta,
         },
       }
@@ -407,7 +484,7 @@ describe('centerArcToolImpl', () => {
       const event: CreatingArcEvent = {
         type: 'xstate.done.actor.0.Center arc tool.Creating arc',
         output: {
-          kclSource: { text: 'test' } as SourceDelta,
+          kclSource: { text: 'test' },
           sceneGraphDelta,
         },
       }
@@ -467,7 +544,7 @@ describe('centerArcToolImpl', () => {
   })
 
   describe('snap constraints', () => {
-    it('creates coincident constraints for snapped center and start points', async () => {
+    it('creates a coincident constraint for the snapped center point only during draft creation', async () => {
       const rustContext = createMockRustContext()
       const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
@@ -487,22 +564,16 @@ describe('centerArcToolImpl', () => {
           [1, 2, 3, 4]
         ),
       })
-      ;(rustContext.addConstraint as any)
-        .mockResolvedValueOnce({
-          kclSource: { text: 'center-snap' },
-          sceneGraphDelta: createSceneGraphDelta([], [10]),
-        })
-        .mockResolvedValueOnce({
-          kclSource: { text: 'start-snap' },
-          sceneGraphDelta: createSceneGraphDelta([], [11]),
-        })
+      ;(rustContext.addConstraint as any).mockResolvedValueOnce({
+        kclSource: { text: 'center-snap' },
+        sceneGraphDelta: createSceneGraphDelta([], [10]),
+      })
 
       const result = await createArcActor({
         input: {
           centerPoint: [0, 0],
           startPoint: [10, 0],
           centerSnapTarget: { type: 'origin' },
-          startSnapTarget: { type: 'point', pointId: 99 },
           rustContext,
           kclManager,
           sketchId: 7,
@@ -519,26 +590,133 @@ describe('centerArcToolImpl', () => {
         },
         expect.anything()
       )
-      expect(addConstraintSpy).toHaveBeenNthCalledWith(
-        2,
-        0,
-        7,
-        {
-          type: 'Coincident',
-          segments: [2, 99],
-        },
-        expect.anything()
-      )
       expect(result).toEqual({
-        kclSource: { text: 'start-snap' },
+        kclSource: { text: 'center-snap' },
         sceneGraphDelta: {
-          ...createSceneGraphDelta([], [11]),
-          new_objects: [1, 2, 3, 4, 10, 11],
+          ...createSceneGraphDelta([], [10]),
+          new_objects: [1, 2, 3, 4, 10],
         },
       })
     })
 
-    it('adds a coincident constraint for the clicked endpoint when finalizing', async () => {
+    it.each<[string, boolean, number[]]>([
+      ['unswapped', false, [1, 2]],
+      ['clockwise', true, [1, 2]],
+    ])(
+      'anchors the center and radius-defining endpoint when finalizing a %s arc without snaps',
+      async (_name, arcIsSwapped, expectedAnchorIds) => {
+        const {
+          rustContext,
+          kclManager,
+          editSegmentsSpy,
+          inputSceneGraphDelta,
+          editResult,
+        } = createArcFinalizationFixture()
+
+        const result = await finalizeArcActor({
+          input: {
+            arcId: 4,
+            centerPoint: [0, 0],
+            endPoint: [0, 10],
+            sceneGraphDelta: inputSceneGraphDelta,
+            rustContext,
+            kclManager,
+            sketchId: 7,
+            arcIsSwapped,
+          },
+        })
+
+        expect(editSegmentsSpy).toHaveBeenCalledWith(
+          0,
+          7,
+          [
+            {
+              id: 4,
+              ctor: expect.objectContaining({
+                type: 'Arc',
+                direction: arcIsSwapped ? 'cw' : 'ccw',
+              }),
+            },
+          ],
+          expect.anything(),
+          true,
+          expectedAnchorIds
+        )
+        expect(result).toEqual(editResult)
+      }
+    )
+
+    it('checkpoints the final edit directly when endpoints only snap to the grid', async () => {
+      const {
+        rustContext,
+        kclManager,
+        editSegmentsSpy,
+        addConstraintSpy,
+        inputSceneGraphDelta,
+        editResult,
+      } = createArcFinalizationFixture(42)
+
+      const result = await finalizeArcActor({
+        input: {
+          arcId: 4,
+          centerPoint: [0, 0],
+          endPoint: [0, 10],
+          sceneGraphDelta: inputSceneGraphDelta,
+          startSnapTarget: { type: 'grid' },
+          endSnapTarget: { type: 'grid' },
+          rustContext,
+          kclManager,
+          sketchId: 7,
+        },
+      })
+
+      expect(editSegmentsSpy.mock.calls[0]?.[4]).toBe(true)
+      expect(addConstraintSpy).not.toHaveBeenCalled()
+      expect(result).toEqual(editResult)
+    })
+
+    it('queues only constraint-bearing targets after a grid-snapped endpoint', async () => {
+      const {
+        rustContext,
+        kclManager,
+        editSegmentsSpy,
+        addConstraintSpy,
+        inputSceneGraphDelta,
+      } = createArcFinalizationFixture()
+      addConstraintSpy.mockResolvedValue({
+        kclSource: { text: 'point-snap' },
+        sceneGraphDelta: createSceneGraphDelta([], [20]),
+      })
+
+      await finalizeArcActor({
+        input: {
+          arcId: 4,
+          centerPoint: [0, 0],
+          endPoint: [0, 10],
+          sceneGraphDelta: inputSceneGraphDelta,
+          startSnapTarget: { type: 'grid' },
+          endSnapTarget: { type: 'point', id: 99 },
+          rustContext,
+          kclManager,
+          sketchId: 7,
+        },
+      })
+
+      expect(editSegmentsSpy.mock.calls[0]?.[4]).toBe(false)
+      expect(addConstraintSpy).toHaveBeenCalledTimes(1)
+      expect(addConstraintSpy).toHaveBeenCalledWith(
+        0,
+        7,
+        {
+          type: 'Coincident',
+          segments: [3, 99],
+        },
+        expect.anything(),
+        true
+      )
+    })
+
+    it('adds coincident constraints to stable endpoints when finalizing a clockwise arc', async () => {
       const rustContext = createMockRustContext()
       const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
@@ -564,24 +742,113 @@ describe('centerArcToolImpl', () => {
         center: 1,
         start: 2,
         end: 3,
-        startX: 0,
-        startY: 10,
+        startX: 10,
+        startY: 0,
       })
       ;(rustContext.editSegments as any).mockResolvedValue({
         kclSource: { text: 'edit' },
         sceneGraphDelta: createSceneGraphDelta(
           [
             createPointApiObject({ id: 1, x: 0, y: 0 }),
-            createPointApiObject({ id: 2, x: 0, y: 10 }),
-            createPointApiObject({ id: 3, x: 10, y: 0 }),
+            createPointApiObject({ id: 2, x: 10, y: 0 }),
+            createPointApiObject({ id: 3, x: 0, y: 10 }),
             editedArc,
           ],
           [4]
         ),
       })
+      ;(rustContext.addConstraint as any)
+        .mockResolvedValueOnce({
+          kclSource: { text: 'start-snap' },
+          sceneGraphDelta: createSceneGraphDelta([], [20]),
+        })
+        .mockResolvedValueOnce({
+          kclSource: { text: 'end-snap' },
+          sceneGraphDelta: createSceneGraphDelta([], [21]),
+        })
+
+      const result = await finalizeArcActor({
+        input: {
+          arcId: 4,
+          centerPoint: [0, 0],
+          endPoint: [0, 10],
+          sceneGraphDelta: inputSceneGraphDelta,
+          startSnapTarget: { type: 'point', id: 77 },
+          endSnapTarget: { type: 'point', id: 99 },
+          rustContext,
+          kclManager,
+          sketchId: 7,
+          arcIsSwapped: true,
+        },
+      })
+
+      expect(addConstraintSpy).toHaveBeenNthCalledWith(
+        1,
+        0,
+        7,
+        {
+          type: 'Coincident',
+          segments: [2, 77],
+        },
+        expect.anything()
+      )
+      expect(addConstraintSpy).toHaveBeenNthCalledWith(
+        2,
+        0,
+        7,
+        {
+          type: 'Coincident',
+          segments: [3, 99],
+        },
+        expect.anything(),
+        true
+      )
+      expect(result).toEqual({
+        kclSource: { text: 'end-snap' },
+        sceneGraphDelta: {
+          ...createSceneGraphDelta([], [21]),
+          new_objects: [4, 20, 21],
+        },
+        checkpointId: null,
+      })
+    })
+
+    it('adds the deferred second-click snap to the start endpoint when the arc stays unswapped', async () => {
+      const rustContext = createMockRustContext()
+      const kclManager = createMockKclManager()
+      const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
+      const currentArc = createArcApiObject({
+        id: 4,
+        center: 1,
+        start: 2,
+        end: 3,
+        startX: 10,
+        startY: 0,
+      })
+      const inputSceneGraphDelta = createSceneGraphDelta(
+        [
+          createPointApiObject({ id: 1, x: 0, y: 0 }),
+          createPointApiObject({ id: 2, x: 10, y: 0 }),
+          createPointApiObject({ id: 3, x: 10, y: 0 }),
+          currentArc,
+        ],
+        [1, 2, 3, 4]
+      )
+      ;(rustContext.editSegments as any).mockResolvedValue({
+        kclSource: { text: 'edit' },
+        sceneGraphDelta: createSceneGraphDelta(
+          [
+            createPointApiObject({ id: 1, x: 0, y: 0 }),
+            createPointApiObject({ id: 2, x: 10, y: 0 }),
+            createPointApiObject({ id: 3, x: 0, y: 10 }),
+            currentArc,
+          ],
+          [4]
+        ),
+      })
       ;(rustContext.addConstraint as any).mockResolvedValue({
-        kclSource: { text: 'snap' },
-        sceneGraphDelta: createSceneGraphDelta([], [20]),
+        kclSource: { text: 'start-snap' },
+        sceneGraphDelta: createSceneGraphDelta([], [30]),
       })
 
       const result = await finalizeArcActor({
@@ -590,11 +857,11 @@ describe('centerArcToolImpl', () => {
           centerPoint: [0, 0],
           endPoint: [0, 10],
           sceneGraphDelta: inputSceneGraphDelta,
-          endSnapTarget: { type: 'point', pointId: 99 },
+          startSnapTarget: { type: 'point', id: 77 },
           rustContext,
           kclManager,
           sketchId: 7,
-          arcIsSwapped: true,
+          arcIsSwapped: false,
         },
       })
 
@@ -603,16 +870,16 @@ describe('centerArcToolImpl', () => {
         7,
         {
           type: 'Coincident',
-          segments: [2, 99],
+          segments: [2, 77],
         },
         expect.anything(),
         true
       )
       expect(result).toEqual({
-        kclSource: { text: 'snap' },
+        kclSource: { text: 'start-snap' },
         sceneGraphDelta: {
-          ...createSceneGraphDelta([], [20]),
-          new_objects: [4, 20],
+          ...createSceneGraphDelta([], [30]),
+          new_objects: [4, 30],
         },
         checkpointId: null,
       })

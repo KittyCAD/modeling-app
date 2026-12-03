@@ -1,44 +1,36 @@
-import { recast } from '@src/lang/wasm'
-import { err } from '@src/lib/trap'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { addSplit, addSubtract } from '@src/lang/modifyAst/boolean'
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
+import type { KclManager } from '@src/lang/KclManager'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
+  addIntersect,
+  addSplit,
+  addSubtract,
+  addUnion,
+} from '@src/lang/modifyAst/boolean'
+import { type ArtifactGraph, assertParse, recast } from '@src/lang/wasm'
+import type RustContext from '@src/lib/rustContext'
+import {
+  createSelectionFromArtifacts,
   enginelessExecutor,
   getAstAndArtifactGraph,
 } from '@src/lib/testHelpers'
-import type RustContext from '@src/lib/rustContext'
-import type { ConnectionManager } from '@src/network/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, expect, beforeEach, describe, it } from 'vitest'
-import type { KclManager } from '@src/lang/KclManager'
+import { err } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine()
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown()
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 async function getSolidsAndTools(
   code: string,
@@ -77,6 +69,201 @@ async function getSolidsAndTools(
 }
 
 describe('boolean', () => {
+  describe('rejecting reused bodies', () => {
+    const code = `sketch001 = startSketchOn(XY)
+profile001 = circle(sketch001, center = [0.2, 0.2], radius = 0.1)
+extrude001 = extrude(profile001, length = 1)
+
+sketch002 = startSketchOn(XZ)
+profile002 = circle(sketch002, center = [0.2, 0.2], radius = 0.05)
+extrude002 = extrude(profile002, length = -1)`
+
+    const reusedBodyCases = [
+      {
+        name: 'union solids',
+        operation: 'union',
+        solidIds: [1, 1],
+        toolIds: [],
+      },
+      {
+        name: 'intersect solids',
+        operation: 'intersect',
+        solidIds: [1, 1],
+        toolIds: [],
+      },
+      {
+        name: 'subtract targets and tools',
+        operation: 'subtract',
+        solidIds: [1],
+        toolIds: [1],
+      },
+      {
+        name: 'subtract targets',
+        operation: 'subtract',
+        solidIds: [1, 1],
+        toolIds: [0],
+      },
+      {
+        name: 'subtract tools',
+        operation: 'subtract',
+        solidIds: [0],
+        toolIds: [1, 1],
+      },
+      {
+        name: 'split targets and tools',
+        operation: 'split',
+        solidIds: [1],
+        toolIds: [1],
+      },
+      {
+        name: 'split targets',
+        operation: 'split',
+        solidIds: [1, 1],
+        toolIds: [],
+      },
+      {
+        name: 'split tools',
+        operation: 'split',
+        solidIds: [0],
+        toolIds: [1, 1],
+      },
+    ] satisfies Array<{
+      name: string
+      operation: 'union' | 'intersect' | 'subtract' | 'split'
+      solidIds: number[]
+      toolIds: number[]
+    }>
+
+    it.each(reusedBodyCases)(
+      'should reject reused bodies in $name',
+      async ({ operation, solidIds, toolIds }) => {
+        const { ast, artifactGraph, solids, tools } = await getSolidsAndTools(
+          code,
+          solidIds,
+          toolIds,
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+
+        let result: ReturnType<typeof addUnion>
+        switch (operation) {
+          case 'union':
+            result = addUnion({
+              ast,
+              artifactGraph,
+              solids,
+              wasmInstance: instanceInThisFile,
+            })
+            break
+          case 'intersect':
+            result = addIntersect({
+              ast,
+              artifactGraph,
+              solids,
+              wasmInstance: instanceInThisFile,
+            })
+            break
+          case 'subtract':
+            result = addSubtract({
+              ast,
+              artifactGraph,
+              solids,
+              tools,
+              wasmInstance: instanceInThisFile,
+            })
+            break
+          case 'split':
+            result = addSplit({
+              ast,
+              artifactGraph,
+              targets: solids,
+              tools,
+              wasmInstance: instanceInThisFile,
+            })
+            break
+        }
+
+        expect(result).toEqual(
+          new Error(
+            'The same body cannot be used more than once in a Boolean operation. Please check your selections.'
+          )
+        )
+      }
+    )
+
+    it.each(['union', 'intersect'] as const)(
+      'should allow distinct bodies for %s',
+      async (operation) => {
+        const { ast, artifactGraph, solids } = await getSolidsAndTools(
+          code,
+          [0, 1],
+          [],
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+        const result =
+          operation === 'union'
+            ? addUnion({
+                ast,
+                artifactGraph,
+                solids,
+                wasmInstance: instanceInThisFile,
+              })
+            : addIntersect({
+                ast,
+                artifactGraph,
+                solids,
+                wasmInstance: instanceInThisFile,
+              })
+        if (err(result)) {
+          throw result
+        }
+
+        expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+          `${operation}([extrude001, extrude002])`
+        )
+      }
+    )
+
+    it.each(['subtract', 'split'] as const)(
+      'should reject the same variable-less pipe in %s targets and tools',
+      async (operation) => {
+        const pipeCode = `startSketchOn(XY)
+  |> circle(center = [0, 0], radius = 1)
+  |> extrude(length = 1)`
+        const { ast, artifactGraph, solids, tools } = await getSolidsAndTools(
+          pipeCode,
+          [0],
+          [0],
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+        const result =
+          operation === 'subtract'
+            ? addSubtract({
+                ast,
+                artifactGraph,
+                solids,
+                tools,
+                wasmInstance: instanceInThisFile,
+              })
+            : addSplit({
+                ast,
+                artifactGraph,
+                targets: solids,
+                tools,
+                wasmInstance: instanceInThisFile,
+              })
+
+        expect(result).toEqual(
+          new Error(
+            'The same body cannot be used more than once in a Boolean operation. Please check your selections.'
+          )
+        )
+      }
+    )
+  })
+
   describe('Testing addSubtract', () => {
     async function runAddSubtractTest(
       code: string,
@@ -159,7 +346,7 @@ extrude001 = extrude([profile001, profile002], length = 1)
 sketch003 = startSketchOn(XZ)
 profile003 = circle(sketch003, center = [0.2, 0.2], radius = 0.1)
 extrude003 = extrude(profile003, length = -1)`
-      const expectedNewLine = `solid001 = subtract(extrude003, tools = extrude001)`
+      const expectedNewLine = `solid001 = subtract(extrude003, tools = [extrude001[0], extrude001[1]])`
       const solidIds = [2]
       const toolIds = [0, 1]
       const newCode = await runAddSubtractTest(
@@ -196,6 +383,61 @@ extrude003 = extrude(profile004, length = 20)`
       )
       expect(newCode).toContain(code + '\n' + expectedNewLine)
     })
+
+    it('should support a whole 3D pattern selected from the feature tree as tools', async () => {
+      const code = `toolSketch = startSketchOn(XY)
+toolProfile = circle(toolSketch, center = [0, 0], radius = 1)
+toolSolid = extrude(toolProfile, length = 2)
+pattern001 = patternLinear3d(
+  toolSolid,
+  instances = 2,
+  distance = 5,
+  axis = X,
+)
+targetSketch = startSketchOn(XY)
+targetProfile = circle(targetSketch, center = [0, 0], radius = 2)
+targetSolid = extrude(targetProfile, length = 2)`
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const target = [...artifactGraph.values()]
+        .filter((artifact) => artifact.type === 'path')
+        .at(-1)
+      const pattern = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'pattern'
+      )
+      if (!target) {
+        throw new Error('Target path artifact not found in graph')
+      }
+      if (!pattern) {
+        throw new Error('Pattern artifact not found in graph')
+      }
+
+      const result = addSubtract({
+        ast,
+        artifactGraph,
+        solids: createSelectionFromArtifacts([target], artifactGraph),
+        tools: {
+          graphSelections: [{ artifact: pattern, codeRef: pattern.codeRef }],
+          otherSelections: [],
+        },
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) {
+        throw result
+      }
+
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        `${code}\nsolid001 = subtract(targetSolid, tools = pattern001)`
+      )
+      expect(
+        (await enginelessExecutor(result.modifiedAst, rustContextInThisFile))
+          .issues
+      ).toEqual([])
+    })
+
     it('should support find the first sweep in case of a method=NEW extrude on face', async () => {
       const carRotorWithExtraBody = `rotorDiameter = 12
 rotorInnerDiameter = 6
@@ -236,10 +478,42 @@ extrude001 = extrude(profile001, length = -5, method = NEW)`
   })
 
   // From https://github.com/KittyCAD/modeling-app/blob/d83324ac30430af675806c143ee6fb30df8bdaa8/src/lang/modifyAst/boolean.test.ts#L7
-  // addIntersect and addUnion are not tested here, as they would be 1:1 with existing e2e tests
-  // so just adding extra addSubtract cases here
+  // The detailed addIntersect and addUnion behavior remains covered by the existing e2e tests.
 
   describe('Testing addSplit', () => {
+    it('preserves unavailable tools while editing keepTools', () => {
+      const code =
+        'split001 = split(target, tools = tool, merge = false, keepTools = true)'
+      const ast = assertParse(code, instanceInThisFile)
+      const unavailableSelection = {
+        graphSelections: [],
+        otherSelections: [],
+      }
+
+      const result = addSplit({
+        ast,
+        artifactGraph: new Map() as ArtifactGraph,
+        targets: unavailableSelection,
+        tools: unavailableSelection,
+        merge: true,
+        keepTools: false,
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
+      if (err(newCode)) throw newCode
+      expect(newCode.trim()).toBe(
+        `split001 = split(
+  target,
+  tools = tool,
+  merge = true,
+  keepTools = false,
+)`
+      )
+    })
+
     async function runAddSplitTest({
       code,
       targetIds,
@@ -367,6 +641,82 @@ extrude002 = extrude(profile002, length = .1)`
         merge: true,
         keepTools: true,
       })
+      expect(newCode).toContain(code + '\n' + expectedNewLine)
+    })
+
+    it('should work with a compositeSolid for tools in a more complex part', async () => {
+      const code = `sketch001 = sketch(on = YZ) {
+  line1 = line(start = [var 7.1mm, var -1.58mm], end = [var 10.16mm, var -1.58mm])
+  line2 = line(start = [var 10.16mm, var -1.58mm], end = [var 10.16mm, var 1.33mm])
+  line3 = line(start = [var 10.16mm, var 1.33mm], end = [var 7.1mm, var 1.33mm])
+  line4 = line(start = [var 7.1mm, var 1.33mm], end = [var 7.1mm, var -1.58mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+}
+region001 = region(point = [8.63mm, -1.5775mm], sketch = sketch001)
+extrude001 = extrude(region001, length = 20, bodyType = SURFACE)
+
+sketch002 = sketch(on = XZ) {
+  line1 = line(start = [var 11.27mm, var 4.91mm], end = [var 9.6mm, var -6.31mm])
+}
+extrude002 = extrude(sketch002.line1, length = 10, bodyType = SURFACE)
+
+sketch003 = sketch(on = YZ) {
+  line1 = line(start = [var 16.37mm, var 5.98mm], end = [var 16.6mm, var -5.82mm])
+}
+extrude003 = extrude(sketch003.line1, length = -10, bodyType = SURFACE)
+hidden001 = hide(sketch003)
+hidden002 = hide(sketch002)
+hidden003 = hide(sketch001)
+blend001 = blend([
+  getBoundedEdge(extrude002, edge = extrude002.sketch.tags.line1),
+  getBoundedEdge(extrude003, edge = extrude003.sketch.tags.line1)
+])
+surface001 = flipSurface(blend001)
+surface002 = joinSurfaces([extrude002, extrude003, surface001])`
+      const expectedNewLine = `split001 = split(extrude001, tools = surface002)`
+
+      const { ast, artifactGraph } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const firstSweep = [...artifactGraph.values()].find(
+        (artifact) => artifact.type === 'sweep'
+      )
+      const lastCompositeSolid = [...artifactGraph.values()]
+        .filter((artifact) => artifact.type === 'compositeSolid')
+        .at(-1)
+      if (!firstSweep) {
+        throw new Error('sweep artifact not found in graph')
+      }
+      if (!lastCompositeSolid) {
+        throw new Error('compositeSolid artifact not found in graph')
+      }
+
+      const targets = createSelectionFromArtifacts([firstSweep], artifactGraph)
+      const tools = createSelectionFromArtifacts(
+        [lastCompositeSolid],
+        artifactGraph
+      )
+
+      const result = addSplit({
+        ast,
+        artifactGraph,
+        targets,
+        tools,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      await enginelessExecutor(ast, rustContextInThisFile)
+      const newCode = recast(result.modifiedAst, instanceInThisFile)
       expect(newCode).toContain(code + '\n' + expectedNewLine)
     })
   })

@@ -1,24 +1,19 @@
-// 98017A257 Washer
-// Washer for the screws in the pipe flange assembly.
+// Washer
+// Washer for the screws in the pipe flange assembly
 
-// Set units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
 
-// Import parameters
 import washerInnerDia, washerOuterDia, washerThickness from "parameters.kcl"
 
-// Create a function to make the washer. Must be a function since multiple washers are used.
 export fn washer() {
-  // Create the base of the washer
-  washerBase = startSketchOn(XY)
-    |> circle(center = [0, 0], radius = washerOuterDia / 2)
-    |> extrude(length = washerThickness)
+  washerSketch = sketch(on = XY) {
+    outerCircle = circle(start = [var 0.594in, var 0in], center = [var 0in, var 0in])
+    innerCircle = circle(start = [var 0.32in, var 0in], center = [var 0in, var 0in])
+  }
 
-  // Extrude a hole through the washer
-  washer = startSketchOn(washerBase, face = END)
-    |> circle(center = [0, 0], radius = washerInnerDia / 2)
-    |> extrude(length = -washerThickness)
+  washerRegion = region(segments = [washerSketch.outerCircle])
+  washerBody = extrude(washerRegion, length = washerThickness)
     |> appearance(color = "#ee4f4f")
 
-  return washer
+  return washerBody
 }

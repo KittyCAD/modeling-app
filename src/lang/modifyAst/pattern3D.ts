@@ -9,20 +9,19 @@ import {
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
+  getSelectionVarsForCall,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
 } from '@src/lang/modifyAst'
-import {
-  getVariableExprsFromSelection,
-  valueOrVariable,
-} from '@src/lang/queryAst'
+import { valueOrVariable } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
+import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export function addPatternCircular3D({
   ast,
@@ -54,16 +53,13 @@ export function addPatternCircular3D({
   const mNodeToEdit = structuredClone(nodeToEdit)
 
   // Prepare function arguments from selected solids
-  const vars = getVariableExprsFromSelection(
-    solids,
+  const vars = getSelectionVarsForCall({
+    selection: solids,
     artifactGraph,
     modifiedAst,
     wasmInstance,
-    mNodeToEdit,
-    {
-      lastChildLookup: true,
-    }
-  )
+    nodeToEdit: mNodeToEdit,
+  })
   if (err(vars)) {
     return vars
   }
@@ -142,14 +138,18 @@ export function addPatternCircular3D({
       : []
 
   const solidsExpr = createVariableExpressionsArray(vars.exprs)
-  const call = createCallExpressionStdLibKw('patternCircular3d', solidsExpr, [
-    createLabeledArg('instances', valueOrVariable(instances)),
-    createLabeledArg('axis', axisExpr),
-    createLabeledArg('center', centerExpr),
-    ...arcDegreesExpr,
-    ...rotateDuplicatesExpr,
-    ...useOriginalExpr,
-  ])
+  const call = createCallExpressionStdLibKw(
+    modelingStdLibCommandName('Pattern Circular 3D'),
+    solidsExpr,
+    [
+      createLabeledArg('instances', valueOrVariable(instances)),
+      createLabeledArg('axis', axisExpr),
+      createLabeledArg('center', centerExpr),
+      ...arcDegreesExpr,
+      ...rotateDuplicatesExpr,
+      ...useOriginalExpr,
+    ]
+  )
 
   // Insert variables for labeled arguments only when we actually use the variable
   if ('variableName' in instances && instances.variableName) {
@@ -221,16 +221,13 @@ export function addPatternLinear3D({
   const mNodeToEdit = structuredClone(nodeToEdit)
 
   // Prepare function arguments from selected solids
-  const vars = getVariableExprsFromSelection(
-    solids,
+  const vars = getSelectionVarsForCall({
+    selection: solids,
     artifactGraph,
     modifiedAst,
     wasmInstance,
-    mNodeToEdit,
-    {
-      lastChildLookup: true,
-    }
-  )
+    nodeToEdit: mNodeToEdit,
+  })
   if (err(vars)) {
     return vars
   }
@@ -275,12 +272,16 @@ export function addPatternLinear3D({
       : []
 
   const solidsExpr = createVariableExpressionsArray(vars.exprs)
-  const call = createCallExpressionStdLibKw('patternLinear3d', solidsExpr, [
-    createLabeledArg('instances', valueOrVariable(instances)),
-    createLabeledArg('distance', valueOrVariable(distance)),
-    createLabeledArg('axis', axisExpr),
-    ...useOriginalExpr,
-  ])
+  const call = createCallExpressionStdLibKw(
+    modelingStdLibCommandName('Pattern Linear 3D'),
+    solidsExpr,
+    [
+      createLabeledArg('instances', valueOrVariable(instances)),
+      createLabeledArg('distance', valueOrVariable(distance)),
+      createLabeledArg('axis', axisExpr),
+      ...useOriginalExpr,
+    ]
+  )
 
   // Insert variables for labeled arguments only when we actually use the variable
   if ('variableName' in instances && instances.variableName) {

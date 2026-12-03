@@ -9,13 +9,15 @@ Extend a 2-dimensional sketch or individual segment of a sketch through a third 
 
 ```kcl
 extrude(
-  @sketches: [Sketch | Face | TaggedFace | Segment; 1+],
+  @sketches: [Sketch | Face | TaggedFace | TaggedEdge | Edge | Segment | any; 1+],
   length?: number(Length),
-  to?: Point3d | Axis3d | Plane | Edge | Face | Sketch | Solid | TaggedEdge | TaggedFace,
+  to?: Point3d | Axis3d | Plane | Edge | Face | Sketch | Solid | TaggedEdge | TaggedFace | any,
   symmetric?: bool,
+  direction?: Point3d | Edge | TaggedEdge | Segment | any,
   bidirectionalLength?: number(Length),
   tagStart?: TagDecl,
   tagEnd?: TagDecl,
+  draftAngle?: number(Angle),
   twistAngle?: number(Angle),
   twistAngleStep?: number(Angle),
   twistCenter?: Point2d,
@@ -27,6 +29,8 @@ extrude(
 
 You can provide more than one sketch to extrude, and they will all be
 extruded in the same direction.
+Plane-based sketches have no parent body, so each produces a separate body;
+`MERGE` does not combine them. Use `union` when one body is intended.
 
 When you sketch on a face of a solid, extruding extends or cuts into the
 existing solid, meaning you don't need to union or subtract the volumes. You
@@ -37,17 +41,19 @@ can change this behavior by using the `method` parameter. See
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `sketches` | [[`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) or [`Segment`](/docs/kcl-std/types/std-types-Segment); 1+] | Which sketch or sketches should be extruded. | Yes |
+| `sketches` | [[`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Face`](/docs/kcl-std/types/std-types-Face) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) or [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any); 1+] | Which sketch or sketches should be extruded. Experimental face API: edge specifier objects (`{ sideFaces = [faceTag1, faceTag2], endFaces? = [...], index? }`) are not ready for generated or user-facing KCL yet; prefer existing sketch, face, tagged face, tagged edge, edge, or segment forms until point-and-click and migration support ships. | Yes |
 | `length` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | How far to extrude the given sketches. Incompatible with `to`. | No |
-| `to` | [`Point3d`](/docs/kcl-std/types/std-types-Point3d) or [`Axis3d`](/docs/kcl-std/types/std-types-Axis3d) or [`Plane`](/docs/kcl-std/types/std-types-Plane) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Face`](/docs/kcl-std/types/std-types-Face) or [`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Solid`](/docs/kcl-std/types/std-types-Solid) or [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) | Reference to extrude to. Incompatible with `length` and `twistAngle`. | No |
+| `to` | [`Point3d`](/docs/kcl-std/types/std-types-Point3d) or [`Axis3d`](/docs/kcl-std/types/std-types-Axis3d) or [`Plane`](/docs/kcl-std/types/std-types-Plane) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Face`](/docs/kcl-std/types/std-types-Face) or [`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Solid`](/docs/kcl-std/types/std-types-Solid) or [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge) or [`TaggedFace`](/docs/kcl-std/types/std-types-TaggedFace) or [`any`](/docs/kcl-std/types/std-types-any) | Reference to extrude to. Incompatible with `length` and `twistAngle`. Experimental face API: edge specifier objects (`{ sideFaces = [faceTag1, faceTag2], endFaces? = [...], index? }`) are not ready for generated or user-facing KCL yet; prefer existing point, axis, plane, edge, face, sketch, solid, or tag forms until point-and-click and migration support ships. | No |
 | `symmetric` | [`bool`](/docs/kcl-std/types/std-types-bool) | If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch. | No |
-| `bidirectionalLength` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | If specified, will also extrude in the opposite direction to 'distance' to the specified distance. If 'symmetric' is true, this value is ignored. | No |
+| `direction` | [`Point3d`](/docs/kcl-std/types/std-types-Point3d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | If specified, will extrude in this direction instead of the sketch plane normal. If an edge is being extruded, this defaults to halfway between the faces on either side of the edge. | No |
+| `bidirectionalLength` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | How far to extrude opposite the primary extrusion direction. Only used with `length`; incompatible with `symmetric`. | No |
 | `tagStart` | [`TagDecl`](/docs/kcl-std/types/std-types-TagDecl) | A named tag for the face at the start of the extrusion, i.e. the original sketch. | No |
 | `tagEnd` | [`TagDecl`](/docs/kcl-std/types/std-types-TagDecl) | A named tag for the face at the end of the extrusion, i.e. the new face created by extruding the original sketch. | No |
+| `draftAngle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | **Experimental.** Positive draft angle means the sketch gets smaller while extruding, i.e. inwards draft. Negative draft angle means the sketch gets bigger while extruding, i.e. outwards draft. Defaults to zero, i.e. no draft. | No |
 | `twistAngle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | If given, the sketch will be twisted around this angle while being extruded. Incompatible with `to`. | No |
 | `twistAngleStep` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | The size of each intermediate angle as the sketch twists around. Must be between 4 and 90 degrees. Only used if `twistAngle` is given, defaults to 15 degrees. | No |
 | `twistCenter` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The center around which the sketch will be twisted. Relative to the plane's origin. Only used if `twistAngle` is given, defaults to [0, 0] i.e. plane origin. | No |
-| `method` | [`string`](/docs/kcl-std/types/std-types-string) | The method used during extrusion, either `NEW` or `MERGE`. `NEW` creates a new object. `MERGE` merges the extruded objects together. The default is `MERGE`. | No |
+| `method` | [`string`](/docs/kcl-std/types/std-types-string) | The method used during extrusion, either `NEW` or `MERGE`. `NEW` creates a new body. `MERGE` updates the parent body when extruding a face or a sketch on a face; it does not combine separate plane-based sketches. The default is `MERGE`. | No |
 | `hideSeams` | [`bool`](/docs/kcl-std/types/std-types-bool) | Whether or not to hide the seams between the original and resulting object. Only used if a face is extruded and method = MERGE | No |
 | `bodyType` | [`string`](/docs/kcl-std/types/std-types-string) | What type of body to produce (solid or surface). Defaults to "solid". | No |
 
@@ -76,7 +82,7 @@ example = startSketchOn(XZ)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude0.png"
@@ -105,7 +111,7 @@ example = extrude(exampleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude1.png"
@@ -134,7 +140,7 @@ example = extrude(exampleSketch, length = 20, symmetric = true)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude2_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude2_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude2.png"
@@ -163,7 +169,7 @@ example = extrude(exampleSketch, length = 10, bidirectionalLength = 50)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude3_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude3_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude3.png"
@@ -184,7 +190,7 @@ example = startSketchOn(XZ)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude4_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude4_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude4.png"
@@ -208,7 +214,7 @@ startSketchOn(XY)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude5_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude5_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude5.png"
@@ -244,7 +250,7 @@ translate(cylinder, x = 1)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude6_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude6_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude6.png"
@@ -288,7 +294,7 @@ cylinder2 = circle(sketch004, center = [0.5, 0.5], radius = 0.25)
 // extrude a circle to a tagged edge (cyan cylinder)
 sketch005 = startSketchOn(offsetPlane(YZ, offset = 4))
 cylinder3 = circle(sketch005, center = [0.5, 0.5], radius = 0.25)
-  |> extrude(to = getCommonEdge(faces = [facetag0, facetag1]))
+  |> extrude(to = { sideFaces = [facetag0, facetag1] })
   |> appearance(color = '#00FFFF')
 
 // extrude a circle to a plane (magenta cylinder)
@@ -303,7 +309,7 @@ cylinder4 = circle(sketch006, center = [2.5, 0.5], radius = 0.25)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude7_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude7_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude7.png"
@@ -330,7 +336,7 @@ extrude(openProfile, length = 2, bodyType = SURFACE)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude8_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude8_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude8.png"
@@ -351,11 +357,11 @@ profile001 = startProfile(sketch001, at = [-5, 0])
   |> close()
   |> extrude(length = 5)
 extrude(
-       seg01,
-       length = 2,
-       method = MERGE,
-       hideSeams = false,
-     )
+  seg01,
+  length = 2,
+  method = MERGE,
+  hideSeams = false,
+)
   // if hideSeams=true, the seam still shows because the edges of the coplanar faces are not colinear
   |> appearance(color = "#ff0000")
 
@@ -369,11 +375,11 @@ profile002 = startProfile(sketch002, at = [-1, 0])
   |> close()
   |> extrude(length = 5)
 extrude(
-       seg02,
-       length = 2,
-       method = NEW,
-       hideSeams = false,
-     )
+  seg02,
+  length = 2,
+  method = NEW,
+  hideSeams = false,
+)
   // if hideSeams=true, the seam still shows because the resulting extrusion is a separate object
   |> appearance(color = "#00ff00")
 
@@ -387,11 +393,11 @@ profile003 = startProfile(sketch003, at = [1, 0])
   |> close()
   |> extrude(length = 5)
 extrude(
-       seg03,
-       length = 2,
-       method = MERGE,
-       hideSeams = true,
-     )
+  seg03,
+  length = 2,
+  method = MERGE,
+  hideSeams = true,
+)
   |> appearance(color = "#0000ff")
 
 ```
@@ -400,7 +406,7 @@ extrude(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude9_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude9_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude9.png"
@@ -422,11 +428,11 @@ cube = extrude(profile001, length = 1)
 
 // Extrude a red box from one of the triangle's side faces.
 box = extrude(
-       c,
-       length = 4,
-       hideSeams = false,
-       method = NEW,
-     )
+  c,
+  length = 4,
+  hideSeams = false,
+  method = NEW,
+)
   |> appearance(color = "#ff0000")
 
 ```
@@ -435,7 +441,7 @@ box = extrude(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude10_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude10_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude10.png"
@@ -474,10 +480,65 @@ extrude(endSweep, length = 2, method = NEW)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude11_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude11_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude11.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+// Examples showing extrude with a positive/negative draft.
+@settings(experimentalFeatures = allow, kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -3.39mm, var 2.51mm], end = [var -4.52mm, var 0.96mm])
+  line2 = line(start = [var -4.52mm, var 0.96mm], end = [var -2.45mm, var 0.96mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var -2.45mm, var 0.96mm], end = [var -3.39mm, var 2.51mm])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line1.start])
+  line4 = line(start = [var 1.62mm, var 2.61mm], end = [var 0.65mm, var 0.91mm])
+  line5 = line(start = [var 0.65mm, var 0.91mm], end = [var 2.64mm, var 0.91mm])
+  coincident([line4.end, line5.start])
+  line6 = line(start = [var 2.64mm, var 0.91mm], end = [var 1.62mm, var 2.61mm])
+  coincident([line5.end, line6.start])
+  coincident([line6.end, line4.start])
+  line7 = line(start = [var -1.2mm, var 2.56mm], end = [var -1.89mm, var 0.85mm])
+  line8 = line(start = [var -1.89mm, var 0.85mm], end = [var -0.33mm, var 0.85mm])
+  coincident([line7.end, line8.start])
+  line9 = line(start = [var -0.33mm, var 0.85mm], end = [var -1.2mm, var 2.56mm])
+  coincident([line8.end, line9.start])
+  coincident([line9.end, line7.start])
+}
+
+// Three triangular regions
+region001 = region(segments = [sketch001.line1, sketch001.line2])
+region002 = region(segments = [sketch001.line4, sketch001.line5])
+region003 = region(segments = [sketch001.line7, sketch001.line8])
+hidden001 = hide(sketch001)
+
+// Extrude the regions, with a positive draft, negative draft, and no draft at all.
+// Positive draft means the sketch gets _smaller_ as it gets extruded.
+positiveDraft = extrude(region001, length = 2, draftAngle = 30deg)
+// Negative draft means the sketch gets _bigger_ as it gets extruded.
+negativeDraft = extrude(region002, length = 2, draftAngle = -30deg)
+// No draft means the sketch stays the exact same size as it gets extruded.
+zeroDraft = extrude(region003, length = 2)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the extrude function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude12_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude12.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"
@@ -498,10 +559,10 @@ extrude(closedProfile, length = 5, bodyType = SURFACE)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude12_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude13_output.glb"
   ar
   environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude12.png"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude13.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"
@@ -524,7 +585,7 @@ profile = sketch(on = XY) {
   vertical(edge4)
 }
 
-solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 5)
+solid = extrude(region(segments = [profile.edge1, profile.edge2]), length = 5)
 
 ```
 
@@ -532,10 +593,10 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 5)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude13_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude14_output.glb"
   ar
   environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude13.png"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude14.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"
@@ -576,10 +637,132 @@ extrude(
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the extrude function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude14_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude15_output.glb"
   ar
   environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude14.png"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude15.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+// The direction parameter can apply to sketches, segments, or edges
+// Directions can be specified by an axis, a sketch segment, or a body's edge.
+sketch001 = sketch(on = XY) {
+  point1 = point(at = [var -3.75mm, var 4.46mm])
+  arc1 = arc(start = [var -2.74mm, var 2.1mm], end = [var -4.84mm, var 3.42mm], center = [var -3.54mm, var 3.15mm])
+  coincident([point1, arc1])
+  point2 = point(at = [var -2.99mm, var -0.59mm])
+  arc2 = arc(start = [var -3.51mm, var -0.28mm], end = [var -2.74mm, var 2.1mm], center = [var -2.57mm, var 0.73mm])
+  coincident([arc2.end, arc1.start])
+  coincident([point2, arc2])
+  point4 = point(at = [var -4.72mm, var -1.43mm])
+  arc3 = arc(start = [var -5.62mm, var 1.09mm], end = [var -3.51mm, var -0.28mm], center = [var -4.87mm, var -0.06mm])
+  coincident([point4, arc3])
+  point5 = point(at = [var -6.76mm, var 1.96mm])
+  arc4 = arc(start = [var -4.84mm, var 3.42mm], end = [var -5.62mm, var 1.09mm], center = [var -5.55mm, var 2.36mm])
+  coincident([arc4.start, arc1.end])
+  coincident([point5, arc4])
+  coincident([arc3.start, arc4.end])
+  coincident([arc3.end, arc2.start])
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.arc2, sketch001.arc1])
+extrude001 = extrude(region001, length = 5, direction = [-1, 0, 1])
+sketch002 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 3.96mm], end = [var 0mm, var 0mm])
+  vertical([line1.start, ORIGIN])
+  coincident([line1.end, ORIGIN])
+  line2 = line(start = [var 0mm, var 0mm], end = [var 4.32mm, var -1.23mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 4.32mm, var -1.23mm], end = [var 4.35mm, var 3.86mm])
+  coincident([line2.end, line3.start])
+  line4 = line(start = [var 4.35mm, var 3.86mm], end = [var 0mm, var 3.96mm])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+extrude002 = extrude(
+  sketch002.line2,
+  length = 5,
+  bodyType = SURFACE,
+  direction = sketch002.line1,
+)
+sketch003 = sketch(on = XY) {
+  point1 = point(at = [var 9.39mm, var 4.29mm])
+  arc1 = arc(start = [var 12.92mm, var 0.56mm], end = [var 7.39mm, var 1.09mm], center = [var 10.23mm, var 1.54mm])
+  coincident([point1, arc1])
+  line1 = line(start = [var 12.92mm, var 0.56mm], end = [var 10.26mm, var -6.33mm])
+  coincident([line1.start, arc1.start])
+  line2 = line(start = [var 10.26mm, var -6.33mm], end = [var 7.39mm, var 1.09mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, arc1.end])
+}
+extrude003 = extrude(
+  sketch003.arc1,
+  length = 5,
+  bodyType = SURFACE,
+  direction = [1, -1, 1],
+)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the extrude function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude16_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude16.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+// Extruding edges can infer a direction or accept a custom direction
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [var 1.84mm, var -0.32mm], center = [var -1.32mm, var 0mm])
+  horizontal([circle1.center, ORIGIN])
+  circle2 = circle(start = [var 3.37mm, var 2.21mm], center = [var 0mm, var 1.52mm])
+  vertical([circle2.center, ORIGIN])
+  line1 = line(start = [var -6.36mm, var -3.01mm], end = [var 3.61mm, var 6.24mm])
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.circle1])
+extrude001 = extrude(region001, length = 5, bodyType = SURFACE)
+sketch002 = sketch(on = XY) {
+  line1 = line(start = [var -9.26mm, var 4.04mm], end = [var -3.48mm, var 5.98mm])
+}
+
+a = extrude001.sketch.tags.line1
+// b = getPreviousAdjacentEdge(a)
+b = getOppositeEdge(a)
+
+extrude002 = extrude(
+  b,
+  length = 6.7,
+  bodyType = SURFACE,
+  method = NEW,
+)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the extrude function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-extrude17_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-extrude17.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

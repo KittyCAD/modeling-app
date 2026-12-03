@@ -1,14 +1,15 @@
 import type {
   ApiObject,
   Expr,
-  Freedom,
   SceneGraphDelta,
   SegmentCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { KclManager } from '@src/lang/KclManager'
+import { resolveToCodeRef } from '@src/lang/queryAst'
 import type RustContext from '@src/lib/rustContext'
 import type { Themes } from '@src/lib/theme'
 import type {
@@ -18,55 +19,65 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import {
-  resetSketchSolvePointHandleCount,
   type SegmentRenderState,
+  resetSketchSolvePointHandleCount,
   segmentUtilsMap,
 } from '@src/machines/sketchSolve/segments'
 import {
+  ORIGIN_TARGET,
+  type SelectionCoordinates,
+  type SketchSolveSelectionId,
   getObjectSelectionIds,
   isObjectSelectionId,
-  ORIGIN_TARGET,
-  type SketchSolveSelectionId,
 } from '@src/machines/sketchSolve/sketchSolveSelection'
 import { Group } from 'three'
 
-import { StateEffect, Transaction } from '@codemirror/state'
+import { EditorSelection, StateEffect, Transaction } from '@codemirror/state'
 import { disposeGroupChildren } from '@src/clientSideScene/sceneHelpers'
 import {
   SKETCH_LAYER,
   SKETCH_SOLVE_GROUP,
 } from '@src/clientSideScene/sceneUtils'
+import { selectionDispatchedBySketchSolveEvent } from '@src/editor/plugins/sketchSelection'
 import { compilationIssuesToDiagnostics } from '@src/lang/errors'
+import { getSketchBlockForArtifact } from '@src/lang/std/artifactGraph'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { deferredCallback } from '@src/lib/utils'
+import { isNonNullable, isOverlap } from '@src/lib/utils'
 import type { InvisibleConstraintDisplayState } from '@src/machines/sketchSolve/constraints/InvisibleConstraintSpriteBuilder'
 import {
   CONSTRAINT_TYPE,
   isCircleSegment,
   isConstraint,
   isConstruction as isConstructionSegment,
+  isControlPointSplineSegment,
   isPointSegment,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   type ConstraintHoverPopup,
   findSegmentsForInvisibleConstraint,
+  getInvisibleConstraintSegmentHoverColor,
   isInvisibleConstraintObject,
+  isInvisibleConstraintSegmentSecondaryHovered,
 } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { updateOriginSprite } from '@src/machines/sketchSolve/originSprite'
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { deriveSegmentFreedom } from '@src/machines/sketchSolve/segmentsUtils'
 import {
+  getSketchSolveBlockingIssues,
   getSketchSolveExecOutcomeIssues,
   toastSketchSolveError,
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/centerArcToolDiagram'
 import { machine as circleTool } from '@src/machines/sketchSolve/tools/circleToolDiagram'
+import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { machine as lineTool } from '@src/machines/sketchSolve/tools/lineToolDiagram'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
 import { machine as rectTool } from '@src/machines/sketchSolve/tools/rectTool'
+import { machine as splineTool } from '@src/machines/sketchSolve/tools/splineTool'
 import { machine as tangentialArcTool } from '@src/machines/sketchSolve/tools/tangentialArcToolDiagram'
 import { machine as threePointArcTool } from '@src/machines/sketchSolve/tools/threePointArcToolDiagram'
 import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
@@ -85,6 +96,7 @@ export {
   getObjectSelectionIds,
   isObjectSelectionId,
   ORIGIN_TARGET,
+  type SelectionCoordinates,
   type SketchSolveSelectionId,
   type SketchSpecialTarget,
 } from '@src/machines/sketchSolve/sketchSolveSelection'
@@ -102,25 +114,26 @@ export type SpawnToolActor = <K extends EquipTool>(
   }
 ) => ActorRefFrom<(typeof equipTools)[K]>
 
+export type SketchSourceChangedEvent = {
+  type: 'sketch source changed'
+  data: { sketchNames: readonly string[] }
+}
+
 export type SketchSolveMachineEvent =
+  | SketchSourceChangedEvent
   | { type: 'exit' }
   | { type: 'escape' }
+  | { type: 'pick hovered tool' }
   | { type: 'unequip tool' }
-  | { type: 'equip tool'; data: { tool: EquipTool } }
   | {
-      type:
-        | 'coincident'
-        | 'Fixed'
-        | 'Tangent'
-        | 'LinesEqualLength'
-        | 'Vertical'
-        | 'Horizontal'
-        | 'Parallel'
-        | 'Perpendicular'
-        | 'Dimension'
-        | 'HorizontalDistance'
-        | 'VerticalDistance'
-        | 'construction'
+      type: 'equip tool'
+      data: { tool: EquipTool }
+      keepSelection?: boolean
+      forceEquip?: boolean
+    }
+  | {
+      type: 'Dimension' | 'construction'
+      keepSelection?: boolean
     }
   | { type: 'toggle non-visual constraints' }
   | {
@@ -129,6 +142,7 @@ export type SketchSolveMachineEvent =
         selectedIds?: Array<SketchSolveSelectionId>
         duringAreaSelectIds?: Array<number>
         replaceExistingSelection?: boolean
+        selectionCoordinates?: SelectionCoordinates
       }
     }
   | {
@@ -136,6 +150,12 @@ export type SketchSolveMachineEvent =
       data: {
         hoveredId: SketchSolveSelectionId | null
         constraintHoverPopups?: ConstraintHoverPopup[]
+      }
+    }
+  | {
+      type: 'update selected ids from code selection'
+      data: {
+        ranges: SourceRange[]
       }
     }
   | { type: typeof CHILD_TOOL_DONE_EVENT }
@@ -162,32 +182,38 @@ export type UpdateSketchOutcomeEvent = {
     sourceDelta: SourceDelta
     sceneGraphDelta: SceneGraphDelta
     /**
-     * If true, debounce editor updates to allow cancellation (e.g., for double-click handling)
+     * If true, transient preview states still update exec-outcome issues so the
+     * sketch can render warning/error styling, but repeated toast errors are
+     * suppressed until the interaction commits.
      */
-    debounceEditorUpdate?: boolean
+    suppressExecOutcomeIssues?: boolean
+    /**
+     * Defaults to true because most sketch-solve outcomes come from point/click
+     * tools whose Rust-generated sourceDelta is the new source of truth. Direct
+     * CodeMirror executions set this false: their sourceDelta is only the
+     * already-typed snapshot that produced the sceneGraphDelta, so replaying it
+     * back into CodeMirror later can overwrite newer user edits.
+     */
+    updateEditor?: boolean
     /**
      * Defaults to true. Set to false to skip persisting to disk, which is useful
      * for high-frequency preview/drag updates.
      */
     writeToDisk?: boolean
     /**
-     * Defaults to the same value as `writeToDisk`.
+     * Defaults to the same value as `writeToDisk` when `updateEditor` is true.
+     * Ignored when `updateEditor` is false because there is no editor write to
+     * attach a history entry to.
      */
     addToHistory?: boolean
+    /**
+     * Defaults to true. Drag previews set this false and let the final drag
+     * outcome refresh lint diagnostics using the committed source and metadata.
+     */
+    refreshLintDiagnostics?: boolean
     checkpointId?: number | null
   }
 }
-
-type ToolActorRef =
-  | ActorRefFrom<typeof dimensionTool>
-  | ActorRefFrom<typeof rectTool>
-  | ActorRefFrom<typeof pointTool>
-  | ActorRefFrom<typeof lineTool>
-  | ActorRefFrom<typeof trimTool>
-  | ActorRefFrom<typeof centerArcTool>
-  | ActorRefFrom<typeof circleTool>
-  | ActorRefFrom<typeof tangentialArcTool>
-  | ActorRefFrom<typeof threePointArcTool>
 
 export const equipTools = Object.freeze({
   trimTool,
@@ -198,17 +224,24 @@ export const equipTools = Object.freeze({
   dimensionTool,
   pointTool,
   lineTool,
+  splineTool,
   centerArcTool,
   circleTool,
   tangentialArcTool,
   threePointArcTool,
+  ...constraintToolMachines,
 })
+
+type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
 
 export type SketchSolveContext = {
   sketchSolveToolName: EquipTool | null
   childTool?: ToolActorRef
   pendingToolName?: EquipTool
+  pendingToolKeepSelection?: boolean
+  keepSelectionAfterToolCompletion: boolean
   selectedIds: Array<SketchSolveSelectionId>
+  selectionCoordinates: SelectionCoordinates
   duringAreaSelectIds: Array<number>
   hoveredId: SketchSolveSelectionId | null
   constraintHoverPopups: ConstraintHoverPopup[]
@@ -334,8 +367,14 @@ export function buildSegmentCtorFromObject(
       center: centerPoint,
       start: startPoint,
       end: endPoint,
+      direction: obj.kind.segment.direction,
     }
   } else if (isCircleSegment(obj)) {
+    const ctor = obj.kind.segment.ctor
+    if (ctor.type !== 'Circle') {
+      console.error('Failed to find circle ctor for Circle segment', obj)
+      return null
+    }
     const centerPoint = getLinkedPoint({
       objects,
       pointId: obj.kind.segment.center,
@@ -352,6 +391,21 @@ export function buildSegmentCtorFromObject(
       type: 'Circle',
       center: centerPoint,
       start: startPoint,
+    }
+  } else if (isControlPointSplineSegment(obj)) {
+    const points = obj.kind.segment.controls
+      .map((pointId) => getLinkedPoint({ objects, pointId }))
+      .filter((point) => point !== null)
+    if (points.length !== obj.kind.segment.controls.length) {
+      console.error(
+        'Failed to find linked points for ControlPointSpline segment',
+        obj
+      )
+      return null
+    }
+    return {
+      type: 'ControlPointSpline',
+      points,
       construction: obj.kind.segment.construction,
     }
   }
@@ -363,34 +417,32 @@ export function buildSegmentCtorFromObject(
  * Determines the correct segment update method based on the input type.
  */
 export function updateSegmentGroup({
+  apiObject,
   group,
-  input,
   state,
   scale,
   theme,
   hasSolveErrors,
   objects,
 }: {
+  apiObject: ApiObject
   group: Group
-  input: SegmentCtor
   state: SegmentRenderState
   scale: number
   theme: Themes
   hasSolveErrors: boolean
   objects: ApiObject[]
 }): void {
-  const idNum = Number(group.name)
-  if (Number.isNaN(idNum)) {
+  const input = buildSegmentCtorFromObject(apiObject, objects)
+  if (!input) {
     return
   }
 
-  const segmentObj = objects[idNum]
-  const freedomResult: Freedom | null = segmentObj
-    ? deriveSegmentFreedom(segmentObj, objects)
-    : null
+  const freedomResult = deriveSegmentFreedom(apiObject, objects)
 
   if (input.type === 'Point') {
     segmentUtilsMap.PointSegment.update({
+      apiObject,
       input,
       theme,
       scale,
@@ -401,6 +453,7 @@ export function updateSegmentGroup({
     })
   } else if (input.type === 'Line') {
     segmentUtilsMap.LineSegment.update({
+      apiObject,
       input,
       theme,
       scale,
@@ -411,6 +464,7 @@ export function updateSegmentGroup({
     })
   } else if (input.type === 'Arc') {
     segmentUtilsMap.ArcSegment.update({
+      apiObject,
       input,
       theme,
       scale,
@@ -421,6 +475,18 @@ export function updateSegmentGroup({
     })
   } else if (input.type === 'Circle') {
     segmentUtilsMap.CircleSegment.update({
+      apiObject,
+      input,
+      theme,
+      scale,
+      group,
+      state,
+      hasSolveErrors,
+      freedom: freedomResult,
+    })
+  } else if (input.type === 'ControlPointSpline') {
+    segmentUtilsMap.ControlPointSplineSegment.update({
+      apiObject,
       input,
       theme,
       scale,
@@ -437,38 +503,52 @@ export function updateSegmentGroup({
  * Determines the correct segment init method based on the input type.
  */
 function initSegmentGroup({
-  input,
-  id,
+  apiObject,
   objects,
 }: {
-  input: SegmentCtor
-  id: number
+  apiObject: ApiObject
   objects: ApiObject[]
 }): Group | Error {
-  const segmentObj = objects[id]
-  const isConstruction = isConstructionSegment(segmentObj)
+  const input = buildSegmentCtorFromObject(apiObject, objects)
+  if (!input) {
+    return new Error(`Unknown input type: ${(apiObject.kind as any).type}`)
+  }
+
+  const id = apiObject.id
+  const isConstruction = isConstructionSegment(apiObject)
 
   let group
   if (input.type === 'Point') {
     group = segmentUtilsMap.PointSegment.init({
+      apiObject,
       input,
       id,
       isConstruction,
     })
   } else if (input.type === 'Line') {
     group = segmentUtilsMap.LineSegment.init({
+      apiObject,
       input,
       id,
       isConstruction,
     })
   } else if (input.type === 'Arc') {
     group = segmentUtilsMap.ArcSegment.init({
+      apiObject,
       input,
       id,
       isConstruction,
     })
   } else if (input.type === 'Circle') {
     group = segmentUtilsMap.CircleSegment.init({
+      apiObject,
+      input,
+      id,
+      isConstruction,
+    })
+  } else if (input.type === 'ControlPointSpline') {
+    group = segmentUtilsMap.ControlPointSplineSegment.init({
+      apiObject,
       input,
       id,
       isConstruction,
@@ -501,7 +581,7 @@ export function updateSceneGraphFromDelta({
 }: IUpdateSketchSceneGraph): void {
   const objects = sceneGraphDelta.new_graph.objects
   const hasSolveErrors =
-    getSketchSolveExecOutcomeIssues(sceneGraphDelta).length > 0
+    getSketchSolveBlockingIssues(sceneGraphDelta).length > 0
   const currentSketchObjects = getCurrentSketchObjectsById(
     objects,
     context.sketchId
@@ -525,7 +605,7 @@ export function updateSceneGraphFromDelta({
   } else {
     // This invalidation logic is kinda based on some heuristics and is not exhaustive,
     // so there are bugs, it's here to let some direct editing of the code from
-    // hackSetProgram in `src/editor/plugins/lsp/kcl/index.ts`.
+    // hackSetProgram in `src/lang/lsp/kcl/index.ts`.
     // The proper way to do this is to get an invalidation signal from the rust side.
     const invalidateScene = sketchSolveGroup?.children.some((child) => {
       const childId = Number(child.name)
@@ -609,8 +689,7 @@ export function updateSceneGraphFromDelta({
         return
       }
       const newGroup = initSegmentGroup({
-        input: ctor,
-        id: obj.id,
+        apiObject: obj,
         objects,
       })
       if (newGroup instanceof Error) {
@@ -631,8 +710,8 @@ export function updateSceneGraphFromDelta({
     }
 
     updateSegmentGroup({
+      apiObject: obj,
       group,
-      input: ctor,
       state,
       scale: factor,
       theme: context.sceneInfra.theme,
@@ -717,6 +796,25 @@ export function cleanupSketchSolveGroup(sceneInfra: SceneInfra) {
   disposeGroupChildren(sketchSegments)
 }
 
+function getSelectionCoordinatesForIds(
+  selectedIds: readonly SketchSolveSelectionId[],
+  selectionCoordinates: SelectionCoordinates
+): SelectionCoordinates {
+  const nextSelectionCoordinates: SelectionCoordinates = {}
+  for (const selectedId of selectedIds) {
+    if (typeof selectedId !== 'number') {
+      continue
+    }
+
+    const clickPoint = selectionCoordinates[selectedId]
+    if (clickPoint) {
+      nextSelectionCoordinates[selectedId] = clickPoint
+    }
+  }
+
+  return nextSelectionCoordinates
+}
+
 export function updateSelectedIds({ event, context }: SolveAssignArgs) {
   assertEvent(event, 'update selected ids')
 
@@ -729,11 +827,17 @@ export function updateSelectedIds({ event, context }: SolveAssignArgs) {
 
   // Handle regular selectedIds update (for click selection, etc.)
   if (event.data.selectedIds !== undefined) {
+    const selectionCoordinates = {
+      ...context.selectionCoordinates,
+      ...(event.data.selectionCoordinates ?? {}),
+    }
+    let nextSelectedIds: SketchSolveSelectionId[]
+
     // If empty array is provided, clear the selection
     if (event.data.selectedIds.length === 0) {
-      updates.selectedIds = []
+      nextSelectedIds = []
     } else if (event.data.replaceExistingSelection) {
-      updates.selectedIds = event.data.selectedIds
+      nextSelectedIds = event.data.selectedIds
     } else {
       const first = event.data.selectedIds[0]
       if (
@@ -742,18 +846,88 @@ export function updateSelectedIds({ event, context }: SolveAssignArgs) {
         context.selectedIds.includes(first)
       ) {
         // If only one ID is selected and it's already in the selection, remove only it from the selection
-        updates.selectedIds = context.selectedIds.filter((id) => id !== first)
+        nextSelectedIds = context.selectedIds.filter((id) => id !== first)
       } else {
         // Merge new IDs with existing selection
-        const result = Array.from(
+        nextSelectedIds = Array.from(
           new Set([...context.selectedIds, ...event.data.selectedIds])
         )
-        updates.selectedIds = result
       }
     }
+
+    updates.selectedIds = nextSelectedIds
+    updates.selectionCoordinates = getSelectionCoordinatesForIds(
+      nextSelectedIds,
+      selectionCoordinates
+    )
   }
 
   return updates
+}
+
+export function updateSelectedIdsFromCodeSelection({
+  context,
+  event,
+}: SolveAssignArgs): Partial<SketchSolveContext> {
+  assertEvent(event, 'update selected ids from code selection')
+
+  const objects = context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects
+  if (!objects) {
+    return {
+      selectedIds: [],
+      selectionCoordinates: {},
+      duringAreaSelectIds: [],
+    }
+  }
+
+  return {
+    selectedIds: getObjectIdsForCodeSelectionRanges(
+      getCurrentSketchObjectsById(objects, context.sketchId),
+      event.data.ranges
+    ),
+    selectionCoordinates: {},
+    duringAreaSelectIds: [],
+  }
+}
+
+// Updates codemirror selection highlights based on currently selected objects.
+export function updateSelectedCodeHighlight({ context }: SolveActionArgs) {
+  const objects = context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects
+  if (!objects) {
+    return
+  }
+
+  const selectedObjectIds = Array.from(
+    new Set([
+      ...getObjectSelectionIds(context.selectedIds),
+      ...context.duringAreaSelectIds,
+    ])
+  )
+
+  // Deduplicate sources as different selected ids can refer to the same objects
+  // eg. line point and its owner line, or overlap between selectedIds and areaSelectIds.
+  const sourceRanges = dedupeSourceRanges(
+    selectedObjectIds.flatMap((id) => getSourceRangesForObjectId(objects, id))
+  ).sort((a, b) => a[0] - b[0])
+  const codeMirrorSelections = sourceRanges.flatMap((range) =>
+    range[1]
+      ? [
+          EditorSelection.cursor(
+            Math.min(range[1], context.kclManager.code.length)
+          ),
+        ]
+      : []
+  )
+
+  context.kclManager.editorView.dispatch({
+    selection: EditorSelection.create(
+      codeMirrorSelections.length
+        ? codeMirrorSelections
+        : [EditorSelection.cursor(context.kclManager.code.length)],
+      Math.max(codeMirrorSelections.length - 1, 0)
+    ),
+    annotations: selectionDispatchedBySketchSolveEvent,
+  })
 }
 
 export function refreshSelectionStyling({ context }: SolveActionArgs) {
@@ -764,7 +938,7 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
   const sceneGraphDelta = context.sketchExecOutcome.sceneGraphDelta
   const objects = sceneGraphDelta.new_graph.objects
   const hasSolveErrors =
-    getSketchSolveExecOutcomeIssues(sceneGraphDelta).length > 0
+    getSketchSolveBlockingIssues(sceneGraphDelta).length > 0
   const currentSketchObjects = getCurrentSketchObjectsById(
     objects,
     context.sketchId
@@ -829,8 +1003,8 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
         return
       }
       updateSegmentGroup({
+        apiObject: obj,
         group,
-        input: ctor,
         state: getSegmentRenderState(
           obj.id,
           context.selectedIds,
@@ -846,6 +1020,109 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
         objects,
       })
     }
+  })
+}
+
+export function updateHoveredId({
+  context,
+  event,
+}: SolveAssignArgs): Partial<SketchSolveContext> {
+  assertEvent(event, 'update hovered id')
+  const hoveredId = event.data.hoveredId
+  let highlightRanges: SourceRange[] = []
+
+  if (isObjectSelectionId(hoveredId)) {
+    const objects = context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects
+    if (objects) {
+      highlightRanges = getSourceRangesForObjectId(objects, hoveredId)
+    }
+  }
+
+  context.kclManager.setHighlightRange(highlightRanges)
+
+  return {
+    hoveredId,
+    constraintHoverPopups: event.data.constraintHoverPopups ?? [],
+  }
+}
+
+export function clearHoveredCodeHighlight({ context }: SolveActionArgs) {
+  context.kclManager.setHighlightRange([])
+}
+
+function getSourceRangesForObjectId(
+  objects: ApiObject[],
+  objectId: number
+): SourceRange[] {
+  const object = objects[objectId]
+  if (object?.kind.type === 'Wall') {
+    return uniqueSourceRanges([
+      object.kind.source.solid.range,
+      object.kind.source.sweep.range,
+      object.kind.source.path?.range,
+      object.kind.source.segment.range,
+    ])
+  }
+  if (object?.kind.type === 'Cap') {
+    return uniqueSourceRanges([
+      object.kind.source.solid.range,
+      object.kind.source.sweep.range,
+    ])
+  }
+
+  if (object?.source.type === 'Simple') {
+    return [object.source.range]
+  }
+  if (object?.source.type === 'BackTrace') {
+    return object.source.ranges.map(([range]) => range)
+  }
+  return []
+}
+
+function uniqueSourceRanges(ranges: Array<SourceRange | undefined>) {
+  return dedupeSourceRanges(
+    ranges.filter((range): range is SourceRange => range !== undefined)
+  )
+}
+
+function getObjectIdsForCodeSelectionRanges(
+  objects: ApiObject[],
+  codeSelectionRanges: SourceRange[]
+): number[] {
+  return objects
+    .filter(isNonNullable)
+    .filter(isSelectableFromCodeSelection)
+    .filter((object) =>
+      getSourceRangesForObjectId(objects, object.id).some((sourceRange) =>
+        codeSelectionRanges.some((selectionRange) =>
+          isOverlap(sourceRange, selectionRange)
+        )
+      )
+    )
+    .map((object) => object.id)
+}
+
+function isSelectableFromCodeSelection(object: ApiObject): boolean {
+  if (isConstraint(object)) {
+    return true
+  }
+
+  if (object.kind.type !== 'Segment') {
+    return false
+  }
+
+  return !isPointSegment(object) || object.kind.segment.owner === null
+}
+
+function dedupeSourceRanges(sourceRanges: SourceRange[]): SourceRange[] {
+  const seen = new Set<string>()
+  return sourceRanges.filter((range) => {
+    const key = range.join(':')
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
   })
 }
 
@@ -868,6 +1145,7 @@ export function initializeInitialSceneGraph({
     const kclSource: SourceDelta = {
       text: context.kclManager.code,
     }
+    context.kclManager.syncSketchSolveOutcome(kclSource.text, sceneGraphDelta)
 
     return {
       sketchExecOutcome: {
@@ -891,7 +1169,7 @@ export function refreshSketchSolveScale(context: SketchSolveContext): void {
 
   const objects = context.sketchExecOutcome.sceneGraphDelta.new_graph.objects
   const hasSolveErrors =
-    getSketchSolveExecOutcomeIssues(context.sketchExecOutcome.sceneGraphDelta)
+    getSketchSolveBlockingIssues(context.sketchExecOutcome.sceneGraphDelta)
       .length > 0
   const currentSketchObjects = getCurrentSketchObjectsById(
     objects,
@@ -934,8 +1212,8 @@ export function refreshSketchSolveScale(context: SketchSolveContext): void {
     }
 
     updateSegmentGroup({
+      apiObject: obj,
       group,
-      input: ctor,
       state: getSegmentRenderState(
         obj.id,
         context.selectedIds,
@@ -1003,11 +1281,26 @@ function getSegmentRenderState(
   draftEntityIds: Array<number> | undefined,
   objects: ApiObject[]
 ): SegmentRenderState {
+  const hoveredObject = isObjectSelectionId(hoveredId)
+    ? objects[hoveredId]
+    : null
+  const hoveredInvisibleConstraint = isInvisibleConstraintObject(hoveredObject)
+    ? hoveredObject
+    : null
+
   return {
     selected:
       selectedIds.includes(segmentId) ||
       duringAreaSelectIds.includes(segmentId),
     hovered: hoveredId === segmentId || hoveredSegmentIds.includes(segmentId),
+    secondaryHovered: isInvisibleConstraintSegmentSecondaryHovered(
+      segmentId,
+      hoveredInvisibleConstraint
+    ),
+    hoverColor: getInvisibleConstraintSegmentHoverColor(
+      segmentId,
+      hoveredInvisibleConstraint
+    ),
     draft: draftEntityIds?.includes(segmentId) ?? false,
     construction: isConstructionSegment(objects[segmentId]),
   }
@@ -1031,36 +1324,6 @@ function getSketchSolveScaleFactor(context: SketchSolveContext): number {
   )
 }
 
-// Debounced editor update function - persists across calls
-// This allows us to cancel editor updates if a double-click is detected
-// The debounce delay is short (100ms) to minimize perceived lag while still allowing cancellation
-// We store the latest kclManager reference so the debounced function can access it
-const debouncedEditorUpdate = deferredCallback(
-  ({
-    text,
-    kclManager,
-    shouldWriteToDisk,
-    shouldAddToHistory,
-    spec,
-  }: {
-    text: string
-    kclManager: KclManager
-    shouldWriteToDisk: boolean
-    shouldAddToHistory: boolean
-    spec: { effects: StateEffect<unknown>[] }
-  }) =>
-    kclManager.updateCodeEditor(
-      text,
-      {
-        shouldWriteToDisk,
-        shouldAddToHistory,
-        shouldExecute: false,
-      },
-      spec
-    ),
-  200
-)
-
 export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
   assertEvent(event, 'update sketch outcome')
 
@@ -1073,15 +1336,19 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
     throw new Error('updateSketchOutcome: event.data must contain sourceDelta')
   }
 
+  const sceneGraphDelta = event.data.sceneGraphDelta
+
   const sketchSolveDiagnostics = compilationIssuesToDiagnostics(
-    getSketchSolveExecOutcomeIssues(event.data.sceneGraphDelta),
+    getSketchSolveExecOutcomeIssues(sceneGraphDelta),
     event.data.sourceDelta.text
   )
   context.kclManager.setSketchSolveDiagnostics(sketchSolveDiagnostics)
-  toastSketchSolveExecOutcomeErrors(
-    event.data.sceneGraphDelta,
-    'Sketch solver failed to find a solution'
-  )
+  if (!event.data.suppressExecOutcomeIssues) {
+    toastSketchSolveExecOutcomeErrors(
+      sceneGraphDelta,
+      'Sketch solver failed to find a solution'
+    )
+  }
 
   // If the incoming KCL differs from the current editor doc, apply the scene
   // immediately for responsiveness, but keep that scene-only dispatch out of
@@ -1091,7 +1358,7 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
     sketchCheckpointId: event.data.checkpointId,
     effects: [
       updateSketchSceneGraphEffect.of({
-        sceneGraphDelta: event.data.sceneGraphDelta,
+        sceneGraphDelta,
         context,
         selectedIds: context.selectedIds,
         duringAreaSelectIds: context.duringAreaSelectIds,
@@ -1099,10 +1366,24 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
     ],
   }
 
-  const shouldWriteToDisk = event.data.writeToDisk !== false
-  const shouldAddToHistory = event.data.addToHistory ?? shouldWriteToDisk
+  const shouldUpdateEditor = event.data.updateEditor !== false
+  // Disk/history writes are coupled to editor writes here. When an outcome is
+  // derived from direct editor text, the file already follows the editor through
+  // the normal CodeMirror listener, and this async outcome may be older than the
+  // current document. Never let that snapshot become a second writer.
+  const shouldWriteToDisk =
+    shouldUpdateEditor && event.data.writeToDisk !== false
+  const shouldAddToHistory =
+    shouldUpdateEditor && (event.data.addToHistory ?? shouldWriteToDisk)
+  const refreshLintDiagnostics = event.data.refreshLintDiagnostics !== false
+  const isCheckpointOnlyCommit =
+    shouldAddToHistory &&
+    event.data.checkpointId != null &&
+    context.kclManager.code === event.data.sourceDelta.text
   const shouldDispatchSceneImmediately =
-    context.kclManager.code !== event.data.sourceDelta.text
+    !shouldUpdateEditor ||
+    context.kclManager.code !== event.data.sourceDelta.text ||
+    isCheckpointOnlyCommit
 
   if (shouldDispatchSceneImmediately) {
     context.kclManager.dispatch({
@@ -1121,39 +1402,48 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
       }
     : additionalSpec
 
-  // Update editor - debounce only if explicitly requested (e.g., for single-click that might be double-click)
-  // This allows frequent updates (dragging handles) to be immediate, while others can be debounce
-  // a good example of this is When a user double clicks with the line tool, we want to end the chaining and so
-  // - First click still adds the new segment and coincident constraint
-  // - Followed closely by the second click making it a double click, in which case we want to delete the recently added segments, but don't want flicker in the editor
-  if (event.data.debounceEditorUpdate) {
-    // Debounce editor update - this can be cancelled if a double-click is detected
-    // by calling the debounced function again with new text before the delay expires
-    // If a new update comes in within 200ms, the previous one is cancelled
-    debouncedEditorUpdate({
-      text: event.data.sourceDelta.text,
-      kclManager: context.kclManager,
+  if (!shouldUpdateEditor) {
+    /*
+     * This is the direct CodeMirror edit path. The editor is already the source
+     * of truth, and KclManager has already checked that this async execution is
+     * still fresh before sending the event. Keep the derived scene/diagnostic
+     * state in sync, but do not write source text back through CodeMirror or
+     * disk. A source write here turns an old execution snapshot into an editor
+     * command, which is the exact stale overwrite bug this path prevents.
+     */
+    context.kclManager.syncSketchSolveOutcome(
+      event.data.sourceDelta.text,
+      sceneGraphDelta,
+      { refreshLintDiagnostics }
+    )
+
+    return {
+      sketchExecOutcome: {
+        sourceDelta: event.data.sourceDelta,
+        sceneGraphDelta,
+      },
+    }
+  }
+
+  context.kclManager.updateCodeEditor(
+    event.data.sourceDelta.text,
+    {
+      shouldExecute: false,
       shouldWriteToDisk,
       shouldAddToHistory,
-      spec: editorAdditionalSpec,
-    })
-  } else {
-    // Update editor immediately - no debounce for frequent updates like onMove
-    context.kclManager.updateCodeEditor(
-      event.data.sourceDelta.text,
-      {
-        shouldExecute: false,
-        shouldWriteToDisk,
-        shouldAddToHistory,
-      },
-      editorAdditionalSpec
-    )
-  }
+    },
+    editorAdditionalSpec
+  )
+  context.kclManager.syncSketchSolveOutcome(
+    event.data.sourceDelta.text,
+    sceneGraphDelta,
+    { refreshLintDiagnostics }
+  )
 
   return {
     sketchExecOutcome: {
       sourceDelta: event.data.sourceDelta,
-      sceneGraphDelta: event.data.sceneGraphDelta,
+      sceneGraphDelta,
     },
   }
 }
@@ -1256,10 +1546,26 @@ export async function deleteDraftEntitiesPromise({
   }
 }
 
-export function isSketchBlockSelected(selectionRanges: Selections): boolean {
-  const artifact = selectionRanges.graphSelections[0]?.artifact
+export function isSketchBlockSelected(
+  selectionRanges: Selections,
+  artifactGraph: ArtifactGraph
+): boolean {
+  const first = selectionRanges.graphSelections[0]
+  if (!first) return false
+  const resolved = resolveToCodeRef(first, artifactGraph)
+  // Selections can retain artifact objects from the previous execution. Resolve
+  // their current identity before following relationships in the live graph.
+  const artifact = resolved?.artifact && artifactGraph.get(resolved.artifact.id)
+  if (
+    artifact &&
+    (artifact.type === 'segment' || artifact.type === 'solid2d') &&
+    !artifactGraph.has(artifact.pathId)
+  )
+    return false
+  const sketchBlock = getSketchBlockForArtifact(artifact, artifactGraph)
   return (
-    artifact?.type === 'sketchBlock' && typeof artifact.sketchId === 'number'
+    sketchBlock?.type === 'sketchBlock' &&
+    typeof sketchBlock.sketchId === 'number'
   )
 }
 
@@ -1269,11 +1575,14 @@ export function spawnTool(
 ): Partial<SketchSolveContext> {
   // Determine which tool to spawn based on event type
   let nameOfToolToSpawn: EquipTool
+  let keepSelection = false
 
   if (event.type === 'equip tool') {
     nameOfToolToSpawn = event.data.tool
+    keepSelection = event.keepSelection ?? false
   } else if (event.type === CHILD_TOOL_DONE_EVENT && context.pendingToolName) {
     nameOfToolToSpawn = context.pendingToolName
+    keepSelection = context.pendingToolKeepSelection ?? false
   } else {
     console.error('Cannot determine tool to spawn')
     return {}
@@ -1288,7 +1597,12 @@ export function spawnTool(
       rustContext: context.rustContext,
       kclManager: context.kclManager,
       sketchId: context.sketchId,
+      initialSelectionIds: context.selectedIds,
+      initialSelectionCoordinates: context.selectionCoordinates,
+      initialObjects:
+        context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
       toolVariant: toolVariants[nameOfToolToSpawn],
+      keepSelection,
     },
   })
 
@@ -1296,15 +1610,13 @@ export function spawnTool(
     sketchSolveToolName: nameOfToolToSpawn,
     childTool: childTool,
     pendingToolName: undefined, // Clear the pending tool after spawning
+    pendingToolKeepSelection: undefined,
+    keepSelectionAfterToolCompletion: keepSelection,
   }
 }
 
 export const tearDownSketchSolve = fromPromise(
-  async ({
-    input,
-  }: {
-    input: { context: SketchSolveContext }
-  }) => {
+  async ({ input }: { input: { context: SketchSolveContext } }) => {
     // Let the rust side know this sketch is being exited
     await input.context.rustContext.exitSketch(
       SKETCH_FILE_VERSION,
@@ -1325,7 +1637,11 @@ export type ToolInput = {
   rustContext: RustContext
   kclManager: KclManager
   sketchId: number
+  initialSelectionIds?: SketchSolveSelectionId[]
+  initialSelectionCoordinates?: SelectionCoordinates
+  initialObjects?: ApiObject[]
   toolVariant?: string // eg. 'corner' | 'center' | 'angled' for rectTool
+  keepSelection?: boolean
 }
 
 const toolVariants: Record<string, string> = {

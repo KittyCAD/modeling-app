@@ -6,9 +6,10 @@ mkdir -p rust/kcl-wasm-lib/pkg
 rm -rf rust/kcl-lib/bindings
 
 cd rust
-wasm-pack build kcl-wasm-lib --dev --target web --out-dir pkg
-cargo test -p kcl-lib --features artifact-graph export_bindings
+wasm-pack build kcl-wasm-lib --dev --target web --out-dir pkg --scope kittycad
+cp -R kcl-lib/expected-bindings/ts-rs kcl-lib/bindings
 cd ..
 
+cp rust/kcl-wasm-lib/README.md rust/kcl-wasm-lib/pkg/README.md
 cp rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public
 npm run fmt

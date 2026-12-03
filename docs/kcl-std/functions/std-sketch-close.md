@@ -5,6 +5,8 @@ excerpt: "Construct a line segment from the current origin back to the profile's
 layout: manual
 ---
 
+**WARNING:** This function is deprecated as of KCL 2.0.
+
 Construct a line segment from the current origin back to the profile's origin, ensuring the resulting 2-dimensional sketch is not open-ended.
 
 ```kcl
@@ -13,6 +15,12 @@ close(
   tag?: TagDecl,
 ): Sketch
 ```
+
+This is part of sketch v1 and is deprecated in favor of
+[sketch-solve](/docs/kcl-std/modules/std-solver).
+Legacy sketch functions cannot be used with constraints; strongly prefer
+[`solver::coincident`](/docs/kcl-std/functions/std-solver-coincident)
+constraints inside a `sketch` block instead.
 
 If you want to perform some 3-dimensional operation on a sketch, like
 extrude or sweep, you must `close` it first. `close` must be called even
@@ -47,7 +55,7 @@ startSketchOn(XZ)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the close function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-close0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-close0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-close0.png"
@@ -72,7 +80,7 @@ example = extrude(exampleSketch, length = 10)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the close function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-close1_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-close1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-close1.png"

@@ -5,46 +5,57 @@ all: check test-unit
 # INSTALL
 
 ifeq ($(OS),Windows_NT)
-export WINDOWS := true
-ifndef MSYSTEM
-export POWERSHELL := true
-endif
+  export WINDOWS := true
+  ifndef MSYSTEM
+    export POWERSHELL := true
+  endif
 endif
 
 ifdef WINDOWS
-PLATFORM := Windows
+  PLATFORM := Windows
 else
-PLATFORM := $(shell uname -s)
-ifeq ($(PLATFORM),Linux)
-export LINUX := true
-endif
+  PLATFORM := $(shell uname -s)
+  ifeq ($(PLATFORM),Linux)
+    export LINUX := true
+  endif
+  ifeq ($(PLATFORM),Darwin)
+    export MACOS := true
+  endif
 endif
 
 ifdef WINDOWS
-CARGO ?= $(USERPROFILE)/.cargo/bin/cargo.exe
 WASM_PACK ?= $(USERPROFILE)/.cargo/bin/wasm-pack.exe
 else
-CARGO ?= $(shell which cargo || echo ~/.cargo/bin/cargo)
 WASM_PACK ?= $(shell which wasm-pack || echo ~/.cargo/bin/wasm-pack)
 endif
 
+.PHONY: bootstrap
+ifdef WINDOWS
+bootstrap:
+	npm run install:rust:windows
+else
+bootstrap:
+	asdf plugin add just
+	asdf plugin add nodejs
+	asdf plugin add python
+	@ echo
+	asdf install
+	npm run install:rust
+endif
+
 .PHONY: install
-install: node_modules/.package-lock.json $(CARGO) $(WASM_PACK) ## Install dependencies
+install: node_modules/.package-lock.json $(WASM_PACK) ## Install dependencies
 
 node_modules/.package-lock.json: package.json package-lock.json
 	npm prune
 	npm install
 
-$(CARGO): rust/rust-toolchain.toml
-ifdef WINDOWS
-	npm run install:rust:windows
-	@ powershell -Command "if (Test-Path '$(CARGO)') { (Get-Item '$(CARGO)').LastWriteTime = Get-Date }"
-else
-	npm run install:rust
-endif
-
 $(WASM_PACK):
+ifdef WINDOWS
 	npm run install:wasm-pack:cargo
+else
+	npm run install:wasm-pack:sh
+endif
 
 ###############################################################################
 # BUILD
@@ -63,9 +74,9 @@ build: install public/kcl_wasm_lib_bg.wasm public/kcl-samples/manifest.json .vit
 
 public/kcl_wasm_lib_bg.wasm: $(CARGO_SOURCES) $(RUST_SOURCES)
 ifdef WINDOWS
-	npm run build:wasm:dev:windows
+	npm run build:wasm:windows
 else
-	npm run build:wasm:dev
+	npm run build:wasm
 endif
 
 public/kcl-samples/manifest.json: $(KCL_SOURCES)
@@ -83,9 +94,20 @@ endif
 .PHONY: check
 check: format lint
 
+.PHONY: verify
+verify: format-check ## Check formatting, types, and lints without rewriting source files
+	npm run tsc
+	npm run lint
+
+.PHONY: format-check
+format-check: ## Check formatting without rewriting files
+	npm run fmt:check
+	cd rust && cargo +nightly fmt --check
+
 .PHONY: format
 format: install ## Format the code
 	npm run fmt
+	cd rust && cargo +nightly fmt
 
 .PHONY: lint
 lint: install public/kcl_wasm_lib_bg.wasm ## Lint the code
@@ -117,18 +139,22 @@ E2E_GREP ?=
 E2E_WORKERS ?=
 E2E_FAILURES ?= 1
 
-ifdef LINUX
+ifdef MACOS
 E2E_MODE ?= changed
 else
 E2E_MODE ?= none
 endif
 
 .PHONY: test
-test: test-unit test-integration test-e2e-web
+test: test-unit test-properties test-integration test-e2e-web
 
 .PHONY: test-unit
 test-unit: install ## Run the unit tests
 	npm run test:unit
+
+.PHONY: test-properties
+test-properties: install
+	npm run test:properties
 
 .PHONY: test-integration
 test-integration: install public/kcl_wasm_lib_bg.wasm ## Run the integration tests
@@ -158,7 +184,7 @@ endif
 
 .PHONY: test-snapshots
 test-snapshots: install build ## Run the snapshot tests
-ifndef LINUX
+ifndef MACOS
 	@ echo "NOTE: Snapshots cannot be updated on $(PLATFORM)"
 endif
 ifdef E2E_GREP

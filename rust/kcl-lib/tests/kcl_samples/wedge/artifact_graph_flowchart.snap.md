@@ -1,75 +1,103 @@
 ```mermaid
 flowchart LR
   subgraph path2 [Path]
-    2["Path<br>[347, 385, 0]<br>Consumed: true"]
-      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-    3["Segment<br>[391, 414, 0]"]
-      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    4["Segment<br>[420, 442, 0]"]
-      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-    5["Segment<br>[448, 455, 0]"]
-      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-    6[Solid2d]
+    2["Path<br>[299, 645, 0]<br>Consumed: false"]
+      %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    3["Segment<br>[327, 386, 0]"]
+      %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    4["Segment<br>[397, 456, 0]"]
+      %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    5["Segment<br>[506, 566, 0]"]
+      %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  1["Plane<br>[272, 289, 0]"]
+  subgraph path6 [Path]
+    6["Path Region<br>[659, 708, 0]<br>Consumed: true"]
+      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    7["Segment<br>[659, 708, 0]"]
+      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    8["Segment<br>[659, 708, 0]"]
+      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+    9["Segment<br>[659, 708, 0]"]
+      %% [ProgramBodyItem { index: 4 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  end
+  1["Plane<br>[299, 645, 0]"]
     %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  7["Sweep Extrusion<br>[508, 540, 0]<br>Consumed: false"]
+  10["Sweep Extrusion<br>[760, 794, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  8[Wall]
+  11[Wall]
     %% face_code_ref=Missing NodePath
-  9[Wall]
+  12[Wall]
     %% face_code_ref=Missing NodePath
-  10[Wall]
+  13[Wall]
     %% face_code_ref=Missing NodePath
-  11["Cap Start"]
+  14["Cap Start"]
     %% face_code_ref=Missing NodePath
-  12["Cap End"]
+  15["Cap End"]
     %% face_code_ref=Missing NodePath
-  13["SweepEdge Opposite"]
-  14["SweepEdge Adjacent"]
-  15["SweepEdge Opposite"]
-  16["SweepEdge Adjacent"]
-  17["SweepEdge Opposite"]
-  18["SweepEdge Adjacent"]
+  16["SweepEdge Opposite"]
+  17["SweepEdge Adjacent"]
+  18["SweepEdge Opposite"]
+  19["SweepEdge Adjacent"]
+  20["SweepEdge Opposite"]
+  21["SweepEdge Adjacent"]
+  22["SketchBlock<br>[299, 645, 0]"]
+    %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
+  23["SketchBlockConstraint Coincident<br>[459, 495, 0]"]
+    %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 2 }, ExpressionStatementExpr]
+  24["SketchBlockConstraint Coincident<br>[569, 605, 0]"]
+    %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 4 }, ExpressionStatementExpr]
+  25["SketchBlockConstraint Vertical<br>[608, 623, 0]"]
+    %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 5 }, ExpressionStatementExpr]
+  26["SketchBlockConstraint Horizontal<br>[626, 643, 0]"]
+    %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, SketchBlockBody, SketchBlockBodyItem { index: 6 }, ExpressionStatementExpr]
   1 --- 2
+  1 <--x 6
+  1 <--x 22
   2 --- 3
   2 --- 4
   2 --- 5
-  2 --- 6
-  2 ---- 7
-  3 --- 8
-  3 x--> 11
-  3 --- 13
-  3 --- 14
-  4 --- 9
-  4 x--> 11
-  4 --- 15
-  4 --- 16
-  5 --- 10
-  5 x--> 11
-  5 --- 17
-  5 --- 18
-  7 --- 8
-  7 --- 9
-  7 --- 10
+  2 <--x 6
+  22 --- 2
+  3 <--x 7
+  4 <--x 8
+  5 <--x 9
+  6 --- 7
+  6 --- 8
+  6 --- 9
+  6 ---- 10
   7 --- 11
-  7 --- 12
-  7 --- 13
-  7 --- 14
-  7 --- 15
+  7 x--> 14
   7 --- 16
   7 --- 17
-  7 --- 18
-  8 --- 13
-  8 --- 14
-  18 <--x 8
-  14 <--x 9
-  9 --- 15
-  9 --- 16
-  16 <--x 10
+  8 --- 12
+  8 x--> 14
+  8 --- 18
+  8 --- 19
+  9 --- 13
+  9 x--> 14
+  9 --- 20
+  9 --- 21
+  10 --- 11
+  10 --- 12
+  10 --- 13
+  10 --- 14
+  10 --- 15
+  10 --- 16
   10 --- 17
   10 --- 18
-  13 <--x 12
-  15 <--x 12
-  17 <--x 12
+  10 --- 19
+  10 --- 20
+  10 --- 21
+  11 --- 16
+  11 --- 17
+  19 <--x 11
+  12 --- 18
+  12 --- 19
+  21 <--x 12
+  17 <--x 13
+  13 --- 20
+  13 --- 21
+  16 <--x 15
+  18 <--x 15
+  20 <--x 15
 ```

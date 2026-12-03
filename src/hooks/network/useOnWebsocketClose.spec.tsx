@@ -1,8 +1,11 @@
-import { renderHook } from '@testing-library/react'
 import { useOnWebsocketClose } from '@src/hooks/network/useOnWebsocketClose'
-import { expect, vi, describe, test } from 'vitest'
-import { EngineCommandManagerEvents } from '@src/network/utils'
+import {
+  EngineConnectionErrorKind,
+  EngineConnectionManagerEvents,
+} from '@src/lib/engineConnection/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { renderHook } from '@testing-library/react'
+import { describe, expect, test, vi } from 'vitest'
 
 describe('useOnWebsocketClose', () => {
   describe('on mounted', () => {
@@ -13,6 +16,7 @@ describe('useOnWebsocketClose', () => {
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
+          abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
           engineCommandManager,
@@ -31,6 +35,7 @@ describe('useOnWebsocketClose', () => {
       const spyRemove = vi.spyOn(engineCommandManager, 'removeEventListener')
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
+          abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
           engineCommandManager,
@@ -47,41 +52,150 @@ describe('useOnWebsocketClose', () => {
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
+          abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
           engineCommandManager,
         })
       )
       engineCommandManager.dispatchEvent(
-        new Event(EngineCommandManagerEvents.WebsocketClosed)
+        new Event(EngineConnectionManagerEvents.WebsocketClosed)
       )
       unmount()
       expect(callback).toHaveBeenCalledTimes(1)
+      expect(callback).toHaveBeenCalledWith(undefined, false)
     })
-    test('should call infinite detection loop callback on close event', async () => {
-      const callback = vi.fn(() => 1)
-      const infiniteLoopCallback = vi.fn(() => 1)
+    test.each(['1000', '1006'])(
+      'recovers from a requested reconnect ending with %s',
+      async (code) => {
+        const callback = vi.fn()
+        const infiniteLoopCallback = vi.fn()
+        const { engineCommandManager } =
+          await buildTheWorldAndNoEngineConnection(true)
+        const { unmount } = renderHook(() =>
+          useOnWebsocketClose({
+            abnormalCloseRetries: { current: 0 },
+            callback,
+            infiniteDetectionLoopCallback: infiniteLoopCallback,
+            engineCommandManager,
+          })
+        )
+        engineCommandManager.tearDown({
+          route: 'websocket-closed',
+          initiatedBy: 'unknown',
+          code,
+          reconnectRequested: true,
+        })
+        expect(callback).toHaveBeenCalledExactlyOnceWith(code, true)
+        expect(infiniteLoopCallback).not.toHaveBeenCalled()
+        unmount()
+      }
+    )
+
+    test('preserves normal closure recovery when no reconnect was requested', async () => {
+      const callback = vi.fn()
+      const infiniteLoopCallback = vi.fn()
       const { engineCommandManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
+          abnormalCloseRetries: { current: 0 },
+          callback,
+          infiniteDetectionLoopCallback: infiniteLoopCallback,
+          engineCommandManager,
+        })
+      )
+      engineCommandManager.tearDown({
+        route: 'websocket-closed',
+        initiatedBy: 'unknown',
+        code: '1000',
+      })
+      expect(callback).toHaveBeenCalledExactlyOnceWith('1000', false)
+      expect(infiniteLoopCallback).not.toHaveBeenCalled()
+      unmount()
+    })
+
+    test('requires manual recovery after three abnormal closes', async () => {
+      const abnormalCloseRetries = { current: 0 }
+      const callback = vi.fn(() => 1)
+      const infiniteLoopCallback = vi.fn(() => 1)
+      const { engineCommandManager } =
+        await buildTheWorldAndNoEngineConnection(true)
+      const { rerender, unmount } = renderHook(() =>
+        useOnWebsocketClose({
+          abnormalCloseRetries,
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
           engineCommandManager,
         })
       )
       const infiniteEvent = new CustomEvent(
-        EngineCommandManagerEvents.WebsocketClosed,
+        EngineConnectionManagerEvents.WebsocketClosed,
         {
           detail: {
             code: '1006',
           },
         }
       )
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        engineCommandManager.dispatchEvent(infiniteEvent)
+        expect(callback).toHaveBeenCalledTimes(attempt)
+        expect(infiniteLoopCallback).not.toHaveBeenCalled()
+        rerender()
+      }
       engineCommandManager.dispatchEvent(infiniteEvent)
-      unmount()
-      expect(callback).toHaveBeenCalledTimes(0)
+      expect(callback).toHaveBeenCalledTimes(3)
       expect(infiniteLoopCallback).toHaveBeenCalledTimes(1)
+      expect(infiniteLoopCallback).toHaveBeenCalledWith('1006')
+      abnormalCloseRetries.current = 0
+      engineCommandManager.dispatchEvent(infiniteEvent)
+      expect(callback).toHaveBeenCalledTimes(4)
+      expect(infiniteLoopCallback).toHaveBeenCalledTimes(1)
+      unmount()
     })
+    test.each([false, true])(
+      'routes terminal errors without reconnecting (reconnectRequested=%s)',
+      async (reconnectRequested) => {
+        const callback = vi.fn(() => 1)
+        const infiniteLoopCallback = vi.fn(() => 1)
+        const terminalErrorCallback = vi.fn(() => 1)
+        const { engineCommandManager } =
+          await buildTheWorldAndNoEngineConnection(true)
+        const { unmount } = renderHook(() =>
+          useOnWebsocketClose({
+            abnormalCloseRetries: { current: 0 },
+            callback,
+            infiniteDetectionLoopCallback: infiniteLoopCallback,
+            terminalErrorCallback,
+            engineCommandManager,
+          })
+        )
+        const connectionError = {
+          kind: EngineConnectionErrorKind.BackendDisconnect,
+          message: 'backend disconnected',
+          terminal: true,
+        }
+
+        engineCommandManager.tearDown({
+          route: 'backend-shutdown',
+          initiatedBy: 'unknown',
+          code: '1011',
+          connectionError,
+          reconnectRequested,
+        })
+        unmount()
+
+        expect(engineCommandManager.lastConnectionError).toEqual(
+          connectionError
+        )
+        expect(terminalErrorCallback).toHaveBeenCalledOnce()
+        expect(terminalErrorCallback).toHaveBeenCalledWith(
+          connectionError,
+          '1011'
+        )
+        expect(callback).not.toHaveBeenCalled()
+        expect(infiniteLoopCallback).not.toHaveBeenCalled()
+      }
+    )
   })
 })

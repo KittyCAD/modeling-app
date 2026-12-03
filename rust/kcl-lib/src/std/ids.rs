@@ -11,6 +11,7 @@ use kittycad_modeling_cmds::{self as kcmc};
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::exec::KclValue;
+use crate::execution::EdgeRefactorStdlibFn;
 use crate::execution::ExecState;
 use crate::execution::ExtrudeSurface;
 use crate::execution::GeoMeta;
@@ -24,6 +25,7 @@ use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::std::Args;
 use crate::std::args::TyF64;
+use crate::std::edge;
 
 /// Translates face indices to face IDs.
 pub async fn face_id(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
@@ -118,7 +120,13 @@ pub async fn edge_id(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let edge_index: Option<u32> = args.get_kw_arg_opt("index", &RuntimeType::count(), exec_state)?;
     let closest_to: Option<[TyF64; 3]> = args.get_kw_arg_opt("closestTo", &RuntimeType::point3d(), exec_state)?;
     let closest_to = closest_to
-        .map(|point| [point[0].to_mm(), point[1].to_mm(), point[2].to_mm()])
+        .map(|point| {
+            [
+                point[0].unwrap_to_mm(),
+                point[1].unwrap_to_mm(),
+                point[2].unwrap_to_mm(),
+            ]
+        })
         .map(|[x, y, z]| Point3d { x, y, z });
     match (edge_index, closest_to) {
         (None, None) => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -169,7 +177,21 @@ async fn inner_edge_id(
                 vec![args.source_range],
             )));
         };
-        inner_resp.edge_id
+        let edge_id = inner_resp.edge_id;
+
+        if let Ok(meta) = edge::get_refactor_meta_for_edge(
+            exec_state,
+            edge_id,
+            &args,
+            args.source_range,
+            EdgeRefactorStdlibFn::EdgeId,
+        )
+        .await
+        {
+            exec_state.record_edge_refactor_meta(meta);
+        }
+
+        edge_id
     };
     Ok(KclValue::Uuid {
         value: edge_id,
@@ -220,6 +242,19 @@ async fn inner_edge_id_by_point(
                 vec![args.source_range],
             )));
         };
+
+        if let Ok(meta) = edge::get_refactor_meta_for_edge(
+            exec_state,
+            edge_id,
+            &args,
+            args.source_range,
+            EdgeRefactorStdlibFn::EdgeId,
+        )
+        .await
+        {
+            exec_state.record_edge_refactor_meta(meta);
+        }
+
         edge_id
     };
     Ok(KclValue::Uuid {

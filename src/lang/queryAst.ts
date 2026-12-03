@@ -1,6 +1,17 @@
+import {
+  getEntityRefId,
+  entityReferenceKey,
+} from '@src/lib/kcl/scene/entityReference'
+export {
+  getEntityRefId,
+  entityReferenceKey,
+} from '@src/lib/kcl/scene/entityReference'
+import type { Block } from '@rust/kcl-lib/bindings/Block'
+import type { ElseIf } from '@rust/kcl-lib/bindings/ElseIf'
 import type { FunctionExpression } from '@rust/kcl-lib/bindings/FunctionExpression'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { NumericLiteral } from '@rust/kcl-lib/bindings/NumericLiteral'
 import type { TypeDeclaration } from '@rust/kcl-lib/bindings/TypeDeclaration'
 import {
   createLiteral,
@@ -8,14 +19,21 @@ import {
   createMemberExpression,
   createPipeSubstitution,
 } from '@src/lang/create'
-import type { ToolTip } from '@src/lang/langHelpers'
 import { splitPathAtLastIndex } from '@src/lang/modifyAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import type { CodeRef } from '@src/lang/std/artifactGraph'
 import {
+  type ResolvedGraphSelection,
   codeRefFromRange,
+  getArtifactFromRange,
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
   getFaceCodeRef,
+  getPatternArtifactForCopyId,
+  getSegmentArtifactForEdgeCut,
+  getSegmentForEdgeCut,
+  getSweepEdgeCodeRef,
+  getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
 import { getArgForEnd, sketchLineHelperMapKw } from '@src/lang/std/sketch'
 import { getSketchSegmentFromSourceRange } from '@src/lang/std/sketchConstraints'
@@ -23,9 +41,11 @@ import {
   getConstraintLevelFromSourceRange,
   getConstraintType,
 } from '@src/lang/std/sketchcombos'
-import { topLevelRange } from '@src/lang/util'
+import type { ToolTip } from '@src/lang/toolTips'
+import { findKwArg, topLevelRange } from '@src/lang/util'
 import type {
   ArrayExpression,
+  Artifact,
   ArtifactGraph,
   BinaryExpression,
   CallExpressionKw,
@@ -41,6 +61,7 @@ import type {
   SegmentArtifact,
   SourceRange,
   SyntaxType,
+  UnaryExpression,
   VariableDeclaration,
   VariableDeclarator,
   VariableMap,
@@ -48,21 +69,27 @@ import type {
 import { kclSettings, recast, sketchFromKclValue } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { err } from '@src/lib/trap'
-import { getAngle, isArray } from '@src/lib/utils'
+import { isArray } from '@src/lib/utils'
+import {
+  isParallel as areVectorsParallel,
+  deg2Rad,
+  subVec,
+} from '@src/lib/utils2d'
 
-import type { Artifact, Plane } from '@rust/kcl-lib/bindings/Artifact'
+import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
 import type { OpArg, Operation } from '@rust/kcl-lib/bindings/Operation'
+import type { SketchBlock } from '@rust/kcl-lib/bindings/SketchBlock'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
 import type { KclCommandValue } from '@src/lib/commandTypes'
-import type { UnaryExpression } from 'typescript'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
+  EdgeCutInfo,
+  EnginePrimitiveSelection,
+  EntityReference,
   Selection,
   Selections,
-  EdgeCutInfo,
 } from '@src/machines/modelingSharedTypes'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { SketchBlock } from '@rust/kcl-lib/bindings/SketchBlock'
 
 /**
  * Retrieves a node from a given path within a Program node structure, optionally stopping at a specified node type.
@@ -216,7 +243,8 @@ export function getNodeFromPathCurry(
   }
 }
 
-type KCLNode = Node<
+export type KCLNode = Node<
+  | Program
   | Expr
   | ExpressionStatement
   | ImportStatement
@@ -225,51 +253,86 @@ type KCLNode = Node<
   | TypeDeclaration
   | ReturnStatement
   | Identifier
+  | Block
+  | ElseIf
+  | NumericLiteral
 >
 
 export function traverse(
-  node: KCLNode | Node<Program>,
+  node: KCLNode,
   option: {
     enter?: (node: KCLNode, pathToNode: PathToNode) => void
     leave?: (node: KCLNode) => void
   },
   pathToNode: PathToNode = []
 ) {
-  const _node = node as KCLNode
-  option?.enter?.(_node, pathToNode)
+  option?.enter?.(node, pathToNode)
   const _traverse = (node: KCLNode, pathToNode: PathToNode) =>
     traverse(node, option, pathToNode)
+  // If-expression arm bodies are Program nodes, but their items' path labels
+  // predate container visits and differ from what the Program branch below
+  // emits, so arm bodies are visited manually: visitors get enter/leave for
+  // the arm container itself (at `[key, 'IfExpression']`), and item paths
+  // stay exactly as they were.
+  const _traverseIfArmBody = (
+    arm: Node<Program>,
+    key: 'then_val' | 'final_else'
+  ) => {
+    const armPath: PathToNode = [...pathToNode, [key, 'IfExpression']]
+    option?.enter?.(arm, armPath)
+    arm.body.forEach((item, index) =>
+      _traverse(item, [...armPath, ['body', 'IfExpression'], [index, 'index']])
+    )
+    option?.leave?.(arm)
+  }
 
-  if (_node.type === 'VariableDeclaration') {
-    _traverse(_node.declaration, [
+  if (node.type === 'VariableDeclaration') {
+    _traverse(node.declaration, [
       ...pathToNode,
       ['declaration', 'VariableDeclaration'],
     ])
-  } else if (_node.type === 'VariableDeclarator') {
-    _traverse(_node.init, [...pathToNode, ['init', '']])
-  } else if (_node.type === 'ExpressionStatement') {
-    _traverse(_node.expression, [
+  } else if (node.type === 'VariableDeclarator') {
+    _traverse(node.init, [...pathToNode, ['init', '']])
+  } else if (node.type === 'ExpressionStatement') {
+    _traverse(node.expression, [
       ...pathToNode,
       ['expression', 'ExpressionStatement'],
     ])
-  } else if (_node.type === 'PipeExpression') {
-    _node.body.forEach((expression, index) =>
+  } else if (node.type === 'PipeExpression') {
+    node.body.forEach((expression, index) =>
       _traverse(expression, [
         ...pathToNode,
         ['body', 'PipeExpression'],
         [index, 'index'],
       ])
     )
-  } else if (_node.type === 'CallExpressionKw') {
-    _traverse(_node.callee, [...pathToNode, ['callee', 'CallExpressionKw']])
-    if (_node.unlabeled !== null) {
-      _traverse(_node.unlabeled, [
-        ...pathToNode,
-        ['unlabeled', 'Unlabeled arg'],
-      ])
+  } else if (node.type === 'FunctionExpression') {
+    if (node.name) {
+      _traverse(node.name, [...pathToNode, ['name', 'FunctionExpression']])
     }
-    if (_node.arguments) {
-      _node.arguments.forEach((arg, index) =>
+    node.params.forEach((param, index) =>
+      _traverse(param.identifier, [
+        ...pathToNode,
+        ['params', 'FunctionExpression'],
+        [index, 'index'],
+        ['identifier', 'Parameter'],
+      ])
+    )
+    node.body.body.forEach((item, index) =>
+      _traverse(item, [
+        ...pathToNode,
+        ['body', 'FunctionExpression'],
+        ['body', 'FunctionExpression'],
+        [index, 'index'],
+      ])
+    )
+  } else if (node.type === 'CallExpressionKw') {
+    _traverse(node.callee, [...pathToNode, ['callee', 'CallExpressionKw']])
+    if (node.unlabeled !== null) {
+      _traverse(node.unlabeled, [...pathToNode, ['unlabeled', 'Unlabeled arg']])
+    }
+    if (node.arguments) {
+      node.arguments.forEach((arg, index) =>
         _traverse(arg.arg, [
           ...pathToNode,
           ['arguments', 'CallExpressionKw'],
@@ -278,25 +341,39 @@ export function traverse(
         ])
       )
     }
-  } else if (_node.type === 'BinaryExpression') {
-    _traverse(_node.left, [...pathToNode, ['left', 'BinaryExpression']])
-    _traverse(_node.right, [...pathToNode, ['right', 'BinaryExpression']])
-  } else if (_node.type === 'Name') {
+    if (node.block) {
+      _traverse(node.block, [...pathToNode, ['block', 'CallExpressionKw']])
+    }
+  } else if (node.type === 'BinaryExpression') {
+    _traverse(node.left, [...pathToNode, ['left', 'BinaryExpression']])
+    _traverse(node.right, [...pathToNode, ['right', 'BinaryExpression']])
+  } else if (node.type === 'Name') {
     // do nothing
-  } else if (_node.type === 'Literal') {
+  } else if (node.type === 'Literal') {
     // do nothing
-  } else if (_node.type === 'TagDeclarator') {
+  } else if (node.type === 'TagDeclarator') {
     // do nothing
-  } else if (_node.type === 'ArrayExpression') {
-    _node.elements.forEach((el, index) =>
+  } else if (node.type === 'NumericLiteral') {
+    // do nothing
+  } else if (node.type === 'ArrayExpression') {
+    node.elements.forEach((el, index) =>
       _traverse(el, [
         ...pathToNode,
         ['elements', 'ArrayExpression'],
         [index, 'index'],
       ])
     )
-  } else if (_node.type === 'ObjectExpression') {
-    _node.properties.forEach(({ key, value }, index) => {
+  } else if (node.type === 'ArrayRangeExpression') {
+    _traverse(node.startElement, [
+      ...pathToNode,
+      ['startElement', 'ArrayRangeExpression'],
+    ])
+    _traverse(node.endElement, [
+      ...pathToNode,
+      ['endElement', 'ArrayRangeExpression'],
+    ])
+  } else if (node.type === 'ObjectExpression') {
+    node.properties.forEach(({ key, value }, index) => {
       _traverse(key, [
         ...pathToNode,
         ['properties', 'ObjectExpression'],
@@ -310,22 +387,62 @@ export function traverse(
         ['value', 'Property'],
       ])
     })
-  } else if (_node.type === 'UnaryExpression') {
-    _traverse(_node.argument, [...pathToNode, ['argument', 'UnaryExpression']])
-  } else if (_node.type === 'MemberExpression') {
+  } else if (node.type === 'UnaryExpression') {
+    _traverse(node.argument, [...pathToNode, ['argument', 'UnaryExpression']])
+  } else if (node.type === 'MemberExpression') {
     // hmm this smell
-    _traverse(_node.object, [...pathToNode, ['object', 'MemberExpression']])
-    _traverse(_node.property, [...pathToNode, ['property', 'MemberExpression']])
-  } else if (_node.type === 'ImportStatement') {
+    _traverse(node.object, [...pathToNode, ['object', 'MemberExpression']])
+    _traverse(node.property, [...pathToNode, ['property', 'MemberExpression']])
+  } else if (node.type === 'IfExpression') {
+    _traverse(node.cond, [...pathToNode, ['cond', 'IfExpression']])
+    _traverseIfArmBody(node.then_val, 'then_val')
+    node.else_ifs.forEach((elseIf, index) =>
+      _traverse(elseIf, [
+        ...pathToNode,
+        ['else_ifs', 'IfExpression'],
+        [index, 'index'],
+      ])
+    )
+    _traverseIfArmBody(node.final_else, 'final_else')
+  } else if (node.type === 'ElseIf') {
+    _traverse(node.cond, [...pathToNode, ['cond', 'IfExpression']])
+    _traverseIfArmBody(node.then_val, 'then_val')
+  } else if (node.type === 'LabelledExpression') {
+    _traverse(node.expr, [...pathToNode, ['expr', 'LabelledExpression']])
+    _traverse(node.label, [...pathToNode, ['label', 'LabelledExpression']])
+  } else if (node.type === 'AscribedExpression') {
+    _traverse(node.expr, [...pathToNode, ['expr', 'AscribedExpression']])
+  } else if (node.type === 'SketchBlock') {
+    node.arguments.forEach((arg, index) =>
+      _traverse(arg.arg, [
+        ...pathToNode,
+        ['arguments', 'SketchBlock'],
+        [index, ARG_INDEX_FIELD],
+        ['arg', LABELED_ARG_FIELD],
+      ])
+    )
+    // The Block branch below emits the same item paths this branch used to
+    // build inline, and visitors additionally get enter/leave for the body's
+    // Block node itself.
+    _traverse(node.body, [...pathToNode, ['body', 'SketchBlock']])
+  } else if (node.type === 'SketchVar') {
+    if (node.initial) {
+      _traverse(node.initial, [...pathToNode, ['initial', 'SketchVar']])
+    }
+  } else if (node.type === 'Block') {
+    node.items.forEach((item, index) =>
+      _traverse(item, [...pathToNode, ['items', 'Block'], [index, 'index']])
+    )
+  } else if (node.type === 'ReturnStatement') {
+    _traverse(node.argument, [...pathToNode, ['argument', 'ReturnStatement']])
+  } else if (node.type === 'ImportStatement') {
     // Do nothing.
-  } else if ('body' in _node && isArray(_node.body)) {
-    // TODO: Program should have a type field, but it currently doesn't.
-    const program = node as Node<Program>
-    program.body.forEach((expression, index) => {
+  } else if (node.type === 'Program') {
+    node.body.forEach((expression, index) => {
       _traverse(expression, [...pathToNode, ['body', ''], [index, 'index']])
     })
   }
-  option?.leave?.(_node)
+  option?.leave?.(node)
 }
 
 export interface PrevVariable<T> {
@@ -376,7 +493,9 @@ export function findAllPreviousVariablesPath(
     if (item.type !== 'VariableDeclaration' || item.end > startRange) return
     const varName = item.declaration.id.name
     const varValue = memVars[varName]
-    if (!varValue || typeof varValue?.value !== type) return
+    if (!varValue || !('value' in varValue) || typeof varValue.value !== type) {
+      return
+    }
     variables.push({
       key: varName,
       value: varValue.value,
@@ -560,19 +679,18 @@ export function isLinesParallelAndConstrained(
 ):
   | {
       isParallelAndConstrained: boolean
-      selection: Selection | null
+      selection: ResolvedGraphSelection | null
     }
   | Error {
   try {
-    const EPSILON = 0.005
-    const primaryPath = getNodePathFromSourceRange(
-      ast,
-      primaryLine?.codeRef?.range
-    )
-    const secondaryPath = getNodePathFromSourceRange(
-      ast,
-      secondaryLine?.codeRef?.range
-    )
+    const primaryRange = primaryLine?.codeRef?.range
+    const secondaryRange = secondaryLine?.codeRef?.range
+    if (primaryRange == null || secondaryRange == null) {
+      return { isParallelAndConstrained: false, selection: null }
+    }
+    const EPSILON = deg2Rad(0.005)
+    const primaryPath = getNodePathFromSourceRange(ast, primaryRange)
+    const secondaryPath = getNodePathFromSourceRange(ast, secondaryRange)
     const _secondaryNode = getNodeFromPath<CallExpressionKw>(
       ast,
       secondaryPath,
@@ -592,10 +710,7 @@ export function isLinesParallelAndConstrained(
     const varName = (varDec as VariableDeclaration)?.declaration.id?.name
     const sg = sketchFromKclValue(memVars[varName], varName)
     if (err(sg)) return sg
-    const _primarySegment = getSketchSegmentFromSourceRange(
-      sg,
-      primaryLine?.codeRef?.range
-    )
+    const _primarySegment = getSketchSegmentFromSourceRange(sg, primaryRange)
     if (err(_primarySegment)) return _primarySegment
     const primarySegment = _primarySegment.segment
 
@@ -611,21 +726,14 @@ export function isLinesParallelAndConstrained(
     const sg2 = sketchFromKclValue(memVars[varName2], varName2)
     if (err(sg2)) return sg2
 
-    const _segment = getSketchSegmentFromSourceRange(
-      sg2,
-      secondaryLine?.codeRef?.range
-    )
+    const _segment = getSketchSegmentFromSourceRange(sg2, secondaryRange)
     if (err(_segment)) return _segment
     const { segment: secondarySegment, index: secondaryIndex } = _segment
-    const primaryAngle = getAngle(primarySegment.from, primarySegment.to)
-    const secondaryAngle = getAngle(secondarySegment.from, secondarySegment.to)
-    const secondaryAngleAlt = getAngle(
-      secondarySegment.to,
-      secondarySegment.from
+    const isParallel = areVectorsParallel(
+      subVec(primarySegment.to, primarySegment.from),
+      subVec(secondarySegment.to, secondarySegment.from),
+      EPSILON
     )
-    const isParallel =
-      Math.abs(primaryAngle - secondaryAngle) < EPSILON ||
-      Math.abs(primaryAngle - secondaryAngleAlt) < EPSILON
 
     // is secondary line fully constrain, or has constrain type of 'angle'
     const secondaryFirstArg = getArgForEnd(secondaryNode)
@@ -639,7 +747,7 @@ export function isLinesParallelAndConstrained(
     )
 
     const constraintLevelMeta = getConstraintLevelFromSourceRange(
-      secondaryLine?.codeRef.range,
+      secondaryRange,
       ast,
       wasmInstance
     )
@@ -662,11 +770,12 @@ export function isLinesParallelAndConstrained(
     const isParallelAndConstrained =
       isParallel && isConstrained && !!prevSourceRange
 
+    const artifact = artifactGraph.get(prevSegment.__geoMeta.id)
     return {
       isParallelAndConstrained,
       selection: {
         codeRef: codeRefFromRange(prevSourceRange, ast),
-        artifact: artifactGraph.get(prevSegment.__geoMeta.id),
+        ...(artifact != null && { artifact }),
       },
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -678,11 +787,19 @@ export function isLinesParallelAndConstrained(
   }
 }
 
-export function artifactIsPlaneWithPaths(selectionRanges: Selections) {
+export function artifactIsPlaneWithPaths(
+  selectionRanges: Selections,
+  artifactGraph: ArtifactGraph
+) {
+  if (selectionRanges.graphSelections.length === 0) return false
+  const first = selectionRanges.graphSelections[0]
+  const resolved = resolveToCodeRef(first, artifactGraph)
+  if (!resolved?.artifact) return false
+  const artifact = resolved.artifact
   return (
-    selectionRanges.graphSelections.length &&
-    selectionRanges.graphSelections[0].artifact?.type === 'plane' &&
-    selectionRanges.graphSelections[0].artifact.pathIds.length
+    artifact.type === 'plane' &&
+    'pathIds' in artifact &&
+    artifact.pathIds.length > 0
   )
 }
 
@@ -692,7 +809,9 @@ export function isSingleCursorInPipe(
 ) {
   if (selectionRanges.graphSelections.length !== 1) return false
   const selection = selectionRanges.graphSelections[0]
-  const pathToNode = getNodePathFromSourceRange(ast, selection?.codeRef?.range)
+  const codeRef = selection?.codeRef
+  const range = codeRef?.range ?? [0, 0, 0]
+  const pathToNode = getNodePathFromSourceRange(ast, range)
   const nodeTypes = pathToNode.map(([, type]) => type)
   if (nodeTypes.includes('FunctionExpression')) return false
   if (!nodeTypes.includes('VariableDeclaration')) return false
@@ -780,9 +899,11 @@ export function hasSketchPipeBeenExtruded(
   ast: Program,
   wasmInstance: ModuleType
 ) {
+  const pathToNode = selection.codeRef?.pathToNode
+  if (pathToNode == null) return false
   const _node = getNodeFromPath<Node<PipeExpression>>(
     ast,
-    selection.codeRef.pathToNode,
+    pathToNode,
     wasmInstance,
     'PipeExpression'
   )
@@ -791,7 +912,7 @@ export function hasSketchPipeBeenExtruded(
   if (pipeExpression.type !== 'PipeExpression') return false
   const _varDec = getNodeFromPath<VariableDeclarator>(
     ast,
-    selection.codeRef.pathToNode,
+    pathToNode,
     wasmInstance,
     'VariableDeclarator'
   )
@@ -846,7 +967,7 @@ export function hasSketchPipeBeenExtruded(
 /** File must contain at least one sketch that has not been extruded already */
 export function doesSceneHaveSweepableSketch(ast: Node<Program>, count = 1) {
   const theMap: any = {}
-  traverse(ast as any, {
+  traverse(ast, {
     enter(node) {
       if (
         node.type === 'VariableDeclarator' &&
@@ -913,7 +1034,7 @@ export function doesSceneHaveSweepableSketch(ast: Node<Program>, count = 1) {
 
 export function doesSceneHaveExtrudedSketch(ast: Node<Program>) {
   const theMap: any = {}
-  traverse(ast as any, {
+  traverse(ast, {
     enter(node) {
       if (
         node.type === 'VariableDeclarator' &&
@@ -1090,6 +1211,53 @@ export const valueOrVariable = (variable: KclCommandValue) => {
     : variable.valueAst
 }
 
+/**
+ * Compare two EntityReferences (e.g. for shift+multi-select).
+ * We want to verify if the engine has sent the same entity reference payload, i.e. the user
+ * is trying to deselect something by clicking it a second time.
+ */
+function entityRefEquals(a: EntityReference, b: EntityReference): boolean {
+  if (a.type !== b.type) return false
+  const keyA = entityReferenceKey(a)
+  const keyB = entityReferenceKey(b)
+  if (keyA === null || keyB === null) return false
+  return keyA === keyB
+}
+
+/** Compare two entityReferences (for shift+multi-select). Uses entityRef when present, else codeRef.range. */
+export function selectionV2Equals(a: Selection, b: Selection): boolean {
+  if (a.entityRef && b.entityRef)
+    return entityRefEquals(a.entityRef, b.entityRef)
+  const aRange = a.codeRef?.range
+  const bRange = b.codeRef?.range
+  if (aRange && bRange) return JSON.stringify(aRange) === JSON.stringify(bRange)
+  return false
+}
+
+/** Resolve entityRef to codeRef and optional artifact for use in getVariableExprsFromSelection */
+export function resolveToCodeRef(
+  s: Selection,
+  artifactGraph: ArtifactGraph | undefined
+): { codeRef: CodeRef; artifact?: Artifact } | null {
+  const codeRef =
+    s.codeRef ??
+    (s.entityRef && artifactGraph
+      ? getCodeRefsByArtifactId(
+          getEntityRefId(s.entityRef) ?? '',
+          artifactGraph
+        )?.[0]
+      : undefined)
+  if (!codeRef) return null
+  const artifact = s.artifact
+    ? s.artifact
+    : s.entityRef && artifactGraph
+      ? artifactGraph.get(getEntityRefId(s.entityRef) ?? '')
+      : codeRef.range && artifactGraph
+        ? (getArtifactFromRange(codeRef.range, artifactGraph) ?? undefined)
+        : undefined
+  return { codeRef, artifact }
+}
+
 export function getVariableNameFromNodePath(
   pathToNode: PathToNode,
   program: Program,
@@ -1153,6 +1321,10 @@ export function getVariableNameFromNodePath(
 type GetVariableExprsOptions = {
   lastChildLookup?: boolean
   artifactTypeFilter?: Array<Artifact['type']>
+  preferDirectSegment?: boolean
+  // Editing an operation must retain its original path variables instead of
+  // resolving those paths to indexed outputs of that same operation.
+  preservePathInput?: boolean
 }
 
 // Go from a selection to a list of KCL expressions that
@@ -1166,13 +1338,105 @@ export function getVariableExprsFromSelection(
   nodeToEdit?: PathToNode,
   options: GetVariableExprsOptions = {}
 ): Error | { exprs: Expr[]; pathIfPipe?: PathToNode } {
-  const { lastChildLookup = false, artifactTypeFilter } = options
+  const {
+    lastChildLookup = false,
+    artifactTypeFilter,
+    preferDirectSegment = false,
+    preservePathInput = false,
+  } = options
   let pathIfPipe: PathToNode | undefined
   let exprs: Expr[] = []
   const pushedNames = {} as Record<string, boolean>
   for (const s of selection.graphSelections) {
-    if (s.artifact?.type === 'segment') {
-      const sketchSegmentId = s.artifact.originalSegId ?? s.artifact.id
+    const resolvedForSegment = resolveToCodeRef(s, artifactGraph)
+    const patternExpr = getPatternExprFromSelection(s, ast, wasmInstance)
+    if (patternExpr) {
+      const key = splitOutputExprKey(patternExpr)
+      if (pushedNames[key]) {
+        continue
+      }
+      exprs.push(patternExpr)
+      pushedNames[key] = true
+      continue
+    }
+
+    const splitOutputExpr = getSplitOutputExprFromSelection(
+      resolvedForSegment,
+      s,
+      ast,
+      wasmInstance,
+      artifactGraph,
+      artifactTypeFilter,
+      preservePathInput
+    )
+    if (splitOutputExpr) {
+      const key = splitOutputExprKey(splitOutputExpr)
+      if (pushedNames[key]) {
+        continue
+      }
+      exprs.push(splitOutputExpr)
+      pushedNames[key] = true
+      continue
+    }
+
+    const selectedEdgeCut =
+      s.artifact?.type === 'edgeCut'
+        ? s.artifact
+        : resolvedForSegment?.artifact?.type === 'edgeCut'
+          ? resolvedForSegment.artifact
+          : null
+    const edgeCutCodeRef = s.codeRef ?? resolvedForSegment?.codeRef
+    if (selectedEdgeCut && edgeCutCodeRef) {
+      const edgeCutVariable = getNodeFromPath<VariableDeclaration>(
+        ast,
+        edgeCutCodeRef.pathToNode,
+        wasmInstance,
+        'VariableDeclaration',
+        false,
+        true
+      )
+      if (
+        !err(edgeCutVariable) &&
+        edgeCutVariable.node.type === 'VariableDeclaration'
+      ) {
+        const name = edgeCutVariable.node.declaration.id.name
+        if (pushedNames[name]) continue
+        exprs.push(createLocalName(name))
+        pushedNames[name] = true
+        continue
+      }
+
+      const edgeCutCall = getNodeFromPath<CallExpressionKw>(
+        ast,
+        edgeCutCodeRef.pathToNode,
+        wasmInstance,
+        'CallExpressionKw',
+        false,
+        true
+      )
+      if (!err(edgeCutCall) && edgeCutCall.node.unlabeled) {
+        const input = structuredClone(edgeCutCall.node.unlabeled)
+        const key = splitOutputExprKey(input)
+        if (pushedNames[key]) continue
+        exprs.push(input)
+        pushedNames[key] = true
+        continue
+      }
+    }
+
+    const directArtifact =
+      preferDirectSegment && s.entityRef != null
+        ? artifactGraph.get(getEntityRefId(s.entityRef) ?? '')
+        : undefined
+    const segmentArtifact =
+      directArtifact?.type === 'segment'
+        ? directArtifact
+        : resolvedForSegment?.artifact?.type === 'segment'
+          ? resolvedForSegment.artifact
+          : null
+    if (segmentArtifact) {
+      const sketchSegmentId =
+        segmentArtifact.originalSegId ?? segmentArtifact.id
       const sketchName = getSketchVariableNameForSegment(
         ast,
         sketchSegmentId,
@@ -1195,6 +1459,33 @@ export function getVariableExprsFromSelection(
       }
     }
 
+    const resolved = resolveToCodeRef(s, artifactGraph)
+    if (!resolved) continue
+    const { codeRef, artifact } = resolved
+
+    // Cap/wall/edgeCut code refs point at sketch geometry; solids (shell, fillet, hole, …)
+    // must use the parent sweep/composite variable (e.g. extrude001), not sketch001.
+    let pathToNodeForVariable = codeRef.pathToNode
+    let artifactForLastChildLookup = artifact
+    if (
+      artifact &&
+      (artifact.type === 'cap' ||
+        artifact.type === 'wall' ||
+        artifact.type === 'edgeCut')
+    ) {
+      const sweep = getSweepFromSuspectedSweepSurface(
+        artifact.id,
+        artifactGraph
+      )
+      if (!err(sweep) && sweep.codeRef) {
+        pathToNodeForVariable = sweep.codeRef.pathToNode
+        const sweepArtifact = artifactGraph.get(sweep.id)
+        if (sweepArtifact?.type === 'sweep') {
+          artifactForLastChildLookup = sweepArtifact
+        }
+      }
+    }
+
     let variable:
       | {
           node: VariableDeclaration
@@ -1202,27 +1493,61 @@ export function getVariableExprsFromSelection(
           deepPath: PathToNode
         }
       | undefined
-    if (lastChildLookup && s.artifact) {
+    if (lastChildLookup && artifactForLastChildLookup) {
       const children = findAllChildrenAndOrderByPlaceInCode(
-        s.artifact,
+        artifactForLastChildLookup,
         artifactGraph
       )
-      const lastChildVariable = getLastVariable(
-        children,
-        ast,
-        wasmInstance,
-        artifactTypeFilter,
-        nodeToEdit
-      )
-      if (!lastChildVariable) {
-        continue
+
+      if (
+        artifactTypeFilter?.includes(artifactForLastChildLookup.type) &&
+        'consumed' in artifactForLastChildLookup &&
+        !artifactForLastChildLookup.consumed &&
+        !hasLaterMatchingArtifact(
+          children,
+          artifactForLastChildLookup,
+          artifactTypeFilter
+        )
+      ) {
+        // Use a selected, unconsumed body directly only when the ordered
+        // traversal does not reveal a later matching body derived from it.
+        // This keeps selected blends as blend variables, while face commands
+        // like shell can still resolve a parent sweep to a downstream sweep.
+        const directLookup = getNodeFromPath<VariableDeclaration>(
+          ast,
+          pathToNodeForVariable,
+          wasmInstance,
+          'VariableDeclaration'
+        )
+        if (!err(directLookup)) {
+          variable = directLookup
+        }
       }
 
-      variable = lastChildVariable.variableDeclaration
-    } else {
+      if (!variable) {
+        // A body can have sketches attached to its faces. Those sketches and
+        // their local segments are not later versions of the selected solid.
+        const lastChildVariable = getLastVariable(
+          children,
+          ast,
+          wasmInstance,
+          artifactTypeFilter ??
+            (artifactForLastChildLookup.type === 'sweep'
+              ? ['sweep', 'compositeSolid', 'edgeCut']
+              : undefined),
+          nodeToEdit
+        )
+        if (!lastChildVariable) {
+          continue
+        }
+        variable = lastChildVariable.variableDeclaration
+      }
+    }
+
+    if (!variable) {
       const directLookup = getNodeFromPath<VariableDeclaration>(
         ast,
-        s.codeRef.pathToNode,
+        pathToNodeForVariable,
         wasmInstance,
         'VariableDeclaration'
       )
@@ -1271,7 +1596,7 @@ export function getVariableExprsFromSelection(
     // import case
     const importNodeAndAlias = findImportNodeAndAlias(
       ast,
-      s.codeRef.pathToNode,
+      pathToNodeForVariable,
       wasmInstance
     )
     if (importNodeAndAlias) {
@@ -1280,9 +1605,9 @@ export function getVariableExprsFromSelection(
     }
 
     // No variable case
-    if (s.codeRef.pathToNode.length > 0) {
+    if (pathToNodeForVariable.length > 0) {
       exprs.push(createPipeSubstitution())
-      pathIfPipe = s.codeRef.pathToNode
+      pathIfPipe = pathToNodeForVariable
       continue
     }
 
@@ -1292,7 +1617,341 @@ export function getVariableExprsFromSelection(
   return { exprs, pathIfPipe }
 }
 
-function getSketchVariableNameForSegment(
+/** Build EntityReference from artifact type and id when the type maps to an entity ref.
+ * For segment, pass pathId as third argument so the ref includes path_id and segment_id.
+ * Not every artifact maps 1:1 to an engine/entity selection shape, so unsupported
+ * artifact types intentionally return undefined and are handled by higher-level callers.
+ */
+export function artifactToEntityRef(
+  artifactType: Artifact['type'],
+  artifactId: string,
+  pathId?: string
+): EntityReference | undefined {
+  if (artifactType === 'gdtAnnotation')
+    return { type: 'annotation', annotation_id: artifactId }
+  if (artifactType === 'plane') return { type: 'plane', plane_id: artifactId }
+  if (artifactType === 'solid2d')
+    return { type: 'solid2d', solid2d_id: artifactId }
+  if (artifactType === 'sweep' || artifactType === 'compositeSolid')
+    return { type: 'solid3d', solid3d_id: artifactId }
+  if (artifactType === 'helix') return { type: 'helix', helix_id: artifactId }
+  if (artifactType === 'segment')
+    return pathId != null
+      ? { type: 'segment', path_id: pathId, segment_id: artifactId }
+      : undefined
+  if (artifactType === 'startSketchOnFace')
+    return { type: 'face', face_id: artifactId }
+  // Wall and cap are faces from the engine's perspective; map to face entity ref.
+  if (artifactType === 'wall' || artifactType === 'cap')
+    return { type: 'face', face_id: artifactId }
+  if (artifactType === 'edgeCut') return { type: 'face', face_id: artifactId }
+  return undefined
+}
+
+function getPatternExprFromSelection(
+  selection: Selection,
+  ast: Node<Program>,
+  wasmInstance: ModuleType
+): Expr | null {
+  const artifact = selection.artifact
+  if (artifact?.type !== 'pattern') {
+    return null
+  }
+
+  const patternIndex =
+    selection.patternIndex ??
+    (selection.engineEntityId
+      ? artifact.copyIds.indexOf(selection.engineEntityId) + 1
+      : undefined)
+  if (patternIndex !== undefined && patternIndex < 0) {
+    return null
+  }
+
+  const pathCandidates = [
+    getNodePathFromSourceRange(ast, artifact.codeRef.range),
+    artifact.codeRef.pathToNode,
+    selection.codeRef?.pathToNode,
+  ].filter((path): path is PathToNode => Boolean(path))
+
+  for (const pathToNode of pathCandidates) {
+    const patternVariableName = getVariableNameFromNodePath(
+      pathToNode,
+      ast,
+      wasmInstance
+    )
+    if (patternVariableName) {
+      if (patternIndex === undefined) {
+        return createLocalName(patternVariableName)
+      }
+      return createMemberExpression(
+        patternVariableName,
+        createLiteral(patternIndex, wasmInstance),
+        true
+      )
+    }
+  }
+
+  return null
+}
+
+function getSplitOutputExprFromSelection(
+  resolvedSelection: ReturnType<typeof resolveToCodeRef> | undefined,
+  selection: Selection,
+  ast: Node<Program>,
+  wasmInstance: ModuleType,
+  artifactGraph: ArtifactGraph,
+  artifactTypeFilter?: Array<Artifact['type']>,
+  preservePathInput = false
+): Expr | null {
+  if (
+    artifactTypeFilter &&
+    !artifactTypeFilter.includes('compositeSolid') &&
+    !artifactTypeFilter.includes('sweep')
+  ) {
+    return null
+  }
+  if (preservePathInput && resolvedSelection?.artifact?.type === 'path') {
+    return null
+  }
+  type SplitOutputArtifact = Artifact & {
+    subType?: string
+    outputIndex?: number | null
+    pathId?: string | null
+  }
+  const artifact: SplitOutputArtifact | null =
+    resolvedSelection?.artifact?.type === 'compositeSolid' ||
+    resolvedSelection?.artifact?.type === 'sweep'
+      ? resolvedSelection.artifact
+      : resolvedSelection?.artifact?.type === 'path'
+        ? getExtrudeOutputSweepForPath(
+            resolvedSelection.artifact,
+            artifactGraph
+          )
+        : null
+  if (resolvedSelection?.artifact?.type === 'path') {
+    const inputExpr = getMultiOutputExtrudeInputExprFromPath(
+      resolvedSelection.artifact,
+      ast,
+      wasmInstance
+    )
+    if (inputExpr) {
+      return inputExpr
+    }
+  }
+  const inferredOutputIndex =
+    artifact?.type === 'sweep' && artifact.subType === 'extrusion'
+      ? getMultiRegionExtrudeOutputIndex(
+          artifact,
+          ast,
+          wasmInstance,
+          artifactGraph
+        )
+      : null
+  const outputIndex = artifact?.outputIndex ?? inferredOutputIndex
+
+  if (
+    outputIndex == null ||
+    (artifact?.subType?.toLowerCase() !== 'split' &&
+      inferredOutputIndex == null)
+  ) {
+    return null
+  }
+
+  const codeRef =
+    artifact && 'codeRef' in artifact
+      ? artifact.codeRef
+      : (resolvedSelection?.codeRef ?? selection.codeRef)
+  if (!codeRef) {
+    return null
+  }
+
+  const directLookup = getNodeFromPath<VariableDeclaration>(
+    ast,
+    codeRef.pathToNode,
+    wasmInstance,
+    'VariableDeclaration'
+  )
+  if (err(directLookup) || directLookup.node.type !== 'VariableDeclaration') {
+    return null
+  }
+
+  return createMemberExpression(
+    directLookup.node.declaration.id.name,
+    createLiteral(outputIndex, wasmInstance),
+    true
+  )
+}
+
+function getMultiOutputExtrudeInputExprFromPath(
+  artifact: Artifact,
+  ast: Node<Program>,
+  wasmInstance: ModuleType
+): Expr | null {
+  if (artifact.type !== 'path' || !('codeRef' in artifact)) {
+    return null
+  }
+
+  const inputName = getVariableNameFromNodePath(
+    artifact.codeRef.pathToNode,
+    ast,
+    wasmInstance
+  )
+  if (!inputName) {
+    return null
+  }
+
+  for (const statement of ast.body) {
+    if (
+      statement.type !== 'VariableDeclaration' ||
+      statement.declaration.init.type !== 'CallExpressionKw'
+    ) {
+      continue
+    }
+
+    const call = statement.declaration.init
+    if (
+      call.callee.type !== 'Name' ||
+      call.callee.name.name !== 'extrude' ||
+      call.unlabeled?.type !== 'ArrayExpression'
+    ) {
+      continue
+    }
+
+    for (const [index, element] of call.unlabeled.elements.entries()) {
+      if (element.type === 'Name' && element.name.name === inputName) {
+        return createMemberExpression(
+          statement.declaration.id.name,
+          createLiteral(index, wasmInstance),
+          true
+        )
+      }
+    }
+  }
+
+  return null
+}
+
+function getMultiRegionExtrudeOutputIndex(
+  artifact: Artifact & { pathId?: string | null },
+  ast: Node<Program>,
+  wasmInstance: ModuleType,
+  artifactGraph: ArtifactGraph
+): number | null {
+  if (!artifact.pathId || !('codeRef' in artifact) || !artifact.codeRef) {
+    return null
+  }
+
+  const extrudeDecl = getNodeFromPath<VariableDeclaration>(
+    ast,
+    artifact.codeRef.pathToNode,
+    wasmInstance,
+    'VariableDeclaration'
+  )
+  if (
+    err(extrudeDecl) ||
+    extrudeDecl.node.type !== 'VariableDeclaration' ||
+    extrudeDecl.node.declaration.init.type !== 'CallExpressionKw'
+  ) {
+    return null
+  }
+
+  const extrudeCall = extrudeDecl.node.declaration.init
+  if (
+    extrudeCall.callee.type !== 'Name' ||
+    extrudeCall.callee.name.name !== 'extrude' ||
+    extrudeCall.unlabeled?.type !== 'ArrayExpression'
+  ) {
+    return null
+  }
+
+  const regionArtifact = artifactGraph.get(artifact.pathId)
+  if (
+    !regionArtifact ||
+    !('codeRef' in regionArtifact) ||
+    !regionArtifact.codeRef
+  ) {
+    return null
+  }
+  const regionName = getVariableNameFromNodePath(
+    regionArtifact.codeRef.pathToNode,
+    ast,
+    wasmInstance
+  )
+  if (!regionName) {
+    return null
+  }
+
+  for (const [index, element] of extrudeCall.unlabeled.elements.entries()) {
+    if (element.type !== 'Name') {
+      continue
+    }
+
+    if (regionName === element.name.name) {
+      return index
+    }
+  }
+
+  return null
+}
+
+function getExtrudeOutputSweepForPath(
+  artifact: Artifact,
+  artifactGraph: ArtifactGraph
+): (Artifact & { pathId?: string; outputIndex?: number | null }) | null {
+  if (artifact.type !== 'path' || artifact.subType !== 'region') {
+    return null
+  }
+
+  const sweep = [...artifactGraph.values()].find(
+    (
+      candidate
+    ): candidate is Artifact & {
+      pathId?: string
+      outputIndex?: number | null
+    } =>
+      candidate.type === 'sweep' &&
+      candidate.subType === 'extrusion' &&
+      candidate.pathId === artifact.id
+  )
+
+  return sweep ?? null
+}
+
+function splitOutputExprKey(expr: Expr): string {
+  if (
+    expr.type === 'MemberExpression' &&
+    expr.object.type === 'Name' &&
+    expr.property.type === 'Literal' &&
+    typeof expr.property.value === 'object' &&
+    'value' in expr.property.value
+  ) {
+    return `${expr.object.name.name}[${expr.property.value.value}]`
+  }
+
+  return JSON.stringify(expr)
+}
+
+function hasLaterMatchingArtifact(
+  children: Artifact[],
+  artifact: Artifact,
+  filter: Array<Artifact['type']>
+): boolean {
+  let foundLaterMatchingArtifact = false
+
+  for (const child of children) {
+    if (child.id === artifact.id) {
+      return foundLaterMatchingArtifact
+    }
+
+    if (filter.includes(child.type)) {
+      foundLaterMatchingArtifact = true
+    }
+  }
+
+  return false
+}
+
+export function getSketchVariableNameForSegment(
   ast: Node<Program>,
   segmentId: string,
   artifactGraph: ArtifactGraph,
@@ -1348,6 +2007,8 @@ export function retrieveSelectionsFromOpArg(
     artifactIds = [opArg.value.value.artifactId]
   } else if (opArg.value.type === 'Segment') {
     artifactIds = [opArg.value.artifact_id]
+  } else if (opArg.value.type === 'Uuid') {
+    artifactIds = [opArg.value.value]
   } else if (opArg.value.type === 'ImportedGeometry') {
     artifactIds = [opArg.value.artifact_id]
   } else if (opArg.value.type === 'Array') {
@@ -1357,6 +2018,9 @@ export function retrieveSelectionsFromOpArg(
       }
       if (v.type === 'Segment') {
         return [v.artifact_id]
+      }
+      if (v.type === 'Uuid') {
+        return [v.value]
       }
       if (v.type === 'TagIdentifier' && v.artifact_id) {
         return [v.artifact_id]
@@ -1369,23 +2033,38 @@ export function retrieveSelectionsFromOpArg(
     return error
   }
 
+  return retrieveSelectionsFromArtifactIds(artifactIds, artifactGraph, error)
+}
+
+export function retrieveSelectionsFromArtifactIds(
+  artifactIds: string[],
+  artifactGraph: ArtifactGraph,
+  emptySelectionError = new Error("Couldn't retrieve artifacts for selection")
+): Error | Selections {
   const graphSelections: Selection[] = []
   for (const artifactId of artifactIds) {
-    let artifact = artifactGraph.get(artifactId)
+    let artifact =
+      artifactGraph.get(artifactId) ??
+      getPatternArtifactForCopyId(artifactId, artifactGraph)
     if (!artifact) {
       continue
     }
 
     if (artifact.type === 'segment') {
-      const correspondingWall = artifactGraph
-        .values()
-        .find((a) => a.type === 'wall' && a.segId === artifact?.id)
+      const correspondingWall = Array.from(artifactGraph.values()).find(
+        (a) => a.type === 'wall' && a.segId === artifact?.id
+      )
       if (correspondingWall) {
         artifact = correspondingWall
       }
     }
 
-    const codeRefs = getCodeRefsByArtifactId(artifact.id, artifactGraph)
+    const codeRefs =
+      artifact.type === 'sweepEdge'
+        ? [getSweepEdgeCodeRef(artifact, artifactGraph)].filter(
+            (codeRef): codeRef is CodeRef => !err(codeRef)
+          )
+        : getCodeRefsByArtifactId(artifact.id, artifactGraph)
     if (!codeRefs || codeRefs.length === 0) {
       continue
     }
@@ -1401,17 +2080,28 @@ export function retrieveSelectionsFromOpArg(
       )
     }
 
-    graphSelections.push({
-      artifact,
-      codeRef: codeRefs[0],
-    })
+    const codeRef = codeRefs[0]
+    const resolvedArtifactId = artifact.id
+    const pathId =
+      artifact.type === 'segment'
+        ? (artifact as SegmentArtifact).pathId
+        : undefined
+    const entityRef = artifactToEntityRef(
+      artifact.type,
+      resolvedArtifactId,
+      pathId
+    )
+    graphSelections.push({ artifact, entityRef, codeRef })
   }
 
   if (graphSelections.length === 0) {
-    return error
+    return emptySelectionError
   }
 
-  return { graphSelections, otherSelections: [] } as Selections
+  return {
+    graphSelections: graphSelections,
+    otherSelections: [],
+  }
 }
 
 export function findOperationArtifact(
@@ -1419,16 +2109,123 @@ export function findOperationArtifact(
   artifactGraph: ArtifactGraph
 ) {
   const nodePath = JSON.stringify(operation.nodePath)
-  const artifact = artifactGraph
-    .values()
-    .toArray()
-    .find(
-      (a) =>
-        'codeRef' in a &&
-        JSON.stringify(a.codeRef?.nodePath) === nodePath &&
-        a.codeRef.range.every((v, i) => v === operation.sourceRange[i])
+  const opRange = operation.sourceRange
+  const byNodePathAndRange = Array.from(artifactGraph.values()).find((a) => {
+    const cr = getFaceCodeRef(a)
+    const crWithNodePath = cr as { nodePath?: unknown } | null
+    return (
+      cr != null &&
+      JSON.stringify(crWithNodePath?.nodePath) === nodePath &&
+      cr.range?.every((v, i) => v === opRange[i])
     )
-  return artifact
+  })
+  if (byNodePathAndRange) return byNodePathAndRange
+  if (operation.name === 'fillet' || operation.name === 'chamfer') {
+    const matchingEdgeCuts = Array.from(artifactGraph.values()).filter(
+      (a): a is Artifact & { type: 'edgeCut' } => {
+        if (a.type !== 'edgeCut') return false
+        const cr = getFaceCodeRef(a)
+        return (
+          cr != null &&
+          cr.range != null &&
+          opRange != null &&
+          cr.range.length >= 2 &&
+          opRange.length >= 2 &&
+          cr.range[0] === opRange[0] &&
+          cr.range[1] === opRange[1]
+        )
+      }
+    )
+    // Every generated face of a treatment shares the operation's code ref.
+    // Editing uses the selectors on that call, rather than inferring an edge
+    // from an arbitrary face's former consumed-edge associations.
+    if (matchingEdgeCuts.length > 0) return matchingEdgeCuts[0]
+  }
+  if (operation.name !== 'startSketchOn') return undefined
+  const byRangeExact = Array.from(artifactGraph.values()).find((a) => {
+    const cr = getFaceCodeRef(a)
+    return (
+      cr != null &&
+      cr.range != null &&
+      opRange != null &&
+      cr.range.length >= 2 &&
+      opRange.length >= 2 &&
+      cr.range[0] === opRange[0] &&
+      cr.range[1] === opRange[1]
+    )
+  })
+  if (byRangeExact) return byRangeExact
+  const opStart = opRange?.[0] ?? -1
+  const opEnd = opRange?.[1] ?? -1
+  const byRangeContainment = Array.from(artifactGraph.values()).find((a) => {
+    const cr = getFaceCodeRef(a)
+    if (!cr?.range || cr.range.length < 2 || opStart < 0 || opEnd < 0)
+      return false
+    const [r0, r1] = cr.range
+    return (r0 >= opStart && r1 <= opEnd) || (opStart >= r0 && opEnd <= r1)
+  })
+  if (byRangeContainment) return byRangeContainment
+  const candidates = Array.from(artifactGraph.values())
+    .filter(
+      (a) =>
+        (a.type === 'startSketchOnFace' || a.type === 'sketchBlock') &&
+        getFaceCodeRef(a)?.range != null &&
+        getFaceCodeRef(a)!.range.length >= 2
+    )
+    .map((a) => ({ artifact: a, cr: getFaceCodeRef(a)! }))
+    .filter(({ cr }) => cr.range[0] >= 0)
+  if (candidates.length === 0) return undefined
+  const nearest = candidates.reduce((best, cur) => {
+    const curStart = cur.cr.range[0]
+    const bestStart = best.cr.range[0]
+    const curDist = Math.abs(curStart - opStart)
+    const bestDist = Math.abs(bestStart - opStart)
+    return curDist < bestDist ? cur : best
+  })
+  return nearest.artifact
+}
+
+export function findOperationForArtifact({
+  artifact,
+  operations,
+}: {
+  artifact: Artifact
+  operations: Operation[]
+}): Operation | undefined {
+  const codeRef = getFaceCodeRef(artifact)
+  const artifactRange = codeRef?.range
+  if (!artifactRange) {
+    return undefined
+  }
+
+  return operations.find((operation) => {
+    if (!('sourceRange' in operation)) {
+      return false
+    }
+
+    const stdlibEntrySourceRange =
+      operation.type === 'StdLibCall'
+        ? operation.stdlibEntrySourceRange
+        : undefined
+
+    return (
+      rangeContains(
+        stdlibEntrySourceRange ?? operation.sourceRange,
+        artifactRange
+      ) || rangeContains(operation.sourceRange, artifactRange)
+    )
+  })
+}
+
+function rangeContains(
+  container: SourceRange,
+  contained: SourceRange
+): boolean {
+  return (
+    container[2] === contained[2] &&
+    container[0] <= contained[0] &&
+    container[1] >= contained[1]
+  )
 }
 
 export function findOperationPlaneArtifact(
@@ -1478,11 +2275,10 @@ export function getSelectedPlaneId(selectionRanges: Selections): string | null {
   }
 
   const planeSelection = selectionRanges.graphSelections.find(
-    (selection) => selection.artifact?.type === 'plane'
+    (s) => s.entityRef?.type === 'plane'
   )
-  if (planeSelection) {
-    // Found an offset plane in the selection
-    return planeSelection.artifact?.id || null
+  if (planeSelection?.entityRef?.type === 'plane') {
+    return planeSelection.entityRef.plane_id
   }
 
   return null
@@ -1499,20 +2295,46 @@ export function getSelectedSketchTarget(
     return defaultPlane.id
   }
 
-  // Try to find an offset plane or wall or cap or chamfer edgeCut
+  const primitiveFace = selectionRanges.otherSelections.find(
+    (selection): selection is EnginePrimitiveSelection =>
+      isEnginePrimitiveSelection(selection) &&
+      selection.primitiveType === 'face'
+  )
+  if (primitiveFace) {
+    return primitiveFace.entityId
+  }
+
+  // Prefer the face API reference, while retaining artifact fallback selections.
   const planeSelection = selectionRanges.graphSelections.find((selection) => {
+    const entityType = selection.entityRef?.type
     const artifactType = selection.artifact?.type || ''
     return (
+      entityType === 'plane' ||
+      entityType === 'face' ||
       ['plane', 'wall', 'cap'].includes(artifactType) ||
       (selection.artifact?.type === 'edgeCut' &&
         selection.artifact?.subType === 'chamfer')
     )
   })
-  if (planeSelection) {
-    return planeSelection.artifact?.id || null
+  if (planeSelection?.entityRef) {
+    if (planeSelection.entityRef.type === 'plane')
+      return planeSelection.entityRef.plane_id
+    if (planeSelection.entityRef.type === 'face')
+      return planeSelection.entityRef.face_id
   }
+  if (planeSelection?.artifact) return planeSelection.artifact.id
 
   return null
+}
+
+export function isEnginePrimitiveSelection(
+  selection: Selections['otherSelections'][number]
+): selection is EnginePrimitiveSelection {
+  return (
+    typeof selection === 'object' &&
+    'type' in selection &&
+    selection.type === 'enginePrimitive'
+  )
 }
 
 export function getSelectedPlaneAsNode(
@@ -1532,12 +2354,12 @@ export function getSelectedPlaneAsNode(
   }
 
   const offsetPlane = selection.graphSelections.find(
-    (sel) => sel.artifact?.type === 'plane'
+    (s) => s.entityRef?.type === 'plane'
   )
-  if (offsetPlane?.artifact?.type === 'plane') {
-    const artifactId = offsetPlane.artifact.id
+  if (offsetPlane?.entityRef?.type === 'plane') {
+    const planeId = offsetPlane.entityRef.plane_id
     const variableName = Object.entries(variables).find(([_, value]) => {
-      return value?.type === 'Plane' && value.value?.artifactId === artifactId
+      return value?.type === 'Plane' && value.value?.artifactId === planeId
     })
     const offsetPlaneName = variableName?.[0]
     return offsetPlaneName ? createLocalName(offsetPlaneName) : undefined
@@ -1701,17 +2523,19 @@ export function findAllChildrenAndOrderByPlaceInCode(
   artifact: Artifact,
   artifactGraph: ArtifactGraph
 ): Artifact[] {
-  const result: string[] = []
+  const result = new Set<string>()
   const stack: string[] = [artifact.id]
+  const codeRefStartByArtifactId = new Map<string, number>()
 
   const getArtifacts = (stringIds: string[]): Artifact[] => {
     const artifactsWithCodeRefs: Artifact[] = []
     for (const id of stringIds) {
       const artifact = artifactGraph.get(id)
       if (artifact) {
-        const codeRef = getFaceCodeRef(artifact)
-        if (codeRef && codeRef.range[1] > 0) {
+        const codeRefs = getCodeRefsByArtifactId(id, artifactGraph)
+        if (codeRefs && codeRefs[0] && codeRefs[0].range[1] > 0) {
           artifactsWithCodeRefs.push(artifact)
+          codeRefStartByArtifactId.set(id, codeRefs[0].range[0])
         }
       }
     }
@@ -1726,30 +2550,26 @@ export function findAllChildrenAndOrderByPlaceInCode(
       if (childrenIdOrIds.length) {
         stack.push(...childrenIdOrIds)
       }
-      result.push(resultId)
     } else {
       if (childrenIdOrIds) {
         stack.push(childrenIdOrIds)
       }
-      result.push(resultId)
     }
   }
 
   while (stack.length > 0) {
     const currentId = stack.pop()!
+    if (result.has(currentId)) continue
     const current = artifactGraph.get(currentId)
     if (current?.type === 'path') {
       pushToSomething(currentId, current.sweepId)
       pushToSomething(currentId, current.segIds)
+      pushToSomething(currentId, current.compositeSolidId)
+      pushToSomething(currentId, current.patternIds)
     } else if (current?.type === 'sweep') {
       pushToSomething(currentId, current.surfaceIds)
-      const path = artifactGraph.get(current.pathId)
-      if (path && path.type === 'path') {
-        const compositeSolidId = path.compositeSolidId
-        if (compositeSolidId) {
-          result.push(compositeSolidId)
-        }
-      }
+      pushToSomething(currentId, current.pathId)
+      pushToSomething(currentId, current.patternIds)
     } else if (current?.type === 'wall' || current?.type === 'cap') {
       pushToSomething(currentId, current?.pathIds)
     } else if (current?.type === 'segment') {
@@ -1762,23 +2582,25 @@ export function findAllChildrenAndOrderByPlaceInCode(
     } else if (current?.type === 'plane') {
       pushToSomething(currentId, current.pathIds)
     } else if (current?.type === 'compositeSolid') {
-      pushToSomething(currentId, current.solidIds)
-      pushToSomething(currentId, current.toolIds)
+      pushToSomething(currentId, current.compositeSolidId)
+      pushToSomething(currentId, current.patternIds)
+    } else if (current?.type === 'pattern') {
+      pushToSomething(currentId, current.copyIds)
+      pushToSomething(currentId, current.copyFaceIds)
+      pushToSomething(currentId, current.copyEdgeIds)
     }
+    result.add(currentId)
   }
 
-  const resultSet = new Set(result)
-  const codeRefArtifacts = getArtifacts(Array.from(resultSet))
+  const codeRefArtifacts = getArtifacts(Array.from(result))
   let orderedByCodeRefDest = codeRefArtifacts.sort((a, b) => {
-    const aCodeRef = getFaceCodeRef(a)
-    const bCodeRef = getFaceCodeRef(b)
-    if (!aCodeRef || !bCodeRef) {
-      return 0
-    }
-    return aCodeRef.range[0] - bCodeRef.range[0]
+    const aStart = codeRefStartByArtifactId.get(a.id) ?? Number.MAX_SAFE_INTEGER
+    const bStart = codeRefStartByArtifactId.get(b.id) ?? Number.MAX_SAFE_INTEGER
+    return aStart - bStart
   })
 
   // Cut off traversal results at the first NEW sweep (so long as it's not the first sweep)
+  // Update this logic to work with the `consumed` property instead
   let firstSweep = true
   const cutoffIndex = orderedByCodeRefDest.findIndex((artifact) => {
     if (artifact.type === 'sweep' && firstSweep) {
@@ -1834,6 +2656,55 @@ export function getLastVariable(
   return null
 }
 
+export function getOwningSweepForEdgeCut(
+  edgeCut: Extract<Artifact, { type: 'edgeCut' }>,
+  artifactGraph: ArtifactGraph,
+  ast: Node<Program>,
+  wasmInstance: ModuleType
+): Extract<Artifact, { type: 'sweep' }> | Error {
+  const edgeCutCall = getNodeFromPath<CallExpressionKw>(
+    ast,
+    edgeCut.codeRef.pathToNode,
+    wasmInstance,
+    ['CallExpressionKw']
+  )
+  const inputName =
+    !err(edgeCutCall) && edgeCutCall.node.unlabeled?.type === 'Name'
+      ? edgeCutCall.node.unlabeled.name.name
+      : null
+  if (!inputName) {
+    return new Error('Edge-cut operation does not have a named input')
+  }
+
+  for (const candidate of artifactGraph.values()) {
+    if (candidate.type !== 'sweep') continue
+    const vars = getVariableExprsFromSelection(
+      {
+        graphSelections: [
+          {
+            artifact: candidate,
+            codeRef: candidate.codeRef,
+          },
+        ],
+        otherSelections: [],
+      },
+      artifactGraph,
+      ast,
+      wasmInstance
+    )
+    if (
+      !err(vars) &&
+      vars.exprs.length === 1 &&
+      vars.exprs[0].type === 'Name' &&
+      vars.exprs[0].name.name === inputName
+    ) {
+      return candidate
+    }
+  }
+
+  return new Error(`No sweep found for edge-cut input ${inputName}`)
+}
+
 export function getEdgeCutMeta(
   artifact: Artifact,
   ast: Node<Program>,
@@ -1846,38 +2717,73 @@ export function getEdgeCutMeta(
   } | null = null
   if (
     artifact?.type === 'edgeCut' &&
-    (artifact.subType === 'chamfer' || artifact.subType === 'fillet')
+    ((artifact as { subType?: string }).subType === 'chamfer' ||
+      (artifact as { subType?: string }).subType === 'fillet')
   ) {
-    const consumedArtifact = getArtifactOfTypes(
-      {
-        key: artifact.consumedEdgeId,
-        types: ['segment', 'sweepEdge'],
-      },
+    let consumedArtifact: SegmentArtifact | null = getSegmentArtifactForEdgeCut(
+      artifact,
       artifactGraph
     )
-    console.log('consumedArtifact', consumedArtifact)
-    if (err(consumedArtifact)) return null
-    if (consumedArtifact.type === 'segment') {
-      edgeCutInfo = {
-        type: 'base',
-        segment: consumedArtifact,
-      }
-    } else {
-      const segment = getArtifactOfTypes(
-        { key: consumedArtifact.segId, types: ['segment'] },
+
+    if (!consumedArtifact) {
+      const segmentViaWallOrCap = getSegmentForEdgeCut(
+        artifact.id,
         artifactGraph
       )
-      if (err(segment)) return null
-      edgeCutInfo = {
-        type: consumedArtifact.subType,
-        segment,
+      if (!segmentViaWallOrCap) {
+        // Segment not in graph (e.g. keyed by artifact id). Derive tag from chamfer/fillet call.
+        const edgeCutCall = getNodeFromPath<CallExpressionKw>(
+          ast,
+          artifact.codeRef?.pathToNode ?? [],
+          wasmInstance,
+          ['CallExpressionKw']
+        )
+        if (err(edgeCutCall) || edgeCutCall.node.type !== 'CallExpressionKw')
+          return null
+        const tagsArg = findKwArg('tags', edgeCutCall.node)
+        if (
+          !tagsArg ||
+          tagsArg.type !== 'ArrayExpression' ||
+          !tagsArg.elements?.length
+        )
+          return null
+        const first = tagsArg.elements[0]
+        const tagName =
+          first?.type === 'Name'
+            ? first.name.name
+            : first?.type === 'CallExpressionKw' &&
+                first.unlabeled?.type === 'Name'
+              ? first.unlabeled.name.name
+              : first?.type === 'CallExpressionKw'
+                ? (() => {
+                    const facesArg = findKwArg('faces', first)
+                    const firstFace =
+                      facesArg?.type === 'ArrayExpression'
+                        ? facesArg.elements?.[0]
+                        : undefined
+                    return firstFace?.type === 'Name'
+                      ? firstFace.name.name
+                      : null
+                  })()
+                : null
+        if (!tagName) return null
+        return {
+          type: 'edgeCut',
+          subType: 'base',
+          tagName,
+        }
       }
+      consumedArtifact = segmentViaWallOrCap
+    }
+    edgeCutInfo = {
+      type: 'base',
+      segment: consumedArtifact,
     }
   }
   if (!edgeCutInfo) return null
   const segmentCallExpr = getNodeFromPath<CallExpressionKw>(
     ast,
-    edgeCutInfo?.segment.codeRef.pathToNode || [],
+    edgeCutInfo.segment.codeRef.pathToNode || [],
     wasmInstance,
     ['CallExpressionKw']
   )
@@ -1932,4 +2838,230 @@ export function getSketchSegmentName(
   }
 
   return null
+}
+
+export function getSketchSegmentNameFromSourceSurface(
+  sourceSurfaceArtifact: Artifact,
+  segmentArtifact: Artifact,
+  artifactGraph: ArtifactGraph,
+  ast: Node<Program>,
+  wasmInstance: ModuleType,
+  options: { fallbackToFirstSegment?: boolean } = {}
+): string | null {
+  if (sourceSurfaceArtifact.type !== 'sweep') {
+    return null
+  }
+
+  const sourceSurfaceNode = getNodeFromPath<CallExpressionKw>(
+    ast,
+    sourceSurfaceArtifact.codeRef.pathToNode,
+    wasmInstance,
+    ['CallExpressionKw']
+  )
+  if (
+    err(sourceSurfaceNode) ||
+    sourceSurfaceNode.node.type !== 'CallExpressionKw'
+  ) {
+    return null
+  }
+
+  const sweepInput = sourceSurfaceNode.node.unlabeled
+  if (!sweepInput) {
+    return null
+  }
+
+  let selectedSegment: Extract<Artifact, { type: 'segment' }> | null = null
+  if (segmentArtifact.type === 'segment') {
+    selectedSegment = segmentArtifact
+  } else if (segmentArtifact.type === 'sweepEdge') {
+    const segment = getArtifactOfTypes(
+      { key: segmentArtifact.segId, types: ['segment'] },
+      artifactGraph
+    )
+    if (!err(segment) && segment.type === 'segment') {
+      selectedSegment = segment
+    }
+  } else if (segmentArtifact.type === 'wall') {
+    const segment = getArtifactOfTypes(
+      { key: segmentArtifact.segId, types: ['segment'] },
+      artifactGraph
+    )
+    if (!err(segment) && segment.type === 'segment') {
+      selectedSegment = segment
+    }
+  }
+
+  if (
+    sweepInput.type === 'MemberExpression' &&
+    sweepInput.property.type === 'Name'
+  ) {
+    return sweepInput.property.name.name
+  }
+
+  if (sweepInput.type !== 'ArrayExpression') {
+    return null
+  }
+
+  if (selectedSegment) {
+    if (!sourceSurfaceArtifact.pathId) {
+      return null
+    }
+    const pathArtifact = getArtifactOfTypes(
+      { key: sourceSurfaceArtifact.pathId, types: ['path'] },
+      artifactGraph
+    )
+    if (!err(pathArtifact) && pathArtifact.type === 'path') {
+      const matchingSegmentIndex = pathArtifact.segIds.findIndex(
+        (segmentId) =>
+          segmentId === selectedSegment.sourceSegmentId ||
+          segmentId === selectedSegment.originalSegId ||
+          segmentId === selectedSegment.id
+      )
+
+      if (matchingSegmentIndex !== -1) {
+        const matchingSegmentExpr = sweepInput.elements[matchingSegmentIndex]
+        if (
+          matchingSegmentExpr?.type === 'MemberExpression' &&
+          matchingSegmentExpr.property.type === 'Name'
+        ) {
+          return matchingSegmentExpr.property.name.name
+        }
+      }
+    }
+  }
+
+  if (options.fallbackToFirstSegment === false) {
+    return null
+  }
+
+  const firstSweepSegment = sweepInput.elements.find(
+    (element) =>
+      element.type === 'MemberExpression' && element.property.type === 'Name'
+  )
+  if (
+    firstSweepSegment?.type === 'MemberExpression' &&
+    firstSweepSegment.property.type === 'Name'
+  ) {
+    return firstSweepSegment.property.name.name
+  }
+
+  return null
+}
+
+export function getRegionSketchTagExprFromSourceSurface(
+  sourceSurfaceArtifact: Artifact,
+  segmentArtifact: Artifact,
+  artifactGraph: ArtifactGraph,
+  ast: Node<Program>,
+  wasmInstance: ModuleType
+): Expr | null {
+  if (sourceSurfaceArtifact.type !== 'sweep') {
+    return null
+  }
+
+  const sourceSurfaceNode = getNodeFromPath<CallExpressionKw>(
+    ast,
+    sourceSurfaceArtifact.codeRef.pathToNode,
+    wasmInstance,
+    ['CallExpressionKw']
+  )
+  if (
+    err(sourceSurfaceNode) ||
+    sourceSurfaceNode.node.type !== 'CallExpressionKw'
+  ) {
+    return null
+  }
+
+  const sweepInput = sourceSurfaceNode.node.unlabeled
+  if (!sweepInput || sweepInput.type !== 'Name') {
+    return null
+  }
+
+  const segmentId =
+    segmentArtifact.type === 'segment'
+      ? segmentArtifact.id
+      : segmentArtifact.type === 'sweepEdge'
+        ? segmentArtifact.segId
+        : segmentArtifact.type === 'wall'
+          ? segmentArtifact.segId
+          : null
+  if (!segmentId) {
+    return null
+  }
+
+  return getRegionTagExprFromSegmentId(
+    ast,
+    segmentId,
+    artifactGraph,
+    wasmInstance,
+    sweepInput.name.name
+  )
+}
+
+/**
+ * Builds a region-tag member expression for a sketch-solve segment, e.g.
+ * region001.tags.line2.
+ *
+ * If regionNameOverride is provided, the region name comes from that value.
+ * Otherwise, this attempts to infer the region variable from the segment's
+ * VariableDeclaration path.
+ */
+export function getRegionTagExprFromSegmentId(
+  ast: Node<Program>,
+  segmentId: string,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType,
+  regionNameOverride?: string
+): Expr | null {
+  const segment = getArtifactOfTypes(
+    { key: segmentId, types: ['segment'] },
+    artifactGraph
+  )
+  if (err(segment)) {
+    return null
+  }
+  if (!segment.originalSegId || segment.originalSegId === segment.id) {
+    return null
+  }
+
+  const regionName = (() => {
+    if (regionNameOverride) {
+      return regionNameOverride
+    }
+
+    const regionVarDec = getNodeFromPath<VariableDeclaration>(
+      ast,
+      segment.codeRef.pathToNode,
+      wasmInstance,
+      'VariableDeclaration'
+    )
+    if (
+      err(regionVarDec) ||
+      regionVarDec.node.type !== 'VariableDeclaration' ||
+      regionVarDec.node.declaration.init.type !== 'CallExpressionKw' ||
+      regionVarDec.node.declaration.init.callee.name.name !== 'region'
+    ) {
+      return null
+    }
+
+    return regionVarDec.node.declaration.id.name
+  })()
+  if (!regionName) {
+    return null
+  }
+
+  const originalSegName = getSketchSegmentName(
+    ast,
+    segment.originalSegId,
+    artifactGraph,
+    wasmInstance
+  )
+  if (!originalSegName) {
+    return null
+  }
+
+  return createMemberExpression(
+    createMemberExpression(regionName, 'tags'),
+    originalSegName
+  )
 }

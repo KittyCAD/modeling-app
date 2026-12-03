@@ -1,12 +1,11 @@
 import {
-  StepToKclDraftBroker,
   buildStepToKclPrompt,
   generatedKclFileName,
   isStepFileName,
 } from '@src/lib/stepToKcl'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-describe('STEP-to-KCL draft', () => {
+describe('STEP-to-KCL conversion', () => {
   test('recognizes both STEP extensions without case sensitivity', () => {
     expect(isStepFileName('part.step')).toBe(true)
     expect(isStepFileName('PART.STP')).toBe(true)
@@ -28,19 +27,9 @@ describe('STEP-to-KCL draft', () => {
     expect(prompt).toContain('do not import or reference the STEP file')
   })
 
-  test('holds a draft until the Zookeeper pane subscribes', () => {
-    const broker = new StepToKclDraftBroker()
-    const listener = vi.fn()
-    const attachment = new File(['ISO-10303-21;'], 'part.step')
-
-    broker.request(attachment)
-    const unsubscribe = broker.subscribe(listener)
-
-    expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ attachment, prompt: expect.any(String) })
+  test('requests the entrypoint used by background conversions', () => {
+    expect(buildStepToKclPrompt('part.step', 'main.kcl')).toContain(
+      'Create a new file named `main.kcl`.'
     )
-
-    unsubscribe()
   })
 })

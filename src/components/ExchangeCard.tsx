@@ -1,34 +1,96 @@
-import type { MlCopilotServerMessage } from '@kittycad/lib'
+import type { AttachmentRef, MlCopilotServerMessage } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { Thinking } from '@src/components/Thinking'
+import { MarkdownText } from '@src/components/MarkdownText'
+import { PlaceholderLine } from '@src/components/PlaceholderLine'
+import {
+  ExportDownloadFiles,
+  isExportDownloadFile,
+  Thinking,
+} from '@src/components/Thinking'
+import Tooltip from '@src/components/Tooltip'
+import { isImageMimetype } from '@src/lib/mimeTypes'
+import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
+import {
+  legacyAttachmentWarningText,
+  parseZookeeperActivity,
+} from '@src/lib/zookeeper/activityMessages'
 import {
   type Exchange,
+  getZookeeperAttachmentKey,
   isMlCopilotUserRequest,
-} from '@src/machines/mlEphantManagerMachine'
+  type ZookeeperAttachmentFetchState,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import ms from 'ms'
 import {
-  useEffect,
-  useState,
-  type ReactNode,
   type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  isValidElement,
   useMemo,
+  useState,
 } from 'react'
-import Tooltip from '@src/components/Tooltip'
 import toast from 'react-hot-toast'
-import { PlaceholderLine } from '@src/components/PlaceholderLine'
-import { MarkdownText } from '@src/components/MarkdownText'
 
 export type ExchangeCardProps = Exchange & {
   userAvatar?: string
   onClickClearChat: () => void
   isLastResponse: boolean
+  attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
 
-type MlCopilotServerMessageError<T = MlCopilotServerMessage> = T extends {
-  error: any
-}
-  ? T
-  : never
+type MlCopilotServerMessageError = Extract<
+  MlCopilotServerMessage,
+  { error: unknown }
+>
+
+type MlCopilotServerMessageEndOfStream = Extract<
+  MlCopilotServerMessage,
+  { end_of_stream: unknown }
+>
+
+const TRANSIENT_RETRY_STATUS_TEXT =
+  'Temporary connection issue. Retrying automatically…'
+const MANUAL_EDITS_INFO_TEXT =
+  'Manual edits detected since the last Zookeeper state.'
+
+const NON_TERMINAL_INFO_TEXTS = [
+  MANUAL_EDITS_INFO_TEXT,
+  TRANSIENT_RETRY_STATUS_TEXT,
+]
+
+const getEndOfStreamResponse = (
+  responses?: MlCopilotServerMessage[]
+): MlCopilotServerMessageEndOfStream | undefined =>
+  responses?.findLast(
+    (response): response is MlCopilotServerMessageEndOfStream =>
+      'end_of_stream' in response
+  )
+
+const isNonTerminalInfoResponse = (response: MlCopilotServerMessage): boolean =>
+  'info' in response &&
+  NON_TERMINAL_INFO_TEXTS.some((infoText) =>
+    response.info.text.startsWith(infoText)
+  )
+
+const isTransientRetryInfoResponse = (
+  response: MlCopilotServerMessage
+): boolean =>
+  'info' in response &&
+  response.info.text.startsWith(TRANSIENT_RETRY_STATUS_TEXT)
+
+const isManualEditsInfoResponse = (response: MlCopilotServerMessage): boolean =>
+  'info' in response && response.info.text.startsWith(MANUAL_EDITS_INFO_TEXT)
+
+const isExchangeComplete = (responses?: MlCopilotServerMessage[]): boolean =>
+  responses?.some(
+    (response) =>
+      'end_of_stream' in response ||
+      'error' in response ||
+      ('info' in response && !isNonTerminalInfoResponse(response))
+  ) ?? false
 
 export interface IButtonCopyProps {
   content: string
@@ -77,17 +139,13 @@ export const ResponseCardToolBar = (props: {
   onClickClearChat: () => void
   isLastResponse: boolean
 }) => {
-  const isEndOfStream =
-    'end_of_stream' in (props.responses?.slice(-1)[0] ?? {}) ||
-    props.responses?.some((x) => 'error' in x || 'info' in x)
+  const isEndOfStream = isExchangeComplete(props.responses)
 
   let contentForClipboard: string | undefined = ''
 
   if (isEndOfStream) {
-    const lastResponse = props.responses?.slice(-1)[0]
-    if (lastResponse !== undefined && 'end_of_stream' in lastResponse) {
-      contentForClipboard = lastResponse.end_of_stream.whole_response
-    }
+    contentForClipboard = getEndOfStreamResponse(props.responses)?.end_of_stream
+      .whole_response
   }
 
   return (
@@ -106,65 +164,36 @@ export const ResponseCardToolBar = (props: {
 
 export const ExchangeCardStatus = (props: {
   responses?: MlCopilotServerMessage[]
+  attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
   onlyShowImmediateThought: boolean
-  startedAt: Date
-  updatedAt?: Date
-  maybeError?: MlCopilotServerMessageError
+  isDone?: boolean
+  reasonedForMs?: number
+  activityNotice?: ReactElement
 }) => {
-  const [triggerRender, setTriggerRender] = useState<number>(0)
+  const isEndOfStream = isExchangeComplete(props.responses)
   const thinker = (
     <Thinking
       thoughts={props.responses}
-      isDone={props.responses?.some((m) => 'delta' in m) || false}
+      isDone={props.isDone ?? isEndOfStream}
+      attachmentFetches={props.attachmentFetches}
+      onFetchAttachment={props.onFetchAttachment}
       onlyShowImmediateThought={props.onlyShowImmediateThought}
+      activityNotice={props.activityNotice}
     />
   )
 
-  // Error and info also signals the end of a stream, because we'll never
-  // see an end_of_stream from them.
-  const isEndOfStream =
-    'end_of_stream' in (props.responses?.slice(-1)[0] ?? {}) ||
-    props.responses?.some((x) => 'error' in x || 'info' in x)
-
-  useEffect(() => {
-    const i = setInterval(() => {
-      setTriggerRender(triggerRender + 1)
-    }, 500)
-
-    if (isEndOfStream) {
-      clearInterval(i)
-    }
-
-    return () => {
-      clearInterval(i)
-    }
-  }, [triggerRender, isEndOfStream])
-
-  let timeReasonedFor = 0
-  if (isEndOfStream) {
-    const lastResponse = props.responses?.slice(-1)[0]
-    if (lastResponse !== undefined && 'end_of_stream' in lastResponse) {
-      timeReasonedFor =
-        new Date(lastResponse.end_of_stream.completed_at ?? 0).getTime() -
-        new Date(lastResponse.end_of_stream.started_at ?? 0).getTime()
-    }
-  } else {
-    timeReasonedFor =
-      (props.updatedAt ?? new Date()).getTime() - props.startedAt.getTime()
-  }
-
   return props.onlyShowImmediateThought ? (
     <div className="text-sm text-chalkboard-70">
-      {isEndOfStream && <MaybeError />}
       {!isEndOfStream && thinker}
     </div>
   ) : (
     <div className="relative">
       {thinker}
-      {props.updatedAt && (
+      {props.reasonedForMs !== undefined && (
         <div className="text-chalkboard-70 p-2 pb-0">
-          {timeReasonedFor ? (
-            <>Reasoned for {ms(timeReasonedFor, { long: true })}</>
+          {props.reasonedForMs ? (
+            <>Reasoned for {ms(props.reasonedForMs, { long: true })}</>
           ) : null}
         </div>
       )}
@@ -194,12 +223,17 @@ export const AvatarUser = (props: { src?: string }) => {
 
 type RequestCardProps = Exchange['request'] & {
   userAvatar?: ReactNode
+  attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
+
+const MAX_VISIBLE_ATTACHMENTS = 2
 
 const hasVisibleChildren = (children: ReactNode) => {
   return (
     (children instanceof Array && children.length > 0) ||
-    (typeof children === 'string' && children !== '')
+    (typeof children === 'string' && children !== '') ||
+    isValidElement(children)
   )
 }
 
@@ -236,27 +270,102 @@ export const ChatBubble = (props: {
 }
 
 export const RequestCard = (props: RequestCardProps) => {
+  const [showAllAttachments, setShowAllAttachments] = useState(false)
+
   if (!isMlCopilotUserRequest(props)) {
     return null
   }
 
-  return (
-    <ChatBubble
-      side={'right'}
-      userAvatar={props.userAvatar}
-      dataTestId="ml-request-chat-bubble"
-      className="pt-2 pb-2"
-    >
-      {props.content}
-    </ChatBubble>
-  )
-}
+  const additionalFiles = props.additional_files ?? []
+  const hasHiddenAttachments = additionalFiles.length > MAX_VISIBLE_ATTACHMENTS
+  const visibleAttachments = showAllAttachments
+    ? additionalFiles
+    : additionalFiles.slice(0, MAX_VISIBLE_ATTACHMENTS)
 
-export const Delta = (props: { children: ReactNode }) => {
   return (
-    <span className="animate-delta-in" style={{ opacity: 0 }}>
-      {props.children}
-    </span>
+    <>
+      <ChatBubble
+        side={'right'}
+        userAvatar={props.userAvatar}
+        dataTestId="ml-request-chat-bubble"
+        className="pt-2 pb-2"
+      >
+        {props.content}
+      </ChatBubble>
+      {additionalFiles.length > 0 && (
+        <div className="flex justify-end pr-9">
+          <div
+            className="flex flex-col items-end gap-1"
+            data-testid="ml-request-chat-bubble-attachments"
+          >
+            <div className="w-full text-right text-xs font-medium text-chalkboard-70 dark:text-chalkboard-40">
+              Attachments
+            </div>
+            {visibleAttachments.map((file, index) => {
+              const isImage = isImageMimetype(file.mimetype)
+              const attachmentRef = file.attachment_ref
+              const fetchState = attachmentRef
+                ? props.attachmentFetches?.[
+                    getZookeeperAttachmentKey(attachmentRef)
+                  ]
+                : undefined
+              const contents = (
+                <>
+                  <ZookeeperAttachmentPreview
+                    file={
+                      fetchState?.status === 'loaded' ? fetchState.file : file
+                    }
+                  />
+                  {fetchState?.status === 'loading' && (
+                    <span
+                      className={
+                        isImage
+                          ? 'sr-only'
+                          : 'text-chalkboard-70 dark:text-chalkboard-40'
+                      }
+                    >
+                      Loading…
+                    </span>
+                  )}
+                  {fetchState?.status === 'loaded' && !isImage && (
+                    <span className="text-chalkboard-70 dark:text-chalkboard-40">
+                      Loaded
+                    </span>
+                  )}
+                </>
+              )
+              const className = `relative m-0 flex items-center gap-1 rounded-sm border border-chalkboard-30 dark:border-chalkboard-70 text-xs ${isImage ? 'p-0' : 'px-2 py-1'}`
+
+              return (
+                <ZookeeperAttachment
+                  key={`${file.name}-${index}`}
+                  file={file}
+                  className={className}
+                  fetchState={fetchState}
+                  onFetch={
+                    attachmentRef && props.onFetchAttachment
+                      ? () => props.onFetchAttachment?.(attachmentRef)
+                      : undefined
+                  }
+                >
+                  {contents}
+                </ZookeeperAttachment>
+              )
+            })}
+            {hasHiddenAttachments && (
+              <button
+                type="button"
+                onClick={() => setShowAllAttachments(!showAllAttachments)}
+                className="pt-1 pb-1 text-xs"
+                aria-expanded={showAllAttachments}
+              >
+                {showAllAttachments ? '- collapse' : '+ more'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -265,6 +374,9 @@ type ResponsesCardProp = {
   deltasAggregated: Exchange['deltasAggregated']
   isLastResponse: boolean
   onClickClearChat: () => void
+  attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
+  onFetchAttachment?: (attachmentRef: AttachmentRef) => void
+  showThinkingPlaceholder?: boolean
 }
 
 const MaybeError = (props: { maybeError?: MlCopilotServerMessageError }) =>
@@ -280,7 +392,11 @@ const MaybeError = (props: { maybeError?: MlCopilotServerMessageError }) =>
 
 // This can be used to show `delta` or `tool_output`
 export const ResponsesCard = (props: ResponsesCardProp) => {
-  const items = props.items.map(
+  const hasTransientRetry = props.items.some((response) =>
+    isTransientRetryInfoResponse(response)
+  )
+
+  const infoItems = props.items.map(
     (response: MlCopilotServerMessage, index: number) => {
       // This is INTENTIONALLY left here for documentation.
       // We aggregate `delta` responses into `Exchange.responseAggregated`
@@ -289,44 +405,89 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       // if ('delta' in response) {
       //   return response.delta.delta
       // }
-      if ('info' in response) {
-        return <Delta key={index}>{response.info.text}</Delta>
-      }
-      if ('error' in response) {
-        return <MaybeError key={index} maybeError={response} />
+      if ('info' in response && !isNonTerminalInfoResponse(response)) {
+        return <span key={index}>{response.info.text}</span>
       }
       return null
     }
   )
 
-  const itemsFilteredNulls = items.filter((x: ReactNode | null) => x !== null)
+  const infoItemsFilteredNulls = infoItems.filter(
+    (x: ReactNode | null) => x !== null
+  )
+
+  const maybeError = props.items.filter((r) => 'error' in r)[0]
+  const isComplete = isExchangeComplete(props.items)
 
   const deltasAggregatedMarkdown = useMemo(() => {
     return props.deltasAggregated !== '' ? (
       <MarkdownText
+        key="response"
         text={props.deltasAggregated}
         className="whitespace-normal"
       />
     ) : null
   }, [props.deltasAggregated])
 
+  const exportDownloadFiles = props.items.flatMap((response) =>
+    'files' in response ? response.files.files.filter(isExportDownloadFile) : []
+  )
+
   const children = [
-    itemsFilteredNulls.length > 0 ? itemsFilteredNulls : null,
+    maybeError ? <MaybeError key="error" maybeError={maybeError} /> : null,
     deltasAggregatedMarkdown,
+    exportDownloadFiles.length > 0 ? (
+      <ExportDownloadFiles
+        key="downloads"
+        files={exportDownloadFiles}
+        attachmentFetches={props.attachmentFetches}
+        onFetchAttachment={props.onFetchAttachment}
+      />
+    ) : null,
   ].filter((x: ReactNode) => x !== null)
 
-  return hasVisibleChildren(children) || props.isLastResponse ? (
+  const shouldShowResponseBubble =
+    hasVisibleChildren(children) ||
+    (props.isLastResponse &&
+      !isComplete &&
+      props.showThinkingPlaceholder !== false)
+
+  return hasTransientRetry ||
+    infoItemsFilteredNulls.length > 0 ||
+    shouldShowResponseBubble ||
+    (props.isLastResponse && props.showThinkingPlaceholder === false) ? (
     <>
-      <ChatBubble
-        side={'left'}
-        wfull={true}
-        userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
-        dataTestId="ml-response-chat-bubble"
-        placeholderTestId="ml-response-chat-bubble-thinking"
-        className="py-4"
-      >
-        {children}
-      </ChatBubble>
+      {hasTransientRetry && (
+        <p
+          className="text-xs text-chalkboard-70 dark:text-chalkboard-30"
+          data-testid="ml-response-retry-status"
+        >
+          {TRANSIENT_RETRY_STATUS_TEXT}
+        </p>
+      )}
+      {infoItemsFilteredNulls.length > 0 && (
+        <ChatBubble
+          side={'left'}
+          wfull={true}
+          userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+          dataTestId="ml-response-info-chat-bubble"
+          className="py-4"
+        >
+          {infoItemsFilteredNulls}
+        </ChatBubble>
+      )}
+      {shouldShowResponseBubble && (
+        <ChatBubble
+          side={'left'}
+          wfull={true}
+          userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+          dataTestId="ml-response-chat-bubble"
+          placeholderTestId="ml-response-chat-bubble-thinking"
+          className="py-4"
+        >
+          {children}
+        </ChatBubble>
+      )}
       <ResponseCardToolBar
         responses={props.items}
         isLastResponse={props.isLastResponse}
@@ -337,32 +498,29 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
 }
 
 export const ExchangeCard = (props: ExchangeCardProps) => {
-  let [startedAt] = useState<Date>(new Date())
+  let [startedAt] = useState<Date>(props.startedAt ?? new Date())
   const [updatedAt, setUpdatedAt] = useState<Date | undefined>(undefined)
 
-  const [showFullReasoning, setShowFullReasoning] = useState<boolean>(true)
+  const [showActivity, setShowActivity] = useState(false)
+  const [showFullReasoning, setShowFullReasoning] = useState(true)
 
   const cssCard = `flex flex-col px-4 py-2 gap-2 justify-between
-    transition-height duration-500 overflow-hidden text-sm
+    overflow-hidden text-sm
   `
 
-  const onSeeReasoning = () => {
-    setShowFullReasoning(!showFullReasoning)
+  const onToggleActivity = () => {
+    setShowActivity((expanded) => !expanded)
   }
 
   useEffect(() => {
     setUpdatedAt(new Date())
   }, [props.responses.length])
 
-  const isEndOfStream =
-    'end_of_stream' in (props.responses?.slice(-1)[0] ?? {}) ||
-    props.responses?.some((x) => 'error' in x || 'info' in x)
+  const isEndOfStream = isExchangeComplete(props.responses)
 
   useEffect(() => {
+    if (isEndOfStream) return
     const id = setInterval(() => {
-      if (isEndOfStream) {
-        clearInterval(id)
-      }
       setUpdatedAt(new Date())
     }, 1000)
     return () => {
@@ -370,22 +528,76 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     }
   }, [isEndOfStream])
 
-  if (isEndOfStream) {
-    const lastResponse = props.responses?.slice(-1)[0]
-    if (lastResponse !== undefined && 'end_of_stream' in lastResponse) {
-      startedAt = new Date(lastResponse.end_of_stream.started_at ?? 0)
-    }
+  const endOfStreamResponse = getEndOfStreamResponse(props.responses)
+  const responseStartedAt = endOfStreamResponse?.end_of_stream.started_at
+  if (responseStartedAt) {
+    startedAt = new Date(responseStartedAt)
   }
+  const completedAt = endOfStreamResponse?.end_of_stream.completed_at
+  const elapsedMs = Math.max(
+    0,
+    (completedAt
+      ? new Date(completedAt)
+      : (updatedAt ?? new Date())
+    ).getTime() - startedAt.getTime()
+  )
+  const elapsedSeconds = Math.floor(elapsedMs / 1000)
+  const elapsedLabel = `${elapsedSeconds >= 60 ? `${Math.floor(elapsedSeconds / 60)}m ` : ''}${elapsedSeconds % 60}s`
 
   useEffect(() => {
     if (isEndOfStream) {
+      setShowActivity(false)
       setShowFullReasoning(false)
     }
   }, [isEndOfStream])
 
-  const maybeError = props.responses.filter((r) => 'error' in r)[0]
-
-  const reasoningThoughts = props.responses.filter((r) => 'reasoning' in r)
+  const manualEditsDetected = props.responses.some(isManualEditsInfoResponse)
+  const hasStructuredActivity = props.responses.some(
+    (response) => parseZookeeperActivity(response) !== undefined
+  )
+  const hasReasoningContent =
+    !hasStructuredActivity &&
+    props.responses.some(
+      (response) =>
+        'reasoning' in response ||
+        ('files' in response &&
+          response.files.files.some((file) => !isExportDownloadFile(file)))
+    )
+  const legacyReasoningDone =
+    hasReasoningContent &&
+    props.responses.some((response) => 'delta' in response)
+  const legacyElapsedMs =
+    isEndOfStream && (!responseStartedAt || !completedAt) ? 0 : elapsedMs
+  let latestCommentary: string | undefined
+  let latestToolLabel: string | undefined
+  for (let index = props.responses.length - 1; index >= 0; index--) {
+    const activity = parseZookeeperActivity(props.responses[index])
+    if (activity?.kind === 'commentary' && activity.text.trim() !== '') {
+      latestCommentary = activity.text
+      break
+    }
+    if (activity?.kind === 'tool' && latestToolLabel === undefined) {
+      latestToolLabel = activity.label || activity.name.replaceAll('_', ' ')
+    }
+  }
+  let latestWarning: string | undefined
+  for (let index = props.responses.length - 1; index >= 0; index--) {
+    const response = props.responses[index]
+    const activity = parseZookeeperActivity(response)
+    latestWarning =
+      activity?.kind === 'warning'
+        ? activity.text
+        : legacyAttachmentWarningText(response)
+    if (latestWarning !== undefined) break
+  }
+  const progressStatus = latestCommentary ?? 'Working…'
+  const durationText =
+    endOfStreamResponse && (!responseStartedAt || !completedAt)
+      ? 'Worked'
+      : `${isEndOfStream ? 'Worked' : 'Working'} for ${elapsedLabel}`
+  const activityCardClass = `rounded-md border border-chalkboard-30 p-3 text-xs text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30 ${
+    isEndOfStream ? '' : 'zk-activity-card-running'
+  }`
 
   return (
     <div className={cssCard}>
@@ -396,24 +608,115 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         <RequestCard
           {...props.request}
           userAvatar={<AvatarUser src={props.userAvatar} />}
+          attachmentFetches={props.attachmentFetches}
+          onFetchAttachment={props.onFetchAttachment}
         />
       )}
-      {showFullReasoning && reasoningThoughts.length > 0 && (
+      {hasStructuredActivity && (
+        <div className="mt-2">
+          {!showActivity ? (
+            <button
+              type="button"
+              className={`${activityCardClass} w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
+              data-testid="zookeeper-activity-card"
+              aria-expanded={false}
+              onClick={onToggleActivity}
+            >
+              {!isEndOfStream && (
+                <>
+                  <span className="line-clamp-2 text-center font-medium">
+                    {progressStatus}
+                  </span>
+                  {latestToolLabel && (
+                    <span
+                      className="mt-1 block truncate text-center text-[11px] text-chalkboard-60 dark:text-chalkboard-40"
+                      title={latestToolLabel}
+                    >
+                      {latestToolLabel}
+                    </span>
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 block h-1 w-full animate-shimmer rounded-full bg-chalkboard-40 dark:bg-chalkboard-30"
+                  />
+                </>
+              )}
+              {latestWarning && (
+                <span className="mt-2 flex items-start gap-2 rounded bg-chalkboard-20 px-2 py-1.5 text-chalkboard-70 dark:bg-chalkboard-80 dark:text-chalkboard-30">
+                  <CustomIcon
+                    name="triangleExclamation"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                  />
+                  <span>{latestWarning}</span>
+                </span>
+              )}
+              <span className="mt-2 flex items-center justify-between gap-2">
+                <span>{durationText}</span>
+                <span className="hover:underline">View activity</span>
+              </span>
+            </button>
+          ) : (
+            <div
+              className={activityCardClass}
+              data-testid="zookeeper-activity-card"
+            >
+              <ExchangeCardStatus
+                responses={props.responses}
+                attachmentFetches={props.attachmentFetches}
+                onFetchAttachment={props.onFetchAttachment}
+                onlyShowImmediateThought={false}
+                activityNotice={
+                  manualEditsDetected ? (
+                    <div
+                      key="manual-edit-notice"
+                      data-testid="zookeeper-manual-edit-notice"
+                      className="my-2 flex items-start gap-2 rounded bg-chalkboard-20 px-2 py-1.5 text-chalkboard-70 dark:bg-chalkboard-80 dark:text-chalkboard-30"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] leading-none"
+                      >
+                        i
+                      </span>
+                      <span>
+                        Project files changed since Zookeeper last ran. Using
+                        the current files.
+                      </span>
+                    </div>
+                  ) : undefined
+                }
+              />
+              <button
+                type="button"
+                className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 border-none bg-transparent p-0 text-left hover:bg-transparent"
+                aria-expanded={true}
+                onClick={onToggleActivity}
+              >
+                <span>{durationText}</span>
+                <span className="hover:underline">Hide activity</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {showFullReasoning && hasReasoningContent && (
         <div>
           <ExchangeCardStatus
             responses={props.responses}
+            attachmentFetches={props.attachmentFetches}
+            onFetchAttachment={props.onFetchAttachment}
             onlyShowImmediateThought={false}
-            startedAt={startedAt}
-            updatedAt={updatedAt}
+            isDone={legacyReasoningDone}
+            reasonedForMs={updatedAt && legacyElapsedMs}
           />
         </div>
       )}
-      {reasoningThoughts.length > 0 && (
+      {hasReasoningContent && (
         <div
           tabIndex={0}
           role="button"
           className="pl-8 flex flex-row items-center cursor-pointer justify-start gap-2"
-          onClick={() => onSeeReasoning()}
+          onClick={() => setShowFullReasoning((expanded) => !expanded)}
         >
           <div>
             <button className="flex justify-center items-center flex-none pt-1 pb-1">
@@ -428,11 +731,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           </div>
           {props.isLastResponse && (
             <ExchangeCardStatus
-              maybeError={maybeError}
               responses={props.responses}
+              attachmentFetches={props.attachmentFetches}
+              onFetchAttachment={props.onFetchAttachment}
               onlyShowImmediateThought={true}
-              startedAt={startedAt}
-              updatedAt={updatedAt}
+              isDone={legacyReasoningDone}
             />
           )}
         </div>
@@ -442,6 +745,9 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         deltasAggregated={props.deltasAggregated}
         isLastResponse={props.isLastResponse}
         onClickClearChat={props.onClickClearChat}
+        attachmentFetches={props.attachmentFetches}
+        onFetchAttachment={props.onFetchAttachment}
+        showThinkingPlaceholder={!hasStructuredActivity}
       />
     </div>
   )

@@ -11,13 +11,13 @@ Constrain lines to be parallel.
 solver::parallel(@input: [Segment; 2+])
 ```
 
-Currently limited to two lines.
+
 
 ### Arguments
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `input` | [[`Segment`](/docs/kcl-std/types/std-types-Segment); 2+] | The line segments that should remain parallel. Currently limited to two lines. | Yes |
+| `input` | [[`Segment`](/docs/kcl-std/types/std-types-Segment); 2+] | The line segments that should remain parallel. | Yes |
 
 
 ### Examples
@@ -35,7 +35,7 @@ profile = sketch(on = XY) {
   parallel([base, top])
 }
 
-solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
+solid = extrude(region(segments = [profile.base, profile.right]), length = 2)
 
 ```
 
@@ -43,7 +43,7 @@ solid = extrude(region(point = [2mm, 1mm], sketch = profile), length = 2)
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the solver::parallel function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-parallel0_output.gltf"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solver-parallel0_output.glb"
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solver-parallel0.png"

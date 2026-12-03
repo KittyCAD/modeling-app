@@ -12,9 +12,10 @@ if (Test-Path rust/kcl-lib/bindings) {
 }
 
 cd rust
-wasm-pack build kcl-wasm-lib --dev --target web --out-dir pkg
-cargo test -p kcl-lib --features artifact-graph export_bindings
+wasm-pack build kcl-wasm-lib --dev --target web --out-dir pkg --scope kittycad
+Copy-Item -Recurse kcl-lib/expected-bindings/ts-rs kcl-lib/bindings
 cd ..
 
+copy rust\kcl-wasm-lib\README.md rust\kcl-wasm-lib\pkg\README.md
 copy rust\kcl-wasm-lib\pkg\kcl_wasm_lib_bg.wasm public
 npm run fmt

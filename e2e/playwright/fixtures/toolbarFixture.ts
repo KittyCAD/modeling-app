@@ -1,16 +1,19 @@
 import { type Locator, type Page, test } from '@playwright/test'
 import { SIDEBAR_BUTTON_SUFFIX } from '@src/lib/constants'
 import type { ToolbarModeName } from '@src/lib/toolbar'
-
 import {
   checkIfPaneIsOpen,
   closePane,
-  doAndWaitForImageDiff,
   openPane,
-} from '@e2e/playwright/test-utils'
-import { expect } from '@e2e/playwright/zoo-test'
-import { type baseUnitLabels } from '@src/lib/settings/settingsTypes'
+} from '@e2e/playwright/lib/paneSupport'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
+import { expect } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { type baseUnitLabels } from '@src/lib/settings/settingsTypes'
+import {
+  openLogsPane,
+  openVariablesPane,
+} from '@e2e/playwright/lib/paneSupport'
 
 type LengthUnitLabel = (typeof baseUnitLabels)[keyof typeof baseUnitLabels]
 
@@ -45,11 +48,6 @@ export class ToolbarFixture {
   lengthConstraintBtn!: Locator
   exitSketchBtn!: Locator
   debugPaneBtn!: Locator
-  fileTreeBtn!: Locator
-  createFileBtn!: Locator
-  fileCreateToast!: Locator
-  filePane!: Locator
-  treeInputField!: Locator
   /** The sidebar button for the Feature Tree pane */
   featureTreeId = DefaultLayoutPaneID.FeatureTree
   /** The pane element for the Feature Tree */
@@ -97,14 +95,9 @@ export class ToolbarFixture {
     this.lengthConstraintBtn = page.getByTestId('constraint-length')
     this.exitSketchBtn = page.getByTestId('sketch-exit')
     this.debugPaneBtn = page.locator('[id="debug-button-holder"]')
-    this.fileTreeBtn = page.locator('[id="files-button-holder"]')
-    this.createFileBtn = page.getByTestId('create-file-button')
-    this.treeInputField = page.getByTestId('file-rename-field')
     this.loadButton = page.getByTestId('add-file-to-project-pane-button')
 
-    this.filePane = page.locator('#files-pane')
     this.featureTreePane = page.locator('#operations-list-pane')
-    this.fileCreateToast = page.getByText('Successfully created')
 
     // Note to test writers: having two locators like this is preferable to one
     // which changes another el property because it means our test "signal" is
@@ -150,10 +143,15 @@ export class ToolbarFixture {
   ) => {
     await this.startSketchPlaneSelection()
     await this.selectDefaultPlane(plane)
+    await expect(this.exitSketchBtn).toBeEnabled()
   }
 
   waitUntilSketchingReady = async () => {
     await expect(this.gizmoDisabled).toBeVisible()
+  }
+
+  expectSelection = async (selectionText: string) => {
+    await expect(this.selectionStatus).toContainText(selectionText)
   }
 
   startSketchThenCallbackThenWaitUntilReady = async (
@@ -195,44 +193,6 @@ export class ToolbarFixture {
     },
   }
 
-  private _serialiseFileTree = async () => {
-    return this.page
-      .locator('#files-pane')
-      .getByTestId('file-tree-item')
-      .allInnerTexts()
-  }
-  /**
-   * TODO folders, in expect state
-   */
-  expectFileTreeState = async (expected: string[]) => {
-    await expect.poll(this._serialiseFileTree).toEqual(expected)
-  }
-  createFile = async (args: {
-    fileName: string
-    waitForToastToDisappear: boolean
-  }) => {
-    await this.createFileBtn.click()
-    await this.treeInputField.fill(args.fileName)
-    await this.treeInputField.press('Enter')
-    await expect(this.fileCreateToast).toBeVisible()
-    if (args.waitForToastToDisappear) {
-      await this.fileCreateToast.waitFor({ state: 'detached' })
-    }
-  }
-  /**
-   * Opens file by it's name
-   */
-  openFile = async (fileName: string) => {
-    await this.filePane.getByText(fileName).click()
-  }
-  ensureFolderOpen = async (folder: Locator, open: boolean) => {
-    const expanded = await folder.getAttribute('aria-expanded')
-    const isOpen = expanded === 'true'
-    if (isOpen !== open) {
-      await folder.click()
-    }
-  }
-
   selectTangentialArc = async () => {
     await this.page.getByRole('button', { name: 'caret down arcs:' }).click()
     await expect(
@@ -257,7 +217,16 @@ export class ToolbarFixture {
     await expect(this.page.getByTestId(operationTestId)).toBeVisible()
     await this.page.getByTestId(operationTestId).click()
   }
-  selectTransform = async (operation: 'translate' | 'rotate' | 'scale') => {
+  selectTransform = async (
+    operation:
+      | 'translate'
+      | 'rotate'
+      | 'scale'
+      | 'clone'
+      | 'mirror3d'
+      | 'appearance'
+      | 'delete'
+  ) => {
     await this.page
       .getByRole('button', { name: 'caret down transform: open menu' })
       .click()
@@ -278,6 +247,13 @@ export class ToolbarFixture {
     const operationTestId = `dropdown-${operation}`
     await expect(this.page.getByTestId(operationTestId)).toBeVisible()
     await this.page.getByTestId(operationTestId).click()
+  }
+  selectGdtFlatness = async () => {
+    await this.page
+      .getByRole('button', { name: 'caret down gdt: open menu' })
+      .click()
+    await expect(this.page.getByTestId('dropdown-gdt-flatness')).toBeVisible()
+    await this.page.getByTestId('dropdown-gdt-flatness').click()
   }
 
   selectCircleThreePoint = async () => {
@@ -351,16 +327,28 @@ export class ToolbarFixture {
       .nth(operationIndex)
   }
 
+  async openFeatureTreeOperationContextMenu(
+    operationName: string,
+    operationIndex: number
+  ) {
+    const operationButton = await this.getFeatureTreeOperation(
+      operationName,
+      operationIndex
+    )
+    const operationRow = operationButton.locator(
+      'xpath=ancestor::*[@data-testid="feature-tree-operation-item"][1]'
+    )
+    await operationRow.click({ button: 'right' })
+  }
+
   /**
    * Get a specific sketch solve group caret button from the Feature Tree pane.
    * Index is 0-based.
    */
-  async getFeatureTreeSketchBlockGroupCaret(index: number) {
+  async getFeatureTreeOperationGroupCaret(index: number) {
     await this.openFeatureTreePane()
     await expect(this.featureTreePane).toBeVisible()
-    return this.featureTreePane
-      .getByTestId('sketchblock-group-caret')
-      .nth(index)
+    return this.featureTreePane.getByTestId('operation-group-caret').nth(index)
   }
 
   getDefaultPlaneVisibilityButton(plane: 'XY' | 'XZ' | 'YZ' = 'XY') {
@@ -409,12 +397,34 @@ export class ToolbarFixture {
     await goToDefinitionMenuButton.click()
   }
 
+  async removeFeatureTreeOperation(operationButton: Locator) {
+    const removeOperationMenuButton = this.page.getByRole('button', {
+      name: 'Remove operation',
+    })
+
+    await operationButton.click({ button: 'right' })
+    await expect(removeOperationMenuButton).toBeVisible()
+    await removeOperationMenuButton.click()
+  }
+
   async fireTtcPrompt(prompt: string) {
-    await this.openPane(DefaultLayoutPaneID.TTC)
+    await this.openPane(DefaultLayoutPaneID.Zookeeper)
     await expect(
       this.page.getByTestId('ml-ephant-conversation-input')
     ).toBeVisible()
     await this.page.getByTestId('ml-ephant-conversation-input').fill(prompt)
     await this.page.getByTestId('ml-ephant-conversation-input-button').click()
+  }
+
+  openVariablesPane = () => openVariablesPane(this.page)
+
+  openLogsPane = () => openLogsPane(this.page)
+
+  openPanes = async (paneIds: string[]) => {
+    return test?.step(`Setting ${paneIds} panes to be open`, async () => {
+      for (const paneId of paneIds) {
+        await openPane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+      }
+    })
   }
 }
