@@ -9,7 +9,7 @@ import {
   setCloudProjectIdInProjectTomlContents,
   setProjectIdInProjectTomlContents,
   setProjectTitleInProjectTomlContents,
-  getZookeeperConversationMetadataFromProjectTomlContents,
+  getZookeeperConversationDetailsFromProjectTomlContents,
 } from '@src/lib/projectTomlMetadata'
 import { describe, expect, it } from 'vitest'
 
@@ -114,8 +114,8 @@ describe('projectTomlMetadata', () => {
         '[settings.meta]\nid = "project-id"\n[settings.modeling]\nbase_unit = "mm"\n'
       )
       expect(
-        getZookeeperConversationMetadataFromProjectTomlContents(toml, 'zoo.dev')
-      ).toEqual({ conversationIds, canMigrateLegacyConversation: false })
+        getZookeeperConversationDetailsFromProjectTomlContents(toml, 'zoo.dev')
+      ).toMatchObject({ conversationIds, canMigrateLegacyConversation: false })
       expect(toml).toContain('base_unit = "mm"')
     }
   )

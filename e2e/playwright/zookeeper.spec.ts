@@ -1,11 +1,12 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { MlCopilotServerMessage } from '@kittycad/lib'
-import { decode } from '@msgpack/msgpack'
+import { decode, encode } from '@msgpack/msgpack'
 import {
   DefaultLayoutPaneID,
   defaultLayoutConfig,
 } from '@src/lib/layout/configs/default'
 import { createTwoFilesPatch } from 'diff'
+import { parse as parseUuid } from 'uuid'
 
 // See zookeeper/text_to_cad/zookeeper_magic_bypass.py
 const ZK_MOCK_REPLY_MARKER =
@@ -67,7 +68,9 @@ test.describe(
       const second = drawer.getByRole('button', {
         name: 'Open Drawer second project',
       })
-      await expect(second).toHaveText('Drawer second project')
+      await expect(
+        drawer.getByRole('heading', { name: 'Drawer second project' })
+      ).toBeVisible()
       await second.click()
       await expect(second).toHaveAttribute('aria-current', 'true')
       await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(0)
@@ -197,17 +200,55 @@ test.describe(
       })
     })
     test(
-      'Chat history can be cleared',
+      'A new chat keeps the previous conversation in the drawer',
       { tag: ['@desktop', '@web'] },
       async ({ page, homePage, scene, toolbar, copilot }) => {
-        let holdResponses = false
-        let zookeeperConnectionCount = 0
+        const transcripts = new Map<string, string[]>()
         await page.routeWebSocket('**/ws/ml/copilot**', (client) => {
-          zookeeperConnectionCount += 1
-          const server = client.connectToServer()
-          server.onMessage((message) => {
-            if (!holdResponses) {
-              client.send(message)
+          const url = new URL(client.url())
+          const id =
+            url.searchParams.get('conversation_id') ?? crypto.randomUUID()
+          client.onMessage((message) => {
+            const request = (
+              typeof message === 'string'
+                ? JSON.parse(message)
+                : decode(message)
+            ) as { type?: string; content?: string }
+            if (request.type === 'list_modes') {
+              if (url.searchParams.has('conversation_id')) {
+                const messages = (transcripts.get(id) ?? []).flatMap(
+                  (content) =>
+                    [
+                      { type: 'user', content },
+                      { end_of_stream: { whole_response: 'Done.' } },
+                    ].map((entry) =>
+                      Array.from(
+                        new TextEncoder().encode(JSON.stringify(entry))
+                      )
+                    )
+                )
+                client.send(
+                  Buffer.from(
+                    encode({
+                      replay_page: { conversation_id: parseUuid(id), messages },
+                    })
+                  )
+                )
+              }
+              client.send(
+                JSON.stringify({ conversation_id: { conversation_id: id } })
+              )
+            } else if (request.type === 'user' && request.content) {
+              transcripts.set(id, [
+                ...(transcripts.get(id) ?? []),
+                request.content,
+              ])
+              client.send(JSON.stringify({ delta: { delta: 'Done.' } }))
+              client.send(
+                JSON.stringify({ end_of_stream: { whole_response: 'Done.' } })
+              )
+            } else if (request.type === 'ping') {
+              client.send(JSON.stringify({ pong: {} }))
             }
           })
         })
@@ -215,43 +256,36 @@ test.describe(
         await page.setBodyDimensions({ width: 1500, height: 1000 })
         await homePage.goToModelingScene()
         await scene.settled()
+        await page.evaluate((layout) => {
+          window.app.layout.set(layout)
+        }, defaultLayoutConfig)
 
         await test.step('Submit placeholder prompt', async () => {
           await toolbar.closePane(DefaultLayoutPaneID.Code)
-          await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+          await expect(copilot.conversationInput).toBeVisible()
           await copilot.conversationInput.fill(
             `This is a test prompt [${ZK_MOCK_REPLY_MARKER}]`
           )
-          holdResponses = true
+          await expect(copilot.submitButton).toBeEnabled()
           await copilot.submitButton.click()
-          await expect(copilot.placeHolderResponse).toBeVisible()
+          await expect(
+            page.getByTestId('ml-response-chat-bubble')
+          ).toContainText('Done.', { timeout: 20_000 })
         })
 
-        await test.step('Keep the current chat when clearing is dismissed', async () => {
-          const originalConnectionCount = zookeeperConnectionCount
-          await copilot.clearChatButton.click()
-          const confirmationDialog = page.getByRole('dialog', {
-            name: 'Start a new chat?',
+        await test.step('Start a new chat and keep the old one in the drawer', async () => {
+          await expect(copilot.clearChatButton).not.toBeVisible()
+          const rail = page.getByRole('complementary', {
+            name: 'Project drawer',
           })
-          await expect(confirmationDialog).toContainText(
-            'This will stop the current Zookeeper response and start a new conversation.'
-          )
-          await page.getByRole('button', { name: 'Keep current chat' }).click()
-
-          await expect(confirmationDialog).not.toBeVisible()
-          await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(
-            1
-          )
-          await expect(copilot.clearChatButton).toBeVisible()
-          await expect(copilot.placeHolderResponse).toBeVisible()
-          expect(zookeeperConnectionCount).toBe(originalConnectionCount)
-        })
-
-        await test.step('Confirm clearing the chat history', async () => {
-          await copilot.clearChatButton.click()
-          holdResponses = false
-          await page.getByRole('button', { name: 'Start new chat' }).click()
-          await expect(copilot.welcomeSection).not.toBeVisible()
+          await rail
+            .getByTestId('zookeeper-active-project')
+            .getByRole('button', { name: /^Open / })
+            .hover()
+          await rail
+            .getByTestId('zookeeper-active-project')
+            .getByRole('button', { name: /^New conversation in / })
+            .click()
           await expect(copilot.welcomeSection).toBeVisible({ timeout: 30_000 })
 
           await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(
@@ -261,6 +295,54 @@ test.describe(
             0
           )
           await expect(copilot.clearChatButton).not.toBeVisible()
+          const previousConversation = page
+            .getByTestId('zookeeper-conversation-row')
+            .filter({ hasText: 'This is a test prompt' })
+          await rail
+            .getByTestId('zookeeper-active-project')
+            .getByRole('button', { name: /^Open / })
+            .hover()
+          await expect(previousConversation).toBeVisible()
+
+          await previousConversation.click()
+          await expect(
+            page.getByTestId('ml-request-chat-bubble')
+          ).toContainText('This is a test prompt', { timeout: 30_000 })
+        })
+
+        await test.step('Reply from the project card without opening the editor', async () => {
+          await page.getByTestId('app-logo').click()
+          await homePage.projectsLoaded()
+          const summary = page
+            .getByRole('list', {
+              name: 'Recent conversation summaries',
+            })
+            .filter({ hasText: 'This is a test prompt' })
+          await summary.getByTestId('zookeeper-conversation-row').hover()
+          await summary
+            .getByRole('button', { name: /^Reply to This is a test prompt/ })
+            .click()
+          const preview = page.getByRole('dialog', {
+            name: /^Conversation from /,
+          })
+          const reply = 'Follow up from Home'
+          await preview
+            .getByRole('textbox', { name: 'Reply to Zookeeper' })
+            .fill(reply)
+          await preview
+            .getByRole('button', { name: 'Send', exact: true })
+            .click()
+          await expect
+            .poll(() =>
+              [...transcripts.values()].some(
+                (prompts) =>
+                  prompts.some((prompt) =>
+                    prompt.includes('This is a test prompt')
+                  ) && prompts.includes(reply)
+              )
+            )
+            .toBe(true)
+          await expect(homePage.projectCard.first()).toBeVisible()
         })
       }
     )
