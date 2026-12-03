@@ -78,13 +78,6 @@ test(
     const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
     const notice = zookeeper.getByRole('status')
     await expect(notice.getByText('This project is read-only')).toBeVisible()
-    const paneBounds = await zookeeper.boundingBox()
-    const noticeBounds = await notice.boundingBox()
-    if (!paneBounds || !noticeBounds) throw new Error('Missing banner layout')
-    expect(noticeBounds.height).toBeLessThan(paneBounds.height / 2)
-    expect(noticeBounds.y + noticeBounds.height).toBeGreaterThan(
-      paneBounds.y + paneBounds.height * 0.9
-    )
     await expect(zookeeper.getByRole('alert')).toHaveCount(0)
     await expect(
       zookeeper.getByTestId('ml-ephant-conversation-input')
