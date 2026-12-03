@@ -1,4 +1,8 @@
-import { getDialogPath, getDialogReturnPath, PATHS } from '@src/lib/routePaths'
+import {
+  buildDialogUrl,
+  buildDialogReturnUrl,
+  PATHS,
+} from '@src/lib/routePaths'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
@@ -40,7 +44,7 @@ function Dialog({ name }: { name: string }) {
       <button
         onClick={() =>
           void navigate(
-            getDialogReturnPath(
+            buildDialogReturnUrl(
               location.pathname,
               name === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
               location.search
@@ -81,7 +85,7 @@ it.each([
     for (const dialog of ['Settings', 'Telemetry']) {
       await act(() =>
         router!.navigate(
-          getDialogPath(
+          buildDialogUrl(
             initial.pathname,
             dialog === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
             initial.search,

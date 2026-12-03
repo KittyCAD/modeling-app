@@ -456,6 +456,43 @@ describe('keymap extension', () => {
       await registry.dispose()
     }
   })
+  it.each([
+    '/file/legacy/settings?tab=project',
+    '/local/%2Fprojects%2Fpart/settings?pool=existing',
+    '/project/cloud-id/settings?pool=existing',
+  ])(
+    'does not navigate again when the Settings shortcut is used at %s',
+    async (url) => {
+      window.history.replaceState(null, '', url)
+      const navigate = vi.spyOn(window.history, 'pushState')
+      const registry = await createRegistryWithKeymapItems([
+        {
+          id: 'test.open-settings',
+          title: 'Open settings',
+          command: 'zds.settings.open',
+          source: 'test',
+          keystrokes: ['mod+,'],
+          when: ['base'],
+        },
+      ])
+      try {
+        registry.required(keymapService).handleKeyDown(
+          new KeyboardEvent('keydown', {
+            key: ',',
+            ctrlKey: true,
+            metaKey: true,
+            cancelable: true,
+          }),
+          { source: 'global' }
+        )
+        expect(navigate).not.toHaveBeenCalled()
+        expect(window.location.pathname + window.location.search).toBe(url)
+      } finally {
+        navigate.mockRestore()
+        await registry.dispose()
+      }
+    }
+  )
   it('uses keybindings as a settings tab argument', async () => {
     window.history.replaceState(null, '', '/settings?tab=user')
     const registry = await createRegistryWithKeymapItems([

@@ -1,4 +1,4 @@
-import { getDialogReturnPath } from '@src/lib/routePaths'
+import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -77,7 +77,7 @@ export const SettingsView = ({
       document.activeElement.blur()
     }
     void navigate(
-      getDialogReturnPath(location.pathname, PATHS.SETTINGS, location.search)
+      buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)
     )
   }
   const location = useLocation()

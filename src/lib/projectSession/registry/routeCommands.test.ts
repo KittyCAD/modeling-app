@@ -82,3 +82,22 @@ it('rejects a palette command captured before switching projects', async () => {
   expect(pendingCommand.onSubmit()).toBeInstanceOf(Error)
   expect(navigate).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['/project/cloud-id', 'Go to Settings', '/settings'],
+  ['/local/%2Fprojects%2Fpart', 'Go to Settings', '/settings'],
+  ['/project/cloud-id', 'Go to Telemetry', '/telemetry'],
+  ['/local/%2Fprojects%2Fpart', 'Go to Telemetry', '/telemetry'],
+])('keeps %s active when %s is submitted again', async (base, name, suffix) => {
+  const { command, openProject, navigate, router } = await setup(base + suffix)
+  openProject('Part')
+  router.setLocation({
+    pathname: base + suffix,
+    search: '?pool=existing',
+    hash: '',
+    key: 'dialog',
+    state: null,
+  })
+  expect(command(name).onSubmit()).not.toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+})
