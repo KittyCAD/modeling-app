@@ -47,14 +47,15 @@ export class CloudApiError extends CloudStorageError {
 async function cloudCall<T>(
   config: CloudApiConfig,
   call: (client: Client) => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cache?: RequestCache
 ): Promise<T> {
   return withCloudFailureContext(
     { stage: 'network', point: 'cloud-api-request' },
     async () => {
       try {
         return await call(
-          createKCClient(config.token, config.baseUrl, { signal })
+          createKCClient(config.token, config.baseUrl, { signal, cache })
         )
       } catch (error) {
         if (error instanceof ApiError) {
@@ -183,6 +184,7 @@ export async function getRemoteProjectVersion(
   return {
     ...project,
     revision: version.id,
+    preview_status: version.preview_status,
     title: version.title,
     description: version.description,
     files: version.files,
@@ -196,8 +198,11 @@ export async function getRemoteProjectThumbnailUrl(
   project: RemoteProjectSummary
 ) {
   try {
-    const response = await cloudCall(config, (client) =>
-      projects.get_project_thumbnail({ client, id: project.id })
+    const response = await cloudCall(
+      config,
+      (client) => projects.get_project_thumbnail({ client, id: project.id }),
+      undefined,
+      'no-store'
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (!bytes.length) return undefined
@@ -301,6 +306,7 @@ export async function updateRemoteProject({
     expectedRevision,
     fallbackTitle: project.title,
     entrypointPath,
+    projectTomlPath: project.project_toml_path,
     publicationMetadata,
     deletedPaths,
   })
@@ -314,6 +320,7 @@ type BuildProjectFormDataOptions = {
   libraryId?: string
   expectedRevision?: Revision
   entrypointPath?: string
+  projectTomlPath?: string
   publicationMetadata?: ProjectUploadPublicationMetadata
   deletedPaths?: string[]
 }
