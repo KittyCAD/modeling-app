@@ -29,7 +29,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: '6049076'
+          app-id: ${{ secrets.MIRROR_MODELING_APP_ID }}
           private-key: ${{ secrets.MIRROR_MODELING_APP_PRIVATE_KEY }}
           owner: KittyCAD
           repositories: patchy-modeling-app-cesspool
