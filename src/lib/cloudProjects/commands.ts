@@ -3,7 +3,10 @@ import type {
   ProjectLibraryScope,
   UserOrgInfo,
 } from '@kittycad/lib'
-import { formatCloudLibraryLabel } from '@src/lib/cloudProjects/apiProjectLibraries'
+import {
+  canManageCloudLibrary,
+  formatCloudLibraryLabel,
+} from '@src/lib/cloudProjects/apiProjectLibraries'
 import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -95,14 +98,6 @@ export function createCloudLibraryCommand({
   }
 }
 
-export function canRenameCloudLibrary(library: ProjectLibraryResponse) {
-  return (
-    library.can_manage === true &&
-    Boolean(library.revision) &&
-    library.source !== 'factory_portal'
-  )
-}
-
 export function createCloudLibraryRenameCommand({
   enabled,
   libraries,
@@ -121,7 +116,7 @@ export function createCloudLibraryRenameCommand({
   { library?: string; name?: string }
 > {
   // Keep the displayed name and expected revision from the same catalog read.
-  const renamableLibraries = libraries.filter(canRenameCloudLibrary)
+  const renamableLibraries = libraries.filter(canManageCloudLibrary)
   const getLibrary = (id: unknown) =>
     renamableLibraries.find((library) => library.id === id)
   const options = renamableLibraries.map((library) => ({
@@ -165,6 +160,7 @@ export function createCloudLibraryRenameCommand({
       if (!validName(name)) return new Error(validationMessage)
       const library = getLibrary(data?.library)
       if (!library) return new Error('Reopen Rename library and try again.')
+      if (name === library.name) return
       return renameLibrary(library.id, name, library.revision)
     },
   }

@@ -14,10 +14,10 @@ import {
 import {
   apiProjectLibraries,
   apiProjectLibraryId,
+  canManageCloudLibrary,
   getApiProjectLibraryId,
 } from '@src/lib/cloudProjects/apiProjectLibraries'
 import {
-  canRenameCloudLibrary,
   createCloudLibraryCommand,
   createCloudLibraryRenameCommand,
   RENAME_CLOUD_LIBRARY_COMMAND,
@@ -359,18 +359,18 @@ export default defineFactory({
         },
       },
     } satisfies InputOf<typeof projectLibraryTypesFacet>
+    const libraryApiConfig = () => ({
+      enabled: true,
+      token: auth.peek()?.token.peek(),
+      baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
+    })
     const newLibraryCommand = () =>
       createCloudLibraryCommand({
         enabled: () => canCreateCloudLibraries() && !isOffline(),
         organization: () => organization.value,
         createLibrary: async (name, scope) => {
-          const requestAuth = auth.peek()
-          const requestAccount = requestAuth?.user.peek()?.id
-          const config = {
-            enabled: true,
-            token: requestAuth?.token.peek(),
-            baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
-          }
+          const requestAccount = auth.peek()?.user.peek()?.id
+          const config = libraryApiConfig()
           const created = await createRemoteProjectLibrary(config, name, scope)
           if (
             disposed ||
@@ -392,24 +392,11 @@ export default defineFactory({
         libraries: remoteLibraries.value,
         renameLibrary: async (id, name, revision) => {
           if (isOffline()) return new Error(RENAME_LIBRARY_OFFLINE_MESSAGE)
-          const library = remoteLibraries.peek().find((item) => item.id === id)
           const requestAuth = auth.peek()
-          if (
-            !requestAuth?.isLoggedIn.peek() ||
-            !library ||
-            !canRenameCloudLibrary(library) ||
-            library.revision !== revision
-          )
-            return new Error(
-              'Library details changed. Reopen Rename library and try again.'
-            )
-          if (name === library.name) return
+          if (!requestAuth?.isLoggedIn.peek())
+            return new Error('Sign in to rename this library.')
           const account = requestAuth.user.peek()?.id
-          const config = {
-            enabled: true,
-            token: requestAuth.token.peek(),
-            baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
-          }
+          const config = libraryApiConfig()
           const isCurrentAccount = () =>
             !disposed &&
             auth.peek()?.isLoggedIn.peek() &&
@@ -425,11 +412,6 @@ export default defineFactory({
               revision
             )
             if (!isCurrentAccount()) return
-            remoteLibraries.value = remoteLibraries
-              .peek()
-              .map((item) =>
-                item.id === id && item.revision === revision ? updated : item
-              )
             refreshCatalog.value += 1
             toast.success(`Renamed library to "${updated.name}".`)
           } catch (error) {
@@ -460,15 +442,7 @@ export default defineFactory({
         libraries: () => remoteLibraries.value,
         projects: () => cloud().projects.value,
         deleteLibrary: async (id, revision) => {
-          await deleteRemoteProjectLibrary(
-            {
-              enabled: true,
-              token: auth.peek()?.token.peek(),
-              baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
-            },
-            id,
-            revision
-          )
+          await deleteRemoteProjectLibrary(libraryApiConfig(), id, revision)
           refreshCatalog.value += 1
           const currentRouter = router.peek()
           if (
@@ -487,30 +461,24 @@ export default defineFactory({
         (remote) => remote.id === getApiProjectLibraryId(library)
       )
       if (!remote) return null
+      const selectLibraryCommand = (name: string) => {
+        const commands = commandsInputs.commandSystemService.current.value
+        if (commands)
+          selectCommand(commands, {
+            groupId: 'projects',
+            name,
+            argDefaultValues: { library: remote.id },
+          })
+      }
       const onRename = () => {
         if (isOffline()) {
           toast.error(RENAME_LIBRARY_OFFLINE_MESSAGE)
           return
         }
-        const commands = commandsInputs.commandSystemService.current.value
-        if (commands)
-          selectCommand(commands, {
-            groupId: 'projects',
-            name: RENAME_CLOUD_LIBRARY_COMMAND,
-            argDefaultValues: { library: remote.id },
-          })
-      }
-      const onDelete = () => {
-        const commands = commandsInputs.commandSystemService.current.value
-        if (commands)
-          selectCommand(commands, {
-            groupId: 'projects',
-            name: DELETE_CLOUD_LIBRARY_COMMAND,
-            argDefaultValues: { library: remote.id },
-          })
+        selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND)
       }
       const items = []
-      if (canRenameCloudLibrary(remote))
+      if (canManageCloudLibrary(remote))
         items.push(
           createElement(ContextMenuItem, {
             key: 'rename-library',
@@ -528,7 +496,7 @@ export default defineFactory({
             key: 'delete-library',
             icon: 'trash',
             'data-testid': 'project-library-context-delete',
-            onClick: onDelete,
+            onClick: () => selectLibraryCommand(DELETE_CLOUD_LIBRARY_COMMAND),
             children: 'Delete library',
           })
         )
