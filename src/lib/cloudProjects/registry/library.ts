@@ -31,6 +31,11 @@ import {
   SET_LIBRARY_DESCRIPTION_COMMAND,
 } from '@src/lib/cloudProjects/commands'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
+import {
+  MOVE_PROJECT_COMMAND,
+  createCloudProjectLibraryChangeCommand,
+  getCloudProjectLibraryChanges,
+} from '@src/lib/cloudProjects/projectLibraryChange'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
@@ -149,6 +154,31 @@ export default defineFactory({
       if (!disposed && auth.peek()?.user.peek()?.id === id)
         settledAccount.value = { id, projectsLoaded }
     }
+    const offline = signal(isOffline())
+    const changeLibraryEnabled = () =>
+      auth.value?.isLoggedIn.value === true && !offline.value
+    const libraryChanges = computed<
+      ReturnType<typeof getCloudProjectLibraryChanges>
+    >(() => {
+      const account = auth.value?.user.value?.id
+      return account
+        ? getCloudProjectLibraryChanges(
+            cloud().projects.value,
+            remoteLibraries.value,
+            account
+          )
+        : new Map()
+    })
+    const openChangeLibrary = (id: string) => {
+      const selection = libraryChanges.value.get(id)?.value
+      const commands = commandsInputs.commandSystemService.current.value
+      if (selection && commands && changeLibraryEnabled())
+        selectCommand(commands, {
+          groupId: 'projects',
+          name: MOVE_PROJECT_COMMAND,
+          argDefaultValues: { project: selection },
+        })
+    }
     const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
@@ -170,6 +200,10 @@ export default defineFactory({
             ? fsZds.join(cloud().root, project.id, project.project_toml_path)
             : undefined,
           watchThumbnail: () => cloud().watchThumbnail(project.id),
+          changeLibrary:
+            changeLibraryEnabled() && libraryChanges.value.has(project.id)
+              ? () => openChangeLibrary(project.id)
+              : undefined,
           thumbnail: thumbnails.has(project.id)
             ? {
                 type: 'remote',
@@ -547,6 +581,12 @@ export default defineFactory({
     }
     return {
       start: () => {
+        const updateNetwork = () => {
+          offline.value = isOffline()
+        }
+        window.addEventListener('offline', updateNetwork)
+        window.addEventListener('online', updateNetwork)
+        updateNetwork()
         const onVisibilityChange = () => {
           if (!document.hidden) refreshCatalog.value += 1
         }
@@ -597,6 +637,8 @@ export default defineFactory({
         return () => {
           stopCatalog()
           stopProjects()
+          window.removeEventListener('offline', updateNetwork)
+          window.removeEventListener('online', updateNetwork)
           document.removeEventListener('visibilitychange', onVisibilityChange)
         }
       },
@@ -613,6 +655,17 @@ export default defineFactory({
         contribute(commandsFacet, deleteLibraryCommand, {
           key: 'cloud-projects.delete-library',
         }),
+        contribute(
+          commandsFacet,
+          () =>
+            createCloudProjectLibraryChangeCommand({
+              enabled: changeLibraryEnabled,
+              changes: () => libraryChanges.value,
+              changeLibrary: (id, libraryId, revision) =>
+                cloud().changeProjectLibrary(id, libraryId, revision),
+            }),
+          { key: 'cloud-projects.change-project-library' }
+        ),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {

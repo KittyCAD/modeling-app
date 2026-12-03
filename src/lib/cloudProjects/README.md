@@ -44,6 +44,10 @@ protocol, such as library entries, routes, publishing, and Zookeeper tool result
 Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
 
+**Move project** moves a cloud project between libraries with the same owner.
+It updates library membership using the project's metadata revision and keeps the
+project ID, contents, and history. Home and the Command Bar use the same action.
+
 ## Autosave and concurrent writes
 
 The new project shell forces autosave for cloud projects, using the same 1.5-second
@@ -56,6 +60,8 @@ with HTTP 409, the runtime downloads and adopts the remote project, replacing
 local working files and open buffers. This follows the existing editor's policy:
 concurrent edits are not merged or preserved in a recovery dialog. The Save
 baseline follows the adopted snapshot, rather than the discarded submission.
+A metadata-only conflict with the same content revision and owner retries the
+save once using current project metadata.
 Background polling still leaves dirty or saving buffers alone.
 
 While offline, cloud documents are read-only in every mode. Both CodeMirror and

@@ -47,6 +47,7 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { DELETE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/libraryDeletion'
+import { MOVE_PROJECT_COMMAND } from '@src/lib/cloudProjects/projectLibraryChange'
 import {
   routerService,
   type RouterRegistryService,
@@ -395,6 +396,8 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
         items: [
           { id: 'factory', name: 'Jobs', source: 'factory_portal' },
           { id: 'future', name: 'Future', source: 'new_source' },
+          { id: 'workshop', name: 'Workshop', source: 'zds', user_id: 'first' },
+          { id: 'team', name: 'Team', source: 'zds', org_id: 'organization-a' },
         ],
         next_page: null,
       })
@@ -411,6 +414,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   const token = signal('first-token')
   const organization = signal<UserOrgInfo | undefined>(undefined)
   const send = vi.fn()
+  const changeProjectLibrary = vi.fn(async () => {})
   registry = new Registry()
   await registry.configure([
     cloudProjects,
@@ -452,17 +456,23 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
           title: 'Model',
           access: { scope: 'organization', can_edit: false },
         },
+        {
+          id: 'personal-model',
+          metadata_revision: 'metadata-revision',
+          access: { scope: 'personal', can_edit: true },
+        },
       ]),
       thumbnails: signal(new Map()),
       root: '/__zoo_cloud__',
       idFor: () => 'model',
       isReadOnlyProject: () => true,
       saves: signal(new Map()),
+      changeProjectLibrary,
     } as unknown as CloudStorageService),
   ])
   const libraryTypes = registry.observe(projectLibraryTypesFacet)
   const libraries = () => libraryTypes.value.get('cloud')?.libraries ?? []
-  await vi.waitFor(() => expect(libraries()).toHaveLength(4))
+  await vi.waitFor(() => expect(libraries()).toHaveLength(6))
   expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
     'https://api.test/user/project-libraries',
     'https://api.test/user/project-libraries?page_token=next+cursor',
@@ -507,6 +517,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       libraryIds: ['cloud-library-dataset'],
       readWriteAccess: false,
     }),
+    expect.objectContaining({ remoteProjectId: 'personal-model' }),
   ])
   expect(
     getProjectLibraryOperation(type, factoryLibrary, 'createProject')
@@ -542,6 +553,56 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     },
   })
   view.unmount()
+
+  const changeLibraryCommand = () =>
+    registry
+      ?.get(commandsFacet)
+      .find(({ name }) => name === MOVE_PROJECT_COMMAND)
+  const online = vi.spyOn(navigator, 'onLine', 'get')
+  try {
+    for (const connected of [false, true]) {
+      online.mockReturnValue(connected)
+      window.dispatchEvent(new Event(connected ? 'online' : 'offline'))
+      expect(changeLibraryCommand()?.disabled).toBe(!connected)
+      expect(
+        Boolean(registry.get(homeProjectEntriesFacet)[1].changeLibrary)
+      ).toBe(connected)
+    }
+  } finally {
+    online.mockRestore()
+  }
+  const changeLibrary = changeLibraryCommand()
+  const selection = {
+    project: JSON.stringify(['personal-model', 'metadata-revision']),
+  }
+  expect(entries[0].changeLibrary).toBeUndefined()
+  entries[1].changeLibrary?.()
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: MOVE_PROJECT_COMMAND,
+      argDefaultValues: selection,
+    },
+  })
+  const destination = changeLibrary?.args?.destination
+  if (
+    destination?.inputType !== 'options' ||
+    typeof destination.options !== 'function'
+  )
+    throw new Error('Expected destination options')
+  expect(
+    destination
+      .options({ argumentsToSubmit: selection })
+      .map(({ value }) => value)
+  ).toEqual(['workshop'])
+  await changeLibrary?.onSubmit({ ...selection, destination: 'workshop' })
+  expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
+    'personal-model',
+    'workshop',
+    'metadata-revision'
+  )
+
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
   user.value = { id: 'second' }
