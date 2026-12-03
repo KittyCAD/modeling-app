@@ -1,3 +1,4 @@
+import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
@@ -1351,7 +1352,8 @@ export const writeProjectThumbnailFile = async (
     await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
   }
 
-  return fileOperations.writeFile(filePath, pngBytes)
+  await fileOperations.writeFile(filePath, pngBytes)
+  markProjectThumbnailWritten(projectDirectoryPath)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {
