@@ -95,6 +95,7 @@ type StopAt = SyntaxType | SyntaxType[] | ((node: KCLNode) => boolean)
 /**
  * Follows an AST path and returns the deepest `stopAt` match, or the first
  * match with `returnEarly`. A path with no match returns its endpoint.
+ * `matchDepth` counts the path steps to the last match, or zero if none matched.
  *
  * A `CallExpressionKw` type search can match a sketch at the end of the path.
  * When the path enters its arguments or block, the search skips the sketch
@@ -118,10 +119,12 @@ export function getNodeFromPath<T>(
       node: T
       shallowPath: PathToNode
       deepPath: PathToNode
+      matchDepth: number
     }
   | Error {
   let currentNode = node as any
   let stopAtNode = null
+  let matchDepth = 0
   let successfulPaths: PathToNode = []
   let pathsExplored: PathToNode = []
   let parent = null as any
@@ -136,6 +139,7 @@ export function getNodeFromPath<T>(
           node: stopAtNode,
           shallowPath: pathsExplored,
           deepPath: successfulPaths,
+          matchDepth,
         }
       }
       const stackTraceError = new Error()
@@ -172,6 +176,7 @@ export function getNodeFromPath<T>(
         node: currentNode,
         shallowPath: pathsExplored,
         deepPath: successfulPaths,
+        matchDepth,
       }
     }
     currentNode = nextNode
@@ -193,11 +198,13 @@ export function getNodeFromPath<T>(
           )
     if (matches) {
       stopAtNode = currentNode
+      matchDepth = successfulPaths.length
       if (returnEarly) {
         return {
           node: stopAtNode,
           shallowPath: pathsExplored,
           deepPath: successfulPaths,
+          matchDepth,
         }
       }
     }
@@ -209,6 +216,7 @@ export function getNodeFromPath<T>(
     node: stopAtNode || currentNode,
     shallowPath: pathsExplored,
     deepPath: successfulPaths,
+    matchDepth,
   }
 }
 
@@ -1265,11 +1273,14 @@ export function getSketchVariableNameFromNodePath(
     program,
     pathToNode,
     wasmInstance,
-    isSketchBlock,
-    true
+    isSketchBlock
   )
-  if (err(sketch) || !isSketchBlock(sketch.node)) return undefined
-  return getVariableNameFromNodePath(sketch.shallowPath, program, wasmInstance)
+  if (err(sketch) || sketch.matchDepth === 0) return undefined
+  return getVariableNameFromNodePath(
+    pathToNode.slice(0, sketch.matchDepth),
+    program,
+    wasmInstance
+  )
 }
 
 export function getVariableNameFromNodePath(

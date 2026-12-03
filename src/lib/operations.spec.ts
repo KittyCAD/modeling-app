@@ -1786,6 +1786,30 @@ clone001 = clone(extrude001)`
   })
 
   describe('variable name of operations', () => {
+    it('uses the inner sketch binding when a function declared in the outer sketch runs later', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {
+  fn makeInner() {
+    inner = sketch(on = XZ) {
+      marker = point(at = [3mm, 4mm])
+    }
+    return inner
+  }
+}
+makeSketch = outer.makeInner
+result = makeSketch()`
+      const ast = assertParse(code, instance)
+      const { operations } = await enginelessExecutor(ast, rustContext)
+      const sketches = getAllOperations(operations).filter(
+        (op) => op.type === 'GroupBegin' && op.group.type === 'SketchBlock'
+      )
+      expect(
+        sketches.map((op) => getOperationVariableName(op, ast, instance))
+      ).toEqual(['outer', 'inner'])
+    })
+
     it('finds the sketch binding for a sketch group with a path inside a segment call', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const code = `@settings(kclVersion = "3.0")
