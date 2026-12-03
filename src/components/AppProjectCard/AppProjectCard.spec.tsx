@@ -218,11 +218,13 @@ describe('ProjectCard', () => {
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
     revokeObjectURLMock = vi.fn()
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: createObjectURLMock,
-      revokeObjectURL: revokeObjectURLMock,
-    })
+    vi.stubGlobal(
+      'URL',
+      class extends NativeURL {
+        static createObjectURL = createObjectURLMock
+        static revokeObjectURL = revokeObjectURLMock
+      }
+    )
     intersectionObservers.clear()
     vi.stubGlobal(
       'IntersectionObserver',

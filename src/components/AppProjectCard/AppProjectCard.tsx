@@ -1,4 +1,8 @@
+import { isProjectThumbnailGenerating } from '@src/lib/projectThumbnailRevision'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/paths'
 import { getFileRoute } from '@src/lib/paths'
 import {
@@ -22,12 +26,13 @@ import {
   shouldPreserveRemoteOnHomeProjectDelete,
 } from '@src/lib/homeProjects'
 import { reportRejection, trap } from '@src/lib/trap'
+import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
+import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { toSync } from '@src/lib/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
-  HomeProjectThumbnail,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -80,74 +85,6 @@ function getDisplayedTime(dateTimeMs: number) {
     : date.toLocaleTimeString()
 }
 
-function useProjectThumbnailUrl(
-  thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-) {
-  const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
-  const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
-
-  useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
-
-    const thumbnailPath = localThumbnailPath
-    let disposed = false
-    let createdImageUrl: string | undefined
-
-    async function setupImageUrl() {
-      try {
-        await fileOperations.stat(thumbnailPath)
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        const blob = new Blob([new Uint8Array(imageData)], {
-          type: 'image/png',
-        })
-
-        if (blob.size === 0) {
-          return
-        }
-
-        createdImageUrl = URL.createObjectURL(blob)
-        if (disposed) {
-          URL.revokeObjectURL(createdImageUrl)
-          return
-        }
-        setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
-      }
-    }
-
-    setImageUrl('')
-    void setupImageUrl()
-
-    return () => {
-      disposed = true
-      if (createdImageUrl) {
-        URL.revokeObjectURL(createdImageUrl)
-      }
-    }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
-
-  return imageUrl
-}
-
 function AppProjectCard({
   project,
   projectActions,
@@ -161,6 +98,11 @@ function AppProjectCard({
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
+  const {
+    registry,
+    singletons: { kclManager },
+  } = useApp()
+  const homeConversations = registry.optional(zookeeperHomeService)
   useSignals()
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
@@ -179,12 +121,6 @@ function AppProjectCard({
     observer.observe(card)
     return () => observer.disconnect()
   }, [])
-
-  useEffect(() => {
-    if (isInView && remoteProjectId && !hasLocalThumbnail) {
-      return projectActions.watchRemoteThumbnail(remoteProjectId)
-    }
-  }, [isInView, remoteProjectId, hasLocalThumbnail, projectActions])
 
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
@@ -206,9 +142,14 @@ function AppProjectCard({
     showCloudSyncUi && project.conflict && project.localProjectPath
   )
   const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
-    fileOperations
+    projectPath,
+    fileOperations,
+    isInView && remoteProjectId && !hasLocalThumbnail
+      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
   const [optimisticProjectName, setOptimisticProjectName] = useState<{
@@ -534,6 +475,45 @@ function AppProjectCard({
     </>
   )
 
+  function openProject(shiftKey: boolean, conversationId?: string) {
+    if (!canOpen || isBusy || (conversationId && !projectPath)) return
+    setIsOpening(true)
+    void (async () => {
+      if (projectShellEnabled && shiftKey) {
+        if (project.localProjectPath) {
+          await navigate(
+            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+          )
+          return
+        }
+        if (project.remoteProjectId) {
+          await navigate(
+            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
+          )
+          return
+        }
+      }
+      const result = await projectActions.open(project)
+      if (!result?.defaultFile) {
+        setIsOpening(false)
+        return
+      }
+      if (conversationId && projectPath) {
+        homeConversations?.selectConversation(
+          result.localProjectPath ?? projectPath,
+          conversationId
+        )
+      }
+      // Navigation can finish before React commits the next view. Keep
+      // this card busy until it unmounts after a successful handoff.
+      await navigate(getFileRoute(result.defaultFile))
+    })().catch((error: unknown) => {
+      setIsOpening(false)
+      if (conversationId) trap(error)
+      else reportRejection(error)
+    })
+  }
+
   return (
     <UiProjectCard
       {...props}
@@ -559,6 +539,11 @@ function AppProjectCard({
       aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
+      thumbnailOverlay={
+        isProjectThumbnailGenerating(projectPath) && (
+          <ProjectThumbnailProgress />
+        )
+      }
       badges={badges}
       details={details}
       renderContextMenu={({ menuTargetElement }) => (
@@ -646,51 +631,33 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(e) => {
         e.preventDefault()
-        if (!canOpen || isBusy) return
-        setIsOpening(true)
-        void (async () => {
-          if (projectShellEnabled && e.shiftKey) {
-            if (project.localProjectPath) {
-              await navigate(
-                `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-              )
-              return
-            }
-            if (project.remoteProjectId) {
-              await navigate(
-                `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-              )
-              return
-            }
-          }
-          const result = await projectActions.open(project)
-          if (result?.defaultFile) {
-            // Navigation can finish before React commits the next view. Keep
-            // this card busy until it unmounts after a successful handoff.
-            await navigate(getFileRoute(result.defaultFile))
-          } else {
-            setIsOpening(false)
-          }
-        })().catch((error: unknown) => {
-          setIsOpening(false)
-          reportRejection(error)
-        })
+        openProject(e.shiftKey)
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <Link
-          {...linkProps}
-          to={openHref}
-          aria-disabled={!canOpen || isBusy}
-          title={
-            projectShellEnabled &&
-            canOpen &&
-            (project.localProjectPath || project.remoteProjectId)
-              ? 'Shift-click to open in the new project shell'
-              : undefined
-          }
-        >
-          {children}
-        </Link>
+        <>
+          <Link
+            {...linkProps}
+            to={openHref}
+            aria-disabled={!canOpen || isBusy}
+            title={
+              projectShellEnabled &&
+              canOpen &&
+              (project.localProjectPath || project.remoteProjectId)
+                ? 'Shift-click to open in the new project shell'
+                : undefined
+            }
+          >
+            {children}
+          </Link>
+          {showDetails && !isEditing && homeConversations && (
+            <HomeProjectConversations
+              project={project}
+              service={homeConversations}
+              editor={kclManager}
+              onOpen={(conversationId) => openProject(false, conversationId)}
+            />
+          )}
+        </>
       )}
     />
   )

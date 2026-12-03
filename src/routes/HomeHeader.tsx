@@ -73,13 +73,15 @@ export function HomeHeader({
 
   return (
     <section {...rest}>
-      <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none">
+      <div
+        className={`flex flex-col md:flex-row gap-4 justify-between select-none ${library && showLibraryBackLink ? 'md:items-start' : 'md:items-center'}`}
+      >
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
                 to={PATHS.HOME}
-                className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
+                className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30 md:pt-[3px]"
               >
                 <CustomIcon
                   name="caretLeft"

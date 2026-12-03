@@ -2,9 +2,15 @@ import { type Announcement, meta } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { collectApiPages } from '@src/lib/apiPagination'
 import { createKCClient } from '@src/lib/kcClient'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
-export function Announcements({ token }: { token?: string }) {
+export function Announcements({
+  token,
+  emptyState = null,
+}: {
+  token?: string
+  emptyState?: ReactNode
+}) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
 
   useEffect(() => {
@@ -35,7 +41,7 @@ export function Announcements({ token }: { token?: string }) {
   }, [token])
 
   if (announcements.length === 0) {
-    return null
+    return emptyState
   }
 
   return (

@@ -1,7 +1,10 @@
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
+import {
+  nullableStatusBarItem,
+  statusBarLocalItemsFacet,
+} from '@src/registry/contracts/statusBar'
 import { projectExplorerProjectMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 import { contribute, factory, type InputOf } from 'plankton'
 import {
@@ -13,17 +16,19 @@ import {
 const isWeb = () => !isDesktop()
 const getDesktopAppExtension = [
   contribute(
-    homeSidebarItemsFacet,
+    statusBarLocalItemsFacet,
     () =>
-      ({
-        id: 'get-desktop-app.home-sidebar',
-        order: 100,
-        isVisible: isWeb,
-        Component: HomeGetDesktopApp,
-      }) satisfies InputOf<typeof homeSidebarItemsFacet>,
-    {
-      key: 'get-desktop-app.home-sidebar',
-    }
+      nullableStatusBarItem(
+        isWeb()
+          ? {
+              id: 'get-desktop-app.home-status-bar',
+              order: 100,
+              scopes: ['home'],
+              component: HomeGetDesktopApp,
+            }
+          : null
+      ),
+    { key: 'get-desktop-app.home-status-bar' }
   ),
   contribute(
     projectExplorerProjectMenuItemsFacet,

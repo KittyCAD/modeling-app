@@ -15,7 +15,14 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import { useRef, type HTMLProps, type RefObject } from 'react'
+import {
+  useRef,
+  useState,
+  useId,
+  type ReactNode,
+  type HTMLProps,
+  type RefObject,
+} from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -39,6 +46,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  createActions?: ReactNode
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -54,10 +62,6 @@ interface ProjectLibraryPreviewRowProps {
 
 function getProjectLibraryRoute(library: ProjectLibrary) {
   return `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`
-}
-
-function projectCountLabel(count: number) {
-  return `${count} project${count === 1 ? '' : 's'}`
 }
 
 export function ProjectLibraryHomeContextMenuSlot({
@@ -93,8 +97,11 @@ export function ProjectLibraryPreviewRow({
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  createActions,
 }: ProjectLibraryPreviewRowProps) {
   const menuTargetElement = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(true)
+  const projectsId = useId()
   const previewProjects =
     query.length > 0
       ? projects
@@ -120,10 +127,24 @@ export function ProjectLibraryPreviewRow({
         ref={menuTargetElement}
         className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
       >
+        <button
+          type="button"
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${library.title}`}
+          aria-expanded={expanded}
+          aria-controls={projectsId}
+          onClick={() => setExpanded(!expanded)}
+          className="rounded p-1 text-2 hover:bg-3 focus-visible:outline focus-visible:outline-primary"
+        >
+          <CustomIcon
+            name="caretDown"
+            className={`h-4 w-4 ${expanded ? '' : '-rotate-90'}`}
+          />
+        </button>
         <Link
           to={getProjectLibraryRoute(library)}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
+          aria-label={`Open ${library.title} library`}
         >
           <div className="grid h-8 w-8 flex-none place-content-center rounded-sm bg-primary/10 text-primary dark:bg-chalkboard-90 dark:text-chalkboard-20">
             <CustomIcon
@@ -152,50 +173,47 @@ export function ProjectLibraryPreviewRow({
           menuTargetElement={menuTargetElement}
           projectLibraryTypes={projectLibraryTypes}
         />
-        <Link
-          to={getProjectLibraryRoute(library)}
-          className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
-        >
-          {projectCountLabel(projects.length)}
-        </Link>
-        <Link
-          to={getProjectLibraryRoute(library)}
-          aria-label={`Open ${library.title} library`}
-          className="flex flex-none !no-underline"
-        >
-          <CustomIcon
-            name="arrowRight"
-            className="h-5 w-5 text-chalkboard-60 group-hover:text-primary"
-          />
-        </Link>
       </div>
-      {previewProjects.length > 0 ? (
-        <ProjectCardList
-          projects={previewProjects}
-          projectStatuses={projectStatuses}
-          projectActions={projectActions}
-          fileOperations={fileOperations}
-          projectShellEnabled={projectShellEnabled}
-          showCloudSyncUi={showCloudSyncUi}
-          showSourceStatusBadges={false}
-          onDuplicateToLibrary={onDuplicateToLibrary}
-          projectLibraryDrag={projectLibraryDrag}
-          density="compact"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
-        />
-      ) : (
-        <p
-          className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
-          data-testid="project-library-empty"
-        >
-          No projects
-        </p>
-      )}
+      <div id={projectsId}>
+        {expanded && (previewProjects.length > 0 || createActions) && (
+          <ProjectCardList
+            projects={previewProjects}
+            createActions={createActions}
+            projectStatuses={projectStatuses}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+            projectShellEnabled={projectShellEnabled}
+            showCloudSyncUi={showCloudSyncUi}
+            showSourceStatusBadges={false}
+            onDuplicateToLibrary={onDuplicateToLibrary}
+            projectLibraryDrag={projectLibraryDrag}
+            moreProjects={
+              query.length === 0 && projects.length > previewProjects.length
+                ? {
+                    count: projects.length - previewProjects.length,
+                    library,
+                  }
+                : undefined
+            }
+            density="compact"
+          />
+        )}
+        {expanded && previewProjects.length === 0 && (
+          <p
+            className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
+            data-testid="project-library-empty"
+          >
+            No projects
+          </p>
+        )}
+      </div>
     </section>
   )
 }
 
 interface ProjectCardListProps {
+  moreProjects?: { count: number; library: ProjectLibrary }
+  createActions?: ReactNode
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
@@ -211,6 +229,7 @@ interface ProjectCardListProps {
 }
 
 export function ProjectCardList({
+  moreProjects,
   projects,
   projectStatuses,
   projectActions,
@@ -222,10 +241,12 @@ export function ProjectCardList({
   density = 'default',
   showDetails = true,
   showSourceStatusBadges = true,
-  className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
+  className = 'grid w-full grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
+  createActions,
 }: ProjectCardListProps) {
   return (
     <ul className={className}>
+      {createActions && <li className="min-w-0">{createActions}</li>}
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
@@ -251,6 +272,19 @@ export function ProjectCardList({
           />
         )
       })}
+      {moreProjects && (
+        <li className="min-w-0">
+          <Link
+            to={getProjectLibraryRoute(moreProjects.library)}
+            data-testid="home-more-projects"
+            aria-label={`${moreProjects.count} more project${moreProjects.count === 1 ? '' : 's'} in ${moreProjects.library.title}`}
+            className="flex h-full min-h-48 items-center justify-center gap-2 rounded-sm border b-4 text-sm text-primary !no-underline hover:bg-3"
+          >
+            {moreProjects.count} more
+            <CustomIcon name="arrowRight" className="h-5 w-5" />
+          </Link>
+        </li>
+      )}
     </ul>
   )
 }

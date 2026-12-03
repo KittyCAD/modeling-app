@@ -1,5 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
+import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { HomeProjectActions } from '@src/components/HomeProjectActions'
 import { Announcements } from '@src/components/Announcements'
 import { AppHeader } from '@src/components/AppHeader'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
@@ -30,7 +33,6 @@ import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { isDesktop } from '@src/lib/isDesktop'
-import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import {
@@ -42,8 +44,8 @@ import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { WebContentSendPayload } from '@src/menu/channels'
+import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
@@ -54,7 +56,6 @@ import {
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -77,6 +78,7 @@ import {
 } from '@src/registry/contracts/statusBar'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
+import { HomeLibrarySection } from '@src/routes/HomeLibrarySection'
 import {
   type ProjectCardDragProps,
   ProjectCardList,
@@ -609,19 +611,47 @@ const Home = () => {
       })
     }
   }
-  const openCreateProjectCommand = () =>
+  const openCreateProjectCommand = (
+    library: ProjectLibrary | undefined = selectedProjectLibrary
+  ) =>
     selectCommand(commands, {
       groupId: 'projects',
       name: 'Create project',
       argDefaultValues:
-        selectedProjectLibrary &&
+        library &&
         getProjectLibraryCreateProjectOperation(
-          projectLibraryTypes.get(selectedProjectLibrary.type),
-          selectedProjectLibrary
+          projectLibraryTypes.get(library.type),
+          library
         )
-          ? { libraryId: selectedProjectLibrary.id }
+          ? { libraryId: library.id }
           : undefined,
     })
+  const renderCreateActions = (
+    library: ProjectLibrary | undefined = selectedProjectLibrary
+  ) => {
+    const canCreate = (candidate: ProjectLibrary) =>
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(candidate.type),
+        candidate
+      )
+    if (library ? !canCreate(library) : !projectLibraries.some(canCreate))
+      return null
+    return (
+      <HomeProjectActions
+        onCreateProject={() => openCreateProjectCommand(library)}
+        onCreateFromSample={() =>
+          selectCommand(commands, {
+            groupId: 'application',
+            name: 'create-a-sample',
+            argDefaultValues: {
+              source: 'kcl-samples',
+              ...(library ? { libraryId: library.id } : {}),
+            },
+          })
+        }
+      />
+    )
+  }
   useMenuListener(cb)
 
   // Cancel all KCL executions while on the home page
@@ -633,12 +663,12 @@ const Home = () => {
     e.preventDefault()
   })
   return (
-    <div className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden">
+    <div className="relative flex flex-col items-stretch h-screen w-full overflow-hidden">
       <AppHeader nativeFileMenuCreated={nativeFileMenuCreated} />
       <div className="overflow-hidden self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
         <aside
           data-testid="home-sidebar"
-          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
+          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-start"
         >
           <ul className="flex flex-col">
             {needsToOnboard(onboardingStatus) && (
@@ -676,51 +706,31 @@ const Home = () => {
                 </ActionButton>
               </li>
             )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={openCreateProjectCommand}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'plus',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-new-file"
-              >
-                Create project
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={() =>
-                  selectCommand(commands, {
-                    groupId: 'application',
-                    name: 'create-a-sample',
-                    argDefaultValues: {
-                      source: 'kcl-samples',
-                      ...(selectedProjectLibrary
-                        ? {
-                            libraryId: selectedProjectLibrary.id,
-                          }
-                        : {}),
-                    },
-                  })
-                }
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'importFile',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-create-from-sample"
-              >
-                Create from a sample
-              </ActionButton>
-            </li>
           </ul>
           <ul className="flex flex-col">
             <li className="contents">
-              <Announcements token={apiToken} />
+              <aside aria-label="Notices">
+                <Announcements
+                  token={apiToken}
+                  emptyState={
+                    <ActionButton
+                      Element="externalLink"
+                      to={withSiteBaseURL('/blog')}
+                      onClick={openExternalBrowserIfDesktop(
+                        withSiteBaseURL('/blog')
+                      )}
+                      className={sidebarButtonClasses}
+                      iconStart={{
+                        icon: 'glasses',
+                        bgClassName: '!bg-transparent rounded-sm',
+                      }}
+                      data-testid="home-blog"
+                    >
+                      Check out the Zoo blog
+                    </ActionButton>
+                  }
+                />
+              </aside>
             </li>
             {homeSidebarItems
               .filter((item) => item.isVisible?.() ?? true)
@@ -729,41 +739,10 @@ const Home = () => {
                   <Component className={sidebarButtonClasses} />
                 </li>
               ))}
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/account')}
-                onClick={openExternalBrowserIfDesktop(
-                  withSiteBaseURL('/account')
-                )}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'person',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-account"
-              >
-                View your account
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/blog')}
-                onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/blog'))}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'glasses',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-blog"
-              >
-                Read the Zoo blog
-              </ActionButton>
-            </li>
           </ul>
         </aside>
         <HomeHeader
+          className="lg:col-start-2 lg:-col-end-1"
           data-testid="home-header"
           onRefresh={refreshProjectList}
           isRefreshing={!projectsLoaded}
@@ -802,11 +781,13 @@ const Home = () => {
               />
             ) : undefined
           }
-          className="lg:col-start-2 lg:-col-end-1"
         />
         <div className="home-project-list min-h-0 lg:col-start-2 lg:-col-end-1">
           {libraryId ? (
             <ProjectGrid
+              createActions={
+                selectedProjectLibrary ? renderCreateActions() : undefined
+              }
               projectShellEnabled={projectShellEnabled}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -823,6 +804,7 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
+              renderCreateActions={renderCreateActions}
               projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
@@ -881,6 +863,7 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
+  renderCreateActions: (library?: ProjectLibrary) => ReactNode
   projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
@@ -917,8 +900,20 @@ function ProjectLibraryOverview({
   projectLibraryDrag,
   projectLibraryTypes,
   librarySections,
+  renderCreateActions,
   ...rest
 }: ProjectLibraryOverviewProps) {
+  const [collapsedSections, setCollapsedSections] = useState<
+    ReadonlySet<string>
+  >(new Set(['shared']))
+  const toggleSection = (key: string) => {
+    setCollapsedSections((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
   const displayedProjects = query.length > 0 ? searchResults : projects
   const sortProjects = getSortFunction(sort)
   const libraryRows = libraries
@@ -930,6 +925,7 @@ function ProjectLibraryOverview({
       ).toSorted(sortProjects),
     }))
     .filter(({ projects }) => query.length === 0 || projects.length > 0)
+  const sharedRows = libraryRows.filter(({ library }) => library.organizationId)
   const initiallyLoading = !projectsLoaded && projects.length === 0
   const renderLibraryRow = ({
     library,
@@ -938,6 +934,7 @@ function ProjectLibraryOverview({
     <ProjectLibraryPreviewRow
       projectShellEnabled={projectShellEnabled}
       key={library.id}
+      createActions={renderCreateActions(library)}
       library={library}
       projects={projects}
       query={query}
@@ -955,45 +952,46 @@ function ProjectLibraryOverview({
       <ProjectsLoading />
     </div>
   ) : null
-  const renderSection = (
-    type: ProjectLibrary['type'],
-    title: string,
-    actions?: ReactNode
-  ) => {
-    const rows = libraryRows.filter(({ library }) => library.type === type)
-    return (
-      <section
-        key={type}
-        aria-label={title}
-        className="border-t b-4 pt-3 first-of-type:border-t-0"
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-2xl font-bold">{title}</h2>
-          {actions && (
-            <div
-              role="group"
-              aria-label="Library actions"
-              className="ml-auto flex flex-wrap items-center justify-end gap-2"
-            >
-              {actions}
-            </div>
-          )}
-        </div>
-        {!initiallyLoading && rows.length > 0 && (
-          <div className="flex flex-col gap-8">
-            {rows.map(renderLibraryRow)}
-          </div>
-        )}
-      </section>
+  const rowsOfType = (type: ProjectLibrary['type']) =>
+    libraryRows.filter(
+      ({ library }) => library.type === type && !library.organizationId
     )
-  }
+  const renderSection = (
+    id: string,
+    title: string,
+    rows: typeof libraryRows,
+    actions?: ReactNode
+  ) => (
+    <HomeLibrarySection
+      key={id}
+      title={title}
+      expanded={!collapsedSections.has(id)}
+      onToggle={() => toggleSection(id)}
+      actions={actions}
+    >
+      {!initiallyLoading && rows.length > 0 && (
+        <div className="flex flex-col gap-8">{rows.map(renderLibraryRow)}</div>
+      )}
+    </HomeLibrarySection>
+  )
   const sections = librarySections.map(({ type, title, createAction }) =>
-    renderSection(type, title, createAction)
+    renderSection(type, title, rowsOfType(type), createAction)
   )
   return (
     <section data-testid="home-section" {...rest}>
       <div className="flex flex-col gap-8">
         {initiallyLoading && <ProjectsLoading />}
+        {!initiallyLoading && libraryRows.length === 0 && (
+          <ProjectCardList
+            projects={[]}
+            createActions={renderCreateActions()}
+            projectStatuses={projectStatuses}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+            showCloudSyncUi={showCloudSyncUi}
+            onDuplicateToLibrary={onDuplicateToLibrary}
+          />
+        )}
         {!initiallyLoading && libraryRows.length === 0 && (
           <p
             data-testid="projects-none"
@@ -1005,12 +1003,15 @@ function ProjectLibraryOverview({
               : ` with the search term "${query}"`}
           </p>
         )}
+        {sharedRows.length > 0 &&
+          renderSection('shared', 'Shared Projects', sharedRows)}
         {libraries.some(
           ({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE
         ) &&
           renderSection(
             DIRECTORY_PROJECT_LIBRARY_TYPE,
             'Local Libraries',
+            rowsOfType(DIRECTORY_PROJECT_LIBRARY_TYPE),
             isDesktop() && (
               <ActionButton
                 Element="link"
@@ -1030,6 +1031,7 @@ function ProjectLibraryOverview({
   )
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
+  createActions?: ReactNode
   projectShellEnabled: boolean
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -1058,6 +1060,7 @@ function ProjectGrid({
   onDuplicateToLibrary,
   showSourceStatusBadges = true,
   projectLibraryEmptyTestId,
+  createActions,
   ...rest
 }: ProjectGridProps) {
   const sortedSearchResults = searchResults.toSorted(getSortFunction(sort))
@@ -1072,18 +1075,18 @@ function ProjectGrid({
         <ProjectsLoading />
       ) : (
         <>
-          {searchResults.length > 0 ? (
-            <ProjectCardList
-              projectShellEnabled={projectShellEnabled}
-              projects={sortedSearchResults}
-              projectStatuses={projectStatuses}
-              projectActions={projectActions}
-              fileOperations={fileOperations}
-              showCloudSyncUi={showCloudSyncUi}
-              onDuplicateToLibrary={onDuplicateToLibrary}
-              showSourceStatusBadges={showSourceStatusBadges}
-            />
-          ) : (
+          <ProjectCardList
+            createActions={createActions}
+            projectShellEnabled={projectShellEnabled}
+            projects={sortedSearchResults}
+            projectStatuses={projectStatuses}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+            showCloudSyncUi={showCloudSyncUi}
+            onDuplicateToLibrary={onDuplicateToLibrary}
+            showSourceStatusBadges={showSourceStatusBadges}
+          />
+          {searchResults.length === 0 && (
             <p
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"

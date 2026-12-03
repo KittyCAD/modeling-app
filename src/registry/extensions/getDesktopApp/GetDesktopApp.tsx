@@ -1,8 +1,8 @@
 import { ActionButton } from '@src/components/ActionButton'
+import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
 import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
 import { PATHS } from '@src/lib/routePaths'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
 import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
 import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
 
@@ -37,10 +37,10 @@ function GetDesktopAppLink({
   )
 }
 
-export function HomeGetDesktopApp({ className }: HomeSidebarItemProps) {
+export function HomeGetDesktopApp() {
   return (
     <GetDesktopAppLink
-      className={className}
+      className={defaultStatusBarItemClassNames}
       testId="home-get-desktop-app"
       showIcon
     />
