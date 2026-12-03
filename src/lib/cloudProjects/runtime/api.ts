@@ -115,6 +115,21 @@ export function createRemoteProjectLibrary(
   )
 }
 
+export function renameRemoteProjectLibrary(
+  config: CloudApiConfig,
+  id: string,
+  name: string,
+  expectedRevision: string
+) {
+  return cloudCall(config, (client) =>
+    projects.rename_project_library({
+      client,
+      id,
+      body: { name, expected_revision: expectedRevision },
+    })
+  )
+}
+
 export function deleteRemoteProjectLibrary(
   config: CloudApiConfig,
   id: string,

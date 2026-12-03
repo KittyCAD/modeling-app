@@ -2,6 +2,7 @@ import type { ProjectLibraryResponse } from '@kittycad/lib'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
+import toast from 'react-hot-toast'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
@@ -15,15 +16,21 @@ import {
   apiProjectLibraryId,
   getApiProjectLibraryId,
 } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { createCloudLibraryCommand } from '@src/lib/cloudProjects/commands'
+import {
+  createCloudLibraryCommand,
+  createCloudLibraryRenameCommand,
+  RENAME_CLOUD_LIBRARY_COMMAND,
+} from '@src/lib/cloudProjects/commands'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
 import {
+  CloudApiError,
   listRemoteProjectLibraries,
   createRemoteProjectLibrary,
   deleteRemoteProjectLibrary,
+  renameRemoteProjectLibrary,
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -374,6 +381,60 @@ export default defineFactory({
           refreshCatalog.value += 1
         },
       })
+    const renameLibraryCommand = () =>
+      createCloudLibraryRenameCommand({
+        renameLibrary: async (id, name, revision) => {
+          if (isOffline())
+            return new Error('Connect to the internet to rename this library.')
+          const library = remoteLibraries.peek().find((item) => item.id === id)
+          const requestAuth = auth.peek()
+          if (
+            !requestAuth?.isLoggedIn.peek() ||
+            !library?.can_manage ||
+            library.revision !== revision
+          )
+            return new Error(
+              'Library details changed. Reopen Rename library and try again.'
+            )
+          if (name === library.name) return
+          const account = requestAuth.user.peek()?.id
+          const config = {
+            enabled: true,
+            token: requestAuth.token.peek(),
+            baseUrl: runtime.peek()?.current.peek().apiBaseUrl,
+          }
+          const isCurrentAccount = () =>
+            !disposed &&
+            auth.peek()?.isLoggedIn.peek() &&
+            auth.peek()?.user.peek()?.id === account &&
+            auth.peek()?.token.peek() === config.token &&
+            runtime.peek()?.current.peek().apiBaseUrl === config.baseUrl
+
+          try {
+            const updated = await renameRemoteProjectLibrary(
+              config,
+              id,
+              name,
+              revision
+            )
+            if (!isCurrentAccount()) return
+            remoteLibraries.value = remoteLibraries
+              .peek()
+              .map((item) =>
+                item.id === id && item.revision === revision ? updated : item
+              )
+            refreshCatalog.value += 1
+            toast.success(`Renamed library to "${updated.name}".`)
+          } catch (error) {
+            if (!isCurrentAccount()) return
+            if (error instanceof CloudApiError && error.status === 409)
+              refreshCatalog.value += 1
+            return isErr(error)
+              ? error
+              : new Error('Could not rename the library.', { cause: error })
+          }
+        },
+      })
     const deletionEnabled = () =>
       Boolean(
         auth.value?.isLoggedIn.value &&
@@ -415,12 +476,20 @@ export default defineFactory({
       const remote = remoteLibraries.value.find(
         (remote) => remote.id === getApiProjectLibraryId(library)
       )
-      if (
-        !deletionEnabled() ||
-        !remote ||
-        !canDeleteCloudLibrary(remote, cloud().projects.value)
-      )
-        return null
+      if (!remote) return null
+      const onRename = () => {
+        const commands = commandsInputs.commandSystemService.current.value
+        if (commands)
+          selectCommand(commands, {
+            groupId: 'projects',
+            name: RENAME_CLOUD_LIBRARY_COMMAND,
+            argDefaultValues: {
+              library: remote.id,
+              revision: remote.revision,
+              currentName: remote.name,
+            },
+          })
+      }
       const onDelete = () => {
         const commands = commandsInputs.commandSystemService.current.value
         if (commands)
@@ -430,18 +499,32 @@ export default defineFactory({
             argDefaultValues: { library: remote.id },
           })
       }
-      return createElement(ContextMenu, {
-        menuTargetElement,
-        items: [
+      const items = []
+      if (remote.can_manage && remote.revision)
+        items.push(
+          createElement(ContextMenuItem, {
+            key: 'rename-library',
+            icon: 'sketch',
+            onClick: onRename,
+            children: 'Rename library',
+          })
+        )
+      if (
+        deletionEnabled() &&
+        canDeleteCloudLibrary(remote, cloud().projects.value)
+      )
+        items.push(
           createElement(ContextMenuItem, {
             key: 'delete-library',
             icon: 'trash',
             'data-testid': 'project-library-context-delete',
             onClick: onDelete,
             children: 'Delete library',
-          }),
-        ],
-      })
+          })
+        )
+      return items.length
+        ? createElement(ContextMenu, { menuTargetElement, items })
+        : null
     }
     return {
       start: () => {
@@ -505,6 +588,9 @@ export default defineFactory({
       items: [
         contribute(commandsFacet, newLibraryCommand, {
           key: 'cloud-projects.create-library',
+        }),
+        contribute(commandsFacet, renameLibraryCommand, {
+          key: 'cloud-projects.rename-library',
         }),
         contribute(commandsFacet, deleteLibraryCommand, {
           key: 'cloud-projects.delete-library',
