@@ -6,8 +6,8 @@ use crate::CompilationIssue;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
-use crate::execution::KclVersion;
 use crate::execution::KclValue;
+use crate::execution::KclVersion;
 use crate::execution::annotations;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::NumericType;
@@ -342,11 +342,11 @@ pub async fn ln(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclE
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
 
-/// From KCL 4.0-preview, `ln`, `log`, `log2` and `log10` use the `libm` crate, so a
-/// program gives the same bits on every platform. Programs that declare an earlier
-/// version (or none) keep the results they had before, which come from the
-/// platform's own math library and can differ in the last bit between macOS,
-/// Linux and Wasm.
+/// From KCL 4.0-preview, `ln`, `log`, `log2` and `log10` use the `libm` crate,
+/// so a program gives the same bits on every platform. Programs that declare an
+/// earlier version (or none) keep the results they had before, which come from
+/// the platform's own math library and can differ in the last bit between
+/// macOS, Linux and Wasm.
 fn same_logs_everywhere(exec_state: &ExecState) -> bool {
     exec_state.entry_point_version_at_least(KclVersion::V4Preview)
 }
