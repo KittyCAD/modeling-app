@@ -188,7 +188,17 @@ function hasEventToken(
 }
 
 function featureIdsFromResponse(data: UserFeatureList): Set<Feature> {
-  return new Set(data.features.map(({ id }) => id))
+  const ids = new Set(data.features.map(({ id }) => id))
+  // The local Bench Roller launcher opts this tab into the experimental shell.
+  if (
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    window.location.hostname === 'localhost' &&
+    window.sessionStorage.getItem('bench-roller-preview') === '1'
+  ) {
+    ids.add('zds_project_shell_refactor')
+  }
+  return ids
 }
 
 function userFeaturesErrorContext(context: UserFeaturesContext) {

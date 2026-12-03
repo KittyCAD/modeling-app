@@ -6,7 +6,7 @@
 <script type="module">
   import { moduleFsViaObject, StorageName } from './src/lib/fs-zds/index.ts'
   import { downloadKclSample } from './src/lib/kclSamples.ts'
-  import { getFileRoute } from './src/lib/paths.ts'
+  import { PATHS } from './src/lib/paths.ts'
 
   async function openSample() {
     const fs = await moduleFsViaObject({ type: StorageName.OPFS, options: {} })
@@ -23,7 +23,10 @@
         if (!(await exists(path))) await fs.writeFile(path, file.requestedData, { flag: 'wx' })
       }
     }
-    location.replace(getFileRoute(main))
+    if (import.meta.env.DEV && location.hostname === 'localhost') {
+      sessionStorage.setItem('bench-roller-preview', '1')
+    }
+    location.replace(PATHS.LOCAL + "/" + encodeURIComponent(dir))
   }
   openSample().catch(error => {
     document.querySelector('[role=status]').textContent = 'Could not open Bench Roller. ' + error.message

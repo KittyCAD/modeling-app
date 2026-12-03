@@ -1,70 +1,26 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import type { KclManager } from '@src/lang/KclManager'
 import { parse, resultIsOk } from '@src/lang/wasm'
-import { billOfMaterials } from '@src/lib/billOfMaterials'
-import { useSingletons } from '@src/lib/boot'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
-import { getStringAfterLastSeparator } from '@src/lib/paths'
+import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
+import type { EditorViewProps } from '@src/lib/editors/registry/contract'
 import { isErr } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { use, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
-import styles from './BillOfMaterialsPane.module.css'
+import { createPortal, flushSync } from 'react-dom'
+import styles from './BillOfMaterials.module.css'
 
-function useAssemblySource(editor: KclManager) {
-  const path = editor.systemDeps.project.value?.default_file || editor.path
-  const editingAssembly = path === editor.path
-  const [saved, setSaved] = useState<{ path: string; code?: string }>()
-  const io = editor.textFileIO
-  useEffect(() => {
-    if (editingAssembly || !path) {
-      return
-    }
-    let generation = 0
-    const read = () => {
-      const current = ++generation
-      void io.read(path).then(
-        (code) => {
-          if (current === generation) {
-            setSaved({ path, code })
-          }
-        },
-        () => {
-          if (current === generation) {
-            setSaved({ path })
-          }
-        }
-      )
-    }
-    const key = crypto.randomUUID()
-    io.watch(path, key, read)
-    read()
-    return () => {
-      ++generation
-      io.unwatch(path, key)
-    }
-  }, [path, editingAssembly, io])
-  return {
-    path,
-    code: editingAssembly
-      ? editor.codeSignal.value
-      : saved?.path === path
-        ? saved.code
-        : null,
-  }
-}
-
-export function BillOfMaterialsPane({
-  layout,
-  onClose,
-}: AreaTypeComponentProps) {
+export default function BillOfMaterialsView({
+  editor,
+  context,
+}: EditorViewProps<ReadonlySignal<Promise<ModuleType> | undefined>>) {
   useSignals()
-  const { kclManager } = useSingletons()
-  const wasm = use(kclManager.wasmInstancePromise)
-  const { path, code } = useAssemblySource(kclManager)
+  const promise = context.value
+  const wasm = promise && use(promise)
+  const code = editor.contents.value
+  const source = editor.src.value ?? 'Untitled'
   const bom = useMemo(() => {
-    if (typeof code !== 'string') {
+    if (!wasm) {
       return null
     }
     const parsed = parse(code, wasm)
@@ -73,20 +29,23 @@ export function BillOfMaterialsPane({
       : null
   }, [code, wasm])
   const total = bom?.parts.reduce((sum, p) => sum + p.quantity, 0) ?? 0
-
-  const project = kclManager.systemDeps.project.value
-  const canPrint = Boolean(bom?.parts.length)
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    if (!printing) {
+      return
+    }
+    const finish = () => setPrinting(false)
+    window.addEventListener('afterprint', finish)
+    return () => window.removeEventListener('afterprint', finish)
+  }, [printing])
+  if (!wasm) {
+    return <output>Waiting for the KCL parser…</output>
+  }
   const contents = (
     <>
-      <p className="mb-3 text-2">{getStringAfterLastSeparator(path)}</p>
+      <p className="mb-3 text-2">{source}</p>
       {!bom ? (
-        <p>
-          {code === null
-            ? 'Reading the assembly…'
-            : code === undefined
-              ? 'Could not read the assembly file.'
-              : 'Fix the assembly’s KCL syntax to update the BOM.'}
-        </p>
+        <p>Fix the assembly’s KCL syntax to update the BOM.</p>
       ) : (
         <>
           {bom.partial && (
@@ -140,35 +99,37 @@ export function BillOfMaterialsPane({
   )
 
   return (
-    <LayoutPanel title="Bill of materials" id={`${layout.id}-pane`}>
-      <LayoutPanelHeader
-        id={layout.id}
-        icon="clipboard"
-        title="Bill of materials"
-        Menu={
+    <section
+      aria-label="Bill of materials"
+      className="min-w-0 flex-1 overflow-auto p-5 text-sm"
+    >
+      <div className="mx-auto max-w-3xl">
+        <header className="mb-3 flex items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold">Bill of materials</h1>
           <ActionButton
             Element="button"
             type="button"
-            className="text-xs px-2 py-0.5"
-            disabled={!canPrint}
-            onClick={() => window.print()}
+            className="text-xs px-2 py-1"
+            disabled={!bom?.parts.length}
+            onClick={() => {
+              flushSync(() => setPrinting(true))
+              window.print()
+            }}
             title="Print or save the bill of materials as a PDF"
           >
             Print BOM
           </ActionButton>
-        }
-        onClose={onClose}
-      />
-      <div className="overflow-auto p-3 text-sm">{contents}</div>
-      {canPrint &&
+        </header>
+        {contents}
+      </div>
+      {printing &&
         createPortal(
           <article className={styles.printSheet}>
             <h1>Bill of materials</h1>
-            {project && <h2>{project.title || project.name}</h2>}
             {contents}
           </article>,
           document.body
         )}
-    </LayoutPanel>
+    </section>
   )
 }
