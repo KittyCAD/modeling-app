@@ -1,3 +1,4 @@
+import { modelingProjectMenuActions } from '@src/lib/kcl/registry/projectMenu'
 import { observations as authInput } from '@src/registry/contracts/auth'
 import { factory, provide } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
@@ -25,6 +26,7 @@ const machinesInput = inputs({ manager: observeService(machineManagerService) })
 export const machineBehaviorExtension = factory({
   dependencies: {
     commandsInput,
+    menuActions: modelingProjectMenuActions,
     authInput,
     featuresInput,
     filesInput,
@@ -34,6 +36,7 @@ export const machineBehaviorExtension = factory({
     nativeSettings: kclExecutionSettingsFactory,
   },
   create: ({
+    menuActions,
     commandsInput,
     authInput,
     featuresInput,
@@ -54,6 +57,7 @@ export const machineBehaviorExtension = factory({
           )
           return createMachineBehavior(context, {
             commands: commandsInput.commandSystemService.required(),
+            registerMenuTarget: menuActions.register,
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
             kclExecutionSettings: nativeSettings,

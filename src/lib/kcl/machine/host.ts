@@ -1,3 +1,4 @@
+import type { ModelingMenuTarget } from '@src/lib/kcl/modeling/projectMenuActions'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -61,6 +62,7 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
+  registerMenuTarget?: (target: ModelingMenuTarget) => () => void
   canExportSolidWorks?: () => boolean
 }
 
@@ -261,6 +263,7 @@ export async function openMachineModelingOwner(
       acceptsPick: () => !scene.selection.internalPicking.peek(),
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
+    rollback.push(() => stopEngine?.())
     const commonCommands = [
       ...createToolbarCommands(
         () => model,
@@ -304,7 +307,36 @@ export async function openMachineModelingOwner(
       commands: commandDefinitions,
       scopes: computed(() => [commandScope.value]),
     })
+    const releaseMenuTarget = deps.registerMenuTarget?.({
+      projectRoot: deps.projectPath.peek(),
+      source: context.editor.src.peek(),
+      commands: computed(() =>
+        commandDefinitions.value
+          .filter(
+            (command) =>
+              command.groupId === 'modeling' &&
+              (command.name === 'Export' || command.name === 'Make')
+          )
+          .map((command) =>
+            command.name === 'Make'
+              ? {
+                  ...command,
+                  disabled:
+                    command.disabled ||
+                    deps.machineManager.machines.length === 0,
+                }
+              : command
+          )
+      ),
+      select: (command) => {
+        if (closed) return
+        commandSource.activate()
+        commands.send({ type: 'Open' })
+        commands.send({ type: 'Select command', data: { command } })
+      },
+    })
     const stopCommands = () => {
+      releaseMenuTarget?.()
       commandSource.dispose()
       if (
         commandsActor.getSnapshot().context.selectedCommand?.machineActor ===
@@ -312,8 +344,8 @@ export async function openMachineModelingOwner(
       )
         commands.send({ type: 'Close' })
     }
+    rollback.push(stopCommands)
     picking.attach()
-    rollback.push(() => stopEngine?.(), stopCommands)
     const defaultPlanes = computed(
       () => modelingSnapshot.value.context.defaultPlaneVisibility
     )

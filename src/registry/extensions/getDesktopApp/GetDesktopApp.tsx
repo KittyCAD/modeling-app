@@ -11,7 +11,7 @@ const downloadIcon = {
   bgClassName: '!bg-transparent rounded-sm',
 }
 
-function GetDesktopAppLink({
+export function GetDesktopAppLink({
   className,
   testId,
   onMouseUp,
@@ -67,7 +67,25 @@ export function ProjectMenuOpenInDesktopApp({
   className,
   close,
 }: ProjectExplorerProjectMenuItemComponentProps) {
-  const id = project.cloudProjectId
+  return (
+    <OpenInDesktopAppLink
+      id={project.cloudProjectId}
+      className={className}
+      close={close}
+    />
+  )
+}
+
+/** The handoff needs a cloud identity, not a legacy project controller. */
+export function OpenInDesktopAppLink({
+  id,
+  className,
+  close,
+}: {
+  id: string | undefined
+  className: string
+  close: () => void
+}) {
   if (!id) return null
 
   return (

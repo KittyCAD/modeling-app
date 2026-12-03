@@ -15,15 +15,13 @@ export interface ProjectMenuItemProps {
 export interface ProjectMenuItem {
   id: string
   group: ProjectMenuGroup
-  /** Sort within this semantic group; group order is shared by both project menus. */
   /** Declare visibility here so an unavailable action cannot leave an empty group separator. */
   isVisible?: (session: OpenProjectSession) => boolean
+  /** Sort within this semantic group; group order is shared by both project menus. */
   order?: number
   Component: ComponentType<ProjectMenuItemProps>
 }
 
-// TODO: Contribute reveal, file creation, duplication, and project settings from
-// their owning lib extensions/factories as those capabilities adopt new sessions.
 export const projectMenuItemsFacet = new Facet<
   ProjectMenuItem,
   readonly ProjectMenuItem[]

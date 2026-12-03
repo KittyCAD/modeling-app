@@ -1,3 +1,7 @@
+import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
+import { projectOperationsService } from '@src/registry/contracts/fileOperations'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/registry/contracts/router'
 import {
   projectMenuItemsFacet,
   type ProjectMenuItem,
@@ -131,6 +135,14 @@ describe('project screen', () => {
       appHeaderExtension,
       appLogoExtension,
       markdownExtension,
+      provide(routerService, createRouterRegistryService()),
+      provide(
+        projectOperationsService,
+        createProjectOperations({
+          operations: testFileOperations,
+          wasm: () => new Promise(() => {}),
+        })
+      ),
       createProjectSessionExtension(
         factory({
           create: () => {
@@ -227,6 +239,38 @@ describe('project screen', () => {
       }
     }
   )
+  it.each(['/local/%2Fprojects%2FBracket', '/project/cloud-id'])(
+    'opens project settings within %s and preserves routing options',
+    (path) => {
+      const navigation = services.required(routerService)
+      const navigate = vi.fn()
+      navigation.setNavigate(navigate)
+      navigation.setLocation({
+        pathname: path,
+        search: '?pool=existing&tab=user',
+        hash: '',
+        state: null,
+        key: 'menu',
+      })
+      render(
+        <MemoryRouter>
+          <ProjectView
+            settingsBasePath={path}
+            session={createSession('Bracket')}
+          />
+        </MemoryRouter>
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Project settings' }))
+      expect(navigate).toHaveBeenCalledWith(
+        path + '/settings?pool=existing&tab=project',
+        undefined
+      )
+      expect(
+        screen.queryByTestId('project-sidebar-menu')
+      ).not.toBeInTheDocument()
+    }
+  )
   it('omits hidden contributions before deciding which menu groups need separators', () => {
     const visible = signal(false)
     const items = signal<ProjectMenuItem[]>([
@@ -260,14 +304,14 @@ describe('project screen', () => {
     expect(
       menu.queryByRole('button', { name: 'Restricted action' })
     ).not.toBeInTheDocument()
-    expect(menu.getAllByRole('separator')).toHaveLength(1)
+    expect(menu.getAllByRole('separator')).toHaveLength(2)
     act(() => {
       visible.value = true
     })
     expect(
       menu.getByRole('button', { name: 'Restricted action' })
     ).toBeVisible()
-    expect(menu.getAllByRole('separator')).toHaveLength(2)
+    expect(menu.getAllByRole('separator')).toHaveLength(3)
     fireEvent.click(menu.getByRole('button', { name: 'Restricted action' }))
     expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
   })
@@ -282,7 +326,7 @@ describe('project screen', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     const menu = within(screen.getByTestId('project-sidebar-menu'))
-    expect(menu.getAllByRole('separator')).toHaveLength(1)
+    expect(menu.getAllByRole('separator')).toHaveLength(2)
     expect(menu.getByRole('link', { name: 'Go to Home' })).toHaveAttribute(
       'href',
       '/home'

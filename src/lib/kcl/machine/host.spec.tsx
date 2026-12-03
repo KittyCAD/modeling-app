@@ -1,3 +1,4 @@
+import { createModelingMenuTargets } from '@src/lib/kcl/modeling/projectMenuActions'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
@@ -1309,6 +1310,40 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
     cleanupReact()
     renderModel.mockRestore()
     legacyExecute.mockRestore()
+    await view.dispose()
+  }
+})
+
+it('lends the project menu this owner’s existing export command and withdraws it on disposal', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const menu = createModelingMenuTargets()
+  const owner = await openMachineModelingOwner(
+    view.behavior,
+    view.scene,
+    { ...view.deps, registerMenuTarget: menu.register },
+    view.invalidated
+  )
+  assert(!(owner instanceof Error))
+  try {
+    const target = menu.targets.peek()[0]
+    const command = target.commands
+      .peek()
+      .find((command) => command.name === 'Export')
+    assert(command)
+    target.select(command)
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(owner.actor)
+    await owner.dispose()
+    expect(menu.targets.peek()).toEqual([])
+    target.select(command)
+    expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
+      true
+    )
+  } finally {
+    await owner.dispose()
     await view.dispose()
   }
 })

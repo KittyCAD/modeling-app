@@ -1,3 +1,5 @@
+import { projectMenuCommands } from '@src/lib/projectSession/registry/menuCommands'
+import { projectMenuActions } from '@src/lib/projectSession/registry/projectMenu'
 import { projectRouteCommands } from '@src/lib/projectSession/registry/routeCommands'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -33,6 +35,8 @@ export const createProjectSessionExtension = (
           items: [
             provide(projectSessionService, service),
             projectRouteCommands(service),
+            projectMenuActions,
+            projectMenuCommands,
             contribute(
               projectMenuItemsFacet,
               (): ProjectMenuItem => ({
