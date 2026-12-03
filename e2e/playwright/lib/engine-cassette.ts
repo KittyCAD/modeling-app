@@ -464,10 +464,10 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
     )
     .digest('hex')
   const filename = `${key}.json`
-  const verifying = process.env.ZDS_VCR_VERIFY === '1'
+  const verifying = process.env.ZDS_VCR_VERIFY === 'true'
   const state = process.env.ZDS_VCR_STATE
   const marker = state && join(state, `${key}-${info.repeatEachIndex}.retry`)
-  const forcedLive = process.env.ZDS_VCR_LIVE === '1'
+  const forcedLive = process.env.ZDS_VCR_LIVE === 'true'
   const liveAttempt =
     marker && !verifying && !forcedLive
       ? await readIfPresent(marker)

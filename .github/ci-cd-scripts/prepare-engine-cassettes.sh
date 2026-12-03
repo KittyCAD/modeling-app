@@ -16,7 +16,7 @@ fi
 } >> "$GITHUB_OUTPUT"
 
 if [[ "$FORCE_LIVE" == true ]]; then
-  echo "live=1" >> "$GITHUB_OUTPUT"
+  echo "live=true" >> "$GITHUB_OUTPUT"
   echo "Engine cassettes: forced live ($scope)"
   exit 0
 fi

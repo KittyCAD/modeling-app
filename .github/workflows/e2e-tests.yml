@@ -13,8 +13,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    - cron: "0 0,6,12,18 * * *" # refresh engine cassettes within the hourly E2E run
-    - cron: "0 1-5,7-11,13-17,19-23 * * *"
+    - cron: 0 * * * * # hourly
   workflow_call:
     inputs:
       grep:
@@ -415,6 +414,7 @@ jobs:
         id: engine-cassettes
         if: >-
           matrix.config.label == 'chrome' &&
+          github.repository == 'KittyCAD/modeling-app' &&
           (github.event_name == 'schedule' || github.event_name == 'push' ||
           (github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository))
@@ -424,7 +424,7 @@ jobs:
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           SHARD_INDEX: ${{ matrix.shardIndex }}
           SHARD_TOTAL: ${{ matrix.shardTotal }}
-          FORCE_LIVE: ${{ github.event.schedule == '0 0,6,12,18 * * *' || contains(github.event.pull_request.labels.*.name, 'run-live-engine') }}
+          FORCE_LIVE: ${{ github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'run-live-engine') }}
         run: bash .github/ci-cd-scripts/prepare-engine-cassettes.sh
 
       - run: ${{ matrix.config.test_command }} -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
@@ -445,7 +445,7 @@ jobs:
         if: ${{ !cancelled() && steps.engine-cassettes.outputs.recordings != '' }}
         env:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
-          ZDS_VCR_VERIFY: '1'
+          ZDS_VCR_VERIFY: 'true'
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TARGET: web
         run: |

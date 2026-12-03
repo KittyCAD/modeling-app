@@ -79,8 +79,8 @@ it('skips verification for a tagged test with no fresh recording on the shard', 
     throw skipped
   })
   vi.stubEnv('ZDS_VCR_DIR', directory)
-  vi.stubEnv('ZDS_VCR_VERIFY', '1')
-  vi.stubEnv('ZDS_VCR_LIVE', '0')
+  vi.stubEnv('ZDS_VCR_VERIFY', 'true')
+  vi.stubEnv('ZDS_VCR_LIVE', 'false')
   try {
     await expect(
       installEngineCassette(
