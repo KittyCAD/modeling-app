@@ -2,7 +2,6 @@ import type { ProjectLibraryResponse } from '@kittycad/lib'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
-import toast from 'react-hot-toast'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
@@ -78,9 +77,6 @@ import {
   type Factory,
 } from 'plankton'
 
-const RENAME_LIBRARY_OFFLINE_MESSAGE =
-  'Connect to the internet to rename this library.'
-
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
   dependencies: {
@@ -111,7 +107,6 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
-    const offline = signal(isOffline())
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
       ...getDefaultCloudProjectLibrarySetting(),
@@ -208,7 +203,8 @@ export default defineFactory({
       getDefaultLibraries: ({ isDesktop }) =>
         isDesktop ? undefined : [getDefaultCloudProjectLibrarySetting()],
     } satisfies InputOf<typeof projectLibrarySettingDefaultPoliciesFacet>
-    const canCreateCloudLibraries = () => auth.value?.isLoggedIn.value === true
+    const isSignedIn = () => auth.value?.isLoggedIn.value === true
+    const libraryCommandsEnabled = () => isSignedIn() && !isOffline()
     const _projectLibraryTypesContribution: InputOf<
       typeof projectLibraryTypesFacet
     > = {
@@ -366,7 +362,7 @@ export default defineFactory({
     })
     const newLibraryCommand = () =>
       createCloudLibraryCommand({
-        enabled: () => canCreateCloudLibraries() && !isOffline(),
+        enabled: libraryCommandsEnabled,
         organization: () => organization.value,
         createLibrary: async (name, scope) => {
           const requestAccount = auth.peek()?.user.peek()?.id
@@ -388,52 +384,35 @@ export default defineFactory({
       })
     const renameLibraryCommand = () =>
       createCloudLibraryRenameCommand({
-        enabled: auth.value?.isLoggedIn.value === true && !offline.value,
+        enabled: libraryCommandsEnabled,
         libraries: remoteLibraries.value,
         renameLibrary: async (id, name, revision) => {
-          if (isOffline()) return new Error(RENAME_LIBRARY_OFFLINE_MESSAGE)
-          const requestAuth = auth.peek()
-          if (!requestAuth?.isLoggedIn.peek())
-            return new Error('Sign in to rename this library.')
-          const account = requestAuth.user.peek()?.id
-          const config = libraryApiConfig()
-          const isCurrentAccount = () =>
-            !disposed &&
-            auth.peek()?.isLoggedIn.peek() &&
-            auth.peek()?.user.peek()?.id === account &&
-            auth.peek()?.token.peek() === config.token &&
-            runtime.peek()?.current.peek().apiBaseUrl === config.baseUrl
-
           try {
-            const updated = await renameRemoteProjectLibrary(
-              config,
+            await renameRemoteProjectLibrary(
+              libraryApiConfig(),
               id,
               name,
               revision
             )
-            if (!isCurrentAccount()) return
-            refreshCatalog.value += 1
-            toast.success(`Renamed library to "${updated.name}".`)
           } catch (error) {
-            if (!isCurrentAccount()) return
             if (
               error instanceof CloudApiError &&
               [403, 404, 409].includes(error.status)
-            )
+            ) {
               refreshCatalog.value += 1
-            return isErr(error)
-              ? error
-              : new Error('Could not rename the library.', { cause: error })
+              return error
+            }
+            return Promise.reject(error)
           }
+          refreshCatalog.value += 1
         },
       })
     const deletionEnabled = () =>
       Boolean(
-        auth.value?.isLoggedIn.value &&
-          !isOffline() &&
+        libraryCommandsEnabled() &&
           settledAccount.value &&
           settledAccount.value.projectsLoaded &&
-          settledAccount.value.id === auth.value.user.value?.id &&
+          settledAccount.value.id === auth.value?.user.value?.id &&
           !cloud().projectsLoading.value
       )
     const deleteLibraryCommand = () =>
@@ -470,20 +449,13 @@ export default defineFactory({
             argDefaultValues: { library: remote.id },
           })
       }
-      const onRename = () => {
-        if (isOffline()) {
-          toast.error(RENAME_LIBRARY_OFFLINE_MESSAGE)
-          return
-        }
-        selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND)
-      }
       const items = []
-      if (canManageCloudLibrary(remote))
+      if (libraryCommandsEnabled() && canManageCloudLibrary(remote))
         items.push(
           createElement(ContextMenuItem, {
             key: 'rename-library',
             icon: 'sketch',
-            onClick: onRename,
+            onClick: () => selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND),
             children: 'Rename library',
           })
         )
@@ -506,14 +478,9 @@ export default defineFactory({
     }
     return {
       start: () => {
-        const updateOffline = () => {
-          offline.value = isOffline()
-        }
         const onVisibilityChange = () => {
           if (!document.hidden) refreshCatalog.value += 1
         }
-        window.addEventListener('online', updateOffline)
-        window.addEventListener('offline', updateOffline)
         document.addEventListener('visibilitychange', onVisibilityChange)
         let scope: string | undefined
         const stopCatalog = effect(() => {
@@ -565,8 +532,6 @@ export default defineFactory({
         return () => {
           stopCatalog()
           stopProjects()
-          window.removeEventListener('online', updateOffline)
-          window.removeEventListener('offline', updateOffline)
           document.removeEventListener('visibilitychange', onVisibilityChange)
         }
       },
@@ -617,9 +582,7 @@ export default defineFactory({
           homeContextMenu: CloudLibraryHomeContextMenu,
           homeSection: {
             title: 'Cloud Libraries',
-            CreateButton: canCreateCloudLibraries()
-              ? CloudLibraryCreateButton
-              : undefined,
+            CreateButton: isSignedIn() ? CloudLibraryCreateButton : undefined,
           },
         })),
       ],

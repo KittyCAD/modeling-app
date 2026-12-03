@@ -103,7 +103,7 @@ export function createCloudLibraryRenameCommand({
   libraries,
   renameLibrary,
 }: {
-  enabled: boolean
+  enabled: () => boolean
   libraries: readonly ProjectLibraryResponse[]
   renameLibrary: (
     id: string,
@@ -134,7 +134,7 @@ export function createCloudLibraryRenameCommand({
     groupId: 'projects',
     scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'sketch',
-    disabled: !enabled || options.length === 0,
+    disabled: !enabled() || options.length === 0,
     needsReview: false,
     args: {
       library: {
@@ -156,12 +156,18 @@ export function createCloudLibraryRenameCommand({
       },
     },
     onSubmit: async (data) => {
+      if (!enabled())
+        return new Error(
+          'Sign in and connect to the internet to rename a library.'
+        )
       const name = data?.name?.trim() ?? ''
       if (!validName(name)) return new Error(validationMessage)
       const library = getLibrary(data?.library)
       if (!library) return new Error('Reopen Rename library and try again.')
       if (name === library.name) return
-      return renameLibrary(library.id, name, library.revision)
+      const error = await renameLibrary(library.id, name, library.revision)
+      if (error) return error
+      toast.success('Library renamed.')
     },
   }
 }
