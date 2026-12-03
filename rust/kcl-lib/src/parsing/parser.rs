@@ -84,6 +84,7 @@ use crate::parsing::ast::types::MemberExpression;
 use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::NodeList;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::NonCodeMeta;
 use crate::parsing::ast::types::NonCodeNode;
 use crate::parsing::ast::types::NonCodeValue;
@@ -107,7 +108,7 @@ use crate::parsing::ast::types::UnaryOperator;
 use crate::parsing::ast::types::VariableDeclaration;
 use crate::parsing::ast::types::VariableDeclarator;
 use crate::parsing::ast::types::VariableKind;
-use crate::parsing::ast::types::fill_node_paths;
+use crate::parsing::ast::types::fill_node_paths_in_format;
 use crate::parsing::math::BinaryExpressionToken;
 use crate::parsing::token::Token;
 use crate::parsing::token::TokenSlice;
@@ -134,10 +135,13 @@ const ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK: &str =
 
 #[cfg(test)]
 pub(crate) fn run_parser(i: TokenSlice) -> super::InnerParseResult {
-    run_parser_with_never_ranges(i).0
+    run_parser_with_never_ranges(i, NodePathFormat::Current).0
 }
 
-pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseResult, Vec<SourceRange>) {
+pub(super) fn run_parser_with_never_ranges(
+    i: TokenSlice,
+    node_path_format: NodePathFormat,
+) -> (super::InnerParseResult, Vec<SourceRange>) {
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
 
@@ -166,7 +170,7 @@ pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseR
         if let Some(ast) = &mut ast {
             // Fill in NodePath on every AST node. We do this in the parser so
             // that an AST never exists without NodePaths.
-            fill_node_paths(ast);
+            fill_node_paths_in_format(ast, node_path_format);
         }
         ast
     };

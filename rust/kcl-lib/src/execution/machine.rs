@@ -2904,6 +2904,7 @@ result = countdown(9000)
             settings: crate::execution::ExecutorSettings::default(),
             context_type: crate::execution::ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: 10_000,
             configure_engine_render: true,
             needs_oit: Default::default(),

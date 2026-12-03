@@ -116,6 +116,7 @@ use crate::modules::ModuleSource;
 use crate::named_views::values as named_views;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::ImportPath;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::NodeRef;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS, PartialEq, Default)]
@@ -987,6 +988,7 @@ pub struct ExecutorContext {
     pub settings: ExecutorSettings,
     pub context_type: ContextType,
     pub execution_callbacks: Option<Arc<dyn ExecutionCallbacks>>,
+    node_path_format: NodePathFormat,
     /// Call-depth limit for the machine executor's runaway-recursion guard.
     /// Crate-internal policy, not user configuration.
     pub(crate) machine_call_depth_limit: usize,
@@ -1230,6 +1232,13 @@ impl ExecutorContext {
         self
     }
 
+    /// Use the sketch node paths understood by released ExecKclProject clients.
+    /// The engine selects this on the executor it creates for each remote request.
+    pub fn with_legacy_result_paths(mut self) -> Self {
+        self.node_path_format = NodePathFormat::LegacySketch;
+        self
+    }
+
     /// Create a new live executor context from an engine and file manager.
     pub fn new_with_engine_and_fs(
         engine: Arc<EngineManager>,
@@ -1244,6 +1253,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Live,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1259,6 +1269,7 @@ impl ExecutorContext {
             settings: self.settings.clone(),
             context_type: self.context_type.clone(),
             execution_callbacks: self.execution_callbacks.clone(),
+            node_path_format: self.node_path_format,
             machine_call_depth_limit: self.machine_call_depth_limit,
             configure_engine_render: true,
             needs_oit: self.needs_oit.clone(),
@@ -1393,6 +1404,7 @@ impl ExecutorContext {
             settings: settings.unwrap_or_default(),
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1409,6 +1421,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1432,6 +1445,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1448,6 +1462,7 @@ impl ExecutorContext {
             settings: Default::default(),
             context_type: ContextType::MockCustomForwarded,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -2694,6 +2709,18 @@ impl ExecutorContext {
         // Don't early return!  We need to build other outputs regardless of
         // whether execution failed.
 
+        // Scene objects and geometry copy paths directly from the AST. Use a
+        // request-local copy of the entry point. Imports receive the format
+        // when they are parsed by open_module.
+        let mut legacy_program;
+        let program = if self.node_path_format == NodePathFormat::LegacySketch {
+            legacy_program = program.clone();
+            crate::parsing::ast::types::fill_node_paths_in_format(&mut legacy_program, self.node_path_format);
+            &legacy_program
+        } else {
+            program
+        };
+
         // Because of execution caching, we may start with operations from a
         // previous run.
         let start_op = exec_state.global.root_module_artifacts.operations.len();
@@ -2733,7 +2760,7 @@ impl ExecutorContext {
             });
 
         // Fill in NodePath for operations.
-        let programs = &exec_state.build_program_lookup(program.clone());
+        let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
         for op in exec_state
             .global
@@ -2768,7 +2795,7 @@ impl ExecutorContext {
         // and should be dropped.
         self.engine.clear_queues(&self.engine_batch).await;
 
-        match exec_state.build_artifact_graph(&self.engine, program).await {
+        match exec_state.build_artifact_graph(&self.engine, program, programs).await {
             Ok(_) => exec_result,
             Err(err) => exec_result.and_then(|env_ref| Err((err, Some(env_ref)))),
         }
@@ -2964,6 +2991,7 @@ pub(crate) fn new_mock_executor_context(project_directory: Option<TypedPath>) ->
         },
         context_type: ContextType::Mock,
         execution_callbacks: Default::default(),
+        node_path_format: Default::default(),
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
         needs_oit: Default::default(),
@@ -3041,6 +3069,7 @@ impl ExecTestResults {
 /// but because KCL modules can import each other, we need to traverse multiple programs.
 /// This stores multiple programs, keyed by their module ID for quick access.
 pub struct ProgramLookup {
+    pub(crate) node_path_format: NodePathFormat,
     programs: IndexMap<ModuleId, Arc<crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>>,
 }
 
@@ -3056,7 +3085,10 @@ impl ProgramLookup {
             }
         }
         programs.insert(ModuleId::default(), Arc::new(current));
-        Self { programs }
+        Self {
+            programs,
+            node_path_format: NodePathFormat::Current,
+        }
     }
 
     pub fn program_for_module(
@@ -3608,6 +3640,7 @@ appearance(body, color = "#dba09a", opacity = {opacity})
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -6748,6 +6781,7 @@ face = disc()
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -7226,7 +7260,8 @@ face = disc()
     #[tokio::test(flavor = "multi_thread")]
     async fn never_type_resolution_rejects_an_unvalidated_v2_ast() {
         let source = "@settings(kclVersion = 2.0)\nfn stop(): never {}\n";
-        let (kcl_version, ast, _) = crate::parsing::parse_str_syntax(source, ModuleId::default()).unwrap();
+        let (kcl_version, ast, _) =
+            crate::parsing::parse_str_syntax(source, ModuleId::default(), Default::default()).unwrap();
         let program = crate::Program {
             kcl_version,
             ast,
@@ -8985,6 +9020,7 @@ type Color { | Red | Green | Red }
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),

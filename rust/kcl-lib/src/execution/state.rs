@@ -1459,14 +1459,18 @@ impl ExecState {
     pub(crate) fn build_program_lookup(
         &self,
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
+        node_path_format: super::NodePathFormat,
     ) -> ProgramLookup {
-        ProgramLookup::new(current, self.global.module_infos.clone())
+        let mut programs = ProgramLookup::new(current, self.global.module_infos.clone());
+        programs.node_path_format = node_path_format;
+        programs
     }
 
     pub(crate) async fn build_artifact_graph(
         &mut self,
         engine: &Arc<EngineManager>,
         program: NodeRef<'_, crate::parsing::ast::types::Program>,
+        programs: &ProgramLookup,
     ) -> Result<(), KclError> {
         let mut new_commands = Vec::new();
         let mut new_exec_artifacts = IndexMap::new();
@@ -1503,14 +1507,13 @@ impl ExecState {
         let initial_graph = self.global.artifacts.graph.clone();
 
         // Build the artifact graph.
-        let programs = self.build_program_lookup(program.clone());
         let graph_result = crate::execution::artifact::build_artifact_graph(
             &new_commands,
             &new_responses,
             program,
             &mut self.global.artifacts.artifacts,
             initial_graph,
-            &programs,
+            programs,
             &self.global.module_infos,
         );
 

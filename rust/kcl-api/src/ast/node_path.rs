@@ -42,6 +42,19 @@ pub enum Step {
     BlockItem {
         index: usize,
     },
+    // Output-only steps for historical ExecKclProject responses. The aliases
+    // above still decode those responses into the current representation.
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockArgs,
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockBody,
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockBodyItem {
+        index: usize,
+    },
     BinaryLeft,
     BinaryRight,
     UnaryArg,
