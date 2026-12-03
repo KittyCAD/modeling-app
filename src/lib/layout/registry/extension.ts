@@ -1,10 +1,16 @@
 import { computed, effect, signal } from '@preact/signals-core'
+import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import {
+  layoutContributionsFacet,
   observations as layoutObservations,
   layoutService,
 } from '@src/lib/layout/registry/contract'
-import type { Layout, LayoutService } from '@src/lib/layout/types'
+import {
+  type Layout,
+  type LayoutService,
+  LayoutType,
+} from '@src/lib/layout/types'
 import {
   applyLayoutContribution,
   applyPaneOpenBehavior,
@@ -18,12 +24,17 @@ import {
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import type { RuntimeRegistryService } from '@src/registry/contracts/runtime'
-import { runtimeExtension } from '@src/registry/extensions/runtime'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import { settingsExtension } from '@src/registry/extensions/settings'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
+import { runtimeExtension } from '@src/registry/extensions/runtime'
+import { settingsExtension } from '@src/registry/extensions/settings'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
-import { factory as defineFactory, provide, type Factory } from 'plankton'
+import {
+  contribute,
+  factory as defineFactory,
+  type Factory,
+  provide,
+} from 'plankton'
 import type { SnapshotFrom } from 'xstate'
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
@@ -273,7 +284,24 @@ export const createLayoutExtension = (
 
       return {
         exports: serviceImpl,
-        items: [provide(layoutService, serviceImpl)],
+        items: [
+          provide(layoutService, serviceImpl),
+          contribute(layoutContributionsFacet, () => ({
+            id: 'bill-of-materials',
+            kind: 'area' as const,
+            pane: {
+              id: 'bom',
+              label: 'BOM',
+              type: LayoutType.Simple as const,
+              areaType: 'bom',
+              icon: 'clipboard' as const,
+            },
+            placement: {
+              targetPaneId: DefaultLayoutToolbarID.Left,
+              afterId: 'files',
+            },
+          })),
+        ],
         dispose: () => {
           disposeLayout?.()
         },

@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { DEFAULT_SKETCH_SOLVE_DIMMING } from '@src/clientSideScene/sceneUtils'
 import { ConnectionStream } from '@src/components/ConnectionStream'
+import { BillOfMaterialsPane } from '@src/components/layout/areas/BillOfMaterialsPane'
 import { DebugPane } from '@src/components/layout/areas/DebugPane'
 import { EditorPane } from '@src/components/layout/areas/EditorPane'
 import { KclNamedViewsPane } from '@src/components/layout/areas/KclNamedViewsPane'
@@ -95,6 +96,7 @@ export const useDefaultAreaLibrary = () => {
           hide: () => false,
           Component: BodiesPane,
         },
+        bom: { hide: () => false, Component: BillOfMaterialsPane },
         namedViews: {
           hide: () => false,
           Component: KclNamedViewsPane,
@@ -176,6 +178,7 @@ function testArea(name: string): AreaTypeDefinition {
 export const testAreaLibrary = Object.freeze({
   featureTree: testArea('Feature Tree'),
   bodies: testArea('bodies'),
+  bom: testArea('Bill of materials'),
   namedViews: testArea('Views'),
   modeling: testArea('Modeling Scene'),
   ttc: testArea('Zookeeper'),

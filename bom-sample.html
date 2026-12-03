@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Open Bench Roller</title>
+<p role="status">Opening the local Bench Roller project…</p>
+<script type="module">
+  import { moduleFsViaObject, StorageName } from './src/lib/fs-zds/index.ts'
+  import { downloadKclSample } from './src/lib/kclSamples.ts'
+  import { getFileRoute } from './src/lib/paths.ts'
+
+  async function openSample() {
+    const fs = await moduleFsViaObject({ type: StorageName.OPFS, options: {} })
+    const exists = path => fs.stat(path).then(() => true, () => false)
+    const dir = '/local-spikes/bench-roller'
+    const main = fs.join(dir, 'main.kcl')
+    if (!(await exists(main))) {
+      const { initialProject } = await downloadKclSample('bench-roller/main.kcl')
+      await fs.mkdir(dir, { recursive: true })
+      const files = [...initialProject.files].sort((a, b) =>
+        Number(a.requestedFileName === 'main.kcl') - Number(b.requestedFileName === 'main.kcl'))
+      for (const file of files) {
+        const path = fs.join(dir, file.requestedFileName)
+        if (!(await exists(path))) await fs.writeFile(path, file.requestedData, { flag: 'wx' })
+      }
+    }
+    location.replace(getFileRoute(main))
+  }
+  openSample().catch(error => {
+    document.querySelector('[role=status]').textContent = 'Could not open Bench Roller. ' + error.message
+  })
+</script>
+</html>
