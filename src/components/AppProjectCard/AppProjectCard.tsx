@@ -18,6 +18,7 @@ import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
@@ -26,7 +27,12 @@ import {
 } from '@src/lib/homeProjects'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { isProjectThumbnailGenerating } from '@src/lib/projectThumbnailRevision'
+import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
+import {
+  zookeeperHomeService,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
@@ -99,6 +105,7 @@ function AppProjectCard({
   useSignals()
   const app = useApp()
   const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
+  const homeConversations = app.registry.optional(zookeeperHomeService)
   const [prompt, setPrompt] = useState('')
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
@@ -117,12 +124,6 @@ function AppProjectCard({
     observer.observe(card)
     return () => observer.disconnect()
   }, [])
-
-  useEffect(() => {
-    if (isInView && remoteProjectId && !hasLocalThumbnail) {
-      return projectActions.watchRemoteThumbnail(remoteProjectId)
-    }
-  }, [isInView, remoteProjectId, hasLocalThumbnail, projectActions])
 
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
@@ -144,9 +145,14 @@ function AppProjectCard({
     showCloudSyncUi && project.conflict && project.localProjectPath
   )
   const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
-    fileOperations
+    projectPath,
+    fileOperations,
+    isInView && remoteProjectId && !hasLocalThumbnail
+      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
   const [optimisticProjectName, setOptimisticProjectName] = useState<{
@@ -475,9 +481,11 @@ function AppProjectCard({
   function openProject({
     shiftKey = false,
     message,
+    conversationId,
   }: {
     shiftKey?: boolean
     message?: string
+    conversationId?: string
   }) {
     if (!canOpen || isBusy) return
     setIsOpening(true)
@@ -503,6 +511,10 @@ function AppProjectCard({
         if (quickPrompt && message) {
           await quickPrompt.openWithPrompt(result.defaultFile, message)
         } else {
+          const path = result.localProjectPath ?? projectPath
+          if (conversationId && path) {
+            homeConversations?.selectConversation(path, conversationId)
+          }
           await navigate(getFileRoute(result.defaultFile))
         }
       } else {
@@ -540,39 +552,56 @@ function AppProjectCard({
       aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
+      thumbnailOverlay={
+        isProjectThumbnailGenerating(projectPath) && (
+          <ProjectThumbnailProgress />
+        )
+      }
       badges={badges}
       details={details}
       footer={
         showDetails &&
-        quickPrompt &&
-        app.auth.isLoggedIn.value &&
-        project.readWriteAccess &&
-        canOpen && (
-          <form
-            className="flex gap-1 border-t b-4 p-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const message = prompt.trim()
-              if (message) openProject({ message })
-            }}
-          >
-            <input
-              aria-label={`Ask Zookeeper about ${projectName}`}
-              placeholder="Ask Zookeeper"
-              className="min-w-0 flex-1 rounded border b-4 bg-1 px-2 text-xs"
-              value={prompt}
-              disabled={isBusy}
-              onChange={(event) => setPrompt(event.target.value)}
-            />
-            <button
-              type="submit"
-              aria-label={`Send prompt to ${projectName}`}
-              className="m-0 p-1"
-              disabled={isBusy || !prompt.trim()}
-            >
-              <CustomIcon name="arrowRight" className="h-4 w-4" />
-            </button>
-          </form>
+        app.auth.isLoggedIn.value && (
+          <>
+            {homeConversations && (
+              <HomeProjectConversations
+                project={project}
+                service={homeConversations}
+                editor={app.singletons.kclManager}
+                onOpen={(conversationId) => openProject({ conversationId })}
+              />
+            )}
+            {!homeConversations?.conversationsFor(project).length &&
+              quickPrompt &&
+              project.readWriteAccess &&
+              canOpen && (
+                <form
+                  className="flex gap-1 border-t b-4 p-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const message = prompt.trim()
+                    if (message) openProject({ message })
+                  }}
+                >
+                  <input
+                    aria-label={`Ask Zookeeper about ${projectName}`}
+                    placeholder="Ask Zookeeper"
+                    className="min-w-0 flex-1 rounded border b-4 bg-1 px-2 text-xs"
+                    value={prompt}
+                    disabled={isBusy}
+                    onChange={(event) => setPrompt(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    aria-label={`Send prompt to ${projectName}`}
+                    className="m-0 p-1"
+                    disabled={isBusy || !prompt.trim()}
+                  >
+                    <CustomIcon name="arrowRight" className="h-4 w-4" />
+                  </button>
+                </form>
+              )}
+          </>
         )
       }
       renderContextMenu={({ menuTargetElement }) => (

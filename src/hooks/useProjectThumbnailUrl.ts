@@ -1,33 +1,41 @@
+import { PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import fsZds from '@src/lib/fs-zds'
+import { projectThumbnailRevision } from '@src/lib/projectThumbnailRevision'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectThumbnail } from '@src/registry/contracts/homeProjects'
+import type {
+  HomeProjectActionsService,
+  HomeProjectThumbnail,
+} from '@src/registry/contracts/homeProjects'
 import { useEffect, useState } from 'react'
 
 export function useProjectThumbnailUrl(
   thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
+  projectPath: string | undefined,
+  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>,
+  remote?: {
+    id: string
+    watch: HomeProjectActionsService['watchRemoteThumbnail']
+  }
 ) {
+  const remoteId = remote?.id
+  const watch = remote?.watch
+  useEffect(() => {
+    if (remoteId) return watch?.(remoteId)
+  }, [remoteId, watch])
+
   const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
+  const revision = projectThumbnailRevision(projectPath)
+  const remoteUrl = thumbnail?.type === 'remote' ? thumbnail.url : undefined
   const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
+    thumbnail?.type === 'local'
+      ? thumbnail.path
+      : !thumbnail && projectPath && revision
+        ? fsZds.join(projectPath, PROJECT_IMAGE_NAME)
+        : undefined
 
   useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
+    setImageUrl('')
+    if (!localThumbnailPath) return
 
     const thumbnailPath = localThumbnailPath
     let disposed = false
@@ -56,7 +64,6 @@ export function useProjectThumbnailUrl(
       }
     }
 
-    setImageUrl('')
     void setupImageUrl()
 
     return () => {
@@ -65,7 +72,7 @@ export function useProjectThumbnailUrl(
         URL.revokeObjectURL(createdImageUrl)
       }
     }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
+  }, [fileOperations, localThumbnailPath, revision])
 
-  return imageUrl
+  return remoteUrl ?? imageUrl
 }

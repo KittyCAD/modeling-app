@@ -19,7 +19,6 @@ export interface ZookeeperConnectionErrorBannerProps {
   onReconnect: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
-  onClickClearChat: () => void
 }
 
 type BillingRecoveryContent = {
@@ -136,27 +135,6 @@ export function ZookeeperConnectionErrorBanner(
           {isBillingError ? 'Check again' : 'Reconnect'}
         </ActionButton>
       </div>
-      {!isBillingError && props.canClearChat && (
-        <div className="flex flex-col gap-2 border-t border-destroy-30 pt-3 dark:border-destroy-70">
-          <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-            If reconnecting still does not work, clearing the chat is a last
-            resort. Previous conversation data will no longer be visible in this
-            pane.
-          </p>
-          <ActionButton
-            Element="button"
-            aria-label={props.isClearingChat ? 'Clearing...' : 'Clear chat'}
-            type="button"
-            className={`${terminalRecoveryButtonClassName} !text-destroy-80 dark:!text-destroy-20`}
-            iconStart={{ icon: 'trash', bgClassName: '!bg-transparent ml-1' }}
-            onClick={props.onClickClearChat}
-            disabled={props.isClearingChat}
-            tabIndex={0}
-          >
-            {props.isClearingChat ? 'Clearing...' : 'Clear chat'}
-          </ActionButton>
-        </div>
-      )}
     </ZookeeperNotice>
   )
 }

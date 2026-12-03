@@ -1,142 +1,277 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { CustomIcon } from '@src/components/CustomIcon'
-import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getFileRoute } from '@src/lib/paths'
+import type { Project } from '@src/lib/project'
 import { getSortFunction } from '@src/lib/sorting'
+import {
+  ConversationQuestionPreview,
+  useConversationPreview,
+} from '@src/lib/zookeeper/components/ConversationQuestionPreview'
+import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
+import { conversationKey } from '@src/lib/zookeeper/registry/conversationSelection'
 import { reportRejection } from '@src/lib/trap'
-import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
+import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
+import {
+  ProjectConversationList,
+  type ConversationPreviewSource,
+  type RailConversation,
+  type ProjectConversationRow,
+} from '@src/lib/zookeeper/components/ProjectConversationList'
+import type { ZookeeperSessionEntry } from '@src/lib/zookeeper/registry/runtime'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+  type HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { type ReactNode, useId, useState } from 'react'
-
-const byRecentModification = getSortFunction<HomeProjectEntry>('modified:desc')
-
-function ProjectDrawerButton({
-  project,
-  active,
-  expanded,
-  disabled,
-  fileOperations,
-  onOpen,
-}: {
-  project: HomeProjectEntry
-  active: boolean
-  expanded: boolean
-  disabled: boolean
-  fileOperations: FileOperationsRegistryService
-  onOpen: () => void
-}) {
-  const title = getHomeProjectDisplayName(project)
-  const thumbnail = useProjectThumbnailUrl(project.thumbnail, fileOperations)
-  return (
-    <button
-      type="button"
-      className={`m-0 flex w-full min-w-0 items-center rounded border border-transparent p-1 text-xs aria-[current=true]:border-primary aria-[current=true]:bg-primary/10 ${expanded ? 'gap-2 text-left' : 'flex-col gap-1'}`}
-      aria-label={`Open ${title}`}
-      aria-current={active || undefined}
-      disabled={disabled}
-      title={title}
-      onClick={onOpen}
-    >
-      <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-3">
-        {thumbnail ? (
-          <img src={thumbnail} alt="" className="size-full object-cover" />
-        ) : (
-          <CustomIcon name="folder" className="size-6" />
-        )}
-      </span>
-      <span className="max-w-full truncate">{title}</span>
-    </button>
-  )
-}
+import { routerService } from '@src/registry/contracts/router'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 
 export function ZookeeperProjectDrawer({
   paneToggle,
-  activeProjectPath,
-  projects,
-  actions,
-  fileOperations,
-  onOpenProject,
+  session,
+  currentProject,
+  projectModificationTimes,
+  home,
+  open,
+  selectedKey,
 }: {
   paneToggle: ReactNode
-  activeProjectPath: string | undefined
-  projects: readonly HomeProjectEntry[]
-  actions: HomeProjectActionsService
-  fileOperations: FileOperationsRegistryService
-  onOpenProject: (project: HomeProjectEntry, active: boolean) => Promise<void>
+  session: ReadonlySignal<ZookeeperSessionEntry | undefined>
+  currentProject: ReadonlySignal<Pick<Project, 'path'> | undefined>
+  projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
+  home: ZookeeperHomeService
+  open: ReadonlySignal<boolean>
+  selectedKey: ReadonlySignal<string | undefined>
 }) {
   useSignals()
+  const app = useApp()
+  const navigate = app.registry.required(routerService).navigate
+  const projectActions = app.registry.required(homeProjectActionsService)
+  const projects = app.registry.observe(homeProjectEntriesFacet).value
+  const railRef = useRef<HTMLElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [openingProject, setOpeningProject] = useState(false)
-  const listId = useId()
+  const railHovered = useRef(false)
+  const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
+    key: string
+    source: ConversationPreviewSource
+    anchor?: HTMLElement
+  }>(() => {
+    if (!railHovered.current) setExpanded(false)
+  })
+  useLayoutEffect(() => {
+    if (!expanded || !preview || preview.anchor) return
+    const anchor = Array.from(
+      railRef.current?.querySelectorAll<HTMLElement>(
+        '[data-conversation-key]'
+      ) ?? []
+    ).find((element) => element.dataset.conversationKey === preview.key)
+    if (anchor) setPreview({ ...preview, anchor })
+  }, [expanded, preview, setPreview])
+  const active = session.value
+  const activePath = currentProject.value?.path
+  const activeId =
+    active?.projectPath === activePath
+      ? active?.controller.currentConversationId.value
+      : undefined
+  const conversations = new Map<string, RailConversation>()
+  const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
+  const modificationTimes = projectModificationTimes.value
+  const visibleRows = projects
+    .toSorted((a, b) => {
+      const modified = (project: HomeProjectEntry) =>
+        Math.max(
+          project.modified ?? Number.NEGATIVE_INFINITY,
+          modificationTimes.get(conversationProjectPath(project) ?? '') ??
+            Number.NEGATIVE_INFINITY
+        )
+      return sortByModified(
+        { ...a, modified: modified(a) },
+        { ...b, modified: modified(b) }
+      )
+    })
+    .flatMap((project) => {
+      const path = conversationProjectPath(project)
+      if (!path) return []
+      const summaries = home.conversationsFor(project)
+      if (summaries.length === 0) return []
+      const items = summaries.map((summary) => ({
+        ...summary,
+        key: conversationKey(path, summary.id),
+        project,
+        projectPath: path,
+      }))
+      for (const item of items) conversations.set(item.key, item)
+      return [
+        {
+          project,
+          path,
+          active: path === activePath,
+          conversations: items,
+          pendingQuestion: items.find(
+            ({ status, question }) => status === 'question' && question
+          ),
+        },
+      ]
+    })
+  const selected =
+    conversations.get(selectedKey.value ?? '') ??
+    conversations.get(conversationKey(activePath ?? '', activeId))
+  const previewed = conversations.get(preview?.key ?? '')
+  const composing = preview?.source === 'compose'
+  const question = composing || previewed?.question ? previewed : undefined
 
-  async function openProject(project: HomeProjectEntry, active: boolean) {
-    if (openingProject) return
-    setOpeningProject(true)
-    try {
-      await onOpenProject(project, active)
-      setExpanded(false)
-    } finally {
-      setOpeningProject(false)
+  async function openProject(
+    project: HomeProjectEntry,
+    path: string,
+    conversationId?: string
+  ) {
+    if (path === activePath) {
+      home.selectConversation(path, conversationId)
+      return
     }
+    const result = await projectActions.open(project)
+    if (!result?.defaultFile) return
+    home.selectConversation(result.localProjectPath ?? path, conversationId)
+    await navigate(getFileRoute(result.defaultFile))
+  }
+
+  const activate = (item: RailConversation) => {
+    setExpanded(false)
+    const isCurrent = item.projectPath === activePath && item.id === activeId
+    if (isCurrent && item.question) {
+      home.setPaneOpen(false)
+      if (preview?.key !== item.key) {
+        setExpanded(true)
+        setPreview({ key: item.key, source: 'summary' })
+      }
+      return
+    }
+    if (isCurrent && open.value && selected?.key === item.key) {
+      home.setPaneOpen(false)
+      return
+    }
+    void openProject(item.project, item.projectPath, item.id).catch(
+      reportRejection
+    )
+  }
+
+  const startNew = ({ project, path }: ProjectConversationRow) => {
+    setExpanded(false)
+    void openProject(project, path).catch(reportRejection)
   }
 
   return (
-    <aside
-      aria-label="Project drawer"
-      className={`flex shrink-0 flex-col border-l b-4 bg-1 ${expanded ? 'w-[min(14rem,18vw)]' : 'w-[4.5rem]'}`}
-    >
-      <div className="flex min-w-0 items-center justify-between border-b b-4">
-        {paneToggle}
-        {expanded && <h2 className="truncate text-xs">Projects</h2>}
-        <button
-          type="button"
-          className="m-0 shrink-0 rounded p-1"
-          aria-label={
-            expanded ? 'Collapse project drawer' : 'Expand project drawer'
-          }
-          aria-expanded={expanded}
-          aria-controls={listId}
-          onClick={() => setExpanded(!expanded)}
+    <>
+      <div className="relative w-36 shrink-0">
+        <aside
+          ref={railRef}
+          aria-label="Project drawer"
+          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[23rem]' : 'w-36'}`}
+          onMouseEnter={() => {
+            railHovered.current = true
+          }}
+          onMouseLeave={() => {
+            railHovered.current = false
+            if (question) close()
+            else setExpanded(false)
+          }}
+          onFocusCapture={(event) => {
+            if (event.currentTarget.contains(event.target)) setExpanded(true)
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              if (question) close()
+              else setExpanded(false)
+            }
+          }}
         >
-          <CustomIcon
-            name="arrowRight"
-            className={`size-4 ${expanded ? '' : 'rotate-180'}`}
-          />
-        </button>
+          <div className="flex h-full min-w-0 flex-col overflow-hidden">
+            <div hidden>{paneToggle}</div>
+            <ProjectConversationList
+              rows={visibleRows}
+              fileOperations={app.fileOperations}
+              watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
+              previewKey={question?.key}
+              composingKey={composing ? question?.key : undefined}
+              compact={!expanded}
+              paneOpen={open.value}
+              onOpenProject={(row) => {
+                if (row.active) {
+                  dismiss()
+                  home.setPaneOpen(!open.value)
+                  return
+                }
+                const pending = row.pendingQuestion
+                if (
+                  pending &&
+                  !(
+                    expanded &&
+                    question?.key === pending.key &&
+                    preview?.source === 'summary'
+                  )
+                ) {
+                  keep()
+                  setExpanded(true)
+                  setPreview({ key: pending.key, source: 'summary' })
+                  return
+                }
+                keep()
+                const recent = row.conversations[0]
+                if (recent) activate(recent)
+              }}
+              selectedKey={open.value ? selected?.key : undefined}
+              onSelect={activate}
+              onPreview={({ key, question }, anchor, source) => {
+                keep()
+                if (preview?.key === key) {
+                  if (source !== 'compose' && composing) return
+                  if (source === 'thumbnail' && preview.source === 'summary')
+                    return
+                }
+                if (source !== 'compose' && !question) return
+                if (source === 'thumbnail') setExpanded(false)
+                setPreview({ key, anchor, source })
+              }}
+              onResume={({ project, id }) =>
+                home.runConversationAction(
+                  project,
+                  id,
+                  app.singletons.kclManager,
+                  { type: 'resume' }
+                )
+              }
+              onCancel={({ project, id }) =>
+                home.cancelConversation(project, id)
+              }
+              onQuestionLeave={close}
+              onThumbnailEnter={() => setExpanded(true)}
+              onNewConversation={startNew}
+            />
+          </div>
+          {question && preview?.anchor && (
+            <ConversationQuestionPreview
+              side="left"
+              projectName={getHomeProjectDisplayName(question.project)}
+              key={question.key}
+              question={composing ? undefined : question.question}
+              anchor={preview.anchor}
+              onReply={(answer) =>
+                home.runConversationAction(
+                  question.project,
+                  question.id,
+                  app.singletons.kclManager,
+                  { type: 'prompt', prompt: answer }
+                )
+              }
+              onOpen={keep}
+              onClose={close}
+              onDismiss={dismiss}
+            />
+          )}
+        </aside>
       </div>
-      <ul
-        id={listId}
-        aria-label="Projects"
-        className="min-h-0 space-y-1 overflow-y-auto px-1 py-2"
-      >
-        {projects
-          .filter((project) => actions.canOpen(project))
-          .toSorted(byRecentModification)
-          .map((project) => {
-            const path = project.localProjectPath ?? project.projectPath
-            const active = path !== undefined && path === activeProjectPath
-            return (
-              <li key={project.id}>
-                <ProjectDrawerButton
-                  project={project}
-                  active={active}
-                  expanded={expanded}
-                  disabled={
-                    openingProject ||
-                    actions.pendingActions.value.has(project.id)
-                  }
-                  fileOperations={fileOperations}
-                  onOpen={() =>
-                    void openProject(project, active).catch(reportRejection)
-                  }
-                />
-              </li>
-            )
-          })}
-      </ul>
-    </aside>
+    </>
   )
 }
