@@ -1,10 +1,14 @@
-import { getDialogPath, getDialogReturnPath, PATHS } from '@src/lib/routePaths'
+import {
+  buildDialogUrl,
+  buildDialogReturnUrl,
+  PATHS,
+} from '@src/lib/routePaths'
 import { expect, it } from 'vitest'
 
 it.each(['/file/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
   'keeps project options while opening and closing dialogs under %s',
   (base) => {
-    const settings = getDialogPath(
+    const settings = buildDialogUrl(
       base,
       PATHS.SETTINGS,
       '?pool=existing&tab=plugins',
@@ -12,17 +16,17 @@ it.each(['/file/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
     )
     expect(settings).toBe(base + '/settings?pool=existing&tab=user')
     expect(
-      getDialogReturnPath(
+      buildDialogReturnUrl(
         base + '/settings',
         PATHS.SETTINGS,
         '?pool=existing&tab=user'
       )
     ).toBe(base + '?pool=existing')
     expect(
-      getDialogPath(base, PATHS.TELEMETRY, '?pool=existing&tab=user')
+      buildDialogUrl(base, PATHS.TELEMETRY, '?pool=existing&tab=user')
     ).toBe(base + '/telemetry?pool=existing')
     expect(
-      getDialogReturnPath(
+      buildDialogReturnUrl(
         base + '/telemetry',
         PATHS.TELEMETRY,
         '?pool=existing'

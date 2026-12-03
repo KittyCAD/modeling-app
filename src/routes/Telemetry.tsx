@@ -1,9 +1,8 @@
-import { getDialogReturnPath } from '@src/lib/routePaths'
+import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { TelemetryExplorer } from '@src/components/TelemetryExplorer'
 import { PATHS } from '@src/lib/paths'
-import { useHotkeys } from 'react-hotkeys-hook'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: modal closing derives its parent from pathname (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -12,10 +11,9 @@ export const Telemetry = () => {
   const location = useLocation()
   const close = () => {
     void navigate(
-      getDialogReturnPath(location.pathname, PATHS.TELEMETRY, location.search)
+      buildDialogReturnUrl(location.pathname, PATHS.TELEMETRY, location.search)
     )
   }
-  useHotkeys('esc', close, [location.pathname, location.search])
   return (
     <Dialog
       as="div"

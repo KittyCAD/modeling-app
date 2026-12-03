@@ -20,8 +20,11 @@ export const PATHS = {
   TELEMETRY: '/telemetry',
 } as const
 
-/** Dialog tabs change independently of the query options that selected the project. */
-export function getDialogPath(
+/**
+ * Build a Settings or Telemetry URL. Replace or remove `tab`, preserving the
+ * other query parameters supplied in `search`.
+ */
+export function buildDialogUrl(
   basePath: string,
   dialog: typeof PATHS.SETTINGS | typeof PATHS.TELEMETRY,
   search: string,
@@ -35,8 +38,8 @@ export function getDialogPath(
   return `${prefix}${dialog}${suffix ? `?${suffix}` : ''}`
 }
 
-/** Closing a dialog removes its tab while retaining the project's other query options. */
-export function getDialogReturnPath(
+/** Build the return URL by removing the dialog's path suffix and `tab`, preserving other query parameters. */
+export function buildDialogReturnUrl(
   pathname: string,
   dialog: typeof PATHS.SETTINGS | typeof PATHS.TELEMETRY,
   search: string

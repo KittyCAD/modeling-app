@@ -3,7 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
-import { PATHS, getDialogPath } from '@src/lib/routePaths'
+import { PATHS, buildDialogUrl } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import {
@@ -637,6 +637,7 @@ function shouldPreserveFocusScope(target: EventTarget | null) {
 }
 function openSettings() {
   const currentPath = getRouterPathname()
+  if (currentPath.endsWith(PATHS.SETTINGS)) return
   const pathname = currentPath.endsWith(PATHS.TELEMETRY)
     ? currentPath.slice(0, -PATHS.TELEMETRY.length)
     : currentPath
@@ -648,7 +649,7 @@ function openSettings() {
       ? ''
       : (getHashRouterPath()?.search ?? window.location.search)
   pushRouterPath(
-    getDialogPath(
+    buildDialogUrl(
       basePath,
       PATHS.SETTINGS,
       search,

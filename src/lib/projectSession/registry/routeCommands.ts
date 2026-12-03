@@ -1,6 +1,6 @@
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import { getDialogPath, PATHS } from '@src/lib/routePaths'
+import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
@@ -52,10 +52,16 @@ export function projectRouteCommands(projects: ProjectSessionService) {
               const base =
                 navigation &&
                 getProjectShellBasePath(navigation.location.value.pathname)
-              if (!base) return new Error('No project route is active')
-              return navigation?.navigate(
-                getDialogPath(base, path, navigation.location.value.search)
+              if (!navigation || !base)
+                return new Error('No project route is active')
+              const destination = buildDialogUrl(
+                base,
+                path,
+                navigation.location.value.search
               )
+              const { pathname, search } = navigation.location.value
+              if (destination === pathname + search) return
+              return navigation.navigate(destination)
             },
           } satisfies InputOf<typeof commandsFacet>
         })
