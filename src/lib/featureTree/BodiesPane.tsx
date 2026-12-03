@@ -12,19 +12,20 @@ import {
   getBodiesFromArtifactGraph,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import { type ArtifactGraph, getAllOperations } from '@src/lang/wasm'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { useSingletons } from '@src/lib/boot'
 import { sendSelectionEvent } from '@src/lib/featureTree'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import {
   type HideOperation,
-  getHideOpByArtifactId,
+  indexHideOperations,
   onDelete,
   onHide,
   onUnhide,
 } from '@src/lib/operations'
 import { err } from '@src/lib/trap'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import { useMemo } from 'react'
 import toast from 'react-hot-toast'
 
 type SolidArtifact = Artifact & { type: 'compositeSolid' | 'sweep' | 'pattern' }
@@ -34,32 +35,34 @@ export function BodiesPane(props: AreaTypeComponentProps) {
   const { kclManager } = useSingletons()
   const execState = kclManager.execStateSignal.value
   const artifactGraph = execState.artifactGraph
-  const operations = getAllOperations(execState.operations)
+  const operations = execState.operations
+  const hideOperations = useMemo(
+    () => indexHideOperations(operations),
+    [operations]
+  )
   const bodies = getBodiesFromArtifactGraph(artifactGraph)
   const bodiesWithProps: Map<string, PropsOf<typeof BodyItem>> = new Map()
 
-  if (operations) {
-    let i = 0
-    for (let [id, artifact] of bodies || new Map()) {
-      const patternIndex =
-        artifact.type === 'pattern'
-          ? Math.max(0, artifact.copyIds.indexOf(id) + 1)
-          : undefined
-      const hideOperation =
-        getHideOpByArtifactId(operations, id) ??
-        (artifact.type === 'pattern' && patternIndex === 0
-          ? getHideOpByArtifactId(operations, artifact.sourceId)
-          : undefined)
-      bodiesWithProps.set(id, {
-        artifact,
-        artifactGraph,
-        label: `Body ${i + 1}`,
-        hideOperation,
-        engineEntityId: artifact.type === 'pattern' ? id : undefined,
-        patternIndex,
-      })
-      i++
-    }
+  let i = 0
+  for (const [id, artifact] of bodies) {
+    const patternIndex =
+      artifact.type === 'pattern'
+        ? Math.max(0, artifact.copyIds.indexOf(id) + 1)
+        : undefined
+    const hideOperation =
+      hideOperations.get(id) ??
+      (artifact.type === 'pattern' && patternIndex === 0
+        ? hideOperations.get(artifact.sourceId)
+        : undefined)
+    bodiesWithProps.set(id, {
+      artifact,
+      artifactGraph,
+      label: `Body ${i + 1}`,
+      hideOperation,
+      engineEntityId: artifact.type === 'pattern' ? id : undefined,
+      patternIndex,
+    })
+    i++
   }
 
   return (

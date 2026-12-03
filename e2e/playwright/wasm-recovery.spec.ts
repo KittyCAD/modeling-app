@@ -121,7 +121,7 @@ test(
   }
 )
 
-test.describe('fault-build-only recovery', () => {
+test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.metadata.wasmFaultInjection !== true)
   })

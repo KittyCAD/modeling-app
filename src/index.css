@@ -153,7 +153,8 @@ input {
 
 /* Share editor styling between the legacy wrapper and editor-mode instances. */
 code,
-:is(#code-mirror-override, .code-mirror-override) .cm-content {
+:is(#code-mirror-override, .code-mirror-override) .cm-content,
+:is(#code-mirror-override, .code-mirror-override) .cm-gutters {
   font-family:
     "Source Code VF", Menlo, Monaco, Consolas, "Courier New", monospace;
 }

@@ -1027,6 +1027,11 @@ type XSInput<T> = {
   signal: AbortSignal
 }
 
+const fetchAttachmentTransition = {
+  guard: 'canFetchAttachment',
+  actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
+} as const
+
 export const zookeeperManagerMachine = setup({
   types: {
     context: {} as ZookeeperManagerContext,
@@ -2539,6 +2544,8 @@ export const zookeeperManagerMachine = setup({
     [ZookeeperManagerStates.WaitForContinueCheck]: {
       on: {
         ...transitions([ZookeeperManagerStates.ContinueCheck]),
+        [ZookeeperManagerTransitions.AttachmentFetch]:
+          fetchAttachmentTransition,
       },
     },
     [ZookeeperManagerStates.ContinueCheck]: {
@@ -2585,10 +2592,8 @@ export const zookeeperManagerMachine = setup({
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],
         },
-        [ZookeeperManagerTransitions.AttachmentFetch]: {
-          guard: 'canFetchAttachment',
-          actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
-        },
+        [ZookeeperManagerTransitions.AttachmentFetch]:
+          fetchAttachmentTransition,
       },
       states: {
         [ZookeeperManagerStates.Response]: {

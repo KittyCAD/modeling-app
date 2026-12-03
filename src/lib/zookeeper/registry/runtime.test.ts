@@ -91,11 +91,13 @@ function createServices({
 } = {}) {
   const token = signal(apiToken)
   const isLoggedIn = signal(true)
+  const readOnly = signal(false)
   const projectFixture = createProject(projectPath)
   const currentProject = signal<ZDSProject | undefined>(projectFixture.project)
   const projectSession = {
     project: currentProject,
-  } as ProjectSessionService
+    storageFor: () => ({ readOnly }),
+  } as unknown as ProjectSessionService
   let settingsProjectPath = projectPath
   const currentSettings = signal({
     app: { libraries: { current: librarySettings } },
@@ -115,6 +117,7 @@ function createServices({
   return {
     currentProject,
     projectFixture,
+    readOnly,
     services: {
       auth: signal({ isLoggedIn, token } as AuthRegistryService),
       billing: signal({} as BillingRegistryService),
@@ -275,6 +278,30 @@ describe('Zookeeper runtime', () => {
     )
 
     await runtime.dispose()
+  })
+
+  it('starts a session only while the project is editable', async () => {
+    const { readOnly, services } = createServices()
+    readOnly.value = true
+    const { controllers, createZookeeperSessionController, loadController } =
+      createControllerLoader()
+    const runtime = createZookeeperRuntime(services, loadController)
+    try {
+      await Promise.resolve()
+      expect(runtime.readOnly.value).toBe(true)
+      expect(loadController).not.toHaveBeenCalled()
+
+      readOnly.value = false
+      await vi.waitFor(() => {
+        expect(createZookeeperSessionController).toHaveBeenCalledOnce()
+      })
+
+      readOnly.value = true
+      expect(runtime.session.value).toBeUndefined()
+      expect(controllers[0].dispose).toHaveBeenCalledOnce()
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   it('waits for the executing editor and file before starting', async () => {
@@ -510,8 +537,9 @@ describe('Zookeeper runtime', () => {
       projectFixture.kclManager
     ).project
     services.projectSession.value = {
+      ...services.projectSession.value,
       project: signal(replacementProject),
-    } as ProjectSessionService
+    }
 
     expect(runtime.session.value).toBe(controllers[0]?.controller)
     expect(controllers[0]?.dispose).not.toHaveBeenCalled()

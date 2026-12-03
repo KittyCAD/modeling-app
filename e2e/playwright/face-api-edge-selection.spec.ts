@@ -302,8 +302,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain('surface001 = extrude')
     await editor.closePane()
 
-    const [clickSurfaceEdge] = scene.makeMouseHelpers(0.7513, 0.3071, {
-      format: 'ratio',
+    const [clickSurfaceEdge] = await scene.makeSelectionHelpers({
+      kind: 'edge',
+      index: 0,
+      stream: { x: 0.7513, y: 0.3071, format: 'ratio' },
     })
     await clickSurfaceEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
