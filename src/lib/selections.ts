@@ -85,6 +85,7 @@ import type { PathToNodeMap } from '@src/lang/util'
 import {
   findKwArg,
   isCursorInSketchCommandRange,
+  isTopLevelModule,
   topLevelRange,
 } from '@src/lang/util'
 import type {
@@ -2931,10 +2932,14 @@ function getBestCandidates(
   }
 
   // A gdt call can make several annotations, such as one per face, and a
-  // frame plane that would otherwise be picked below.
+  // frame plane that would otherwise be picked below. The cursor is in the
+  // file being executed, so annotations made in imported files only overlap
+  // by chance.
   const overlappingAnnotations = entries.filter(
     (entry) =>
-      entry.artifact.type === 'gdtAnnotation' && !entry.artifact.consumed
+      entry.artifact.type === 'gdtAnnotation' &&
+      !entry.artifact.consumed &&
+      isTopLevelModule(entry.artifact.codeRef.range)
   )
   if (overlappingAnnotations.length) {
     return overlappingAnnotations

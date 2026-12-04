@@ -226,9 +226,10 @@ export const FeatureTreePaneContents = memo(() => {
         sourceRange,
         kclManager,
         modelingSend,
+        currentSelection: modelingActor.getSnapshot().context.selectionRanges,
       })
     },
-    [modelingSend, kclManager]
+    [modelingSend, kclManager, modelingActor]
   )
 
   const sketchNoFace = modelingState.matches('Sketch no face')
