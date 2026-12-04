@@ -1,3 +1,5 @@
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import { signal } from '@preact/signals-core'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -91,6 +93,11 @@ vi.mock('@src/lib/settings/settingsUtils', () => ({
 vi.mock('@src/lib/projectSession/next/utils', () => ({
   readProject: vi.fn(),
 }))
+const prepareSettings = vi.fn(
+  async (_target: ProjectSettingsTarget, _signal: AbortSignal) => ({
+    applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
+  })
+)
 describe('fileLoader legacy web bookmarks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -235,7 +242,11 @@ describe('local directory loader', () => {
   async function setup() {
     const app = new App(App.getDefaultSystems())
     registry = new Registry()
-    await registry.configure([editorsExtension, projectSessionExtension])
+    await registry.configure([
+      editorsExtension,
+      projectSessionExtension,
+      provide(projectSettingsService, { prepare: prepareSettings }),
+    ])
     const projectSession = registry.required(projectSessionService)
     const openProject = vi.fn(projectSession.openProject)
     const sessions = {
@@ -299,7 +310,41 @@ describe('local directory loader', () => {
       environment.projectRouteEnabled = true
     }
   })
-  it('publishes project data without settings initialization or an editor', async () => {
+  it('leaves the selected project intact when a pending settings read is cancelled', async () => {
+    const { app, data, sessions, openProject } = await setup()
+    const previous = sessions.openProject({
+      ...data,
+      contents: { ...data.contents, path: '/projects/previous' },
+    })
+    vi.mocked(readProject).mockResolvedValueOnce(data)
+    let finishRead!: () => void
+    const reading = new Promise<void>((resolve) => {
+      finishRead = resolve
+    })
+    const applyToSession = vi.fn((_lifetime: AbortSignal) => undefined)
+    prepareSettings.mockImplementationOnce(async () => {
+      await reading
+      return { applyToSession }
+    })
+    const navigation = new AbortController()
+    const loading = localLoader({ app })({
+      request: new Request('https://app.zoo.dev/local/test', {
+        signal: navigation.signal,
+      }),
+      params: { path: data.contents.path },
+      context: undefined,
+      unstable_pattern: '/local/:path',
+    })
+    await vi.waitFor(() => expect(prepareSettings).toHaveBeenCalled())
+    expect(sessions.currentSession.value).toBe(previous)
+    navigation.abort()
+    finishRead()
+    await expect(loading).rejects.toBeInstanceOf(Error)
+    expect(openProject).toHaveBeenCalledTimes(1)
+    expect(previous.signal.aborted).toBe(false)
+    expect(applyToSession).not.toHaveBeenCalled()
+  })
+  it('prepares settings before publishing project data without opening an editor', async () => {
     const { app, openProject, closeProject, data, operations } = await setup()
     vi.mocked(readProject).mockResolvedValueOnce(data)
     const request = new Request('https://app.zoo.dev/local/test')
@@ -315,6 +360,19 @@ describe('local directory loader', () => {
     })
     expect(result).toBe(openProject.mock.results[0].value)
     expect(openProject).toHaveBeenCalledExactlyOnceWith(data)
+    expect(prepareSettings).toHaveBeenCalledWith(
+      {
+        name: data.contents.name,
+        path: data.contents.path,
+        readWriteAccess: false,
+        cloudProjectId: undefined,
+      },
+      request.signal
+    )
+    const prepared = await prepareSettings.mock.results.at(-1)!.value
+    expect(prepared.applyToSession).toHaveBeenCalledWith(
+      openProject.mock.results[0].value.signal
+    )
     expect(closeProject).not.toHaveBeenCalled()
     expect(vi.spyOn(app, 'beginFileRouteLoad')).not.toHaveBeenCalled()
     expect(loadAndValidateSettings).not.toHaveBeenCalled()
@@ -386,7 +444,11 @@ describe('local directory loader', () => {
   )
   it('falls back to an existing KCL file', async () => {
     const { app, data, editors } = await setup()
-    await registry.configure([editorsExtension, projectSessionExtension])
+    await registry.configure([
+      editorsExtension,
+      projectSessionExtension,
+      provide(projectSettingsService, { prepare: prepareSettings }),
+    ])
     data.contents.children = [
       {
         name: 'part.kcl',
@@ -606,6 +668,7 @@ describe('cloud project loader', () => {
         })
       ),
       provide(fileOperationsService, { ...testFileOperations, readFile }),
+      provide(projectSettingsService, { prepare: prepareSettings }),
     ])
     const path = '/__zoo_cloud__/api-id'
     const cloud = {

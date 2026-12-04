@@ -1,12 +1,15 @@
 import { matchPath } from 'react-router-dom'
 import type { ShouldRevalidateFunction } from 'react-router-dom'
 
-/** Settings owns its tab and anchor, not the loaded file/project session. */
+/** Dialog routes own their tabs and anchors, not the loaded file/project session. */
 export function createFileRouteRevalidation(
   fileRoutePath: string,
-  settingsPath: string
+  dialogPaths: string | readonly string[],
+  identityParam = 'id'
 ): ShouldRevalidateFunction {
-  const settingsRoutePath = `${fileRoutePath}${settingsPath}`
+  const dialogRoutePaths = (
+    typeof dialogPaths === 'string' ? [dialogPaths] : dialogPaths
+  ).map((path) => `${fileRoutePath}${path}`)
   return ({
     currentUrl,
     nextUrl,
@@ -27,17 +30,21 @@ export function createFileRouteRevalidation(
       formAction !== undefined ||
       actionStatus !== undefined ||
       actionResult !== undefined ||
-      currentParams.id === undefined ||
-      currentParams.id !== nextParams.id
+      currentParams[identityParam] === undefined ||
+      currentParams[identityParam] !== nextParams[identityParam]
     )
       return defaultShouldRevalidate
 
-    const currentSettings = matchPath(settingsRoutePath, currentUrl.pathname)
-    const nextSettings = matchPath(settingsRoutePath, nextUrl.pathname)
+    const currentDialog = dialogRoutePaths.some((path) =>
+      matchPath(path, currentUrl.pathname)
+    )
+    const nextDialog = dialogRoutePaths.some((path) =>
+      matchPath(path, nextUrl.pathname)
+    )
     if (
-      !(currentSettings || nextSettings) ||
-      !(currentSettings || matchPath(fileRoutePath, currentUrl.pathname)) ||
-      !(nextSettings || matchPath(fileRoutePath, nextUrl.pathname))
+      !(currentDialog || nextDialog) ||
+      !(currentDialog || matchPath(fileRoutePath, currentUrl.pathname)) ||
+      !(nextDialog || matchPath(fileRoutePath, nextUrl.pathname))
     )
       return defaultShouldRevalidate
 

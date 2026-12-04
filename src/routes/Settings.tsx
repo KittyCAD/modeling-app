@@ -1,3 +1,4 @@
+import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -5,6 +6,7 @@ import { PluginsList } from '@src/components/PluginList'
 import { AllKeybindingsFields } from '@src/components/Settings/AllKeybindingsFields'
 import { AllSettingsFields } from '@src/components/Settings/AllSettingsFields'
 import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
+import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
@@ -19,7 +21,8 @@ import {
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { plugins } from 'plankton'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type ComponentType } from 'react'
+import type { Setting } from '@src/lib/settings/Setting'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -34,7 +37,35 @@ function isSettingsTab(tab: string | null): tab is SettingsTab {
   )
 }
 
+/** Legacy routes supply their project settings and engine-restart behavior. */
 export const Settings = () => {
+  useSignals()
+  const app = useApp()
+  const location = useLocation()
+  const project = app.project?.projectIORefSignal.value
+  return (
+    <SettingsView
+      projectPath={
+        location.pathname.startsWith(`${PATHS.FILE}/`)
+          ? project?.path
+          : undefined
+      }
+      projectReadOnly={project?.readWriteAccess === false}
+      RestartButton={SettingRestartButton}
+    />
+  )
+}
+
+/** Shared settings screen; project-level editing is available only for an owned project settings context. */
+export const SettingsView = ({
+  projectPath,
+  projectReadOnly = false,
+  RestartButton,
+}: {
+  projectPath: string | undefined
+  projectReadOnly?: boolean
+  RestartButton?: ComponentType<{ setting: Setting<unknown> }>
+}) => {
   useSignals()
   const app = useApp()
   const keymap = app.registry.optional(keymapService)
@@ -45,13 +76,13 @@ export const Settings = () => {
     if (document.activeElement instanceof HTMLInputElement) {
       document.activeElement.blur()
     }
-    void navigate(location.pathname.replace(PATHS.SETTINGS, ''))
+    void navigate(
+      buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)
+    )
   }
   const location = useLocation()
-  const isFileSettings = location.pathname.includes(PATHS.FILE)
-  const hasOpenProject = app.project !== undefined
-  const defaultTab: SettingsLevel =
-    isFileSettings && hasOpenProject ? 'project' : 'user'
+  const hasOpenProject = projectPath !== undefined
+  const defaultTab: SettingsLevel = hasOpenProject ? 'project' : 'user'
   const requestedTab = searchParams.get('tab')
   const requestedSettingsTab =
     requestedTab === 'project' && !hasOpenProject
@@ -133,8 +164,14 @@ export const Settings = () => {
         </div>
         <SettingsTabs
           value={searchParamTab}
-          onChange={(v) => setSearchParams((p) => ({ ...p, tab: v }))}
-          showProjectTab={isFileSettings}
+          onChange={(tab) =>
+            setSearchParams((params) => {
+              const next = new URLSearchParams(params)
+              next.set('tab', tab)
+              return next
+            })
+          }
+          showProjectTab={hasOpenProject}
         />
         <div
           className="flex-1 grid items-stretch pl-4 pr-5 pb-5 gap-2 overflow-hidden"
@@ -152,11 +189,17 @@ export const Settings = () => {
                 searchParamTab={searchParamTab}
                 scrollRef={scrollRef}
               />
-              <AllSettingsFields
-                searchParamTab={searchParamTab}
-                isFileSettings={isFileSettings}
-                ref={setScrollContainer}
-              />
+              <fieldset
+                className="contents"
+                disabled={searchParamTab === 'project' && projectReadOnly}
+              >
+                <AllSettingsFields
+                  searchParamTab={searchParamTab}
+                  projectPath={projectPath}
+                  RestartButton={RestartButton}
+                  ref={setScrollContainer}
+                />
+              </fieldset>
             </>
           ) : searchParamTab === 'keybindings' ? (
             <AllKeybindingsFields ref={setScrollContainer} />
