@@ -1,3 +1,11 @@
+import { ModelingFeatureTree } from '@src/lib/featureTree/ModelingFeatureTree'
+import { EditorView } from '@codemirror/view'
+import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type {
+  EditorViewInstance,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
@@ -56,6 +64,123 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   writeUserKeymapFile: async () => {},
 }))
 
+it('shows parse and partial execution results in the Feature Tree for the owning view', async () => {
+  const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
+  const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
+  const { view, owner, native, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.viewState,
+  })
+  const codeView = signal<EditorView | undefined>(undefined)
+  const codeTab: EditorViewInstance = {
+    id: Symbol(),
+    editor: view.editor,
+    element: signal(undefined),
+    codeView,
+  }
+  const tabs = signal<readonly EditorViewInstance[]>([])
+  const revealView = vi.fn()
+  const editors = {
+    views: tabs,
+    viewState: () => signal({ selected: { id: 'editors.code' } }),
+    createView: () => {
+      tabs.value = [codeTab]
+      return codeTab
+    },
+    revealView,
+  } as unknown as EditorsService
+  const revealSource = createModelingSourceNavigation({
+    editor: view.editor,
+    editors,
+    projects: undefined,
+    files: deps.fileOperations,
+    onDispose: () => {},
+  })
+  await act(async () =>
+    render(
+      <ModelingFeatureTree
+        owner={owner}
+        context={behavior}
+        execution={execution.state}
+        capabilities={{
+          reveal: revealSource,
+          files: deps.fileOperations,
+          openModeling: () => {},
+        }}
+      />
+    )
+  )
+  const failedRun = async (text: string) => {
+    const sources = {
+      src: '/main.kcl',
+      files: new Map([['/main.kcl', new TextEncoder().encode(text)]]),
+    }
+    await act(async () => {
+      view.editor.dispatch({
+        changes: { from: 0, to: view.editor.state.doc.length, insert: text },
+      })
+      const error = await native
+        .execute(sources)
+        .catch((cause: unknown) => cause)
+      assert(error instanceof Error)
+      view.viewState.value = {
+        running: false,
+        stale: true,
+        error,
+        failedSources: sources,
+      }
+    })
+  }
+  try {
+    expect(
+      await screen.findByRole('button', { name: /lastGood/ })
+    ).toBeVisible()
+    const invalid = kcl('// π\nanswer = true || false')
+    await failedRun(invalid)
+    expect(
+      screen.getByText(
+        'KCL parse errors are blocking the current feature tree.'
+      )
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+    expect(revealView).toHaveBeenCalledWith(codeTab.id)
+    const code = new EditorView({ doc: invalid })
+    try {
+      await act(async () => {
+        codeView.value = code
+      })
+      const selection = code.state.selection.main
+      expect(code.state.sliceDoc(selection.from, selection.to)).toBe('||')
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+        )
+      })
+      expect(code.state.doc.toString()).toBe(kcl('// π\nanswer = true | false'))
+    } finally {
+      codeView.value = undefined
+      code.destroy()
+    }
+
+    await failedRun(kcl('partial = 18\nbroken = missingValue'))
+    expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
+    expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'View error' })
+    ).not.toBeInTheDocument()
+    expect(execution.state.value.readOnly).toBe(true)
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()
   const second = await openMachineTestView()
@@ -81,6 +206,44 @@ it('keeps selection changes in one Modeling view separate from its sibling', asy
     expect(second.view.context.selection.items.peek()).toEqual([])
     first.view.context.selection.clear()
     expect(first.view.context.selection.items.peek()).toEqual([])
+  } finally {
+    await first.dispose()
+    await second.dispose()
+  }
+})
+
+it('starts a sketch from the selected plane in the originating Modeling view', async () => {
+  const first = await openMachineTestView()
+  const second = await openMachineTestView()
+  try {
+    const plane = first.owner.rust.defaultPlanes?.xy
+    assert(plane)
+    first.owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: [],
+          otherSelections: [{ name: 'XY', id: plane }],
+        },
+      },
+    })
+    const actions = machinePresentation(first.owner, first.behavior)
+      .selectionActions.value
+    assert(actions.startSketch)
+
+    first.view.editor.readOnly.value = true
+    actions.startSketch()
+    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(true)
+
+    first.view.editor.readOnly.value = false
+    second.owner.commandSource.activate()
+    actions.startSketch()
+    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(false)
+    expect(first.owner.actor.getSnapshot().matches('Sketch no face')).toBe(
+      false
+    )
+    expect(second.owner.actor.getSnapshot().matches('idle')).toBe(true)
   } finally {
     await first.dispose()
     await second.dispose()

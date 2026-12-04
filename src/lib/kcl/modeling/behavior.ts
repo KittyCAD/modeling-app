@@ -1,11 +1,24 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
+import type { EditorView } from '@codemirror/view'
+import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { isErr, reportRejection } from '@src/lib/trap'
+
+/** A selected location is meaningful only for the execution that supplied its text. */
+export interface ModelingSourceLocation {
+  path?: string
+  range: SourceRange
+  source: string
+  isCurrent: () => boolean
+  apply?: (view: EditorView) => void
+}
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
@@ -15,6 +28,9 @@ export interface ModelingBehaviorContext {
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   render: () => Promise<void>
+  revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  featureTreeFiles?: FileOperationsRegistryService
+  openModeling?: () => void
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'
@@ -25,7 +41,14 @@ export interface ModelingBehaviorContext {
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
+  selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
   attachCommands: (viewport: HTMLElement) => () => void
+}
+
+export interface ModelingSelectionActions {
+  revealSource?: () => Promise<void>
+  startSketch?: () => void
 }
 
 /** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */
