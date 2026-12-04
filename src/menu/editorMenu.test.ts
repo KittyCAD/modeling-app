@@ -1,5 +1,6 @@
 import type { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { isArray } from '@src/lib/utils'
 import { buildAndSetMenuForProjectPage } from '@src/menu'
 import { editorEditRole } from '@src/menu/editRole'
 import { isAppMenuPage } from '@src/menu/windowMenus'
@@ -43,7 +44,7 @@ it('reserves CmdOrCtrl+W for editor views in the editor window menu', () => {
 
   const [template] = buildFromTemplate.mock.lastCall!
   const closeWindow = template
-    .flatMap((menu) => (Array.isArray(menu.submenu) ? menu.submenu : []))
+    .flatMap((menu) => (isArray(menu.submenu) ? menu.submenu : []))
     .find((item) => item.role === 'close')
   expect(closeWindow?.accelerator).toBe('CommandOrControl+Shift+W')
 })
