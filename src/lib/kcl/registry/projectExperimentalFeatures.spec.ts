@@ -42,7 +42,7 @@ it('saves an undoable annotation and retires the command when the active file ch
     },
   }
   const projectLifetime = new AbortController().signal
-  const hook = renderHook(
+  const { rerender, unmount } = renderHook(
     (active: Editor) =>
       useProjectExperimentalFeaturesCommand({
         editor: active,
@@ -64,7 +64,7 @@ it('saves an undoable annotation and retires the command when the active file ch
     expect(persisted.get(kcl)).toContain('experimentalFeatures = warn')
     expect(kcl.undo()).toBe(true)
     expect(kcl.contents.peek()).toBe('')
-    hook.rerender(markdown)
+    rerender(markdown)
     expect(send.mock.lastCall?.[0]).toEqual({
       type: 'Remove commands',
       data: { commands: [command] },
@@ -73,7 +73,7 @@ it('saves an undoable annotation and retires the command when the active file ch
     expect(kcl.contents.peek()).toBe('')
     expect(markdown.contents.peek()).toBe('# Notes')
   } finally {
-    hook.unmount()
+    unmount()
     first.dispose()
     notes.dispose()
   }
