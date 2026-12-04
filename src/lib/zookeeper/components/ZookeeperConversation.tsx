@@ -15,8 +15,9 @@ import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
-import { isNonNullable } from '@src/lib/utils'
+import { binaryToUuid, isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
+import type { MigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -62,6 +63,9 @@ export interface ZookeeperConversationProps {
     attachments: File[]
   ) => void
   onCancel: () => void
+  onMigrateKcl?: () => void
+  migrationOriginals?: readonly MigrationOriginal[]
+  onRestoreMigration?: (requestId: string) => void
   onReconnect: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
@@ -307,6 +311,7 @@ interface ZookeeperConversationInputProps {
   contexts: ZookeeperManagerPromptContext[]
   onProcess: ZookeeperConversationProps['onProcess']
   onCancel: ZookeeperConversationProps['onCancel']
+  onMigrateKcl?: ZookeeperConversationProps['onMigrateKcl']
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
   needsReconnect: boolean
@@ -606,9 +611,9 @@ export const ZookeeperConversationInput = (
   )
 
   return (
-    <div className="flex flex-col p-4 gap-2">
+    <div className="flex min-h-0 flex-col p-4 gap-2">
       <div
-        className={`p-2 border b-4 focus-within:b-default flex flex-col gap-2 relative ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
+        className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -650,7 +655,7 @@ export const ZookeeperConversationInput = (
             }
           }}
           onPaste={handlePaste}
-          className="bg-transparent outline-none w-full text-sm overflow-auto"
+          className="min-h-0 w-full overflow-auto bg-transparent text-sm outline-none"
           style={{ height: '3lh' }}
         ></textarea>
         {attachments.length > 0 && (
@@ -709,6 +714,18 @@ export const ZookeeperConversationInput = (
             modeOptions={props.modeOptions}
           />
           <div className="flex flex-none flex-row gap-1">
+            {props.onMigrateKcl && (
+              <ActionButton
+                Element="button"
+                type="button"
+                className="h-7 whitespace-nowrap disabled:opacity-60"
+                onClick={props.onMigrateKcl}
+                disabled={props.disabled}
+                tabIndex={0}
+              >
+                Migrate to KCL 3
+              </ActionButton>
+            )}
             {props.isProcessing && (
               <button
                 data-testid="ml-ephant-conversation-cancel-button"
@@ -845,9 +862,35 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     props.onLoadOlderMessages?.()
   }
 
+  const unmatchedOriginals = new Set(props.migrationOriginals)
+  const restoreButton = (original: MigrationOriginal, showTime = false) => (
+    <ActionButton
+      key={original.requestId}
+      Element="button"
+      type="button"
+      className="mx-4 mb-2 w-fit"
+      disabled={props.disabled || !props.hasPromptCompleted}
+      onClick={() => props.onRestoreMigration?.(original.requestId)}
+    >
+      Restore original files
+      {showTime && ` · ${new Date(original.savedAt).toLocaleString()}`}
+    </ActionButton>
+  )
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
+      const original = props.migrationOriginals?.find(
+        (item) =>
+          item.requestId === exchange.migrationRequestId ||
+          (item.promptId &&
+            exchange.responses.some(
+              (r) =>
+                'end_of_stream' in r &&
+                r.end_of_stream.id &&
+                binaryToUuid(r.end_of_stream.id) === item.promptId
+            ))
+      )
+      if (original) unmatchedOriginals.delete(original)
       const identity = exchange.request ?? exchange.responses[0] ?? exchange
       let key = exchangeKeys.current.get(identity)
       if (key === undefined) {
@@ -863,6 +906,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
+          {original && restoreButton(original)}
         </div>
       )
     }
@@ -873,7 +917,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     <div className="relative">
       <div className="absolute inset-0">
         <div className="flex flex-col h-full">
-          <div className="min-h-0 flex-1 flex flex-col justify-end overflow-hidden relative">
+          <div className="relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden">
             <div
               className={
                 props.showManualConnect
@@ -1001,6 +1045,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       ) : null}
                     </>
                   ) : null}
+                  {Array.from(unmatchedOriginals, (item) =>
+                    restoreButton(item, true)
+                  )}
                 </>
               ) : (
                 <div className="text-center p-4">
@@ -1065,7 +1112,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               Progressively loading attachments into context...
             </div>
           ) : null}
-          <div className="shrink-0 border-t b-4">
+          <div className="flex min-h-0 flex-col border-t b-4">
             <ZookeeperConversationInput
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}
@@ -1075,6 +1122,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
+              onMigrateKcl={props.onMigrateKcl}
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
               isProcessing={props.isProcessing}

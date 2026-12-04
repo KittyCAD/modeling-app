@@ -2,8 +2,15 @@ import {
   parseCloudProjectToolChange,
   type CloudProjectToolChange,
 } from '@src/lib/zookeeper/cloudProjectTools'
+import {
+  type MigrationOriginal,
+  forgetUnadmittedMigration,
+  readMigrationOriginals,
+  saveMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import type {
   AttachmentRef,
+  KclMigrationRequest,
   MlCopilotAccessDeniedCode,
   MlCopilotClientMessage,
   MlCopilotFile,
@@ -18,7 +25,7 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
 import { cleanErrs, isErr } from '@src/lib/trap'
-import { isArray, isRecord, uuidv4 } from '@src/lib/utils'
+import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   decodeReplayFrame,
@@ -411,6 +418,7 @@ export type ZookeeperManagerEvents =
       wasmInstance: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]
+      migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
     }
   | {
       type: ZookeeperManagerStates.ContinueCheck
@@ -486,6 +494,7 @@ export type ZookeeperManagerEvents =
     }
 
 export interface Exchange {
+  migrationRequestId?: string
   // Technically the WebSocket could send us a response at any time, without
   // ever having requested anything - such as on WebSocket 'open'.
   request?: MlCopilotClientMessageWithDiscoveredMode
@@ -561,6 +570,7 @@ export const getZookeeperAttachmentKey = (
   `${attachmentRef.prompt_id}:${attachmentRef.seq}:${attachmentRef.index}`
 
 export interface ZookeeperManagerContext {
+  migrationOriginals?: MigrationOriginal[]
   apiToken: string
   clientCommands?: ProjectReferenceCommandTransport
   ws?: WebSocket
@@ -1077,6 +1087,28 @@ export const zookeeperManagerMachine = setup({
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
 
+      if ('kcl_migration_operation' in event.response) {
+        const { operation } = event.response.kcl_migration_operation
+        const requestId = binaryToUuid(operation.id)
+        const originals = context.migrationOriginals ?? []
+        if (
+          !context.conversationId ||
+          originals.some((item) => item.requestId === requestId)
+        )
+          return {}
+        return {
+          migrationOriginals: saveMigrationOriginal(
+            context.conversationId,
+            originals,
+            {
+              requestId,
+              projectId: operation.project_snapshot.project_id,
+              savedAt: Date.now(),
+            }
+          ),
+        }
+      }
+
       if ('attachments_error' in event.response) {
         const { prompt_id, seq, indices, detail } =
           event.response.attachments_error
@@ -1141,6 +1173,16 @@ export const zookeeperManagerMachine = setup({
       // It is assumed `info` messages are followed up
       // with an end_of_stream signal.
       if ('error' in event.response) {
+        const requestId = conversation.exchanges.at(-1)?.migrationRequestId
+        if (
+          requestId &&
+          context.conversationId &&
+          !context.migrationOriginals?.some(
+            (item) => item.requestId === requestId
+          )
+        ) {
+          forgetUnadmittedMigration(context.conversationId, requestId)
+        }
         conversation.exchanges.push({
           responses: [event.response],
           deltasAggregated: '',
@@ -1190,9 +1232,27 @@ export const zookeeperManagerMachine = setup({
         lastExchange.responses.push(event.response)
       }
 
+      let migrationOriginals = context.migrationOriginals
       if ('end_of_stream' in event.response) {
         conversation.exchanges[conversation.exchanges.length - 1] =
           compactAppliedEdits(lastExchange)
+        const id = event.response.end_of_stream.id
+        if (
+          lastExchange.migrationRequestId &&
+          id &&
+          context.conversationId &&
+          migrationOriginals
+        ) {
+          const original = migrationOriginals.find(
+            (item) => item.requestId === lastExchange.migrationRequestId
+          )
+          if (original)
+            migrationOriginals = saveMigrationOriginal(
+              context.conversationId,
+              migrationOriginals,
+              { ...original, promptId: binaryToUuid(id) }
+            )
+        }
       }
 
       // This sucks but must be done because we can't
@@ -1224,6 +1284,7 @@ export const zookeeperManagerMachine = setup({
         conversation,
         lastMessageId,
         lastMessageType,
+        migrationOriginals,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
         attachmentsLoadedForCurrentPrompt: responseComplete
           ? true
@@ -2033,11 +2094,12 @@ export const zookeeperManagerMachine = setup({
       const projectId = event.projectForPromptOutput.cloudProjectId
         ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
         : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
-      const cloudProjectTools = usesCloudProjectTools(projectId)
+      const cloudProjectTools =
+        !event.migration && usesCloudProjectTools(projectId)
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
         prompt: event.prompt,
-        selections: event.selections,
+        selections: event.migration ? null : event.selections,
         applicationProjectDirectory: event.applicationProjectDirectory,
         projectFiles: event.projectFiles,
         includeProjectFiles: !cloudProjectTools,
@@ -2082,14 +2144,48 @@ export const zookeeperManagerMachine = setup({
         ...(additionalFiles ? { additional_files: additionalFiles } : {}),
       }
 
-      const encodedRequest = msgpackEncode(request, { ignoreUndefined: true })
+      let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      if (event.migration) {
+        if (!requestData.activeFile) {
+          return Promise.reject(
+            new Error('No KCL entrypoint selected for migration.')
+          )
+        }
+        wireRequest = {
+          type: 'migrate_kcl',
+          request: {
+            ...event.migration,
+            target: '3.0',
+            entrypoint: requestData.activeFile,
+            current_files: filesAsByteArrays,
+          },
+        }
+      }
+      const encodedRequest = msgpackEncode(wireRequest, {
+        ignoreUndefined: true,
+      })
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
       context.ws.send(encodedRequest)
+      // A disconnect can lose the admission reply after API has saved the original.
+      if (event.migration && context.conversationId) {
+        saveMigrationOriginal(
+          context.conversationId,
+          context.migrationOriginals ?? [],
+          {
+            requestId: event.migration.request_id,
+            projectId: event.migration.project_snapshot.project_id,
+            savedAt: Date.now(),
+          }
+        )
+      }
 
       const exchange: Exchange = {
         request,
+        ...(event.migration && {
+          migrationRequestId: event.migration.request_id,
+        }),
         responses: [],
         deltasAggregated: '',
         startedAt: new Date(),
@@ -2440,6 +2536,9 @@ export const zookeeperManagerMachine = setup({
           actions: [
             assign(({ event, context }) => ({
               ...event.output,
+              migrationOriginals: event.output.conversationId
+                ? readMigrationOriginals(event.output.conversationId)
+                : undefined,
               defaultMode: event.output.defaultMode ?? context.defaultMode,
               modeOptions: event.output.modeOptions ?? context.modeOptions,
               setupFailed: false,
@@ -2726,6 +2825,7 @@ export const zookeeperManagerMachine = setup({
               conversation: undefined,
               conversationId: undefined,
               useLegacyReplay: false,
+              migrationOriginals: undefined,
               replayNextCursor: undefined,
               replayPageRequestId: undefined,
               replayPageError: undefined,

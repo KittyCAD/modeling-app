@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals-core'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -161,6 +161,8 @@ const createFakeController = ({
     checkBillingAccess: vi.fn(),
     dispose: vi.fn(),
     reconnect: vi.fn(),
+    migrateKcl: vi.fn(),
+    restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
     sendOrQueue: vi.fn(),
@@ -402,7 +404,10 @@ describe('ZookeeperConversationPane', () => {
     render(
       <MemoryRouter>
         <ZookeeperConversationPane
-          {...createPaneProps(fake.controller, { onMlCopilotModeChange })}
+          {...createPaneProps(fake.controller, {
+            canMigrateKcl: true,
+            onMlCopilotModeChange,
+          })}
         />
       </MemoryRouter>
     )
@@ -421,6 +426,7 @@ describe('ZookeeperConversationPane', () => {
     props.onReconnect()
     props.onCheckBilling?.()
     props.onCancel()
+    props.onMigrateKcl?.()
     props.onResumeInterruptedTurn?.()
     props.onRemoveFromQueue('queued-message')
     props.onSteer('steered-message')
@@ -436,10 +442,30 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.reconnect).toHaveBeenCalledOnce()
     expect(fake.checkBillingAccess).toHaveBeenCalledOnce()
     expect(fake.cancel).toHaveBeenCalledOnce()
+    expect(fake.migrateKcl).toHaveBeenCalledOnce()
     expect(fake.resumeInterruptedTurn).toHaveBeenCalledOnce()
     expect(fake.removeQueued).toHaveBeenCalledWith('queued-message')
     expect(fake.steer).toHaveBeenCalledWith('steered-message')
     expect(onMlCopilotModeChange).toHaveBeenCalledWith('ask')
+  })
+
+  test('requires confirmation before restoring the selected migration', async () => {
+    const fake = createFakeController({
+      actorContext: { conversation: completedConversation },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+    act(() => latestConversationProps().onRestoreMigration?.('migration-a'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(fake.restoreMigration).not.toHaveBeenCalled()
+    act(() => latestConversationProps().onRestoreMigration?.('migration-b'))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
+    await waitFor(() =>
+      expect(fake.restoreMigration).toHaveBeenCalledWith('migration-b')
+    )
   })
 
   test('checks billing access after returning from the billing page', () => {

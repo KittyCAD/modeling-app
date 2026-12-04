@@ -1,5 +1,6 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import fsZds from '@src/lib/fs-zds'
+import { posix } from 'node:path'
 import { waitFor } from '@testing-library/react'
 import { signal, type Signal } from '@preact/signals-core'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
@@ -255,6 +256,7 @@ function createHarness({
   const reloadFiles = vi.fn(async () => undefined)
   const zdsProject = {
     executingEditor,
+    editors: new Map(),
     reloadFilesFromStorage: reloadFiles,
     executingFileEntry: signal(loaderFile),
     projectIORefSignal: signal(project),
@@ -283,6 +285,7 @@ function createHarness({
       refreshProject: readFolders,
       openFile: navigateToFile,
       storageFor: () => ({
+        writeAvailability: signal({ writable: true }),
         refresh: (isCurrent: () => boolean, revision?: string) =>
           refreshProject(cloudProjectId!, isCurrent, revision),
       }),
@@ -294,6 +297,7 @@ function createHarness({
 
   return {
     actor,
+    applyEdits: dependencies.projectOperations.applyEdits,
     fileExists,
     reloadFiles,
     navigateToFile,
@@ -372,6 +376,57 @@ describe('Zookeeper session controller', () => {
       expect(h.refreshProject).not.toHaveBeenCalled()
     }
   )
+
+  it('restores the selected original files, applying nothing when retrieval fails or the project changes', async () => {
+    vi.spyOn(fsZds, 'join').mockImplementation((...parts) =>
+      posix.join(...parts)
+    )
+    const h = createHarness({
+      actorState: 'ready-await',
+      actorContext: {
+        conversationId: 'chat',
+        migrationOriginals: [
+          {
+            requestId: 'original',
+            projectId: `local:${projectId}`,
+            savedAt: 1,
+          },
+        ],
+      },
+    })
+    const fetchOriginal = vi.spyOn(globalThis, 'fetch')
+    fetchOriginal.mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await h.controller.restoreMigration('original')
+    expect(h.applyEdits).not.toHaveBeenCalled()
+    const snapshot = () =>
+      Response.json({ 'main.kcl': [65], 'parts/part.bin': [0, 255] })
+    fetchOriginal.mockResolvedValueOnce(snapshot())
+    await h.controller.restoreMigration('original')
+    expect(fetchOriginal).toHaveBeenCalledWith(
+      expect.stringContaining('/ml/kcl/migrations/original/original'),
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer initial-token' },
+      })
+    )
+    expect(h.applyEdits).toHaveBeenCalledWith(projectPath, [
+      {
+        path: `${projectPath}/main.kcl`,
+        contents: Uint8Array.of(65),
+      },
+      {
+        path: `${projectPath}/parts/part.bin`,
+        contents: Uint8Array.of(0, 255),
+      },
+    ])
+    expect(h.reloadFiles).toHaveBeenCalledOnce()
+    const pending = Promise.withResolvers<Response>()
+    fetchOriginal.mockReturnValueOnce(pending.promise)
+    const restore = h.controller.restoreMigration('original')
+    h.projectSignal.value = undefined
+    pending.resolve(snapshot())
+    await restore
+    expect(h.applyEdits).toHaveBeenCalledTimes(1)
+  })
 
   it('refreshes a cloud mutation once and ignores another project', async () => {
     const h = createHarness({ cloudProjectId: 'remote-one' })
@@ -672,6 +727,49 @@ describe('Zookeeper session controller', () => {
       prompt: 'add two holes',
       projectFiles: [],
       type: ZookeeperManagerTransitions.MessageSend,
+    })
+  })
+
+  it('queues migration after ordinary prompts until the actor is ready', async () => {
+    const { actor, controller } = createHarness({
+      actorState: 'ready-await',
+      actorContext: { awaitingResponse: true },
+    })
+    controller.sendOrQueue('finish the bracket', undefined, [])
+    controller.migrateKcl()
+    const submission = controller.queue.value[1]
+    expect(controller.queue.value).toHaveLength(2)
+    expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+
+    actor.emit('ready-await', { awaitingResponse: false })
+
+    await vi.waitFor(() => {
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(2)
+    })
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend).map(
+        ({ prompt }) => prompt
+      )
+    ).toEqual(['finish the bracket', 'Migrate this project to KCL 3.0.'])
+    expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        skipUnreadableFiles: false,
+      })
+    )
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[1]
+    ).toMatchObject({
+      prompt: 'Migrate this project to KCL 3.0.',
+      additionalFiles: [],
+      migration: {
+        request_id: submission.id,
+        project_snapshot: {
+          project_id: `local:${projectId}`,
+          snapshot_id: submission.id,
+        },
+      },
     })
   })
 

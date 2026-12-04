@@ -1,4 +1,5 @@
 import { Menu } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
 import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
@@ -25,7 +26,13 @@ export function ZookeeperConversationPaneWrapper(
       | { controller?: never; readOnlyProjectPath: string }
     )
 ) {
-  const { auth, settings, registry } = useApp()
+  useSignals()
+  const { auth, settings, registry, userFeatures, projectSignal } = useApp()
+  const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
+  const canMigrateKcl =
+    migrationEnabled &&
+    projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
+      .value === '2.0'
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
@@ -49,6 +56,7 @@ export function ZookeeperConversationPaneWrapper(
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
+          canMigrateKcl={canMigrateKcl}
           selectionRanges={contextModeling.selectionRanges}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}

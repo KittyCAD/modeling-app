@@ -1,3 +1,4 @@
+import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   computed,
   effect,
@@ -14,7 +15,7 @@ import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
-import { reportRejection } from '@src/lib/trap'
+import { reportRejection, trap } from '@src/lib/trap'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
@@ -37,6 +38,13 @@ import {
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import { fetchMigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
+import {
+  activeTextFileSignal,
+  flushActiveTextFileWrite,
+  hasPendingActiveTextFileWrite,
+  openActiveTextFile,
+} from '@src/lib/activeTextFile'
 import { S } from '@src/machines/utils'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
@@ -93,6 +101,7 @@ export interface QueuedMessage {
   text: string
   mode?: MlCopilotModeId
   attachments: File[]
+  migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
 interface QueuedPrompt extends QueuedMessage {
@@ -151,6 +160,8 @@ export interface ZookeeperSessionController {
   dispose(): Promise<void>
   reconnect(): void
   rebindEditor(kclManager: KclManager): Promise<void>
+  migrateKcl(): void
+  restoreMigration(requestId: string): Promise<void>
   removeQueued(id: string): void
   resumeInterruptedTurn(): void
   runConversationAction(
@@ -287,6 +298,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private wasPromptRunning = false
+  private restoringMigration = false
 
   private thumbnailEditPending = false
   private thumbnailRender?: AbortController
@@ -498,6 +510,10 @@ class SessionController implements ZookeeperSessionController {
     conversationId: string,
     action: ConversationAction
   ): Error | undefined {
+    if (this.restoringMigration)
+      return new Error(
+        'The project is restoring migration files. Try again shortly.'
+      )
     if (!this.active || this.isClearingChatSignal.peek())
       return new Error('The conversation is changing. Try again shortly.')
 
@@ -507,7 +523,10 @@ class SessionController implements ZookeeperSessionController {
     if (currentId === conversationId) {
       if (action.type === 'resume')
         this.resumeCurrentConversation(conversationId, snapshot)
-      else this.enqueuePrompt(action.prompt, undefined, [], conversationId)
+      else
+        this.enqueuePrompt(action.prompt, undefined, [], {
+          quickConversationId: conversationId,
+        })
       return
     }
 
@@ -526,7 +545,9 @@ class SessionController implements ZookeeperSessionController {
       } else if (
         this.switchingQuickPrompt.peek()?.conversationId === conversationId
       ) {
-        this.enqueuePrompt(action.prompt, undefined, [], conversationId)
+        this.enqueuePrompt(action.prompt, undefined, [], {
+          quickConversationId: conversationId,
+        })
         this.switchingQuickPrompt.value = undefined
       }
     })
@@ -561,7 +582,10 @@ class SessionController implements ZookeeperSessionController {
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[],
-    quickConversationId?: string
+    {
+      quickConversationId,
+      migration,
+    }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {}
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
@@ -569,11 +593,12 @@ class SessionController implements ZookeeperSessionController {
 
     const project = this.getReadyZdsProject()
     const message: QueuedPrompt = {
-      id: crypto.randomUUID(),
+      id: migration?.request_id ?? crypto.randomUUID(),
       text: prompt,
       mode,
       attachments,
       quickConversationId,
+      migration,
       context: project
         ? projectContextFor(project, this.deps.kclManager)
         : this.lastReadyProjectContext,
@@ -590,6 +615,126 @@ class SessionController implements ZookeeperSessionController {
       this.markPendingTurn(snapshot, message)
     }
     this.flushQueue(snapshot)
+  }
+
+  migrateKcl() {
+    if (!this.active || this.isClearingChatSignal.peek()) {
+      return
+    }
+    const projectId = this.migrationProjectId()
+    if (!projectId) {
+      toast.error('Save the project before migrating to KCL 3.0.')
+      return
+    }
+    const requestId = crypto.randomUUID()
+    this.enqueuePrompt('Migrate this project to KCL 3.0.', undefined, [], {
+      migration: {
+        request_id: requestId,
+        project_snapshot: { project_id: projectId, snapshot_id: requestId },
+      },
+    })
+  }
+
+  private migrationProjectId() {
+    const project = this.getProject()
+    if (project?.cloudProjectId) return `cloud:${project.cloudProjectId}`
+    if (project && this.projectId) return `local:${this.projectId}`
+  }
+
+  async restoreMigration(requestId: string) {
+    if (this.restoringMigration) return
+    const project = this.getZdsProject()
+    const { conversationId, migrationOriginals } =
+      this.actor.getSnapshot().context
+    const original = migrationOriginals?.find(
+      (item) => item.requestId === requestId
+    )
+    const storage = this.deps.session.storageFor(this.projectPath)
+    const token = this.apiToken
+    const isCurrent = () => {
+      const snapshot = this.actor.getSnapshot()
+      return (
+        this.active &&
+        this.apiToken === token &&
+        this.getZdsProject() === project &&
+        storage.writeAvailability.peek().writable &&
+        snapshot.context.conversationId === conversationId &&
+        original?.projectId === this.migrationProjectId() &&
+        !this.isClearingChatSignal.peek() &&
+        !this.activeSubmission &&
+        this.isReadyForPrompt(snapshot)
+      )
+    }
+    if (!original || !project || !isCurrent()) {
+      toast.error(
+        'Restore is available when this project and its migration chat are idle.'
+      )
+      return
+    }
+    this.restoringMigration = true
+    let writing = false
+    try {
+      const edits = await fetchMigrationOriginal(
+        requestId,
+        this.projectPath,
+        token
+      )
+      if (!isCurrent()) return
+      const editors = [...project.editors.values()]
+      const saved = await Promise.all(
+        editors.map((editor) => editor.flushWriteToFile())
+      )
+      if (saved.includes(false)) {
+        toast.error('Save your open files before restoring.')
+        return
+      }
+      await flushActiveTextFileWrite()
+      if (hasPendingActiveTextFileWrite(this.projectPath)) {
+        toast.error(
+          'Wait for your open files to finish saving before restoring.'
+        )
+        return
+      }
+      if (!isCurrent()) return
+      writing = true
+      await this.trackPersistence(
+        this.deps.projectOperations.applyEdits(this.projectPath, edits)
+      )
+      if (!isCurrent()) return
+      for (const editor of editors) {
+        const file = edits.find((edit) => edit.path === editor.path)
+        if (file && !editor.hasUnsavedLocalChanges()) {
+          editor.synchronizeCurrentEditorAfterDirectGlobalReplay({
+            filePath: editor.path,
+            nextContent: new TextDecoder().decode(file.contents),
+            shouldSyncRust: false,
+          })
+        }
+      }
+      const text = activeTextFileSignal.peek()
+      if (text && edits.some((edit) => edit.path === text.path)) {
+        await openActiveTextFile(this.deps.fileOperations, text.path)
+      }
+      await project.reloadFilesFromStorage(isCurrent)
+      if (isCurrent()) toast.success('Original migration files restored.')
+    } catch (error) {
+      if (writing && isCurrent()) {
+        await project.reloadFilesFromStorage(isCurrent).catch(reportRejection)
+        toast.error(
+          'Restore did not finish. Some files may have changed. You can retry Restore.'
+        )
+        reportRejection(error)
+        return
+      }
+      trap(
+        error instanceof Error
+          ? error
+          : new Error('Could not restore original files.')
+      )
+    } finally {
+      this.restoringMigration = false
+      this.flushQueue(this.actor.getSnapshot())
+    }
   }
 
   removeQueued(id: string) {
@@ -869,7 +1014,8 @@ class SessionController implements ZookeeperSessionController {
 
   private collectFiles(
     { project, path, fileNames }: QueuedProjectContext,
-    contents: string
+    contents: string,
+    skipUnreadableFiles?: boolean
   ) {
     return collectProjectFiles({
       fileOperations: this.deps.fileOperations,
@@ -877,6 +1023,7 @@ class SessionController implements ZookeeperSessionController {
       selectedFilePath: path,
       fileNames,
       projectContext: project,
+      ...(skipUnreadableFiles === false ? { skipUnreadableFiles: false } : {}),
     })
   }
 
@@ -886,7 +1033,13 @@ class SessionController implements ZookeeperSessionController {
   ): Promise<boolean> {
     const context = this.projectInputs(message.context)
     if (!context) return false
-    const { text: prompt, mode, attachments, quickConversationId } = message
+    const {
+      text: prompt,
+      mode,
+      attachments,
+      quickConversationId,
+      migration,
+    } = message
     const {
       live: zdsProject,
       project,
@@ -915,7 +1068,7 @@ class SessionController implements ZookeeperSessionController {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
-        this.collectFiles(context, editorCode),
+        this.collectFiles(context, editorCode, migration ? false : undefined),
         kclManager.wasmInstancePromise,
       ])
       projectFiles = promptInputs[0]
@@ -964,6 +1117,7 @@ class SessionController implements ZookeeperSessionController {
       wasmInstance,
       mode,
       additionalFiles: attachments,
+      ...(migration ? { migration } : {}),
     })
     return true
   }
@@ -1517,6 +1671,7 @@ class SessionController implements ZookeeperSessionController {
   private flushQueue(snapshot: ZookeeperSnapshot) {
     if (
       !this.active ||
+      this.restoringMigration ||
       !this.isReadyForPrompt(snapshot) ||
       this.isClearingChatSignal.peek() ||
       this.activeSubmission !== undefined ||
