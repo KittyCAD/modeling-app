@@ -1,3 +1,8 @@
+import {
+  getDimensionDetails,
+  resolveDimensionSelections,
+} from '@src/lib/gdtDimension'
+import { queryModelingCommand } from '@src/lib/engineConnection/utils'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -22,6 +27,7 @@ import {
   addConcentricityGdt,
   addCylindricityGdt,
   addDatumGdt,
+  addDistanceGdt,
   prepareDistanceGdt,
   addFlatnessGdt,
   addNoteGdt,
@@ -310,15 +316,70 @@ const distanceCodemod = defineModelingCodemod<
 >({
   ...withStdLibExperimentalFeatures('GDT Distance'),
   run: async ({ args, ast, kclManager, wasmInstance }) => {
-    const prepared = prepareDistanceGdt(
-      addCodemodArgs(args, {
-        ast,
-        artifactGraph: kclManager.artifactGraph,
-        wasmInstance,
-      })
+    const context = {
+      ast,
+      artifactGraph: kclManager.artifactGraph,
+      wasmInstance,
+    }
+    if (args.nodeToEdit) return addDistanceGdt(addCodemodArgs(args, context))
+    let objects = await resolveDimensionSelections(
+      args.objects,
+      kclManager.engineCommandManager
     )
+    if (isErr(objects)) return objects
+    const { dimensionFunction, geometry, profile } = await getDimensionDetails(
+      objects,
+      kclManager.engineCommandManager,
+      kclManager.artifactGraph
+    )
+    if (dimensionFunction !== 'distance') {
+      if (profile) {
+        const index = await queryModelingCommand(
+          kclManager.engineCommandManager,
+          {
+            type: 'entity_get_primitive_index',
+            entity_id: profile.id,
+          }
+        )
+        if (index?.type !== 'entity_get_primitive_index')
+          return new Error(
+            'Could not resolve the selected circular profile edge.'
+          )
+        objects = {
+          graphSelections: [
+            {
+              ...objects.graphSelections[0],
+              engineEntityId: profile.id,
+              entityRef: {
+                type: 'edge',
+                side_faces: profile.seam ? [] : profile.sideFaces,
+              },
+              engineTopologyFallback: {
+                parentId: profile.parentId,
+                primitiveIndex: index.data.primitive_index,
+              },
+            },
+          ],
+          otherSelections: [],
+        }
+      }
+      const data = await withDefaultGdtFrameDefaults({
+        data: { ...args, objects },
+        engineCommandManager: kclManager.engineCommandManager,
+        ast,
+        sourceCode: kclManager.code,
+        outputUnit: kclManager.fileSettings.defaultLengthUnit,
+        wasmInstance,
+        circularGeometry: geometry,
+        rustContext: kclManager.rustContext,
+      })
+      return addDistanceGdt({
+        ...addCodemodArgs(data, context),
+        dimensionFunction,
+      })
+    }
+    const prepared = prepareDistanceGdt(addCodemodArgs(args, context))
     if (isErr(prepared)) return prepared
-    if (args.nodeToEdit) return prepared.write()
 
     const defaults = await getDistanceFrameDefaults({
       data: args,

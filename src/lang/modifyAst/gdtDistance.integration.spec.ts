@@ -254,11 +254,10 @@ plate = extrude(profileRegion, length = 5mm)`,
           },
         },
       })
-      expect(closedRim).toBeInstanceOf(Error)
-      expect(closedRim).toHaveProperty(
-        'message',
-        expect.stringContaining('closed edge')
-      )
+      if (closedRim instanceof Error) throw closedRim
+      const diameterCode = recast(closedRim.modifiedAst, instance)
+      expect(diameterCode).toContain('gdt::diameter(')
+      expect(diameterCode).not.toContain('gdt::distance(')
     }
 
     await enginelessExecutor(assertParse(code, instance), rustContext)
