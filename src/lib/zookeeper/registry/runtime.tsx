@@ -40,7 +40,7 @@ import {
   createProjectConversationOverviews,
   listProjectConversations,
 } from '@src/lib/zookeeper/registry/projectConversations'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { BillingRegistryService } from '@src/lib/billing'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
@@ -120,13 +120,13 @@ type ZookeeperSessionControllerModule = {
 type ZookeeperActivation = {
   apiToken: string
   controller?: ZookeeperSessionController
-  kclManager: KclManager
+  kclManager: ZookeeperSessionEditor
   projectId: string | undefined
   projectName: string
   projectPath: string
   projectSettingsPath?: string
   ready?: Promise<void>
-  rebindTarget?: KclManager
+  rebindTarget?: ZookeeperSessionEditor
   writeLease: ProjectWriteLease
 }
 export type ZookeeperSessionEntry = {
@@ -138,11 +138,14 @@ const loadZookeeperSessionController = () =>
   import('@src/lib/zookeeper/registry/controller')
 const CONTROLLER_LOAD_RETRY_DELAY_MS = 1_000
 const pendingSessionDisposals = new Map<string, Promise<void>>()
-const pendingEditorDisposals = new WeakMap<KclManager, Promise<void>>()
+const pendingEditorDisposals = new WeakMap<
+  ZookeeperSessionEditor,
+  Promise<void>
+>()
 const projectWriteLocks = new ProjectWriteLocks()
 function trackSessionDisposal(
   projectPath: string,
-  kclManager: KclManager,
+  kclManager: ZookeeperSessionEditor,
   disposal: Promise<void>
 ) {
   pendingSessionDisposals.set(projectPath, disposal)
@@ -239,7 +242,7 @@ export function createZookeeperRuntime(
   const disposeController = (
     controller: ZookeeperSessionController,
     projectPath: string,
-    kclManager: KclManager,
+    kclManager: ZookeeperSessionEditor,
     writeLease: ProjectWriteLease
   ) => {
     const disposal = controller.dispose().finally(() => writeLease.release())
@@ -293,7 +296,10 @@ export function createZookeeperRuntime(
       deactivate(entry)
     }
   }
-  const rebind = (entry: ZookeeperActivation, kclManager: KclManager) => {
+  const rebind = (
+    entry: ZookeeperActivation,
+    kclManager: ZookeeperSessionEditor
+  ) => {
     active.value = entry
     if (!entry.controller || entry.rebindTarget === kclManager) {
       return
@@ -318,7 +324,7 @@ export function createZookeeperRuntime(
   }
   const waitForSessionDisposal = (
     projectPath: string,
-    kclManager: KclManager | null | undefined
+    kclManager: ZookeeperSessionEditor | null | undefined
   ) => {
     const disposal =
       pendingSessionDisposals.get(projectPath) ??
@@ -549,7 +555,7 @@ export function createZookeeperRuntime(
   async function runConversationAction(
     entry: HomeProjectEntry,
     conversationId: string,
-    kclManager: KclManager,
+    kclManager: ZookeeperSessionEditor,
     action: ConversationAction,
     projectActions: Pick<HomeProjectActionsService, 'open'> | undefined
   ): Promise<Error | undefined> {

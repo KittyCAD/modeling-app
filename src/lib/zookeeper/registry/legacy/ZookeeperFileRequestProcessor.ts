@@ -2,7 +2,7 @@ import type { ProjectOperationsService } from '@src/lib/projectSession/projectOp
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import type { MlCopilotServerMessage, MlToolResult } from '@kittycad/lib'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilities'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
@@ -20,7 +20,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   isEditorCurrent: () => boolean
   isBackground: () => boolean
   isSessionCurrent: () => boolean
-  kclManager: KclManager
+  kclManager: ZookeeperFileEditEditor
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
   session: Pick<ProjectSessionService, 'refreshProject' | 'openFile'>
   onEditApplied: (response: MlCopilotServerMessage) => void
@@ -44,14 +44,14 @@ type QueuedZookeeperFileRequest = {
   completed: Promise<void>
 }
 
-const editorWriteCounts = new WeakMap<KclManager, number>()
+const editorWriteCounts = new WeakMap<ZookeeperFileEditEditor, number>()
 
-function beginEditorWrite(editor: KclManager) {
+function beginEditorWrite(editor: ZookeeperFileEditEditor) {
   editorWriteCounts.set(editor, (editorWriteCounts.get(editor) ?? 0) + 1)
   editor.zookeeperManagerMachineBulkManipulatingFileSystem = true
 }
 
-function endEditorWrite(editor: KclManager) {
+function endEditorWrite(editor: ZookeeperFileEditEditor) {
   const remaining = (editorWriteCounts.get(editor) ?? 1) - 1
   if (remaining > 0) editorWriteCounts.set(editor, remaining)
   else {

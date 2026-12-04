@@ -49,8 +49,8 @@ export interface ConstructZookeeperUserPromptRequestArgs {
   currentFile: { entry: FileEntry; content: string }
   artifactGraph: ArtifactGraph
   kclVersion: string
-  kclManager: KclManager
-  engineCommandManager: ConnectionManager
+  kclManager: Pick<KclManager, 'ast'>
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   wasmInstance: ModuleType
 }
 
@@ -665,8 +665,8 @@ async function buildSelectionReferencePrompt({
 }: {
   selections: Selections
   artifactGraph: ArtifactGraph
-  kclManager: KclManager
-  engineCommandManager: ConnectionManager
+  kclManager: Pick<KclManager, 'ast'>
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   wasmInstance: ModuleType
 }): Promise<string | Error | null> {
   const enginePrimitives = selections.otherSelections.filter(
