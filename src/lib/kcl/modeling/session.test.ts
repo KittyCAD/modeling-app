@@ -468,6 +468,39 @@ it('bounds repeated startup failures after a transport loss until the user retri
   }
 })
 
+it('retries a geometry-only connection when the network comes back after its retry budget is spent', async () => {
+  vi.useFakeTimers()
+  const runtime = createTestKclRuntime()
+  const open = vi
+    .fn<OpenKclScene<KclGeometryResource>>()
+    .mockResolvedValue(new SceneDisconnected('The engine is unavailable'))
+  const session = createKclSession(open, undefined, undefined, {
+    width: 256,
+    height: 256,
+  })
+  try {
+    await session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(open).toHaveBeenCalledTimes(4)
+    expect(session.state.peek().type).toBe('error')
+
+    open.mockResolvedValue({
+      presentation: 'geometry-only',
+      runtime,
+      isConnected: () => true,
+      dispose: runtime.dispose,
+    })
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.state.peek().type).toBe('ready')
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+  } finally {
+    session.dispose()
+  }
+})
+
 it('does not spend the failure retry budget on requested connection rebuilds', async () => {
   vi.useFakeTimers()
   let disconnect: (error: Error) => void = () => {}

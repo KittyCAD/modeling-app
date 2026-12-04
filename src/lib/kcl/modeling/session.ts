@@ -281,8 +281,12 @@ export function createKclSession<
   const recoverWithoutViewport = () => {
     if (document.visibilityState !== 'hidden') recover(null)
   }
+  const onlineWithoutViewport = () => {
+    retryCount = 0
+    recoverWithoutViewport()
+  }
   if (sizeWithoutViewport) {
-    window.addEventListener('online', recoverWithoutViewport)
+    window.addEventListener('online', onlineWithoutViewport)
     document.addEventListener('visibilitychange', recoverWithoutViewport)
   }
   const restoreSavedCamera = async (
@@ -490,7 +494,7 @@ export function createKclSession<
       clearInterval(idle)
       clearTimeout(attempt.timer)
       if (sizeWithoutViewport) {
-        window.removeEventListener('online', recoverWithoutViewport)
+        window.removeEventListener('online', onlineWithoutViewport)
         document.removeEventListener('visibilitychange', recoverWithoutViewport)
       }
       for (const detach of [...detachments]) detach()
