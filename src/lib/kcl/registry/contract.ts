@@ -1,4 +1,5 @@
 import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -103,12 +104,18 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }
-export interface ModelingStatusItem {
+export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
   order: number
-  Component: ComponentType<{ context: ModelingViewContext }>
-}
+} & (
+  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      textItem: (
+        context: ModelingViewContext
+      ) => Extract<StatusBarItemType, { element: 'text' }> | null
+    }
+)
 export const modelingViewContract = contract({
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorViewInstance, ModelingViewContext>>

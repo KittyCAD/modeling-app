@@ -6,17 +6,12 @@ import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engi
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
-import { CustomIcon } from '@src/components/CustomIcon'
-import Tooltip from '@src/components/Tooltip'
 import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
 import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { EngineExecutionStatusTooltip } from '@src/registry/extensions/engineScene/executionIndicator/EngineExecutionStatusTooltip'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
-import { signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
-const noElapsed = signal<number | null>(null)
 
 export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
   useSignals()
@@ -110,70 +105,5 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
           .catch(reportRejection)
       }}
     />
-  )
-}
-export function ExecutionItem({ context }: { context: ModelingViewContext }) {
-  useSignals()
-  const state = context.session.state.value
-  const scene = context.session.resource.value
-  const output = context.viewExecution.state.value
-  const error =
-    state.type === 'error'
-      ? state.error
-      : (context.behaviorError.value ??
-        scene?.selection.error.value ??
-        output.error)
-  const nativeExecuting = scene?.runtime.executing.value ?? false
-  const executing = output.running || nativeExecuting
-  const label = error
-    ? error.message
-    : state.type === 'connecting'
-      ? 'Connecting to engine'
-      : executing
-        ? nativeExecuting
-          ? 'Engine executing'
-          : 'Preparing model'
-        : scene?.selection.model.value
-          ? output.stale
-            ? 'Model is out of date'
-            : 'Engine execution finished'
-          : 'No executed model'
-  return (
-    <div
-      className={defaultStatusBarItemClassNames}
-      role="status"
-      aria-label={label}
-    >
-      <CustomIcon
-        name={
-          error
-            ? 'close'
-            : executing || state.type === 'connecting'
-              ? 'loading'
-              : 'checkmark'
-        }
-        className={`h-4 w-4 ${executing ? 'animate-spin' : ''}`}
-      />
-      <Tooltip position="top-left">
-        {error ? (
-          error.message
-        ) : (
-          <>
-            <span>{label}</span>
-            <EngineExecutionStatusTooltip
-              isExecuting={!!executing}
-              executionElapsedMs={
-                output.running && !nativeExecuting
-                  ? noElapsed
-                  : (scene?.runtime.executionElapsedMs ?? noElapsed)
-              }
-              getPendingCommandCount={() =>
-                Object.keys(scene?.commands.pendingCommands ?? {}).length
-              }
-            />
-          </>
-        )}
-      </Tooltip>
-    </div>
   )
 }
