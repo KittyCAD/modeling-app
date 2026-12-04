@@ -9,10 +9,7 @@ import type {
   MlCopilotFile,
   MlCopilotServerMessage,
 } from '@kittycad/lib'
-import {
-  decode as msgpackDecode,
-  encode as msgpackEncode,
-} from '@msgpack/msgpack'
+import { encode as msgpackEncode } from '@msgpack/msgpack'
 import {
   type CustomIconName,
   isCustomIconName,
@@ -21,8 +18,16 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
 import { cleanErrs, isErr } from '@src/lib/trap'
-import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
+import { isArray, isRecord, uuidv4 } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
+import {
+  decodeReplayFrame,
+  decodeZookeeperSocketMessage,
+  makeReplayPageRequest,
+  parseReplayResponse,
+  type ReplayPage,
+  type ReplayPageError,
+} from '@src/lib/zookeeper/replayProtocol'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import { S, transitions, xstateEventError } from '@src/machines/utils'
 import ms from 'ms'
@@ -472,18 +477,12 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.ReplayPageReceive
       webSocket: WebSocket
-      page: Extract<
-        MlCopilotServerMessage,
-        { replay_page: unknown }
-      >['replay_page']
+      page: ReplayPage
     }
   | {
       type: ZookeeperManagerTransitions.ReplayPageError
       webSocket: WebSocket
-      pageError: Extract<
-        MlCopilotServerMessage,
-        { replay_page_error: unknown }
-      >['replay_page_error']
+      pageError: ReplayPageError
     }
 
 export interface Exchange {
@@ -923,14 +922,13 @@ function isCurrentReplayRequest(
 
 export function appendReplayMessages(
   exchanges: Exchange[],
-  messages: number[][]
+  messages: readonly unknown[]
 ): void {
   for (const byteMessage of messages) {
-    const data: Uint8Array = Uint8Array.from(Object.values(byteMessage))
-    const responseReplay: unknown = Object.freeze(
-      JSON.parse(new TextDecoder().decode(data))
-    )
-    if (!isMlCopilotServerMessage(responseReplay)) continue
+    const responseReplay = decodeReplayFrame(byteMessage)
+    if (!isRecord(responseReplay) || !isMlCopilotServerMessage(responseReplay))
+      continue
+    Object.freeze(responseReplay)
 
     // Don't show deltas because they are aggregated in the end_of_stream
     if ('delta' in responseReplay) continue
@@ -969,7 +967,7 @@ export function appendReplayMessages(
 
 export function prependReplayMessages(
   exchanges: Exchange[],
-  messages: number[][]
+  messages: readonly unknown[]
 ): Exchange[] {
   const older: Exchange[] = []
   appendReplayMessages(older, messages)
@@ -1512,19 +1510,9 @@ export const zookeeperManagerMachine = setup({
       // message handler unable to dispatch on reconnects.
       const theRefParentSend = args.input.event.refParentSend
 
-      const queryParams = new URLSearchParams()
-      if (maybeConversationId) {
-        queryParams.set('conversation_id', maybeConversationId)
-        queryParams.set('replay', 'true')
-        queryParams.set('replay_attachment_mode', 'metadata_only')
-        if (!args.input.context.useLegacyReplay) {
-          queryParams.set('replay_pagination', 'true')
-        }
-      }
-      const querystring = queryParams.toString()
-        ? `?${queryParams.toString()}`
-        : ''
-      const url = withZookeeperWebSocketURL(querystring)
+      const url = withZookeeperWebSocketURL(maybeConversationId, {
+        useLegacyReplay: args.input.context.useLegacyReplay,
+      })
       const conversationId =
         args.input.context.conversationId ?? args.input.event.conversationId
 
@@ -1644,7 +1632,7 @@ export const zookeeperManagerMachine = setup({
             if (!isString(event.data)) {
               const binaryData = new Uint8Array(event.data)
               try {
-                response = msgpackDecode(binaryData)
+                response = decodeZookeeperSocketMessage(binaryData)
               } catch (msgpackError) {
                 console.error(
                   'failed to deserialize binary websocket message',
@@ -1669,7 +1657,7 @@ export const zookeeperManagerMachine = setup({
               }
             } else {
               try {
-                response = JSON.parse(event.data)
+                response = decodeZookeeperSocketMessage(event.data)
               } catch (e: unknown) {
                 console.error(e)
                 if (!isErr(e)) return
@@ -1783,17 +1771,9 @@ export const zookeeperManagerMachine = setup({
               return
             if (!isMlCopilotServerMessage(response)) return
 
-            if ('replay_page' in response) {
-              const page = {
-                ...response.replay_page,
-                conversation_id: binaryToUuid(
-                  response.replay_page.conversation_id
-                ),
-                next_cursor:
-                  response.replay_page.next_cursor == null
-                    ? undefined
-                    : binaryToUuid(response.replay_page.next_cursor),
-              }
+            const replay = parseReplayResponse(response)
+            if (replay?.type === 'page') {
+              const { page } = replay
               if (setupResolved) {
                 theRefParentSend({
                   type: ZookeeperManagerTransitions.ReplayPageReceive,
@@ -1831,34 +1811,36 @@ export const zookeeperManagerMachine = setup({
               return
             }
 
-            if ('replay_page_error' in response) {
+            if (replay?.type === 'error') {
+              const { error } = replay
               if (setupResolved) {
                 theRefParentSend({
                   type: ZookeeperManagerTransitions.ReplayPageError,
                   webSocket: ws,
-                  pageError: response.replay_page_error,
+                  pageError: error,
                 })
                 return
               }
-              if (response.replay_page_error.request_id == null) {
+              if (error.request_id === undefined) {
                 cancelSetupAttempt()
-                if (response.replay_page_error.code === 'unavailable') {
+                if (error.code === 'unavailable') {
                   onRejected(
-                    new ZookeeperReplayPaginationUnavailableError(
-                      response.replay_page_error.detail
-                    )
+                    new ZookeeperReplayPaginationUnavailableError(error.detail)
                   )
                   return
                 }
                 onRejected(
                   new ZookeeperSetupConnectionError(
-                    response.replay_page_error.detail,
+                    error.detail,
                     ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON
                   )
                 )
               }
               return
             }
+
+            if ('replay_page' in response || 'replay_page_error' in response)
+              return
 
             // Ignore the authorization bug
             if (
@@ -1902,11 +1884,8 @@ export const zookeeperManagerMachine = setup({
 
             // If it's a replay, we'll unravel it and process as if they are real
             // messages being sent from the server.
-            if ('replay' in response) {
-              appendReplayMessages(
-                maybeReplayedExchanges,
-                response.replay.messages
-              )
+            if (replay?.type === 'legacy') {
+              appendReplayMessages(maybeReplayedExchanges, replay.messages)
             }
 
             // Fanout may arrive while replay/setup is still completing.
@@ -2227,14 +2206,7 @@ export const zookeeperManagerMachine = setup({
           context.ws?.readyState !== WebSocket.OPEN
         )
           return
-        const request: Extract<
-          MlCopilotClientMessage,
-          { type: 'fetch_replay_page' }
-        > = {
-          type: 'fetch_replay_page',
-          request_id: uuidv4(),
-          cursor: context.replayNextCursor,
-        }
+        const request = makeReplayPageRequest(context.replayNextCursor)
         try {
           context.ws.send(JSON.stringify(request))
         } catch {
