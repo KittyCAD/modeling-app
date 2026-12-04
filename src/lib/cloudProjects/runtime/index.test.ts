@@ -18,6 +18,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
   updateRemoteProjectLibrary: vi.fn(),
+  transferRemoteProjectToOrganization: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1252,18 +1253,48 @@ describe.each([
     ])
   })
 
-  it('uses the new library for an already opened project after a move', async () => {
+  it('updates an opened project through ownership transfer and library assignment', async () => {
     const { fs } = setup()
-    vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValue({
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
       ...remote,
+      library_id: 'personal-library',
+    })
+    const transferred = {
+      ...remote,
+      metadata_revision: 'after-transfer',
+      access: {
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: true,
+        scope: 'organization' as const,
+        organization_id: 'org',
+      },
+    }
+    vi.mocked(api.transferRemoteProjectToOrganization).mockResolvedValue(
+      transferred
+    )
+    vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValue({
+      ...transferred,
       library_id: 'target',
     })
-    await fs.openProject('one')
-    await fs.changeProjectLibrary('one', 'target', 'before')
 
+    await fs.openProject('one')
+    await expect(fs.transferProjectToOrganization('one')).resolves.toBe(
+      transferred
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBeUndefined()
+      expect(remote.access).toEqual(transferred.access)
+    })
+    await fs.changeProjectLibrary(
+      'one',
+      'target',
+      transferred.metadata_revision
+    )
     await fs.withProject('one', async ({ remote }) => {
       expect(remote.library_id).toBe('target')
     })
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

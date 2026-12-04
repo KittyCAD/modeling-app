@@ -819,6 +819,26 @@ export function createCloudProjectRuntime(
     opening.set(id, result)
     return result
   }
+  const updateOpenedMembership = (
+    id: string,
+    remote: RemoteProject,
+    requestConfig: CloudApiConfig
+  ) => {
+    const project = opened.get(id)
+    const currentConfig = config()
+    if (
+      project &&
+      project.owner === requestConfig.accountId &&
+      currentConfig.accountId === requestConfig.accountId &&
+      currentConfig.baseUrl === requestConfig.baseUrl
+    ) {
+      project.remote = {
+        ...project.remote,
+        library_id: remote.library_id,
+        access: remote.access ?? project.remote.access,
+      }
+    }
+  }
   const changeProjectLibrary = async (
     id: string,
     libraryId: string | undefined,
@@ -832,14 +852,17 @@ export function createCloudProjectRuntime(
       libraryId,
       expectedRevision
     )
-    const project = opened.get(id)
-    if (
-      project &&
-      project.owner === requestConfig.accountId &&
-      config().accountId === requestConfig.accountId
-    ) {
-      project.remote = { ...project.remote, library_id: remote.library_id }
-    }
+    updateOpenedMembership(id, remote, requestConfig)
+  }
+  const transferProjectToOrganization = async (id: string) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.transferRemoteProjectToOrganization(
+      requestConfig,
+      id
+    )
+    updateOpenedMembership(id, remote, requestConfig)
+    return remote
   }
   const deleteProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
@@ -1194,6 +1217,7 @@ export function createCloudProjectRuntime(
     },
     deleteProject,
     changeProjectLibrary,
+    transferProjectToOrganization,
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],

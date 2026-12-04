@@ -11,20 +11,32 @@ import toast from 'react-hot-toast'
 import type { AnyStateMachine } from 'xstate'
 
 export const MOVE_PROJECT_COMMAND = 'Move project'
+export const UNASSIGNED_ORG_LIBRARY_ID = 'cloud-org-unassigned'
+export const UNASSIGNED_ORG_LIBRARY_TITLE = 'Unassigned projects'
 
-const personalCloud = {
+type MoveDestination = CommandArgumentOption<string> & {
+  organizationId?: string
+}
+
+const personalCloud: MoveDestination = {
   value: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
   name: PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
 }
 
 export function getCloudProjectMoveDestinations(
   libraries: readonly ProjectLibrary[]
-) {
+): MoveDestination[] {
   return libraries.flatMap((library) => {
     if (library.hiddenByDefault) return []
     const id = getApiProjectLibraryId(library)
     return id
-      ? [{ value: id, name: library.commandLabel ?? library.title }]
+      ? [
+          {
+            value: id,
+            name: library.commandLabel ?? library.title,
+            organizationId: library.organizationId,
+          },
+        ]
       : []
   })
 }
@@ -36,7 +48,7 @@ export function canMoveCloudProject(
   if (!project.access?.can_edit || !project.metadata_revision) return false
 
   const personal = project.access.scope === 'personal'
-  if (!project.library_id) return personal && destinations.length > 0
+  if (!project.library_id) return destinations.length > 0
   return (
     destinations.some(({ value }) => value === project.library_id) &&
     (personal || destinations.length > 1)
@@ -49,11 +61,12 @@ export function createCloudProjectLibraryChangeCommand({
   changeLibrary,
 }: {
   projects: readonly RemoteProjectSummary[]
-  destinations: readonly CommandArgumentOption<string>[]
+  destinations: readonly MoveDestination[]
   changeLibrary: (
     projectId: string,
     libraryId: string | undefined,
-    expectedRevision: string
+    expectedRevision: string,
+    transferOrganizationId?: string
   ) => Promise<void>
 }): Command<
   AnyStateMachine,
@@ -70,6 +83,13 @@ export function createCloudProjectLibraryChangeCommand({
     id === personalCloud.value
       ? personalCloud
       : destinations.find(({ value }) => value === id)
+  const transferOrganization = (
+    project: RemoteProjectSummary | undefined,
+    destination: unknown
+  ) =>
+    project?.access?.scope === 'personal'
+      ? findDestination(destination)?.organizationId
+      : undefined
 
   return {
     name: MOVE_PROJECT_COMMAND,
@@ -79,6 +99,13 @@ export function createCloudProjectLibraryChangeCommand({
     icon: 'cloud',
     disabled: movable.length === 0,
     needsReview: true,
+    reviewMessage: ({ argumentsToSubmit }) =>
+      transferOrganization(
+        findProject(argumentsToSubmit.project),
+        argumentsToSubmit.destination
+      )
+        ? 'Moving this project will transfer ownership to the destination organization.'
+        : undefined,
     args: {
       project: {
         inputType: 'options',
@@ -88,7 +115,10 @@ export function createCloudProjectLibraryChangeCommand({
           name: project.title ?? 'Untitled',
           value: project.id,
           description:
-            findDestination(project.library_id)?.name ?? personalCloud.name,
+            findDestination(project.library_id)?.name ??
+            (project.access?.scope === 'organization'
+              ? UNASSIGNED_ORG_LIBRARY_TITLE
+              : personalCloud.name),
         })),
       },
       destination: {
@@ -119,7 +149,12 @@ export function createCloudProjectLibraryChangeCommand({
           ? undefined
           : destination
       try {
-        await changeLibrary(project.id, libraryId, project.metadata_revision)
+        await changeLibrary(
+          project.id,
+          libraryId,
+          project.metadata_revision,
+          transferOrganization(project, destination)
+        )
       } catch (error) {
         if (error instanceof Error) return error
         return Promise.reject(error)

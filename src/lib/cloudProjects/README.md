@@ -45,9 +45,11 @@ Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
 
 **Move project** lists other cloud libraries visible on Home. The API checks
-permissions and requires the destination to have the project's current owner.
-A successful move updates membership using the project's metadata revision,
-preserves its ID and history, and refreshes the cloud project list.
+permissions and uses the project's metadata revision to change the library.
+Moving a personal project to a library in the active organization transfers
+ownership first, then assigns the library using the revision from the transfer.
+If assignment fails, the project appears in **Unassigned projects** so its
+library can be selected again. A move preserves the project ID and history.
 
 ## Autosave and concurrent writes
 

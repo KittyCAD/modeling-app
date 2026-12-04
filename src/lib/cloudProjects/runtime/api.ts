@@ -264,6 +264,15 @@ export function updateRemoteProjectLibrary(
   )
 }
 
+export function transferRemoteProjectToOrganization(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_organization({ client, id: projectId })
+  )
+}
+
 export async function downloadRemoteProjectArchive(
   config: CloudApiConfig,
   projectId: string,
