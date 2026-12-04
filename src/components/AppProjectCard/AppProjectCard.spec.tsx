@@ -902,7 +902,7 @@ describe('ProjectCard', () => {
   })
 
   test('shows project actions in the card context menu', () => {
-    renderProjectCard()
+    renderProjectCard({ project: cardProject('local') })
 
     expect(screen.queryByText('Rename project')).not.toBeInTheDocument()
     expect(screen.queryByText('Delete project')).not.toBeInTheDocument()
@@ -915,18 +915,20 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
+    expect(screen.getByRole('button', { name: /Move project/ })).toBeDisabled()
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
   })
 
-  test('offers one Duplicate action that opens the destination picker', () => {
+  test('opens the destination pickers from Duplicate and Move', () => {
     const onDuplicateToLibrary = vi.fn()
     const projectActions = createProjectActions()
+    const project = { ...cloudProject, changeLibrary: vi.fn() }
     render(
       <BrowserRouter>
         <AppProjectCard
-          project={cloudProject}
+          project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
           onDuplicateToLibrary={onDuplicateToLibrary}
@@ -940,8 +942,12 @@ describe('ProjectCard', () => {
     ).toHaveLength(1)
     fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
 
-    expect(onDuplicateToLibrary).toHaveBeenCalledWith(cloudProject)
+    expect(onDuplicateToLibrary).toHaveBeenCalledWith(project)
     expect(projectActions.duplicate).not.toHaveBeenCalled()
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
+    expect(project.changeLibrary).toHaveBeenCalledOnce()
   })
 
   test('clarifies that deleting a cloud-backed non-cloud library project keeps the cloud version', () => {

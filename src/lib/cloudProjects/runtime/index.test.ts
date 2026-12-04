@@ -17,6 +17,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1249,6 +1250,20 @@ describe.each([
     expect(fs.projects.value.map((project) => project.id)).toEqual([
       'second-project',
     ])
+  })
+
+  it('uses the new library for an already opened project after a move', async () => {
+    const { fs } = setup()
+    vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValue({
+      ...remote,
+      library_id: 'target',
+    })
+    await fs.openProject('one')
+    await fs.changeProjectLibrary('one', 'target', 'before')
+
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBe('target')
+    })
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

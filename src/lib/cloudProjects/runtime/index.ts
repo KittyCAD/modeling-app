@@ -767,6 +767,28 @@ export function createCloudProjectRuntime(
     opening.set(id, result)
     return result
   }
+  const changeProjectLibrary = async (
+    id: string,
+    libraryId: string | undefined,
+    expectedRevision: string
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.updateRemoteProjectLibrary(
+      requestConfig,
+      id,
+      libraryId,
+      expectedRevision
+    )
+    const project = opened.get(id)
+    if (
+      project &&
+      project.owner === requestConfig.accountId &&
+      config().accountId === requestConfig.accountId
+    ) {
+      project.remote = { ...project.remote, library_id: remote.library_id }
+    }
+  }
   const deleteProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = config()
@@ -1089,6 +1111,7 @@ export function createCloudProjectRuntime(
       )
     },
     deleteProject,
+    changeProjectLibrary,
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],

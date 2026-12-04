@@ -44,6 +44,11 @@ protocol, such as library entries, routes, publishing, and Zookeeper tool result
 Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
 
+**Move project** lists other cloud libraries visible on Home. The API checks
+permissions and requires the destination to have the project's current owner.
+A successful move updates membership using the project's metadata revision,
+preserves its ID and history, and refreshes the cloud project list.
+
 ## Autosave and concurrent writes
 
 The new project shell forces autosave for cloud projects, using the same 1.5-second
