@@ -450,10 +450,7 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryMenu = ({
-      library,
-      contextMenuTarget,
-    }: ProjectLibraryHomeMenuProps) => {
+    const CloudLibraryMenu = ({ library }: ProjectLibraryHomeMenuProps) => {
       useSignals()
       const offline = useIsOffline()
       const tooltipId = useId()
@@ -493,10 +490,6 @@ export default defineFactory({
             {
               type: 'button',
               className: `menuButton w-full !justify-start${disabled ? ' cursor-not-allowed opacity-50' : ''}`,
-              'data-testid':
-                command === DELETE_CLOUD_LIBRARY_COMMAND
-                  ? 'project-library-context-delete'
-                  : undefined,
               'aria-describedby': disabled ? tooltipId : undefined,
               disabled,
               onClick: disabled
@@ -526,7 +519,7 @@ export default defineFactory({
       }
       return createElement(
         HeaderMenu,
-        { buttonLabel: `Actions for ${library.title}`, contextMenuTarget },
+        { buttonLabel: `Actions for ${library.title}` },
         canEdit &&
           menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
         canEdit &&

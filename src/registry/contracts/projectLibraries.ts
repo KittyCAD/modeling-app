@@ -24,7 +24,7 @@ import type {
   HomeProjectEntry,
   HomeProjectOpenResult,
 } from '@src/registry/contracts/homeProjects'
-import type { ComponentType, RefObject } from 'react'
+import type { ComponentType } from 'react'
 export type ProjectLibrarySettingDefaultContribution =
   | ProjectLibrarySetting
   | readonly ProjectLibrarySetting[]
@@ -219,7 +219,6 @@ export interface ProjectLibraryHomeDetailProps {
 
 export interface ProjectLibraryHomeMenuProps {
   library: ProjectLibrary
-  contextMenuTarget?: RefObject<HTMLElement | null>
 }
 
 /**
