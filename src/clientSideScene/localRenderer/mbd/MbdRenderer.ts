@@ -257,6 +257,13 @@ export class MbdRenderer {
       this.resolver
     )
     const anchor = placed && this.attachmentPoint(placed.attachment)
+    if (placed && !anchor && this.resolver) {
+      // TODO: Partial cylinders, other curved faces and other curves. The
+      // engine places these from geometry the GLB doesn't describe.
+      console.warn(
+        `[MbdRenderer] Not drawing annotation ${id}: the local renderer only attaches annotations to planar faces, full cylinders, and line or circular edges.`
+      )
+    }
     if (!placed || !anchor) {
       return
     }
@@ -564,11 +571,11 @@ function layoutDistance(
   const fromPoint = resolver.resolve(from.target, from.position)
   const toPoint = resolver.resolve(to.target, to.position)
   if (!fromPoint || !toPoint) {
-    // TODO: Curved faces, other curves, and edge specifiers that pick among
-    // several edges. The engine measures these from geometry or ordering the
-    // GLB doesn't describe.
+    // TODO: Partial cylinders, other curved faces, other curves, and edge
+    // specifiers that pick among several edges. The engine measures these
+    // from geometry or ordering the GLB doesn't describe.
     console.warn(
-      `[MbdRenderer] Not drawing distance ${id}: the local renderer only measures between planar faces and line or arc edges.`
+      `[MbdRenderer] Not drawing distance ${id}: the local renderer only measures between planar faces, full cylinders, and line or circular edges.`
     )
     return undefined
   }
