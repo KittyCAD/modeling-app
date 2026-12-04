@@ -6,6 +6,7 @@ import {
   projects,
   type ProjectLibraryResponse,
   type ProjectLibraryScope,
+  type RenameProjectLibraryRequest,
 } from '@kittycad/lib'
 import { createKCClient } from '@src/lib/kcClient'
 import {
@@ -115,17 +116,16 @@ export function createRemoteProjectLibrary(
   )
 }
 
-export function renameRemoteProjectLibrary(
+export function updateRemoteProjectLibraryDetails(
   config: CloudApiConfig,
   id: string,
-  name: string,
-  expectedRevision: string
+  body: RenameProjectLibraryRequest
 ) {
   return cloudCall(config, (client) =>
     projects.rename_project_library({
       client,
       id,
-      body: { name, expected_revision: expectedRevision },
+      body,
     })
   )
 }

@@ -1,4 +1,7 @@
-import type { ProjectLibraryResponse } from '@kittycad/lib'
+import type {
+  ProjectLibraryResponse,
+  RenameProjectLibraryRequest,
+} from '@kittycad/lib'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
@@ -18,8 +21,10 @@ import {
 } from '@src/lib/cloudProjects/apiProjectLibraries'
 import {
   createCloudLibraryCommand,
+  createCloudLibraryDescriptionCommand,
   createCloudLibraryRenameCommand,
   RENAME_CLOUD_LIBRARY_COMMAND,
+  SET_LIBRARY_DESCRIPTION_COMMAND,
 } from '@src/lib/cloudProjects/commands'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -30,7 +35,7 @@ import {
   listRemoteProjectLibraries,
   createRemoteProjectLibrary,
   deleteRemoteProjectLibrary,
-  renameRemoteProjectLibrary,
+  updateRemoteProjectLibraryDetails,
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -212,7 +217,8 @@ export default defineFactory({
       title: 'Cloud',
       icon: 'cloud',
       order: 10,
-      describeLibrary: describeCloudLibrary,
+      describeLibrary: (library) =>
+        library.presentation ?? describeCloudLibrary(library),
       homeDetails: CloudLibraryTrainingDisclosure,
       readRealizations: async () => [],
       operations: {
@@ -382,31 +388,33 @@ export default defineFactory({
           refreshCatalog.value += 1
         },
       })
-    const renameLibraryCommand = () =>
-      createCloudLibraryRenameCommand({
-        enabled: libraryCommandsEnabled,
-        libraries: remoteLibraries.value,
-        renameLibrary: async (id, name, revision) => {
-          try {
-            await renameRemoteProjectLibrary(
-              libraryApiConfig(),
-              id,
-              name,
-              revision
-            )
-          } catch (error) {
-            if (
-              error instanceof CloudApiError &&
-              [403, 404, 409].includes(error.status)
-            ) {
-              refreshCatalog.value += 1
-              return error
-            }
-            return Promise.reject(error)
-          }
+    const updateLibrary = async (
+      id: string,
+      body: RenameProjectLibraryRequest
+    ) => {
+      try {
+        await updateRemoteProjectLibraryDetails(libraryApiConfig(), id, body)
+      } catch (error) {
+        if (
+          error instanceof CloudApiError &&
+          [403, 404, 409].includes(error.status)
+        ) {
           refreshCatalog.value += 1
-        },
-      })
+          return error
+        }
+        return Promise.reject(error)
+      }
+      refreshCatalog.value += 1
+    }
+    const libraryEditOptions = () => ({
+      enabled: libraryCommandsEnabled,
+      libraries: remoteLibraries.value,
+      updateLibrary,
+    })
+    const renameLibraryCommand = () =>
+      createCloudLibraryRenameCommand(libraryEditOptions())
+    const setLibraryDescriptionCommand = () =>
+      createCloudLibraryDescriptionCommand(libraryEditOptions())
     const deletionEnabled = () =>
       Boolean(
         libraryCommandsEnabled() &&
@@ -457,6 +465,13 @@ export default defineFactory({
             icon: 'sketch',
             onClick: () => selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND),
             children: 'Rename library',
+          }),
+          createElement(ContextMenuItem, {
+            key: 'set-library-description',
+            icon: 'text',
+            onClick: () =>
+              selectLibraryCommand(SET_LIBRARY_DESCRIPTION_COMMAND),
+            children: 'Set library description',
           })
         )
       if (
@@ -541,6 +556,9 @@ export default defineFactory({
         }),
         contribute(commandsFacet, renameLibraryCommand, {
           key: 'cloud-projects.rename-library',
+        }),
+        contribute(commandsFacet, setLibraryDescriptionCommand, {
+          key: 'cloud-projects.set-library-description',
         }),
         contribute(commandsFacet, deleteLibraryCommand, {
           key: 'cloud-projects.delete-library',

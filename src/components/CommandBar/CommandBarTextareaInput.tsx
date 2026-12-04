@@ -18,7 +18,12 @@ function CommandBarTextareaInput({
   onSubmit: (event: unknown) => void
 }) {
   const { commands } = useApp()
-  const commandBarState = commands.useState()
+  const { context } = commands.useState()
+  const defaultValue =
+    context.argumentsToSubmit[arg.name] ??
+    (typeof arg.defaultValue === 'function'
+      ? arg.defaultValue(context)
+      : arg.defaultValue)
   const formRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   useTextareaAutoGrow(inputRef)
@@ -56,13 +61,11 @@ function CommandBarTextareaInput({
           id="arg-form"
           name={arg.inputType}
           ref={inputRef}
-          required
+          required={!arg.allowEmpty}
           className="flex-grow mx-2 my-1 !bg-transparent focus:outline-none min-h-12"
           placeholder="Enter a value"
           defaultValue={
-            (commandBarState.context.argumentsToSubmit[arg.name] as
-              | string
-              | undefined) || (arg.defaultValue as string)
+            typeof defaultValue === 'string' ? defaultValue : undefined
           }
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && event.metaKey) {
