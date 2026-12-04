@@ -16,16 +16,12 @@ import {
   type InputOf,
 } from 'plankton'
 import { signal } from '@preact/signals-core'
-import {
-  OPEN_EDITOR_COMMAND,
-  NEW_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   fileOperationsService,
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import {
@@ -93,17 +89,14 @@ describe('editors extension', () => {
   afterEach(async () => {
     await registry.dispose()
   })
-  const openCommand = () =>
-    registry.get(commandsFacet).find(({ id }) => id === OPEN_EDITOR_COMMAND.id)!
-  const sourceOptions = () => {
-    const arg = openCommand().args?.src
-    if (arg?.inputType !== 'options') throw new Error('Expected source options')
-    return typeof arg.options === 'function'
-      ? arg.options({
-          argumentsToSubmit: {},
-        })
-      : arg.options
-  }
+  const loadFile = (src: string) =>
+    loadProjectEditor(
+      src,
+      registry.required(editorsService),
+      () => registry.optional(projectSessionService),
+      () => registry.required(fileOperationsService),
+      { reuseExisting: true }
+    )
   const selectProject = (path = '/project') =>
     registry.required(projectSessionService).openProject({
       contents: {
@@ -153,47 +146,21 @@ describe('editors extension', () => {
     service.closeEditor(second.id)
     expect(service.editors.value).toEqual([])
   })
-  it('opens another presentation of the current buffer without rereading disk', async () => {
-    registry.required(projectSessionService).openProject({
-      contents: {
-        name: 'project',
-        path: 'cloud:project',
-        children: [
-          {
-            name: 'main.kcl',
-            path: 'cloud:project/parts/main.kcl',
-            children: null,
-          },
-        ],
-      },
-      metadata: {
-        title: 'Project',
-        readWriteAccess: true,
-      },
-    })
-    const command = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)
-    const src = 'cloud:project/parts/main.kcl'
-    const pending = command!.onSubmit({
-      src,
-    })
-    expect(registry.required(editorsService).editors.value).toEqual([])
-    await pending
-    await command!.onSubmit({
-      src,
-    })
+  it('reuses the current buffer without rereading disk', async () => {
+    selectProject()
+    const src = '/project/main.kcl'
+    const pending = loadFile(src)
     const service = registry.required(editorsService)
-    const [editor] = service.editors.value
-    expect(service.editors.value).toHaveLength(1)
-    expect(editor.src.value).toBe(src)
-    expect(service.views.value).toHaveLength(2)
-    expect(service.views.value.every((view) => view.editor === editor)).toBe(
-      true
-    )
+    expect(service.editors.value).toEqual([])
+    const editor = requireSuccess(await pending)
+    editor.dispatch({ changes: { from: 0, insert: 'unsaved ' } })
+    const reopened = requireSuccess(await loadFile(src))
+    expect(reopened).toBe(editor)
+    expect(reopened.contents.peek()).toBe('unsaved file contents')
+    expect(service.editors.value).toEqual([editor])
     expect(readFile).toHaveBeenCalledTimes(1)
   })
-  it('uses the project service to list every file with relative names, including binary formats', async () => {
+  it('opens a project file with no registered editor language', async () => {
     const file = (path: string) => ({
       name: path,
       path: `/project/${path}`,
@@ -235,103 +202,21 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
-    const options = sourceOptions()
-    expect(options.map(({ name }) => name)).toEqual([
-      'parts/main.kcl',
-      'parts/notes.md',
-      'photo.png',
-      'README',
-    ])
-    expect(options.find(({ name }) => name === 'parts/main.kcl')?.value).toBe(
-      '/project/parts/main.kcl'
-    )
-    expect(readFile).not.toHaveBeenCalled()
-    await openCommand().onSubmit({
-      src: '/project/photo.png',
-    })
+    await loadFile('/project/photo.png')
     expect(registry.required(editorsService).editors.value[0].src.value).toBe(
       '/project/photo.png'
     )
   })
-  it('refreshes source options after project updates and refuses stale selections', async () => {
-    const sessions = registry.required(projectSessionService)
-    const project = (path: string) => ({
-      contents: {
-        name: path,
-        path,
-        children: [
-          {
-            name: 'main.kcl',
-            path: `${path}/main.kcl`,
-            children: null,
-          },
-        ],
-      },
-      metadata: {
-        title: path,
-        readWriteAccess: true,
-      },
-    })
-    const first = sessions.openProject(project('/first'))
-    const command = openCommand()
-    expect(sourceOptions()).toEqual([
-      {
-        name: 'main.kcl',
-        value: '/first/main.kcl',
-      },
-    ])
-    sessions.openProject({
-      ...first.project.value,
-      contents: {
-        ...first.project.value.contents,
-        children: [],
-      },
-    })
-    expect(sourceOptions()).toEqual([])
-    sessions.openProject(project('/second'))
-    expect(sourceOptions()).toEqual([
-      {
-        name: 'main.kcl',
-        value: '/second/main.kcl',
-      },
-    ])
-    await expect(
-      command.onSubmit({
-        src: '/first/main.kcl',
-      })
-    ).resolves.toBeInstanceOf(Error)
+  it('refuses to load a file from a previous project', async () => {
+    selectProject('/first')
+    selectProject('/second')
+    await expect(loadFile('/first/main.kcl')).resolves.toBeInstanceOf(Error)
     expect(readFile).not.toHaveBeenCalled()
-    sessions.closeProject()
-    expect(sourceOptions()).toEqual([])
   })
-  it('offers no sources when the project session service is absent', async () => {
-    await registry.configure([editorsExtension, markdownExtension])
-    expect(sourceOptions()).toEqual([])
-  })
-  it.each([
-    {
-      src: 42,
-    },
-    {
-      src: '   ',
-    },
-  ])(
-    'does not open an editor for an invalid command source: %j',
-    async (data) => {
-      const command = registry
-        .get(commandsFacet)
-        .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)!
-      await expect(command.onSubmit(data)).resolves.toBeInstanceOf(Error)
-      expect(readFile).not.toHaveBeenCalled()
-      expect(registry.required(editorsService).editors.value).toEqual([])
-    }
-  )
   it('opens an empty file', async () => {
     selectProject()
     readFile.mockResolvedValueOnce(new Uint8Array())
-    await openCommand().onSubmit({
-      src: '/project/main.kcl',
-    })
+    await loadFile('/project/main.kcl')
     expect(
       registry.required(editorsService).editors.value[0].contents.value
     ).toBe('')
@@ -340,11 +225,7 @@ describe('editors extension', () => {
     selectProject()
     const failure = new Error('File is unreadable')
     readFile.mockRejectedValueOnce(failure)
-    await expect(
-      openCommand().onSubmit({
-        src: '/project/main.kcl',
-      })
-    ).resolves.toBe(failure)
+    await expect(loadFile('/project/main.kcl')).resolves.toBe(failure)
     expect(registry.required(editorsService).editors.value).toEqual([])
   })
   it.each(['switch', 'close', 'dispose'] as const)(
@@ -354,9 +235,7 @@ describe('editors extension', () => {
       const editors = registry.required(editorsService)
       const pendingRead = Promise.withResolvers<Uint8Array>()
       readFile.mockReturnValueOnce(pendingRead.promise)
-      const pendingOpen = openCommand().onSubmit({
-        src: '/project/main.kcl',
-      })
+      const pendingOpen = loadFile('/project/main.kcl')
       if (action === 'switch') selectProject('/other')
       else if (action === 'close')
         registry.required(projectSessionService).closeProject()
@@ -373,13 +252,8 @@ describe('editors extension', () => {
     readFile
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
-    const command = openCommand()
-    const openFirst = command.onSubmit({
-      src: '/project/main.kcl',
-    })
-    const openSecond = command.onSubmit({
-      src: '/project/notes.md',
-    })
+    const openFirst = loadFile('/project/main.kcl')
+    const openSecond = loadFile('/project/notes.md')
     second.resolve(new TextEncoder().encode('second contents'))
     await openSecond
     first.resolve(new TextEncoder().encode('first contents'))
@@ -531,11 +405,8 @@ describe('editors extension', () => {
   })
   it('names a new buffer without replacing its document, history, or default surface', async () => {
     const service = registry.required(editorsService)
-    const command = registry
-      .get(commandsFacet)
-      .find((command) => command.id === NEW_EDITOR_COMMAND.id)!
-    await command.onSubmit?.()
-    const editor = service.editors.value[0]
+    const editor = requireSuccess(service.createEditor())
+    requireSuccess(service.createView(editor))
     const view = codeSurface(registry.required(editorsService), editor)
     expect(editor.src.value).toBeUndefined()
     expect(editor.classification.value).toBeUndefined()

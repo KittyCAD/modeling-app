@@ -13,10 +13,6 @@ import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
-import {
-  createOpenEditorCommand,
-  NEW_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
 import { createEditorDocument } from '@src/lib/editors/document'
@@ -38,11 +34,6 @@ import { defineEditorView } from '@src/lib/editors/views'
 import { observations as nextProjectSessionObservations } from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  provideCommand,
-} from '@src/registry/contracts/commands'
-import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
   factory as defineFactory,
@@ -66,14 +57,12 @@ const extension: Factory = defineFactory({
   dependencies: {
     editors: editorsObservations,
     nextProjectSession: nextProjectSessionObservations,
-    fileOperations: fileOperationsObservations,
     history: inputs({ projectHistoryObservation }),
   },
   key: 'editors',
   create: ({
     editors: editorsInputs,
     nextProjectSession: nextProjectSessionInputs,
-    fileOperations: fileOperationsInputs,
     history: historyInputs,
   }) => {
     const editors = signal<readonly Editor[]>([])
@@ -367,31 +356,6 @@ const extension: Factory = defineFactory({
         contribute(
           codeEditorsExtensionFacet,
           () => _codeEditorsExtensionContribution
-        ),
-        provideCommand({
-          ...NEW_EDITOR_COMMAND,
-          displayName: 'New editor',
-          description: 'Create an empty, unsaved buffer.',
-          scopes: GLOBAL_COMMAND_SCOPES,
-          icon: 'code',
-          needsReview: false,
-          onSubmit: () => {
-            const editor = service.createEditor()
-            if (isErr(editor)) return editor
-            const view = service.createView(editor)
-            if (isErr(view)) {
-              service.closeEditor(editor.id)
-              return view
-            }
-            return editor
-          },
-        }),
-        provideCommand(
-          createOpenEditorCommand(
-            service,
-            () => nextProjectSessionInputs.projectSessionService.current.value,
-            () => fileOperationsInputs.fileOperationsService.required()
-          )
         ),
         provide(editorsService, service),
       ],

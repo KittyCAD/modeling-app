@@ -2,8 +2,6 @@ import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { codeSurface } from '@src/lib/editors/testViews'
 import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
@@ -231,15 +229,7 @@ it.each(['first save', 'rename'])(
       expect(editor.contents.peek()).toBe('unsaved edits')
       expect(saving.state(editor).peek().dirty).toBe(true)
     } else expect(saving.state(editor).peek().dirty).toBe(false)
-    const arg = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-    if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-      throw new Error('Expected Open Editor source options')
-    expect(arg.options({ argumentsToSubmit: {} })).toContainEqual({
-      name: 'parts/drafts/notes.txt',
-      value: destination,
-    })
+    expect(projects.listFiles().map(({ path }) => path)).toContain(destination)
     expect(reads).not.toHaveBeenCalled()
     expect(api.getRemoteProject).not.toHaveBeenCalled()
     expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()

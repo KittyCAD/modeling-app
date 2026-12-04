@@ -36,13 +36,11 @@ import {
 import * as desktop from '@src/lib/isDesktop'
 import { signal } from '@preact/signals-core'
 import { factory, Registry, provide, contribute } from 'plankton'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -779,14 +777,13 @@ describe('project screen', () => {
       screen.getByRole('switch', { name: /project files/i })
     ).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
-    const command = services
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)!
-    await act(async () => {
-      await command.onSubmit({
-        src: '/projects/Bracket/main.kcl',
-      })
-    })
+    const files = createProjectPaneFiles(
+      session,
+      services.required(projectSessionService),
+      services.required(editorsService),
+      services.required(fileOperationsService)
+    )
+    await act(async () => files.open('/projects/Bracket/main.kcl'))
     const editor = services.required(editorsService).editors.value[0]
     expect(editor.contents.value).toBe('loaded contents')
     expect(readFile).toHaveBeenCalledWith('/projects/Bracket/main.kcl')
