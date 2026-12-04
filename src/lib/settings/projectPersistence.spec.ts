@@ -1,3 +1,4 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { parseProjectSettings } from '@src/lang/wasm'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
@@ -15,6 +16,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: Awaited<ReturnType<typeof loadWasm>>
 beforeAll(async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   wasm = await loadWasm()
 })
 afterEach(() => vi.restoreAllMocks())
@@ -110,3 +112,49 @@ it('keeps identity initialization confined to the legacy settings adapter', asyn
     settings: { meta: { id: identity } },
   })
 })
+
+it.each(['metadata read', 'directory creation'] as const)(
+  'does not start a project write after the session closes during %s inside the writer',
+  async (boundary) => {
+    vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
+    vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({})
+    const entered = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const oldContents =
+      'title = "Part"\n[settings.modeling]\nbase_unit = "mm"\n'
+    const writeFile = vi.fn(async () => {})
+    const operations = {
+      ...testFileOperations,
+      readFile: async () => {
+        if (boundary === 'metadata read') {
+          entered.resolve(undefined)
+          await resume.promise
+        }
+        return new TextEncoder().encode(oldContents)
+      },
+      createDirectory: async () => {
+        if (boundary === 'directory creation') {
+          entered.resolve(undefined)
+          await resume.promise
+        }
+      },
+      writeFile,
+    }
+    const session = new AbortController()
+    const settings = createSettings()
+    settings.modeling.defaultUnit.project = 'in'
+    const saving = saveSettings(
+      operations,
+      Promise.resolve(wasm),
+      settings,
+      {},
+      '/projects/part',
+      session.signal
+    )
+    await entered.promise
+    session.abort()
+    resume.resolve(undefined)
+    await expect(saving).rejects.toBeInstanceOf(Error)
+    expect(writeFile).not.toHaveBeenCalled()
+  }
+)

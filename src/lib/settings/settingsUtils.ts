@@ -1135,7 +1135,8 @@ export async function loadAndValidateSettings(
   await overwriteProjectTomlWithNewSettings(
     fileOperations,
     projectPath,
-    contents
+    contents,
+    projectSignal
   )
   result.settings.meta.id.project = nextId
   return result
@@ -1260,7 +1261,8 @@ export async function saveSettings(
   await overwriteProjectTomlWithNewSettings(
     fileOperations,
     projectPath,
-    projectTomlString
+    projectTomlString,
+    projectSignal
   )
 }
 

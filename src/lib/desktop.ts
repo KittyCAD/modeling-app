@@ -769,8 +769,10 @@ export async function getProjectInfo(
 export async function overwriteProjectTomlWithNewSettings(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  tomlStr: string
+  tomlStr: string,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
   if (err(tomlStr)) {
     return Promise.reject(tomlStr)
@@ -793,7 +795,11 @@ export async function overwriteProjectTomlWithNewSettings(
       return Promise.reject(error)
     }
   }
+  signal?.throwIfAborted()
   await ensureDirectory(fileOperations, projectPath)
+  // No await between this check and submitting the write. Already submitted
+  // filesystem writes can finish, but a closed session cannot start a new one.
+  signal?.throwIfAborted()
   return fileOperations.writeFile(projectSettingsFilePath, projectToml)
 }
 

@@ -199,3 +199,139 @@ it('rejects prepared settings after their settings actor has been disposed', asy
     Error
   )
 })
+
+it('waits for a pending save before reading the same project again', async () => {
+  const actor = await setup()
+  const session = new AbortController()
+  const first = await prepareProjectSettings(
+    actor,
+    target,
+    async () => createSettings(),
+    new AbortController().signal
+  )
+  first.applyToSession(session.signal)
+  let savedUnit: 'mm' | 'in' = 'mm'
+  const saving = Promise.withResolvers<undefined>()
+  vi.mocked(settingsUtils.saveSettings).mockImplementation(async () => {
+    await saving.promise
+    savedUnit = 'in'
+  })
+  actor.send({
+    type: 'set.modeling.defaultUnit',
+    data: { level: 'project', value: 'in' },
+  })
+  const next = prepareProjectSettings(
+    actor,
+    target,
+    async () => {
+      const loaded = createSettings()
+      loaded.modeling.defaultUnit.project = savedUnit
+      return loaded
+    },
+    new AbortController().signal
+  )
+  saving.resolve(undefined)
+  const prepared = await next
+  expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
+  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+})
+
+it('rereads a project if a save starts while its settings are being loaded', async () => {
+  const actor = await setup()
+  const first = await prepareProjectSettings(
+    actor,
+    target,
+    async () => createSettings(),
+    new AbortController().signal
+  )
+  first.applyToSession(new AbortController().signal)
+  const startedReading = Promise.withResolvers<undefined>()
+  const firstRead = Promise.withResolvers<ReturnType<typeof createSettings>>()
+  const saving = Promise.withResolvers<undefined>()
+  let savedUnit: 'mm' | 'in' = 'mm'
+  vi.mocked(settingsUtils.saveSettings).mockImplementation(async () => {
+    await saving.promise
+    savedUnit = 'in'
+  })
+  let reads = 0
+  const next = prepareProjectSettings(
+    actor,
+    target,
+    async () => {
+      if (++reads === 1) {
+        startedReading.resolve(undefined)
+        return firstRead.promise
+      }
+      const loaded = createSettings()
+      loaded.modeling.defaultUnit.project = savedUnit
+      return loaded
+    },
+    new AbortController().signal
+  )
+  await startedReading.promise
+  actor.send({
+    type: 'set.modeling.defaultUnit',
+    data: { level: 'project', value: 'in' },
+  })
+  firstRead.resolve(createSettings())
+  saving.resolve(undefined)
+  const prepared = await next
+  expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
+  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+})
+
+it('refuses a prepared snapshot if the same project was edited before publication', async () => {
+  const actor = await setup()
+  const first = await prepareProjectSettings(
+    actor,
+    target,
+    async () => createSettings(),
+    new AbortController().signal
+  )
+  first.applyToSession(new AbortController().signal)
+  const prepared = await prepareProjectSettings(
+    actor,
+    target,
+    async () => createSettings(),
+    new AbortController().signal
+  )
+  actor.send({
+    type: 'set.modeling.defaultUnit',
+    data: { level: 'project', value: 'in' },
+  })
+  await waitFor(actor, (state) => state.matches('idle'))
+  expect(prepared.applyToSession(new AbortController().signal)).toBeInstanceOf(
+    Error
+  )
+  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+})
+
+it('keeps later user defaults without treating unchanged project overrides as stale', async () => {
+  const actor = await setup()
+  const load = async () => {
+    const settings = createSettings()
+    settings.modeling.defaultUnit.project = 'mm'
+    return settings
+  }
+  const first = await prepareProjectSettings(
+    actor,
+    target,
+    load,
+    new AbortController().signal
+  )
+  first.applyToSession(new AbortController().signal)
+  const prepared = await prepareProjectSettings(
+    actor,
+    target,
+    load,
+    new AbortController().signal
+  )
+  actor.send({
+    type: 'set.modeling.defaultUnit',
+    data: { level: 'user', value: 'in' },
+  })
+  await waitFor(actor, (state) => state.matches('idle'))
+  expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
+  expect(actor.getSnapshot().context.modeling.defaultUnit.user).toBe('in')
+  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('mm')
+})
