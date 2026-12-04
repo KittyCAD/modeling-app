@@ -118,6 +118,23 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports warnings from a successful execution and clears them after a clean run', async () => {
+  const model = await runtime()
+  const answer = await model.execute(
+    snapshot('@settings(kclVersion = 3.0)\nanswer = PI * 2')
+  )
+
+  expect(answer.variables.answer).toMatchObject({
+    type: 'Number',
+    value: 2 * Math.PI,
+  })
+  expect(model.failed.peek()).toBe(false)
+  expect(model.logs.peek()).toEqual([expect.stringMatching(/unit/i)])
+
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  expect(model.logs.peek()).toEqual([])
+})
+
 it('keeps models independent and recovers after invalid source', async () => {
   const first = await runtime()
   const second = await runtime()
@@ -131,6 +148,9 @@ it('keeps models independent and recovers after invalid source', async () => {
     Error
   )
   expect(first.failed.peek()).toBe(true)
+  expect(first.logs.peek()).toEqual([
+    expect.stringMatching(/Unexpected end of file/),
+  ])
   expect(first.executing.peek()).toBe(false)
   expect(done.mock.calls[0][0].detail).toMatchObject({
     successful: false,
@@ -139,6 +159,7 @@ it('keeps models independent and recovers after invalid source', async () => {
   await first.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 3'))
   expect(first.state.peek().variables.answer).toMatchObject({ value: 3 })
   expect(first.failed.peek()).toBe(false)
+  expect(first.logs.peek()).toEqual([])
 })
 
 it('serializes native exports with execution and waits for borrowed memory before freeing', async () => {
@@ -301,6 +322,9 @@ it.each(['execute', 'drain'] as const)(
     model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
     const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
     await expect(model.execute(source)).rejects.toBe(failure)
+    expect(model.logs.peek()).toEqual(
+      stage === 'drain' ? ['Error: The engine operation failed'] : []
+    )
     expect(model.executing.peek()).toBe(false)
     expect(model.failed.peek()).toBe(true)
     expect(stopTracking).toHaveBeenCalledOnce()
@@ -313,6 +337,7 @@ it.each(['execute', 'drain'] as const)(
     })
     expect(model.failed.peek()).toBe(false)
     expect(stopTracking).toHaveBeenCalledTimes(2)
+    expect(model.logs.peek()).toEqual([])
     expect(done).toHaveBeenCalledTimes(2)
     expect(done.mock.calls[1][0].detail).toMatchObject({
       successful: true,
@@ -343,6 +368,7 @@ it('retains partial native error output while releasing execution tracking', asy
   })
   expect(model.executing.peek()).toBe(false)
   expect(model.failed.peek()).toBe(true)
+  expect(model.logs.peek()).toEqual([expect.stringContaining('missingValue')])
   expect(stopTracking).toHaveBeenCalledOnce()
 })
 

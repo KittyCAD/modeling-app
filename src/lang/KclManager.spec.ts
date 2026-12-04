@@ -2088,6 +2088,56 @@ describe('KclManager resolved views', () => {
     expect(kclManager.execState.namedViews).toBeNull()
   })
 
+  it('shows parser and execution errors in Logs and clears them after a successful run', async () => {
+    const syntaxError = '@settings(kclVersion = 3.0)\nanswer = ('
+    expect(await kclManager.safeParse(syntaxError)).toBeNull()
+    expect(kclManager.logsSignal.peek()).toEqual([
+      expect.stringMatching(/Unexpected end of file/),
+    ])
+
+    const ast = await kclManager.safeParse(
+      '@settings(kclVersion = 3.0)\nanswer = 42'
+    )
+    if (!ast) return expect.fail('Expected valid KCL to parse')
+    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(
+      engineExecutionError()
+    )
+    await kclManager.executeAst({ ast })
+    expect(kclManager.logsSignal.peek()).toEqual(['Engine execution failed'])
+
+    await executeActualViews(resolvedViews('valid-object'))
+    expect(kclManager.logsSignal.peek()).toEqual([])
+  })
+
+  it('puts successful execution warnings in Logs until the next run', async () => {
+    const delta = createSceneGraphDelta([])
+    delta.exec_outcome.issues = [
+      {
+        message: 'The value has unknown units',
+        sourceRange: [0, 0, 0],
+        severity: 'Warning',
+        suggestion: null,
+        tag: 'None',
+      },
+      {
+        message: 'A non-warning diagnostic',
+        sourceRange: [0, 0, 0],
+        severity: 'Error',
+        suggestion: null,
+        tag: 'None',
+      },
+    ]
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
+
+    await kclManager.executeAst({ ast: createEmptyAst() })
+    expect(kclManager.logsSignal.peek()).toEqual([
+      'The value has unknown units',
+    ])
+
+    await executeActualViews(resolvedViews('rendered-object'))
+    expect(kclManager.logsSignal.peek()).toEqual([])
+  })
+
   it('does not invalidate actual results when mock execution fails', async () => {
     const views = resolvedViews('existing-object')
     await executeActualViews(views)
