@@ -30,10 +30,18 @@ function setup() {
     onSubmit: () => {},
   }
   const addView = (source: string | undefined, projectRoot = '/part') => {
+    const path = signal(source)
     const select = vi.fn()
     const commands = signal([command])
-    const release = targets.register({ projectRoot, source, commands, select })
-    return { select, commands, release }
+    const release = targets.register({
+      projectRoot,
+      get source() {
+        return path.value
+      },
+      commands,
+      select,
+    })
+    return { source: path, select, commands, release }
   }
   const show = () =>
     render(
@@ -112,4 +120,27 @@ it('allows exporting an unnamed Modeling document owned by this project session'
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
   expect(view.select).toHaveBeenCalledWith(command)
+})
+
+it('updates a renamed source label without changing the chosen Modeling view', () => {
+  const { addView, show, command } = setup()
+  const first = addView('/part/first.kcl')
+  const second = addView('/part/second.kcl')
+  show()
+  fireEvent.change(
+    screen.getByRole('combobox', { name: 'Export Modeling view' }),
+    { target: { value: '2' } }
+  )
+  act(() => {
+    second.source.value = '/part/renamed.kcl'
+  })
+  expect(
+    screen.getByRole('option', { name: 'renamed.kcl (view 2)' })
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('option', { name: 'second.kcl (view 2)' })
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  expect(second.select).toHaveBeenCalledWith(command)
+  expect(first.select).not.toHaveBeenCalled()
 })

@@ -15,7 +15,15 @@ export function createModelingMenuTargets() {
   return {
     targets,
     register: (target: ModelingMenuTarget) => {
-      const registered = { ...target, id: String(++nextId) }
+      const registered = {
+        id: String(++nextId),
+        projectRoot: target.projectRoot,
+        get source() {
+          return target.source
+        },
+        commands: target.commands,
+        select: target.select,
+      }
       targets.value = [...targets.peek(), registered]
       return () => {
         targets.value = targets.peek().filter((item) => item !== registered)
