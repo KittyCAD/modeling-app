@@ -1,4 +1,8 @@
 import { queryModelingCommand } from '@src/lib/engineConnection/utils'
+import {
+  getCircularFramePosition,
+  type CircularFrameGeometry,
+} from '@src/lib/gdtCircularFrame'
 import type { BoundingBox, FaceIsPlanar, Point3d } from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
@@ -62,6 +66,7 @@ const AXIS_INFERENCE_TOLERANCE = 0.05
 const AXES: Axis[] = ['x', 'y', 'z']
 
 type GdtCommandData =
+  | ModelingCommandSchema['GDT Distance']
   | ModelingCommandSchema['GDT Flatness']
   | ModelingCommandSchema['GDT Datum']
   | ModelingCommandSchema['GDT Position']
@@ -541,6 +546,8 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   sourceCode,
   outputUnit = DEFAULT_DEFAULT_LENGTH_UNIT,
   wasmInstance,
+  circularGeometry,
+  rustContext,
 }: {
   data: T
   engineCommandManager: ConnectionManager
@@ -548,6 +555,8 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   sourceCode?: string
   outputUnit?: UnitLength
   wasmInstance: ModuleType
+  circularGeometry?: CircularFrameGeometry
+  rustContext?: RustContext
 }): Promise<T> {
   const selections = getSelectionsFromGdtData(data)
   const entityIds = getEngineEntityIdsForGdtSelections(selections)
@@ -561,10 +570,38 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
           ...data,
           fontSize: existingFontSize,
         }
+  if (circularGeometry && !nextData.framePlane)
+    nextData = { ...nextData, framePlane: circularGeometry.framePlane }
+  const withCircularPlacement = async (current: T): Promise<T> => {
+    if (
+      circularGeometry &&
+      !data.framePosition &&
+      typeof current.framePlane === 'string'
+    ) {
+      const position = getCircularFramePosition(
+        circularGeometry,
+        current.framePlane,
+        baseUnitToMm(outputUnit),
+        rustContext
+          ? await getGdtFontHeight(current.fontSize, outputUnit, rustContext)
+          : undefined
+      )
+      if (position)
+        current = {
+          ...current,
+          framePosition: createFramePositionCommandValue(
+            roundOff(position[0], 4),
+            roundOff(position[1], 4),
+            wasmInstance
+          ),
+        }
+    }
+    return current
+  }
   let hasResolvedFramePlane = Boolean(nextData.framePlane)
   let framePositionSigns: GdtFramePositionSigns | undefined
   const shouldQueryNormalDefaults =
-    !nextData.framePlane || !nextData.framePosition
+    !circularGeometry && (!nextData.framePlane || !nextData.framePosition)
 
   if (shouldQueryNormalDefaults) {
     const defaultsFromNormal =
@@ -589,7 +626,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   }
 
   if (nextData.framePosition && hasResolvedFramePlane && nextData.fontSize) {
-    return nextData
+    return withCircularPlacement(nextData)
   }
 
   const needsSelectionBoundingBox =
@@ -648,7 +685,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
       : undefined
 
     if (modelAverageDimension === undefined) {
-      return nextData
+      return withCircularPlacement(nextData)
     }
 
     nextData = {
@@ -661,7 +698,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
     }
   }
 
-  return nextData
+  return withCircularPlacement(nextData)
 }
 
 function getDistanceFramePlaneFromDirection(

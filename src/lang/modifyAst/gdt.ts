@@ -62,6 +62,7 @@ const GDT_LABELED_SELECTION_ARG_NAMES = [
   'faces',
   'edges',
   'from',
+  'target',
   'to',
   'face',
 ] as const
@@ -1227,6 +1228,7 @@ export function addProfileGdt({
 }
 
 type DistanceGdtArgs = {
+  dimensionFunction?: 'distance' | 'diameter' | 'radius'
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
@@ -1249,6 +1251,7 @@ export function addDistanceGdt(args: DistanceGdtArgs) {
 }
 
 export function prepareDistanceGdt({
+  dimensionFunction = 'distance',
   ast,
   artifactGraph,
   objects,
@@ -1433,7 +1436,21 @@ export function prepareDistanceGdt({
       body.artifact = merged
       body.codeRef = merged.codeRef
     }
-    const owner = bodyExpression(body, true)
+    const selected = primitive ? undefined : selection.artifact
+    const cut =
+      selected?.type === 'edgeCut'
+        ? selected
+        : selected?.type === 'edgeCutEdge' && selected.edgeCutId
+          ? artifactGraph.get(selected.edgeCutId)
+          : undefined
+    const owner = bodyExpression(
+      dimensionFunction !== 'distance' &&
+        body.artifact?.type === 'sweep' &&
+        cut?.type === 'edgeCut'
+        ? { artifact: cut, codeRef: cut.codeRef }
+        : body,
+      true
+    )
     if (err(owner)) return owner
     bindBody(owner)
     targets.push({
@@ -1447,6 +1464,8 @@ export function prepareDistanceGdt({
     })
   }
 
+  if (dimensionFunction !== 'distance' && targets.length !== 1)
+    return new Error('Select one circular edge.')
   if (targets.length !== 2 && targets.some((target) => !target.isEdge)) {
     return new Error(
       'Select one or more edges for edge lengths, or exactly two faces or edges for a distance.'
@@ -1513,12 +1532,14 @@ export function prepareDistanceGdt({
       })
       if (err(defaults)) return defaults
       const labeledArgs: LabeledArg[] =
-        exprs.length === 1
-          ? [createLabeledArg('edges', createArrayExpression(exprs))]
-          : [
-              createLabeledArg('from', exprs[0]),
-              createLabeledArg('to', exprs[1]),
-            ]
+        dimensionFunction !== 'distance'
+          ? [createLabeledArg('target', exprs[0])]
+          : exprs.length === 1
+            ? [createLabeledArg('edges', createArrayExpression(exprs))]
+            : [
+                createLabeledArg('from', exprs[0]),
+                createLabeledArg('to', exprs[1]),
+              ]
       if (tolerance !== undefined)
         labeledArgs.push(
           createLabeledArg('tolerance', valueOrVariable(tolerance))
@@ -1529,7 +1550,7 @@ export function prepareDistanceGdt({
         )
       labeledArgs.push(...defaults.labeledArgs, ...styleResult.labeledArgs)
       const call = createCallExpressionStdLibKw(
-        stdLibCall.name,
+        dimensionFunction === 'distance' ? stdLibCall.name : dimensionFunction,
         null,
         labeledArgs,
         undefined,
