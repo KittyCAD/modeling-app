@@ -47,13 +47,14 @@ export default defineConfig((env) => {
     optimizeDeps: {
       include: [
         '@lezer/lr',
-        'fzstd',
         'node:path',
         'path',
         'vite-plugin-node-polyfills/shims/buffer',
         'vite-plugin-node-polyfills/shims/global',
         'vite-plugin-node-polyfills/shims/process',
       ],
+      // Loads its .wasm relative to import.meta.url.
+      exclude: ['@paddor/zrip'],
       esbuildOptions: { target: 'es2022' },
     },
     plugins: [
