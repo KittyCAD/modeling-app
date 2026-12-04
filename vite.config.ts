@@ -7,6 +7,7 @@ import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
+import { archLangBrowser } from './vite.archlang'
 import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig(({ command, mode }) => {
@@ -122,6 +123,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      archLangBrowser(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

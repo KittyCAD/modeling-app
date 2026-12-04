@@ -12,6 +12,7 @@ import {
   isIgnoredWatchPath,
   pluginExposeRenderer,
 } from './vite.base.config'
+import { archLangBrowser } from './vite.archlang'
 import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
@@ -57,6 +58,7 @@ export default defineConfig((env) => {
       esbuildOptions: { target: 'es2022' },
     },
     plugins: [
+      archLangBrowser(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

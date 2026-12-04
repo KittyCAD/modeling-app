@@ -21,6 +21,8 @@
   ],
   "dependencies": {
     "@chainner/node-path": "^0.1.1",
+    "@chanmeng666/archlang": "1.70.0",
+    "@chanmeng666/archlang-3d": "0.11.0",
     "@codemirror/autocomplete": "^6.20.1",
     "@codemirror/commands": "^6.10.3",
     "@codemirror/lang-markdown": "^6.5.2",
