@@ -42,6 +42,7 @@ export interface ModelingBehaviorContext {
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
   NamedViews?: ComponentType<{ views: ModelingNamedViews }>
+  Debug?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
