@@ -12,14 +12,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import {
-  type HTMLProps,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type HTMLProps, type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 type ReadWriteProjectState = {
@@ -40,7 +33,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   readWriteProjectDir: ReadWriteProjectState
   projectSearchKeybinding?: string
   libraryDetails?: ReactNode
-  libraryMenu?: (contextMenuTarget: RefObject<HTMLElement | null>) => ReactNode
+  libraryMenu?: ReactNode
 }
 
 export function HomeHeader({
@@ -59,7 +52,6 @@ export function HomeHeader({
   libraryMenu,
   ...rest
 }: HomeHeaderProps) {
-  const contextMenuTarget = useRef<HTMLElement>(null)
   const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
   useEffect(() => {
     if (!refreshCoolingDown) return
@@ -74,7 +66,7 @@ export function HomeHeader({
   const descriptionMarkdown = library?.presentation?.descriptionMarkdown
 
   return (
-    <section {...rest} ref={contextMenuTarget}>
+    <section {...rest}>
       <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none">
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
@@ -105,7 +97,7 @@ export function HomeHeader({
                 </span>
               )}
               <h1 className="text-3xl font-bold">{title}</h1>
-              {libraryMenu?.(contextMenuTarget)}
+              {libraryMenu}
             </div>
           </div>
         </div>

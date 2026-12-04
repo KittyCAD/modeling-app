@@ -19,13 +19,6 @@ export type RemoteProjectLibrary = Pick<ProjectLibraryResponse, 'id' | 'name'> &
     >
   >
 
-export function canDeleteCloudLibrary(
-  library: RemoteProjectLibrary,
-  projects: readonly RemoteProjectSummary[]
-) {
-  return getCloudLibraryDeleteDisabledReason(library, projects) === undefined
-}
-
 export function getCloudLibraryDeleteDisabledReason(
   library: RemoteProjectLibrary,
   projects: readonly RemoteProjectSummary[]
@@ -52,7 +45,10 @@ export function createCloudLibraryDeleteCommand({
   deleteLibrary: (id: string, revision: string) => Promise<void>
 }): Command {
   const deletableLibraries = () =>
-    libraries().filter((library) => canDeleteCloudLibrary(library, projects()))
+    libraries().filter(
+      (library) =>
+        getCloudLibraryDeleteDisabledReason(library, projects()) === undefined
+    )
   const libraryLabel = (id: unknown) => {
     const library = libraries().find((library) => library.id === id)
     return library
