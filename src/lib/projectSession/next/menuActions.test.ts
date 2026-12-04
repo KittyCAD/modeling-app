@@ -200,6 +200,9 @@ it('exports all unsaved project documents, preserves binary bytes, and excludes 
     editors.openEditor(join(root, 'parameters.kcl'), '// unsaved parameters')
   )
   requireValue(editors.openEditor('/other/private.kcl', '// private'))
+  requireValue(
+    editors.openEditor(join(root, 'draft.kcl'), '// new unsaved file')
+  )
   const archive = requireValue(
     await createSessionArchive(
       session,
@@ -219,7 +222,47 @@ it('exports all unsaved project documents, preserves binary bytes, and excludes 
   expect(await zip.file('My part/model.stl')?.async('uint8array')).toEqual(
     new Uint8Array([0, 128, 255])
   )
+  expect(await zip.file('My part/draft.kcl')?.async('string')).toBe(
+    '// new unsaved file'
+  )
   expect(Object.keys(zip.files).some((path) => path.includes('private'))).toBe(
     false
   )
+})
+
+it('preserves the original binary bytes after the file has been opened in a text editor', async () => {
+  const { root, session, editors } = await setup()
+  const bytes = new Uint8Array([0, 128, 255])
+  await files.writeFile(join(root, 'project.toml'), 'title = "My part"')
+  await files.writeFile(join(root, 'model.stl'), bytes)
+  requireValue(
+    editors.openEditor(join(root, 'model.stl'), new TextDecoder().decode(bytes))
+  )
+  const archive = requireValue(
+    await createSessionArchive(
+      session,
+      editors.editors.value,
+      files,
+      new Promise(() => {})
+    )
+  )
+  const zip = await JSZip.loadAsync(archive.contents)
+  expect(await zip.file('My part/model.stl')?.async('uint8array')).toEqual(
+    bytes
+  )
+})
+
+it('reports edits to a binary text projection instead of exporting corrupted bytes', async () => {
+  const { root, session, editors } = await setup()
+  await files.writeFile(join(root, 'project.toml'), 'title = "My part"')
+  await files.writeFile(join(root, 'model.stl'), new Uint8Array([0, 128, 255]))
+  requireValue(editors.openEditor(join(root, 'model.stl'), 'edited text'))
+  await expect(
+    createSessionArchive(
+      session,
+      editors.editors.value,
+      files,
+      new Promise(() => {})
+    )
+  ).rejects.toThrow('Cannot export text edits to non-UTF-8 file: model.stl')
 })

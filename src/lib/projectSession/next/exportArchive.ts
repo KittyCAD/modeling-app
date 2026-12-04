@@ -1,3 +1,4 @@
+import { isPathNotFoundError } from '@src/lib/desktop'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -18,22 +19,54 @@ export async function createSessionArchive(
   session.signal.throwIfAborted()
   const project = session.project.peek()
   const root = project.contents.path
-  const buffers = new Map<string, Uint8Array>()
+  const buffers = new Map<string, string>()
   for (const editor of editors) {
     const src = editor.src.peek()
     const relative = src && getRelativePathIfContained(root, src)
     if (relative)
-      buffers.set(
-        relative.replaceAll('\\', '/'),
-        new TextEncoder().encode(editor.contents.peek())
-      )
+      buffers.set(relative.replaceAll('\\', '/'), editor.contents.peek())
   }
-  const entries = new Map<string, Uint8Array>(buffers)
+  const entries = new Map<string, Uint8Array>()
+  const readEntry = async (path: string, relative: string) => {
+    const workingText = buffers.get(relative)
+    let bytes: Uint8Array
+    try {
+      bytes = await files.readFile(path)
+    } catch (error) {
+      if (workingText !== undefined && isPathNotFoundError(error))
+        return new TextEncoder().encode(workingText)
+      return Promise.reject(error)
+    }
+    // Code views decode every file as text. An untouched binary file must keep
+    // its original bytes, including bytes represented by replacement characters.
+    if (
+      workingText === undefined ||
+      workingText === new TextDecoder().decode(bytes)
+    )
+      return bytes
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      return Promise.reject(
+        new Error(`Cannot export text edits to non-UTF-8 file: ${relative}`)
+      )
+    }
+    return new TextEncoder().encode(workingText)
+  }
   await walkProjectFiles(files, root, async (path, relative) => {
     session.signal.throwIfAborted()
-    if (!entries.has(relative))
-      entries.set(relative, await files.readFile(path))
+    entries.set(relative, await readEntry(path, relative))
   })
+  // Include open working files absent from the walk, such as newly named
+  // buffers. Read existing ignored files too, so their bytes follow the same rule.
+  for (const relative of buffers.keys()) {
+    session.signal.throwIfAborted()
+    if (!entries.has(relative))
+      entries.set(
+        relative,
+        await readEntry(fsZds.join(root, relative), relative)
+      )
+  }
   session.signal.throwIfAborted()
   if (!entries.has(PROJECT_SETTINGS_FILE_NAME)) {
     const { getProjectTomlContents } = await import('@src/lib/projectToml')
