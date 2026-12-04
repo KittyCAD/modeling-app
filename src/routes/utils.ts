@@ -15,20 +15,36 @@ export {
 } from '@src/lib/appVersion'
 
 export function generateSignInUrl(callbackUrl?: string) {
-  const queryParamsNext =
-    typeof window !== 'undefined'
-      ? getRouterSearchFromRequestUrl(
-          window.location.href,
-          isDesktop()
-        ).replace(IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM, '')
-      : ''
+  const location = typeof window !== 'undefined' ? window.location : undefined
+  const pendingCallback =
+    location?.pathname === PATHS.SIGN_IN
+      ? new URLSearchParams(location.search).get('callbackUrl')
+      : null
+  const localCallback =
+    pendingCallback && URL.canParse(pendingCallback)
+      ? new URL(pendingCallback)
+      : undefined
+  const sameOriginCallback =
+    localCallback &&
+    localCallback.origin === location?.origin &&
+    localCallback.protocol === location.protocol
+      ? localCallback.href
+      : undefined
+  const queryParamsNext = location
+    ? getRouterSearchFromRequestUrl(location.href, isDesktop()).replace(
+        IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
+        ''
+      )
+    : ''
   const finalURL =
     callbackUrl ??
-    (typeof window !== 'undefined' &&
-      (window.location.origin + encodeURIComponent(queryParamsNext)).replace(
-        '?&',
-        '?'
-      ))
+    sameOriginCallback ??
+    (location
+      ? (location.origin + encodeURIComponent(queryParamsNext)).replace(
+          '?&',
+          '?'
+        )
+      : false)
 
   return withSiteBaseURL(
     `${PATHS.SIGN_IN}?callbackUrl=${encodeURIComponent(finalURL)}`

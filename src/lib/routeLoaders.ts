@@ -1,3 +1,4 @@
+import { readBrowserApiSubdomain } from '@src/env'
 import fsZds from '@src/lib/fs-zds'
 import { authService } from '@src/registry/contracts/auth'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -112,8 +113,13 @@ export const projectLoader =
         { signal: request.signal }
       )
       request.signal.throwIfAborted()
-      if (!isDesktop() && state.matches('loggedOut'))
+      if (!isDesktop() && state.matches('loggedOut')) {
+        if (readBrowserApiSubdomain()) {
+          const search = new URLSearchParams({ callbackUrl: request.url })
+          return redirect(`${PATHS.SIGN_IN}?${search}`)
+        }
         return redirect(generateSignInUrl(request.url))
+      }
     }
     const projectShellEnabled = await canOpenProjectShell(app, request.signal)
     const cloud = app.registry.required(cloudStorageService)

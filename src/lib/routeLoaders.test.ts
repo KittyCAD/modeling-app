@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -706,27 +707,36 @@ describe('cloud project loader', () => {
     }
   )
 
-  it('preserves the shared project URL when redirecting to sign-in', async () => {
-    const app = new App(App.getDefaultSystems())
-    vi.spyOn(app.registry, 'optional').mockReturnValueOnce({
-      actor: {
-        getSnapshot: () => ({
-          matches: (state: string) => state === 'loggedOut',
-        }),
-      },
-    })
-    const url =
-      'https://app.zoo.dev/project/remote-123?source=shared%2Blink%26notes'
-    const result = await projectLoader({ app })({
-      request: new Request(url),
-      params: { id: 'remote-123' },
-      context: undefined,
-      unstable_pattern: '/project/:id',
-    })
-    const location = new URL((result as Response).headers.get('Location')!, url)
-    expect(location.pathname).toBe(PATHS.SIGN_IN)
-    expect(location.searchParams.get('callbackUrl')).toBe(url)
-  })
+  it.each(['', 'api-typo'])(
+    'preserves the shared project URL during sign-in with API override %j',
+    async (subdomain) => {
+      vi.spyOn(
+        environmentModule,
+        'readBrowserApiSubdomain'
+      ).mockReturnValueOnce(subdomain)
+      const app = new App(App.getDefaultSystems())
+      vi.spyOn(app.registry, 'optional').mockReturnValueOnce({
+        actor: {
+          getSnapshot: () => ({
+            matches: (state: string) => state === 'loggedOut',
+          }),
+        },
+      })
+      const url =
+        'https://app.zoo.dev/project/remote-123?source=shared%2Blink%26notes'
+      const result = await projectLoader({ app })({
+        request: new Request(url),
+        params: { id: 'remote-123' },
+        context: undefined,
+        unstable_pattern: '/project/:id',
+      })
+      const redirectTo = (result as Response).headers.get('Location')!
+      const location = new URL(redirectTo, url)
+      expect(location.pathname).toBe(PATHS.SIGN_IN)
+      expect(location.searchParams.get('callbackUrl')).toBe(url)
+      expect(redirectTo.startsWith('/')).toBe(Boolean(subdomain))
+    }
+  )
 
   it('redirects to the existing cloud file route when the new shell is disabled', async () => {
     const app = new App(App.getDefaultSystems())

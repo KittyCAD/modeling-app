@@ -13,6 +13,8 @@ import {
   writeEnvironmentConfigurationToken,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
+  readEnvironmentConfigurationApiSubdomain,
+  writeEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationFile,
   readEnvironmentConfigurationToken,
   readEnvironmentFile,
@@ -695,6 +697,12 @@ describe('desktop utilities', () => {
         environment: ' development ',
       },
       {
+        setter: writeEnvironmentConfigurationApiSubdomain,
+        field: 'apiSubdomain',
+        value: 'value',
+        environment: ' development ',
+      },
+      {
         setter: writeEnvironmentConfigurationZookeeperWebSocketUrl,
         field: 'zookeeperWebSocketUrl',
         value: 'value',
@@ -704,6 +712,7 @@ describe('desktop utilities', () => {
     const original = {
       domain: 'existing-domain',
       token: 'old-token',
+      apiSubdomain: 'api-pr-3072',
       kittycadWebSocketUrl: 'old-engine',
       zookeeperWebSocketUrl: 'old-zookeeper',
     }
@@ -791,6 +800,40 @@ describe('desktop utilities', () => {
         'production'
       )
       // mock clean up
+      mockElectron.packageJson.name = ''
+      expect(actual).toBe(expected)
+    })
+  })
+
+  describe('readEnvironmentConfigurationApiSubdomain', () => {
+    it('should return the empty string when no API override is set', async () => {
+      const expected = ''
+      const actual = await readEnvironmentConfigurationApiSubdomain(
+        testFileOperations,
+        'dev.zoo.dev'
+      )
+      expect(actual).toBe(expected)
+    })
+
+    it.each([
+      ['api-pr-3072', 'api-pr-3072'],
+      [' https://API-PR-3072.dev.zoo.dev/ ', 'api-pr-3072'],
+      ['api/path', ''],
+      [42, ''],
+    ])('validates the stored API override %s', async (value, expected) => {
+      mockElectron.exists.mockImplementation(() => true)
+      mockElectron.readFile.mockImplementation(() => {
+        return JSON.stringify({
+          token: '',
+          domain: 'dev.zoo.dev',
+          apiSubdomain: value,
+        })
+      })
+      mockElectron.packageJson.name = 'zoo-modeling-app'
+      const actual = await readEnvironmentConfigurationApiSubdomain(
+        testFileOperations,
+        'dev.zoo.dev'
+      )
       mockElectron.packageJson.name = ''
       expect(actual).toBe(expected)
     })
