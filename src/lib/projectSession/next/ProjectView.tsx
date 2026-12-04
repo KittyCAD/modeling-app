@@ -4,7 +4,6 @@ import {
 } from '@src/registry/contracts/statusBar'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
-import { useInternetStatusItem } from '@src/components/InternetStatusIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
@@ -52,7 +51,6 @@ export function ProjectView({
 }) {
   useSignals()
   const { registry, commands } = useApp()
-  const internetStatus = useInternetStatusItem()
   useEffect(() => {
     void window.electron?.createEditorPageMenu?.().catch(reportRejection)
   }, [])
@@ -102,7 +100,6 @@ export function ProjectView({
       </main>
       <StatusBar
         globalItems={[
-          internetStatus,
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
             autoUpdateReady: autoUpdateReadySignal.value,
