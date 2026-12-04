@@ -1049,6 +1049,21 @@ export function getArtifactFromRange(
   return firstCandidate
 }
 
+// The annotations a gdt call made, such as one per face, unless deleted since.
+export function getGdtAnnotationsFromRange(
+  range: SourceRange,
+  artifactGraph: ArtifactGraph
+): Artifact[] {
+  return [...artifactGraph.values()].filter(
+    (artifact) =>
+      artifact.type === 'gdtAnnotation' &&
+      !artifact.consumed &&
+      artifact.codeRef.range[0] === range[0] &&
+      artifact.codeRef.range[1] === range[1] &&
+      artifact.codeRef.range[2] === range[2]
+  )
+}
+
 export function getFaceCodeRef(
   artifact: Artifact | Plane | Wall | Cap
 ): CodeRef | null {

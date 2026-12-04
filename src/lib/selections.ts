@@ -2930,6 +2930,16 @@ function getBestCandidates(
     return [sketchBlock]
   }
 
+  // A gdt call can make several annotations, such as one per face, and a
+  // frame plane that would otherwise be picked below.
+  const overlappingAnnotations = entries.filter(
+    (entry) =>
+      entry.artifact.type === 'gdtAnnotation' && !entry.artifact.consumed
+  )
+  if (overlappingAnnotations.length) {
+    return overlappingAnnotations
+  }
+
   for (const entry of entries) {
     // Handle paths and their solid2d references
     if (entry.artifact.type === 'path') {

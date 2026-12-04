@@ -12,6 +12,7 @@ import {
   codeRefFromRange,
   getArtifactFromRange,
   getArtifactsMatchingPathToNode,
+  getGdtAnnotationsFromRange,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import {
@@ -179,6 +180,31 @@ export function sendSelectionEvent(input: {
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),
     input.kclManager.ast
   )
+  // Selecting a gdt call selects every annotation it made.
+  const annotations =
+    artifact?.type === 'gdtAnnotation'
+      ? getGdtAnnotationsFromRange(
+          input.sourceRange,
+          input.kclManager.artifactGraph
+        )
+      : []
+  if (annotations.length) {
+    input.modelingSend({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: annotations.map((annotation) => ({
+            entityRef: { type: 'annotation', annotation_id: annotation.id },
+            codeRef,
+          })),
+          otherSelections: [],
+        },
+        scrollIntoView: true,
+      },
+    })
+    return
+  }
   let entityRef = artifact
     ? artifactToEntityRef(
         artifact.type,
