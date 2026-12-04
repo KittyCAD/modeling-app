@@ -85,17 +85,16 @@ describe('keymap extension', () => {
     const registry = await createRegistryWithKeymapItems([], {
       extraItems: [commandSystem, editorsExtension],
     })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const editors = registry.required(editorsService)
     const keymap = registry.required(keymapService)
-    const press = (key: string, mod = true, altKey = false) =>
+    const press = (key: string, altKey = false) =>
       document.activeElement?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key,
           code: `Key${key.toUpperCase()}`,
           altKey,
-          ctrlKey: mod && !/mac/i.test(navigator.platform),
-          metaKey: mod && /mac/i.test(navigator.platform),
+          ctrlKey: !/mac/i.test(navigator.platform),
+          metaKey: /mac/i.test(navigator.platform),
           bubbles: true,
           cancelable: true,
         })
@@ -113,10 +112,8 @@ describe('keymap extension', () => {
       expect(editors.editors.value).toEqual([editor])
 
       press('k')
-      expect(keymap.partialMatch.value).toBe(true)
-      expect(palette).not.toHaveBeenCalled()
-      vi.runOnlyPendingTimers()
       expect(palette).toHaveBeenCalledOnce()
+      expect(keymap.partialMatch.value).toBe(false)
       expect(editors.views.value).toEqual([second])
 
       const third = requireSuccess(editors.createView(editor))
@@ -126,25 +123,22 @@ describe('keymap extension', () => {
       await keymap.addUserBinding({
         command: 'zds.editors.close-view',
         when: [OPEN_EDITOR_VIEWS_SCOPE],
-        keystrokes: ['mod+alt+w'],
+        keystrokes: ['mod+alt+j'],
       })
       press('w')
       expect(editors.views.value).toEqual([second, third])
-      press('w', true, true)
+      press('j', true)
       expect(editors.views.value).toEqual([second])
 
       requireSuccess(editors.createView(editor))
-      press('k')
-      press('w', false)
+      press('w', true)
       expect(editors.views.value).toEqual([])
       expect(editors.editors.value).toEqual([])
-      vi.runOnlyPendingTimers()
       expect(palette).toHaveBeenCalledOnce()
 
       press('k')
       expect(palette).toHaveBeenCalledTimes(2)
     } finally {
-      vi.useRealTimers()
       await registry.dispose()
     }
   })

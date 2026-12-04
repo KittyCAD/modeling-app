@@ -108,7 +108,7 @@ export function editorCloseCommands(editors: EditorsService) {
       id: 'zds.editors.close-all-views',
       label: 'Close all editor views',
       description: 'Close all open editor tabs.',
-      keystrokes: ['mod+k', 'w'],
+      keystrokes: ['mod+alt+w'],
       disabled: false,
       run: () =>
         batch(() => {
