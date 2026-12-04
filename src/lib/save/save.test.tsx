@@ -155,6 +155,7 @@ describe('contributed editor saving', () => {
     const command = registry
       .get(commandsFacet)
       .find(({ id }) => id === SAVE_EDITOR_COMMAND.id)
+    expect(command?.hideFromSearch).toBe(true)
     await command?.onSubmit()
     await vi.waitFor(() =>
       expect(writeFile).toHaveBeenCalledExactlyOnceWith(

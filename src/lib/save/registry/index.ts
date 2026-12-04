@@ -126,6 +126,7 @@ const extension = factory({
         }),
         provideCommand({
           ...RENAME_EDITOR_COMMAND,
+          hideFromSearch: true,
           displayName: 'Rename editor',
           description: 'Rename the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
@@ -138,6 +139,7 @@ const extension = factory({
         }),
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
+          hideFromSearch: true,
           displayName: 'Save editor',
           description: 'Save the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
