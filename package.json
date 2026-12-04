@@ -158,7 +158,8 @@
     "test:e2e:web:webkit": "cross-env TARGET=web NODE_ENV=development PLAYWRIGHT_WEBKIT_PERSISTENT_CONTEXT=1 playwright test --config=playwright.config.ts --project=webkit --workers=1 --grep \"(?=.*@web)(?=.*@browsers)\"",
     "test:e2e:desktop": "cross-env TARGET=desktop playwright test --config=playwright.electron.config.ts --grep=@desktop",
     "test:e2e:desktop:local": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\"",
-    "test:e2e:desktop:local-engine": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"@skipLocalEngine\" --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\""
+    "test:e2e:desktop:local-engine": "cross-env TARGET=desktop npm run tronb:vite:dev && playwright test --config=playwright.electron.config.ts --grep=@desktop --grep-invert=\"@skipLocalEngine\" --grep-invert=\"$(curl --silent https://https://test-analysis-bot.corp.zoo.dev/projects/KittyCAD/modeling-app/tests/disabled/regex)\"",
+    "test:deployment-pinning": "node --test e2e/deployment-pinning/urls.test.mjs && playwright test --config=e2e/deployment-pinning/playwright.config.ts --project=chromium"
   },
   "browserslist": {
     "production": [
@@ -176,6 +177,7 @@
     "tar": "^7.5.19"
   },
   "devDependencies": {
+    "@ampproject/remapping": "^2.3.0",
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
     "@babel/preset-env": "^8.0.6",
     "@babel/preset-react": "^7.29.7",
@@ -233,12 +235,14 @@
     "happy-dom": "^21.0.4",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
+    "magic-string": "^0.30.21",
     "msw": "^2.14.6",
     "node-fetch": "^3.3.2",
     "openapi-typescript": "^7.13.0",
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
     "postcss": "^8.5.28",
+    "postcss-value-parser": "^4.2.0",
     "setimmediate": "^1.0.5",
     "tailwindcss": "^3.4.17",
     "ts-node": "^10.0.0",
