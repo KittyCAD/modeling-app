@@ -1,9 +1,6 @@
 import type { Command } from '@src/lib/commandTypes'
 import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
-import {
-  createProjectLibraryArgument,
-  type CreateProjectLibraryTarget,
-} from '@src/lib/homeProjects/commands'
+import type { CreateProjectLibraryTarget } from '@src/lib/homeProjects/commands'
 import {
   canImportProjectToLibrary,
   IMPORT_PROJECT_COMMAND,
@@ -37,24 +34,8 @@ export function createImportProjectCommand({
       canImportProjectToLibrary(library, canImportToCloud)
     )
   }
-  const defaultLibraryId = () => {
-    const options = targets()
-    const current = currentLibraryId?.()
-    return (
-      (options.find(({ library }) => library.id === current) ?? options[0])
-        ?.library.id ?? ''
-    )
-  }
-  const libraryArgument = createProjectLibraryArgument(
-    () =>
-      targets().map(({ library }) => ({
-        name: library.commandLabel ?? library.title,
-        value: library.id,
-      })),
-    defaultLibraryId
-  )
   const libraryLabel = (libraryId: string | undefined) => {
-    const library = targets().find(
+    const library = getTargets().find(
       ({ library }) => library.id === libraryId
     )?.library
     return library?.commandLabel ?? library?.title ?? 'Library'
@@ -78,8 +59,23 @@ export function createImportProjectCommand({
         valueSummary: (source) => source?.name ?? '',
       },
       libraryId: {
-        ...libraryArgument,
+        displayName: 'Library',
+        inputType: 'options',
         required: false,
+        prepopulate: true,
+        hidden: () => targets().length <= 1,
+        options: () =>
+          targets().map(({ library }) => ({
+            name: library.commandLabel ?? library.title,
+            value: library.id,
+          })),
+        get defaultValue() {
+          const options = targets()
+          const current = currentLibraryId?.()
+          return (
+            options.find(({ library }) => library.id === current) ?? options[0]
+          )?.library.id
+        },
         valueSummary: libraryLabel,
       },
     },
@@ -88,7 +84,7 @@ export function createImportProjectCommand({
       const libraryId =
         typeof argumentsToSubmit.libraryId === 'string'
           ? argumentsToSubmit.libraryId
-          : defaultLibraryId()
+          : undefined
       return `Import "${source?.name ?? 'project'}" into "${libraryLabel(libraryId)}"?`
     },
     onSubmit: async (data) => {

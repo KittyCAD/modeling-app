@@ -138,7 +138,7 @@ test('reviews a dropped project ZIP before importing to the specified cloud libr
   }
 })
 
-test('imports into a directory library offline without a cloud account', async () => {
+test('keeps the reviewed directory library when the app reconnects', async () => {
   const platform = vi
     .spyOn(navigator, 'userAgent', 'get')
     .mockReturnValue('Electron')
@@ -149,12 +149,20 @@ test('imports into a directory library offline without a cloud account', async (
     title: 'Local Projects',
     path: '/local',
   }
+  const cloud = {
+    id: 'personal',
+    type: 'cloud',
+    title: 'Personal Cloud',
+    path: '/personal',
+  }
   const createProject = vi.fn(async () => undefined)
   const command = createImportProjectCommand({
-    cloudAccount: () => undefined,
-    getTargets: () => [
-      { library: local, createProject: { run: createProject } },
-    ],
+    cloudAccount: () => 'account',
+    getTargets: () =>
+      [cloud, local].map((library) => ({
+        library,
+        createProject: { run: createProject },
+      })),
   })
   const actor = createActor(commandBarMachine, {
     input: {
@@ -184,8 +192,13 @@ test('imports into a directory library offline without a cloud account', async (
     await vi.waitFor(() =>
       expect(actor.getSnapshot().matches('Review')).toBe(true)
     )
-    const { argumentsToSubmit } = actor.getSnapshot().context
-    actor.send({ type: 'Submit command', output: { argumentsToSubmit } })
+    const context = actor.getSnapshot().context
+    expect(context.argumentsToSubmit.libraryId).toBe(local.id)
+    online.mockReturnValue(true)
+    actor.send({
+      type: 'Submit command',
+      output: { argumentsToSubmit: context.argumentsToSubmit },
+    })
     await vi.waitFor(() =>
       expect(createProject).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({

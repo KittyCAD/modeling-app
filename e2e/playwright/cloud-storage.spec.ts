@@ -24,18 +24,19 @@ import { decode } from '@msgpack/msgpack'
 const projectId = '12902000-0000-4000-8000-000000000091'
 
 test(
-  'opens Import project from the cloud library header context menu',
+  'imports a dropped folder into the cloud library shown on Home',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)
-    await mockCloudStorage(context)
+    const remote = await mockCloudStorage(context)
+    const libraryId = '12902000-0000-4000-8000-000000000092'
     await context.route('**/user/project-libraries**', (route) =>
       route.fulfill({
         json: {
           items: [
             {
-              id: '12902000-0000-4000-8000-000000000092',
+              id: libraryId,
               name: 'Shared Designs',
               source: 'zds',
             },
@@ -55,30 +56,88 @@ test(
         .getByRole('button', { name: /Import project$/ })
     ).toBeVisible()
 
-    const importProject = page
-      .getByRole('dialog')
-      .getByRole('button', { name: /Import project$/ })
-    await page
-      .getByTestId('project-library-link')
-      .filter({ hasText: 'Personal Cloud' })
-      .click({ button: 'right' })
-    await expect(importProject).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Delete library' })
-    ).toHaveCount(0)
-    await page.keyboard.press('Escape')
-
     await page
       .getByRole('link', { name: 'Open Shared Designs library' })
       .click()
     await page
       .getByRole('heading', { name: 'Shared Designs' })
       .click({ button: 'right' })
-    await importProject.click()
-    await expect(page.getByTestId('command-name')).toHaveText('Import project')
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Import project' })
+      .click()
     await expect(
       page.getByTestId('header-arg-value').filter({ hasText: 'Shared Designs' })
     ).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    const dataTransfer = await page.evaluateHandle(() => {
+      const name = 'Dropped Bracket'
+      const fullPath = `/${name}`
+      const fileEntry = (name: string, file: File) => ({
+        name,
+        fullPath: `${fullPath}/${name}`,
+        isFile: true,
+        file: (resolve: (file: File) => void) => resolve(file),
+      })
+      const ignored = new File([], 'ignored.tmp')
+      const entries = [
+        fileEntry('project.toml', new File([], 'project.toml')),
+        fileEntry(
+          'main.kcl',
+          new File(['@settings(kclVersion = 3.0)\n'], 'main.kcl')
+        ),
+        fileEntry('.gitignore', new File(['*.tmp\n'], '.gitignore')),
+        ...Array.from({ length: 10_001 }, (_, i) =>
+          fileEntry(`${i}.tmp`, ignored)
+        ),
+      ]
+      const data = new DataTransfer()
+      data.items.add(new File([], name))
+      const directory = {
+        name,
+        fullPath,
+        isDirectory: true,
+        createReader: () => {
+          let offset = 0
+          return {
+            readEntries: (resolve: (batch: typeof entries) => void) => {
+              const batch = entries.slice(offset, offset + 100)
+              offset += batch.length
+              resolve(batch)
+            },
+          }
+        },
+      }
+      Object.defineProperty(data, 'items', {
+        value: [{ kind: 'file', webkitGetAsEntry: () => directory }],
+      })
+      return data
+    })
+    try {
+      await page
+        .getByTestId('home-section')
+        .dispatchEvent('drop', { dataTransfer })
+    } finally {
+      await dataTransfer.dispose()
+    }
+    await expect(
+      page.getByText(
+        'Import "Dropped Bracket" into "Shared Designs (Personal)"?'
+      )
+    ).toBeVisible()
+    expect(remote.creates).toHaveLength(0)
+    await page.getByTestId('command-bar-submit').click()
+    await expect
+      .poll(() => remote.creates)
+      .toMatchObject([
+        { title: 'Dropped Bracket', metadata: { library_id: libraryId } },
+      ])
+    expect(Object.keys(remote.creates[0].files).sort()).toEqual([
+      '.gitignore',
+      'main.kcl',
+      'project.toml',
+    ])
   }
 )
 

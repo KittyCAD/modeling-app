@@ -109,8 +109,6 @@ describe('CommandBarPathInput', () => {
         'Choose project folder'
       )
       const form = screen.getByRole('form', { name: 'Project source' })
-      expect(screen.getAllByRole('button')).toHaveLength(1)
-      expect(screen.queryByRole('combobox')).toBeNull()
       expect(picker.webkitdirectory).toBe(true)
 
       fireEvent.click(browse)

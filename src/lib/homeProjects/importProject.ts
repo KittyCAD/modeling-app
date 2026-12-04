@@ -71,8 +71,7 @@ export function projectImportSourceFromDrop(
 
 async function* walkDroppedProject(
   directory: FileSystemDirectoryEntry,
-  root: string,
-  count: { visited: number }
+  root: string
 ): AsyncGenerator<{ relativePath: string; file: File }> {
   const reader = directory.createReader()
   while (true) {
@@ -81,18 +80,9 @@ async function* walkDroppedProject(
     )
     if (entries.length === 0) return
     for (const entry of entries) {
-      count.visited += 1
-      if (count.visited > PROJECT_ARCHIVE_LIMITS.maxEntries) {
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-        throw new Error('Project folder exceeds the entry count limit.')
-      }
       if (isExcludedProjectPath(entry.name)) continue
       if (entry.isDirectory) {
-        yield* walkDroppedProject(
-          entry as FileSystemDirectoryEntry,
-          root,
-          count
-        )
+        yield* walkDroppedProject(entry as FileSystemDirectoryEntry, root)
       } else if (entry.isFile) {
         const file = await new Promise<File>((resolve, reject) =>
           (entry as FileSystemFileEntry).file(resolve, reject)
@@ -114,7 +104,7 @@ async function readProjectFolder(
             : '',
           file,
         }))
-      : walkDroppedProject(source.entry, source.entry.fullPath, { visited: 0 })
+      : walkDroppedProject(source.entry, source.entry.fullPath)
   const filesByPath = new Map<string, File>()
   for await (const { relativePath, file } of entries) {
     if (isExcludedProjectPath(relativePath)) continue

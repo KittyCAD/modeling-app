@@ -15,7 +15,6 @@ import {
   EXPORT_PROJECT_ARCHIVE_COMMAND,
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getProjectRelativeFilePath, PATHS } from '@src/lib/paths'
@@ -328,17 +327,6 @@ function ProjectMenuPopover({
             },
           ]
         }),
-        {
-          id: 'import-project',
-          Element: 'button' as const,
-          children: (
-            <span className={projectMenuItemLabelClassName}>
-              Import project
-            </span>
-          ),
-          disabled: !findCommand(IMPORT_PROJECT_COMMAND),
-          onClick: () => selectCommand(commands, IMPORT_PROJECT_COMMAND),
-        },
         {
           id: 'importFile',
           Element: 'button' as const,
