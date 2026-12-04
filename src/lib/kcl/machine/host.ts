@@ -286,7 +286,6 @@ export async function openMachineModelingOwner(
           getDefaultDescription: modelingStdLibCommandSummary,
           scopes: [MODE_MODELING_COMMAND_SCOPE],
           forceDisable:
-            context.editor.readOnly.value ||
             context.sourceRunning.value ||
             model.isExecutingSignal.value ||
             !scene.isConnected(),
@@ -295,7 +294,15 @@ export async function openMachineModelingOwner(
             false
           ),
         }),
-      ]
+      ].map((command) =>
+        context.editor.readOnly.value &&
+        !(
+          command.groupId === 'modeling' &&
+          (command.name === 'Export' || command.name === 'Make')
+        )
+          ? { ...command, disabled: true }
+          : command
+      )
     })
     const commandScope = computed(
       () =>
@@ -309,7 +316,9 @@ export async function openMachineModelingOwner(
     })
     const releaseMenuTarget = deps.registerMenuTarget?.({
       projectRoot: deps.projectPath.peek(),
-      source: context.editor.src.peek(),
+      get source() {
+        return context.editor.src.value
+      },
       commands: computed(() =>
         commandDefinitions.value
           .filter(
@@ -542,14 +551,21 @@ export function createMachineModelingHost(
       .catch(reportRejection)
     await ownerCleanupQueue
   }
+  let observedReadOnly = getContext().editor.readOnly.peek()
   const stop = effect(() => {
     const context = getContext()
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
-    if (shutdownStarted || !scene || readOnly) {
+    if (shutdownStarted || !scene) {
       void close().catch(reportRejection)
       return
+    }
+    // Permission changes still retire an active sketch/dialog. Reopen an idle
+    // owner so read-only views retain Export/Make without accepting edit commands.
+    if (readOnly !== observedReadOnly) {
+      observedReadOnly = readOnly
+      void close().catch(reportRejection)
     }
     // A failed machine operation invalidates geometry picks, but its manager and
     // commands must remain available for recovery. Full runtime execution retires
