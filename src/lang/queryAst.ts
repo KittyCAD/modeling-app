@@ -2359,19 +2359,6 @@ export function isEnginePrimitiveSelection(
   )
 }
 
-export function getEdgeSelections(
-  selections: Selections
-): Array<Selection | EnginePrimitiveSelection> {
-  return [
-    ...selections.graphSelections,
-    ...selections.otherSelections.filter(
-      (selection): selection is EnginePrimitiveSelection =>
-        isEnginePrimitiveSelection(selection) &&
-        selection.primitiveType === 'edge'
-    ),
-  ]
-}
-
 export function getSelectedPlaneAsNode(
   selection: Selections,
   variables: VariableMap,

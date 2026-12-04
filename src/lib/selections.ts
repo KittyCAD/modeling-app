@@ -571,7 +571,7 @@ async function createFaceApiReferenceExpr({
       primitiveSelection.graphSelection?.codeRef,
       undefined,
       undefined,
-      { requireAllFaces: true, allowAstEdits: false }
+      { requireEveryFace: true }
     )
   } catch {
     return null

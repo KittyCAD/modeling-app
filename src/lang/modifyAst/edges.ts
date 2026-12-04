@@ -28,7 +28,6 @@ import {
 } from '@src/lang/modifyAst/tagManagement'
 import {
   artifactToEntityRef,
-  getEdgeSelections,
   getNodeFromPath,
   getRegionSketchTagExprFromSourceSurface,
   getRegionTagExprFromSegmentId,
@@ -736,8 +735,8 @@ export function entityReferenceToEdgeRefPayload(
  * @param originalEdgeSelection - Optional original edge selection for Solid2D edge handling
  * @param fallbackCodeRef - Optional code location used when originalEdgeSelection is not available. Accepts either CodeRef: the wasm one carries nodePath, and the app one only needs range and pathToNode.
  * @param tagsBaseExpr - When original tags were referenced as base.tags.x (e.g. bs.tags.edge7), pass the base expr so we emit sideFaces = [base.tags.edge6, base.tags.edge7]
- * @param options.requireAllFaces - Retain every disambiguating face. Fillet/chamfer may leave this off to select multiple matching edges.
- * @param options.allowAstEdits - Set false for the popover copy path, which must leave the file unchanged.
+ * @param options.requireEveryFace - Include every side and end face without editing the file by default.
+ * @param options.allowAstEdits - Allow tagging when requiring every face.
  */
 export function createEdgeRefObjectExpression(
   payload: FilletEdgeRefPayload,
@@ -750,7 +749,7 @@ export function createEdgeRefObjectExpression(
   owningBodyExpr?: Expr | null,
   options?: {
     allowAstEdits?: boolean
-    requireAllFaces?: boolean
+    requireEveryFace?: boolean
     reservedNames?: ReadonlySet<string>
   }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
@@ -758,7 +757,8 @@ export function createEdgeRefObjectExpression(
   // Solid2D tagging mutates its AST argument. The popover path must not tag
   // the live program, so every helper below runs on a clone. Codemod callers
   // still receive the AST they passed in.
-  const allowAstEdits = options?.allowAstEdits !== false
+  const allowAstEdits =
+    !options?.requireEveryFace || options.allowAstEdits === true
   let currentAst = allowAstEdits ? ast : structuredClone(ast)
   const effectiveTagsBaseExpr =
     tagsBaseExpr && tagsBaseMatchesOwningBody(tagsBaseExpr, owningBodyExpr)
@@ -1070,19 +1070,21 @@ export function createEdgeRefObjectExpression(
     properties.index = createLiteral(payload.index, wasmInstance)
   }
 
-  if (options?.requireAllFaces) {
+  if (options?.requireEveryFace) {
     const endFaceCount = payload.end_faces?.length ?? 0
     if (
       sideFaceExprs.length !== payload.side_faces.length ||
       endFaceExprs.length !== endFaceCount
     ) {
       return new Error(
-        'Not every face in the edge reference could be expressed'
+        allowAstEdits
+          ? 'Not every face in the edge reference could be expressed'
+          : 'Not every face in the edge reference could be expressed without editing the file'
       )
     }
-  }
-  if (!allowAstEdits && !programTextEqual(ast, currentAst, wasmInstance)) {
-    return new Error('Edge reference would edit the file')
+    if (!allowAstEdits && !programTextEqual(ast, currentAst, wasmInstance)) {
+      return new Error('Edge reference would edit the file')
+    }
   }
 
   // Create object expression (KCL object literal)
@@ -2959,6 +2961,17 @@ type BodySelectionData = {
   solidsExpr: Expr | null
   tagsExpr: Expr
   pathIfPipe?: PathToNode
+}
+
+export function getEdgeSelections(edges: Selections): EdgeSelectionForExpr[] {
+  return [
+    ...edges.graphSelections,
+    ...edges.otherSelections.filter(
+      (selection): selection is EnginePrimitiveSelection =>
+        isEnginePrimitiveSelection(selection) &&
+        selection.primitiveType === 'edge'
+    ),
+  ]
 }
 
 // Utility functions
