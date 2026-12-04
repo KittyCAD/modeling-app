@@ -17,7 +17,8 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 async function waitForCodeView(
   editors: EditorsService,
   instance: EditorViewInstance,
-  signal: AbortSignal
+  signal: AbortSignal,
+  docked: boolean
 ) {
   const ready = Promise.withResolvers<EditorView | undefined>()
   const cancel = () => ready.resolve(undefined)
@@ -28,7 +29,9 @@ async function waitForCodeView(
     if (view) ready.resolve(view)
     else if (
       !editors.views.value.includes(instance) ||
-      editors.viewState(instance).value.selected?.id !== 'editors.code'
+      (docked
+        ? !editors.docked?.value
+        : editors.viewState(instance).value.selected?.id !== 'editors.code')
     )
       cancel()
   })
@@ -94,21 +97,31 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
+      const docked = editors.docked?.peek() ?? false
       const instance =
         editors.views
           .peek()
           .find(
             (view) =>
               view.editor === target &&
-              editors.viewState(view).peek().selected?.id === 'editors.code'
+              (docked ||
+                editors.viewState(view).peek().selected?.id === 'editors.code')
           ) ?? editors.createView(target, 'editors.code')
       if (isErr(instance)) {
         trap(instance)
         return
       }
       if (request.signal.aborted) return
-      editors.revealView(instance.id)
-      const code = await waitForCodeView(editors, instance, request.signal)
+      if (docked) {
+        editors.bindMode?.(instance, 'editors.code')
+        editors.revealView(instance.id, 'editors.code')
+      } else editors.revealView(instance.id)
+      const code = await waitForCodeView(
+        editors,
+        instance,
+        request.signal,
+        docked
+      )
       if (!code || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(

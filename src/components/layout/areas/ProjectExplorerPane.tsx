@@ -1,10 +1,9 @@
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
-import { FileExplorerHeaderActions } from '@src/components/Explorer/FileExplorerHeaderActions'
+import { FilesPane } from '@src/components/Explorer/FilesPane'
 import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
 import type { FileExplorerEntry } from '@src/components/Explorer/utils'
 import { getProjectExplorerProjectWithPlaceholders } from '@src/components/layout/areas/ProjectExplorerPane.utils'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import {
   clearActiveTextFile,
@@ -60,11 +59,6 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
     }
     setTheProject(duplicated)
   }, [file, projects, project])
-
-  const [createFilePressed, setCreateFilePressed] = useState<number>(0)
-  const [createFolderPressed, setCreateFolderPressed] = useState<number>(0)
-  const [refreshExplorerPressed, setRefresFolderPressed] = useState<number>(0)
-  const [collapsePressed, setCollapsedPressed] = useState<number>(0)
 
   const openCodeEditorPaneIfClosed = useCallback(() => {
     layout.openPane(DefaultLayoutPaneID.Code)
@@ -139,59 +133,31 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   )
 
   return (
-    <LayoutPanel
-      title={props.layout.label}
-      onClose={props.onClose}
-      id={`${props.layout.id}-pane`}
-      className="border-none"
-    >
-      <LayoutPanelHeader
-        id={props.layout.id}
-        icon="folder"
-        title={props.layout.label}
-        Menu={
-          <FileExplorerHeaderActions
-            readOnly={readOnly}
-            onCreateFile={() => {
-              setCreateFilePressed(performance.now())
-            }}
-            onCreateFolder={() => {
-              setCreateFolderPressed(performance.now())
-            }}
-            onRefreshExplorer={() => {
-              setRefresFolderPressed(performance.now())
-            }}
-            onCollapseExplorer={() => {
-              setCollapsedPressed(performance.now())
-            }}
-            onDownloadProject={project ? downloadProjectZip : undefined}
-          />
-        }
-        onClose={props.onClose}
-      />
-      {theProject && file ? (
-        <div className={'w-full h-full flex flex-col'}>
-          <ProjectExplorer
-            wasmInstance={wasmInstance}
-            project={theProject}
-            file={file}
-            createFilePressed={createFilePressed}
-            createFolderPressed={createFolderPressed}
-            refreshExplorerPressed={refreshExplorerPressed}
-            collapsePressed={collapsePressed}
-            onRowClicked={onRowClicked}
-            onRowDoubleClicked={onRowDoubleClicked}
-            onRowEnter={onRowClicked}
-            canNavigate={true}
-            readOnly={readOnly}
-            overrideApplicationProjectDirectory={
-              app.projectLibraries.projectDirectoryPath
-            }
-          />
-        </div>
-      ) : (
-        <div />
-      )}
-    </LayoutPanel>
+    <FilesPane
+      {...props}
+      readOnly={readOnly}
+      downloadProject={project ? downloadProjectZip : undefined}
+      renderTree={(requests) =>
+        theProject &&
+        file && (
+          <div className="flex h-full w-full flex-col">
+            <ProjectExplorer
+              {...requests}
+              wasmInstance={wasmInstance}
+              project={theProject}
+              file={file}
+              onRowClicked={onRowClicked}
+              onRowDoubleClicked={onRowDoubleClicked}
+              onRowEnter={onRowClicked}
+              canNavigate
+              readOnly={readOnly}
+              overrideApplicationProjectDirectory={
+                app.projectLibraries.projectDirectoryPath
+              }
+            />
+          </div>
+        )
+      }
+    />
   )
 }

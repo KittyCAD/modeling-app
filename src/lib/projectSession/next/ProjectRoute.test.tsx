@@ -1,3 +1,5 @@
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { settingsService } from '@src/registry/contracts/settings'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
@@ -139,6 +141,7 @@ describe('project screen', () => {
     services = new Registry()
     await services.configure([
       editorsExtension,
+      provide(settingsService, createTestSettings()),
       appHeaderExtension,
       appLogoExtension,
       settingsStatusBarItem,
@@ -394,7 +397,7 @@ describe('project screen', () => {
       }
     }
   )
-  it('shows update progress and offers a restart when the desktop update is ready', () => {
+  it('shows update progress and offers a restart when the desktop update is ready', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     const original = window.electron
     const appRestart = vi.fn()
@@ -429,12 +432,12 @@ describe('project screen', () => {
       act(() => {
         autoUpdateReadySignal.value = { version: '1.2.3' }
       })
-      expect(screen.queryByText('Update 50%')).not.toBeInTheDocument()
       fireEvent.click(
-        screen.getByRole('button', {
+        await screen.findByRole('button', {
           name: 'Restart to update to v1.2.3',
         })
       )
+      expect(screen.queryByText('Update 50%')).not.toBeInTheDocument()
       expect(appRestart).toHaveBeenCalledOnce()
     } finally {
       window.electron = original
@@ -613,7 +616,7 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
-  it('launches the open-editor command and preserves buffers when the workspace remounts', async () => {
+  it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {
     const project = createSession('Bracket', [
       {
         name: 'main.kcl',
@@ -629,18 +632,10 @@ describe('project screen', () => {
         <ProjectView settingsBasePath="/project/fixture" session={session} />
       </MemoryRouter>
     )
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Open editor',
-      })
-    )
-    expect(commands.send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: {
-        name: OPEN_EDITOR_COMMAND.name,
-        groupId: OPEN_EDITOR_COMMAND.groupId,
-      },
-    })
+    expect(
+      screen.getByRole('switch', { name: /project files/i })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
     const command = services
       .get(commandsFacet)
       .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)!
@@ -652,12 +647,7 @@ describe('project screen', () => {
     const editor = services.required(editorsService).editors.value[0]
     expect(editor.contents.value).toBe('loaded contents')
     expect(readFile).toHaveBeenCalledWith('/projects/Bracket/main.kcl')
-    expect(
-      screen.getByRole('tab', {
-        name: 'main.kcl',
-      })
-    ).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tabpanel')).toContainElement(
+    expect(screen.getByRole('main', { name: 'Editor views' })).toContainElement(
       codeSurface(services.required(editorsService), editor).dom
     )
     const destroy = vi.spyOn(
@@ -671,7 +661,7 @@ describe('project screen', () => {
         <ProjectView settingsBasePath="/project/fixture" session={session} />
       </MemoryRouter>
     )
-    expect(screen.getByRole('tabpanel')).toContainElement(
+    expect(screen.getByRole('main', { name: 'Editor views' })).toContainElement(
       codeSurface(services.required(editorsService), editor).dom
     )
   })

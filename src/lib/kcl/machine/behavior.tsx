@@ -31,6 +31,18 @@ const ModelingNamedViewsPanel = lazy(() =>
     })
   )
 )
+const BodiesContents = lazy(() =>
+  import('@src/lib/featureTree/BodiesPane').then(({ BodiesContents }) => ({
+    default: BodiesContents,
+  }))
+)
+const ModelingZookeeper = lazy(() =>
+  import('@src/lib/zookeeper/components/ModelingZookeeper').then(
+    ({ ModelingZookeeper }) => ({
+      default: ModelingZookeeper,
+    })
+  )
+)
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
     default: DebugContents,
@@ -64,6 +76,23 @@ export function machinePresentation(
       : undefined
   return {
     FeatureTree,
+    Bodies: function ModelingBodies() {
+      useSignals()
+      return (
+        <BodiesContents
+          host={{
+            kclManager: owner.model,
+            actor: owner.actor,
+            context: owner.modelingSnapshot.value.context,
+            send: owner.scene.sceneInfra.modelingSend,
+            readOnly: context.editor.readOnly.value,
+          }}
+        />
+      )
+    },
+    Zookeeper: () => (
+      <ModelingZookeeper owner={owner} editor={context.editor} />
+    ),
     Component: () => <MachineModelingView owner={owner} context={context} />,
     NamedViews: ({ views }: { views: ModelingNamedViews }) => (
       <Suspense fallback={null}>

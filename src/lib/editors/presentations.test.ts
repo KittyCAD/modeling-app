@@ -289,3 +289,41 @@ it.each(['return', 'throw'] as const)(
     }
   }
 )
+
+it('binds a pane mode alongside the selected mode and releases both with the view', async () => {
+  registry = new Registry()
+  const release = vi.fn()
+  const bind = vi.fn(
+    ({ onDispose }: { onDispose: (dispose: () => void) => void }) => {
+      onDispose(release)
+    }
+  )
+  const _editorViewsContribution = defineEditorView(bind)({
+    id: 'side-pane',
+    label: 'Side Pane',
+    matches: '*',
+    Component: () => null,
+  })
+  await registry.configure([
+    editorsExtension,
+    contribute(editorViewsFacet, () => _editorViewsContribution),
+  ])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.createEditor('one'))
+  const view = requireSuccess(editors.createView(editor, 'editors.code'))
+  const code = view.codeView.peek()
+  const pane = editors.observeBinding?.(view, 'side-pane')
+
+  editors.bindMode?.(view, 'side-pane')
+  const binding = pane?.peek()
+  expect(binding?.type).toBe('ready')
+  expect(editors.viewState(view).peek().selected?.id).toBe('editors.code')
+  expect(view.codeView.peek()).toBe(code)
+
+  editors.bindMode?.(view, 'side-pane')
+  expect(pane?.peek()).toBe(binding)
+  expect(bind).toHaveBeenCalledOnce()
+  editors.closeView(view.id)
+  expect(release).toHaveBeenCalledOnce()
+  expect(view.codeView.peek()).toBeUndefined()
+})

@@ -1,7 +1,7 @@
+import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
 import { Menu } from '@headlessui/react'
 import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
@@ -18,38 +18,40 @@ import {
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
-export function ZookeeperConversationPaneWrapper(
-  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
-    (
-      | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
-      | { controller?: never; readOnlyProjectPath: string }
-    )
+type PaneProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
+  (
+    | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
+    | { controller?: never; readOnlyProjectPath: string }
+  )
+
+export function ZookeeperConversationPaneWrapper(props: PaneProps) {
+  const { context } = useModelingContext()
+  return <ZookeeperPane {...props} selectionRanges={context.selectionRanges} />
+}
+
+export function ZookeeperPane(
+  props: PaneProps & {
+    selectionRanges: React.ComponentProps<
+      typeof ZookeeperConversationPane
+    >['selectionRanges']
+  }
 ) {
   const { auth, settings, registry } = useApp()
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
-  const { context: contextModeling } = useModelingContext()
   const { controller } = props
 
   return (
-    <LayoutPanel
-      title={props.layout.label}
-      id={`${props.layout.id}-pane`}
-      className="border-none"
+    <ZookeeperPaneFrame
+      {...props}
+      menu={
+        controller && <ZookeeperConversationMenu actor={controller.actor} />
+      }
     >
-      <LayoutPanelHeader
-        id={props.layout.id}
-        icon="sparkles"
-        title="Zookeeper"
-        onClose={props.onClose}
-        Menu={
-          controller && <ZookeeperConversationMenu actor={controller.actor} />
-        }
-      />
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
-          selectionRanges={contextModeling.selectionRanges}
+          selectionRanges={props.selectionRanges}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}
           onMlCopilotModeChange={(mode) => {
@@ -76,7 +78,7 @@ export function ZookeeperConversationPaneWrapper(
           </ZookeeperNotice>
         </div>
       )}
-    </LayoutPanel>
+    </ZookeeperPaneFrame>
   )
 }
 

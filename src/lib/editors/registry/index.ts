@@ -118,13 +118,23 @@ const extension: Factory = defineFactory({
       record.dispose()
     }
     let disposed = false
-    const viewToReveal = signal<{ id: symbol } | undefined>(undefined)
+    const viewToReveal = signal<{ id: symbol; modeId?: string } | undefined>(
+      undefined
+    )
+    const dockedHosts = signal(0)
     const service: EditorsService = {
+      docked: computed(() => dockedHosts.value > 0),
+      attachDockedHost: () => {
+        dockedHosts.value += 1
+        return () => {
+          dockedHosts.value -= 1
+        }
+      },
       editors,
       views: presentations,
       viewToReveal,
-      revealView: (id) => {
-        if (presentationRecords.has(id)) viewToReveal.value = { id }
+      revealView: (id, modeId) => {
+        if (presentationRecords.has(id)) viewToReveal.value = { id, modeId }
       },
       createView: (editor, modeId) => {
         const blocked = contextBoundary.checkCanManageEditors()
@@ -261,6 +271,11 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       viewState: (instance) =>
         presentationRecords.get(instance.id)?.modes.state ?? closedViewState,
+      bindMode: (instance, modeId) =>
+        presentationRecords.get(instance.id)?.modes.bindMode(modeId),
+      observeBinding: (instance, modeId) =>
+        presentationRecords.get(instance.id)?.modes.observeBinding(modeId) ??
+        signal(undefined),
       setView: (id, viewId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked

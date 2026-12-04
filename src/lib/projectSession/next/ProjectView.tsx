@@ -1,3 +1,4 @@
+import { modelingMenuTargetsService } from '@src/lib/kcl/modeling/projectMenuActions'
 import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
@@ -16,33 +17,25 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { useApp } from '@src/lib/boot'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { EditorsPane } from '@src/lib/editors/EditorsPane'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
 import {
-  editorNamingService,
-  editorsService,
-  editorTabIndicatorsFacet,
-} from '@src/lib/editors/registry/contract'
-import { LayoutRootNode } from '@src/lib/layout/components'
+  ProjectLayout,
+  type ProjectPaneContext,
+} from '@src/lib/projectSession/next/ProjectLayout'
 import {
-  type AreaLibrary,
-  type Layout,
-  LayoutType,
-} from '@src/lib/layout/types'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+  projectSessionService,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
+import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { reportRejection } from '@src/lib/trap'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
-import { useEffect, useMemo, useState } from 'react'
-
-/**
- * Just a temp layout while we build up parity with the old one.
- */
-const tempLayout: Layout = {
-  id: 'next-editors',
-  label: 'Editors',
-  type: LayoutType.Simple,
-  areaType: 'editors',
-}
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { settingsService } from '@src/registry/contracts/settings'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { keymapService } from '@src/registry/contracts/keymap'
+import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import { useEffect, useMemo, Suspense } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -53,6 +46,8 @@ export function ProjectView({
   settingsBasePath: string
 }) {
   useSignals()
+  const downloadProgress = autoUpdateDownloadProgressSignal.value
+  const updateReady = autoUpdateReadySignal.value
   const { registry, commands } = useApp()
   const internetStatus = useInternetStatusItem()
   useEffect(() => {
@@ -60,31 +55,35 @@ export function ProjectView({
   }, [])
   const editors = registry.required(editorsService)
   const { contents, metadata } = session.project.value
-  const [layout, setLayout] = useState(() => structuredClone(tempLayout))
-  const areaLibrary = useMemo<AreaLibrary>(
-    () => ({
-      editors: {
-        hide: () => false,
-        Component: (props) => (
-          <EditorsPane
-            {...props}
-            editors={editors}
-            naming={registry.optional(editorNamingService)}
-            indicators={registry.observe(editorTabIndicatorsFacet)}
-            onOpenEditor={() =>
-              commands.send({
-                type: 'Find and select command',
-                data: {
-                  name: OPEN_EDITOR_COMMAND.name,
-                  groupId: OPEN_EDITOR_COMMAND.groupId,
-                },
-              })
-            }
-          />
-        ),
+  const projects = registry.required(projectSessionService)
+  const settings = registry.required(settingsService)
+  const Files = useMemo(
+    () =>
+      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+        useSignals()
+        const wasm = registry.observe(wasmPromiseFacet).value
+        if (!wasm) return null
+        return (
+          <Suspense fallback={null}>
+            <ProjectFilesPane
+              {...props}
+              session={session}
+              editors={editors}
+              projects={projects}
+              settings={settings}
+              commands={commands}
+              wasm={wasm}
+              files={registry.required(fileOperationsService)}
+              keymap={registry.optional(keymapService)}
+              save={registry.optional(editorSaveService)}
+              rowItems={
+                registry.observe(projectExplorerRowContextMenuItemsFacet).value
+              }
+            />
+          </Suspense>
+        )
       },
-    }),
-    [editors, commands, registry]
+    [commands, editors, projects, registry, session, settings]
   )
   return (
     <div className="flex h-screen flex-col bg-default text-default">
@@ -92,23 +91,20 @@ export function ProjectView({
         context={{ type: 'project', session, settingsBasePath }}
       />
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
-        <LayoutRootNode
-          layout={layout}
-          getLayout={() => layout}
-          setLayout={setLayout}
-          layoutName="next"
-          areaLibrary={areaLibrary}
-          showDebugPanel={false}
-          notifications={[]}
-          artifactGraph={new Map()}
+        <ProjectLayout
+          editors={editors}
+          settings={settings}
+          commands={commands}
+          files={Files}
+          modelingTargets={registry.optional(modelingMenuTargetsService)}
         />
       </main>
       <StatusBar
         globalItems={[
           internetStatus,
           ...defaultGlobalStatusBarItems({
-            autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
-            autoUpdateReady: autoUpdateReadySignal.value,
+            autoUpdateDownloadProgress: downloadProgress,
+            autoUpdateReady: updateReady,
             onRestartToUpdate: () => {
               window.electron?.appRestart()
             },

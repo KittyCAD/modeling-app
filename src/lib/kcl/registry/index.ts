@@ -1,3 +1,4 @@
+import { createModelingPaneMode } from '@src/lib/kcl/modeling/paneMode'
 import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
@@ -168,6 +169,8 @@ export const kclEditorsExtension = factory({
       if (isErr(result)) reportRejection(result)
     }
     const featureTree = createFeatureTreeEditorMode(openModeling)
+    const bodies = createModelingPaneMode('kcl.bodies', 'Bodies')
+    const zookeeper = createModelingPaneMode('kcl.zookeeper', 'Zookeeper')
     const namedViews = createNamedViewsEditorMode((instance) => {
       const result = editorsInput.editorsService
         .required()
@@ -351,6 +354,7 @@ export const kclEditorsExtension = factory({
       behavior = createModelingBehavior(
         {
           editor,
+          instance,
           scene: session.resource,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
@@ -380,6 +384,18 @@ export const kclEditorsExtension = factory({
           revealSource,
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
+      )
+      onDispose(
+        bodies.attach(
+          instance,
+          computed(() => behavior.presentation.value?.Bodies)
+        )
+      )
+      onDispose(
+        zookeeper.attach(
+          instance,
+          computed(() => behavior.presentation.value?.Zookeeper)
+        )
       )
       let namedViewsDisposed = false
       let releaseNamedViews: (() => void) | undefined
@@ -441,6 +457,8 @@ export const kclEditorsExtension = factory({
           'drawings'
         ),
         contribute(editorViewsFacet, () => featureTree.view),
+        contribute(editorViewsFacet, () => bodies.view),
+        contribute(editorViewsFacet, () => zookeeper.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

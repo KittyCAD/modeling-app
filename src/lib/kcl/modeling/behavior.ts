@@ -5,7 +5,10 @@ import type { EditorView } from '@codemirror/view'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -24,6 +27,7 @@ export interface ModelingSourceLocation {
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   editor: Editor
+  instance?: EditorViewInstance
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
   settings: SettingsRegistryService
@@ -43,6 +47,8 @@ export interface ModelingBehaviorPresentation {
   Component: ComponentType
   NamedViews?: ComponentType<{ views: ModelingNamedViews }>
   Debug?: ComponentType
+  Bodies?: ComponentType
+  Zookeeper?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>

@@ -2,7 +2,10 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { EXPORT_MODEL_LABEL } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
-import { createModelingMenuTargets } from '@src/lib/kcl/modeling/projectMenuActions'
+import {
+  createModelingMenuTargets,
+  modelingMenuTargetsService,
+} from '@src/lib/kcl/modeling/projectMenuActions'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   type ProjectMenuItem,
@@ -10,7 +13,7 @@ import {
   projectMenuItemsFacet,
 } from '@src/lib/projectSession/next/projectMenu'
 import { observations as settings } from '@src/registry/contracts/settings'
-import { contribute, factory } from 'plankton'
+import { contribute, factory, provide } from 'plankton'
 import { useState } from 'react'
 
 /** Project-menu actions choose a view explicitly when more than one owns a model. */
@@ -22,6 +25,7 @@ export const modelingProjectMenuActions = factory({
     return {
       exports: { register: targets.register },
       items: [
+        provide(modelingMenuTargetsService, targets.targets),
         contribute(
           projectMenuItemsFacet,
           (): ProjectMenuItem => ({

@@ -195,8 +195,8 @@ export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
   /** A request to select a particular presentation in the pane showing it. */
-  viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
-  revealView: (id: symbol) => void
+  viewToReveal: ReadonlySignal<{ id: symbol; modeId?: string } | undefined>
+  revealView: (id: symbol, modeId?: string) => void
   createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
   closeView: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
@@ -209,6 +209,15 @@ export interface EditorsService {
   setLanguage: (id: symbol, languageId: string | undefined) => Error | undefined
   /** Observe the modes and choice of one presentation, independently of React mounts. */
   viewState: (instance: EditorViewInstance) => ReadonlySignal<EditorViewState>
+  /** Docked hosts reveal modes in separate panes within a single view. */
+  docked?: ReadonlySignal<boolean>
+  attachDockedHost?: () => () => void
+  /** Retain another surface of this presentation for a simultaneously visible pane. */
+  bindMode?: (instance: EditorViewInstance, modeId: string) => void
+  observeBinding?: (
+    instance: EditorViewInstance,
+    modeId: string
+  ) => ReadonlySignal<EditorViewBinding | undefined>
   /** Choose a matching surface without replacing the buffer or its capabilities. */
   setView: (id: symbol, viewId: string) => Error | undefined
   closeEditor: (id: symbol) => Error | undefined
