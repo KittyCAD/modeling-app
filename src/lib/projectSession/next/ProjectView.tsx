@@ -1,3 +1,11 @@
+import { useProjectExperimentalFeaturesCommand } from '@src/lib/kcl/registry/projectExperimentalFeatures'
+import {
+  executorCapabilityFacet,
+  executorsService,
+} from '@src/lib/executors/registry/contract'
+import { KCL_EXECUTION_CAPABILITY_ID } from '@src/lib/kcl/execution/executor'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { useSignals } from '@preact/signals-react/runtime'
 import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
 import { Logo } from '@src/components/Logo'
@@ -8,6 +16,7 @@ import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import {
   editorsService,
+  type EditorViewInstance,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
 import { LayoutRootNode } from '@src/lib/layout/components'
@@ -66,6 +75,21 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
     void window.electron?.createEditorPageMenu?.().catch(reportRejection)
   }, [])
   const editors = registry.required(editorsService)
+  const [active, setActive] = useState<EditorViewInstance>()
+  const executor = registry
+    .optional(executorsService)
+    ?.executors.value.find((candidate) => candidate.editor === active?.editor)
+  const capability = registry
+    .observe(executorCapabilityFacet)
+    .value.find(({ id }) => id === KCL_EXECUTION_CAPABILITY_ID)
+  useProjectExperimentalFeaturesCommand({
+    commands,
+    editor: active?.editor,
+    wasm: registry.observe(wasmPromiseFacet).value,
+    save: registry.optional(editorSaveService),
+    render: executor && capability ? () => executor.run(capability) : undefined,
+    projectLifetime: session.signal,
+  })
   const { contents, metadata } = session.project.value
   const [layout, setLayout] = useState(() => structuredClone(tempLayout))
   const areaLibrary = useMemo<AreaLibrary>(
@@ -76,6 +100,7 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
           <EditorsPane
             {...props}
             editors={editors}
+            onActiveViewChange={setActive}
             indicators={registry.observe(editorTabIndicatorsFacet)}
             onOpenEditor={() =>
               commands.send({
