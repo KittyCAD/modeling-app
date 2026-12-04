@@ -161,6 +161,7 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           <ProjectLayout
+            projectLifetime={session.signal}
             active={active}
             editors={editors}
             settings={settings}
