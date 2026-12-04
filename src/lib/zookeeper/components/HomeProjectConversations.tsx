@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -34,7 +34,7 @@ export function HomeProjectConversations({
 }: {
   project: HomeProjectEntry
   service: ZookeeperHomeService
-  editor: KclManager
+  editor: ZookeeperSessionEditor
   onOpen: (conversationId: string) => void
   onStart?: (prompt: string) => void
   disabled: boolean
