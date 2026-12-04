@@ -7,7 +7,7 @@ it('undoes edits and a file operation in the order they happened across editors'
   const history = createProjectHistory(opening.signal)
   const addEditor = () => {
     const { document } = createEditorDocument('', () => true, {
-      isolate: () => history.latest() !== document,
+      isolate: () => history.shouldIsolate(document),
       record: () => history.record(document),
       replayed: (direction) => history.replayed(direction, document),
     })
@@ -79,4 +79,22 @@ it('keeps a failed file action available for retry and drops history when the pr
   opening.abort()
   await expect(history.run('redo')).resolves.toBe(false)
   expect(history.canRedo.peek()).toBe(false)
+})
+
+it('drops redo when a new edit branches project history', async () => {
+  const history = createProjectHistory(new AbortController().signal)
+  const first: ReturnType<typeof createEditorDocument>['document'] =
+    createEditorDocument('', () => true, {
+      isolate: () => history.shouldIsolate(first),
+      record: () => history.record(first),
+      replayed: (direction) => history.replayed(direction, first),
+    }).document
+  first.dispatch({ changes: { from: 0, insert: 'a' }, userEvent: 'input.type' })
+  history.record({ undo: () => true, redo: () => true })
+  await history.run('undo')
+  expect(history.canRedo.peek()).toBe(true)
+  first.dispatch({ changes: { from: 1, insert: 'b' }, userEvent: 'input.type' })
+  expect(history.canRedo.peek()).toBe(false)
+  await history.run('undo')
+  expect(first.contents.peek()).toBe('a')
 })

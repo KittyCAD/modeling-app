@@ -36,9 +36,7 @@ export function ZookeeperPane(
     >['selectionRanges']
   }
 ) {
-  const { auth, settings, registry } = useApp()
-  const settingsValues = settings.useSettings()
-  const user = auth.useUser()
+  const { registry } = useApp()
   const { controller } = props
 
   return (
@@ -49,17 +47,9 @@ export function ZookeeperPane(
       }
     >
       {controller ? (
-        <ZookeeperConversationPane
+        <ConfiguredConversation
           controller={controller}
           selectionRanges={props.selectionRanges}
-          zookeeperMode={settingsValues.app.zookeeperMode}
-          userAvatarSrc={user?.image}
-          onMlCopilotModeChange={(mode) => {
-            settings.actor.send({
-              type: 'set.app.zookeeperMode',
-              data: { level: 'project', value: mode },
-            })
-          }}
         />
       ) : (
         <div className="max-h-full self-end overflow-y-auto">
@@ -79,6 +69,32 @@ export function ZookeeperPane(
         </div>
       )}
     </ZookeeperPaneFrame>
+  )
+}
+
+function ConfiguredConversation({
+  controller,
+  selectionRanges,
+}: Pick<
+  React.ComponentProps<typeof ZookeeperConversationPane>,
+  'controller' | 'selectionRanges'
+>) {
+  const { auth, settings } = useApp()
+  const settingsValues = settings.useSettings()
+  const user = auth.useUser()
+  return (
+    <ZookeeperConversationPane
+      controller={controller}
+      selectionRanges={selectionRanges}
+      zookeeperMode={settingsValues.app.zookeeperMode}
+      userAvatarSrc={user?.image}
+      onMlCopilotModeChange={(mode) => {
+        settings.actor.send({
+          type: 'set.app.zookeeperMode',
+          data: { level: 'project', value: mode },
+        })
+      }}
+    />
   )
 }
 

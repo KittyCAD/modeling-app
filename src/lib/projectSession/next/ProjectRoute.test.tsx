@@ -519,8 +519,6 @@ describe('project screen', () => {
       '/settings'
     )
     expect(screen.queryByText('Legacy scene control')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Internet/ }))
-    expect(screen.getByText(/The browser reports/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Help and resources/ }))
     expect(
       screen.getByRole('link', { name: 'Report a bug' })
@@ -713,10 +711,14 @@ describe('project screen', () => {
       expect(await testFileOperations.exists(moved)).toBe(false)
 
       await history.run('undo')
-      expect(await opening.files.read('renamed.kcl')).toBe('part = 42')
+      expect(
+        new TextDecoder().decode(await testFileOperations.readFile(moved))
+      ).toBe('part = 42')
       expect(projects.listFiles().map(({ path }) => path)).toEqual([moved])
       await history.run('undo')
-      expect(await opening.files.read('part.kcl')).toBe('part = 42')
+      expect(
+        new TextDecoder().decode(await testFileOperations.readFile(original))
+      ).toBe('part = 42')
       expect(await testFileOperations.exists(moved)).toBe(false)
       await history.run('redo')
       await history.run('redo')

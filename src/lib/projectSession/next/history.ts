@@ -75,7 +75,14 @@ export function createProjectHistory(signalForOpening: AbortSignal) {
     canRedo: can('redo'),
     record,
     run,
-    latest: () => stacks.peek().undo.findLast(available)?.target,
+    shouldIsolate: (target: ProjectHistoryTarget) => {
+      const { undo, redo } = stacks.peek()
+      return (
+        busy.peek() ||
+        redo.length > 0 ||
+        undo.findLast(available)?.target !== target
+      )
+    },
     forget: (target: ProjectHistoryTarget) => {
       const current = stacks.peek()
       stacks.value = {

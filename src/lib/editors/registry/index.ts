@@ -203,7 +203,7 @@ const extension: Factory = defineFactory({
             contents,
             () => !readOnly.peek(),
             projectHistory && {
-              isolate: () => projectHistory.latest() !== backing.document,
+              isolate: () => projectHistory.shouldIsolate(backing.document),
               record: () => projectHistory.record(backing.document),
               replayed: (direction) =>
                 projectHistory.replayed(direction, backing.document),
