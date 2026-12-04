@@ -50,6 +50,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             host={resource.localHost}
             theme={preferences.theme}
             enableSSAO={preferences.enableSSAO}
+            viewportRendering={preferences.viewportRendering}
             shouldHighlightEdges={preferences.highlightEdges}
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
