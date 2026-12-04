@@ -500,6 +500,7 @@ export type CommandArgument<
     }
   | {
       inputType: 'text'
+      allowEmpty?: boolean
       validation?: (props: {
         data: any
         context: CommandBarContext

@@ -1,5 +1,6 @@
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
@@ -103,6 +104,7 @@ export function ProjectLibraryPreviewRow({
     projectLibraryDrag?.getLibraryDropTargetProps(library)
   const isActiveDropTarget =
     projectLibraryDrag?.isLibraryDragOver(library) ?? false
+  const descriptionMarkdown = library.presentation?.descriptionMarkdown
   const sectionClassName = `flex flex-col gap-3 rounded-sm border py-2 ${
     isActiveDropTarget
       ? 'border-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
@@ -169,6 +171,13 @@ export function ProjectLibraryPreviewRow({
           />
         </Link>
       </div>
+      {descriptionMarkdown && (
+        <MarkdownText
+          as="div"
+          text={descriptionMarkdown}
+          className="overflow-x-auto break-words text-xs text-2 [&_p+p]:mt-2"
+        />
+      )}
       {previewProjects.length > 0 ? (
         <ProjectCardList
           projects={previewProjects}

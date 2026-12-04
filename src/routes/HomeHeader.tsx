@@ -1,5 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import Tooltip from '@src/components/Tooltip'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -70,6 +71,7 @@ export function HomeHeader({
   const libraryDetailsDescription = library
     ? getProjectLibraryDetailsDescription(library)
     : undefined
+  const descriptionMarkdown = library?.presentation?.descriptionMarkdown
 
   return (
     <section {...rest}>
@@ -202,6 +204,13 @@ export function HomeHeader({
               )}
             {libraryDetails}
           </p>
+          {descriptionMarkdown && (
+            <MarkdownText
+              as="div"
+              text={descriptionMarkdown}
+              className="mt-2 overflow-x-auto break-words text-sm text-2 [&_p+p]:mt-2"
+            />
+          )}
         </div>
       ) : null}
       {!readWriteProjectDir.value && (
