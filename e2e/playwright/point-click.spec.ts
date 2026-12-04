@@ -49,7 +49,7 @@ test.describe('Point-and-click tests', { tag: '@web' }, () => {
 
   test(
     'Create an Extrude operation with a tag',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ editor, homePage, page, scene, toolbar, modelingDialog }) => {
       const code = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -402,7 +402,7 @@ sketch001 = extrude(region001, length = -12)`
 
   test(
     `Mirror point-and-click`,
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const initialCode = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -588,7 +588,7 @@ extrude001 = extrude(region001, length = 100)`
 
   test(
     `Loft point-and-click`,
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const initialCode = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 1mm, var 1mm], center = [var 0mm, var 0mm])
