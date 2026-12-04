@@ -9,7 +9,10 @@ import {
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import { UndoRedoButtons } from '@src/components/UndoRedoButtons'
+import {
+  headerHistoryControlsClassName,
+  UndoRedoButtons,
+} from '@src/components/UndoRedoButtons'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
@@ -157,7 +160,7 @@ export function OpenedProject() {
       <UndoRedoButtons
         data-testid="app-header-undo-redo"
         kclManager={kclManager}
-        className="flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80"
+        className={headerHistoryControlsClassName}
       />
     ),
     [kclManager]

@@ -15,11 +15,54 @@ import {
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
+export const headerHistoryControlsClassName =
+  'flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80'
+
 export function UndoRedoButtons({
   kclManager,
   ...props
 }: HTMLProps<HTMLDivElement> & {
   kclManager: KclManager
+}) {
+  useSignals()
+  return (
+    <UndoRedoControls
+      {...props}
+      undo={() => kclManager.undo()}
+      redo={() => kclManager.redo()}
+      undoDisabled={
+        kclManager.undoDepth.value === 0 ||
+        kclManager.historyOperationInProgress.value
+      }
+      redoDisabled={
+        kclManager.redoDepth.value === 0 ||
+        kclManager.historyOperationInProgress.value
+      }
+      reload={() => {
+        kclManager
+          .flushWriteToFile()
+          .then((saved) => {
+            if (saved) return refreshPage('Top app bar')
+          })
+          .catch(reportRejection)
+      }}
+    />
+  )
+}
+
+export function UndoRedoControls({
+  undo,
+  redo,
+  undoDisabled,
+  redoDisabled,
+  reload,
+  ...props
+}: HTMLProps<HTMLDivElement> & {
+  undo: MouseEventHandler
+  redo: MouseEventHandler
+  undoDisabled: boolean
+  redoDisabled: boolean
+  reload?: MouseEventHandler
 }) {
   useSignals()
   const app = useApp()
@@ -51,12 +94,9 @@ export function UndoRedoButtons({
           'mod+z',
         ])}
         iconName="arrowTurnLeft"
-        onClick={() => kclManager.undo()}
+        onClick={undo}
         className="rounded-r-none"
-        disabled={
-          kclManager.undoDepth.value === 0 ||
-          kclManager.historyOperationInProgress.value
-        }
+        disabled={undoDisabled}
       />
       <UndoOrRedoButton
         label="Redo"
@@ -64,29 +104,20 @@ export function UndoRedoButtons({
           'mod+shift+z',
         ])}
         iconName="arrowTurnRight"
-        onClick={() => kclManager.redo()}
+        onClick={redo}
         className="rounded-none"
-        disabled={
-          kclManager.redoDepth.value === 0 ||
-          kclManager.historyOperationInProgress.value
-        }
+        disabled={redoDisabled}
       />
       {/** TODO: Remove the refresh button when users don't need it so much. */}
-      <UndoOrRedoButton
-        label="Reload"
-        iconName="arrowRotateFullRight"
-        onClick={() => {
-          kclManager
-            .flushWriteToFile()
-            .then((saved) => {
-              if (!saved) return
-              refreshPage('Top app bar').catch(reportRejection)
-            })
-            .catch(reportRejection)
-        }}
-        className="rounded-l-none"
-        disabled={false}
-      />
+      {reload && (
+        <UndoOrRedoButton
+          label="Reload"
+          iconName="arrowRotateFullRight"
+          onClick={reload}
+          className="rounded-l-none"
+          disabled={false}
+        />
+      )}
     </div>
   )
 }
@@ -112,6 +143,7 @@ function UndoOrRedoButton({
     <button
       {...rest}
       type="button"
+      aria-label={label}
       onClick={onClick}
       className={`p-0 m-0 border-transparent dark:border-transparent focus-visible:b-default disabled:bg-transparent dark:disabled:bg-transparent disabled:border-transparent dark:disabled:border-transparent disabled:text-4 ${className}`}
       disabled={disabled}
