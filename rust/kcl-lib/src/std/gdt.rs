@@ -960,6 +960,107 @@ pub async fn position(exec_state: &mut ExecState, args: Args) -> Result<KclValue
     Ok(annotations.into())
 }
 
+pub async fn diameter(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    circular_dimension(MbdSymbol::Diameter, exec_state, args).await
+}
+
+pub async fn radius(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    circular_dimension(MbdSymbol::Radius, exec_state, args).await
+}
+
+async fn circular_dimension(symbol: MbdSymbol, exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let target: KclValue = args.get_kw_arg("target", &RuntimeType::any(), exec_state)?;
+    let (entity_id, edge_reference) = if edge::is_edge_specifier_object(&target) {
+        let unresolved = edge::parse_edge_specifier_value(&target, &args)?;
+        (
+            None,
+            Some(edge::resolve_edge_specifier_with_face_tags(&unresolved, None, exec_state, &args).await?),
+        )
+    } else {
+        let edge = EdgeReference::from_kcl_val(&target).ok_or_else(|| {
+            KclError::new_type(KclErrorDetails::new(
+                "Diameter and radius require a circular edge as target. Use a rim or profile edge for a cylindrical or fillet face.".to_owned(),
+                vec![args.source_range],
+            ))
+        })?;
+        (Some(edge.get_engine_id(exec_state, &args)?), None)
+    };
+    let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
+    let precision = resolve_precision(
+        args.get_kw_arg_opt("precision", &RuntimeType::count(), exec_state)?,
+        &args,
+    )?;
+    let frame_position: Option<[TyF64; 2]> =
+        args.get_kw_arg_opt("framePosition", &RuntimeType::point2d(), exec_state)?;
+    let frame_plane: Option<Plane> = args.get_kw_arg_opt("framePlane", &RuntimeType::plane(), exec_state)?;
+    let leader_scale: Option<TyF64> = args.get_kw_arg_opt("leaderScale", &RuntimeType::count(), exec_state)?;
+    let font_size: Option<TyF64> = args.get_kw_arg_opt("fontSize", &RuntimeType::length(), exec_state)?;
+    let mut plane = if let Some(plane) = frame_plane {
+        plane
+    } else {
+        xy_plane(exec_state, &args).await?
+    };
+    ensure_sketch_plane_in_engine(
+        &mut plane,
+        exec_state,
+        &args.ctx,
+        args.source_range,
+        args.node_path.clone(),
+    )
+    .await?;
+    let display_units = exec_state.length_unit();
+    let dimension = AnnotationBasicDimension::builder()
+        .maybe_from_entity_id(entity_id)
+        .maybe_from_edge_reference(edge_reference)
+        .from_entity_leader_pos(AnnotationMbdLeaderPosition::NormalizedPos {
+            pos: KPoint2d { x: 0.5, y: 0.5 },
+        })
+        .dimension(
+            AnnotationMbdBasicDimension::builder()
+                .symbol(symbol)
+                .maybe_tolerance(tolerance.as_ref().map(|tol| tol.unwrap_to_length_units(display_units)))
+                .build(),
+        )
+        .plane_id(plane.id)
+        .offset(
+            frame_position
+                .map(|p| KPoint2d {
+                    x: p[0].unwrap_to_mm(),
+                    y: p[1].unwrap_to_mm(),
+                })
+                .unwrap_or(KPoint2d { x: 20.0, y: 20.0 }),
+        )
+        .precision(precision)
+        .font_scale(gdt_font_scale(font_size.as_ref(), &args)?)
+        .font_point_size(GDT_FONT_TEXTURE_POINT_SIZE)
+        .arrow_scale(gdt_dimension_leader_scale(leader_scale.as_ref(), &args)?)
+        .build();
+    let options = AnnotationOptions::builder()
+        .dimension(dimension)
+        .units(display_units.to_kcmc())
+        .maybe_name(gdt_annotation_name(exec_state, &args)?)
+        .build();
+    let annotation_id = exec_state.next_uuid();
+    exec_state
+        .batch_modeling_cmd(
+            ModelingCmdMeta::from_args_id(exec_state, &args, annotation_id),
+            mcmd::NewAnnotation::builder()
+                .options(options)
+                .clobber(false)
+                .annotation_type(AnnotationType::T3D)
+                .build()
+                .into(),
+        )
+        .await?;
+    add_gdt_annotation_artifact(exec_state, &args, annotation_id);
+    Ok(KclValue::GdtAnnotation {
+        value: Box::new(GdtAnnotation {
+            id: annotation_id,
+            meta: vec![Metadata::from(args.source_range)],
+        }),
+    })
+}
+
 pub async fn distance(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let from = parse_distance_entity_arg("from", exec_state, &args).await?;
     let to = parse_distance_entity_arg("to", exec_state, &args).await?;
@@ -1953,6 +2054,91 @@ gdt::flatness(
             .iter()
             .map(|artifact_command| artifact_command.command.clone())
             .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn circular_dimensions_preserve_symbols_and_style_in_mock_execution() -> Result<(), KclError> {
+        for (function, symbol, target) in [
+            ("diameter", MbdSymbol::Diameter, "solid.sketch.tags.rim"),
+            (
+                "radius",
+                MbdSymbol::Radius,
+                "{ sideFaces = [solid.sketch.tags.rim, solid.faces.top] }",
+            ),
+        ] {
+            for tolerance in ["", ", tolerance = 0.005in"] {
+                let code = format!(
+                    r#"
+@settings(kclVersion = 3.0, defaultLengthUnit = in)
+profile = sketch(on = XY) {{
+  rim = circle(start = [var 1in, var 0in], center = [var 0in, var 0in])
+}}
+solid = extrude(region(segments = [profile.rim]), length = 0.5in, tagEnd = $top)
+gdt::{function}(target = {target}, precision = 0, framePosition = [1in, -2in],
+  framePlane = XZ, leaderScale = 2, fontSize = 0.1in, annotationName = "size"{tolerance})
+"#
+                );
+                let commands = gdt_commands(&code).await;
+                let index = new_annotation_command_index(&commands)?;
+                let options = annotation_options(&commands[index])?;
+                assert_eq!(options.units, Some(UnitLength::Inches));
+                assert_eq!(options.name.as_deref(), Some("size"));
+                let annotation = options.dimension.as_ref().unwrap();
+                let dimension = &annotation.dimension;
+                assert_eq!(dimension.symbol, Some(symbol));
+                assert_eq!(dimension.dimension, None);
+                assert!(annotation.to_entity_id.is_none());
+                assert!(annotation.to_edge_reference.is_none());
+                assert!(options.feature_control.is_none());
+                assert_eq!(
+                    dimension.tolerance,
+                    if tolerance.is_empty() { None } else { Some(0.005) }
+                );
+                assert_eq!(annotation.precision, 0);
+                assert_close(annotation.offset.x, 25.4);
+                assert_close(annotation.offset.y, -50.8);
+                assert_eq!(annotation.arrow_scale, 2.0);
+                assert_eq!(annotation.from_edge_reference.is_some(), function == "radius");
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn circular_dimensions_do_not_drop_edge_disambiguators() {
+        for disambiguator in ["index = 0", "endFaces = [solid.faces.top]"] {
+            let code = format!(
+                r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {{
+  rim = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}}
+solid = extrude(region(segments = [profile.rim]), length = 5mm, tagEnd = $top)
+gdt::radius(target = {{ sideFaces = [solid.sketch.tags.rim, solid.faces.top], {disambiguator} }})
+"#
+            );
+            let commands = gdt_commands(&code).await;
+            let options = annotation_options(&commands[new_annotation_command_index(&commands).unwrap()]).unwrap();
+            let reference = options
+                .dimension
+                .as_ref()
+                .unwrap()
+                .from_edge_reference
+                .as_ref()
+                .unwrap();
+            assert_eq!(
+                reference.index,
+                if disambiguator.starts_with("index") {
+                    Some(0)
+                } else {
+                    None
+                }
+            );
+            assert_eq!(
+                reference.end_faces.len(),
+                usize::from(disambiguator.starts_with("endFaces"))
+            );
+        }
     }
 
     fn annotation_options(command: &ModelingCmd) -> Result<&AnnotationOptions, KclError> {
