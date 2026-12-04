@@ -18,7 +18,7 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
 import { cleanErrs, isErr } from '@src/lib/trap'
-import { isArray, isRecord, uuidv4 } from '@src/lib/utils'
+import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   decodeReplayFrame,
@@ -268,6 +268,7 @@ export enum ZookeeperManagerTransitions {
   BackendShutdown = 'backend-shutdown',
   SetupProgress = 'setup-progress',
   AttachmentFetch = 'attachment-fetch',
+  AttachmentByIdReceive = 'attachment-by-id-receive',
   ReplayPageFetch = 'replay-page-fetch',
   ReplayPageTimeout = 'replay-page-timeout',
   ReplayPageReceive = 'replay-page-receive',
@@ -472,6 +473,11 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerTransitions.AttachmentFetch
       attachmentRef: AttachmentRef
     }
+  | {
+      type: ZookeeperManagerTransitions.AttachmentByIdReceive
+      webSocket: WebSocket
+      result: AttachmentByIdResult
+    }
   | { type: ZookeeperManagerTransitions.ReplayPageFetch }
   | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
   | {
@@ -551,7 +557,7 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
 }
 
 export type ZookeeperAttachmentFetchState =
-  | { status: 'loading' }
+  | { status: 'loading'; attachmentId?: string }
   | { status: 'loaded'; file: MlCopilotFile }
   | { status: 'error'; message: string }
 
@@ -559,6 +565,40 @@ export const getZookeeperAttachmentKey = (
   attachmentRef: Pick<AttachmentRef, 'prompt_id' | 'seq' | 'index'>
 ): string =>
   `${attachmentRef.prompt_id}:${attachmentRef.seq}:${attachmentRef.index}`
+
+type AttachmentByIdResult =
+  | Extract<
+      MlCopilotServerMessage,
+      { attachment_by_id: unknown }
+    >['attachment_by_id']
+  | Extract<
+      MlCopilotServerMessage,
+      { attachment_by_id_error: unknown }
+    >['attachment_by_id_error']
+
+function collectReplayAttachmentIds(value: unknown): Record<string, string> {
+  const ids: Record<string, string> = {}
+  if (!isRecord(value)) return ids
+
+  for (const [id, reference] of Object.entries(value)) {
+    if (!isRecord(reference)) continue
+    const { prompt_id, seq, index } = reference
+    if (
+      (typeof prompt_id !== 'string' && !(prompt_id instanceof Uint8Array)) ||
+      typeof seq !== 'number' ||
+      !Number.isInteger(seq) ||
+      typeof index !== 'number' ||
+      !Number.isInteger(index) ||
+      index < 0
+    )
+      continue
+    const promptId = binaryToUuid(prompt_id)
+    if (promptId) {
+      ids[getZookeeperAttachmentKey({ prompt_id: promptId, seq, index })] = id
+    }
+  }
+  return ids
+}
 
 export interface ZookeeperManagerContext {
   apiToken: string
@@ -584,6 +624,7 @@ export interface ZookeeperManagerContext {
   awaitingResponse: boolean
   attachmentsLoadedForCurrentPrompt: boolean
   attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
+  replayAttachmentIds: Record<string, string>
   pendingBackendShutdown: boolean
   defaultMode?: MlCopilotModeId
   modeOptions?: MlCopilotModeOption[]
@@ -622,6 +663,7 @@ export const zookeeperDefaultContext = (args: {
   awaitingResponse: false,
   attachmentsLoadedForCurrentPrompt: true,
   attachmentFetches: {},
+  replayAttachmentIds: {},
   pendingBackendShutdown: false,
   defaultMode: undefined,
   modeOptions: undefined,
@@ -1442,6 +1484,7 @@ export const zookeeperManagerMachine = setup({
         awaitingResponse: false,
         attachmentsLoadedForCurrentPrompt: true,
         attachmentFetches: {},
+        replayAttachmentIds: {},
         pendingBackendShutdown: false,
         cachedSetup: {
           refParentSend: event.refParentSend,
@@ -1457,12 +1500,13 @@ export const zookeeperManagerMachine = setup({
       assertEvent(event, ZookeeperManagerTransitions.AttachmentFetch)
 
       const key = getZookeeperAttachmentKey(event.attachmentRef)
+      const pending: ZookeeperAttachmentFetchState = {
+        status: 'loading',
+        attachmentId: context.replayAttachmentIds[key],
+      }
 
       return {
-        attachmentFetches: {
-          ...context.attachmentFetches,
-          [key]: { status: 'loading' as const },
-        },
+        attachmentFetches: { ...context.attachmentFetches, [key]: pending },
       }
     }),
 
@@ -1470,6 +1514,22 @@ export const zookeeperManagerMachine = setup({
       assertEvent(event, ZookeeperManagerTransitions.AttachmentFetch)
 
       if (context.ws?.readyState !== WebSocket.OPEN) {
+        return
+      }
+
+      const attachmentId =
+        context.replayAttachmentIds[
+          getZookeeperAttachmentKey(event.attachmentRef)
+        ]
+      if (attachmentId) {
+        const request: Extract<
+          MlCopilotClientMessage,
+          { type: 'fetch_attachment_by_id' }
+        > = {
+          type: 'fetch_attachment_by_id',
+          attachment_id: attachmentId,
+        }
+        context.ws.send(JSON.stringify(request))
         return
       }
 
@@ -1512,6 +1572,7 @@ export const zookeeperManagerMachine = setup({
 
       const url = withZookeeperWebSocketURL(maybeConversationId, {
         useLegacyReplay: args.input.context.useLegacyReplay,
+        includeAttachmentIds: true,
       })
       const conversationId =
         args.input.context.conversationId ?? args.input.event.conversationId
@@ -1535,6 +1596,7 @@ export const zookeeperManagerMachine = setup({
 
       let maybeReplayedExchanges: Exchange[] = []
       let replayNextCursor: string | undefined
+      let replayAttachmentIds: Record<string, string> = {}
       let maybeModeOptions: MlCopilotModeOption[] | undefined
       let maybeDefaultMode: MlCopilotModeId | undefined
       let setupResolved = false
@@ -1771,6 +1833,31 @@ export const zookeeperManagerMachine = setup({
               return
             if (!isMlCopilotServerMessage(response)) return
 
+            if (
+              'attachment_by_id' in response ||
+              'attachment_by_id_error' in response
+            ) {
+              const result =
+                'attachment_by_id' in response
+                  ? response.attachment_by_id
+                  : response.attachment_by_id_error
+              if (
+                setupResolved &&
+                isRecord(result) &&
+                typeof result.attachment_id === 'string' &&
+                ('file' in result
+                  ? isRecord(result.file)
+                  : typeof result.detail === 'string')
+              ) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.AttachmentByIdReceive,
+                  webSocket: ws,
+                  result,
+                })
+              }
+              return
+            }
+
             const replay = parseReplayResponse(response)
             if (replay?.type === 'page') {
               const { page } = replay
@@ -1808,6 +1895,9 @@ export const zookeeperManagerMachine = setup({
                 return
               }
               replayNextCursor = page.next_cursor ?? undefined
+              replayAttachmentIds = collectReplayAttachmentIds(
+                page.attachment_ids
+              )
               return
             }
 
@@ -1935,6 +2025,7 @@ export const zookeeperManagerMachine = setup({
                 },
                 conversationId: response.conversation_id.conversation_id,
                 replayNextCursor,
+                replayAttachmentIds,
                 defaultMode: maybeDefaultMode,
                 modeOptions: maybeModeOptions,
                 ws,
@@ -2231,6 +2322,36 @@ export const zookeeperManagerMachine = setup({
         )
       }),
     },
+    [ZookeeperManagerTransitions.AttachmentByIdReceive]: {
+      actions: assign(({ context, event }) => {
+        if (context.ws !== event.webSocket) return {}
+        const pending = Object.entries(context.attachmentFetches).find(
+          ([, fetch]) =>
+            fetch.status === 'loading' &&
+            fetch.attachmentId === event.result.attachment_id
+        )
+        if (!pending) return {}
+
+        const [key] = pending
+        let next: ZookeeperAttachmentFetchState
+        if ('file' in event.result) {
+          const { file } = event.result
+          next =
+            file.attachment_ref &&
+            getZookeeperAttachmentKey(file.attachment_ref) === key
+              ? { status: 'loaded', file }
+              : {
+                  status: 'error',
+                  message: 'Attachment response did not match the request.',
+                }
+        } else {
+          next = { status: 'error', message: event.result.detail }
+        }
+        return {
+          attachmentFetches: { ...context.attachmentFetches, [key]: next },
+        }
+      }),
+    },
     [ZookeeperManagerTransitions.ReplayPageReceive]: {
       actions: enqueueActions(({ context, event, enqueue }) => {
         if (
@@ -2254,6 +2375,10 @@ export const zookeeperManagerMachine = setup({
               ),
             },
             replayNextCursor: event.page.next_cursor ?? undefined,
+            replayAttachmentIds: {
+              ...context.replayAttachmentIds,
+              ...collectReplayAttachmentIds(event.page.attachment_ids),
+            },
             replayPageRequestId: undefined,
             replayPageError: undefined,
           })
@@ -2735,6 +2860,7 @@ export const zookeeperManagerMachine = setup({
               awaitingResponse: false,
               attachmentsLoadedForCurrentPrompt: true,
               attachmentFetches: {},
+              replayAttachmentIds: {},
               pendingBackendShutdown: false,
               closeReason: undefined,
               ws: undefined,
