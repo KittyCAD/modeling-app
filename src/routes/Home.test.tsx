@@ -9,6 +9,9 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
+  default: () => null,
+}))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 const cloudLibrary = {
