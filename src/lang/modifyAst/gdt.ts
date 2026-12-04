@@ -20,6 +20,7 @@ import {
   createEdgeRefObjectExpression,
   createPrimitiveEdgeExpression,
   entityReferenceToEdgeRefPayload,
+  getEdgeSelections,
 } from '@src/lang/modifyAst/edges'
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
@@ -30,7 +31,6 @@ import type {
 import {
   getVariableExprsFromSelection,
   getBodyIndex,
-  getEdgeSelections,
   isEnginePrimitiveSelection,
   resolveToCodeRef,
   traverse,
@@ -1394,7 +1394,7 @@ export function prepareDistanceGdt({
           primitive ? undefined : selection.codeRef,
           undefined,
           owner?.expr,
-          { requireAllFaces: true, reservedNames }
+          { requireEveryFace: true, allowAstEdits: true, reservedNames }
         )
         if (!isErr(result)) {
           bindBody(owner)

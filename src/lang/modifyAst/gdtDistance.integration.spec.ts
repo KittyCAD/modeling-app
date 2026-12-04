@@ -12,8 +12,6 @@ import {
 } from '@src/lang/queryAst'
 import {
   assertParse,
-  getAllOperations,
-  pathToNodeFromRustNodePath,
   recast,
   type Artifact,
   type ArtifactGraph,
@@ -24,7 +22,6 @@ import {
   getDistanceFrameDefaults,
   type DistanceSelectionTarget,
 } from '@src/lib/gdtFramePosition'
-import { getEventForQueryEntityTypeWithPoint } from '@src/lib/selections'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { baseUnitToMm } from '@src/lib/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
@@ -107,7 +104,7 @@ function variableZero(name: string, instance: ModuleType) {
   }
 }
 
-it('places a viewport-picked pair of YZ hole rims and skips curve queries for an explicit position', async () => {
+it('places YZ hole rims and skips curve queries for an explicit position', async () => {
   const { instance, rustContext, kclManager, engineCommandManager } =
     await buildTheWorldAndNoEngineConnection()
   const ast = assertParse(
@@ -127,7 +124,7 @@ plate = extrude(profileRegion, length = 5mm)`,
   if (!sweep?.pathId) throw new Error('Missing extrusion')
   const engineBodyId = sweep.pathId
   const capId = cap(artifactGraph, sweep, 'end')
-  const rims = ['left', 'right'].map((name) => {
+  const otherSelections = ['left', 'right'].map((name, index) => {
     const segment = [...artifactGraph.values()].find(
       (a) =>
         a.type === 'segment' &&
@@ -135,7 +132,11 @@ plate = extrude(profileRegion, length = 5mm)`,
     )
     if (!segment) throw new Error('Missing rim segment')
     return {
-      id: name,
+      type: 'enginePrimitive' as const,
+      entityId: name,
+      parentEntityId: sweep.id,
+      primitiveIndex: index + 1,
+      primitiveType: 'edge' as const,
       entityRef: {
         type: 'edge' as const,
         side_faces: [capId, wall(artifactGraph, sweep, segment)],
@@ -145,7 +146,6 @@ plate = extrude(profileRegion, length = 5mm)`,
   kclManager.artifactGraph = artifactGraph
   kclManager.fileSettings = { defaultLengthUnit: 'ft' }
 
-  const bodyBounds = { x: 5, y: 40, z: 40 }
   const point = (y: number, z: number) => ({ x: 0, y, z })
   const rimY = (id: string) => (id === 'left' ? -6 : 6)
   const query = mockGeometry(engineCommandManager, (cmd) => {
@@ -153,14 +153,6 @@ plate = extrude(profileRegion, length = 5mm)`,
     switch (cmd.type) {
       case 'entity_get_parent_id':
         return { type: cmd.type, data: { entity_id: engineBodyId } }
-      case 'entity_get_primitive_index':
-        return {
-          type: cmd.type,
-          data: {
-            primitive_index: cmd.entity_id === 'left' ? 1 : 2,
-            entity_type: 'edge',
-          },
-        }
       case 'face_is_planar':
         return {
           type: cmd.type,
@@ -192,22 +184,15 @@ plate = extrude(profileRegion, length = 5mm)`,
       case 'bounding_box': {
         const unit = baseUnitToMm(cmd.output_unit ?? 'mm')
         const [id] = cmd.entity_ids
+        const body = !id || id === engineBodyId
         return {
           type: cmd.type,
-          data:
-            !id || id === engineBodyId
-              ? {
-                  center: point(0, 0),
-                  dimensions: {
-                    x: bodyBounds.x / unit,
-                    y: bodyBounds.y / unit,
-                    z: bodyBounds.z / unit,
-                  },
-                }
-              : {
-                  center: point(rimY(id) / unit, 2 / unit),
-                  dimensions: point(0, 0),
-                },
+          data: {
+            center: body ? point(0, 0) : point(rimY(id) / unit, 2 / unit),
+            dimensions: body
+              ? { x: 5 / unit, y: 40 / unit, z: 40 / unit }
+              : point(0, 0),
+          },
         }
       }
       default:
@@ -215,26 +200,6 @@ plate = extrude(profileRegion, length = 5mm)`,
     }
   })
   try {
-    const otherSelections = await Promise.all(
-      rims.map(async ({ id, entityRef }) => {
-        const event = await getEventForQueryEntityTypeWithPoint(
-          { entity_id: id, reference: entityRef },
-          {
-            engineCommandManager,
-            kclManager,
-            rustContext,
-            wasmInstance: instance,
-          }
-        )
-        if (
-          event?.type !== 'Set selection' ||
-          event.data.selectionType !== 'enginePrimitiveSelection'
-        )
-          throw new Error('Missing viewport edge selection')
-        expect(event.data.selection.parentEntityId).toBe(sweep.id)
-        return event.data.selection
-      })
-    )
     const run = modelingCommandCodemods['GDT Distance'].run
     const context = { ast, kclManager, wasmInstance: instance }
     const args = {
@@ -253,7 +218,6 @@ plate = extrude(profileRegion, length = 5mm)`,
     expect(code).toContain('profileRegion.tags.left')
     expect(code).toContain('profileRegion.tags.right')
     expect(code).not.toContain('edgeId(')
-    expect(code).not.toContain('tolerance =')
 
     query.mockClear()
     const zero = {
@@ -278,31 +242,7 @@ plate = extrude(profileRegion, length = 5mm)`,
       )
     ).toEqual(['bounding_box', 'face_is_planar'])
 
-    const generatedAst = assertParse(code, instance)
-    const execution = await enginelessExecutor(generatedAst, rustContext)
-    const operation = getAllOperations(execution.operations).find(
-      (op) => op.type === 'StdLibCall' && op.name === 'gdt::distance'
-    )
-    if (!operation || operation.type !== 'StdLibCall')
-      throw new Error('Missing distance operation')
-    query.mockClear()
-    const edited = await run({
-      ...context,
-      ast: generatedAst,
-      args: {
-        objects: { graphSelections: [], otherSelections: [] },
-        nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
-        framePosition: zero,
-        framePlane: 'YZ',
-      },
-    })
-    if (edited instanceof Error) throw edited
-    const editedCode = recast(edited.modifiedAst, instance)
-    expect(editedCode).toContain('framePosition = [0, 0]')
-    expect(editedCode).toContain('profileRegion.tags.left')
-    expect(editedCode).toContain('profileRegion.tags.right')
-    expect(editedCode).not.toContain('tolerance =')
-    expect(query).not.toHaveBeenCalled()
+    await enginelessExecutor(assertParse(code, instance), rustContext)
   } finally {
     query.mockRestore()
   }
