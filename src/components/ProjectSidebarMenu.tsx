@@ -4,7 +4,10 @@ import type { ActionButtonProps } from '@src/components/ActionButton'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Logo } from '@src/components/Logo'
+import { StepConversionDialog } from '@src/components/StepConversions'
 import Tooltip from '@src/components/Tooltip'
+import { useMenuListener } from '@src/hooks/useMenu'
+import { useStepFilePicker } from '@src/hooks/useStepFilePicker'
 import usePlatform from '@src/hooks/usePlatform'
 import type { App } from '@src/lib/app'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
@@ -20,6 +23,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { getProjectRelativeFilePath, PATHS } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
+import { isStepFileName } from '@src/lib/stepToKcl'
 import type { IndexLoaderData } from '@src/lib/types'
 import {
   findKeymapItemForCommand,
@@ -39,6 +43,7 @@ import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-menu navigation (useNavigate).
 import { Link, useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import type { SnapshotFrom } from 'xstate'
 
 interface ProjectSidebarMenuProps extends React.PropsWithChildren {
@@ -230,6 +235,30 @@ function ProjectMenuPopover({
     state.context.commands
   const commandList = useSelector(commands.actor, commandsSelector)
   const projectPath = project?.path
+  const [conversionSource, setConversionSource] = useState<File>()
+  const selectConversionSource = useCallback(
+    (file: File) => {
+      if (!isStepFileName(file.name)) {
+        toast.error('Choose a STEP file with a .step or .stp extension.')
+        return
+      }
+      if (!projectPath) {
+        toast.error('Open a project before converting a STEP file.')
+        return
+      }
+      setConversionSource(file)
+    },
+    [projectPath]
+  )
+  const { fileInputRef, pickFile } = useStepFilePicker(
+    selectConversionSource,
+    app.fileOperations
+  )
+  useMenuListener((data) => {
+    if (data.menuLabel === 'File.Import STEP as editable KCL') {
+      void pickFile()
+    }
+  })
   const contributedProjectMenuItems = app.registry.observe(
     projectExplorerProjectMenuItemsFacet
   ).value
@@ -345,6 +374,14 @@ function ProjectMenuPopover({
               settings.actor,
               commands.actor
             ),
+        },
+        {
+          id: 'convertStepToKcl',
+          Element: 'button',
+          children: (
+            <span className={projectMenuItemLabelClassName}>Convert</span>
+          ),
+          onClick: () => void pickFile(),
         },
         {
           id: 'export',
@@ -481,6 +518,7 @@ function ProjectMenuPopover({
       file,
       filePath,
       machineCount,
+      pickFile,
       navigate,
       projectArchiveKeybinding,
       projectSettingsKeybinding,
@@ -508,6 +546,27 @@ function ProjectMenuPopover({
 
   return (
     <Popover className="relative min-w-0">
+      {conversionSource && projectPath && (
+        <StepConversionDialog
+          source={conversionSource}
+          projectPath={projectPath}
+          onClose={() => setConversionSource(undefined)}
+        />
+      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".step,.stp"
+        className="hidden"
+        data-testid="step-to-kcl-file-input"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) {
+            selectConversionSource(file)
+          }
+        }}
+      />
       <ProjectBreadcrumbButton
         project={project}
         file={file}

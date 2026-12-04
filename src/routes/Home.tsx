@@ -10,6 +10,7 @@ import {
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
+import { useStepConversionJobs } from '@src/components/StepConversions'
 import Tooltip from '@src/components/Tooltip'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
@@ -283,6 +284,7 @@ function useProjectLibraryDrag({
 const Home = () => {
   useSignals()
   const app = useApp()
+  const jobs = useStepConversionJobs()
   const projectShellEnabled = app.userFeatures.useHas(
     PROJECT_SHELL_FEATURE,
     false
@@ -843,6 +845,7 @@ const Home = () => {
         </div>
       </div>
       <StatusBar
+        jobs={jobs}
         globalItems={[
           ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
           ...defaultGlobalStatusBarItems({

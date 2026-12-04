@@ -2,6 +2,7 @@ import { AppStateProvider } from '@src/AppState'
 import { Auth } from '@src/Auth'
 import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
 import { RouteProvider } from '@src/components/RouteProvider'
+import { StepConversionSync } from '@src/components/StepConversions'
 import { useApp } from '@src/lib/boot'
 import { routerService } from '@src/registry/contracts/router'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -19,6 +20,7 @@ function RootLayout() {
         <RouteProvider>
           <Auth>
             <AppStateProvider>
+              <StepConversionSync />
               <Outlet />
             </AppStateProvider>
           </Auth>

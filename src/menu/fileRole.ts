@@ -127,6 +127,11 @@ export const modelingFileRole = (
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
       {
+        label: 'Convert',
+        id: 'File.Import STEP as editable KCL',
+        click: sendMenuAction(mainWindow, 'File.Import STEP as editable KCL'),
+      },
+      {
         label: EXPORT_MODEL_LABEL,
         id: 'File.Export current part',
         click: sendMenuAction(mainWindow, 'File.Export current part'),
