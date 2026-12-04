@@ -10,6 +10,7 @@ import type {
 } from '@kittycad/lib'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
+  LOCAL_WEBGPU_FREEZE_SCENE_MATRICES,
   LOCAL_WEBGPU_GTAO_SAMPLES,
   LOCAL_WEBGPU_GTAO_USE_DENOISE,
   LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT,
@@ -979,6 +980,9 @@ export class LocalRenderer {
       this.baseRenderDirty
     )
     if (baseRendered) {
+      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+        gpu.planeRenderer.updateMatrixWorld()
+      }
       // Thumbnails are drawn without SSAO. Its scene, AO and denoise passes
       // draw into textures that three.js redraws only once per animation
       // frame. A thumbnail is drawn in the same frame as the viewport, but at
@@ -1372,6 +1376,11 @@ export class LocalRenderer {
 
     const scene = new Scene()
     scene.background = null
+    // Updating the world matrices of every object in each frame is slow on large
+    // models, and the model never moves. The model updates its matrices once when
+    // it loads, and render() updates the planes, which scale with zoom.
+    // Anything else added to this scene must update its own matrices.
+    scene.matrixWorldAutoUpdate = !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
     const envMapLoader = new EnvMapLoader(renderer, device)
     const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
     if (hdrEnvMapUrl) {
@@ -1578,6 +1587,10 @@ export class LocalRenderer {
       gpu?.sketchLineRenderer.addTo(gltf.scene)
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
+      }
+      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+        // The scene doesn't update matrices in each frame. The model never moves.
+        gltf.scene.updateMatrixWorld(true)
       }
 
       this.rebuildSelectionTargets()
