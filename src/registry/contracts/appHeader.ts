@@ -1,4 +1,4 @@
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { App } from '@src/lib/app'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -25,7 +25,7 @@ export type AppHeaderContext =
       type: 'project'
       session: OpenProjectSession
       settingsBasePath: string
-      activeEditor?: Editor
+      activeView?: EditorViewInstance
     }
 
 export interface AppHeaderItemProps {

@@ -86,7 +86,7 @@ export function KclViewControls({
         guard={(event) => event.button === 2 && !camera.wasDragging}
         items={items}
       />
-      <div className="absolute bottom-4 right-4 z-40">
+      <div className="absolute bottom-2 right-2 z-40">
         <Suspense fallback={null}>
           <GizmoView
             key={host.id}

@@ -146,7 +146,7 @@ export function ProjectView({
           type: 'project',
           session,
           settingsBasePath,
-          activeEditor: active?.editor,
+          activeView: active,
         }}
       />
       <ProjectZookeeperContext.Provider value={chat}>
@@ -173,7 +173,9 @@ export function ProjectView({
       </ProjectZookeeperContext.Provider>
       <StatusBar
         globalItems={[
-          ...modelingStatus.start,
+          ...modelingStatus.start.filter(
+            ({ id }) => id === 'modeling:engine-health'
+          ),
           ...defaultGlobalStatusBarItems({
             autoUpdateDownloadProgress: downloadProgress,
             autoUpdateReady: updateReady,
@@ -181,6 +183,9 @@ export function ProjectView({
               window.electron?.appRestart()
             },
           }),
+          ...modelingStatus.start.filter(
+            ({ id }) => id !== 'modeling:engine-health'
+          ),
           ...filterStatusBarItemsForScopes(
             registry.observe(statusBarGlobalItemsFacet).value,
             ['project']

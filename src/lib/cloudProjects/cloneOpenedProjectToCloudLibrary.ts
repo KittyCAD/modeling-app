@@ -27,7 +27,7 @@ export async function cloneOpenedProjectToCloudLibrary({
     | undefined
   entries: readonly HomeProjectEntry[]
   projectPath: string
-  navigate: NavigateFunction
+  navigate?: NavigateFunction
   title: string
 }): Promise<{ defaultFile: string; projectPath: string } | Error> {
   const homeProject = findHomeProjectByPath(entries, projectPath)
@@ -55,7 +55,7 @@ export async function cloneOpenedProjectToCloudLibrary({
 
     const projectPath =
       created.localProjectPath ?? fsZds.dirname(created.defaultFile)
-    await navigate(getFileRoute(created.defaultFile))
+    await navigate?.(getFileRoute(created.defaultFile))
     return {
       defaultFile: created.defaultFile,
       projectPath,

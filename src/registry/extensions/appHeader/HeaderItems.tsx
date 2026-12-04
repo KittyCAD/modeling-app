@@ -12,7 +12,7 @@ export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
         <ProjectSessionMenu
           app={app}
           session={context.session}
-          activeEditor={context.activeEditor}
+          activeEditor={context.activeView?.editor}
         />
       )
     case 'legacy-project':

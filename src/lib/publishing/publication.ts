@@ -24,12 +24,15 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import toast from 'react-hot-toast'
 
+/** Project identity and display metadata required to publish a saved snapshot. */
+export type PublicationProject = Pick<Project, 'path' | 'name' | 'title'>
+
 export type PublishCurrentProjectArgs = {
   expectedRevision?: string
   deletedPaths?: string[]
   fileOperations: FileOperationsRegistryService
   token: string
-  project: Project | undefined
+  project: PublicationProject | undefined
   currentFilePath: string
   currentFileContents: string
   wasmInstance: ModuleType
@@ -60,7 +63,7 @@ export type PublishedProject = {
 }
 
 type CurrentProjectUploadArgs = Omit<PublishCurrentProjectArgs, 'project'> & {
-  project: Project
+  project: PublicationProject
 }
 
 export async function publishCurrentProject(
@@ -138,7 +141,7 @@ export async function getCurrentProjectPublicationDetails({
 }: {
   fileOperations: FileOperationsRegistryService
   token: string
-  project: Project | undefined
+  project: PublicationProject | undefined
   wasmInstance: ModuleType
   remoteProjectId?: string
 }): Promise<CurrentProjectPublicationDetails | null | Error> {
@@ -271,7 +274,7 @@ function getProjectUploadPublicationMetadata(
   }
 }
 
-function getDefaultProjectTitle(project: Project) {
+function getDefaultProjectTitle(project: PublicationProject) {
   return (
     getProjectDisplayName(project) || getPathLeaf(project.path) || 'project'
   )
@@ -299,7 +302,7 @@ async function buildProjectUploadFiles({
   currentFileContents,
   wasmInstance,
 }: Omit<PublishCurrentProjectArgs, 'token' | 'project' | 'submission'> & {
-  project: Project
+  project: PublicationProject
 }): Promise<ProjectArchiveFile[] | Error> {
   let files: ProjectArchiveFile[]
   try {
