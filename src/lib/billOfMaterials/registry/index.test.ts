@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
+import executorsExtension from '@src/lib/executors/registry'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -31,6 +32,7 @@ it('offers a KCL mode on opt-in and keeps the editor buffer when the plugin is d
           flag === PROJECT_SHELL_FEATURE ? granted.value : fallback,
       } as UserFeaturesRegistryService),
       editorsExtension,
+      executorsExtension,
       bomPlugin,
     ])
     const controller = registry.required(registry.get(plugins)[0].service)

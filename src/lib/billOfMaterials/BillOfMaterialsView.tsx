@@ -1,33 +1,31 @@
-import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import { parse, resultIsOk } from '@src/lang/wasm'
-import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
-import type { EditorViewProps } from '@src/lib/editors/registry/contract'
-import { isErr } from '@src/lib/trap'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { use, useEffect, useMemo, useState } from 'react'
+import type { BillOfMaterialsCapability } from '@src/lib/billOfMaterials/executor'
+import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
+import type { Executor } from '@src/lib/executors/registry/contract'
+import { useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import styles from './BillOfMaterials.module.css'
 
 export default function BillOfMaterialsView({
-  editor,
-  context,
-}: EditorViewProps<ReadonlySignal<Promise<ModuleType> | undefined>>) {
+  active,
+  executor,
+  capability,
+}: {
+  active: boolean
+  executor: Executor
+  capability: BillOfMaterialsCapability
+}) {
   useSignals()
-  const promise = context.value
-  const wasm = promise && use(promise)
-  const code = editor.contents.value
-  const source = editor.src.value ?? 'Untitled'
-  const bom = useMemo(() => {
-    if (!wasm) {
-      return null
-    }
-    const parsed = parse(code, wasm)
-    return !isErr(parsed) && resultIsOk(parsed)
-      ? billOfMaterials(parsed.program)
-      : null
-  }, [code, wasm])
+  useEffect(() => {
+    if (active)
+      return acquireAutomaticExecution(executor, capability, () =>
+        Boolean(capability.revision.value)
+      )
+  }, [active, executor, capability])
+  const result = executor.result(capability).value
+  const bom = result.data
+  const source = result.input?.src || 'Untitled'
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
     if (!printing) {
@@ -37,14 +35,12 @@ export default function BillOfMaterialsView({
     window.addEventListener('afterprint', finish)
     return () => window.removeEventListener('afterprint', finish)
   }, [printing])
-  if (!wasm) {
-    return <output>Waiting for the KCL parser…</output>
-  }
+  if (result.stale) return <output>Preparing bill of materials…</output>
   const contents = (
     <>
       <p className="mb-3 text-2">{source}</p>
       {!bom ? (
-        <p>Fix the assembly’s KCL syntax to update the BOM.</p>
+        <p role="alert">{result.error?.message}</p>
       ) : (
         <>
           {bom.total === null && (

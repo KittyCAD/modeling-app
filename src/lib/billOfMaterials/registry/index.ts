@@ -1,3 +1,9 @@
+import { createBillOfMaterialsCapability } from '@src/lib/billOfMaterials/executor'
+import { executionContext } from '@src/lib/executors/context'
+import {
+  executorCapabilityFacet,
+  observations as executorInputs,
+} from '@src/lib/executors/registry/contract'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
 import {
@@ -7,23 +13,36 @@ import {
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
-import { lazy } from 'react'
+import { createElement, lazy } from 'react'
 
 const BillOfMaterialsView = lazy(
   () => import('@src/lib/billOfMaterials/BillOfMaterialsView')
 )
 
 const view = factory({
-  dependencies: { wasm: wasmInputs },
-  create: ({ wasm }) => {
-    const bom = defineEditorView(() => wasm.wasmPromiseFacet)({
+  dependencies: { wasm: wasmInputs, executors: executorInputs },
+  create: ({ wasm, executors }) => {
+    const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
+    const bom = defineEditorView(
+      executionContext(capability, () => executors.executorsService.required())
+    )({
       id: 'kcl.bill-of-materials',
       label: 'Bill of materials',
       matches: '.kcl',
       priority: -200,
-      Component: BillOfMaterialsView,
+      Component: ({ active, context }) =>
+        createElement(BillOfMaterialsView, {
+          active,
+          executor: context.executor,
+          capability,
+        }),
     })
-    return { items: [contribute(editorViewsFacet, () => bom)] }
+    return {
+      items: [
+        contribute(executorCapabilityFacet, () => capability),
+        contribute(editorViewsFacet, () => bom),
+      ],
+    }
   },
 })
 

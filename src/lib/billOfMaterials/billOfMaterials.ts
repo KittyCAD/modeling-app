@@ -1,7 +1,15 @@
 import { posix } from 'node:path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { traverse } from '@src/lang/queryAst'
-import type { Expr, Name, Program } from '@src/lang/wasm'
+import {
+  type Expr,
+  type Name,
+  type Program,
+  parse,
+  resultIsOk,
+} from '@src/lang/wasm'
+import { isErr } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 interface Part {
   file: string
@@ -214,4 +222,12 @@ export function billOfMaterials(program: Node<Program>) {
     parts: rows,
     total: partial || !Number.isSafeInteger(sum) ? null : sum,
   }
+}
+
+export function parseBillOfMaterials(contents: string, wasm: ModuleType) {
+  const parsed = parse(contents, wasm)
+  if (isErr(parsed) || !resultIsOk(parsed)) {
+    return new Error('Fix the assembly’s KCL syntax to update the BOM.')
+  }
+  return billOfMaterials(parsed.program)
 }

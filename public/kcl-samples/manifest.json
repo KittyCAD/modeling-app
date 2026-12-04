@@ -92,24 +92,6 @@
   {
     "file": "main.kcl",
     "categories": [
-      "Mechanical Components"
-    ],
-    "pathFromProjectDirectoryToFirstFile": "bench-roller/main.kcl",
-    "multipleFiles": true,
-    "title": "Bench Roller",
-    "description": "An idler roller supported by two identical brackets.",
-    "files": [
-      "axle-pin.kcl",
-      "base-plate.kcl",
-      "idler-roller.kcl",
-      "main.kcl",
-      "spacer-collar.kcl",
-      "support-bracket.kcl"
-    ]
-  },
-  {
-    "file": "main.kcl",
-    "categories": [
       "Automotive & Transportation",
       "Mechanical Components",
       "3D Printable"

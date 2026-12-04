@@ -1,10 +1,16 @@
 import '@src/lib/projectSession/next/testFeature'
 import { readFileSync } from 'node:fs'
-import { signal } from '@preact/signals-core'
 import { assertParse } from '@src/lang/wasm'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
-import BillOfMaterialsView from '@src/lib/billOfMaterials/BillOfMaterialsView'
+import bomPlugin from '@src/lib/billOfMaterials/registry'
+import { EditorView } from '@src/lib/editors/EditorView'
+import executorsExtension from '@src/lib/executors/registry'
+import {
+  executorCapabilityFacet,
+  executorsService,
+} from '@src/lib/executors/registry/contract'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { presentation, requireSuccess } from '@src/lib/editors/testViews'
@@ -18,7 +24,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { Registry } from 'plankton'
+import { plugins, Registry } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: ModuleType
@@ -36,10 +42,7 @@ function report(code: string) {
   }
 }
 
-const benchRoller = readFileSync(
-  'public/kcl-samples/bench-roller/main.kcl',
-  'utf8'
-)
+const benchRoller = readFileSync('e2e/fixtures/bench-roller/main.kcl', 'utf8')
 const carWheel = readFileSync(
   'public/kcl-samples/car-wheel-assembly/main.kcl',
   'utf8'
@@ -151,34 +154,68 @@ plate`)
   ).toEqual({ quantities: { 'plate.kcl': 1 }, total: null })
 })
 
-it('shows the same unknown lug quantity and omits the total on screen and in print', async () => {
+it('shares a calculation across visible BOM views, catches up after hidden edits, and prints the current report', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
   const print = vi.fn()
   vi.stubGlobal('print', print)
   try {
-    await registry.configure([editorsExtension])
+    const parser = Promise.resolve(wasm)
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      provideWasmPromise(() => parser),
+      bomPlugin,
+    ])
+    const plugin = registry.required(registry.get(plugins)[0].service)
+    await plugin.enable()
+    const mode = 'kcl.bill-of-materials'
+    const capability = registry
+      .get(executorCapabilityFacet)
+      .find((c) => c.id === mode)!
+    const execute = vi.spyOn(capability, 'execute')
     const editors = registry.required(editorsService)
     const editor = requireSuccess(
       editors.openEditor('/assembly/main.kcl', benchRoller)
     )
+    const first = presentation(editors, editor)
+    requireSuccess(editors.setView(first.id, mode))
+    const second = requireSuccess(editors.createView(editor, mode))
+    const surfaces = (active: boolean) => (
+      <>
+        <EditorView editors={editors} instance={first} active={active} />
+        <EditorView editors={editors} instance={second} active={active} />
+      </>
+    )
+    const { rerender } = render(surfaces(true))
+    expect(await screen.findAllByText('5 parts · 6 pieces')).toHaveLength(2)
+    expect(execute).toHaveBeenCalledTimes(1)
+    rerender(surfaces(false))
     await act(async () => {
-      render(
-        <BillOfMaterialsView
-          editor={editor}
-          instance={presentation(editors, editor)}
-          active
-          context={signal(Promise.resolve(wasm))}
-        />
-      )
-    })
-    const view = screen.getByRole('region', { name: 'Bill of materials' })
-    expect(within(view).getByText('5 parts · 6 pieces')).toBeTruthy()
-    act(() => {
       editor.dispatch({
-        changes: { from: 0, to: benchRoller.length, insert: carWheel },
+        changes: {
+          from: benchRoller.length,
+          insert: '\nspare = clone(bracket)',
+        },
       })
     })
+    expect(execute).toHaveBeenCalledTimes(1)
+    rerender(surfaces(true))
+    expect(await screen.findAllByText('5 parts · 7 pieces')).toHaveLength(2)
+    expect(execute).toHaveBeenCalledTimes(2)
+    const replace = (code: string) =>
+      act(() => {
+        editor.dispatch({
+          changes: { from: 0, to: editor.contents.peek().length, insert: code },
+        })
+      })
+    replace('broken = (')
+    expect(await screen.findAllByRole('alert')).toHaveLength(2)
+    for (const button of screen.getAllByRole('button', { name: 'Print BOM' }))
+      expect(button).toBeDisabled()
+    replace(carWheel)
+    await screen.findAllByText('Partial BOM.')
+    const [view] = screen.getAllByRole('region', { name: 'Bill of materials' })
     fireEvent.click(within(view).getByRole('button', { name: 'Print BOM' }))
     expect(print).toHaveBeenCalledOnce()
     for (const surface of [
@@ -193,6 +230,13 @@ it('shows the same unknown lug quantity and omits the total on screen and in pri
       expect(sheet.getAllByText('1')).toHaveLength(3)
       expect(sheet.queryByText(/\bpieces?\b/i)).toBeNull()
     }
+    await act(async () => {
+      await plugin.disable()
+    })
+    expect(
+      screen.queryByRole('region', { name: 'Bill of materials' })
+    ).toBeNull()
+    expect(registry.required(executorsService).executors.peek()).toHaveLength(0)
   } finally {
     cleanup()
     vi.unstubAllGlobals()
