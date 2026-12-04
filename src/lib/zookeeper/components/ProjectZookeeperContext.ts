@@ -1,3 +1,4 @@
+import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -13,6 +14,7 @@ export interface ZookeeperModel {
 
 export const ProjectZookeeperContext = createContext<
   | {
+      editor: ReadonlySignal<Editor | undefined>
       controller: ReadonlySignal<ZookeeperSessionController | undefined>
       model: ReadonlySignal<ZookeeperModel | undefined>
     }

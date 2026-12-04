@@ -201,6 +201,7 @@ function createHarness({
   storeGet = Promise.resolve(undefined),
   cloudProjectId,
   scoped = false,
+  source,
 }: {
   actorState?: TestState
   actorContext?: Partial<SnapshotContext>
@@ -209,6 +210,10 @@ function createHarness({
   storeGet?: Promise<string | undefined>
   cloudProjectId?: string
   scoped?: boolean
+  source?: {
+    file: { path: string; name: string; children: null }
+    code: string
+  }
 } = {}) {
   const actor = new TestActor()
   actor.setSnapshot(actorState, actorContext)
@@ -295,6 +300,7 @@ function createHarness({
           projectHost: {
             identity: () => projectSignal.value,
             project: () => projectSignal.value?.projectIORefSignal.value,
+            activeSource: () => source,
             activeEditor: () =>
               executingEditor.value as unknown as KclManager | undefined,
             activeFile: () =>
@@ -398,6 +404,55 @@ describe('Zookeeper session controller', () => {
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
     ).toHaveLength(1)
+  })
+
+  it('sends a prompt from an active Markdown file with no Modeling view', async () => {
+    const source = {
+      file: {
+        name: 'notes.md',
+        path: `${projectPath}/notes.md`,
+        children: null,
+      },
+      code: '# Design notes',
+    }
+    const { actor, controller } = createHarness({
+      actorState: 'ready-await',
+      scoped: true,
+      source,
+    })
+    controller.sendOrQueue('summarize these notes', undefined, [])
+    await waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toEqual([
+        expect.objectContaining({
+          prompt: 'summarize these notes',
+          fileSelectedDuringPrompting: {
+            entry: source.file,
+            content: source.code,
+          },
+          selections: null,
+          kclManager: undefined,
+          engineCommandManager: undefined,
+        }),
+      ])
+    )
+    await waitFor(() => expect(controller.queue.peek()).toEqual([]))
+  })
+
+  it('sends the selected queued prompt when Steer is clicked while idle', async () => {
+    const { actor, controller } = createHarness({ actorState: 'ready' })
+    controller.sendOrQueue('first prompt', undefined, [])
+    controller.sendOrQueue('second prompt', undefined, [])
+    actor.setSnapshot('ready-await')
+    const queued = controller.queue.peek()[1]
+    controller.steer(queued.id)
+    await waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[0]
+      ).toEqual(expect.objectContaining({ prompt: 'second prompt' }))
+    )
+    expect(sentEvents(actor, ZookeeperManagerTransitions.Interrupt)).toEqual([])
   })
 
   it.each(['local', 'cloud'] as const)(

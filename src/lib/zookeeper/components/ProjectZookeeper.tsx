@@ -1,3 +1,4 @@
+import { NIL as uuidNIL } from 'uuid'
 import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { billingService } from '@src/lib/billing/registry/contract'
@@ -44,6 +45,7 @@ export function ProjectZookeeperConnection({
   const { registry } = useApp()
   const chat = useContext(ProjectZookeeperContext)
   const model = chat?.model
+  const editor = chat?.editor
   const projects = registry.required(projectSessionService)
   const auth = registry.optional(authService)
   const billing = registry.optional(billingService)
@@ -66,9 +68,10 @@ export function ProjectZookeeperConnection({
     const project = computed(() => {
       if (projects.currentSession.value !== opening || opening.signal.aborted)
         return
+      const projectId = settings.current.value.meta.id.current
       return {
         ...projectPaneData(opening, projects.listFiles()),
-        projectId: settings.current.value.meta.id.current,
+        projectId: projectId === uuidNIL ? undefined : projectId,
       }
     })
     const currentModel = () => {
@@ -125,6 +128,15 @@ export function ProjectZookeeperConnection({
           identity: () => (project.value ? opening : undefined),
           project: () => project.value,
           activeEditor: currentModel,
+          activeSource: () => {
+            const active = editor?.value
+            const path = active?.src.value
+            const file =
+              path && projects.listFiles().find((entry) => entry.path === path)
+            return project.value && active && file
+              ? { file, code: active.contents.value }
+              : undefined
+          },
           activeFile: () => {
             const path = currentModel()?.path
             return projects.listFiles().find((entry) => entry.path === path)
@@ -158,6 +170,7 @@ export function ProjectZookeeperConnection({
   }, [
     auth,
     billing,
+    editor,
     files,
     loggedIn,
     model,

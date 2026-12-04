@@ -49,9 +49,9 @@ export interface ConstructZookeeperUserPromptRequestArgs {
   currentFile: { entry: FileEntry; content: string }
   artifactGraph: ArtifactGraph
   kclVersion: string
-  kclManager: KclManager
-  engineCommandManager: ConnectionManager
-  wasmInstance: ModuleType
+  kclManager?: KclManager
+  engineCommandManager?: ConnectionManager
+  wasmInstance?: ModuleType
 }
 
 /**
@@ -774,7 +774,12 @@ export async function constructZookeeperUserPromptRequest({
     file: activeFile,
   }
 
-  if (selections === null) {
+  if (
+    selections === null ||
+    !kclManager ||
+    !engineCommandManager ||
+    !wasmInstance
+  ) {
     return {
       body: {
         prompt,

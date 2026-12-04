@@ -27,7 +27,7 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { useApp } from '@src/lib/boot'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorsService, type Editor } from '@src/lib/editors/registry/contract'
 import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
 import {
   ProjectLayout,
@@ -80,6 +80,10 @@ export function ProjectView({
     undefined
   )
   const chatModel = useSignal<ZookeeperModel | undefined>(undefined)
+  const chatEditor = useSignal<Editor | undefined>(undefined)
+  useEffect(() => {
+    chatEditor.value = active?.editor
+  }, [active, chatEditor])
   useEffect(
     () =>
       effect(() => {
@@ -88,8 +92,12 @@ export function ProjectView({
     [chatModel, model]
   )
   const chat = useMemo(
-    () => ({ controller: chatController, model: chatModel }),
-    [chatController, chatModel]
+    () => ({
+      controller: chatController,
+      model: chatModel,
+      editor: chatEditor,
+    }),
+    [chatController, chatModel, chatEditor]
   )
   const { contents, metadata } = session.project.value
   const projects = registry.required(projectSessionService)

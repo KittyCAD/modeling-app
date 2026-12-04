@@ -14,11 +14,11 @@ import {
 } from '@src/lib/zookeeper/projectFiles'
 
 interface ZookeeperFileRequestProcessorDependencies {
-  history: ZookeeperEditPatchHistory
+  history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
   isEditorCurrent: () => boolean
   isSessionCurrent: () => boolean
-  kclManager: KclManager
+  kclManager?: KclManager
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
   session: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
@@ -138,7 +138,7 @@ export class ZookeeperFileRequestProcessor {
     )
 
     if (this.deps.isEditorCurrent()) {
-      this.deps.kclManager.engineCommandManager.modelingSend({
+      this.deps.kclManager?.engineCommandManager.modelingSend({
         type: 'Set selection',
         data: { selection: {}, selectionType: 'singleCodeCursor' },
       })
@@ -204,7 +204,7 @@ export class ZookeeperFileRequestProcessor {
       this.deps.isSessionCurrent() &&
       requestProjectIsCurrent()
     const activeFilePath =
-      request.fileFocusedOnInEditor?.path ?? kclManager.path
+      request.fileFocusedOnInEditor?.path ?? kclManager?.path
     const payload = prepareZookeeperNewFileRequest({
       ...request,
       fallbackFilePath: activeFilePath,
@@ -232,7 +232,9 @@ export class ZookeeperFileRequestProcessor {
           activeRelativePath
       )
     const shouldRecordHistory = Boolean(
-      requestProjectPath && payload.zookeeperEditPatch?.changed_files?.length
+      this.deps.history &&
+        requestProjectPath &&
+        payload.zookeeperEditPatch?.changed_files?.length
     )
     const activeFileOutput = payload.files.find(
       (file) =>
@@ -243,10 +245,10 @@ export class ZookeeperFileRequestProcessor {
       !activeFileDeleted &&
         activeFileOutput &&
         project?.name === payload.requestedProjectName &&
-        activeFilePath === kclManager.path
+        activeFilePath === kclManager?.path
     )
     if (shouldRecordHistory && requestProjectPath) {
-      this.deps.history.reserve({
+      this.deps.history?.reserve({
         activeFilePath,
         exchangeId: request.exchangeId,
         projectPath: requestProjectPath,
@@ -289,7 +291,7 @@ export class ZookeeperFileRequestProcessor {
             : requestIsCurrent()
         const cancelHistory = () => {
           if (shouldRecordHistory)
-            this.deps.history.cancel({ exchangeId: request.exchangeId })
+            this.deps.history?.cancel({ exchangeId: request.exchangeId })
         }
         try {
           if (!requestIsCurrent() || !requestProjectPath) {
@@ -297,7 +299,7 @@ export class ZookeeperFileRequestProcessor {
             return
           }
           if (shouldRecordHistory && payload.zookeeperEditPatch) {
-            await this.deps.history.begin({
+            await this.deps.history?.begin({
               activeFilePath,
               exchangeId: request.exchangeId,
               patch: payload.zookeeperEditPatch,
@@ -310,7 +312,8 @@ export class ZookeeperFileRequestProcessor {
             return
           }
           dispatched = true
-          kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
+          if (kclManager)
+            kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
           await projectOperations.applyEdits(
             requestProjectPath,
             [
@@ -329,14 +332,14 @@ export class ZookeeperFileRequestProcessor {
           if (
             !session.openFile &&
             requestIsCurrent() &&
-            !this.deps.isEditorCurrent()
+            (!kclManager || !this.deps.isEditorCurrent())
           ) {
             cancelHistory()
             await session.refreshProject()
             if (requestIsCurrent()) onApplied()
             return
           }
-          if (!canFinish()) {
+          if (!kclManager || !canFinish()) {
             cancelHistory()
             return
           }
@@ -351,7 +354,7 @@ export class ZookeeperFileRequestProcessor {
                 normalizeKCLFileDeletePath(file.requestedFileName) ===
                 currentRelative
             )
-            await this.deps.history.complete({
+            await this.deps.history?.complete({
               activeFileDeleted,
               activeFilePath,
               activeFileRequestedCode: activeFileOutput?.requestedCode,
@@ -409,7 +412,7 @@ export class ZookeeperFileRequestProcessor {
           cancelHistory()
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
-          if (dispatched)
+          if (dispatched && kclManager)
             kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = false
           finish(undefined)
         }

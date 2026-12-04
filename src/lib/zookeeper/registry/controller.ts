@@ -42,6 +42,7 @@ export interface ZookeeperProjectHost {
   project: () => Project | undefined
   activeEditor: () => KclManager | null | undefined
   activeFile: () => FileEntry | undefined
+  activeSource?: () => { file: FileEntry; code: string } | undefined
   reloadFiles: (isCurrent: () => boolean) => Promise<void>
 }
 
@@ -165,8 +166,8 @@ class SessionController implements ZookeeperSessionController {
   private readonly cloudToolCalls = new Set<string>()
 
   private readonly workers = signal<{
-    model: KclManager
-    history: ZookeeperEditPatchHistory
+    model?: KclManager
+    history?: ZookeeperEditPatchHistory
     files: ZookeeperFileRequestProcessor
   }>()
   private retiringWorkers = Promise.resolve()
@@ -215,7 +216,7 @@ class SessionController implements ZookeeperSessionController {
     this.loadConversationId()
 
     this.stopProjectEffect = effect(() => {
-      if (!this.getReadyFile()) {
+      if (!this.getPromptInput()) {
         return
       }
 
@@ -229,20 +230,21 @@ class SessionController implements ZookeeperSessionController {
     this.handleSnapshot(this.actor.getSnapshot())
   }
 
-  private useEditor(model: KclManager) {
+  private useEditor(model?: KclManager) {
     const previous = this.workers.peek()
-    if (previous?.model === model) return
+    if (previous && previous.model === model) return
     if (previous) {
-      previous.history.finishPending()
+      previous.history?.finishPending()
       const finished = previous.files
         .dispose()
-        .finally(() => previous.history.dispose())
+        .finally(() => previous.history?.dispose())
       this.retiringWorkers = Promise.all([this.retiringWorkers, finished])
         .then(() => undefined)
         .catch(reportRejection)
     }
     const deps = this.deps
-    const history = new ZookeeperEditPatchHistory(model, deps.fileOperations)
+    const history =
+      model && new ZookeeperEditPatchHistory(model, deps.fileOperations)
     const files = new ZookeeperFileRequestProcessor({
       getProject: () => this.getProject(),
       history,
@@ -316,12 +318,20 @@ class SessionController implements ZookeeperSessionController {
   }
 
   steer(id: string) {
-    if (!this.active) {
+    if (
+      !this.active ||
+      !this.queueSignal.peek().some((message) => message.id === id)
+    )
       return
-    }
     this.stopPendingResume()
     this.steeredId = id
-    this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
+    const snapshot = this.actor.getSnapshot()
+    if (snapshot.context.awaitingResponse) {
+      this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
+    } else if (this.isReadyForPrompt(snapshot)) {
+      this.activeSubmission = undefined
+      this.flushQueue(snapshot)
+    }
   }
 
   cancel() {
@@ -466,12 +476,12 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       const worker = this.workers.peek()
-      worker?.history.finishPending()
+      worker?.history?.finishPending()
       void (worker?.files.reset() ?? Promise.resolve()).then(() => {
         if (!isCurrentOperation()) {
           return
         }
-        worker?.history.reset()
+        worker?.history?.reset()
         this.actor.send({
           type: ZookeeperManagerTransitions.CacheSetupAndConnect,
           refParentSend: this.actor.send,
@@ -526,10 +536,10 @@ class SessionController implements ZookeeperSessionController {
     }
     zookeeperPromptRunningSignal.value = false
     const worker = this.workers.peek()
-    worker?.history.finishPending()
+    worker?.history?.finishPending()
     const workerDisposal = worker?.files
       .dispose()
-      .finally(() => worker.history.dispose())
+      .finally(() => worker.history?.dispose())
     this.disposal = Promise.allSettled([
       workerDisposal,
       this.retiringWorkers,
@@ -571,7 +581,18 @@ class SessionController implements ZookeeperSessionController {
     if (!this.getProject() || !model || !file || file.path !== model.path)
       return
     if (!('projectHost' in this.deps) && model !== this.deps.kclManager) return
-    return { file, model }
+    return { file, model, code: model.code }
+  }
+
+  private getPromptInput():
+    | { file: FileEntry; model?: KclManager; code: string }
+    | undefined {
+    const source = this.projectHost.activeSource?.()
+    const model = this.getReadyFile()
+    if (!source) return model
+    return model?.file.path === source.file.path && model.code === source.code
+      ? model
+      : source
   }
 
   private getProject(): Project | undefined {
@@ -586,27 +607,27 @@ class SessionController implements ZookeeperSessionController {
   ): Promise<boolean> {
     const project = this.getProject()
     const opening = this.projectHost.identity()
-    const ready = this.getReadyFile()
+    const ready = this.getPromptInput()
     if (!opening || !project || !ready) {
       return false
     }
 
-    const { file: loaderFile, model: kclManager } = ready
-    const editorCode = kclManager.code
-    const editorPath = kclManager.path
-    const selections = kclManager.modelingState?.context.selectionRanges ?? null
+    const { file: loaderFile, model: kclManager, code: editorCode } = ready
+    const editorPath = loaderFile.path
+    const selections =
+      kclManager?.modelingState?.context.selectionRanges ?? null
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
-    let wasmInstance: Awaited<KclManager['wasmInstancePromise']>
+    let wasmInstance: Awaited<KclManager['wasmInstancePromise']> | undefined
     try {
       const promptInputs = await Promise.all([
         collectProjectFiles({
           fileOperations: this.deps.fileOperations,
           selectedFileContents: editorCode,
           selectedFilePath: editorPath,
-          fileNames: kclManager.execState.filenames,
+          fileNames: kclManager?.execState.filenames ?? {},
           projectContext: project,
         }),
-        kclManager.wasmInstancePromise,
+        kclManager?.wasmInstancePromise,
       ])
       projectFiles = promptInputs[0]
       wasmInstance = promptInputs[1]
@@ -614,13 +635,7 @@ class SessionController implements ZookeeperSessionController {
       if (
         !this.active ||
         !isCurrent() ||
-        !this.isProjectEpochCurrent(
-          opening,
-          kclManager,
-          loaderFile.path,
-          editorPath,
-          editorCode
-        )
+        !this.isProjectEpochCurrent(opening, kclManager, editorPath, editorCode)
       ) {
         return false
       }
@@ -633,7 +648,6 @@ class SessionController implements ZookeeperSessionController {
       !this.isProjectEpochCurrent(
         opening,
         kclManager,
-        loaderFile.path,
         editorPath,
         editorCode
       ) ||
@@ -656,9 +670,9 @@ class SessionController implements ZookeeperSessionController {
       },
       projectFiles,
       selections,
-      artifactGraph: kclManager.artifactGraph,
+      artifactGraph: kclManager?.artifactGraph ?? new Map(),
       kclManager,
-      engineCommandManager: kclManager.engineCommandManager,
+      engineCommandManager: kclManager?.engineCommandManager,
       wasmInstance,
       mode,
       additionalFiles: attachments,
@@ -699,7 +713,7 @@ class SessionController implements ZookeeperSessionController {
     const worker = this.workers.peek()
     if (!worker) return
     try {
-      worker.history.handleActorSnapshot(snapshot)
+      worker.history?.handleActorSnapshot(snapshot)
     } catch (error: unknown) {
       console.error('Failed to update Zookeeper history.', error)
     }
@@ -977,21 +991,20 @@ class SessionController implements ZookeeperSessionController {
 
     const project = this.getProject()
     const opening = this.projectHost.identity()
-    const ready = this.getReadyFile()
+    const ready = this.getPromptInput()
     if (!opening || !project || !ready) {
       return
     }
     this.continueCheckInFlight = true
     const generation = ++this.continueCheckGeneration
-    const { file: loaderFile, model: kclManager } = ready
-    const editorCode = kclManager.code
-    const editorPath = kclManager.path
+    const { file: loaderFile, model: kclManager, code: editorCode } = ready
+    const editorPath = loaderFile.path
     this.isResumingInterruptedTurnSignal.value = true
     void collectProjectFiles({
       fileOperations: this.deps.fileOperations,
       selectedFileContents: editorCode,
       selectedFilePath: editorPath,
-      fileNames: kclManager.execState.filenames,
+      fileNames: kclManager?.execState.filenames ?? {},
       projectContext: project,
     })
       .then((projectFiles) => {
@@ -1001,7 +1014,6 @@ class SessionController implements ZookeeperSessionController {
           !this.isProjectEpochCurrent(
             opening,
             kclManager,
-            loaderFile.path,
             editorPath,
             editorCode
           ) ||
@@ -1020,7 +1032,7 @@ class SessionController implements ZookeeperSessionController {
             ? `cloud:${project.cloudProjectId}`
             : `local:${project.projectId ?? project.path}`,
           projectFiles,
-          engineApiCallId: kclManager.engineCommandManager.apiCallId,
+          engineApiCallId: kclManager?.engineCommandManager.apiCallId,
           activeFile: activeFileRelativeToProject({
             currentFileEntry: loaderFile,
             applicationProjectDirectory: getParentAbsolutePath(project.path),
@@ -1035,7 +1047,6 @@ class SessionController implements ZookeeperSessionController {
           !this.isProjectEpochCurrent(
             opening,
             kclManager,
-            loaderFile.path,
             editorPath,
             editorCode
           )
@@ -1052,7 +1063,7 @@ class SessionController implements ZookeeperSessionController {
           this.isResumingInterruptedTurnSignal.value = false
           if (
             this.resumeInterruptedTurnPending &&
-            this.getReadyFile() !== undefined
+            this.getPromptInput() !== undefined
           ) {
             queueMicrotask(() => {
               this.continueCheck(this.actor.getSnapshot(), true)
@@ -1077,18 +1088,17 @@ class SessionController implements ZookeeperSessionController {
 
   private isProjectEpochCurrent(
     opening: object,
-    model: KclManager,
-    filePath: string,
+    model: KclManager | undefined,
     editorPath: string,
     editorCode: string
   ) {
-    const ready = this.getReadyFile()
+    const current = this.getPromptInput()
     return (
       this.projectHost.identity() === opening &&
-      ready?.model === model &&
-      ready.file.path === filePath &&
-      model.path === editorPath &&
-      model.code === editorCode
+      current !== undefined &&
+      current.model === model &&
+      current.file.path === editorPath &&
+      current.code === editorCode
     )
   }
 
@@ -1098,7 +1108,7 @@ class SessionController implements ZookeeperSessionController {
       !this.isReadyForPrompt(snapshot) ||
       this.isClearingChatSignal.peek() ||
       this.activeSubmission !== undefined ||
-      this.getReadyFile() === undefined ||
+      this.getPromptInput() === undefined ||
       this.queueSignal.peek().length === 0
     ) {
       return
