@@ -8,7 +8,13 @@ import { type AppHeaderItemProps } from '@src/registry/contracts/appHeader'
 export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
   switch (context.type) {
     case 'project':
-      return <ProjectSessionMenu app={app} session={context.session} />
+      return (
+        <ProjectSessionMenu
+          app={app}
+          session={context.session}
+          activeEditor={context.activeEditor}
+        />
+      )
     case 'legacy-project':
       return (
         <ProjectSidebarMenu app={app} enableMenu {...context}>

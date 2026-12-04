@@ -1,3 +1,4 @@
+import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
@@ -48,7 +49,7 @@ export interface ModelingBehaviorPresentation {
   NamedViews?: ComponentType<{ views: ModelingNamedViews }>
   Debug?: ComponentType
   Bodies?: ComponentType
-  Zookeeper?: ComponentType
+  zookeeperModel?: ZookeeperModel
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>

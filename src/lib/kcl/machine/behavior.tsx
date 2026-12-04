@@ -36,13 +36,6 @@ const BodiesContents = lazy(() =>
     default: BodiesContents,
   }))
 )
-const ModelingZookeeper = lazy(() =>
-  import('@src/lib/zookeeper/components/ModelingZookeeper').then(
-    ({ ModelingZookeeper }) => ({
-      default: ModelingZookeeper,
-    })
-  )
-)
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
     default: DebugContents,
@@ -90,9 +83,13 @@ export function machinePresentation(
         />
       )
     },
-    Zookeeper: () => (
-      <ModelingZookeeper owner={owner} editor={context.editor} />
-    ),
+    zookeeperModel: {
+      model: owner.model,
+      signal: owner.signal,
+      selection: computed(
+        () => owner.modelingSnapshot.value.context.selectionRanges
+      ),
+    },
     Component: () => <MachineModelingView owner={owner} context={context} />,
     NamedViews: ({ views }: { views: ModelingNamedViews }) => (
       <Suspense fallback={null}>

@@ -20,7 +20,8 @@ interface ZookeeperFileRequestProcessorDependencies {
   isSessionCurrent: () => boolean
   kclManager: KclManager
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
-  session: Pick<ProjectSessionService, 'refreshProject' | 'openFile'>
+  session: Pick<ProjectSessionService, 'refreshProject'> &
+    Partial<Pick<ProjectSessionService, 'openFile'>>
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
 }
@@ -136,10 +137,12 @@ export class ZookeeperFileRequestProcessor {
       () => this.deps.onEditApplied(lastResponse)
     )
 
-    this.deps.kclManager.engineCommandManager.modelingSend({
-      type: 'Set selection',
-      data: { selection: {}, selectionType: 'singleCodeCursor' },
-    })
+    if (this.deps.isEditorCurrent()) {
+      this.deps.kclManager.engineCommandManager.modelingSend({
+        type: 'Set selection',
+        data: { selection: {}, selectionType: 'singleCodeCursor' },
+      })
+    }
   }
 
   private async waitForQueuedRequests() {
@@ -323,6 +326,16 @@ export class ZookeeperFileRequestProcessor {
             ({ written }) => updateWriteProgress(written)
           )
           updateWriteProgress(payload.files.length)
+          if (
+            !session.openFile &&
+            requestIsCurrent() &&
+            !this.deps.isEditorCurrent()
+          ) {
+            cancelHistory()
+            await session.refreshProject()
+            if (requestIsCurrent()) onApplied()
+            return
+          }
           if (!canFinish()) {
             cancelHistory()
             return
@@ -368,7 +381,7 @@ export class ZookeeperFileRequestProcessor {
             })
           }
           if (activeFileDeleted && kclManager.path === activeFilePath) {
-            await session.openFile(
+            await session.openFile?.(
               fsZds.join(
                 requestProjectPath,
                 payload.requestedFileNameWithExtension || 'main.kcl'
@@ -377,6 +390,10 @@ export class ZookeeperFileRequestProcessor {
             )
           }
           if (requestIsCurrent() && canFinish()) {
+            if (activeFileDeleted && !session.openFile) {
+              onApplied()
+              return
+            }
             const modeling = kclManager.modelingState
             if (modeling?.matches('sketchSolveMode'))
               kclManager.engineCommandManager.modelingSend({

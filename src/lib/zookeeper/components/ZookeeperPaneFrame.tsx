@@ -1,12 +1,7 @@
-import { createContext } from 'react'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 
 type PaneFrameProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'>
-
-export const ZookeeperPaneDock = createContext<PaneFrameProps | undefined>(
-  undefined
-)
 
 export function ZookeeperPaneFrame({
   layout,

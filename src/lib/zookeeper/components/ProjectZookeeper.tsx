@@ -1,19 +1,16 @@
-import { computed, effect } from '@preact/signals-core'
+import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { useApp } from '@src/lib/boot'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
-import type { Editor } from '@src/lib/editors/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {
-  createProjectPaneFiles,
-  projectPaneData,
-} from '@src/lib/projectSession/next/ProjectFilesPane'
+  projectSessionService,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
+import { projectPaneData } from '@src/lib/projectSession/next/ProjectFilesPane'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import { reportRejection } from '@src/lib/trap'
+import { reportRejection, isErr } from '@src/lib/trap'
 import { authService } from '@src/registry/contracts/auth'
 import {
   fileOperationsService,
@@ -22,48 +19,41 @@ import {
 import { settingsService } from '@src/registry/contracts/settings'
 import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
-import {
-  ZookeeperPaneDock,
-  ZookeeperPaneFrame,
-} from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
+import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   createZookeeperSessionController,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect } from 'react'
+import type { AreaTypeComponentProps } from '@src/lib/layout'
 
 const pendingDisposals = new Map<string, Promise<void>>()
+const emptySelection = { graphSelections: [], otherSelections: [] }
 
-/** Attach the conversation to the document and native model owned by this Modeling view. */
-export function ModelingZookeeper({
-  owner,
-  editor,
+/** Keep the chat connected for the project opening, including while its pane is closed. */
+export function ProjectZookeeperConnection({
+  opening,
+  output,
 }: {
-  owner: MachineModelingOwner
-  editor: Editor
+  opening: OpenProjectSession
+  output: Signal<ZookeeperSessionController | undefined>
 }) {
   useSignals()
   const { registry } = useApp()
-  const dock = useContext(ZookeeperPaneDock)
+  const chat = useContext(ProjectZookeeperContext)
+  const model = chat?.model
   const projects = registry.required(projectSessionService)
-  const opening = projects.currentSession.value
   const auth = registry.optional(authService)
   const billing = registry.optional(billingService)
   const files = registry.optional(fileOperationsService)
   const projectOperations = registry.optional(projectOperationsService)
-  const editors = registry.required(editorsService)
-  const save = registry.optional(editorSaveService)
   const settings = registry.required(settingsService)
-  const providers = registry.observe(projectStorageProvidersFacet)
   const loggedIn = auth?.isLoggedIn.value
-  const readOnly = editor.readOnly.value
-  const [controller, setController] = useState<ZookeeperSessionController>()
-
+  const readOnly = !opening.project.value.metadata.readWriteAccess
   useEffect(() => {
-    setController(undefined)
     if (
-      !opening ||
       !auth ||
       !loggedIn ||
       !billing ||
@@ -72,22 +62,21 @@ export function ModelingZookeeper({
       readOnly
     )
       return
-    const actions = createProjectPaneFiles(
-      opening,
-      projects,
-      editors,
-      files,
-      save
-    )
     const path = opening.project.peek().contents.path
     const project = computed(() => {
-      if (projects.currentSession.value !== opening || editor.signal.aborted)
+      if (projects.currentSession.value !== opening || opening.signal.aborted)
         return
       return {
         ...projectPaneData(opening, projects.listFiles()),
         projectId: settings.current.value.meta.id.current,
       }
     })
+    const currentModel = () => {
+      const current = model?.value
+      return project.value && current && !current.signal.aborted
+        ? current.model
+        : undefined
+    }
     let active = true
     let controller: ZookeeperSessionController | undefined
     let removeAuthObserver: (() => void) | undefined
@@ -96,6 +85,7 @@ export function ModelingZookeeper({
       active = false
       removeAuthObserver?.()
       if (!controller) return
+      if (output.peek() === controller) output.value = undefined
       const disposal = controller.dispose()
       pendingDisposals.set(path, disposal)
       void disposal.catch(reportRejection).finally(() => {
@@ -103,31 +93,20 @@ export function ModelingZookeeper({
           pendingDisposals.delete(path)
       })
     }
-    const signal = AbortSignal.any([
-      opening.signal,
-      editor.signal,
-      owner.signal,
-    ])
-    signal.addEventListener('abort', stop, { once: true })
+    opening.signal.addEventListener('abort', stop, { once: true })
     void (async () => {
       await pendingDisposals.get(path)?.catch(reportRejection)
-      if (!active || signal.aborted) return
-      const openFile = (path: string) => actions.open(path)
+      if (!active || !project.peek()) return
       const refreshProject = async () => {
-        await actions.refresh()
+        if (!project.peek()) return
+        const contents = await getProjectContents(files, path, opening.signal)
+        if (!project.peek()) return
+        const error = projects.updateProject(opening, {
+          ...opening.project.peek(),
+          contents,
+        })
+        if (isErr(error)) return Promise.reject(error)
         return project.peek()
-      }
-      const refreshCloudStorage = async (
-        isCurrent: () => boolean,
-        revision?: string
-      ) => {
-        const storage = providers
-          .peek()
-          .map((resolve) => resolve(path))
-          .find(Boolean)
-        if (!storage)
-          return Promise.reject(new Error('The project storage is unavailable'))
-        await storage.refresh(isCurrent, revision)
       }
       controller = createZookeeperSessionController({
         apiToken: auth.token.peek() ?? '',
@@ -138,78 +117,93 @@ export function ModelingZookeeper({
           getEnvironmentNameFromEnv(env())
         ),
         fileOperations: files,
-        kclManager: owner.model,
         projectId: project.peek()?.projectId,
         projectPath: path,
         projectOperations,
-        session: { openFile, refreshProject },
+        session: { refreshProject },
         projectHost: {
           identity: () => (project.value ? opening : undefined),
           project: () => project.value,
-          activeEditor: () => project.value && owner.model,
+          activeEditor: currentModel,
           activeFile: () => {
-            const path = editor.src.value
-            return (
-              project.value &&
-              projects.listFiles().find((entry) => entry.path === path)
-            )
+            const path = currentModel()?.path
+            return projects.listFiles().find((entry) => entry.path === path)
           },
           reloadFiles: async (isCurrent) => {
-            if (isCurrent()) await actions.refresh()
+            if (isCurrent()) await refreshProject()
           },
         },
-        refreshCloudStorage,
+        refreshCloudStorage: async (isCurrent, revision) => {
+          const storage = registry
+            .get(projectStorageProvidersFacet)
+            .map((resolve) => resolve(path))
+            .find(Boolean)
+          if (!storage)
+            return Promise.reject(
+              new Error('The project storage is unavailable')
+            )
+          await storage.refresh(isCurrent, revision)
+        },
       })
+      const sessionController = controller
       removeAuthObserver = effect(() =>
-        controller?.updateAuthToken(auth.token.value ?? '')
+        sessionController.updateAuthToken(auth.token.value ?? '')
       )
-      setController(controller)
+      output.value = controller
     })().catch(reportRejection)
     return () => {
-      signal.removeEventListener('abort', stop)
+      opening.signal.removeEventListener('abort', stop)
       stop()
     }
   }, [
     auth,
     billing,
-    editor,
-    editors,
     files,
     loggedIn,
+    model,
     opening,
-    owner,
+    output,
     projectOperations,
     projects,
-    providers,
     readOnly,
-    save,
+    registry,
     settings,
   ])
+  return null
+}
 
-  if (!dock) return null
-  const selectionRanges = owner.modelingSnapshot.value.context.selectionRanges
-  if (readOnly && opening)
+export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
+  useSignals()
+  const { registry } = useApp()
+  const chat = useContext(ProjectZookeeperContext)
+  const opening = registry.required(projectSessionService).currentSession.value
+  const loggedIn = registry.optional(authService)?.isLoggedIn.value
+  const model = chat?.model.value
+  const selections = model?.selection.value ?? emptySelection
+  const controller = chat?.controller.value
+  const project = opening?.project.value
+  if (project && !project.metadata.readWriteAccess)
     return (
       <ZookeeperPane
-        {...dock}
-        readOnlyProjectPath={opening.project.value.contents.path}
-        selectionRanges={selectionRanges}
+        {...props}
+        readOnlyProjectPath={project.contents.path}
+        selectionRanges={selections}
       />
     )
   if (!controller)
     return (
-      <ZookeeperPaneFrame {...dock}>
+      <ZookeeperPaneFrame {...props}>
         <p role="status" className="p-3">
           {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
         </p>
       </ZookeeperPaneFrame>
     )
   return (
-    <ZookeeperSelectionModel.Provider value={owner.model}>
+    <ZookeeperSelectionModel.Provider value={model?.model}>
       <ZookeeperPane
-        {...dock}
+        {...props}
         controller={controller}
-        selectionRanges={selectionRanges}
+        selectionRanges={selections}
       />
     </ZookeeperSelectionModel.Provider>
   )

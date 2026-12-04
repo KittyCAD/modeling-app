@@ -1,3 +1,14 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
+import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { readProject } from '@src/lib/projectSession/next/utils'
+import {
+  modelingViewContextsService,
+  type ModelingViewContext,
+} from '@src/lib/kcl/registry/contract'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
@@ -127,6 +138,9 @@ function createSession(
 }
 describe('project screen', () => {
   let services: Registry
+  const modelingContexts = signal<
+    ReadonlyMap<EditorViewInstance, ModelingViewContext>
+  >(new Map())
   const readFile = vi.fn(async (_src: string) =>
     new TextEncoder().encode('loaded contents')
   )
@@ -139,8 +153,10 @@ describe('project screen', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     services = new Registry()
+    modelingContexts.value = new Map()
     await services.configure([
       editorsExtension,
+      provide(modelingViewContextsService, modelingContexts),
       provide(settingsService, createTestSettings()),
       appHeaderExtension,
       appLogoExtension,
@@ -616,6 +632,135 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
+  it('follows the active file in the header and in the project status bar', async () => {
+    const project = createSession('Bracket').project.value
+    const session = services.required(projectSessionService).openProject({
+      ...project,
+      storage: { type: 'cloud', projectId: 'bracket' },
+    })
+    const editors = services.required(editorsService)
+    const root = requireSuccess(
+      editors.createView(
+        requireSuccess(editors.openEditor('/projects/Bracket/main.kcl', 'one'))
+      )
+    )
+    const nested = requireSuccess(
+      editors.createView(
+        requireSuccess(
+          editors.openEditor('/projects/Bracket/parts/side.kcl', 'two')
+        )
+      )
+    )
+    const statusFor = (name: string) =>
+      ({
+        statusItems: signal([
+          {
+            id: 'test',
+            side: 'end',
+            order: 0,
+            Component: () => <span>{name}</span>,
+          },
+        ]),
+      }) as unknown as ModelingViewContext
+    modelingContexts.value = new Map([
+      [root, statusFor('Root model')],
+      [nested, statusFor('Nested model')],
+    ])
+    render(
+      <MemoryRouter>
+        <ProjectView settingsBasePath="/project/bracket" session={session} />
+      </MemoryRouter>
+    )
+    const header = screen.getByTestId('project-sidebar-toggle')
+    const status = screen.getByRole('contentinfo')
+    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+    expect(within(status).getByText('Nested model')).toBeVisible()
+    expect(within(status).queryByText('Personal Cloud')).not.toBeInTheDocument()
+
+    act(() => editors.revealView(root.id))
+    expect(header).toHaveTextContent('Bracket / main.kcl')
+    expect(within(status).getByText('Root model')).toBeVisible()
+    expect(within(status).queryByText('Nested model')).not.toBeInTheDocument()
+  })
+
+  it('restores a deleted file and reverses a rename through project history', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'zds-file-history-'))
+    try {
+      const original = join(root, 'part.kcl')
+      const moved = join(root, 'renamed.kcl')
+      await testFileOperations.writeFile(original, 'part = 42')
+      const projects = services.required(projectSessionService)
+      const opening = projects.openProject(
+        await readProject(testFileOperations, root)
+      )
+      const history = services
+        .required(projectHistoryService)
+        .forSession(opening)
+      const editors = services.required(editorsService)
+      const filePane = createProjectPaneFiles(
+        opening,
+        projects,
+        editors,
+        testFileOperations,
+        undefined,
+        history
+      )
+      const editor = requireSuccess(editors.openEditor(original, 'part = 42'))
+
+      await filePane.rename(original, moved)
+      expect(editor.src.peek()).toBe(moved)
+      await filePane.remove(moved, false, original)
+      expect(await testFileOperations.exists(moved)).toBe(false)
+
+      await history.run('undo')
+      expect(await opening.files.read('renamed.kcl')).toBe('part = 42')
+      expect(projects.listFiles().map(({ path }) => path)).toEqual([moved])
+      await history.run('undo')
+      expect(await opening.files.read('part.kcl')).toBe('part = 42')
+      expect(await testFileOperations.exists(moved)).toBe(false)
+      await history.run('redo')
+      await history.run('redo')
+      expect(projects.listFiles()).toEqual([])
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  it('undoes and redoes changes across open documents from the project header', async () => {
+    const session = services
+      .required(projectSessionService)
+      .openProject(createSession('Bracket').project.value)
+    const editors = services.required(editorsService)
+    const first = requireSuccess(
+      editors.openEditor('/projects/Bracket/first.kcl', 'one')
+    )
+    const second = requireSuccess(
+      editors.openEditor('/projects/Bracket/second.kcl', 'two')
+    )
+    render(
+      <MemoryRouter>
+        <ProjectView settingsBasePath="/project/fixture" session={session} />
+      </MemoryRouter>
+    )
+    const controls = within(await screen.findByTestId('app-header-undo-redo'))
+    expect(controls.getByRole('button', { name: 'Reload' })).toBeEnabled()
+    const undo = controls.getByRole('button', { name: 'Undo' })
+    const redo = controls.getByRole('button', { name: 'Redo' })
+    expect(undo).toBeDisabled()
+    act(() => {
+      first.dispatch({ changes: { from: 0, to: 3, insert: 'first' } })
+      second.dispatch({ changes: { from: 0, to: 3, insert: 'second' } })
+    })
+    await act(async () => fireEvent.click(undo))
+    expect(first.contents.peek()).toBe('first')
+    expect(second.contents.peek()).toBe('two')
+    await act(async () => fireEvent.click(undo))
+    expect(first.contents.peek()).toBe('one')
+    await act(async () => fireEvent.click(redo))
+    expect(first.contents.peek()).toBe('first')
+    expect(second.contents.peek()).toBe('two')
+  })
+
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {
     const project = createSession('Bracket', [
       {

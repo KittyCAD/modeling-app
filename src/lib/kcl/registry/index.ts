@@ -1,3 +1,7 @@
+import {
+  modelingViewContextsService,
+  type ModelingViewContext,
+} from '@src/lib/kcl/registry/contract'
 import { createModelingPaneMode } from '@src/lib/kcl/modeling/paneMode'
 import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
@@ -32,7 +36,7 @@ import {
   kclExecutionSettingsFactory,
 } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
-import { factory, contribute } from 'plankton'
+import { factory, contribute, provide } from 'plankton'
 import {
   signal,
   effect,
@@ -170,7 +174,6 @@ export const kclEditorsExtension = factory({
     }
     const featureTree = createFeatureTreeEditorMode(openModeling)
     const bodies = createModelingPaneMode('kcl.bodies', 'Bodies')
-    const zookeeper = createModelingPaneMode('kcl.zookeeper', 'Zookeeper')
     const namedViews = createNamedViewsEditorMode((instance) => {
       const result = editorsInput.editorsService
         .required()
@@ -188,6 +191,9 @@ export const kclEditorsExtension = factory({
         if (isErr(result)) reportRejection(result)
       }
     )
+    const contexts = signal<
+      ReadonlyMap<EditorViewInstance, ModelingViewContext>
+    >(new Map())
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -343,6 +349,10 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
+        docked: editorsInput.editorsService.required().docked,
+        zookeeperModel: computed(
+          () => behavior?.presentation.value?.zookeeperModel
+        ),
       }
       const revealSource = createModelingSourceNavigation({
         editor,
@@ -391,12 +401,6 @@ export const kclEditorsExtension = factory({
           computed(() => behavior.presentation.value?.Bodies)
         )
       )
-      onDispose(
-        zookeeper.attach(
-          instance,
-          computed(() => behavior.presentation.value?.Zookeeper)
-        )
-      )
       let namedViewsDisposed = false
       let releaseNamedViews: (() => void) | undefined
       onDispose(() => {
@@ -431,6 +435,12 @@ export const kclEditorsExtension = factory({
       })
       onDispose(stopRecovery)
       onDispose(context.interactions.dispose)
+      contexts.value = new Map(contexts.peek()).set(instance, context)
+      onDispose(() => {
+        const next = new Map(contexts.peek())
+        if (next.get(instance) === context) next.delete(instance)
+        contexts.value = next
+      })
       return context
     })({
       id: 'kcl.modeling',
@@ -441,6 +451,7 @@ export const kclEditorsExtension = factory({
     })
     return {
       items: [
+        provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,
@@ -458,7 +469,6 @@ export const kclEditorsExtension = factory({
         ),
         contribute(editorViewsFacet, () => featureTree.view),
         contribute(editorViewsFacet, () => bodies.view),
-        contribute(editorViewsFacet, () => zookeeper.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

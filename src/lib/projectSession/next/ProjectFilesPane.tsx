@@ -1,3 +1,5 @@
+import type { ProjectHistory } from '@src/lib/projectSession/next/history'
+import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { Project } from '@src/lib/project'
 import { useSignals } from '@preact/signals-react/runtime'
 import { use, useMemo, useRef } from 'react'
@@ -38,7 +40,9 @@ export function createProjectPaneFiles(
   projects: ProjectSessionService,
   editors: EditorsService,
   files: FileOperationsRegistryService,
-  save?: EditorSave
+  save?: EditorSave,
+  history?: ProjectHistory,
+  storage?: ProjectStorage
 ) {
   const root = session.project.peek().contents.path
   const isCurrent = () =>
@@ -95,21 +99,21 @@ export function createProjectPaneFiles(
     return true
   }
 
-  const rename: ProjectExplorerHost['rename'] = async (from, to) => {
+  const move = async (from: string, to: string) => {
     const source = safeMutation(from)
     const destination = safeMutation(to)
     if (isErr(source)) return Promise.reject(source)
     if (isErr(destination)) return Promise.reject(destination)
-    if (!source || !destination) return
+    if (!source || !destination || from === to) return false
     const related = editors.editors
       .peek()
       .filter((editor) =>
         isPathWithinFileExplorerEntry(editor.src.peek(), from)
       )
-    for (const editor of related) if (!(await flush(editor))) return
-    if (!isCurrent()) return
+    for (const editor of related) if (!(await flush(editor))) return false
+    if (!isCurrent()) return false
     await files.rename(from, to)
-    if (!isCurrent()) return
+    if (!isCurrent()) return false
     for (const editor of related) {
       const src = editor.src.peek()
       if (!src || editor.signal.aborted) continue
@@ -119,14 +123,22 @@ export function createProjectPaneFiles(
       )
       if (isErr(error)) return Promise.reject(error)
     }
-    await refresh()
+    return true
+  }
+  const replayMove = async (from: string, to: string) => {
+    if (!(await move(from, to))) return false
+    await refresh().catch(reportRejection)
+    return true
+  }
+  const rename: ProjectExplorerHost['rename'] = async (from, to) => {
+    if (!(await move(from, to))) return
+    history?.record({
+      undo: () => replayMove(to, from),
+      redo: () => replayMove(from, to),
+    })
   }
 
-  const remove: ProjectExplorerHost['remove'] = async (
-    path,
-    wasActive,
-    fallback
-  ) => {
+  const prepareRemoval = async (path: string) => {
     const allowed = safeMutation(path)
     if (isErr(allowed)) return Promise.reject(allowed)
     if (!allowed) return
@@ -137,11 +149,47 @@ export function createProjectPaneFiles(
       )
     for (const editor of related) if (!(await flush(editor))) return
     if (!isCurrent()) return
-    await files.remove(path)
+    return () => {
+      for (const editor of related)
+        if (isPathWithinFileExplorerEntry(editor.src.peek(), path))
+          editors.closeEditor(editor.id)
+    }
+  }
+  const remove: ProjectExplorerHost['remove'] = async (
+    path,
+    wasActive,
+    fallback
+  ) => {
+    const closeEditors = await prepareRemoval(path)
+    if (!closeEditors || !isCurrent()) return
+    if (history) {
+      const deletion = storage
+        ? await storage.removeWithHistory(path)
+        : await files.removeWithSnapshot(path).then((snapshot) => ({
+            undo: () => files.replayDeletion(snapshot, true),
+            redo: () => files.replayDeletion(snapshot, false),
+          }))
+      history.record({
+        undo: async () => {
+          if (!isCurrent()) return false
+          await deletion.undo()
+          await refresh().catch(reportRejection)
+          return true
+        },
+        redo: async () => {
+          const closeEditors = await prepareRemoval(path)
+          if (!closeEditors || !isCurrent()) return false
+          await deletion.redo()
+          if (isCurrent()) closeEditors()
+          await refresh().catch(reportRejection)
+          return true
+        },
+      })
+    } else {
+      await files.remove(path)
+    }
     if (!isCurrent()) return
-    for (const editor of related)
-      if (isPathWithinFileExplorerEntry(editor.src.peek(), path))
-        editors.closeEditor(editor.id)
+    closeEditors()
     await refresh()
     if (!wasActive || !isCurrent()) return
     const next =
@@ -187,6 +235,8 @@ export function ProjectFilesPane({
   settings,
   wasm,
   save,
+  history,
+  storage,
   keymap,
   rowItems,
   active,
@@ -201,6 +251,8 @@ export function ProjectFilesPane({
     settings: SettingsRegistryService
     wasm: Promise<ModuleType>
     save?: EditorSave
+    history?: ProjectHistory
+    storage?: ProjectStorage
     keymap?: KeymapService
     rowItems: readonly ProjectExplorerRowContextMenuItem[]
   }) {
@@ -209,8 +261,17 @@ export function ProjectFilesPane({
   const { metadata } = session.project.value
   const activeSrc = active?.editor.src.value
   const actions = useMemo(
-    () => createProjectPaneFiles(session, projects, editors, files, save),
-    [session, projects, editors, files, save]
+    () =>
+      createProjectPaneFiles(
+        session,
+        projects,
+        editors,
+        files,
+        save,
+        history,
+        storage
+      ),
+    [session, projects, editors, files, save, history, storage]
   )
   const visible = useRef(active)
   visible.current = active

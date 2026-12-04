@@ -1,14 +1,12 @@
 import type { ModelingMenuTarget } from '@src/lib/kcl/modeling/projectMenuActions'
 import type { ReadonlySignal } from '@preact/signals-core'
-import {
-  ZookeeperPaneDock,
-  ZookeeperPaneFrame,
-} from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
+import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   createContext,
   useContext,
   Suspense,
+  lazy,
   useEffect,
   useMemo,
   useRef,
@@ -45,6 +43,12 @@ import {
   PROJECT_IMPORT_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import { isDesktop } from '@src/lib/isDesktop'
+
+const ProjectZookeeperPane = lazy(() =>
+  import('@src/lib/zookeeper/components/ProjectZookeeper').then(
+    ({ ProjectZookeeperPane }) => ({ default: ProjectZookeeperPane })
+  )
+)
 
 const layoutName = 'project-shell-default'
 
@@ -87,13 +91,38 @@ export function DockedMode({
   )
 }
 
+export function useActiveProjectView(editors: EditorsService) {
+  useSignals()
+  const views = editors.views.value
+  const [activeId, setActiveId] = useState<symbol | undefined>(
+    () => views.at(-1)?.id
+  )
+  const previous = useRef(views)
+  const active = views.find(({ id }) => id === activeId) ?? views.at(-1)
+  useEffect(() => {
+    const added = views.findLast((view) => !previous.current.includes(view))
+    previous.current = views
+    if (added) setActiveId(added.id)
+    else if (!views.some(({ id }) => id === activeId))
+      setActiveId(views.at(-1)?.id)
+  }, [views, activeId])
+
+  const reveal = editors.viewToReveal.value
+  useEffect(() => {
+    if (reveal) setActiveId(reveal.id)
+  }, [reveal])
+  return active
+}
+
 export function ProjectLayout({
+  active,
   editors,
   settings,
   commands,
   files: Files,
   modelingTargets,
 }: {
+  active?: EditorViewInstance
   editors: EditorsService
   settings: SettingsRegistryService
   commands: CommandSystemService
@@ -114,20 +143,7 @@ export function ProjectLayout({
   settingsRef.current = settings
   const paneBehaviorRef = useRef(paneOpenBehavior)
   paneBehaviorRef.current = paneOpenBehavior
-  const views = editors.views.value
   const reveal = editors.viewToReveal.value
-  const [activeId, setActiveId] = useState<symbol | undefined>(
-    () => views.at(-1)?.id
-  )
-  const previous = useRef(views)
-  const active = views.find(({ id }) => id === activeId) ?? views.at(-1)
-  useEffect(() => {
-    const added = views.findLast((view) => !previous.current.includes(view))
-    previous.current = views
-    if (added) setActiveId(added.id)
-    else if (!views.some(({ id }) => id === activeId))
-      setActiveId(views.at(-1)?.id)
-  }, [views, activeId])
 
   const layoutActions = useMemo(() => {
     const set = (next: Layout) => {
@@ -159,9 +175,7 @@ export function ProjectLayout({
     }
   }, [])
   useEffect(() => {
-    if (!reveal) return
-    setActiveId(reveal.id)
-    if (reveal.modeId === 'editors.code')
+    if (reveal?.modeId === 'editors.code')
       layoutActions.openPane(DefaultLayoutPaneID.Code)
   }, [reveal, layoutActions])
 
@@ -169,7 +183,8 @@ export function ProjectLayout({
     const dock = (
       mode: string,
       icon: NonNullable<AreaLibrary[string]['icon']>,
-      shortcut?: string
+      shortcut?: string,
+      closeWith?: DefaultLayoutPaneID
     ) => ({
       hide: () => false,
       shortcut,
@@ -188,7 +203,7 @@ export function ProjectLayout({
               id={layout.id}
               icon={icon}
               title={layout.label}
-              onClose={onClose}
+              onClose={onClose && (() => onClose(closeWith))}
             />
             <Suspense fallback={null}>
               {active && (
@@ -221,8 +236,18 @@ export function ProjectLayout({
         },
       },
       [AreaType.Code]: dock('editors.code', 'code', 'Shift + C'),
-      [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', 'Shift + T'),
-      [AreaType.Bodies]: dock('kcl.bodies', 'model'),
+      [AreaType.FeatureTree]: dock(
+        'kcl.feature-tree',
+        'model',
+        'Shift + T',
+        DefaultLayoutPaneID.FeatureTree
+      ),
+      [AreaType.Bodies]: dock(
+        'kcl.bodies',
+        'model',
+        undefined,
+        DefaultLayoutPaneID.FeatureTree
+      ),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
       [AreaType.Variables]: dock('kcl.variables', 'make-variable', 'Shift + V'),
       [AreaType.Logs]: dock('kcl.logs', 'logs', 'Shift + L'),
@@ -245,24 +270,16 @@ export function ProjectLayout({
             'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
         },
         Component: function ZookeeperArea(props) {
-          const { active } = useContext(PaneContext)
-          const fallback = (
-            <ZookeeperPaneFrame {...props}>
-              <p className="p-3">Open a KCL file to use Zookeeper</p>
-            </ZookeeperPaneFrame>
-          )
-          if (!active) return fallback
           return (
-            <ZookeeperPaneDock.Provider value={props}>
-              <Suspense fallback={fallback}>
-                <DockedMode
-                  editors={editors}
-                  instance={active}
-                  modeId="kcl.zookeeper"
-                  fallback={fallback}
-                />
-              </Suspense>
-            </ZookeeperPaneDock.Provider>
+            <Suspense
+              fallback={
+                <ZookeeperPaneFrame {...props}>
+                  <p role="status">Starting Zookeeper…</p>
+                </ZookeeperPaneFrame>
+              }
+            >
+              <ProjectZookeeperPane {...props} />
+            </Suspense>
           )
         },
       },

@@ -78,7 +78,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
         )}
         <KclConnectionStatus session={session} />
       </div>
-      <ModelingStatusBar context={context} />
+      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
+          shell as users transition to independent Modeling views. */}
+      {!context.docked?.value && <ModelingStatusBar context={context} />}
     </div>
   )
 }

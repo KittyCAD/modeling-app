@@ -1,3 +1,4 @@
+import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { useSignals } from '@preact/signals-react/runtime'
 import { StatusBarFrame } from '@src/components/StatusBar/StatusBar'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
@@ -33,4 +34,26 @@ export function ModelingStatusBar({
       ))}
     </StatusBarFrame>
   )
+}
+
+/** Place the active Modeling view's items in the project-wide status bar. */
+export function modelingStatusBarItems(context?: ModelingViewContext) {
+  const sides: Record<'start' | 'end', StatusBarItemType[]> = {
+    start: [],
+    end: [],
+  }
+  if (!context) return sides
+  for (const { id, side, Component } of context.statusItems.value.toSorted(
+    (a, b) => a.order - b.order
+  )) {
+    sides[side].push({
+      id: `modeling:${id}`,
+      component: () => (
+        <Suspense fallback={null}>
+          <Component context={context} />
+        </Suspense>
+      ),
+    })
+  }
+  return sides
 }

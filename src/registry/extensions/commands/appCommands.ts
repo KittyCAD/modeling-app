@@ -1,3 +1,4 @@
+import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { KclManager } from '@src/lang/KclManager'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Command } from '@src/lib/commandTypes'
@@ -45,7 +46,8 @@ export const APP_COMMAND_IDS = Object.freeze({
 
 /** Resolve the executing editor when invoked, rather than capturing an editor. */
 export function createAppCommands(
-  getExecutingEditor: () => KclManager | undefined
+  getExecutingEditor: () => KclManager | undefined,
+  getProjectHistory: () => ProjectHistory | undefined = () => undefined
 ): readonly Command[] {
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
@@ -195,13 +197,15 @@ export function createAppCommands(
       id: APP_COMMAND_IDS.editor.undo,
       displayName: 'Undo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => getExecutingEditor()?.undo(),
+      onSubmit: () =>
+        getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.redo,
       displayName: 'Redo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => getExecutingEditor()?.redo(),
+      onSubmit: () =>
+        getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.format,

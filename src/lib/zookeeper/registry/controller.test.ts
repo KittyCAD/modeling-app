@@ -1,3 +1,4 @@
+import type { KclManager } from '@src/lang/KclManager'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import fsZds from '@src/lib/fs-zds'
 import { waitFor } from '@testing-library/react'
@@ -199,6 +200,7 @@ function createHarness({
   initialProjectId = projectId,
   storeGet = Promise.resolve(undefined),
   cloudProjectId,
+  scoped = false,
 }: {
   actorState?: TestState
   actorContext?: Partial<SnapshotContext>
@@ -206,6 +208,7 @@ function createHarness({
   initialProjectId?: string | undefined
   storeGet?: Promise<string | undefined>
   cloudProjectId?: string
+  scoped?: boolean
 } = {}) {
   const actor = new TestActor()
   actor.setSnapshot(actorState, actorContext)
@@ -245,7 +248,9 @@ function createHarness({
     },
     zookeeperHistoryRecordingInProgress: false,
   }
-  const executingEditor = signal<typeof kclManager | undefined>(kclManager)
+  const executingEditor = signal<typeof kclManager | undefined>(
+    scoped ? undefined : kclManager
+  )
   const reloadFiles = vi.fn(async () => undefined)
   const zdsProject = {
     executingEditor,
@@ -283,7 +288,28 @@ function createHarness({
     },
     projectOperations: { applyEdits: vi.fn() },
   } as unknown as ZookeeperSessionControllerDependencies
-  const controller = createZookeeperSessionController(dependencies)
+  const controller = createZookeeperSessionController(
+    scoped
+      ? {
+          ...dependencies,
+          projectHost: {
+            identity: () => projectSignal.value,
+            project: () => projectSignal.value?.projectIORefSignal.value,
+            activeEditor: () =>
+              executingEditor.value as unknown as KclManager | undefined,
+            activeFile: () =>
+              executingEditor.value && {
+                ...loaderFile,
+                path: executingEditor.value.path,
+              },
+            reloadFiles,
+          },
+          session: { refreshProject: readFolders },
+          refreshCloudStorage: (isCurrent, revision) =>
+            refreshProject(cloudProjectId!, isCurrent, revision),
+        }
+      : dependencies
+  )
   activeControllers.add(controller)
 
   return {
@@ -336,6 +362,42 @@ describe('Zookeeper session controller', () => {
     zookeeperPromptRunningSignal.value = false
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('connects before a Modeling view exists and uses the current model for the next prompt', async () => {
+    const harness = createHarness({ actorState: 'await', scoped: true })
+    const { actor, controller, executingEditor, kclManager } = harness
+    await waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      ).toHaveLength(1)
+    )
+
+    const second: typeof kclManager = Object.assign(Object.create(kclManager), {
+      path: `${projectPath}/parts.kcl`,
+      code: 'part = 42',
+    })
+    actor.emit('ready-await', { cachedSetup: {} })
+    controller.sendOrQueue('explain this part', undefined, [])
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+    ).toHaveLength(0)
+    executingEditor.value = second
+    await waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toEqual([
+        expect.objectContaining({
+          fileSelectedDuringPrompting: {
+            entry: expect.objectContaining({ path: second.path }),
+            content: 'part = 42',
+          },
+        }),
+      ])
+    )
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toHaveLength(1)
   })
 
   it.each(['local', 'cloud'] as const)(
