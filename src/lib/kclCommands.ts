@@ -8,7 +8,7 @@ import {
   addModuleImport,
   insertVariableAndOffsetPathToNode,
 } from '@src/lang/modifyAst'
-import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
+import { setLegacyExperimentalFeatures } from '@src/lib/kcl/modeling/legacyExperimentalFeatures'
 import { getNodeFromPath } from '@src/lang/queryAst'
 import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
 import {
@@ -31,14 +31,14 @@ import {
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
 import { isStepFile } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
+import { toWebSafePath } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { baseUnitsUnion, warningLevels } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import type { IndexLoaderData } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
-import { listAllImportFilesWithinProject } from '@src/machines/systemIO/snapshotContext'
-import type { SystemIOActor } from '@src/machines/systemIO/utils'
+import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
 interface KclCommandConfig {
@@ -48,13 +48,12 @@ interface KclCommandConfig {
     providedOptions: ReadonlyArray<CommandArgumentOption<string>>
   }
   kclManager: KclManager
-  systemIOActor: SystemIOActor
   wasmInstance: ModuleType
   projectData: IndexLoaderData
   settings: {
     defaultUnit: UnitLength
   }
-  project?: Project
+  getProject: () => Project | undefined
 }
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
@@ -63,6 +62,18 @@ const EXECUTING_MESSAGE =
 const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
 
 export function kclCommands(commandProps: KclCommandConfig): Command[] {
+  const getImportPath = (projectRelativePath: string) => {
+    const project = commandProps.getProject()
+    const currentFilePath = commandProps.kclManager.path
+    if (!project || !currentFilePath) return projectRelativePath
+    return toWebSafePath(
+      fsZds.relative(
+        fsZds.dirname(currentFilePath),
+        fsZds.join(project.path, projectRelativePath)
+      )
+    )
+  }
+
   return [
     {
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -150,43 +161,29 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         awaitWasmAndSubmit().catch(reportRejection)
 
         async function awaitWasmAndSubmit() {
-          if (typeof data === 'object' && 'level' in data) {
-            const newAst = setExperimentalFeatures(
-              commandProps.kclManager.code,
-              {
-                type: data.level,
-              },
-              await commandProps.kclManager.wasmInstancePromise
-            )
-            if (err(newAst)) {
-              toast.error(
-                `Failed to set file experimental features level: ${newAst.message}`
-              )
-              return
-            }
-            updateModelingState(
-              newAst,
-              EXECUTION_TYPE_REAL,
-              commandProps.kclManager
-            )
-              .then((result) => {
-                if (err(result)) {
-                  toast.error(
-                    `Failed to set file experimental features level: ${result.message}`
-                  )
-                  return
-                }
-
-                toast.success(
-                  `Updated file experimental features level to ${data.level}.`
-                )
-              })
-              .catch(reportRejection)
-          } else {
+          const level =
+            typeof data === 'object' && data !== null && 'level' in data
+              ? warningLevels.find((level) => level.type === data.level)
+              : undefined
+          if (!level) {
             toast.error(
-              'Failed to set experimental features level: no value provided to submit function. This is a bug.'
+              'Failed to set experimental features level: no valid value provided to submit function. This is a bug.'
             )
+            return
           }
+          const result = await setLegacyExperimentalFeatures(
+            commandProps.kclManager,
+            level
+          )
+          if (err(result)) {
+            toast.error(
+              `Failed to set file experimental features level: ${result.message}`
+            )
+            return
+          }
+          toast.success(
+            `Updated file experimental features level to ${level.type}.`
+          )
         }
       },
     },
@@ -211,17 +208,16 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           required: true,
           options: () => {
             const providedOptions: { name: string; value: string }[] = []
-            const context = commandProps.systemIOActor.getSnapshot().context
-            const projectName = commandProps.project?.name
+            const project = commandProps.getProject()
             const sep = fsZds.sep
             const relevantFiles = relevantFileExtensions(
               commandProps.wasmInstance
             )
-            if (projectName && sep) {
-              const importableFiles = listAllImportFilesWithinProject(context, {
-                projectFolderName: projectName,
-                importExtensions: relevantFiles,
-              })
+            if (project?.name && sep) {
+              const importableFiles = listImportableProjectFiles(
+                project,
+                relevantFiles
+              )
               importableFiles.forEach((file) => {
                 providedOptions.push({
                   name: file.replaceAll(sep, '/'),
@@ -232,11 +228,12 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             return providedOptions
           },
           validation: async ({ data }) => {
+            const path = getImportPath(data.path)
             const importExists = commandProps.kclManager.ast.body.find(
               (n) =>
                 n.type === 'ImportStatement' &&
-                ((n.path.type === 'Kcl' && n.path.filename === data.path) ||
-                  (n.path.type === 'Foreign' && n.path.path === data.path))
+                ((n.path.type === 'Kcl' && n.path.filename === path) ||
+                  (n.path.type === 'Foreign' && n.path.path === path))
             )
             if (importExists) {
               return 'This file is already imported, use the Clone command instead.'
@@ -297,7 +294,8 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
         }
 
-        const { path, localName } = data
+        const { path: projectRelativePath, localName } = data
+        const path = getImportPath(projectRelativePath)
         const representation = isStepFile(path)
           ? (data.representation ?? DEFAULT_IMPORT_REPRESENTATION)
           : undefined

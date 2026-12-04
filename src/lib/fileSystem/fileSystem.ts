@@ -2,13 +2,16 @@ import { fsZdsConstants } from '@src/lib/fs-zds/constants'
 import type {
   IStat as BackingFileStat,
   IZooDesignStudioFS,
+  ReadFileOptions,
+  StatOptions,
 } from '@src/lib/fs-zds/interface'
 import * as Context from 'effect/Context'
 import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 
-export type FileKind = 'file' | 'directory'
+export type FileKind = 'file' | 'directory' | 'symlink'
+export type { ReadFileOptions, StatOptions } from '@src/lib/fs-zds/interface'
 
 declare const ownedFileContentsBrand: unique symbol
 
@@ -46,6 +49,7 @@ export type FileSystemOperation =
   | 'rename'
   | 'stat'
   | 'write-file'
+  | 'validate-mutation'
 
 interface FileSystemErrorDetails {
   readonly operation: FileSystemOperation
@@ -95,7 +99,14 @@ export type FileSystemError =
  * service built above this capability.
  */
 export interface FileSystemService {
-  readonly stat: (path: string) => Effect.Effect<FileStat, FileSystemError>
+  readonly isSameEntry?: (
+    source: string,
+    destination: string
+  ) => Effect.Effect<boolean, FileSystemError>
+  readonly stat: (
+    path: string,
+    options?: StatOptions
+  ) => Effect.Effect<FileStat, FileSystemError>
   readonly canReadWrite: (
     path: string
   ) => Effect.Effect<boolean, FileSystemError>
@@ -104,7 +115,8 @@ export interface FileSystemService {
     path: string
   ) => Effect.Effect<readonly string[], FileSystemError>
   readonly readFile: (
-    path: string
+    path: string,
+    options?: ReadFileOptions
   ) => Effect.Effect<Uint8Array, FileSystemError>
   readonly copy: (
     source: string,
@@ -217,7 +229,12 @@ function tryBacking<A>(
 
 function toFileStat(stat: BackingFileStat): FileStat {
   return {
-    kind: stat.mode & fsZdsConstants.S_IFDIR ? 'directory' : ('file' as const),
+    kind:
+      (stat.mode & fsZdsConstants.S_IFMT) === fsZdsConstants.S_IFLNK
+        ? 'symlink'
+        : (stat.mode & fsZdsConstants.S_IFMT) === fsZdsConstants.S_IFDIR
+          ? 'directory'
+          : 'file',
     device: stat.dev,
     inode: stat.ino,
     size: stat.size,
@@ -236,10 +253,11 @@ function toFileStat(stat: BackingFileStat): FileStat {
  * responsible for selecting the platform backing.
  */
 export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
-  const stat = (path: string) =>
-    tryBacking('stat', path, () => backing.stat(path)).pipe(
-      Effect.map(toFileStat)
-    )
+  const isSameEntry = backing.isSameEntry
+  const stat = (path: string, options?: StatOptions) =>
+    tryBacking('stat', path, () =>
+      options ? backing.stat(path, options) : backing.stat(path)
+    ).pipe(Effect.map(toFileStat))
 
   const exists = (path: string) =>
     stat(path).pipe(
@@ -255,8 +273,17 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
       Effect.catchTag('FilePermissionDenied', () => Effect.succeed(false))
     )
 
-  const readFile = (path: string) =>
-    tryBacking('read-file', path, () => backing.readFile(path))
+  const readFile = (path: string, options?: ReadFileOptions) =>
+    tryBacking('read-file', path, () => {
+      if (!options) return backing.readFile(path)
+      if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes < 0) {
+        return Promise.reject('EINVAL')
+      }
+      return (
+        backing.readFileBounded?.(path, options.maxBytes) ??
+        Promise.reject('ENOTSUP')
+      )
+    })
 
   const makeDirectory = (path: string) =>
     tryBacking('create-directory', path, () =>
@@ -274,6 +301,17 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
     ).pipe(Effect.asVoid)
 
   const service: FileSystemService = {
+    ...(isSameEntry
+      ? {
+          isSameEntry: (source: string, destination: string) =>
+            tryBacking(
+              'stat',
+              source,
+              () => isSameEntry(source, destination),
+              destination
+            ),
+        }
+      : {}),
     stat,
     canReadWrite,
     exists,
@@ -313,8 +351,10 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
 export const fileSystemLayer = (backing: IZooDesignStudioFS) =>
   Layer.succeed(FileSystem, makeFileSystem(backing))
 
-export const stat = (path: string) =>
-  FileSystem.pipe(Effect.flatMap((fileSystem) => fileSystem.stat(path)))
+export const stat = (path: string, options?: StatOptions) =>
+  FileSystem.pipe(
+    Effect.flatMap((fileSystem) => fileSystem.stat(path, options))
+  )
 
 export const canReadWrite = (path: string) =>
   FileSystem.pipe(Effect.flatMap((fileSystem) => fileSystem.canReadWrite(path)))
@@ -327,8 +367,10 @@ export const readDirectory = (path: string) =>
     Effect.flatMap((fileSystem) => fileSystem.readDirectory(path))
   )
 
-export const readFile = (path: string) =>
-  FileSystem.pipe(Effect.flatMap((fileSystem) => fileSystem.readFile(path)))
+export const readFile = (path: string, options?: ReadFileOptions) =>
+  FileSystem.pipe(
+    Effect.flatMap((fileSystem) => fileSystem.readFile(path, options))
+  )
 
 export const copy = (
   source: string,

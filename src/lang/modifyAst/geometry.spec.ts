@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { KclManager } from '@src/lang/KclManager'
 import { createVariableDeclaration } from '@src/lang/create'
@@ -5,7 +6,10 @@ import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { addHelix, getAxisExpression } from '@src/lang/modifyAst/geometry'
 import { addExtrude, addRevolve } from '@src/lang/modifyAst/sweeps'
 import { artifactToEntityRef, getSketchSegmentName } from '@src/lang/queryAst'
-import { codeRefFromRange } from '@src/lang/std/artifactGraph'
+import {
+  codeRefFromRange,
+  getOriginalSegmentArtifact,
+} from '@src/lang/std/artifactGraph'
 import {
   type Artifact,
   type ArtifactGraph,
@@ -23,48 +27,26 @@ import {
   enginelessExecutor,
   getAstAndArtifactGraph,
   getKclCommandValue,
-  getWalls,
   runNewAstAndCountSweeps,
 } from '@src/lib/testHelpers'
 import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import {
-  buildTheWorldAndConnectToEngine,
-  buildTheWorldAndNoEngineConnection,
-} from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, kclManager, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine({ webrtc: false, pool: 'cpu' })
-  instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown({
-    route: 'user-requested',
-    initiatedBy: 'client',
-  })
-})
+setupEngineTestWorld(
+  ({ instance, kclManager, rustContext }) => {
+    instanceInThisFile = instance
+    kclManagerInThisFile = kclManager
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 const faceAxisCode = `@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 sketch001 = sketch(on = XY) {
@@ -384,11 +366,11 @@ profile001 = startProfile(sketch001, at = [0, 0])
     expect(result).toBeInstanceOf(Error)
   })
 
-  it('preserves the edge-cut inference contract for a graph with consumed-edge associations', () => {
+  it('preserves edge-cut inference through its source sketch segment', () => {
     const { ast, graph, wall, cut } = createFaceAxisFixture()
-    // This is a compatibility fixture for the existing inference branch.
-    // Current face-API execution does not produce this consumed-edge association.
-    wall.edgeCutEdgeIds.push(cut.id)
+    const segment = graph.get(wall.segId)
+    if (segment?.type !== 'segment') throw new Error('Missing source segment')
+    segment.edgeCutId = cut.id
     const code = generateAxis(ast, graph, {
       entityRef: { type: 'face', face_id: cut.id },
       codeRef: cut.codeRef,
@@ -475,7 +457,7 @@ profile001 = startProfile(sketch001, at = [0, 0])
     expect(code).toContain('axisResult=seg01')
   })
 
-  it('returns the existing resolution error for a fillet face without consumed-edge lineage', async () => {
+  it('returns a resolution error when a fillet face has no body or sketch lineage', async () => {
     const code = faceAxisCode
       .replace('length = 5mm)', 'length = 5mm, tagEnd = $capEnd001)')
       .replace(', END]', ', capEnd001]')
@@ -498,9 +480,12 @@ profile001 = startProfile(sketch001, at = [0, 0])
           artifact.edgeCutEdgeIds.includes(cut.id)
       )
     ).toBe(false)
+    // Simulate missing ownership metadata as well as missing sketch lineage.
+    for (const artifact of artifactGraph.values()) {
+      if (artifact.type === 'sweep')
+        artifact.surfaceIds = artifact.surfaceIds.filter((id) => id !== cut.id)
+    }
     const originalAst = structuredClone(ast)
-    // Both original helpers failed here: segment tagging needs edge-cut
-    // metadata, and the body fallback cannot recover the missing lineage.
     const result = getAxisExpression(
       undefined,
       {
@@ -816,8 +801,10 @@ helix001 = helix(
 )`)
     })
 
-    it('should add a standalone call on extruded edge selection using face API axis', async () => {
-      const code = `sketch001 = sketch(on = XZ) {
+    it.each([
+      {
+        sketchType: 'sketch block',
+        code: `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 0mm, var 100mm])
   line2 = line(start = [var 0mm, var 100mm], end = [var 100mm, var 0mm])
   coincident([line1.end, line2.start])
@@ -826,60 +813,83 @@ helix001 = helix(
   vertical(line1)
 }
 region001 = region(segments = [sketch001.line1, sketch001.line2])
-extrude001 = extrude(region001, length = 100, tagEnd = $capEnd001)`
-      const { ast, artifactGraph } = await getAstAndArtifactGraph(
-        code,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
-      const segment = [...artifactGraph.values()].find(
-        (n) => n.type === 'segment'
-      )
-      const wall = getWalls(artifactGraph, 1).graphSelections[0]
-      const endCap = [...artifactGraph.values()].find(
-        (n) => n.type === 'cap' && n.subType === 'end'
-      )
-      const edge: Selections = {
-        graphSelections: [
-          {
-            entityRef: {
-              type: 'edge',
-              side_faces: [wall.artifact!.id, endCap!.id],
+extrude001 = extrude(region001, length = 100, tagEnd = $capEnd001)`,
+        wallRef: 'region001.tags.line1',
+        wallSegment: 'line(start = [var 0mm, var 0mm]',
+      },
+      {
+        sketchType: 'sketch v1',
+        code: `sketch001 = startSketchOn(XZ)
+profile001 = startProfile(sketch001, at = [0, 0])
+  |> yLine(length = 100)
+  |> line(endAbsolute = [100, 0])
+  |> close()
+extrude001 = extrude(profile001, length = 100)`,
+        wallRef: 'seg01',
+        wallSegment: 'yLine(length = 100)',
+      },
+    ])(
+      'should add a helix around an extruded $sketchType edge',
+      async ({ code, wallRef, wallSegment }) => {
+        const { ast, artifactGraph } = await getAstAndArtifactGraph(
+          code,
+          instanceInThisFile,
+          kclManagerInThisFile
+        )
+        const artifacts = [...artifactGraph.values()]
+        const wall = artifacts.find((artifact) => {
+          if (artifact.type !== 'wall') return false
+          const segment = getOriginalSegmentArtifact(
+            artifact.segId,
+            artifactGraph
+          )
+          if (!segment) return false
+          const [start, end] = segment.codeRef.range
+          return code.slice(start, end).startsWith(wallSegment)
+        })
+        const endCap = artifacts.find(
+          (n) => n.type === 'cap' && n.subType === 'end'
+        )
+        if (!wall || !endCap) throw new Error('Helix axis faces not found')
+        const edge: Selections = {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: [wall.id, endCap.id],
+              },
             },
-            codeRef: segment!.codeRef,
-          },
-        ],
-        otherSelections: [],
+          ],
+          otherSelections: [],
+        }
+        const result = addHelix({
+          ast,
+          artifactGraph,
+          edge,
+          revolutions: (await stringToKclExpression(
+            '20',
+            rustContextInThisFile
+          )) as KclCommandValue,
+          angleStart: (await stringToKclExpression(
+            '0',
+            rustContextInThisFile
+          )) as KclCommandValue,
+          radius: (await stringToKclExpression(
+            '1',
+            rustContextInThisFile
+          )) as KclCommandValue,
+          wasmInstance: instanceInThisFile,
+        })
+        if (err(result)) throw result
+        const newCode = recast(result.modifiedAst, instanceInThisFile)
+        if (err(newCode)) throw newCode
+        expect(newCode).toContain('tagEnd = $capEnd001')
+        expect(newCode.replace(/\s+/g, '')).toContain(
+          `helix001=helix(axis={sideFaces=[${wallRef},capEnd001]},revolutions=20,angleStart=0,radius=1,)`
+        )
+        await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
       }
-      const result = addHelix({
-        ast,
-        artifactGraph,
-        edge,
-        revolutions: (await stringToKclExpression(
-          '20',
-          rustContextInThisFile
-        )) as KclCommandValue,
-        angleStart: (await stringToKclExpression(
-          '0',
-          rustContextInThisFile
-        )) as KclCommandValue,
-        radius: (await stringToKclExpression(
-          '1',
-          rustContextInThisFile
-        )) as KclCommandValue,
-        wasmInstance: instanceInThisFile,
-      })
-      if (err(result)) throw result
-      const newCode = recast(result.modifiedAst, instanceInThisFile)
-      expect(newCode).toContain(`helix001 = helix(
-  axis = {
-    sideFaces = [region001.tags.line1, capEnd001]
-  },
-  revolutions = 20,
-  angleStart = 0,
-  radius = 1,
-)`)
-    })
+    )
 
     const cylinderExtrude = `sketch001 = startSketchOn(XY)
 profile001 = circle(sketch001, center = [0, 0], radius = 100)

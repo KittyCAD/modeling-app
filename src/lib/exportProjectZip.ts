@@ -1,4 +1,4 @@
-import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { exportSave } from '@src/lib/exportSave'
 import {
   EXPORT_TOAST_MESSAGES,
   PROJECT_SETTINGS_FILE_NAME,
@@ -11,7 +11,7 @@ import { sanitizeProjectName } from '@src/lib/projectName'
 import { getProjectTomlContents } from '@src/lib/projectToml'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { collectProjectFiles } from '@src/machines/systemIO/utils'
+import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import JSZip from 'jszip'
 import toast from 'react-hot-toast'
@@ -50,7 +50,14 @@ export async function exportProjectZip({
     return
   }
 
-  await browserSaveFile(archive.blob, archive.fileName, toastId)
+  await exportSave({
+    fileOperations,
+    files: [
+      { name: archive.fileName, contents: new Uint8Array(archive.contents) },
+    ],
+    fileName: archive.fileName,
+    toastId,
+  })
 }
 
 export async function createProjectZipArchive({
@@ -65,7 +72,7 @@ export async function createProjectZipArchive({
   currentFilePath?: string | null
   currentFileContents?: string
   wasmInstance: ModuleType
-}): Promise<{ blob: Blob; fileName: string } | Error> {
+}): Promise<{ contents: ArrayBuffer; fileName: string } | Error> {
   if (!project) {
     return new Error('You need an open project to download a project ZIP.')
   }
@@ -91,9 +98,8 @@ export async function createProjectZipArchive({
     zip.file(archivePath, entry.data, { binary: true })
   }
 
-  const blob = await zip.generateAsync({ type: 'blob' })
   return {
-    blob,
+    contents: await zip.generateAsync({ type: 'arraybuffer' }),
     fileName: `${archiveRoot}.zip`,
   }
 }

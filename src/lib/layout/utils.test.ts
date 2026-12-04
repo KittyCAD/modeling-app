@@ -1,6 +1,8 @@
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
+  exportModelAction,
+  exportProjectArchiveAction,
   featureTreePaneConfig,
   namedViewsPaneConfig,
 } from '@src/lib/layout/configs/default'
@@ -8,12 +10,15 @@ import type {
   Layout,
   LayoutMigrationMap,
   LayoutWithMetadata,
+  PaneLayout,
 } from '@src/lib/layout/types'
 import { AreaType, LayoutType } from '@src/lib/layout/types'
 import {
   applyLayoutContribution,
   applyLayoutMigrationMap,
+  applyPaneOpenBehavior,
   closeAllPanes,
+  LATEST_LAYOUT_VERSION,
   parseLayoutWithMigrations,
   setOpenPanes,
 } from '@src/lib/layout/utils'
@@ -42,6 +47,74 @@ const basicSplitLayout: Layout = {
 }
 
 describe('Layout utils', () => {
+  describe('tab open behavior', () => {
+    const panes: PaneLayout = {
+      id: 'tabs',
+      label: 'Tabs',
+      type: LayoutType.Panes,
+      side: 'inline-start',
+      splitOrientation: 'block',
+      activeIndices: [0, 1],
+      sizes: [30, 70],
+      children: [
+        {
+          id: 'first',
+          label: 'First',
+          type: LayoutType.Simple,
+          areaType: AreaType.Code,
+          icon: 'code',
+        },
+        {
+          id: 'second',
+          label: 'Second',
+          type: LayoutType.Simple,
+          areaType: AreaType.Logs,
+          icon: 'logs',
+        },
+      ],
+    }
+
+    it('leaves multiple mode unchanged and normalizes single mode without mutating the input', () => {
+      expect(applyPaneOpenBehavior(panes, 'multiple')).toBe(panes)
+      const single = applyPaneOpenBehavior(panes, 'single')
+      expect(single).toMatchObject({ activeIndices: [0], sizes: [100] })
+      expect(applyPaneOpenBehavior(single, 'single')).toBe(single)
+      expect(panes.activeIndices).toEqual([0, 1])
+      expect(panes.sizes).toEqual([30, 70])
+    })
+
+    it('normalizes every container, including nested tabs, while preserving surrounding split sizes', () => {
+      const layout: Layout = {
+        ...basicSplitLayout,
+        sizes: [35, 65],
+        children: [
+          panes,
+          {
+            ...panes,
+            id: 'outer',
+            children: [
+              { ...panes, id: 'nested', icon: 'code' },
+              panes.children[1],
+            ],
+          },
+        ],
+      }
+      expect(applyPaneOpenBehavior(layout, 'single')).toMatchObject({
+        sizes: [35, 65],
+        children: [
+          { activeIndices: [0], sizes: [100] },
+          {
+            activeIndices: [0],
+            sizes: [100],
+            children: [
+              { id: 'nested', icon: 'code', activeIndices: [0], sizes: [100] },
+              panes.children[1],
+            ],
+          },
+        ],
+      })
+    })
+  })
   describe('pane visibility utilities', () => {
     it('closes every open pane in a pane layout', () => {
       const layout: Layout = {
@@ -321,7 +394,7 @@ describe('Layout utils', () => {
 
       expect(migrated).not.toBeInstanceOf(Error)
       // Migrations chain, so a v2 layout lands on the latest version.
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty('layout.type', LayoutType.Splits)
       expect(migrated).toHaveProperty(
         'layout.children[0].areaType',
@@ -349,7 +422,7 @@ describe('Layout utils', () => {
       })
 
       expect(migrated).not.toBeInstanceOf(Error)
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty(
         'layout.children[1].areaType',
         AreaType.NamedViews
@@ -358,7 +431,7 @@ describe('Layout utils', () => {
       expect(migrated).toHaveProperty('layout.activeIndices', [0])
     })
 
-    it('leaves a pane bar that already has the switcher alone', () => {
+    it.each(['Export', 'Export part'])('migrates %s', (label) => {
       const migrated = parseLayoutWithMigrations({
         version: 'v4',
         layout: {
@@ -373,12 +446,31 @@ describe('Layout utils', () => {
             structuredClone(featureTreePaneConfig),
             structuredClone(namedViewsPaneConfig),
           ],
+          actions: [
+            {
+              id: 'export',
+              label,
+              icon: 'floppyDiskArrow',
+              actionType: 'export',
+            },
+            {
+              id: 'make',
+              label: 'Make part',
+              icon: 'printer3d',
+              actionType: 'make',
+            },
+          ],
         },
       })
 
-      expect(migrated).not.toBeInstanceOf(Error)
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty('layout.children.length', 2)
+      expect(migrated).toHaveProperty('layout.activeIndices', [0])
+      expect(migrated).toHaveProperty('layout.actions', [
+        exportModelAction,
+        exportProjectArchiveAction,
+        expect.objectContaining({ id: 'make' }),
+      ])
     })
 
     it('gives the switcher an icon of its own, not the feature tree pane one', () => {

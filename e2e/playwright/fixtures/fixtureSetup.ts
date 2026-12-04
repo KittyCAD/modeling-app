@@ -31,20 +31,27 @@ import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
+import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
 import {
   TEST_SETTINGS,
+  geometryOnlyForTestTags,
   playwrightPluginSettings,
   playwrightProjectLibraries,
 } from '@e2e/playwright/storageStates'
 import {
   PLAYWRIGHT_LAYOUT_SETTINGS,
   PLAYWRIGHT_TEST_SCOPE_KEY,
-  getUtils,
-  settingsToToml,
+  waitForAuth,
   setup,
-} from '@e2e/playwright/test-utils'
+  waitForAppLoad,
+  waitForAuthentication,
+} from '@e2e/playwright/lib/appSetup'
+import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
 import type { ILog } from '@src/lib/debugger'
+import { Themes } from '@src/lib/theme'
 import { isArray } from '@src/lib/utils'
+import { DebugFixture } from '@e2e/playwright/fixtures/debugFixture'
+import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 
 const TEST_PROJECT_SETTINGS =
   TEST_SETTINGS.project &&
@@ -89,6 +96,23 @@ function scopedInitScript(script: unknown, arg: unknown, testScope: string) {
   }
 }
 
+async function selectBrowserProjectLibrary(page: Page) {
+  // Browser storage does not read the localStorage TOML seed as an app
+  // settings file. Select the local library used by this fixture explicitly.
+  await page.waitForFunction(() =>
+    window.app?.settings.actor.getSnapshot().matches('idle')
+  )
+  await page.evaluate((libraries) => {
+    window.app.settings.actor.send({
+      type: 'set.app.libraries',
+      data: { level: 'user', value: libraries },
+    })
+  }, playwrightProjectLibraries())
+  await page.waitForFunction(() =>
+    window.app.settings.actor.getSnapshot().matches('idle')
+  )
+}
+
 export class AuthenticatedApp {
   public readonly page: Page
   public readonly context: BrowserContext
@@ -103,22 +127,36 @@ export class AuthenticatedApp {
     this.testInfo = testInfo
   }
 
-  async initialise(code = '', userFeatures: readonly Feature[] = []) {
-    await setup(this.context, this.page, this.testInfo, userFeatures)
-    const u = await getUtils(this.page)
+  async initialise(
+    code = '',
+    userFeatures: readonly Feature[] = [],
+    mockApiRoutes = true
+  ) {
+    await setup(this.context, this.page, this.testInfo, userFeatures, {
+      mockApiRoutes,
+    })
 
     await this.page.addInitScript(async (code) => {
-      // Persistent WebKit starts on about:blank, where localStorage is unavailable.
+      // WebKit starts on about:blank, where localStorage is unavailable.
       if (window.location.protocol === 'about:') {
         return
       }
-      localStorage.setItem('persistCode', code)
-      ;(window as any).playwrightSkipFilePicker = true
+      try {
+        localStorage.setItem('persistCode', code)
+        ;(window as any).playwrightSkipFilePicker = true
+      } catch (error) {
+        // Firefox can raise SecurityError during navigation.
+        if ((error as { name?: string } | null)?.name !== 'SecurityError') {
+          throw error
+        }
+      }
     }, code)
 
     await this.page.setViewportSize(this.viewPortSize)
 
-    await u.waitForAuthSkipAppStart()
+    await waitForAuth(this.page)
+    await selectBrowserProjectLibrary(this.page)
+    if (!mockApiRoutes) await waitForAuthentication(this.page)
   }
   getInputFile = (fileName: string) => {
     return fsp.readFile(
@@ -129,6 +167,8 @@ export class AuthenticatedApp {
 }
 
 export interface Fixtures {
+  fileTree: FileTreeFixture
+  debug: DebugFixture
   cmdBar: CmdBarFixture
   modelingDialog: ModelingDialogFixture
   editor: EditorFixture
@@ -145,8 +185,42 @@ export interface Fixtures {
 }
 
 export interface ElectronZooLaunchOptions {
+  args?: string[]
   appDirectory?: string
   executablePath?: string
+}
+
+/** Persist the tagged renderer choice; return whether the setting changed. */
+export async function applyTestSceneMode(
+  page: Page,
+  localRendererEnabled?: boolean
+) {
+  if (localRendererEnabled === undefined) return false
+  await page.waitForFunction(() =>
+    window.app?.settings.actor.getSnapshot().matches('idle')
+  )
+  const changed = await page.evaluate((value) => {
+    const actor = window.app.settings.actor
+    if (
+      actor.getSnapshot().context.modeling.useLocalRenderer.current === value
+    ) {
+      return false
+    }
+    actor.send({
+      type: 'set.modeling.useLocalRenderer',
+      data: { level: 'user', value },
+    })
+    return true
+  }, localRendererEnabled)
+  if (!changed) return false
+  await page.waitForFunction((value) => {
+    const snapshot = window.app.settings.actor.getSnapshot()
+    return (
+      snapshot.matches('idle') &&
+      snapshot.context.modeling.useLocalRenderer.current === value
+    )
+  }, localRendererEnabled)
+  return true
 }
 
 export class ElectronZoo {
@@ -163,6 +237,8 @@ export class ElectronZoo {
   public page!: Page
   public context!: BrowserContext
   private tracingEnabled = false
+  private useLocalRenderer: boolean | undefined
+  private deferInitScriptReloads = false
 
   constructor(private readonly launchOptions: ElectronZooLaunchOptions = {}) {}
 
@@ -193,6 +269,11 @@ export class ElectronZoo {
   // Help remote end by signaling we're done with the connection.
   // If it takes longer than 10s to stop, just resolve.
   async makeAvailableAgain() {
+    // A test may end immediately after a native reload. Resolve the current
+    // document's real owner before asking it to release its engine session.
+    await this.page.waitForFunction(() =>
+      Boolean(window.app?.engineCommandManager)
+    )
     await this.page.evaluate(async () => {
       return new Promise((resolve) => {
         if (
@@ -244,11 +325,14 @@ export class ElectronZoo {
   async createInstanceIfMissing(
     testInfo: TestInfo,
     userFeatures: readonly Feature[] = [],
-    setupTimeout = 120_000
+    setupTimeout = 120_000,
+    mockApiRoutes = true
   ) {
     if (this.disposed) {
       throw new Error('Electron fixture has been disposed')
     }
+    this.useLocalRenderer = geometryOnlyForTestTags(testInfo.tags)
+
     // Create or otherwise clear the folder.
     this.projectDirName = testInfo.outputPath('electron-test-projects-dir')
 
@@ -266,7 +350,11 @@ export class ElectronZoo {
         ? process.env.ELECTRON_OVERRIDE_DIST_PATH + 'electron'
         : undefined)
     const options = {
-      args: [appDirectory ?? '.', '--no-sandbox'],
+      args: [
+        appDirectory ?? '.',
+        '--no-sandbox',
+        ...(this.launchOptions.args ?? []),
+      ],
       ...(appDirectory ? { cwd: appDirectory } : {}),
       timeout: setupTimeout,
       env: {
@@ -326,9 +414,9 @@ export class ElectronZoo {
       }
 
       // We need to patch this because addInitScript will bind too late in our
-      // electron tests, never running. We need to call reload() after each call
-      // to guarantee it runs. Intentionally changing `this`, so no need to
-      // bind.
+      // electron tests, never running. Reload to apply scripts added by tests;
+      // fixture setup batches them before one final navigation.
+      // Intentionally changing `this`, so no need to bind.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const oldContextAddInitScript = this.context.addInitScript
       this.context.addInitScript = async function (a, b) {
@@ -336,7 +424,7 @@ export class ElectronZoo {
           this,
           scopedInitScript(a, b, that.projectDirName)
         )
-        await that.page.reload()
+        if (!that.deferInitScriptReloads) await that.page.reload()
         return disposable
       }
 
@@ -348,11 +436,15 @@ export class ElectronZoo {
           this,
           scopedInitScript(a, b, that.projectDirName)
         )
-        await that.page.reload()
+        if (!that.deferInitScriptReloads) await that.page.reload()
         return disposable
       }
     }
 
+    // Electron reuses its context; prior tests may have mocked the engine socket.
+    await this.context.routeWebSocket('**/ws/modeling/commands**', (socket) => {
+      socket.connectToServer()
+    })
     await startRendererCrashDiagnostics(this.electron)
     if (this.tracingEnabled) {
       await this.context.tracing.startChunk()
@@ -374,13 +466,26 @@ export class ElectronZoo {
       app.testProperty['TEST_SETTINGS_FILE_KEY'] = projectDirName
     }, this.projectDirName)
 
-    await setup(this.context, this.page, testInfo, userFeatures)
+    // Register all fixture scripts without booting the app between each step.
+    // Individual tests retain addInitScript's historical immediate reload.
+    this.deferInitScriptReloads = true
+    try {
+      await setup(this.context, this.page, testInfo, userFeatures, {
+        mockApiRoutes,
+        reload: false,
+      })
+    } finally {
+      this.deferInitScriptReloads = false
+    }
 
-    await this.cleanProjectDir({
-      plugins: playwrightPluginSettings({
-        zookeeperEnabled: testInfo.tags.includes('@zookeeper'),
-      }),
-    })
+    await this.cleanProjectDir(
+      {
+        plugins: playwrightPluginSettings({
+          zookeeperEnabled: testInfo.tags.includes('@zookeeper'),
+        }),
+      },
+      { reload: false }
+    )
 
     // Create a consistent way to resize the page across electron and web.
     // (lee) I had to do everything in the book to make electron change its
@@ -423,14 +528,25 @@ export class ElectronZoo {
     //   return app.reuseWindowForTest();
     // });
 
-    // Always start at the root view
-    await this.page.goto(this.firstUrl)
-
-    // Force a hard reload, destroying the stream and other state
-    await this.page.reload()
+    // One full navigation applies the prepared scripts and settings and destroys
+    // the previous renderer state. A hash-only goto would preserve that state.
+    await this.page.goto(this.firstUrl.split('#')[0])
+    await waitForAppLoad(this.page)
+    if (!mockApiRoutes) await waitForAuthentication(this.page)
+    // Reused Electron windows can reload before the settings file is settled.
+    // Verify the live setting before the test opens a modeling scene.
+    // A reused Electron window may already have mounted the old renderer.
+    if (await applyTestSceneMode(this.page, this.useLocalRenderer)) {
+      await this.page.reload()
+      await waitForAppLoad(this.page)
+      if (!mockApiRoutes) await waitForAuthentication(this.page)
+    }
   }
 
-  async cleanProjectDir(appSettings?: DeepPartial<Settings>) {
+  async cleanProjectDir(
+    appSettings?: DeepPartial<Settings>,
+    { reload = true }: { reload?: boolean } = {}
+  ) {
     await this.stopSettingsWrites()
 
     try {
@@ -468,6 +584,14 @@ export class ElectronZoo {
       settings: {
         ...TEST_SETTINGS,
         ...appSettings,
+        ...(this.useLocalRenderer === undefined
+          ? {}
+          : {
+              modeling: {
+                ...(appSettings?.modeling ?? TEST_SETTINGS.modeling),
+                use_local_renderer: this.useLocalRenderer,
+              },
+            }),
         plugins: {
           ...playwrightPluginSettings(),
           ...appSettingsPlugins,
@@ -485,7 +609,10 @@ export class ElectronZoo {
       },
     })
     await fsp.writeFile(tempSettingsFilePath, settingsOverridesToml)
-    await this.page.reload()
+    if (reload) {
+      await this.page.reload()
+      await waitForAppLoad(this.page)
+    }
   }
 
   private async stopSettingsWrites() {
@@ -535,10 +662,14 @@ const fixturesForWeb = {
       page,
       context,
       userFeatures,
+      mockApiRoutes,
+      useTestSettings,
     }: {
       page: Page
       context: BrowserContext
       userFeatures: readonly Feature[]
+      mockApiRoutes: boolean
+      useTestSettings: boolean
     },
     use: FnUse,
     testInfo: TestInfo
@@ -568,10 +699,48 @@ const fixturesForWeb = {
       return disposable
     }
 
-    const webApp = new AuthenticatedApp(context, page, testInfo)
-    await webApp.initialise('', userFeatures)
+    const finishCassette = await installEngineCassette(page, testInfo)
+    let setupComplete = false
+    try {
+      const webApp = new AuthenticatedApp(context, page, testInfo)
+      await webApp.initialise('', userFeatures, mockApiRoutes)
 
-    await use(page)
+      if (useTestSettings) {
+        // The web filesystem does not read TEST_SETTINGS from localStorage.
+        // Persist the same defaults before tests create projects or reload.
+        await page.evaluate((theme) => {
+          const settings = window.app.settings.get()
+          settings.app.onboardingStatus.user = 'dismissed'
+          settings.debug.showPanel.user = true
+          settings.debug.showModelingMachineState.user = true
+          settings.modeling.defaultUnit.user = 'in'
+          settings.modeling.enableSSAO.user = false
+          settings.modeling.mouseControls.user = 'Zoo'
+          settings.modeling.cameraProjection.user = 'perspective'
+          settings.modeling.fixedSizeGrid.user = false
+          settings.modeling.gizmoType.user = 'axis'
+          settings.textEditor.textWrapping.user = true
+          window.app.settings.send({ type: 'Set all settings', settings })
+          window.app.settings.send({
+            type: 'set.app.theme',
+            data: { level: 'user', value: theme },
+          })
+        }, Themes.Dark)
+        await page.waitForFunction(() =>
+          window.app.settings.actor.getSnapshot().matches('idle')
+        )
+      }
+
+      // Web settings live in OPFS; the localStorage seed alone cannot select
+      // a renderer. Persist the choice before a modeling scene mounts; no reload
+      // is needed on the project library, where no scene has mounted yet.
+      await applyTestSceneMode(page, geometryOnlyForTestTags(testInfo.tags))
+
+      setupComplete = true
+      await use(page)
+    } finally {
+      await finishCassette?.(setupComplete)
+    }
   },
 }
 
@@ -584,6 +753,12 @@ interface IFormattedLog {
 }
 
 const fixturesBasedOnProcessEnvPlatform = {
+  fileTree: async ({ page }: { page: Page }, use: FnUse) => {
+    await use(new FileTreeFixture(page))
+  },
+  debug: async ({ page }: { page: Page }, use: FnUse) => {
+    await use(new DebugFixture(page))
+  },
   cmdBar: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new CmdBarFixture(page))
   },
@@ -596,8 +771,8 @@ const fixturesBasedOnProcessEnvPlatform = {
   toolbar: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new ToolbarFixture(page))
   },
-  scene: async ({ page }: { page: Page }, use: FnUse) => {
-    await use(new SceneFixture(page))
+  scene: async ({ page }: { page: Page }, use: FnUse, testInfo: TestInfo) => {
+    await use(new SceneFixture(page, geometryOnlyForTestTags(testInfo.tags)))
   },
   homePage: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new HomePageFixture(page))
@@ -635,6 +810,19 @@ const fixturesBasedOnProcessEnvPlatform = {
       ret = async function (fn: (dir: string) => Promise<void>) {
         return fn(projectDirPath)
           .then(() => page.reload())
+          .then(() => waitForAppLoad(page))
+          .then(() => selectBrowserProjectLibrary(page))
+          .then(async () => {
+            if (
+              await page
+                .getByRole('heading', {
+                  name: 'Project Libraries',
+                  exact: true,
+                })
+                .isVisible()
+            )
+              await new HomePageFixture(page).projectsLoaded()
+          })
           .then(() => ({
             dir: projectDirPath,
           }))
@@ -644,6 +832,18 @@ const fixturesBasedOnProcessEnvPlatform = {
       ret = async function (fn: (dir: string) => Promise<void>) {
         return fn(projectDirName)
           .then(() => page.reload())
+          .then(() => waitForAppLoad(page))
+          .then(async () => {
+            if (
+              await page
+                .getByRole('heading', {
+                  name: 'Project Libraries',
+                  exact: true,
+                })
+                .isVisible()
+            )
+              await new HomePageFixture(page).projectsLoaded()
+          })
           .then(() => ({
             dir: projectDirName,
           }))

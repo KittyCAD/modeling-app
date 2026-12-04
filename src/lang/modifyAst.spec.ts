@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import {
@@ -58,38 +59,18 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine({ webrtc: false, pool: 'cpu' })
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown({
-    route: 'user-requested',
-    initiatedBy: 'client',
-  })
-})
+setupEngineTestWorld(
+  ({ instance, rustContext }) => {
+    instanceInThisFile = instance
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('Testing createLiteral', () => {
   it('should create a literal number without units', () => {
@@ -1010,7 +991,7 @@ plane003 = offsetPlane(plane001, offset = 10)`
     await enginelessExecutor(result, rustContextInThisFile)
   })
 
-  it('deletes a KCL named view selected from the feature tree operation range', async () => {
+  it('deletes a KCL named view selected from the named views pane', async () => {
     const codeBefore = `@settings(kclVersion = "3.0-preview")
 
 sketch001 = sketch(on = XY) {
@@ -1025,23 +1006,17 @@ generatedTopView = view::named(
 )`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
-    const namedViewOperation = getAllOperations(execState.operations).find(
-      (op) => op.type === 'StdLibCall' && op.name === 'view::named'
+    const artifact = [...execState.artifactGraph.values()].find(
+      (candidate) => candidate.type === 'namedView'
     )
-    if (!namedViewOperation || namedViewOperation.type !== 'StdLibCall') {
-      throw new Error('Could not find named view operation')
+    if (!artifact || artifact.type !== 'namedView') {
+      throw new Error('Could not find named view artifact')
     }
-    const artifact =
-      getArtifactFromRange(
-        namedViewOperation.sourceRange,
-        execState.artifactGraph
-      ) ?? undefined
-    expect(artifact?.type).toBe('namedView')
 
     const result = await deleteFromSelection(
       ast,
       {
-        codeRef: codeRefFromRange(namedViewOperation.sourceRange, ast),
+        codeRef: artifact.codeRef,
         artifact,
       },
       execState.variables,

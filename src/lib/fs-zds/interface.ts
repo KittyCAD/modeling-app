@@ -6,6 +6,16 @@ export interface CopyOptions {
   readonly force?: boolean
 }
 
+/** Whether metadata describes a link's target (default) or the link itself. */
+export interface StatOptions {
+  readonly followSymlinks?: boolean
+}
+
+export interface ReadFileOptions {
+  /** Reject non-regular files and files larger than this byte count. */
+  readonly maxBytes: number
+}
+
 /** File replacement policy supported by every filesystem backing. */
 export interface WriteFileOptions {
   readonly flag?: 'w' | 'wx'
@@ -63,6 +73,7 @@ export interface IZooDesignStudioFS {
     ((src: string, options: 'utf8') => Promise<string>) &
     // eslint-disable-next-line @typescript-eslint/no-empty-object-type
     ((src: string, options?: {}) => Promise<Uint8Array>)
+  readFileBounded?: (path: string, maxBytes: number) => Promise<Uint8Array>
   rename: (
     src: string,
     dest: string,
@@ -76,7 +87,9 @@ export interface IZooDesignStudioFS {
     // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
   ) => Promise<undefined | void>
   readdir: (path: string, options?: any) => Promise<string[]>
-  stat: (path: string, options?: any) => Promise<IStat>
+  stat: (path: string, options?: StatOptions) => Promise<IStat>
+  /** Native entry identity for backings without usable inode metadata. */
+  isSameEntry?: (source: string, destination: string) => Promise<boolean>
   mkdir: (path: string, options?: any) => Promise<undefined | string>
   // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
   rm: (path: string, options?: any) => Promise<undefined | void>

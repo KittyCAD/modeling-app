@@ -26,12 +26,31 @@ import {
   createVariableDeclaration,
   findUniqueName,
 } from '@src/lang/create'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { Program, VariableMap } from '@src/lang/wasm'
+import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
+
+/**
+ * Source, parsed program, available variables, and evaluation APIs used by
+ * `CommandKclInput`. Hosts supply these from their existing execution context;
+ * the input does not need the rest of `KclManager`.
+ */
+export interface KclExpressionInputContext {
+  readonly ast: Node<Program>
+  readonly astSignal: ReadonlySignal<Node<Program>>
+  readonly codeSignal: ReadonlySignal<string>
+  readonly variablesSignal: ReadonlySignal<VariableMap>
+  readonly rustContext: KclExpressionRuntime
+}
 import { getNodeFromPath } from '@src/lang/queryAst'
 import type { SourceRange, VariableDeclarator } from '@src/lang/wasm'
 import { formatNumberValue, isPathToNode } from '@src/lang/wasm'
 import type { AppSettingsSystem } from '@src/lib/app'
-import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
+import type {
+  CommandArgument,
+  CommandInputValidationState,
+  KclCommandValue,
+} from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import { getResolvedTheme } from '@src/lib/theme'
 import { err } from '@src/lib/trap'
@@ -70,6 +89,7 @@ export function CommandKclInput({
   wasmPromise,
   commandScopes,
   name,
+  inputId: suppliedInputId,
   arg,
   label,
   labelAction,
@@ -86,11 +106,12 @@ export function CommandKclInput({
   onChange,
   onValidationChange,
 }: {
-  kclManager: KclManager
+  kclManager: KclExpressionInputContext
   settings: AppSettingsSystem
   wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   name: string
+  inputId?: string
   arg: CommandKclArgument
   label: ReactNode
   labelAction?: ReactNode
@@ -105,7 +126,7 @@ export function CommandKclInput({
   submittedValue?: unknown
   autoFocus?: boolean
   onChange: (change: CommandKclChange) => void
-  onValidationChange: (state: CommandKclValidationState) => void
+  onValidationChange: (state: CommandInputValidationState) => void
 }) {
   useSignals()
   const wasmInstance = use(wasmPromise)
@@ -161,7 +182,7 @@ export function CommandKclInput({
       false
   )
   const [hasEditedVariableName, setHasEditedVariableName] = useState(false)
-  const inputId = `command-kcl-input-${name}`
+  const inputId = suppliedInputId ?? `command-kcl-input-${name}`
   const labelId = `${inputId}-label`
   const editorRef = useRef<HTMLDivElement>(null)
   const miniEditorRef = useRef<EditorView | null>(null)
@@ -462,7 +483,7 @@ export function CommandKclInput({
   }, [resolvedKclValue, value])
 
   useEffect(() => {
-    const nextValidationState: CommandKclValidationState = {
+    const nextValidationState: CommandInputValidationState = {
       canSubmit: canSubmitKclValue,
       isChecking: !isEmpty && isExecuting,
       message: validationMessage,
@@ -628,12 +649,6 @@ export type CommandKclChange = {
   source: 'edit' | 'calculation'
   // Keep the raw text while its expression is empty, invalid, or calculating.
   value: KclCommandValue | string
-}
-
-export type CommandKclValidationState = {
-  canSubmit: boolean
-  isChecking: boolean
-  message?: string
 }
 
 export type CommandKclArgument = Extract<

@@ -5,7 +5,7 @@ import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selecti
 import type { CommandArgument } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import type RustContext from '@src/lib/rustContext'
+import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 import {
   canSubmitSelectionArg,
   getSelectionCountByType,
@@ -13,6 +13,7 @@ import {
 } from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export type DialogField = {
   name: string
@@ -24,13 +25,44 @@ export type SelectionArgument = Extract<
   { inputType: 'selection' }
 >
 
+export function filterDialogSelection(
+  selection: Selections,
+  arg: SelectionArgument,
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph
+): Selections {
+  // Coerce first so a selected face can still satisfy a body argument.
+  const coerced =
+    coerceSelectionsForBodyOnlySelectionTypes(
+      selection,
+      arg.selectionTypes,
+      artifactGraph
+    ) ?? selection
+  const accepts = (candidate: Selections) =>
+    canSubmitSelectionArg(
+      getSelectionCountByType(ast, candidate, artifactGraph),
+      arg,
+      candidate
+    )
+  return {
+    graphSelections: coerced.graphSelections.filter((selection) =>
+      accepts({ graphSelections: [selection], otherSelections: [] })
+    ),
+    otherSelections: coerced.otherSelections.filter((selection) =>
+      accepts({ graphSelections: [], otherSelections: [selection] })
+    ),
+  }
+}
+
 export function hasValue(value: unknown): boolean {
   return isSelections(value)
     ? value.graphSelections.length + value.otherSelections.length > 0
     : value !== undefined && value !== null && value !== ''
 }
 
-export function getDialogFields(context: CommandBarContext): DialogField[] {
+export function getDialogFields(
+  context: Pick<CommandBarContext, 'selectedCommand' | 'argumentsToSubmit'>
+): DialogField[] {
   return Object.entries(context.selectedCommand?.args ?? {}).flatMap(
     ([name, arg]) => {
       const { isHidden, isRequired } = evaluateCommandArgumentFlags(
@@ -71,6 +103,8 @@ export async function initializeArguments(
         value = (options.find((option) => option.isCurrent) ?? options[0])
           ?.value
       }
+      if (value === undefined && arg.inputType === 'color' && isRequired)
+        value = '#000000'
     }
     values[name] = value
   }
@@ -79,9 +113,9 @@ export async function initializeArguments(
 
 /** Preserve hidden edit metadata and validate the visible draft before dispatch. */
 export async function resolveArguments(
-  context: CommandBarContext,
+  context: Pick<CommandBarContext, 'selectedCommand' | 'argumentsToSubmit'>,
   values: Record<string, unknown>,
-  rustContext: RustContext,
+  rustContext: KclExpressionRuntime,
   ast: Node<Program>,
   artifactGraph?: ArtifactGraph
 ): Promise<Record<string, unknown> | Error> {
@@ -110,8 +144,12 @@ export async function resolveArguments(
     const { isRequired } = evaluateCommandArgumentFlags(arg, current)
     let value = resolved[name]
     if (arg.inputType === 'selection') {
-      if (context.argumentsToSubmit.nodeToEdit)
-        value = context.argumentsToSubmit[name]
+      if (context.argumentsToSubmit.nodeToEdit) {
+        // Edit collectors are read-only. Their original references can use
+        // legacy selection types that the creation collector does not accept.
+        resolved[name] = context.argumentsToSubmit[name]
+        continue
+      }
       let selection = isSelections(value) && hasValue(value) ? value : undefined
       if (selection && artifactGraph && !context.argumentsToSubmit.nodeToEdit) {
         selection = coerceSelectionsForBodyOnlySelectionTypes(

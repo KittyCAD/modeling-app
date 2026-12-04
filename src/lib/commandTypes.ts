@@ -31,6 +31,7 @@ const _INPUT_TYPES = [
   'selection',
   'boolean',
   'vector3d',
+  'camera',
 ] as const
 type INPUT_TYPE = typeof _INPUT_TYPES
 export interface KclExpression {
@@ -46,6 +47,11 @@ export interface KclExpressionWithVariable extends KclExpression {
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
 export type CommandInputType = INPUT_TYPE[number]
+export type CommandInputValidationState = {
+  canSubmit: boolean
+  isChecking: boolean
+  message?: string
+}
 type CommandStatus =
   | 'active'
   | 'development'
@@ -149,7 +155,7 @@ export type Command<
   disabled?: boolean
   /** Keep unsupported modeling flows in the command bar instead of a dialog. */
   forceCommandBar?: boolean
-  /** Resolved from forceCommandBar and the modeling_dialogs feature gate. */
+  /** Resolved from the command group and forceCommandBar. */
   useModelingDialog?: boolean
   status?: CommandStatus
 }
@@ -170,6 +176,8 @@ export type CommandConfig<
   | 'scopes'
   | 'useModelingDialog'
 > & {
+  /** Whether to offer this command in the current machine context. */
+  available?: (context: ContextFrom<T>) => boolean
   needsReview?: boolean
   status?: CommandStatus
   scopes?: CommandScopes
@@ -259,7 +267,7 @@ export type CommandArgumentConfig<
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: C
           ) => string)
       defaultValue?:
@@ -287,7 +295,15 @@ export type CommandArgumentConfig<
       }) => Promise<boolean | string>
     }
   | {
+      inputType: 'camera'
+    }
+  | {
       inputType: 'text'
+      validation?: (props: {
+        data: any
+        context: CommandBarContext
+        machineContext?: C
+      }) => Promise<boolean | string>
       defaultValue?:
         | OutputType
         | ((
@@ -442,7 +458,7 @@ export type CommandArgument<
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: ContextFrom<T>
           ) => string)
       defaultValue?:
@@ -480,7 +496,15 @@ export type CommandArgument<
       filters: FiltersConfig
     }
   | {
+      inputType: 'camera'
+    }
+  | {
       inputType: 'text'
+      validation?: (props: {
+        data: any
+        context: CommandBarContext
+        machineContext?: ContextFrom<T>
+      }) => Promise<boolean | string>
       defaultValue?:
         | OutputType
         | ((

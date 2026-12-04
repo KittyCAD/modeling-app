@@ -256,8 +256,8 @@ export function toSync<F extends AsyncFn<F>>(
 }
 
 export function getNormalisedCoordinates(
-  e: PointerEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
-  elVideo: HTMLVideoElement,
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
+  elVideo: Pick<HTMLElement, 'getBoundingClientRect'>,
   streamDimensions: {
     width: number
     height: number
@@ -342,15 +342,6 @@ export function platform(): Platform {
     navigator.userAgent
   )
   return ''
-}
-
-export function isReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    // TODO/Note I (Kurt) think '(prefers-reduced-motion: reduce)' and '(prefers-reduced-motion)' are equivalent, but not 100% sure
-    window.matchMedia('(prefers-reduced-motion)').matches
-  )
 }
 
 /**
@@ -660,7 +651,7 @@ export async function engineStreamZoomToFit({
   engineCommandManager,
   padding,
 }: {
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   padding: number
 }) {
   // It makes sense to also call zoom to fit here, when a new file is
@@ -805,4 +796,15 @@ export function hexToRgba(hex: string): RgbaColor | null {
     b: b / 255,
     a: 1,
   }
+}
+
+/** Increment a per-key counter, starting missing keys at zero. */
+export function incrementMapCounter<Key>(counts: Map<Key, number>, key: Key) {
+  return counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+/** Register a listener and return its disposer. */
+export function subscribeToSet<T>(listeners: Set<T>, listener: T) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }

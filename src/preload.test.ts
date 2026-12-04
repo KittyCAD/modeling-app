@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const fsPromisesMock = vi.hoisted(() => ({
   rename: vi.fn(),
   stat: vi.fn(),
+  lstat: vi.fn(),
+  open: vi.fn(),
   mkdir: vi.fn(),
   cp: vi.fn(),
   rm: vi.fn(),
@@ -13,6 +15,8 @@ const fsPromisesMock = vi.hoisted(() => ({
   readdir: vi.fn(),
   constants: { R_OK: 4, W_OK: 2 },
 }))
+
+const exposeInMainWorldMock = vi.hoisted(() => vi.fn())
 
 const ipcRendererMock = vi.hoisted(() => ({
   on: vi.fn(),
@@ -26,7 +30,7 @@ vi.mock('node:fs/promises', () => ({
 
 vi.mock('electron', () => ({
   contextBridge: {
-    exposeInMainWorld: vi.fn(),
+    exposeInMainWorld: exposeInMainWorldMock,
   },
   ipcRenderer: ipcRendererMock,
 }))
@@ -42,6 +46,55 @@ vi.mock('chokidar', () => ({
 }))
 
 import { move, openExternal } from '@src/preload'
+
+describe('filesystem bridge', () => {
+  // Capture the exposed API before other suites clear mock call history.
+  const api = exposeInMainWorldMock.mock.calls.find(
+    ([name]) => name === 'electron'
+  )![1] as NonNullable<typeof window.electron>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('can inspect a link without following its target', async () => {
+    const link = { mode: 0xa000 }
+    fsPromisesMock.lstat.mockResolvedValueOnce(link)
+    await expect(
+      api.stat('/project/link', { followSymlinks: false })
+    ).resolves.toBe(link)
+    expect(fsPromisesMock.lstat).toHaveBeenCalledWith('/project/link')
+  })
+
+  it('rejects a special entry before opening it', async () => {
+    fsPromisesMock.lstat.mockResolvedValueOnce({ isFile: () => false })
+
+    await expect(api.readFileBounded('/project/pipe', 3)).rejects.toBe('EINVAL')
+    expect(fsPromisesMock.open).not.toHaveBeenCalled()
+  })
+
+  it('caps reads when the file grows after stat and closes the handle', async () => {
+    const close = vi.fn().mockResolvedValue(undefined)
+    const read = vi.fn().mockResolvedValue({ bytesRead: 4 })
+    fsPromisesMock.lstat.mockResolvedValueOnce({ isFile: () => true })
+    fsPromisesMock.open.mockResolvedValueOnce({
+      stat: async () => ({ isFile: () => true, size: 3 }),
+      read,
+      close,
+    })
+
+    await expect(api.readFileBounded('/project/large.kcl', 3)).rejects.toBe(
+      'EFBIG'
+    )
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Uint8Array),
+      0,
+      4,
+      0
+    )
+    expect(close).toHaveBeenCalledOnce()
+  })
+})
 
 describe('move', () => {
   beforeEach(() => {

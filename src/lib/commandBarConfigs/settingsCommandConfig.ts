@@ -67,7 +67,9 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
   type S = PathValue<SettingsType, typeof type>
 
   const context = actor.getSnapshot().context
-  const isProjectAvailable = context.currentProject !== undefined
+  const isProjectAvailable =
+    context.currentProject !== undefined &&
+    context.currentProject.readWriteAccess !== false
   const setting = getPropertyByPath(context, type) as Setting<S['default']>
   const valueArgPartialConfig = setting.commandConfig
   const shouldHideOnThisLevel =
@@ -80,7 +82,8 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
   if (
     !valueArgPartialConfig ||
     shouldHideOnThisLevel ||
-    shouldHideOnThisPlatform
+    shouldHideOnThisPlatform ||
+    (setting.hideWhenDisabled && !setting.isEnabled(context))
   )
     return null
 
@@ -120,7 +123,11 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
     name: type,
     displayName: `Settings · ${type
       .split('.')
-      .map((segment) => formatSettingsLabel(segment))
+      .map((segment, index) =>
+        index === 1 && setting.title
+          ? setting.title
+          : formatSettingsLabel(segment)
+      )
       .join(' · ')}`,
     description: setting.description,
     groupId: 'settings',

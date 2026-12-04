@@ -341,6 +341,7 @@ export interface ExecState {
   variables: { [key in string]?: KclValueView }
   operations: OperationsByModule
   artifactGraph: ArtifactGraph
+  namedViews: RustExecOutcome['namedViews']
   legacyAngleRefactorMetadata: LegacyAngleRefactorMeta[]
   issues: CompilationIssue[]
   filenames: { [x: number]: ModulePath | undefined }
@@ -391,6 +392,7 @@ export function emptyExecState(): ExecState {
     variables: {},
     operations: emptyOperationsByModule(),
     artifactGraph: defaultArtifactGraph(),
+    namedViews: null,
     legacyAngleRefactorMetadata: [],
     issues: [],
     filenames: [],
@@ -504,6 +506,7 @@ export function execStateFromRust(execOutcome: RustExecOutcome): ExecState {
     variables: execOutcome.variables,
     operations: execOutcome.operations,
     artifactGraph,
+    namedViews: execOutcome.namedViews,
     legacyAngleRefactorMetadata,
     issues: execOutcome.issues,
     filenames: execOutcome.filenames,
@@ -955,6 +958,13 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
         pathToNode.push(['arguments', 'CallExpressionKw'])
         pathToNode.push([step.index, ARG_INDEX_FIELD])
         pathToNode.push(['arg', LABELED_ARG_FIELD])
+        break
+      case 'CallKwBlock':
+        pathToNode.push(['block', 'CallExpressionKw'])
+        break
+      case 'BlockItem':
+        pathToNode.push(['items', 'Block'])
+        pathToNode.push([step.index, 'index'])
         break
       case 'BinaryLeft':
         pathToNode.push(['left', 'BinaryExpression'])

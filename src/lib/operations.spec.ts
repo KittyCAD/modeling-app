@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addDistanceGdt } from '@src/lang/modifyAst/gdt'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -12,6 +13,8 @@ const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 import {
   type SourceRange,
   assertParse,
+  getAllOperations,
+  recast,
   defaultNodePath,
   nodePathFromRange,
   pathToNodeFromRustNodePath,
@@ -29,7 +32,12 @@ import {
   groupNestedOperations,
   groupOperationTypeStreaks,
   hiddenArtifactIdsFromOperations,
+  indexHideOperations,
 } from '@src/lib/operations'
+import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
+import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
+import { enginelessExecutor } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
@@ -289,6 +297,21 @@ describe('operations.test.ts', () => {
 
       expect(result).toBeUndefined()
     })
+  })
+
+  it('keeps the first hide for each body across modules', () => {
+    const first = hideOperation('body-a')
+    const grouped = hideOperationOf({
+      type: 'Array',
+      value: [
+        { type: 'Solid', value: { artifactId: 'body-a' } },
+        { type: 'Solid', value: { artifactId: 'body-b' } },
+      ],
+    })
+    const hides = indexHideOperations({ map: { 0: [first], 1: [grouped] } })
+
+    expect(hides.get('body-a')).toBe(first)
+    expect(hides.get('body-b')).toBe(grouped)
   })
 
   // The fixtures have the following sources and purposes:
@@ -565,6 +588,76 @@ describe('operations.test.ts', () => {
       defaultNodePath()
     )
   }
+
+  describe('tagged treatment edit flow', () => {
+    it.each(['Fillet', 'Chamfer'] as const)(
+      'edits a tagged %s with a downstream annotation',
+      async (command) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const name = command.toLowerCase()
+        const parameter = command === 'Fillet' ? 'radius' : 'length'
+        const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)
+chamfer001 = chamfer(body, edges = [{ sideFaces = [region001.tags.left, body.faces.topCap] }], length = 2mm)
+${name}002 = ${name}(chamfer001, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = $treatmentFace)
+hide(profile)
+gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)`
+        const ast = assertParse(code, world.instance)
+        const { operations } = await enginelessExecutor(ast, world.rustContext)
+        const artifactGraph: ArtifactGraph = new Map()
+        const operation = getAllOperations(operations).findLast(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) throw new Error('Missing treatment operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph,
+          rustContext: world.rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data
+          .argDefaultValues as ModelingCommandSchema['Fillet']
+        const size = await stringToKclExpression('1mm', world.rustContext)
+        if (isErr(size) || 'errors' in size) throw new Error('Invalid size')
+        const context = {
+          ast,
+          kclManager: world.kclManager,
+          wasmInstance: world.instance,
+        }
+        const result =
+          command === 'Fillet'
+            ? await modelingCommandCodemods.Fillet.run({
+                ...context,
+                args: { ...defaults, radius: size },
+              })
+            : await modelingCommandCodemods.Chamfer.run({
+                ...context,
+                args: { ...defaults, length: size },
+              })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, world.instance)
+        if (isErr(output)) throw output
+        const expectedCode = code.replace(
+          `${parameter} = 2mm, tag = $treatmentFace`,
+          `${parameter} = 1mm, tag = $treatmentFace`
+        )
+        expect(output).toBe(
+          recast(assertParse(expectedCode, world.instance), world.instance)
+        )
+        await enginelessExecutor(result.modifiedAst, world.rustContext)
+      }
+    )
+  })
 
   describe('tangent chain edit flow', () => {
     it.each(['fillet', 'chamfer'])(
@@ -1034,6 +1127,91 @@ describe('operations.test.ts', () => {
   })
 
   describe('GDT edit flow', () => {
+    it.each([undefined, '0mm', '0.1mm'])(
+      'opens Distance editing with tolerance %s',
+      async (toleranceText) => {
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const code = `gdt::distance(from = first, to = second${
+          toleranceText === undefined ? '' : `, tolerance = ${toleranceText}`
+        })`
+        const operation = stdlib('gdt::distance')
+        if (operation.type !== 'StdLibCall') {
+          throw new Error('Expected operation to be a StdLibCall')
+        }
+        if (toleranceText !== undefined) {
+          operation.labeledArgs = {
+            tolerance: {
+              value: {
+                type: 'Number',
+                value: parseFloat(toleranceText),
+                ty: { type: 'Any' },
+              },
+              sourceRange: rangeOfText(code, toleranceText),
+            },
+          }
+        }
+
+        const result = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: new Map(),
+          rustContext,
+        })
+        if (isErr(result)) throw result
+        if (result.type !== 'Find and select command') {
+          throw new Error(`Expected edit flow event, got ${result.type}`)
+        }
+        const defaults = result.data
+          .argDefaultValues as ModelingCommandSchema['GDT Distance']
+        expect(result.data.name).toBe('GDT Distance')
+        expect(defaults.tolerance?.valueText).toBe(toleranceText)
+      }
+    )
+
+    it('preserves, adds, and clears Distance tolerance across edits', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      let code = 'annotation001 = gdt::distance(from = first, to = second)'
+      const precision = await stringToKclExpression('3', rustContext)
+      if (isErr(precision) || 'errors' in precision) {
+        throw new Error('Failed to parse precision')
+      }
+
+      for (const toleranceText of [undefined, '0.1mm', undefined, '0mm']) {
+        const tolerance =
+          toleranceText === undefined
+            ? undefined
+            : await stringToKclExpression(toleranceText, rustContext)
+        if (tolerance && (isErr(tolerance) || 'errors' in tolerance)) {
+          throw new Error('Failed to parse tolerance')
+        }
+        const result = addDistanceGdt({
+          ast: assertParse(code, instance),
+          artifactGraph: new Map(),
+          nodeToEdit: [
+            ['body', ''],
+            [0, 'index'],
+            ['declaration', 'VariableDeclaration'],
+            ['init', 'VariableDeclarator'],
+          ],
+          precision,
+          tolerance,
+          wasmInstance: instance,
+        })
+        if (isErr(result)) throw result
+        const newCode = recast(result.modifiedAst, instance)
+        if (isErr(newCode)) throw newCode
+        expect(newCode).toMatch(/from = first,\s+to = second/)
+        expect(newCode).toContain('precision = 3')
+        if (toleranceText === undefined) {
+          expect(newCode).not.toContain('tolerance =')
+        } else {
+          expect(newCode).toContain(`tolerance = ${toleranceText}`)
+        }
+        code = newCode
+      }
+    })
+
     it.each(['gdt::straightness', 'gdt::distance'])(
       'recovers mixed UUID, tagged, and Face API edges in order for %s',
       async (operationName) => {
@@ -1610,13 +1788,13 @@ clone001 = clone(extrude001)`
   describe('variable name of operations', () => {
     it('finds the variable name with simple assignment', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
-      const op = stdlib('stdLibFn')
+      const op = stdlib('gdt::note')
       if (op.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
-      const code = `myVar = stdLibFn()`
+      const code = `myVar = gdt::note()`
       // Make the path match the code.
-      op.nodePath = await buildNodePath(code, 'stdLibFn()', instance)
+      op.nodePath = await buildNodePath(code, 'gdt::note()', instance)
 
       const program = assertParse(code, instance)
       const variableName = getOperationVariableName(op, program, instance)

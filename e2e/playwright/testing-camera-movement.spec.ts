@@ -1,11 +1,10 @@
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
-import { uuidv4 } from '@src/lib/utils'
-
-import { getUtils } from '@e2e/playwright/test-utils'
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
-test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
+test.use({ useTestSettings: true })
+
+test.describe('Testing Camera Movement', { tag: '@web' }, () => {
   /**
    * hack that we're implemented our own retry instead of using retries built into playwright.
    * however each of these camera drags can be flaky, because of udp
@@ -20,52 +19,30 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
     beforePosition,
     retryCount = 0,
     page,
+    scene,
   }: {
     mouseActions: () => Promise<void>
     beforePosition: [number, number, number]
     afterPosition: [number, number, number]
     retryCount?: number
     page: Page
+    scene: SceneFixture
   }) => {
     const acceptableCamError = 5
-    const u = await getUtils(page)
-    const setCameraPosition = async () => {
-      await u.openAndClearDebugPanel()
-      await u.sendCustomCmd({
-        type: 'modeling_cmd_req',
-        cmd_id: uuidv4(),
-        cmd: {
-          type: 'default_camera_look_at',
-          vantage: {
-            x: beforePosition[0],
-            y: beforePosition[1],
-            z: beforePosition[2],
-          },
-          center: { x: 0, y: 0, z: 0 },
-          up: { x: 0, y: 0, z: 1 },
-        },
-      })
-      await u.waitForCmdReceive('default_camera_look_at')
-      await u.closeDebugPanel()
-    }
+    const setCameraPosition = () =>
+      scene.moveCameraTo(
+        { x: beforePosition[0], y: beforePosition[1], z: beforePosition[2] },
+        undefined,
+        { waitForImageChange: false }
+      )
 
     await test.step('Set up initial camera position', setCameraPosition)
 
     await test.step('Do actions and wait for camera values', async () => {
       await mouseActions()
-      await u.openAndClearDebugPanel()
-      await u.closeDebugPanel()
-      await page.waitForTimeout(100)
     })
 
-    await u.openAndClearDebugPanel()
-    await expect(page.getByTestId('cam-x-position')).toBeAttached()
-
-    const vals = await Promise.all([
-      page.getByTestId('cam-x-position').inputValue(),
-      page.getByTestId('cam-y-position').inputValue(),
-      page.getByTestId('cam-z-position').inputValue(),
-    ])
+    const { position: vals } = await scene.getCameraInfo()
     const errors = vals.map((v, i) => Math.abs(Number(v) - afterPosition[i]))
     let shouldRetry = false
 
@@ -99,6 +76,7 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
         beforePosition: beforePosition,
         retryCount: retryCount + 1,
         page,
+        scene,
       })
     }
   }
@@ -107,26 +85,14 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
     page,
     homePage,
     scene,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
     const camInitialPosition: [number, number, number] = [0, 85, 85]
-    const waitForDragResponse = async (
-      type: 'camera_drag_start' | 'camera_drag_end'
-    ) => {
-      await page.waitForFunction(
-        (type) =>
-          window.engineCommandManager.commandLogs.some(
-            (log) => log.type === 'receive-reliable' && log.cmd_type === type
-          ),
-        type
-      )
-    }
 
     await homePage.goToModelingScene()
     await scene.settled()
 
-    await u.openAndClearDebugPanel()
-    await u.closeKclCodePanel()
+    await editorFixture.closePane()
 
     await test.step('Pan', async () => {
       await bakeInRetries({
@@ -136,16 +102,17 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
           await page.keyboard.down('Shift')
           await page.mouse.move(dragStart.x, dragStart.y)
           await page.mouse.down({ button: 'right' })
-          await waitForDragResponse('camera_drag_start')
+          await scene.waitForCameraDrag('start')
           // Gotcha: remove steps:2 from this 700,200 mouse move. This bricked the test on local host engine.
           await page.mouse.move(dragEnd.x, dragEnd.y)
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Shift')
-          await waitForDragResponse('camera_drag_end')
+          await scene.waitForCameraDrag('end')
         },
-        afterPosition: [19, 85, 85],
+        afterPosition: [12, 85, 85],
         beforePosition: camInitialPosition,
         page,
+        scene,
       })
     })
 
@@ -157,41 +124,30 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
           await page.keyboard.down('Control')
           await page.mouse.move(dragStart.x, dragStart.y)
           await page.mouse.down({ button: 'right' })
-          await waitForDragResponse('camera_drag_start')
+          await scene.waitForCameraDrag('start')
           await page.mouse.move(dragEnd.x, dragEnd.y)
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Control')
         },
-        afterPosition: [0, 118, 118],
+        afterPosition: [0, 11, 11],
         beforePosition: camInitialPosition,
         page,
+        scene,
       })
     })
 
     await test.step('Zoom with scrollwheel', async () => {
-      const refreshCamValuesCmd: EngineCommand = {
-        type: 'modeling_cmd_req',
-        cmd_id: uuidv4(),
-        cmd: {
-          type: 'default_camera_get_settings',
-        },
-      }
+      const expectedDistance = 85 * 0.9
       await bakeInRetries({
         mouseActions: async () => {
           const scrollPos = await scene.convertPagePositionToStream(700, 400)
           await page.mouse.move(scrollPos.x, scrollPos.y)
           await page.mouse.wheel(0, -150)
-
-          // Scroll zooming doesn't update the debug pane's cam position values,
-          // so we have to force a refresh.
-          await u.openAndClearDebugPanel()
-          await u.sendCustomCmd(refreshCamValuesCmd)
-          await u.waitForCmdReceive('default_camera_get_settings')
-          await u.closeDebugPanel()
         },
-        afterPosition: [0, 42.5, 42.5],
+        afterPosition: [0, expectedDistance, expectedDistance],
         beforePosition: camInitialPosition,
         page,
+        scene,
       })
     })
   })
@@ -201,16 +157,15 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
     homePage,
     scene,
     cmdBar,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
     const initialCamPosition: [number, number, number] = [0, 85, 85]
 
     await homePage.goToModelingScene()
     // this turns on the debug pane setting as well
     await scene.settled()
 
-    await u.openAndClearDebugPanel()
-    await u.closeKclCodePanel()
+    await editorFixture.closePane()
 
     await test.step('Test orbit with spherical mode', async () => {
       await bakeInRetries({
@@ -236,6 +191,7 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
         afterPosition: [-4, 10.5, 120],
         beforePosition: initialCamPosition,
         page,
+        scene,
       })
     })
 
@@ -275,6 +231,7 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
         afterPosition: [-12.78, 14.54, 118.64], // value on Linux
         beforePosition: initialCamPosition,
         page,
+        scene,
       })
     })
   })
@@ -282,11 +239,10 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
   test(
     'Right-click opens context menu when not dragged',
     { tag: '@web' },
-    async ({ homePage, page }) => {
-      const u = await getUtils(page)
-
+    async ({ homePage, page, scene: sceneFixture }) => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await u.waitForPageLoad()
+      await sceneFixture.waitForSketchButtonEnabled()
 
       await test.step(`The menu should not show if we drag the mouse`, async () => {
         await page.mouse.move(900, 200)
@@ -303,6 +259,14 @@ test.describe('Testing Camera Movement', { tag: '@desktop' }, () => {
         await page.mouse.up({ button: 'right' })
 
         await expect(page.getByTestId('view-controls-menu')).toBeVisible()
+        await expect(page.getByTestId('view-controls-menu')).toBeInViewport({
+          ratio: 1,
+        })
+        await page
+          .getByTestId('view-controls-menu')
+          .getByRole('button', { name: 'Zoom to fit' })
+          .click()
+        await expect(page.getByTestId('view-controls-menu')).not.toBeVisible()
       })
     }
   )

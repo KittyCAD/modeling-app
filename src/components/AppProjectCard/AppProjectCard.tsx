@@ -1,3 +1,6 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { PATHS } from '@src/lib/paths'
+import { getFileRoute } from '@src/lib/paths'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
@@ -11,20 +14,27 @@ import {
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import Tooltip from '@src/components/Tooltip'
+import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
+import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
   getHomeProjectDisplayName,
   shouldPreserveRemoteOnHomeProjectDelete,
 } from '@src/lib/homeProjects'
-import { PATHS } from '@src/lib/paths'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
+import {
+  zookeeperHomeService,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
-  HomeProjectThumbnail,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -35,13 +45,14 @@ import { Link, useNavigate } from 'react-router-dom'
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
   projectActions: HomeProjectActionsService
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
+  projectShellEnabled?: boolean
   showCloudSyncUi?: boolean
   showDetails?: boolean
   showSourceStatusBadges?: boolean
-  onMoveToLibrary?: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
 const homeProjectStatusBadgeLabels: Record<HomeProjectEntry['status'], string> =
@@ -76,86 +87,23 @@ function getDisplayedTime(dateTimeMs: number) {
     : date.toLocaleTimeString()
 }
 
-function useProjectThumbnailUrl(
-  thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-) {
-  const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
-  const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
-
-  useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
-
-    const thumbnailPath = localThumbnailPath
-    let disposed = false
-    let createdImageUrl: string | undefined
-
-    async function setupImageUrl() {
-      try {
-        await fileOperations.stat(thumbnailPath)
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        const blob = new Blob([new Uint8Array(imageData)], {
-          type: 'image/png',
-        })
-
-        if (blob.size === 0) {
-          return
-        }
-
-        createdImageUrl = URL.createObjectURL(blob)
-        if (disposed) {
-          URL.revokeObjectURL(createdImageUrl)
-          return
-        }
-        setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
-      }
-    }
-
-    setImageUrl('')
-    void setupImageUrl()
-
-    return () => {
-      disposed = true
-      if (createdImageUrl) {
-        URL.revokeObjectURL(createdImageUrl)
-      }
-    }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
-
-  return imageUrl
-}
-
 function AppProjectCard({
   project,
   projectActions,
   fileOperations,
   projectStatus,
   density = 'default',
+  projectShellEnabled = false,
   showCloudSyncUi = true,
   showDetails = true,
   showSourceStatusBadges = true,
-  onMoveToLibrary,
+  onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
+  useSignals()
+  const app = useApp()
+  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
+  const homeConversations = app.registry.optional(zookeeperHomeService)
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -174,17 +122,15 @@ function AppProjectCard({
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (isInView && remoteProjectId && !hasLocalThumbnail) {
-      return projectActions.watchRemoteThumbnail(remoteProjectId)
-    }
-  }, [isInView, remoteProjectId, hasLocalThumbnail, projectActions])
-
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
+  const [isOpening, setIsOpening] = useState(false)
+  const pendingAction =
+    projectActions.pendingActions.value.get(project.id) ??
+    (isOpening ? 'Opening' : undefined)
+  const isBusy = pendingAction !== undefined
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
-  const [isDeleting, setIsDeleting] = useState(false)
   const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
     useState(false)
@@ -196,9 +142,14 @@ function AppProjectCard({
     showCloudSyncUi && project.conflict && project.localProjectPath
   )
   const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
-    fileOperations
+    projectPath,
+    fileOperations,
+    isInView && remoteProjectId && !hasLocalThumbnail
+      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
   const [optimisticProjectName, setOptimisticProjectName] = useState<{
@@ -223,6 +174,7 @@ function AppProjectCard({
 
   function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (isBusy) return
     const newProjectName = new FormData(e.currentTarget).get('newProjectName')
 
     if (
@@ -234,15 +186,15 @@ function AppProjectCard({
         name: newProjectName,
         modified: Date.now(),
       })
+    } else {
+      setOptimisticProjectName(null)
     }
 
-    projectActions
-      .rename(project, String(newProjectName))
-      .then(() => setIsEditing(false))
-      .catch((error) => {
-        setOptimisticProjectName(null)
-        reportRejection(error)
-      })
+    setIsEditing(false)
+    projectActions.rename(project, String(newProjectName)).catch((error) => {
+      setOptimisticProjectName(null)
+      trap(error)
+    })
   }
 
   useEffect(() => {
@@ -250,19 +202,22 @@ function AppProjectCard({
       return
     }
 
-    // Context menu actions run before the Headless UI dialog finishes closing.
-    // Select after that focus restoration so project rename behaves like the
-    // old hover action buttons.
-    const timeout = window.setTimeout(() => {
-      if (!inputRef.current) {
+    // Headless UI restores focus in an unmount microtask. This effect runs
+    // after that cleanup has queued, so select the committed rename input
+    // after the old focus owner releases it, without a timer or extra frame.
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || !inputRef.current) {
         return
       }
 
       inputRef.current.focus()
       inputRef.current.select()
-    }, 0)
+    })
 
-    return () => window.clearTimeout(timeout)
+    return () => {
+      cancelled = true
+    }
   }, [isEditing])
 
   useEffect(() => {
@@ -281,7 +236,6 @@ function AppProjectCard({
   }, [project.id, projectDisplayName])
 
   const projectName = getHomeProjectDisplayName(displayedProject)
-  const canDuplicate = projectActions.canDuplicate(project)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
   const canOpen = projectActions.canOpen(project)
@@ -296,8 +250,8 @@ function AppProjectCard({
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
     : []
-  const canMoveToLibrary = Boolean(
-    onMoveToLibrary && projectActions.canMoveToLibrary(project)
+  const canDuplicateToLibrary = Boolean(
+    onDuplicateToLibrary && projectActions.canDuplicateToLibrary(project)
   )
   const deleteProjectDisplayName = projectName || 'this file'
   const deleteWarningMessage = getHomeProjectDeleteWarningMessage(
@@ -311,7 +265,7 @@ function AppProjectCard({
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   const openHref =
     project.readWriteAccess && project.defaultFile
-      ? `${PATHS.FILE}/${encodeURIComponent(project.defaultFile)}`
+      ? getFileRoute(project.defaultFile)
       : ''
   const statusBadgeLabel =
     !showCloudSyncUi || !showSourceStatusBadges
@@ -417,16 +371,16 @@ function AppProjectCard({
       {isConfirmingDelete && (
         <DeleteConfirmationDialog
           title="Delete Project"
-          confirmDisabled={isDeleting}
-          onConfirm={toSync(async () => {
-            setIsDeleting(true)
-            try {
-              await projectActions.delete(project)
+          onConfirm={toSync(
+            async () => {
+              if (isBusy) return
               setIsConfirmingDelete(false)
-            } finally {
-              setIsDeleting(false)
+              await projectActions.delete(project)
+            },
+            (error) => {
+              trap(error)
             }
-          }, reportRejection)}
+          )}
           onDismiss={() => setIsConfirmingDelete(false)}
         >
           <p className="my-4 text-wrap break-words">{deleteWarningMessage}</p>
@@ -438,13 +392,19 @@ function AppProjectCard({
       {isReviewingDuplicates && (
         <DeleteConfirmationDialog
           title="Review Duplicate Copies"
-          onConfirm={toSync(async () => {
-            await projectActions.deleteDuplicateRealizations(
-              project,
-              Array.from(selectedDuplicatePaths)
-            )
-            setIsReviewingDuplicates(false)
-          }, reportRejection)}
+          onConfirm={toSync(
+            async () => {
+              if (isBusy) return
+              setIsReviewingDuplicates(false)
+              await projectActions.deleteDuplicateRealizations(
+                project,
+                Array.from(selectedDuplicatePaths)
+              )
+            },
+            (error) => {
+              trap(error)
+            }
+          )}
           onDismiss={() => setIsReviewingDuplicates(false)}
         >
           <p className="my-4 text-wrap break-words">
@@ -503,9 +463,10 @@ function AppProjectCard({
           projectPaths={projectCopyPaths}
           initialKeepProjectPath={project.localProjectPath}
           onConfirm={(keepProjectPath) => {
+            if (isBusy) return
+            setIsSeparatingProjectCopies(false)
             void projectActions
               .separateProjectCopies(project, keepProjectPath)
-              .then(() => setIsSeparatingProjectCopies(false))
               .catch(trap)
           }}
           onDismiss={() => setIsSeparatingProjectCopies(false)}
@@ -514,17 +475,101 @@ function AppProjectCard({
     </>
   )
 
+  function openProject({
+    shiftKey = false,
+    message,
+    conversationId,
+  }: {
+    shiftKey?: boolean
+    message?: string
+    conversationId?: string
+  }) {
+    if (!canOpen || isBusy) return
+    setIsOpening(true)
+    void (async () => {
+      if (projectShellEnabled && shiftKey) {
+        if (project.localProjectPath) {
+          await navigate(
+            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+          )
+          return
+        }
+        if (project.remoteProjectId) {
+          await navigate(
+            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
+          )
+          return
+        }
+      }
+      const result = await projectActions.open(project)
+      if (result?.defaultFile) {
+        // Navigation can finish before React commits the next view. Keep
+        // this card busy until it unmounts after a successful handoff.
+        if (quickPrompt && message) {
+          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        } else {
+          const path = result.localProjectPath ?? projectPath
+          if (conversationId && path) {
+            homeConversations?.selectConversation(path, conversationId)
+          }
+          await navigate(getFileRoute(result.defaultFile))
+        }
+      } else {
+        setIsOpening(false)
+      }
+    })().catch((error: unknown) => {
+      setIsOpening(false)
+      if (message) trap(error)
+      else reportRejection(error)
+    })
+  }
+
   return (
     <UiProjectCard
       {...props}
       rootRef={cardRef}
-      title={projectName}
+      title={
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{projectName}</span>
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
+            {pendingAction && (
+              <span
+                role="status"
+                aria-label={`${pendingAction} project ${projectName}`}
+              >
+                <Spinner aria-hidden="true" className="h-4 w-4" />
+                <span className="sr-only">{pendingAction} project...</span>
+              </span>
+            )}
+          </span>
+        </span>
+      }
       titleText={projectName}
-      canOpen={canOpen}
+      canOpen={canOpen && !isBusy}
+      aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
+      thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
       badges={badges}
       details={details}
+      footer={
+        showDetails &&
+        app.auth.isLoggedIn.value &&
+        homeConversations && (
+          <HomeProjectConversations
+            project={project}
+            service={homeConversations}
+            editor={app.singletons.kclManager}
+            onOpen={(conversationId) => openProject({ conversationId })}
+            onStart={
+              quickPrompt && project.readWriteAccess && canOpen
+                ? (message) => openProject({ message })
+                : undefined
+            }
+            disabled={isBusy}
+          />
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -532,38 +577,27 @@ function AppProjectCard({
             <ContextMenuItem
               key="duplicate"
               icon="clone"
-              disabled={!canDuplicate}
+              disabled={!canDuplicateToLibrary || isBusy}
               data-testid="project-card-context-duplicate"
-              onClick={() => {
-                void projectActions.duplicate(project).catch(trap)
-              }}
+              onClick={() => onDuplicateToLibrary?.(project)}
             >
               Duplicate project
             </ContextMenuItem>,
             <ContextMenuItem
               key="rename"
               icon="sketch"
-              disabled={!canRename}
+              disabled={!canRename || isBusy}
               data-testid="project-card-context-rename"
               onClick={() => setIsEditing(true)}
             >
               Rename project
-            </ContextMenuItem>,
-            <ContextMenuItem
-              key="move-to-library"
-              icon="folder"
-              disabled={!canMoveToLibrary}
-              data-testid="project-card-context-move-to-library"
-              onClick={() => onMoveToLibrary?.(project)}
-            >
-              Move to another library
             </ContextMenuItem>,
             ...(hasDuplicateRealizations
               ? [
                   <ContextMenuItem
                     key="review-duplicate-copies"
                     icon="glasses"
-                    disabled={!canReviewDuplicateRealizations}
+                    disabled={!canReviewDuplicateRealizations || isBusy}
                     data-testid="project-card-context-review-duplicate-copies"
                     onClick={() => {
                       setSelectedDuplicatePaths(
@@ -585,7 +619,7 @@ function AppProjectCard({
                   <ContextMenuItem
                     key="separate-project-copies"
                     icon="split"
-                    disabled={!canSeparateProjectCopies}
+                    disabled={!canSeparateProjectCopies || isBusy}
                     data-testid="project-card-context-separate-project-copies"
                     onClick={() => setIsSeparatingProjectCopies(true)}
                   >
@@ -596,7 +630,7 @@ function AppProjectCard({
             <ContextMenuItem
               key="delete"
               icon="trash"
-              disabled={!canDelete}
+              disabled={!canDelete || isBusy}
               data-testid="project-card-context-delete"
               onClick={() => setIsConfirmingDelete(true)}
             >
@@ -619,25 +653,25 @@ function AppProjectCard({
         />
       }
       dialogs={dialogs}
-      onOpen={(e) => {
-        e.preventDefault()
-        if (!canOpen) {
-          return
-        }
-
-        void projectActions
-          .open(project)
-          .then((result) => {
-            if (result?.defaultFile) {
-              void navigate(
-                `${PATHS.FILE}/${encodeURIComponent(result.defaultFile)}`
-              )
-            }
-          })
-          .catch(reportRejection)
+      onOpen={(event) => {
+        event.preventDefault()
+        openProject({ shiftKey: event.shiftKey })
       }}
-      renderOpenLink={({ href: _href, ...linkProps }) => (
-        <Link {...linkProps} to={openHref} />
+      renderOpenLink={({ href: _href, children, ...linkProps }) => (
+        <Link
+          {...linkProps}
+          to={openHref}
+          aria-disabled={!canOpen || isBusy}
+          title={
+            projectShellEnabled &&
+            canOpen &&
+            (project.localProjectPath || project.remoteProjectId)
+              ? 'Shift-click to open in the new project shell'
+              : undefined
+          }
+        >
+          {children}
+        </Link>
       )}
     />
   )

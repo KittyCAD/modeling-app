@@ -156,6 +156,7 @@ use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
 use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
+use crate::execution::KclVersion;
 use crate::execution::Metadata;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::SketchSurface;
@@ -699,7 +700,7 @@ pub(crate) async fn run_expr(
         annotations: Vec::new(),
     };
     match run_loop(ctx, Control::Eval(Box::new(req)), Vec::new(), exec_state).await? {
-        RootResult::Done(applied) => Ok(applied.expect_value()?.continue_()),
+        RootResult::Done(applied) => Ok(applied.expect_value()?.normal()),
         RootResult::Exited(cf) => Ok(cf),
     }
 }
@@ -1154,7 +1155,7 @@ async fn step_eval(
         // ---- access / control ----
         Expr::MemberExpression(node) => {
             let node = node.arc();
-            if exec_state.entry_point_version_is_v3_or_higher() {
+            if exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
                 // KCL 3.0: evaluate in source order, the object before the
                 // property.
                 let object = EvalRequest::expr(&node.object);
@@ -1343,7 +1344,7 @@ async fn step_apply(
             apply_async(|| async move {
                 let object = applied.expect_value()?;
                 let cf = node.apply_member(object, property, exec_state, ctx).await?;
-                // apply_member only ever produces Continue values.
+                // apply_member only ever produces Normal values.
                 Ok(Control::Apply(Applied::Value(cf.into_value())))
             })
             .await
@@ -1369,7 +1370,7 @@ async fn step_apply(
                 let prop_value = applied.expect_value()?;
                 let property = Property::from_value(prop_value, SourceRange::from(node.as_ref()))?;
                 let cf = node.apply_member(object, property, exec_state, ctx).await?;
-                // apply_member only ever produces Continue values.
+                // apply_member only ever produces Normal values.
                 Ok(Control::Apply(Applied::Value(cf.into_value())))
             })
             .await
@@ -1488,7 +1489,7 @@ async fn step_apply(
                     }
                     BoundaryExpects::StdValue => {
                         let value = applied.expect_value()?;
-                        Ok(Some(value.continue_()))
+                        Ok(Some(value.normal()))
                     }
                 };
                 match completion {
@@ -1618,7 +1619,7 @@ async fn step_block(
             InFlight::Expression => {
                 // Exit control flow never arrives here as a value: it takes
                 // the Exit unwind path instead. A normal value continues.
-                last = Some(value.continue_());
+                last = Some(value.normal());
                 index += 1;
             }
             InFlight::Declaration { prev_being_declared } => {
@@ -1632,7 +1633,7 @@ async fn step_block(
                 };
                 let rhs = ctx.bind_variable_declaration(variable_declaration, value, body_type, exec_state)?;
                 // Variable declaration can be the return value of a module.
-                last = matches!(body_type, BodyType::Root).then_some(rhs.continue_());
+                last = matches!(body_type, BodyType::Root).then_some(rhs.normal());
                 index += 1;
             }
             InFlight::Return => {
@@ -1642,7 +1643,7 @@ async fn step_block(
                         Vec::new(),
                     )));
                 };
-                if exec_state.entry_point_version_is_v3_or_higher() {
+                if exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
                     // KCL 3.0: early return. The rest of this block is
                     // abandoned (this continuation is already popped and holds
                     // no ambient state); unwind_return absorbs the value at the
@@ -1843,6 +1844,15 @@ async fn start_call(
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
     let callsite: SourceRange = SourceRange::from(node.as_ref());
+
+    // The Wasm API accepts serialized ASTs directly. Reject an unsupported
+    // trailing block before an argument can perform a modeling operation.
+    if let Some(block) = &node.block {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Calls with trailing blocks cannot be executed yet".to_owned(),
+            vec![block.into()],
+        )));
+    }
 
     // Resolve the function before evaluating arguments so calls can mutate
     // exec_state without holding a memory borrow.
@@ -2452,7 +2462,7 @@ fn finish_call_value(
 ) -> Result<Control, KclError> {
     match finished {
         // Only an Exit can pass through call_finish; a KCL 3.0 Return is
-        // absorbed there and arrives here as a Continue.
+        // absorbed there and arrives here as a Normal control flow.
         Some(cf) if cf.is_some_return() => Ok(Control::Exit(cf)),
         Some(cf) => Ok(Control::Apply(Applied::Value(cf.into_value()))),
         None => {
@@ -2712,6 +2722,33 @@ mod tests {
         parse_execute(code).await
     }
 
+    #[tokio::test]
+    async fn unknown_rust_std_fn_returns_internal_error() {
+        let code = "@settings(kclVersion = 3.0)\n@(impl = std_rust)\nfn missing() {}";
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = crate::execution::new_mock_executor_context(None);
+        let mut exec_state = ExecState::new(&ctx);
+        exec_state.mod_local.path = crate::execution::ModulePath::Std {
+            value: "math".to_owned(),
+        };
+        exec_state.mod_local.inside_stdlib = true;
+        ctx.handle_annotations(program.ast.inner_attrs.iter(), BodyType::Root, &mut exec_state)
+            .await
+            .unwrap();
+        exec_state.mut_stack().push_new_root_env(false).unwrap();
+
+        let error = ctx
+            .exec_block(&program.ast, &mut exec_state, BodyType::Root)
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, KclError::Internal { .. }));
+        assert!(error.message().contains("math::missing"));
+        assert_eq!(error.source_ranges().len(), 1);
+        let range = error.source_ranges()[0];
+        assert_eq!(&code[range.start()..range.end()], "() {}");
+    }
+
     /// A program whose trailing modeling commands are still sitting in the
     /// engine's batch queue when the terminal statement runs. (No close() or
     /// similar: operations that send immediately would drain the queue
@@ -2874,6 +2911,7 @@ result = countdown(9000)
             execution_callbacks: Default::default(),
             machine_call_depth_limit: 10_000,
             configure_engine_render: true,
+            needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new(&exec_ctxt);
         let (env_ref, _) = exec_ctxt.run(&program, &mut exec_state).await.unwrap();

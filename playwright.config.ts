@@ -1,6 +1,12 @@
-import os from 'os'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import type { ReporterDescription } from '@playwright/test'
+
+if (process.env.ZDS_VCR_DIR && !process.env.ZDS_VCR_STATE) {
+  process.env.ZDS_VCR_STATE = mkdtempSync(join(tmpdir(), 'zds-vcr-'))
+}
 
 const discoveryReporters: ReporterDescription[] =
   process.env.PLAYWRIGHT_INTERACTION_DISCOVERY === '1'
@@ -28,7 +34,7 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI), // fail the build if test.only is used
-  retries: 5,
+  retries: 3,
   workers: workers,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: [
@@ -52,12 +58,12 @@ export default defineConfig({
   /* Configure projects for major browsers */
   projects: [
     {
-      name: 'Google Chrome',
+      name: 'chrome',
       use: {
         ...devices['Desktop Chrome'],
         channel: 'chrome',
         contextOptions: {
-          /* Chromium is the only one with these permission types */
+          // Chromium is the only one with these permission types
           permissions: ['clipboard-write', 'clipboard-read'],
         },
         launchOptions: {
@@ -73,34 +79,21 @@ export default defineConfig({
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
     },
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'chromium', // compat issue with encoding atm, so we're using the branded 'Google Chrome' instead
-    //   use: { ...devices['Desktop Chrome'] },
-    // },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-    // },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Headless Firefox on Linux CI blocks WebGL2
+        headless: !(process.env.CI && process.platform === 'linux'),
+        launchOptions: {
+          firefoxUserPrefs: {
+            'webgl.disabled': false,
+            'webgl.enable-webgl2': true,
+            'webgl.force-enabled': true,
+          },
+        },
+      },
+    },
   ],
 
   /* Start the local web server unless we're testing against a Vercel deployment. */
@@ -108,7 +101,12 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'npm start',
+          command:
+            process.env.E2E_USE_PREBUILT_APP === '1'
+              ? 'npm run start:prod -- --strictPort'
+              : 'npm start',
+          env: { BROWSER: 'none' },
+          url: 'http://localhost:3000',
           reuseExistingServer: !process.env.CI,
         },
       }),

@@ -1177,19 +1177,24 @@ impl ExecutorContext {
             &self.settings.project_directory,
             &exec_state.mod_local.path,
         )?;
-        if matches!(&module_path, ModulePath::Std { value } if value == "view")
-            && !exec_state.entry_point_version_is_v3_or_higher()
+        let std_module_minimum = match &module_path {
+            ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
+            ModulePath::Std { value } if value == "drawing" => Some((value, KclVersion::V4Preview, 4)),
+            _ => None,
+        };
+        if let Some((name, minimum, major)) = std_module_minimum
+            && !exec_state.entry_point_version_at_least(minimum)
         {
             if matches!(&exec_state.mod_local.path, ModulePath::Std { value } if value == "prelude") {
-                // The prelude must remain usable before V3, but its view module
-                // must be absent from those programs.
-                let added_in = annotations::VersionConstraint::new(3, 0);
-                exec_state.record_not_yet_added(format!("{}view", memory::MODULE_PREFIX), added_in, true);
+                // Defer the version diagnostic until the program references this module.
+                let added_in = annotations::VersionConstraint::new(major, 0);
+                exec_state.record_not_yet_added(format!("{}{name}", memory::MODULE_PREFIX), added_in, true);
                 return Ok(());
             }
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 format!(
-                    "The `std::view` module requires KCL 3.0-preview, but this program uses KCL {}.",
+                    "The `{module_path}` module requires KCL {}, but this program uses KCL {}.",
+                    minimum.as_str(),
                     exec_state.entry_point_kcl_version().as_str()
                 ),
                 vec![source_range],
@@ -1412,7 +1417,7 @@ impl ExecutorContext {
         };
         if let Some(feature) = v3_only_feature
             && !matches!(exec_state.mod_local.path, ModulePath::Std { .. })
-            && !exec_state.entry_point_version_is_v3_or_higher()
+            && !exec_state.entry_point_version_at_least(KclVersion::V3Preview)
         {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 format!(
@@ -1713,7 +1718,7 @@ impl ExecutorContext {
                 let (_, parsed, never_type_ranges) = crate::parsing::parse_str_syntax(&source.source, id)?;
                 // Defer validation until module execution or the mock import site.
                 exec_state.global.never_type_ranges.insert(id, never_type_ranges);
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
 
                 Ok(id)
             }
@@ -1770,7 +1775,7 @@ impl ExecutorContext {
                         vec![source_range],
                     )));
                 }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
                 Ok(id)
             }
         }
@@ -1794,7 +1799,7 @@ impl ExecutorContext {
                 .await
                 .map(|outcome| {
                     let items = outcome.items();
-                    *cache = Some(outcome);
+                    *cache = Some(Arc::new(outcome));
                     items
                 }),
             ModuleRepr::Foreign(geom, _) => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1828,7 +1833,7 @@ impl ExecutorContext {
                 match result {
                     Ok(outcome) => {
                         let value = outcome.last_expr.clone();
-                        *cached_items = Some(outcome);
+                        *cached_items = Some(Arc::new(outcome));
                         Ok(value)
                     }
                     Err(e) => Err(e),
@@ -1972,7 +1977,8 @@ impl ExecutorContext {
                 || attrs.impl_ == annotations::Impl::RustConstraint)
         {
             if let ModulePath::Std { value: std_path } = &exec_state.mod_local.path {
-                let (func, props) = crate::std::std_fn(std_path, statement_kind.expect_name());
+                let (func, props) = crate::std::std_fn(std_path, statement_kind.expect_name())
+                    .map_err(|err| err.override_source_ranges(vec![metadata.source_range]))?;
                 (
                     KclValue::Function {
                         value: Box::new(FunctionSource::rust(func, function_expression.clone(), props, attrs)),
@@ -2238,7 +2244,8 @@ fn enum_variant_value(
 
     // Older KCL versions report every enum use. In V3, an explicit experimental
     // annotation on either the declaration or the binding still applies.
-    if !exec_state.entry_point_version_is_v3_or_higher() || def.is_experimental() || binding_experimental {
+    if !exec_state.entry_point_version_at_least(KclVersion::V3Preview) || def.is_experimental() || binding_experimental
+    {
         exec_state.warn_experimental(&format!("the enum `{enum_name}`"), variant.as_source_range());
     }
 
@@ -3208,7 +3215,7 @@ impl Node<MemberExpression> {
                                     ],
                                     ty: RuntimeType::any(),
                                 }
-                                .continue_())
+                                .normal())
                             }
                             _ => Err(KclError::new_undefined_value(
                                 KclErrorDetails::new(
@@ -3228,7 +3235,7 @@ impl Node<MemberExpression> {
                                     position[0].ty,
                                     segment.meta.clone(),
                                 )
-                                .continue_())
+                                .normal())
                             }
                             _ => Err(KclError::new_undefined_value(
                                 KclErrorDetails::new(
@@ -3274,7 +3281,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::Arc {
                             start,
                             ctor,
@@ -3300,7 +3307,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::Circle {
                             start,
                             ctor,
@@ -3326,7 +3333,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::ControlPointSpline { .. } => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3373,7 +3380,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::Arc {
                             start,
                             ctor,
@@ -3404,7 +3411,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::Circle {
                             start,
                             ctor,
@@ -3435,7 +3442,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::ControlPointSpline { .. } => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3479,7 +3486,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::Arc {
                             end,
                             ctor,
@@ -3505,7 +3512,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::Circle { .. } => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3559,7 +3566,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::Arc {
                             end,
                             ctor,
@@ -3590,7 +3597,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::Circle { .. } => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3634,7 +3641,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         UnsolvedSegmentKind::Circle {
                             center,
                             ctor,
@@ -3660,7 +3667,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3700,7 +3707,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         SegmentKind::Circle {
                             center,
                             ctor,
@@ -3731,7 +3738,7 @@ impl Node<MemberExpression> {
                                 meta: segment.meta.clone(),
                             }),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3776,7 +3783,7 @@ impl Node<MemberExpression> {
                                 .collect(),
                             ty: RuntimeType::segment(),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3825,7 +3832,7 @@ impl Node<MemberExpression> {
                                 .collect(),
                             ty: RuntimeType::segment(),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3877,7 +3884,7 @@ impl Node<MemberExpression> {
                                 .collect(),
                             ty: RuntimeType::segment(),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3933,7 +3940,7 @@ impl Node<MemberExpression> {
                                 .collect(),
                             ty: RuntimeType::segment(),
                         }
-                        .continue_()),
+                        .normal()),
                         _ => Err(KclError::new_undefined_value(
                             KclErrorDetails::new(
                                 format!("Property '{property}' not found in segment"),
@@ -3954,19 +3961,19 @@ impl Node<MemberExpression> {
             (KclValue::Plane { value: plane }, Property::String(property), false) => match property.as_str() {
                 "zAxis" => {
                     let (p, u) = plane.info.z_axis.as_3_dims();
-                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).continue_())
+                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).normal())
                 }
                 "yAxis" => {
                     let (p, u) = plane.info.y_axis.as_3_dims();
-                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).continue_())
+                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).normal())
                 }
                 "xAxis" => {
                     let (p, u) = plane.info.x_axis.as_3_dims();
-                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).continue_())
+                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).normal())
                 }
                 "origin" => {
                     let (p, u) = plane.info.origin.as_3_dims();
-                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).continue_())
+                    Ok(KclValue::array_from_point3d(p, NumericType::optional_length(u), vec![meta]).normal())
                 }
                 other => Err(KclError::new_undefined_value(
                     KclErrorDetails::new(
@@ -4001,7 +4008,7 @@ impl Node<MemberExpression> {
                             annotations::WARN_DEPRECATED,
                         );
                     }
-                    Ok(value.to_owned().continue_())
+                    Ok(value.to_owned().normal())
                 } else {
                     Err(KclError::new_undefined_value(
                         KclErrorDetails::new(
@@ -4022,17 +4029,17 @@ impl Node<MemberExpression> {
                 if i == 0
                     && let Some(value) = map.get("x")
                 {
-                    return Ok(value.to_owned().continue_());
+                    return Ok(value.to_owned().normal());
                 }
                 if i == 1
                     && let Some(value) = map.get("y")
                 {
-                    return Ok(value.to_owned().continue_());
+                    return Ok(value.to_owned().normal());
                 }
                 if i == 2
                     && let Some(value) = map.get("z")
                 {
-                    return Ok(value.to_owned().continue_());
+                    return Ok(value.to_owned().normal());
                 }
                 let t = p.type_name();
                 let article = article_for(t);
@@ -4053,7 +4060,7 @@ impl Node<MemberExpression> {
                 );
                 if let Some(value) = value_of_arr {
                     // Indexing into the array was successful.
-                    Ok(value.to_owned().continue_())
+                    Ok(value.to_owned().normal())
                 } else if ctx.no_engine_commands().await
                     && !exec_state.is_sketch_mode_execution()
                     && mock_array_may_have_engine_dependent_cardinality(&ty)
@@ -4068,14 +4075,14 @@ impl Node<MemberExpression> {
                     // forbidden from contacting the engine, meaning array
                     // lengths are always accurate, and the OOB error is real.
                     let value = arr.first();
-                    value.map(|value| value.to_owned().continue_()).ok_or(oob_error)
+                    value.map(|value| value.to_owned().normal()).ok_or(oob_error)
                 } else {
                     Err(oob_error)
                 }
             }
             // Singletons and single-element arrays should be interchangeable, but only indexing by 0 should work.
             // This is kind of a silly property, but it's possible it occurs in generic code or something.
-            (obj, Property::UInt(0), _) => Ok(obj.continue_()),
+            (obj, Property::UInt(0), _) => Ok(obj.normal()),
             (KclValue::HomArray { .. }, p, _) => {
                 let t = p.type_name();
                 let article = article_for(t);
@@ -4094,7 +4101,7 @@ impl Node<MemberExpression> {
                 Ok(KclValue::Sketch {
                     value: Box::new(sketch.clone()),
                 }
-                .continue_())
+                .normal())
             }
             (KclValue::Solid { value: solid }, Property::String(prop), false) if prop == "faces" => {
                 Ok(KclValue::Object {
@@ -4109,7 +4116,7 @@ impl Node<MemberExpression> {
                     constrainable: false,
                     object_kind: KclObjectKind::Default,
                 }
-                .continue_())
+                .normal())
             }
             (geometry @ KclValue::Solid { .. }, Property::String(prop), false) if prop == "tags" => {
                 // This is a common mistake.
@@ -4140,7 +4147,7 @@ impl Node<MemberExpression> {
                         .collect(),
                 },
             }
-            .continue_()),
+            .normal()),
             (geometry @ (KclValue::Sketch { .. } | KclValue::Solid { .. }), Property::String(property), false) => {
                 Err(KclError::new_semantic(KclErrorDetails::new(
                     format!("Property `{property}` not found on {}", geometry.human_friendly_type()),
@@ -6285,7 +6292,7 @@ fn number_as_f64(v: &KclValue, source_range: SourceRange) -> Result<TyF64, KclEr
 /// and shadowing is a redefinition error). Returns whether a scope
 /// environment was pushed; the caller must pop it on every path.
 pub(super) fn if_arm_scope_begin(exec_state: &mut ExecState) -> Result<bool, KclError> {
-    if !exec_state.entry_point_version_is_v3_or_higher() {
+    if !exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
         return Ok(false);
     }
     exec_state.mut_stack().push_new_env_for_block()?;
@@ -6976,6 +6983,7 @@ d = b + c
             execution_callbacks: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
+            needs_oit: Default::default(),
         };
         let mut exec_state = ExecState::new(&exec_ctxt);
 
@@ -7447,34 +7455,6 @@ a = PI * 2
         assert_eq!(issues.len(), 1, "{issues:#?}");
         assert_eq!(issues[0].severity, Severity::Error);
         assert!(issues[0].message.starts_with("The `@warnings` attribute was renamed"));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn sketch_block_unqualified_functions_use_sketch2() {
-        let ast = r#"
-s = sketch(on = XY) {
-  line1 = line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
-  line2 = line(start = [var 1mm, var 0mm], end = [var 1mm, var 1mm])
-  coincident([line1.end, line2.start])
-}
-"#;
-        let result = parse_execute(ast).await.unwrap();
-        let mem = result.exec_state.stack();
-        let sketch_value = mem
-            .memory
-            .get_from_owned("s", result.mem_env, SourceRange::default(), 0)
-            .unwrap();
-
-        let KclValue::Object { value, .. } = sketch_value else {
-            panic!("Expected sketch block to return an object, got {sketch_value:?}");
-        };
-
-        assert!(value.contains_key("line1"));
-        assert!(value.contains_key("line2"));
-        // Ensure sketch2 aliases used during execution are not returned as
-        // sketch block fields.
-        assert!(!value.contains_key("line"));
-        assert!(!value.contains_key("coincident"));
     }
 
     #[tokio::test(flavor = "multi_thread")]

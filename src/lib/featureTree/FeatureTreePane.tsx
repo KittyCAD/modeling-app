@@ -1,4 +1,5 @@
 import type { Diagnostic } from '@codemirror/lint'
+import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
 import { type ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
@@ -23,6 +24,7 @@ import {
   type SourceRange,
 } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
+import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
 import {
   buildOperationTree,
@@ -33,6 +35,7 @@ import {
   type OperationTreeNode,
 } from '@src/lib/featureTree/featureTreeOperationTree'
 import {
+  getHideOperations,
   getOperationCalculatedDisplay,
   getOperationIcon,
   getOperationLabel,
@@ -42,6 +45,7 @@ import {
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
+import { getFileRoute } from '@src/lib/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, stripQuotes, uuidv4 } from '@src/lib/utils'
@@ -55,7 +59,6 @@ import { Disclosure } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
 import Tooltip from '@src/components/Tooltip'
@@ -70,25 +73,23 @@ import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { exportSketchToDxf } from '@src/lib/exportDxf'
 import {
+  type FeatureTreeVisibilityState,
   prepareEditCommand,
   resolveFeatureTreeVisibility,
   sendDeleteCommand,
   sendSelectionEvent,
 } from '@src/lib/featureTree'
+import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
   DefaultLayoutPaneID,
-  getOpenPanes,
-  type Layout,
-  togglePaneLayoutNode,
 } from '@src/lib/layout'
-import { PATHS } from '@src/lib/paths'
 import type RustContext from '@src/lib/rustContext'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
-  keymapScopesValueSpec,
+  keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
@@ -97,10 +98,18 @@ import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { useNavigate } from 'react-router-dom'
 
 type Singletons = ReturnType<typeof useSingletons>
-
-type ModuleInstanceOperation = Extract<Operation, { type: 'ModuleInstance' }>
-type StdLibCallOperation = Extract<Operation, { type: 'StdLibCall' }>
-
+type ModuleInstanceOperation = Extract<
+  Operation,
+  {
+    type: 'ModuleInstance'
+  }
+>
+type StdLibCallOperation = Extract<
+  Operation,
+  {
+    type: 'StdLibCall'
+  }
+>
 type SystemDeps = Pick<Singletons, 'kclManager'> & {
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
@@ -115,8 +124,6 @@ type SystemDeps = Pick<Singletons, 'kclManager'> & {
 // may fail since operations don't have an identity that persists across
 // executions. Currently, we don't change the operations in an auto-fix, but
 // this seems brittle.
-const UNRENDERED_EXECUTE_HOTKEY = 'mod+s'
-
 const Z0006_AUTO_FIX_BEFORE_EDIT_OPERATION_NAMES = new Set([
   'fillet',
   'chamfer',
@@ -176,20 +183,6 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
   )
 }
 
-function isCodePaneOpen(layout: Layout) {
-  return getOpenPanes({ rootLayout: layout }).includes(DefaultLayoutPaneID.Code)
-}
-function openCodePane(layout: Layout, setLayout: (l: Layout) => void) {
-  const rootLayout = structuredClone(layout)
-  setLayout(
-    togglePaneLayoutNode({
-      rootLayout,
-      targetNodeId: DefaultLayoutPaneID.Code,
-      shouldExpand: true,
-    })
-  )
-}
-
 export const FeatureTreePaneContents = memo(() => {
   useSignals()
   const app = useApp()
@@ -198,19 +191,18 @@ export const FeatureTreePaneContents = memo(() => {
   const platform = usePlatform()
   const keymap = app.registry.optional(keymapService)
   const unrenderedExecuteHotkeyLabel = keymapKeystrokesDisplay(
-    keymap
-      ? findKeymapItemForCommand(
-          keymap.keymap.value,
-          APP_COMMAND_IDS.editor.render,
-          keymap.getCurrentScopes(),
-          app.registry.signal(keymapScopesValueSpec).value
-        )?.keystrokes
-      : [UNRENDERED_EXECUTE_HOTKEY],
+    keymap &&
+      findKeymapItemForCommand(
+        keymap.keymap.value,
+        APP_COMMAND_IDS.editor.render,
+        keymap.getCurrentScopes(),
+        app.registry.observe(keymapScopesFacet).value
+      )?.keystrokes,
     platform
   )
   const { kclManager } = useSingletons()
   const executionService =
-    app.registry.signal(projectSession).value?.executingEditor.value
+    app.registry.optional(projectSession)?.executingEditor.value
   const { engineCommandManager, rustContext } = kclManager
   const {
     send: modelingSend,
@@ -265,11 +257,13 @@ export const FeatureTreePaneContents = memo(() => {
     emptyOperationsByModule()
   )
 
+  const editorSelection = kclManager.editorState.selection
+  const operationsByModule = kclManager.operationsByModule
   const unfilteredOperationsByModule = kclManager.isExecuting
-    ? kclManager.operationsByModule
+    ? operationsByModule
     : !hasParseErrors
       ? !kclManager.errors.length
-        ? kclManager.operationsByModule
+        ? operationsByModule
         : longestErrorOperationsByModule
       : kclManager.lastSuccessfulOperations
   // We use the code that corresponds to the operations. In case this is an
@@ -284,11 +278,14 @@ export const FeatureTreePaneContents = memo(() => {
     hasParseErrors || disableModelingForUnrenderedChanges
 
   // We filter out operations that are not useful to show in the feature tree
-  const operationList = buildOperationTree(
-    unfilteredOperationsByModule,
-    ROOT_MODULE_ID
+  const operationList = useMemo(
+    () => buildOperationTree(unfilteredOperationsByModule, ROOT_MODULE_ID),
+    [unfilteredOperationsByModule]
   )
-  const visibilityOperations = getAllOperations(kclManager.operationsByModule)
+  const visibilityOperations = useMemo(
+    () => getHideOperations(getAllOperations(operationsByModule)),
+    [operationsByModule]
+  )
   const isShowingStaleFeatureTree = hasParseErrors && operationList.length > 0
 
   // Live execution tracking: expand only the active module branch.
@@ -296,10 +293,7 @@ export const FeatureTreePaneContents = memo(() => {
   const liveLatestOperationKey = kclManager.liveLatestOperationKey
 
   function goToError() {
-    const l = layout.signal.value
-    if (!isCodePaneOpen(l)) {
-      openCodePane(l, layout.set)
-    }
+    layout.openPane(DefaultLayoutPaneID.Code)
     kclManager.scrollToFirstErrorDiagnosticIfExists()
   }
 
@@ -388,9 +382,9 @@ export const FeatureTreePaneContents = memo(() => {
               </div>
             </div>
           )}
-          {operationList.map((node) => (
+          {operationList.map((node, index) => (
             <OperationTreeNodeItem
-              key={getOperationTreeNodeKey(node)}
+              key={getOperationTreeNodeKey(node, index)}
               node={node}
               code={operationsCode}
               isStaleReference={isReadOnlyFeatureTree}
@@ -400,6 +394,7 @@ export const FeatureTreePaneContents = memo(() => {
               engineCommandManager={engineCommandManager}
               onSelect={selectOperation}
               visibilityOperations={visibilityOperations}
+              editorSelection={editorSelection}
               liveActiveModuleId={liveActiveModuleId}
               liveLatestOperationKey={liveLatestOperationKey}
             />
@@ -428,6 +423,7 @@ function OperationItemGroup({
   engineCommandManager,
   onSelect,
   visibilityOperations,
+  editorSelection,
   isModuleOwned = false,
   liveLatestOperationKey,
 }: Omit<OperationProps, 'item'> & {
@@ -461,6 +457,7 @@ function OperationItemGroup({
           engineCommandManager={engineCommandManager}
           onSelect={onSelect}
           visibilityOperations={visibilityOperations}
+          editorSelection={editorSelection}
           isModuleOwned={isModuleOwned}
           liveLatestOperationKey={liveLatestOperationKey}
         />
@@ -491,6 +488,7 @@ function OperationItemGroup({
               engineCommandManager={engineCommandManager}
               onSelect={onSelect}
               visibilityOperations={visibilityOperations}
+              editorSelection={editorSelection}
               isModuleOwned={isModuleOwned}
               liveLatestOperationKey={liveLatestOperationKey}
             />
@@ -498,10 +496,10 @@ function OperationItemGroup({
         </div>
         <Disclosure.Panel>
           <div className="border-l b-4 ml-6">
-            {childItems.map((item) => {
+            {childItems.map((item, index) => {
               return (
                 <OperationItem
-                  key={getOperationKey(item)}
+                  key={getOperationTreeNodeKey(item, index)}
                   item={item}
                   code={code}
                   isStaleReference={isStaleReference}
@@ -511,6 +509,7 @@ function OperationItemGroup({
                   engineCommandManager={engineCommandManager}
                   onSelect={onSelect}
                   visibilityOperations={visibilityOperations}
+                  editorSelection={editorSelection}
                   size="sm"
                   isModuleOwned={isModuleOwned}
                   liveLatestOperationKey={liveLatestOperationKey}
@@ -537,10 +536,10 @@ function OperationItemGroup({
       </Disclosure.Button>
       <Disclosure.Panel as="ul" className="border-b b-4">
         <div className="border-l b-4 ml-4">
-          {contentItems.map((op) => {
+          {contentItems.map((op, index) => {
             return (
               <OperationItem
-                key={getOperationKey(op)}
+                key={getOperationTreeNodeKey(op, index)}
                 item={op}
                 code={code}
                 isStaleReference={isStaleReference}
@@ -550,6 +549,7 @@ function OperationItemGroup({
                 engineCommandManager={engineCommandManager}
                 onSelect={onSelect}
                 visibilityOperations={visibilityOperations}
+                editorSelection={editorSelection}
                 size="sm"
                 isModuleOwned={isModuleOwned}
                 liveLatestOperationKey={liveLatestOperationKey}
@@ -573,6 +573,7 @@ function OperationBranchGroup({
   engineCommandManager,
   onSelect,
   visibilityOperations,
+  editorSelection,
   isModuleOwned = false,
   liveActiveModuleId,
   liveLatestOperationKey,
@@ -593,6 +594,7 @@ function OperationBranchGroup({
         engineCommandManager={engineCommandManager}
         onSelect={onSelect}
         visibilityOperations={visibilityOperations}
+        editorSelection={editorSelection}
         isModuleOwned={true}
         liveLatestOperationKey={liveLatestOperationKey}
       />
@@ -636,6 +638,7 @@ function OperationBranchGroup({
             engineCommandManager={engineCommandManager}
             onSelect={onSelect}
             visibilityOperations={visibilityOperations}
+            editorSelection={editorSelection}
             isModuleOwned={true}
             liveLatestOperationKey={liveLatestOperationKey}
           />
@@ -643,10 +646,10 @@ function OperationBranchGroup({
       </div>
       <Disclosure.Panel>
         <div className="border-l b-4 ml-6">
-          {childItems.map((node) => {
+          {childItems.map((node, index) => {
             return (
               <OperationTreeNodeItem
-                key={getOperationTreeNodeKey(node)}
+                key={getOperationTreeNodeKey(node, index)}
                 node={node}
                 code={code}
                 isStaleReference={isStaleReference}
@@ -656,6 +659,7 @@ function OperationBranchGroup({
                 engineCommandManager={engineCommandManager}
                 onSelect={onSelect}
                 visibilityOperations={visibilityOperations}
+                editorSelection={editorSelection}
                 isModuleOwned={true}
                 liveLatestOperationKey={liveLatestOperationKey}
               />
@@ -667,7 +671,7 @@ function OperationBranchGroup({
   )
 }
 
-function OperationTreeNodeItem({
+const OperationTreeNodeItem = memo(function OperationTreeNodeItem({
   node,
   ...props
 }: Omit<OperationProps, 'item'> & {
@@ -700,13 +704,16 @@ function OperationTreeNodeItem({
       referenceModuleId={referenceModuleId}
     />
   )
-}
+})
 
 type OpValueProps = {
   name: string
   type?: Operation['type']
   variableName?: string
-  valueDetail?: { calculated: OpKclValue; display: string }
+  valueDetail?: {
+    calculated: OpKclValue
+    display: string
+  }
   /** A named view is described by the name it declares, not by its variable. */
   isNamedView?: boolean
 }
@@ -789,7 +796,10 @@ export function namedViewTooltipText({
   variableName,
 }: {
   name: string
-  valueDetail: { calculated: OpKclValue; display: string }
+  valueDetail: {
+    calculated: OpKclValue
+    display: string
+  }
   variableName?: string
 }): string {
   const viewName = getOperationCalculatedDisplay(valueDetail.calculated)
@@ -839,6 +849,7 @@ interface OperationProps {
   modelingActor: ReturnType<typeof useModelingContext>['actor']
   onSelect: (sourceRange: SourceRange) => void
   visibilityOperations: Operation[]
+  editorSelection: EditorSelection
   size?: 'default' | 'sm'
   isModuleOwned?: boolean
   /** During live execution, the module that received the latest operation. */
@@ -962,7 +973,7 @@ async function prepareFeatureTreeEditCommand({
  * A button with an icon, name, and context menu
  * for an operation in the feature tree.
  */
-const OperationItem = ({
+export const OperationItem = ({
   item,
   code,
   isStaleReference = false,
@@ -975,6 +986,7 @@ const OperationItem = ({
   isModuleOwned = false,
   referenceModuleId,
   visibilityOperations,
+  editorSelection,
   liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
@@ -987,7 +999,9 @@ const OperationItem = ({
   const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const name = getOperationLabel(item)
+  // Imported rows cannot select text in the active file.
   const sourceRange =
+    !isModuleOwned &&
     'sourceRange' in item &&
     sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
   const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
@@ -996,10 +1010,10 @@ const OperationItem = ({
       return false
     }
 
-    return kclManager.editorState.selection.ranges.some(({ from, to }) => {
+    return editorSelection.ranges.some(({ from, to }) => {
       return isOverlap(sourceRange, topLevelRange(from, to))
     })
-  }, [kclManager.editorState.selection, sourceRange])
+  }, [editorSelection, sourceRange])
   const isSelected = isLiveLatest || isEditorSelected
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
@@ -1071,10 +1085,7 @@ const OperationItem = ({
           : (providedSourceRange?.[2] ?? item.sourceRange[2])
       const targetModulePath = kclManager.execState.filenames[targetModuleId]
 
-      const l = layout.signal.value
-      if (!isCodePaneOpen(l)) {
-        openCodePane(l, layout.set)
-      }
+      layout.openPane(DefaultLayoutPaneID.Code)
 
       if (targetModulePath?.type === 'Local' && app.project) {
         const targetPath = targetModulePath.value
@@ -1083,7 +1094,7 @@ const OperationItem = ({
             path: targetPath,
             range: providedSourceRange ?? item.sourceRange,
           }
-          await navigate(`${PATHS.FILE}/${encodeURIComponent(targetPath)}`)
+          await navigate(getFileRoute(targetPath))
           return
         }
       }
@@ -1137,7 +1148,7 @@ const OperationItem = ({
         const message = err(e) ? e.message : JSON.stringify(e)
         toast.error(message, {
           duration:
-            message === LEGACY_SKETCH_MODE_REMOVED_MESSAGE ? 5_000 : undefined,
+            message === LEGACY_SKETCH_MODE_REMOVED_MESSAGE ? 5000 : undefined,
         })
       })
     }
@@ -1158,9 +1169,9 @@ const OperationItem = ({
           item.type === 'StdLibCall' ||
           (item.type === 'GroupBegin' && item.group.type === 'FunctionCall')
         ) {
-          commandBarActor.send({
-            type: 'Find and select command',
-            data: { name: 'Appearance', groupId: 'modeling' },
+          selectCommand(commandBarActor, {
+            name: 'Appearance',
+            groupId: 'modeling',
           })
         }
       })
@@ -1172,9 +1183,9 @@ const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          commandBarActor.send({
-            type: 'Find and select command',
-            data: { name: 'Translate', groupId: 'modeling' },
+          selectCommand(commandBarActor, {
+            name: 'Translate',
+            groupId: 'modeling',
           })
         }
       })
@@ -1186,9 +1197,9 @@ const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          commandBarActor.send({
-            type: 'Find and select command',
-            data: { name: 'Rotate', groupId: 'modeling' },
+          selectCommand(commandBarActor, {
+            name: 'Rotate',
+            groupId: 'modeling',
           })
         }
       })
@@ -1200,10 +1211,7 @@ const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          commandBarActor.send({
-            type: 'Find and select command',
-            data: { name: 'Scale', groupId: 'modeling' },
-          })
+          selectCommand(commandBarActor, { name: 'Scale', groupId: 'modeling' })
         }
       })
       .catch((e) => toast.error(e))
@@ -1214,10 +1222,7 @@ const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          commandBarActor.send({
-            type: 'Find and select command',
-            data: { name: 'Clone', groupId: 'modeling' },
-          })
+          selectCommand(commandBarActor, { name: 'Clone', groupId: 'modeling' })
         }
       })
       .catch((e) => toast.error(e))
@@ -1464,11 +1469,14 @@ const OperationItem = ({
 
   const enabled = (!sketchNoFace || isOffsetPlane(item)) && !isStaleReference
 
-  const visibilityState = resolveFeatureTreeVisibility({
-    item,
-    operations: visibilityOperations,
-    artifactGraph: kclManager.artifactGraph,
-  })
+  // Imported rows never show an active-file visibility toggle.
+  const visibilityState: FeatureTreeVisibilityState = isModuleOwned
+    ? { canToggleVisibility: false }
+    : resolveFeatureTreeVisibility({
+        item,
+        operations: visibilityOperations,
+        artifactGraph: kclManager.artifactGraph,
+      })
 
   return (
     <OperationItemWrapper
@@ -1488,7 +1496,6 @@ const OperationItem = ({
       Tooltip={
         isModuleOwned ? undefined : (
           <Tooltip
-            delay={500}
             position="bottom-left"
             wrapperClassName="left-0 right-0"
             contentClassName="text-sm max-w-full"
@@ -1514,7 +1521,7 @@ const OperationItem = ({
                 `[data-module-branch="${referenceModuleId}"]`
               ) as HTMLElement | null
               if (branch) {
-                branch.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                branch.scrollIntoView({ block: 'center', behavior: 'instant' })
                 // Brief highlight on the module heading row.
                 const row = branch.querySelector<HTMLElement>(
                   '[data-testid="feature-tree-operation-item"]'
@@ -1731,7 +1738,12 @@ const DefaultPlanes = ({
 export function getFeatureTreeValueDetail(
   operation: Operation,
   code: string
-): { calculated: OpKclValue; display: string } | undefined {
+):
+  | {
+      calculated: OpKclValue
+      display: string
+    }
+  | undefined {
   if (operation.type === 'VariableDeclaration') {
     return {
       display: code.slice(

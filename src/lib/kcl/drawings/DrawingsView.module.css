@@ -1,0 +1,28 @@
+.viewport {
+  @apply relative h-full w-full overflow-hidden bg-default;
+}
+.canvas.canvas {
+  @apply absolute inset-0 h-full w-full cursor-grab;
+  touch-action: none;
+}
+.canvas:active {
+  @apply cursor-grabbing;
+}
+.paper {
+  @apply bg-white shadow-lg;
+}
+.controls {
+  @apply absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center overflow-hidden rounded border b-3/60 bg-2 shadow-sm;
+}
+.controls button {
+  @apply m-0 rounded-none border-0 bg-transparent px-3 py-1 text-xs text-inherit shadow-none;
+}
+.controls button:hover {
+  @apply bg-3/50;
+}
+.controls button:focus-visible {
+  @apply outline outline-1 -outline-offset-2 outline-primary;
+}
+.hint {
+  @apply pointer-events-none absolute top-9 left-3 m-0 text-xs text-2;
+}

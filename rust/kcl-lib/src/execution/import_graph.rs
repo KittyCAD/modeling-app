@@ -143,7 +143,7 @@ fn topsort(all_modules: &[&str], graph: Graph) -> Result<Vec<Vec<String>>, KclEr
             if dep_map.get(&module).map(|v| v.len()).unwrap_or(0) == 0 {
                 // if it's None or empty, this is a node that we can process,
                 // and remove from the graph.
-                stage_modules.push(module.to_string());
+                stage_modules.push(module);
             }
         }
 
@@ -239,7 +239,7 @@ fn import_dependencies(
         Ok(())
     }
 
-    walk(ret.clone(), prog.into(), path, ctx)?;
+    walk(ret.clone(), prog.as_ref().into(), path, ctx)?;
 
     let ret = ret.lock().map_err(|err| {
         KclError::new_internal(KclErrorDetails::new(
@@ -325,7 +325,7 @@ mod tests {
                 value: "".into(),
                 original_import_path: None,
             },
-            ModuleRepr::Kcl(program, None),
+            ModuleRepr::Kcl(Arc::new(program), None),
         )
     }
 
