@@ -231,14 +231,14 @@ const keymapExtension: Factory = defineFactory({
         initialPersistedKeymapLoad.resolve(undefined)
       }
     }
-    const schedulePendingKeystrokesReset = () => {
+    const schedulePendingKeystrokesReset = (onTimeout?: () => void) => {
       if (pendingTimeout !== undefined) {
         window.clearTimeout(pendingTimeout)
       }
-      pendingTimeout = window.setTimeout(
-        clearPendingKeystrokes,
-        PARTIAL_MATCH_TIMEOUT_MS
-      )
+      pendingTimeout = window.setTimeout(() => {
+        clearPendingKeystrokes()
+        onTimeout?.()
+      }, PARTIAL_MATCH_TIMEOUT_MS)
       const startedAt = window.performance.now()
       partialMatchProgress.value = 1
       const updateProgress = (now: number) => {
@@ -297,16 +297,34 @@ const keymapExtension: Factory = defineFactory({
         activeScopes.value,
         commandScopesSignal.value
       )
-      const isItemAvailable = (item: KeymapItem) => {
+      const isItemAvailable = (
+        item: KeymapItem,
+        scopes = effectiveCommandScopes
+      ) => {
         const command =
           builtInKeymapCommands.get(item.command) ??
           commandsByKey.get(item.command)
         return (
           command !== undefined &&
           (!owner || getKeymapItemWhen(item).includes(owner.scope)) &&
-          isCommandAvailable(command, effectiveCommandScopes)
+          isCommandAvailable(command, scopes)
         )
       }
+      const runFallback = (item: KeymapItem | undefined) =>
+        item
+          ? () => {
+              const scopes = getEffectiveCommandScopeSet(
+                activeScopes.value,
+                commandScopesSignal.value
+              )
+              runKeymapItem(
+                item,
+                commandsByKey,
+                getKeymapItemWhen(item).some((scope) => scopes.has(scope)) &&
+                  isItemAvailable(item, scopes)
+              )
+            }
+          : undefined
       const match = matchKeymapKeystrokes(
         keymapSignal.value,
         activeScopes.value,
@@ -320,7 +338,7 @@ const keymapExtension: Factory = defineFactory({
         event.stopImmediatePropagation()
         pendingKeystrokesBySource[source] = [...pendingKeystrokes, chord]
         partialMatch.value = true
-        schedulePendingKeystrokesReset()
+        schedulePendingKeystrokesReset(runFallback(match.fallback))
         return true
       }
       if (match.type === 'full') {
@@ -348,7 +366,7 @@ const keymapExtension: Factory = defineFactory({
         event.stopImmediatePropagation()
         pendingKeystrokesBySource[source] = [chord]
         partialMatch.value = true
-        schedulePendingKeystrokesReset()
+        schedulePendingKeystrokesReset(runFallback(retryMatch.fallback))
         return true
       }
       if (retryMatch.type === 'full') {

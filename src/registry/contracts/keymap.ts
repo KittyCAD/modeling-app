@@ -144,6 +144,7 @@ export type KeymapMatch =
     }
   | {
       type: 'prefix'
+      fallback?: KeymapItem
     }
   | {
       type: 'full'
@@ -634,6 +635,20 @@ export function matchKeymapKeystrokes(
 
   const item = getActiveKeymapItem(node.items, activeScopes, isItemAvailable)
   if (item) {
+    const itemScopes = getKeymapItemWhen(item)
+    const higherScopes = new Set(
+      activeScopes.slice(
+        activeScopes.findLastIndex((scope) => itemScopes.includes(scope)) + 1
+      )
+    )
+    if (
+      higherScopes.size &&
+      [...node.children.values()].some((child) =>
+        nodeHasActiveItems(child, higherScopes, isItemAvailable)
+      )
+    ) {
+      return { type: 'prefix', fallback: item }
+    }
     return { type: 'full', item }
   }
 
