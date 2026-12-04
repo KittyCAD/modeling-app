@@ -1517,6 +1517,60 @@ profile = sketch(on = XY) {
 }
 
 #[tokio::test]
+async fn test_pattern_trim_requires_releasing_constraint_before_any_changes() {
+    for (relation, required_action) in [
+        (
+            "instances = pattern([original], guide = guide, count = 2)",
+            "Break the pattern constraint",
+        ),
+        (
+            "patternMate([original, mate], guide = guide, fraction = [1, 1])",
+            "Delete the pattern mate",
+        ),
+    ] {
+        let mate = if relation.starts_with("patternMate") {
+            "mate = line(start = [var 0mm, var 4mm], end = [var 5mm, var 4mm])"
+        } else {
+            ""
+        };
+        let code = format!(
+            r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {{
+  guide = line(start = [0mm, -4mm], end = [0mm, 4mm])
+  original = line(start = [0mm, -4mm], end = [5mm, -4mm])
+  {mate}
+  unrelated = line(start = [var 8mm, var -1mm], end = [var 8mm, var 1mm])
+  {relation}
+}}
+"#
+        );
+        for stroke in [
+            vec![Coords2d { x: 3.0, y: -5.0 }, Coords2d { x: 3.0, y: -3.0 }],
+            vec![Coords2d { x: 3.0, y: 3.0 }, Coords2d { x: 3.0, y: 5.0 }],
+            vec![Coords2d { x: -1.0, y: 0.0 }, Coords2d { x: 1.0, y: 0.0 }],
+            vec![
+                Coords2d { x: 9.0, y: 0.0 },
+                Coords2d { x: 7.0, y: 0.0 },
+                Coords2d { x: 3.0, y: -5.0 },
+            ],
+        ] {
+            let error = execute_trim_flow(&code, &stroke, ObjectId(1)).await.unwrap_err();
+            assert!(error.contains(required_action), "{relation}: {error}");
+        }
+        let result = execute_trim_flow(
+            &code,
+            &[Coords2d { x: 7.0, y: 0.0 }, Coords2d { x: 9.0, y: 0.0 }],
+            ObjectId(1),
+        )
+        .await
+        .unwrap();
+        assert!(result.kcl_code.contains(relation), "{}", result.kcl_code);
+        assert!(!result.kcl_code.contains("unrelated ="), "{}", result.kcl_code);
+    }
+}
+
+#[tokio::test]
 async fn test_trim_line2_left_side() {
     // This test mirrors: "Case 1: trim line2 from [-2, -2] to [-2, 2] - should trim left side (start)"
     // from the TypeScript test file

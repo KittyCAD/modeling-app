@@ -2589,19 +2589,70 @@ impl Node<SketchBlock> {
             })
             .collect::<Result<Vec<_>, KclError>>()?;
         // Solve constraints.
-        let config = ezpz::Config::default()
-            .with_max_iterations(50)
-            .with_convergence_tolerance(solver_convergence_tolerance(exec_state));
-        let solve_result = if exec_state.mod_local.freedom_analysis {
-            ezpz::solve_analysis(&constraints, initial_guesses.clone(), config).map(|outcome| {
-                let freedom_analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, constraints.len());
-                (outcome.outcome, Some(freedom_analysis))
-            })
-        } else {
-            ezpz::solve(&constraints, initial_guesses.clone(), config).map(|outcome| (outcome, None))
+        let tolerance = solver_convergence_tolerance(exec_state);
+        let config = |iterations| {
+            ezpz::Config::default()
+                .with_max_iterations(iterations)
+                .with_convergence_tolerance(tolerance)
         };
-        // Build a combined list of all constraints (regular + optional) for conflict detection
+        let solve = |guesses, iterations| {
+            if exec_state.mod_local.freedom_analysis {
+                ezpz::solve_analysis(&constraints, guesses, config(iterations)).map(|outcome| {
+                    let freedom_analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, constraints.len());
+                    (outcome.outcome, Some(freedom_analysis))
+                })
+            } else {
+                ezpz::solve(&constraints, guesses, config(iterations)).map(|outcome| (outcome, None))
+            }
+        };
+        let mut solve_result = solve(initial_guesses.clone(), 50);
+        let needs_retry = match &solve_result {
+            Ok((outcome, _)) => !outcome.converged() || outcome.is_unsatisfied(),
+            Err(_) => true,
+        };
+        if needs_retry && sketch_block_state.guide_pattern_cache.requires_prepass() {
+            // A large arc edit can leave internal anchors on the old sweep. Use the
+            // ordinary sketch's solution to seed a retry of the same exact equations.
+            let ordinary_constraints = constraints
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| !sketch_block_state.guide_pattern_cache.constraints.contains(index))
+                .map(|(_, constraint)| *constraint)
+                .collect::<Vec<_>>();
+            if !ordinary_constraints.is_empty()
+                && let Ok(ordinary) = ezpz::solve(&ordinary_constraints, initial_guesses.clone(), config(50))
+                && ordinary.converged()
+                && ordinary.is_satisfied()
+            {
+                let values = ordinary.final_values();
+                let mut guesses = initial_guesses.clone();
+                for (id, guess) in &mut guesses {
+                    if let Some(value) = values.get(*id as usize).filter(|value| value.is_finite()) {
+                        *guess = *value;
+                    }
+                }
+                if sketch_block_state.guide_pattern_cache.reseed(values, &mut guesses) {
+                    let retry = solve(guesses, 500);
+                    if matches!(&retry, Ok((outcome, _)) if outcome.converged() && outcome.is_satisfied()) {
+                        solve_result = retry;
+                    }
+                }
+            }
+        }
         let num_required_constraints = sketch_block_state.solver_constraints.len();
+        if !sketch_block_state.guide_pattern_cache.constraints.is_empty()
+            && let Ok((outcome, _)) = &solve_result
+            && outcome
+                .unsatisfied()
+                .iter()
+                .any(|index| *index < num_required_constraints)
+        {
+            exec_state.err(CompilationIssue::err(
+                range,
+                "Pattern conflicts with existing sketch constraints",
+            ));
+        }
+        // Build a combined list of all constraints (regular + optional) for conflict detection
         let all_constraints: Vec<ezpz::Constraint> = sketch_block_state
             .solver_constraints
             .iter()

@@ -605,6 +605,95 @@ impl Context {
             .map_err(|error| format!("Could not serialize mirror result. {TRUE_BUG} Details: {error}").into())
     }
 
+    /// Pattern selected sketch elements along a guide.
+    #[wasm_bindgen]
+    #[expect(clippy::too_many_arguments)]
+    pub async fn pattern_segments(
+        &self,
+        version_json: &str,
+        sketch_json: &str,
+        segments_json: &str,
+        guide_json: &str,
+        count: u32,
+        settings: &str,
+        create_checkpoint: bool,
+    ) -> Result<JsValue, JsValue> {
+        console_error_panic_hook::set_once();
+        let version: Version =
+            serde_json::from_str(version_json).map_err(|error| format!("Could not deserialize Version: {error}"))?;
+        let sketch: ObjectId =
+            serde_json::from_str(sketch_json).map_err(|error| format!("Could not deserialize sketch: {error}"))?;
+        let segments: Vec<ObjectId> = serde_json::from_str(segments_json)
+            .map_err(|error| format!("Could not deserialize pattern elements: {error}"))?;
+        let guide: ObjectId = serde_json::from_str(guide_json)
+            .map_err(|error| format!("Could not deserialize pattern guide: {error}"))?;
+        let (mut guard, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let (source_delta, scene_graph_delta) = guard
+            .pattern_segments(&ctx, version, sketch, segments, guide, count)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let checkpoint_id = if create_checkpoint {
+            Some(
+                guard
+                    .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
+                    .await
+                    .map_err(|error| js_value_from_serde(&error))?,
+            )
+        } else {
+            None
+        };
+        let result = kcl_lib::front::SketchMutationOutcome {
+            source_delta,
+            scene_graph_delta,
+            checkpoint_id,
+        };
+        JsValue::from_serde(&result)
+            .map_err(|error| format!("Could not serialize pattern result. {TRUE_BUG} Details: {error}").into())
+    }
+
+    /// Change the number of instances in a sketch pattern.
+    pub async fn set_pattern_count(
+        &self,
+        version: &str,
+        sketch: &str,
+        pattern: &str,
+        count: u32,
+        settings: &str,
+        create_checkpoint: bool,
+    ) -> Result<JsValue, JsValue> {
+        console_error_panic_hook::set_once();
+        let version: Version = serde_json::from_str(version).map_err(|error| error.to_string())?;
+        let sketch: ObjectId = serde_json::from_str(sketch).map_err(|error| error.to_string())?;
+        let pattern: ObjectId = serde_json::from_str(pattern).map_err(|error| error.to_string())?;
+        let (mut guard, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let (source_delta, scene_graph_delta) = guard
+            .set_pattern_count(&ctx, version, sketch, pattern, count)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let checkpoint_id = if create_checkpoint {
+            Some(
+                guard
+                    .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
+                    .await
+                    .map_err(|error| js_value_from_serde(&error))?,
+            )
+        } else {
+            None
+        };
+        JsValue::from_serde(&kcl_lib::front::SketchMutationOutcome {
+            source_delta,
+            scene_graph_delta,
+            checkpoint_id,
+        })
+        .map_err(|error| format!("Could not serialize pattern count result. {TRUE_BUG} Details: {error}").into())
+    }
+
     /// Add a constraint to sketch.
     #[wasm_bindgen]
     pub async fn add_constraint(

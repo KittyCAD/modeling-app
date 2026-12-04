@@ -72,6 +72,11 @@ use crate::std::Args;
 use crate::std::args::FromKclValue;
 use crate::std::args::TyF64;
 
+mod guide_pattern;
+pub(crate) use guide_pattern::GuidePatternCache;
+pub(crate) use guide_pattern::pattern;
+pub(crate) use guide_pattern::pattern_mate;
+
 fn point2d_is_origin(point2d: &KclValue) -> bool {
     let Some([x, y]) = <[TyF64; 2]>::from_kcl_val(point2d) else {
         return false;

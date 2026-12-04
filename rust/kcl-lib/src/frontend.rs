@@ -105,6 +105,7 @@ use crate::walk::traverse::dfs_mut;
 pub(crate) mod api;
 mod mirror;
 pub(crate) mod modify;
+mod pattern;
 pub(crate) mod sketch;
 
 pub const MAX_SKETCH_CHECKPOINTS: usize = 100;
@@ -972,10 +973,16 @@ impl SketchApi for FrontendState {
     async fn edit_segments(
         &mut self,
         ctx: &ExecutorContext,
-        _version: Version,
+        version: Version,
         sketch: ObjectId,
         segments: Vec<ExistingSegmentCtor>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        if let Some(result) = self
+            .edit_generated_pattern_members(ctx, version, sketch, &segments)
+            .await?
+        {
+            return Ok(result);
+        }
         // TODO: Check version.
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
@@ -1225,11 +1232,17 @@ impl SketchApi for FrontendState {
     async fn delete_objects(
         &mut self,
         ctx: &ExecutorContext,
-        _version: Version,
+        version: Version,
         sketch: ObjectId,
         constraint_ids: Vec<ObjectId>,
         segment_ids: Vec<ObjectId>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        if let Some(result) = self
+            .delete_pattern_members(ctx, version, sketch, &constraint_ids, &segment_ids)
+            .await?
+        {
+            return Ok(result);
+        }
         // TODO: Check version.
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
@@ -1275,7 +1288,7 @@ impl SketchApi for FrontendState {
 
         let mut new_ast = self.program.ast.clone();
 
-        let mirror_ids = constraint_ids_set
+        let transform_ids = constraint_ids_set
             .iter()
             .chain(referenced_constraint_ids.iter())
             .copied()
@@ -1283,20 +1296,28 @@ impl SketchApi for FrontendState {
                 matches!(
                     self.scene_graph.objects.get(id.0).map(|object| &object.kind),
                     Some(ObjectKind::Constraint {
-                        constraint: Constraint::Mirror(_)
+                        constraint: Constraint::Mirror(_) | Constraint::Pattern(_)
                     })
                 )
             })
             .collect::<AhashIndexSet<_>>();
-        self.break_mirrors(
+        self.preserve_transform_joints(
             &mut new_ast,
             sketch,
-            &mirror_ids,
+            &transform_ids,
             &resolved_segment_ids_to_delete,
             &constraint_ids_set,
         )
         .map_err(KclErrorWithOutputs::no_outputs)?;
-        constraint_ids_set.extend(mirror_ids);
+        self.break_mirrors(
+            &mut new_ast,
+            sketch,
+            &transform_ids,
+            &resolved_segment_ids_to_delete,
+            &constraint_ids_set,
+        )
+        .map_err(KclErrorWithOutputs::no_outputs)?;
+        constraint_ids_set.extend(transform_ids);
 
         for constraint_id in referenced_constraint_ids {
             if constraint_ids_set.contains(&constraint_id) {
@@ -1504,6 +1525,14 @@ impl SketchApi for FrontendState {
                 .map_err(KclErrorWithOutputs::no_outputs)?,
             Constraint::Mirror(mirror) => self
                 .add_mirror_constraint(sketch, mirror, &mut new_ast)
+                .map_err(KclErrorWithOutputs::no_outputs)?,
+            Constraint::Pattern(_) => {
+                return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(
+                    "Create a sketch pattern with its source elements, guide, and count".to_owned(),
+                )));
+            }
+            Constraint::PatternMate(mate) => self
+                .add_pattern_mate(sketch, mate, &mut new_ast)
                 .map_err(KclErrorWithOutputs::no_outputs)?,
             Constraint::Vertical(vertical) => self
                 .add_vertical(sketch, vertical, &mut new_ast)
@@ -1861,6 +1890,15 @@ impl SketchApi for FrontendState {
                 }
                 Constraint::Mirror(mirror) => {
                     self.add_mirror_constraint(sketch, mirror, &mut new_ast)
+                        .map_err(KclErrorWithOutputs::no_outputs)?;
+                }
+                Constraint::Pattern(_) => {
+                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(
+                        "Create a sketch pattern with its source elements, guide, and count".to_owned(),
+                    )));
+                }
+                Constraint::PatternMate(mate) => {
+                    self.add_pattern_mate(sketch, mate, &mut new_ast)
                         .map_err(KclErrorWithOutputs::no_outputs)?;
                 }
                 Constraint::Angle(angle) => {
@@ -3165,6 +3203,9 @@ impl FrontendState {
         };
 
         // Modify the AST to remove the segment.
+        if let ast::Expr::Name(name) = self.mirror_segment_reference(segment_id, new_ast)? {
+            pattern::source::remove_array_member_aliases(new_ast, &sketch_object.source, name.name.name.as_str())?;
+        }
         self.mutate_ast(new_ast, segment_id, AstMutateCommand::DeleteNode)?;
         Ok(())
     }
@@ -3330,7 +3371,7 @@ impl FrontendState {
                     )));
                 };
 
-                get_or_insert_ast_reference(new_ast, &line_object.source.clone(), LINE_VARIABLE, None)
+                self.segment_ast_reference(*line_id, new_ast, LINE_VARIABLE, None)
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -3383,7 +3424,7 @@ impl FrontendState {
                     )));
                 };
 
-                get_or_insert_ast_reference(new_ast, &line_object.source.clone(), LINE_VARIABLE, None)
+                self.segment_ast_reference(*line_id, new_ast, LINE_VARIABLE, None)
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -3585,7 +3626,7 @@ impl FrontendState {
                             "Internal: Point is not part of owner's line segment: point={point_id:?}, line={owner_id:?}"
                         )));
                     };
-                    get_or_insert_ast_reference(new_ast, &owner_object.source, LINE_VARIABLE, Some(property))
+                    self.segment_ast_reference(owner_id, new_ast, LINE_VARIABLE, Some(property))
                 }
                 Segment::Arc(arc) => {
                     let property = if arc.start == point_id {
@@ -3599,7 +3640,7 @@ impl FrontendState {
                             "Internal: Point is not part of owner's arc segment: point={point_id:?}, arc={owner_id:?}"
                         )));
                     };
-                    get_or_insert_ast_reference(new_ast, &owner_object.source, ARC_VARIABLE, Some(property))
+                    self.segment_ast_reference(owner_id, new_ast, ARC_VARIABLE, Some(property))
                 }
                 Segment::Circle(circle) => {
                     let property = if circle.start == point_id {
@@ -3611,7 +3652,7 @@ impl FrontendState {
                             "Internal: Point is not part of owner's circle segment: point={point_id:?}, circle={owner_id:?}"
                         )));
                     };
-                    get_or_insert_ast_reference(new_ast, &owner_object.source, CIRCLE_VARIABLE, Some(property))
+                    self.segment_ast_reference(owner_id, new_ast, CIRCLE_VARIABLE, Some(property))
                 }
                 Segment::ControlPointSpline(spline) => {
                     let Some(index) = spline.controls.iter().position(|id| *id == point_id) else {
@@ -3619,8 +3660,7 @@ impl FrontendState {
                             "Internal: Point is not part of owner's controlPointSpline segment: point={point_id:?}, spline={owner_id:?}"
                         )));
                     };
-                    let owner_expr =
-                        get_or_insert_ast_reference(new_ast, &owner_object.source, CONTROL_POINT_SPLINE_FN, None)?;
+                    let owner_expr = self.segment_ast_reference(owner_id, new_ast, CONTROL_POINT_SPLINE_FN, None)?;
                     let controls_expr = create_member_expression(owner_expr, CONTROL_POINT_SPLINE_PROPERTY_CONTROLS);
                     Ok(create_index_expression(controls_expr, index))
                 }
@@ -3630,7 +3670,7 @@ impl FrontendState {
             }
         } else {
             // Standalone point.
-            get_or_insert_ast_reference(new_ast, &point_object.source, "point", None)
+            self.segment_ast_reference(point_id, new_ast, "point", None)
         }
     }
 
@@ -3677,8 +3717,7 @@ impl FrontendState {
                             "Internal: Line is not part of owner's controlPointSpline segment: line={line_id:?}, spline={owner_id:?}"
                         )));
                     };
-                    let owner_expr =
-                        get_or_insert_ast_reference(new_ast, &owner_object.source, CONTROL_POINT_SPLINE_FN, None)?;
+                    let owner_expr = self.segment_ast_reference(owner_id, new_ast, CONTROL_POINT_SPLINE_FN, None)?;
                     let edges_expr = create_member_expression(owner_expr, CONTROL_POINT_SPLINE_PROPERTY_EDGES);
                     Ok(create_index_expression(edges_expr, index))
                 }
@@ -3687,7 +3726,7 @@ impl FrontendState {
                 ))),
             }
         } else {
-            get_or_insert_ast_reference(new_ast, &line_object.source, "line", None)
+            self.segment_ast_reference(line_id, new_ast, "line", None)
         }
     }
 
@@ -3722,10 +3761,10 @@ impl FrontendState {
         match segment {
             Segment::Point(_) => self.point_id_to_ast_reference(segment_id, new_ast),
             Segment::Line(_) => self.line_id_to_ast_reference(segment_id, new_ast),
-            Segment::Arc(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, "arc", None),
-            Segment::Circle(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, CIRCLE_VARIABLE, None),
+            Segment::Arc(_) => self.segment_ast_reference(segment_id, new_ast, "arc", None),
+            Segment::Circle(_) => self.segment_ast_reference(segment_id, new_ast, CIRCLE_VARIABLE, None),
             Segment::ControlPointSpline(_) => {
-                get_or_insert_ast_reference(new_ast, &segment_object.source, CONTROL_POINT_SPLINE_FN, None)
+                self.segment_ast_reference(segment_id, new_ast, CONTROL_POINT_SPLINE_FN, None)
             }
         }
     }
@@ -4107,7 +4146,7 @@ impl FrontendState {
         };
         let segment_ast = match midpoint_segment {
             Segment::Line(_) => self.line_id_to_ast_reference(midpoint.segment, new_ast)?,
-            Segment::Arc(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, "arc", None)?,
+            Segment::Arc(_) => self.segment_ast_reference(midpoint.segment, new_ast, "arc", None)?,
             _ => {
                 return Err(KclError::refactor(format!(
                     "Midpoint target must be a line or arc segment but it was {}",
@@ -4249,7 +4288,7 @@ impl FrontendState {
             }
         };
         // Reference the arc/circle segment directly
-        let arc_ast = get_or_insert_ast_reference(new_ast, &arc_object.source, ref_type, None)?;
+        let arc_ast = self.segment_ast_reference(arc_id, new_ast, ref_type, None)?;
         let arguments = match &params.label_position {
             Some(label_position) => vec![ast::LabeledArg {
                 label: Some(ast::Identifier::new(LABEL_POSITION_PARAM)),
@@ -4440,7 +4479,7 @@ impl FrontendState {
             }
         };
 
-        get_or_insert_ast_reference(new_ast, &segment_object.source, ref_type, None)
+        self.segment_ast_reference(segment_id, new_ast, ref_type, None)
     }
 
     fn symmetric_input_id_to_ast_reference(
@@ -4462,9 +4501,9 @@ impl FrontendState {
 
         match segment {
             Segment::Point(_) => self.point_id_to_ast_reference(segment_id, new_ast),
-            Segment::Line(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, LINE_VARIABLE, None),
-            Segment::Arc(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, ARC_VARIABLE, None),
-            Segment::Circle(_) => get_or_insert_ast_reference(new_ast, &segment_object.source, CIRCLE_VARIABLE, None),
+            Segment::Line(_) => self.segment_ast_reference(segment_id, new_ast, LINE_VARIABLE, None),
+            Segment::Arc(_) => self.segment_ast_reference(segment_id, new_ast, ARC_VARIABLE, None),
+            Segment::Circle(_) => self.segment_ast_reference(segment_id, new_ast, CIRCLE_VARIABLE, None),
             Segment::ControlPointSpline(_) => Err(KclError::refactor(
                 "Symmetric does not yet support control point splines".to_owned(),
             )),
@@ -4960,6 +4999,13 @@ impl FrontendState {
                     segment_or_owner_matches(mirror.axis)
                         || mirror.input.iter().flatten().copied().any(segment_or_owner_matches)
                 }
+                Constraint::Pattern(pattern) => {
+                    segment_or_owner_matches(pattern.guide)
+                        || pattern.input.iter().flatten().copied().any(segment_or_owner_matches)
+                }
+                Constraint::PatternMate(mate) => {
+                    segment_or_owner_matches(mate.guide) || mate.input.iter().copied().any(segment_or_owner_matches)
+                }
                 Constraint::Tangent(tangent) => tangent.input.iter().copied().any(segment_or_owner_matches),
             };
             if depends_on_segment {
@@ -5064,6 +5110,11 @@ impl FrontendState {
             .objects
             .get(object_id.0)
             .ok_or_else(|| KclError::refactor(format!("Object not found: {object_id:?}")))?;
+        if matches!(&command, AstMutateCommand::DeleteNode)
+            && pattern::source::remove_array_member(ast, &sketch_object.source)?
+        {
+            return Ok((expect_single_node_ref(sketch_object)?, AstMutateCommandReturn::None));
+        }
         mutate_ast_node_by_source_ref(ast, &sketch_object.source, command)
     }
 
@@ -5775,6 +5826,12 @@ fn get_or_insert_ast_reference(
     prefix: &str,
     property: Option<&str>,
 ) -> Result<ast::Expr, KclError> {
+    if let Some(reference) = pattern::source::array_member_reference(ast, source_ref) {
+        return Ok(property.map_or_else(
+            || reference.clone(),
+            |property| create_member_expression(reference.clone(), property),
+        ));
+    }
     let command = AstMutateCommand::AddVariableDeclaration {
         prefix: prefix.to_owned(),
     };

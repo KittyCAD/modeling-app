@@ -548,6 +548,7 @@ pub(crate) struct SketchBlockState {
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
+    pub guide_pattern_cache: crate::std::constraints::GuidePatternCache,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
@@ -999,6 +1000,10 @@ impl ExecState {
             .artifacts
             .artifact_id_to_scene_object
             .insert(artifact_id, id);
+    }
+
+    pub(crate) fn scene_object(&self, id: ObjectId) -> Option<&Object> {
+        self.mod_local.artifacts.scene_object_by_id(id)
     }
 
     pub fn scene_object_id_by_artifact_id(&self, artifact_id: ArtifactId) -> Option<ObjectId> {
