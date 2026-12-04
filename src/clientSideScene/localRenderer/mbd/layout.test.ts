@@ -1,11 +1,14 @@
 import type {
   GdtAnnotationDefinition,
+  GdtAnnotationKind,
+  GdtDimension,
   GdtFeatureControl,
 } from '@rust/kcl-lib/bindings/Artifact'
 import {
   MBD_GLYPHS,
   layoutControlText,
   layoutDatum,
+  layoutDimension,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
 import { expect, it } from 'vitest'
 
@@ -21,7 +24,10 @@ it('lays out a datum like the engine', () => {
     definedDatum: 'A',
     precision: 0,
   }
-  const definition = featureControlDefinition(control)
+  const definition = annotationDefinition({
+    type: 'featureControl',
+    ...control,
+  })
   // The engine's triangle text box at 36 pt: 104 px line height plus 4 px.
   const layout = layoutDatum(definition, control, () => ({
     width: 70,
@@ -82,15 +88,44 @@ it('rounds a tolerance tie to even, like the engine', () => {
     },
     precision: 2,
   }
-  const layout = layoutControlText(featureControlDefinition(control), control)
+  const layout = layoutControlText(
+    annotationDefinition({ type: 'featureControl', ...control }),
+    control
+  )
   // Without the backward underlines that follow each character.
   const text = layout?.labels[0]?.text.replace(/[_`\\]/g, '')
   expect(text).toContain('|.12}')
 })
 
+it("writes a distance in the program's units, like the engine", () => {
+  const dimension: GdtDimension = {
+    from: {
+      target: { type: 'entity', id: 'a' },
+      position: { type: 'centroid' },
+    },
+    to: { target: { type: 'entity', id: 'b' }, position: { type: 'centroid' } },
+    tolerance: 0.005,
+    precision: 3,
+    arrowScale: 1,
+  }
+  const definition: GdtAnnotationDefinition = {
+    ...annotationDefinition({ type: 'dimension', ...dimension }),
+    units: 'in',
+  }
+  // 300 mm apart: 11.811 in, always to 3 decimals.
+  const layout = layoutDimension(definition, dimension, [300, 0, 0], () => ({
+    width: 100,
+    height: 40,
+  }))
+  const { quarterSpace, plusMinus } = MBD_GLYPHS
+  expect(layout?.labels[0]?.text).toBe(
+    `11.811${quarterSpace}${plusMinus}${quarterSpace}.005`
+  )
+})
+
 // KCL's defaults: a 10 mm font and offset (100, 100).
-function featureControlDefinition(
-  control: GdtFeatureControl
+function annotationDefinition(
+  kind: GdtAnnotationKind
 ): GdtAnnotationDefinition {
   return {
     plane: {
@@ -103,7 +138,7 @@ function featureControlDefinition(
     fontScale: 1.25,
     fontPointSize: 36,
     units: 'mm',
-    kind: { type: 'featureControl', ...control },
+    kind,
   }
 }
 

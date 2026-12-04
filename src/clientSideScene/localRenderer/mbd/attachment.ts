@@ -1,10 +1,12 @@
 import type {
+  GdtEdgeTarget,
   GdtLeaderPosition,
   GdtTarget,
 } from '@rust/kcl-lib/bindings/Artifact'
 import type {
   KITTYCAD_GLTF,
   KITTYCAD_GLTF_BREP,
+  KITTYCAD_GLTF_EDGE,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { isErr } from '@src/lib/trap'
@@ -28,15 +30,21 @@ type PlanarFace = {
   max: [u: number, v: number]
 }
 
-// Places annotations on the B-rep in the exported GLB. Only planar faces so far.
+// Places annotations on the B-rep in the exported GLB: on planar faces, and on
+// line and arc edges.
 //
 // The engine evaluates the face's surface at the given fraction of the
 // surface's UV domain. The GLB does not include that domain, so this uses the
 // face's boundary instead, projected onto the surface's axes. The two match
 // when the surface was fitted to the face, but not when the face was trimmed
 // later, for example by a subtract that cut a corner off it.
+// TODO: Use the plane's UV domain once the engine's GLB export writes it
+// (bridge/src/export.rs writes a plane as its origin and axes only). Until
+// then, a distance to a trimmed face shows a different value than the
+// engine's, not only a leader in a different place.
 export class BrepAttachmentResolver implements AttachmentResolver {
   private readonly faceIndices = new Map<string, number>()
+  private readonly edgeIndices = new Map<string, number>()
   private readonly planarFaces = new Map<number, PlanarFace | undefined>()
 
   constructor(private readonly brep: KITTYCAD_GLTF_BREP) {
@@ -44,6 +52,12 @@ export class BrepAttachmentResolver implements AttachmentResolver {
       const uuid = face.extras?.KITTYCAD?.uuid
       if (uuid) {
         this.faceIndices.set(uuid, index)
+      }
+    })
+    brep.edges.forEach((edge, index) => {
+      const uuid = edge.extras?.KITTYCAD?.uuid
+      if (uuid) {
+        this.edgeIndices.set(uuid, index)
       }
     })
   }
@@ -54,6 +68,13 @@ export class BrepAttachmentResolver implements AttachmentResolver {
   }
 
   resolve(target: GdtTarget, position: GdtLeaderPosition) {
+    const edgeIndex =
+      target.type === 'edge'
+        ? this.specifiedEdge(target)
+        : this.edgeIndices.get(target.id)
+    if (edgeIndex !== undefined) {
+      return edgePoint(this.brep, this.brep.edges[edgeIndex], position)
+    }
     if (target.type !== 'entity') {
       return undefined
     }
@@ -72,12 +93,67 @@ export class BrepAttachmentResolver implements AttachmentResolver {
     return undefined
   }
 
+  // The edge two side faces share, when they share only one. The engine also
+  // picks among several by end faces and index, in an order the GLB doesn't
+  // record.
+  private specifiedEdge({ sideFaces }: GdtEdgeTarget) {
+    if (sideFaces.length !== 2) {
+      return undefined
+    }
+    const [first, second] = sideFaces.map((id) => this.faceEdges(id))
+    const shared = [...first].filter((edge) => second.has(edge))
+    return shared.length === 1 ? shared[0] : undefined
+  }
+
+  private faceEdges(id: string) {
+    const index = this.faceIndices.get(id)
+    const face = index === undefined ? undefined : this.brep.faces[index]
+    const edges = new Set<number>()
+    for (const [loopIndex] of face?.loops ?? []) {
+      for (const [edgeIndex] of this.brep.loops[loopIndex]?.edges ?? []) {
+        edges.add(edgeIndex)
+      }
+    }
+    return edges
+  }
+
   private planarFace(index: number) {
     if (!this.planarFaces.has(index)) {
       this.planarFaces.set(index, computePlanarFace(this.brep, index))
     }
     return this.planarFaces.get(index)
   }
+}
+
+// mbdLeaderPosition on an edge: an arc's centre or a line's midpoint for the
+// centroid, and the point at a fraction of its domain otherwise. Only the ends
+// of other curves, which are its vertices.
+function edgePoint(
+  brep: KITTYCAD_GLTF_BREP,
+  edge: KITTYCAD_GLTF_EDGE,
+  position: GdtLeaderPosition
+): Vector3 | undefined {
+  const curve = brep.curves3D[edge.curve[0]]
+  const start = edge.closed ? undefined : toVector(brep.vertices[edge.start])
+  const end = edge.closed ? undefined : toVector(brep.vertices[edge.end])
+  if (position.type === 'centroid') {
+    if (curve?.type === 'circle') {
+      return toVector(curve.circle.origin)
+    }
+    if (curve?.type === 'line' && start && end) {
+      return start.lerp(end, 0.5)
+    }
+  }
+  if (position.type === 'normalizedPos' && start && end) {
+    const fraction = clamp01(position.x)
+    if (curve?.type === 'line') {
+      return start.lerp(end, fraction)
+    }
+    if (fraction === 0 || fraction === 1) {
+      return fraction === 0 ? start : end
+    }
+  }
+  return undefined
 }
 
 // Where on a face's UV domain the engine evaluates it. On a planar face,

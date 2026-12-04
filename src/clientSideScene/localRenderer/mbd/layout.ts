@@ -2,6 +2,7 @@ import type {
   GdtAnnotationDefinition,
   GdtCharacteristic,
   GdtControlFrame,
+  GdtDimension,
   GdtFeatureControl,
   GdtFeatureTag,
 } from '@rust/kcl-lib/bindings/Artifact'
@@ -10,25 +11,36 @@ import type {
   TextAlignX,
   TextAlignY,
 } from '@src/clientSideScene/localRenderer/mbd/font'
+import { baseUnitToMm } from '@src/lib/utils'
+import { Vector2, Vector3 } from 'three'
 
-// Port of the engine's annotation layout: Annotation::setFeatureControl and
-// Annotation::setFeatureTag in engine/cpp/engine/scene/model/annotation.cpp.
+// Port of the engine's annotation layout: Annotation::setFeatureControl,
+// Annotation::setFeatureTag and Annotation::setDimensions in
+// engine/cpp/engine/scene/model/annotation.cpp.
 //
 // Layouts are in millimeters, in the annotation's frame plane: X and Y are the
 // frame plane's axes, and the origin is the attachment point on the target.
 // That point comes from the target's own geometry (see attachment.ts), so the
-// target's plane and the frame plane can differ.
+// target's plane and the frame plane can differ. Z, where given, is along the
+// frame plane's normal: a distance's far end need not lie in the frame plane.
 
 export type Vec2 = [x: number, y: number]
+export type Vec3 = [x: number, y: number, z: number]
 
 // Every part has the engine's depth bias: how far toward the camera it is
 // drawn, so that it shows on the face it touches. In millimeters, before the
 // renderer applies the engine's scene scale.
-export type MbdLine = { points: Vec2[]; widthPx: number; depthBias: number }
+export type MbdLine = {
+  points: (Vec2 | Vec3)[]
+  widthPx: number
+  depthBias: number
+}
 export type MbdDot = { position: Vec2; sizePx: number; depthBias: number }
+// Filled, like a dimension's arrowheads.
+export type MbdTriangle = { points: [Vec3, Vec3, Vec3]; depthBias: number }
 export type MbdLabel = {
   text: string
-  position: Vec2
+  position: Vec2 | Vec3
   alignX: TextAlignX
   alignY: TextAlignY
   pointSize: number
@@ -36,7 +48,12 @@ export type MbdLabel = {
   pixelSize: number
   depthBias: number
 }
-export type MbdLayout = { lines: MbdLine[]; dots: MbdDot[]; labels: MbdLabel[] }
+export type MbdLayout = {
+  lines: MbdLine[]
+  dots: MbdDot[]
+  labels: MbdLabel[]
+  triangles?: MbdTriangle[]
+}
 
 // Glyphs of the engine's GD&T font: Utils::MBD::Symbol in mbdutils.h.
 export const MBD_GLYPHS = {
@@ -50,6 +67,7 @@ export const MBD_GLYPHS = {
   eighthSpace: String.fromCharCode(238),
   datumTriangle: String.fromCharCode(295),
   diameter: String.fromCharCode(216),
+  plusMinus: String.fromCharCode(177),
 }
 
 // The symbol KCL sends for each characteristic (GdtFeatureControlKind::symbol).
@@ -70,7 +88,7 @@ const CHARACTERISTIC_GLYPHS: Record<GdtCharacteristic, string> = {
 }
 
 // Annotation's default line width, and the datum setback line's.
-const LEADER_LINE_WIDTH_PX = 3
+const LINE_WIDTH_PX = 3
 const DATUM_SETBACK_LINE_WIDTH_PX = 1
 // Geometry::Constants::VERY_COARSE_EPSILON
 const VERY_COARSE_EPSILON = 1e-5
@@ -79,6 +97,12 @@ const VERY_COARSE_EPSILON = 1e-5
 const DOT_DEPTH_BIAS = 1
 const DATUM_TRIANGLE_DEPTH_BIAS = 1
 const DATUM_SETBACK_DEPTH_BIAS = 2
+// How far a dimension line sits from the measured points, as a fraction of the
+// extension lines' length (setbackDimensionPositionFactor).
+const DIMENSION_LINE_SETBACK = 0.8
+// The engine's arrowhead: a triangle twice as long as it is wide, with its tip
+// on the line's end (Geometry::Type::Arrow).
+const ARROW_LENGTH = 2
 
 // A feature control annotation that only defines a datum: no control frame and
 // no prefix text.
@@ -214,6 +238,167 @@ export function layoutInlineTag(
   }
 }
 
+// A distance, measured like the engine: the straight line from the layout's
+// origin, the from end, to the to end, in the same coordinates. Extension
+// lines rise from both ends toward the frame plane's +Y, and the dimension
+// line between them carries the value, or points at it from outside when it
+// doesn't fit. Undefined when the ends are in line with the frame plane's
+// normal, which leaves the engine no direction to draw in.
+export function layoutDimension(
+  definition: GdtAnnotationDefinition,
+  dimension: GdtDimension,
+  to: Vec3,
+  measure: MeasureText
+): MbdLayout | undefined {
+  const [offsetX, offsetY] = definition.offset
+  const { fontScale, fontPointSize: pointSize } = definition
+  const end = new Vector3(...to)
+  const length = end.length()
+  const length2D = Math.hypot(to[0], to[1])
+  if (length2D < VERY_COARSE_EPSILON) {
+    return undefined
+  }
+  const lengthAxis2D = new Vector2(to[0], to[1]).divideScalar(length2D)
+  const lengthAxis = end.clone().divideScalar(length)
+  const setbackAxis2D = new Vector2(-lengthAxis2D.y, lengthAxis2D.x)
+  if (setbackAxis2D.y < 0) {
+    setbackAxis2D.negate()
+  }
+  const setbackAxis = new Vector3(setbackAxis2D.x, setbackAxis2D.y, 0)
+  const lineStart = setbackAxis
+    .clone()
+    .multiplyScalar(DIMENSION_LINE_SETBACK * offsetY)
+  const lineEnd = end
+    .clone()
+    .addScaledVector(setbackAxis, DIMENSION_LINE_SETBACK * offsetY)
+  const lineCenter = lineStart
+    .clone()
+    .add(lineEnd)
+    .multiplyScalar(0.5)
+    .addScaledVector(lengthAxis, -offsetX)
+
+  const { textPadding, pixelSize } = textMetrics(fontScale)
+  const linePadding = 10 * fontScale
+  const arrowSize = 5 * fontScale * dimension.arrowScale
+  const text = dimensionText(definition, dimension, length)
+  const textWidth = pixelSize * measure(text, pointSize).width
+  const textAlong = new Vector2(lineCenter.x, lineCenter.y).dot(lengthAxis2D)
+  const leftEdge = textAlong - textWidth / 2 - 2 * textPadding - linePadding
+  const rightEdge = textAlong + textWidth / 2 + 2 * textPadding + linePadding
+  const offLeft = leftEdge < 0
+  const offRight = rightEdge > length2D
+
+  const lines: MbdLine[] = [
+    segment(new Vector3(), setbackAxis.clone().multiplyScalar(offsetY)),
+    segment(end, end.clone().addScaledVector(setbackAxis, offsetY)),
+  ]
+  let textPosition = lineCenter
+  let triangles: MbdTriangle[]
+  if (offLeft || offRight) {
+    // Past the end it overflows, with arrows pointing in from outside.
+    const fullWidth = textWidth / 2 + linePadding + arrowSize * 2
+    const startShift = lengthAxis.clone().multiplyScalar(offLeft ? leftEdge : 0)
+    const endShift = lengthAxis
+      .clone()
+      .multiplyScalar(offLeft ? 0 : rightEdge - length2D)
+    textPosition = offLeft
+      ? lineStart
+          .clone()
+          .addScaledVector(lengthAxis, -fullWidth)
+          .add(startShift)
+      : lineEnd.clone().addScaledVector(lengthAxis, fullWidth).add(endShift)
+    lines.push(
+      segment(
+        lineStart
+          .clone()
+          .addScaledVector(lengthAxis, -4 * arrowSize)
+          .add(startShift),
+        lineStart
+      ),
+      segment(
+        lineEnd
+          .clone()
+          .addScaledVector(lengthAxis, 4 * arrowSize)
+          .add(endShift),
+        lineEnd
+      )
+    )
+    triangles = [
+      arrowhead(lineStart, lengthAxis.clone().negate(), arrowSize),
+      arrowhead(lineEnd, lengthAxis, arrowSize),
+    ]
+  } else {
+    // Between the arrows, which point outward.
+    const gap = textWidth / 2 + textPadding
+    lines.push(
+      segment(lineStart, lineCenter.clone().addScaledVector(lengthAxis, -gap)),
+      segment(lineCenter.clone().addScaledVector(lengthAxis, gap), lineEnd)
+    )
+    triangles = [
+      arrowhead(lineStart, lengthAxis, arrowSize),
+      arrowhead(lineEnd, lengthAxis.clone().negate(), arrowSize),
+    ]
+  }
+  return {
+    lines,
+    dots: [],
+    labels: [
+      {
+        text,
+        position: textPosition.toArray(),
+        alignX: 'center',
+        alignY: 'center',
+        pointSize,
+        pixelSize,
+        depthBias: 0,
+      },
+    ],
+    triangles,
+  }
+}
+
+// The measured length in the program's units, always to 3 decimals, and the
+// tolerance to its own precision.
+function dimensionText(
+  definition: GdtAnnotationDefinition,
+  dimension: GdtDimension,
+  lengthMm: number
+) {
+  const { quarterSpace, plusMinus } = MBD_GLYPHS
+  let text = toFixedHalfEven(lengthMm / baseUnitToMm(definition.units), 3)
+  if (dimension.tolerance != null) {
+    text += `${quarterSpace}${plusMinus}${quarterSpace}${formatTolerance(dimension.tolerance, dimension.precision)}`
+  }
+  return text
+}
+
+function segment(start: Vector3, end: Vector3): MbdLine {
+  return {
+    points: [start.toArray(), end.toArray()],
+    widthPx: LINE_WIDTH_PX,
+    depthBias: 0,
+  }
+}
+
+// An arrowhead with its tip at the given point and its base back along the
+// given direction. Its width is perpendicular to that direction and to the
+// frame plane's normal.
+function arrowhead(tip: Vector3, back: Vector3, size: number): MbdTriangle {
+  const across = new Vector3()
+    .crossVectors(back, new Vector3(0, 0, 1))
+    .normalize()
+    .multiplyScalar(size / 2)
+  const base = tip.clone().addScaledVector(back, ARROW_LENGTH * size)
+  return {
+    points: [
+      base.clone().sub(across).toArray(),
+      base.clone().add(across).toArray(),
+      tip.toArray(),
+    ],
+    depthBias: 0,
+  }
+}
+
 function textMetrics(fontScale: number) {
   const textSize = 5 * fontScale
   return {
@@ -252,7 +437,7 @@ function leaderLayout(
           [offsetX, offsetY],
           [offsetX + side * textMetrics(fontScale).labelOffset, offsetY],
         ],
-        widthPx: LEADER_LINE_WIDTH_PX,
+        widthPx: LINE_WIDTH_PX,
         depthBias: 0,
       },
     ],
@@ -269,20 +454,25 @@ function controlFrameText(frame: GdtControlFrame, precision: number) {
   if (frame.diameter) {
     text += `${diameter}${letterBackwardUnderline}`
   }
-  text += formatTolerance(frame.tolerance, precision)
+  text += boxed(formatTolerance(frame.tolerance, precision))
   for (const datum of frame.datums) {
     text += `${boxBarBetween}${datum}${letterBackwardUnderline}`
   }
   return `${text}${boxEnd}`
 }
 
-// Utils::MBD::formatTolerance with its defaults: no leading zero, and each
-// character followed by the backward underline for its kind.
+// Utils::MBD::formatTolerance without a leading zero.
 function formatTolerance(value: number, precision: number) {
-  let text = toFixedHalfEven(value, precision)
+  const text = toFixedHalfEven(value, precision)
   if (value !== 0 && Math.abs(value) < 1 && precision > 0) {
-    text = value > 0 ? text.slice(1) : `-${text.slice(2)}`
+    return value > 0 ? text.slice(1) : `-${text.slice(2)}`
   }
+  return text
+}
+
+// Inside a frame's box, each character is followed by the backward underline
+// for its kind.
+function boxed(text: string) {
   return Array.from(text)
     .map((char) => `${char}${backwardUnderline(char)}`)
     .join('')

@@ -1,6 +1,8 @@
 import type {
+  ArtifactPlaneInfo,
   ArtifactPoint3d,
   GdtAnnotationDefinition,
+  GdtDimension,
   GdtLeaderPosition,
   GdtTarget,
 } from '@rust/kcl-lib/bindings/Artifact'
@@ -19,8 +21,11 @@ import {
   type MbdLabel,
   type MbdLayout,
   type MbdLine,
+  type MbdTriangle,
+  type Vec3,
   layoutControlText,
   layoutDatum,
+  layoutDimension,
   layoutInlineTag,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
 import type { ArtifactGraph } from '@src/lang/wasm'
@@ -33,9 +38,11 @@ import { reportRejection } from '@src/lib/trap'
 import { baseUnitToMm } from '@src/lib/utils'
 import {
   Box3,
+  BufferGeometry,
   type Camera,
   Color,
   DoubleSide,
+  Float32BufferAttribute,
   Group,
   Matrix4,
   Mesh,
@@ -242,7 +249,13 @@ export class MbdRenderer {
     font: MbdFont,
     artifacts: ArtifactGraph
   ) {
-    const placed = layoutAnnotation(definition, font.measure, artifacts)
+    const placed = layoutAnnotation(
+      id,
+      definition,
+      font.measure,
+      artifacts,
+      this.resolver
+    )
     const anchor = placed && this.attachmentPoint(placed.attachment)
     if (!placed || !anchor) {
       return
@@ -262,6 +275,9 @@ export class MbdRenderer {
     }
     for (const label of placed.layout.labels) {
       getLayer(layers, label.depthBias).add(this.createLabel(label, font))
+    }
+    for (const triangle of placed.layout.triangles ?? []) {
+      getLayer(layers, triangle.depthBias).add(this.createTriangle(triangle))
     }
     const object = new Group()
     object.name = id
@@ -342,7 +358,7 @@ export class MbdRenderer {
   private createLine({ points, widthPx }: MbdLine) {
     const positions = points
       .slice(1)
-      .flatMap((point, i) => [...points[i], 0, ...point, 0])
+      .flatMap((point, i) => [...withZ(points[i]), ...withZ(point)])
     const geometry = new LineSegmentsGeometry().setPositions(positions)
     const line = new LineSegments2(geometry, this.palettes.none.line(widthPx))
     line.userData.widthPx = widthPx
@@ -375,9 +391,20 @@ export class MbdRenderer {
     if (bounds && !bounds.isEmpty()) {
       object.add(this.createLabelBox(bounds))
     }
-    object.position.set(label.position[0], label.position[1], 0)
+    object.position.set(...withZ(label.position))
     object.scale.setScalar(label.pixelSize)
     return object
+  }
+
+  private createTriangle({ points }: MbdTriangle) {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(points.flat(), 3)
+    )
+    const triangle = new Mesh(geometry, this.palettes.none.text)
+    triangle.renderOrder = RENDER_ORDER
+    return triangle
   }
 
   // The glyphs' bounds with a small padding.
@@ -488,11 +515,16 @@ function getAnnotationsToDraw(
 }
 
 function layoutAnnotation(
+  id: string,
   definition: GdtAnnotationDefinition,
   measure: MeasureText,
-  artifacts: ArtifactGraph
+  artifacts: ArtifactGraph,
+  resolver: AttachmentResolver | undefined
 ): PlacedLayout | undefined {
   const { kind } = definition
+  if (kind.type === 'dimension') {
+    return layoutDistance(id, definition, kind, measure, resolver)
+  }
   if (kind.type === 'featureControl') {
     const layout =
       layoutDatum(definition, kind, measure) ??
@@ -513,6 +545,63 @@ function layoutAnnotation(
     }
   }
   return undefined
+}
+
+// The engine prints the distance it measures between the two ends, so a
+// distance is only drawn when both ends are found here, where the engine finds
+// them.
+function layoutDistance(
+  id: string,
+  definition: GdtAnnotationDefinition,
+  dimension: GdtDimension,
+  measure: MeasureText,
+  resolver: AttachmentResolver | undefined
+): PlacedLayout | undefined {
+  if (!resolver) {
+    return undefined
+  }
+  const { from, to } = dimension
+  const fromPoint = resolver.resolve(from.target, from.position)
+  const toPoint = resolver.resolve(to.target, to.position)
+  if (!fromPoint || !toPoint) {
+    // TODO: Curved faces, other curves, and edge specifiers that pick among
+    // several edges. The engine measures these from geometry or ordering the
+    // GLB doesn't describe.
+    console.warn(
+      `[MbdRenderer] Not drawing distance ${id}: the local renderer only measures between planar faces and line or arc edges.`
+    )
+    return undefined
+  }
+  const layout = layoutDimension(
+    definition,
+    dimension,
+    layoutPoint(toPoint, fromPoint, definition.plane),
+    measure
+  )
+  return layout && { layout, attachment: from }
+}
+
+// A glTF point in a layout's coordinates around the given origin, in
+// millimeters. Along the frame plane's axes it is divided by their lengths,
+// because the renderer scales layouts by them.
+function layoutPoint(
+  point: Vector3,
+  origin: Vector3,
+  plane: ArtifactPlaneInfo
+): Vec3 {
+  const offset = point.clone().sub(origin).divideScalar(MM_TO_M)
+  const xAxis = gltfVector(plane.xAxis)
+  const yAxis = gltfVector(plane.yAxis)
+  const normal = new Vector3().crossVectors(xAxis, yAxis).normalize()
+  return [
+    offset.dot(xAxis) / xAxis.lengthSq(),
+    offset.dot(yAxis) / yAxis.lengthSq(),
+    offset.dot(normal),
+  ]
+}
+
+function withZ(point: [number, number] | Vec3): Vec3 {
+  return [point[0], point[1], point[2] ?? 0]
 }
 
 // Camera::calculateDepthBias multiplies a bias by the scene scale, which
