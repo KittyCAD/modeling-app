@@ -842,7 +842,6 @@ describe('ZookeeperConversation', () => {
       conversation: { exchanges: [] },
       onProcess: vi.fn(),
       onMigrateKcl,
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
@@ -866,10 +865,28 @@ describe('ZookeeperConversation', () => {
     fireEvent.click(button)
     expect(onMigrateKcl).toHaveBeenCalledOnce()
 
-    rerender(<ZookeeperConversation {...props} onMigrateKcl={undefined} />)
+    const onRestoreMigration = vi.fn()
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        onMigrateKcl={undefined}
+        migrationOriginals={[
+          { requestId: 'older', projectId: 'local:project', savedAt: 1 },
+          { requestId: 'latest', projectId: 'local:project', savedAt: 2 },
+        ]}
+        onRestoreMigration={onRestoreMigration}
+      />
+    )
+    const actions = within(screen.getByTestId('ml-ephant-composer-actions'))
     expect(
-      screen.queryByRole('button', { name: 'Migrate to KCL 3' })
+      actions.queryByRole('button', { name: 'Migrate to KCL 3' })
     ).not.toBeInTheDocument()
+    fireEvent.click(
+      actions.getByRole('button', { name: 'Restore original files' })
+    )
+    expect(onRestoreMigration).toHaveBeenCalledWith('latest')
   })
 
   test('shows setup progress while loading a conversation', () => {
@@ -1390,7 +1407,6 @@ describe('ZookeeperConversation', () => {
     const conversationProps = {
       isLoading: false,
       onProcess: vi.fn(),
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,

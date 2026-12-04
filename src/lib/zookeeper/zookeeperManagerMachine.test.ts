@@ -317,7 +317,15 @@ describe('completed live edit retention', () => {
       type: 'user',
       content: 'Migrate this project to KCL 3.0.',
     })
-    const before = actor.getSnapshot().context
+    const beforeAck = await ready()
+    expect(
+      beforeAck.actor.getSnapshot().context.migrationOriginals
+    ).toContainEqual(
+      expect.objectContaining({
+        requestId: 'request-1',
+        projectId: projectSnapshot.project_id,
+      })
+    )
     receive({
       kcl_migration_operation: {
         operation: {
@@ -329,9 +337,18 @@ describe('completed live edit retention', () => {
         },
       },
     })
-    expect(actor.getSnapshot().context).toEqual(before)
-    receive(answer('Migrated and validated.'))
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+    receive({
+      end_of_stream: {
+        id: 'prompt-1',
+        whole_response: 'Migrated and validated.',
+      },
+    })
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+    const reconnected = await ready()
+    expect(reconnected.actor.getSnapshot().context.migrationOriginals).toEqual([
+      expect.objectContaining({ requestId: 'request-1', promptId: 'prompt-1' }),
+    ])
   })
 
   it('releases applied snapshots at the final answer without changing visible messages or the worker payload', async () => {

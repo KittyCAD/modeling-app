@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals-core'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -27,6 +27,7 @@ import type {
   Conversation,
   MlCopilotModeOption,
   ZookeeperAttachmentFetchState,
+  ZookeeperManagerContext,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   ZookeeperManagerStates,
@@ -72,6 +73,8 @@ type FakeSnapshot = {
     attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
     attachmentsLoadedForCurrentPrompt: boolean
     awaitingResponse: boolean
+    isSendingMigration?: boolean
+    migrationOriginals?: ZookeeperManagerContext['migrationOriginals']
     accessDeniedCode?: 'payment_method_failed'
     closeReason?: string
     conversation?: Conversation
@@ -162,6 +165,7 @@ const createFakeController = ({
     dispose: vi.fn(),
     reconnect: vi.fn(),
     migrateKcl: vi.fn(),
+    restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
     sendOrQueue: vi.fn(),
@@ -446,6 +450,88 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.removeQueued).toHaveBeenCalledWith('queued-message')
     expect(fake.steer).toHaveBeenCalledWith('steered-message')
     expect(onMlCopilotModeChange).toHaveBeenCalledWith('ask')
+  })
+
+  test('offers Restore after a migration stops and requires confirmation', async () => {
+    const original = {
+      requestId: 'migration-b',
+      projectId: 'local:project',
+      savedAt: 1,
+    }
+    const fake = createFakeController({
+      actorContext: { conversation: completedConversation },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, { canMigrateKcl: true })}
+        />
+      </MemoryRouter>
+    )
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
+
+    act(() => {
+      fake.queueSignal.value = [
+        {
+          id: original.requestId,
+          text: 'Migrate this project to KCL 3.0.',
+          attachments: [],
+          migration: {
+            request_id: original.requestId,
+            project_snapshot: {
+              project_id: original.projectId,
+              snapshot_id: original.requestId,
+            },
+          },
+        },
+      ]
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({ isSendingMigration: true })
+      fake.queueSignal.value = []
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({
+        isSendingMigration: false,
+        awaitingResponse: true,
+        conversation: {
+          exchanges: [
+            {
+              ...interruptedConversation.exchanges[0],
+              migrationRequestId: original.requestId,
+            },
+          ],
+        },
+        migrationOriginals: [original],
+      })
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+    expect(latestConversationProps().migrationOriginals).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({
+        awaitingResponse: false,
+        conversation: completedConversation,
+      })
+    })
+    expect(latestConversationProps().migrationOriginals).toEqual([original])
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
+    act(() =>
+      latestConversationProps().onRestoreMigration?.(original.requestId)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(fake.restoreMigration).not.toHaveBeenCalled()
+    act(() =>
+      latestConversationProps().onRestoreMigration?.(original.requestId)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
+    await waitFor(() =>
+      expect(fake.restoreMigration).toHaveBeenCalledWith(original.requestId)
+    )
   })
 
   test('checks billing access after returning from the billing page', () => {
