@@ -10,6 +10,7 @@ import type {
 } from '@src/lib/kcl/scene/open'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr, reportRejection } from '@src/lib/trap'
+import type { SceneConnectionPolicy } from '@src/lib/kcl/scene/connectionHandoff'
 
 type KclConnectionState =
   | { type: 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -42,7 +43,8 @@ function opening<Resource>() {
 /**
  * Owns one editor view's engine connection and native runtime across reconnects.
  * `KclScene` attaches a Modeling viewport. Detaching it preserves the runtime
- * and camera. Drawings opens its geometry-only connection on the first execution.
+ * and camera by default. A layout can opt into releasing the transport on
+ * detach. Drawings opens its geometry-only connection on the first execution.
  *
  * The first Modeling attachment with usable dimensions opens the scene. `execute`
  * can arrive earlier: it captures the current opening attempt and waits for that
@@ -76,6 +78,8 @@ export function createKclSession<
   let disposed = false
   let queue: Promise<unknown> = Promise.resolve()
   let retired: Promise<void> | undefined
+  let connectionPolicy: SceneConnectionPolicy | undefined
+  let parked = false
   let stopSettings: (() => void) | undefined
   // Renderer swaps preserve the full camera. Recovery continues to honor a
   // projection preference changed while the connection was unavailable.
@@ -134,12 +138,17 @@ export function createKclSession<
   }
   // Hide the failed resource immediately, but retain its disposal promise so
   // opening a replacement waits for pending native work to finish.
-  const retire = () => {
+  const retire = (keepConnection = false) => {
     stopSettings?.()
     stopSettings = undefined
     const active = resource.peek()
     resource.value = undefined
-    retired = Promise.all([retired, active?.dispose()])
+    retired = Promise.all([
+      retired,
+      active?.presentation === 'geometry-only'
+        ? active.dispose()
+        : active?.dispose(keepConnection),
+    ])
       .then(() => undefined)
       .catch(reportRejection)
   }
@@ -172,8 +181,11 @@ export function createKclSession<
     try {
       if (retired) await retired
       if (!current(owner)) return
-      const opened = await open(size, owner.lifetime.signal, (error) =>
-        fail(error, owner)
+      const opened = await open(
+        size,
+        owner.lifetime.signal,
+        (error) => fail(error, owner),
+        connectionPolicy
       )
       if (opened instanceof Error) {
         fail(opened, owner)
@@ -331,6 +343,7 @@ export function createKclSession<
     state,
     resource,
     element,
+    isParked: () => parked,
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0
@@ -345,8 +358,9 @@ export function createKclSession<
         state.value = { type: 'error', error: new Error(failed.error.message) }
       recover(container)
     },
-    /** Attach the viewport and its listeners. The returned detach function preserves the scene and model. */
-    attach: (container: HTMLElement) => {
+    /** Attach the viewport and its listeners, optionally lending its transport back on detach. */
+    attach: (container: HTMLElement, policy?: SceneConnectionPolicy) => {
+      connectionPolicy = policy
       container.appendChild(element)
       const active = resource.peek()
       if (active && active.presentation !== 'geometry-only') active.resume()
@@ -406,6 +420,10 @@ export function createKclSession<
       observers.add(observer)
       observer.observe(container)
       resized()
+      if (parked) {
+        parked = false
+        onSceneReplaced()
+      }
       const detach = () => {
         detachments.delete(detach)
         cancelRetry()
@@ -417,7 +435,22 @@ export function createKclSession<
         document.removeEventListener('visibilitychange', focus)
         observer.disconnect()
         observers.delete(observer)
-        if (element.parentElement === container) element.remove()
+        if (element.parentElement !== container) return
+        element.remove()
+        if (!policy || disposed || !started) return
+        rememberCamera('snapshot')
+        const previous = attempt
+        clearTimeout(previous.timer)
+        previous.lifetime.abort()
+        const error = new Error('The Modeling view was detached')
+        previous.ready.resolve(error)
+        previous.closed.resolve(error)
+        parked = true
+        retire(true)
+        attempt = opening<Resource>()
+        started = false
+        retryCount = 0
+        state.value = { type: 'connecting' }
       }
       detachments.add(detach)
       return detach

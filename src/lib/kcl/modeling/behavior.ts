@@ -31,6 +31,7 @@ export interface ModelingBehaviorContext {
   instance?: EditorViewInstance
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
+  isSceneParked?: () => boolean
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   render: () => Promise<void>
