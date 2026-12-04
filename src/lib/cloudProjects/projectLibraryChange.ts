@@ -12,61 +12,44 @@ import type { AnyStateMachine } from 'xstate'
 
 export const MOVE_PROJECT_COMMAND = 'Move project'
 
-type ProjectLibraryChange = CommandArgumentOption<string> & {
-  revision: string
-  description: string
-  destinations: CommandArgumentOption<string>[]
-}
-
 const personalCloud = {
   value: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
   name: PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
 }
 
-export function getCloudProjectLibraryChanges(
-  projects: readonly RemoteProjectSummary[],
+export function getCloudProjectMoveDestinations(
   libraries: readonly ProjectLibrary[]
 ) {
-  const destinationOptions = libraries.flatMap((library) => {
+  return libraries.flatMap((library) => {
     if (library.hiddenByDefault) return []
     const id = getApiProjectLibraryId(library)
     return id
       ? [{ value: id, name: library.commandLabel ?? library.title }]
       : []
   })
-  const changes = new Map<string, ProjectLibraryChange>()
-  for (const project of projects) {
-    const { access, metadata_revision: revision } = project
-    if (!access?.can_edit || !revision) continue
+}
 
-    const personal = access.scope === 'personal'
-    const currentLibrary = destinationOptions.find(
-      ({ value }) => value === project.library_id
-    )
-    if (project.library_id ? !currentLibrary : !personal) continue
+export function canMoveCloudProject(
+  project: RemoteProjectSummary,
+  destinations: readonly CommandArgumentOption<string>[]
+): project is RemoteProjectSummary & { metadata_revision: string } {
+  if (!project.access?.can_edit || !project.metadata_revision) return false
 
-    const destinations = destinationOptions.filter(
-      ({ value }) => value !== project.library_id
-    )
-    if (personal && currentLibrary) destinations.unshift(personalCloud)
-    if (destinations.length === 0) continue
-
-    changes.set(project.id, {
-      revision,
-      value: project.id,
-      name: project.title ?? 'Untitled',
-      description: currentLibrary?.name ?? personalCloud.name,
-      destinations,
-    })
-  }
-  return changes
+  const personal = project.access.scope === 'personal'
+  if (!project.library_id) return personal && destinations.length > 0
+  return (
+    destinations.some(({ value }) => value === project.library_id) &&
+    (personal || destinations.length > 1)
+  )
 }
 
 export function createCloudProjectLibraryChangeCommand({
-  changes,
+  projects,
+  destinations,
   changeLibrary,
 }: {
-  changes: ReadonlyMap<string, ProjectLibraryChange>
+  projects: readonly RemoteProjectSummary[]
+  destinations: readonly CommandArgumentOption<string>[]
   changeLibrary: (
     projectId: string,
     libraryId: string | undefined,
@@ -78,17 +61,15 @@ export function createCloudProjectLibraryChangeCommand({
   { project?: string; destination?: string }
 > {
   // Keep the metadata revision from when the command opened.
-  const projectOptions = [...changes.values()]
+  const movable = projects.filter((project) =>
+    canMoveCloudProject(project, destinations)
+  )
   const findProject = (id: unknown) =>
-    typeof id === 'string' ? changes.get(id) : undefined
-  const selectedChange = (args?: Record<string, unknown>) => {
-    const project = findProject(args?.project)
-    const destination = project?.destinations.find(
-      ({ value }) => value === args?.destination
-    )
-    return project && destination ? { project, destination } : undefined
-  }
-  const unavailable = 'The project or library changed. Select it again.'
+    movable.find((project) => project.id === id)
+  const findDestination = (id: unknown) =>
+    id === personalCloud.value
+      ? personalCloud
+      : destinations.find(({ value }) => value === id)
 
   return {
     name: MOVE_PROJECT_COMMAND,
@@ -96,49 +77,54 @@ export function createCloudProjectLibraryChangeCommand({
     groupId: 'projects',
     scopes: [HOME_COMMAND_SCOPE],
     icon: 'cloud',
-    disabled: changes.size === 0,
+    disabled: movable.length === 0,
     needsReview: true,
-    reviewMessage: ({ argumentsToSubmit }) => {
-      const change = selectedChange(argumentsToSubmit)
-      return change
-        ? `Move "${change.project.name}" from "${change.project.description}" to "${change.destination.name}"?`
-        : unavailable
-    },
     args: {
       project: {
         inputType: 'options',
         required: true,
-        valueSummary: (value) =>
-          findProject(value)?.name ?? 'Unavailable project',
-        options: projectOptions,
+        valueSummary: (value) => findProject(value)?.title ?? 'Untitled',
+        options: movable.map((project) => ({
+          name: project.title ?? 'Untitled',
+          value: project.id,
+          description:
+            findDestination(project.library_id)?.name ?? personalCloud.name,
+        })),
       },
       destination: {
         inputType: 'options',
         required: true,
         valueSummary: (value) =>
-          projectOptions
-            .flatMap(({ destinations }) => destinations)
-            .find((library) => library.value === value)?.name ??
-          'Unavailable library',
-        options: ({ argumentsToSubmit }) =>
-          findProject(argumentsToSubmit.project)?.destinations ?? [],
+          findDestination(value)?.name ?? 'Unavailable library',
+        options: ({ argumentsToSubmit }) => {
+          const project = findProject(argumentsToSubmit.project)
+          if (!project) return []
+          const otherLibraries = destinations.filter(
+            ({ value }) => value !== project.library_id
+          )
+          return project.library_id && project.access?.scope === 'personal'
+            ? [personalCloud, ...otherLibraries]
+            : otherLibraries
+        },
       },
     },
     onSubmit: async (data) => {
-      const change = selectedChange(data)
-      if (!change) return new Error(unavailable)
-      const { project, destination } = change
+      const project = findProject(data?.project)
+      if (!project || !data?.destination)
+        return new Error('Select a project and destination library.')
+      const { destination } = data
       const libraryId =
-        destination.value === personalCloud.value
+        destination === personalCloud.value &&
+        project.access?.scope === 'personal'
           ? undefined
-          : destination.value
+          : destination
       try {
-        await changeLibrary(project.value, libraryId, project.revision)
+        await changeLibrary(project.id, libraryId, project.metadata_revision)
       } catch (error) {
         if (error instanceof Error) return error
         return Promise.reject(error)
       }
-      toast.success(`Moved "${project.name}" to "${destination.name}".`)
+      toast.success('Project moved.')
     },
   }
 }

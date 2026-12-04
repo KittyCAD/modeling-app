@@ -33,8 +33,9 @@ import {
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import {
   MOVE_PROJECT_COMMAND,
+  canMoveCloudProject,
   createCloudProjectLibraryChangeCommand,
-  getCloudProjectLibraryChanges,
+  getCloudProjectMoveDestinations,
 } from '@src/lib/cloudProjects/projectLibraryChange'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
@@ -154,12 +155,8 @@ export default defineFactory({
       if (!disposed && auth.peek()?.user.peek()?.id === id)
         settledAccount.value = { id, projectsLoaded }
     }
-    const libraryChanges = computed<
-      ReturnType<typeof getCloudProjectLibraryChanges>
-    >(() =>
-      auth.value?.isLoggedIn.value
-        ? getCloudProjectLibraryChanges(cloud().projects.value, libraries.value)
-        : new Map()
+    const moveDestinations = computed(() =>
+      getCloudProjectMoveDestinations(libraries.value)
     )
     const openChangeLibrary = (id: string) => {
       const commands = commandsInputs.commandSystemService.current.value
@@ -173,7 +170,7 @@ export default defineFactory({
     const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
-      const moves = libraryChanges.value
+      const destinations = moveDestinations.value
       return cloud()
         .projects.value.filter(
           (project) =>
@@ -192,7 +189,7 @@ export default defineFactory({
             ? fsZds.join(cloud().root, project.id, project.project_toml_path)
             : undefined,
           watchThumbnail: () => cloud().watchThumbnail(project.id),
-          changeLibrary: moves.has(project.id)
+          changeLibrary: canMoveCloudProject(project, destinations)
             ? () => openChangeLibrary(project.id)
             : undefined,
           thumbnail: thumbnails.has(project.id)
@@ -642,9 +639,15 @@ export default defineFactory({
           commandsFacet,
           () =>
             createCloudProjectLibraryChangeCommand({
-              changes: libraryChanges.value,
-              changeLibrary: (id, libraryId, revision) =>
-                cloud().changeProjectLibrary(id, libraryId, revision),
+              projects: auth.value?.isLoggedIn.value
+                ? cloud().projects.value
+                : [],
+              destinations: moveDestinations.value,
+              changeLibrary: async (id, libraryId, revision) => {
+                const storage = cloud()
+                await storage.changeProjectLibrary(id, libraryId, revision)
+                await storage.listProjects().catch(reportRejection)
+              },
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
