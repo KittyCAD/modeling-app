@@ -26,6 +26,7 @@ import {
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
+import { baseUnitToMm } from '@src/lib/utils'
 import {
   Box3,
   type Camera,
@@ -63,7 +64,7 @@ const LABEL_BOX_PADDING_PX = 4
 
 type AnnotationToDraw = { id: string; definition: GdtAnnotationDefinition }
 // Where the layout's origin goes: a point on the target, or a fixed point in
-// engine space, in millimeters.
+// engine space.
 type Attachment =
   | { target: GdtTarget; position: GdtLeaderPosition }
   | { point: ArtifactPoint3d }
@@ -399,12 +400,12 @@ function layoutAnnotation(
   }
   if (kind.type === 'featureTag') {
     // The engine draws a tag on a plane inline, at the plane's origin. KCL only
-    // makes tags that way, for notes.
-    const plane =
+    // makes tags that way, for notes, whose target is their frame plane.
+    const target =
       kind.target.type === 'entity' ? artifacts.get(kind.target.id) : undefined
-    if (plane?.type === 'plane' && plane.planeInfo) {
+    if (target?.type === 'plane' || target?.type === 'planeOfFace') {
       const layout = layoutInlineTag(definition, kind)
-      return { layout, attachment: { point: plane.planeInfo.origin } }
+      return { layout, attachment: { point: definition.plane.origin } }
     }
   }
   return undefined
@@ -457,9 +458,10 @@ function gltfVector({ x, y, z }: ArtifactPoint3d) {
   return new Vector3(x, z, -y)
 }
 
-// From engine millimeters to glTF meters.
-function gltfPoint({ x, y, z }: ArtifactPoint3d) {
-  return new Vector3(x, z, -y).multiplyScalar(MM_TO_M)
+// To glTF meters, from the point's units or millimeters.
+function gltfPoint({ x, y, z, units }: ArtifactPoint3d) {
+  const toMm = units ? baseUnitToMm(units) : 1
+  return new Vector3(x, z, -y).multiplyScalar(toMm * MM_TO_M)
 }
 
 // The engine draws annotations white, inverted in light mode.
