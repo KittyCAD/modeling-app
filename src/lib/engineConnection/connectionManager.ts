@@ -247,7 +247,7 @@ export class ConnectionManager extends EventTarget {
       [localUnsubscribeId: string]: (a: any) => void
     }
   } = {}
-  _commandLogCallBack: (command: CommandLog[]) => void = () => {}
+  private commandLogListeners = new Set<() => void>()
   // Rogue runtime dependency from the modeling machine. hope it is there!
   modelingSend: ReturnType<typeof useModelingContext>['send'] = () => {}
   // Any event listener into this map to be cleaned up later
@@ -1505,21 +1505,20 @@ export class ConnectionManager extends EventTarget {
   }
 
   addCommandLog(message: CommandLog) {
-    if (this.commandLogs.length > 500) {
-      this.commandLogs.shift()
-    }
-    this.commandLogs.push(message)
-
-    this._commandLogCallBack([...this.commandLogs])
+    this.commandLogs = [...this.commandLogs.slice(-500), message]
+    for (const listener of this.commandLogListeners) listener()
   }
 
   clearCommandLogs() {
     this.commandLogs = []
-    this._commandLogCallBack(this.commandLogs)
+    for (const listener of this.commandLogListeners) listener()
   }
 
-  registerCommandLogCallback(callback: (command: CommandLog[]) => void) {
-    this._commandLogCallBack = callback
+  readCommandLogs = () => this.commandLogs
+
+  subscribeCommandLogs = (listener: () => void) => {
+    this.commandLogListeners.add(listener)
+    return () => this.commandLogListeners.delete(listener)
   }
 
   async handleResize({ width, height }: { width: number; height: number }) {
