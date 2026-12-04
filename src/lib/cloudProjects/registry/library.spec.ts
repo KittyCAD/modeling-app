@@ -213,15 +213,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
       Response.json({
-        items: [
-          {
-            id: 'dataset',
-            name: 'Dataset',
-            source: 'org_dataset',
-            org_id: 'organization-a',
-            can_manage: false,
-          },
-        ],
+        items: [{ id: 'dataset', name: 'Dataset', source: 'org_dataset' }],
         next_page: 'next cursor',
       })
     )
@@ -249,6 +241,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   const organization = signal<UserOrgInfo | undefined>(undefined)
   const send = vi.fn()
   const changeProjectLibrary = vi.fn(async () => {})
+  const listProjects = vi.fn(async () => [])
   registry = new Registry()
   await registry.configure([
     cloudProjects,
@@ -302,6 +295,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       isReadOnlyProject: () => true,
       saves: signal(new Map()),
       changeProjectLibrary,
+      listProjects,
     } as unknown as CloudStorageService),
   ])
   const libraryTypes = registry.observe(projectLibraryTypesFacet)
@@ -424,6 +418,9 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     'team',
     'metadata-revision'
   )
+  expect(listProjects).not.toHaveBeenCalled()
+  await changeLibrary?.onSubmit({ ...selection, destination: 'workshop' })
+  expect(listProjects).toHaveBeenCalledOnce()
 
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
