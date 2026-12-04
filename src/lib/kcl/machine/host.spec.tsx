@@ -752,14 +752,16 @@ it('offers the docked Modeling commands from the palette without viewport focus'
   }
   view.view.context.docked = signal(true)
   try {
-    render(
-      <>
-        <button type="button" onClick={() => commands.send({ type: 'Open' })}>
-          Commands
-        </button>
-        <KclScene context={view.view.context} />
-      </>
-    )
+    await act(async () => {
+      render(
+        <>
+          <button type="button" onClick={() => commands.send({ type: 'Open' })}>
+            Commands
+          </button>
+          <KclScene context={view.view.context} />
+        </>
+      )
+    })
     const entry = () =>
       commands.actor
         .getSnapshot()
@@ -768,7 +770,9 @@ it('offers the docked Modeling commands from the palette without viewport focus'
             command.groupId === 'modeling' && command.name === 'Extrude'
         )
     expect(entry()).toBeUndefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Commands' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Commands' }))
+    })
     await vi.waitFor(() => expect(entry()?.machineActor).toBe(view.owner.actor))
     await act(async () => commands.send({ type: 'Close' }))
     expect(entry()).toBeUndefined()
