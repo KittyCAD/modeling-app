@@ -40,7 +40,14 @@ function ReferenceNode({ node }: { node: OperationTreeNode }) {
         </details>
       </li>
     )
-  return node.type === 'GroupEnd' ? null : <li>{getOperationLabel(node)}</li>
+  if (node.type === 'GroupEnd') return null
+  return (
+    <li>
+      {node.type === 'VariableDeclaration'
+        ? node.name
+        : getOperationLabel(node)}
+    </li>
+  )
 }
 
 export default function ReferenceTree({

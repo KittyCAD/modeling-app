@@ -4,6 +4,12 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
+import {
+  compilationIssuesToDiagnostics,
+  kclErrorsToDiagnostics,
+  KCLError,
+  KclParseFailure,
+} from '@src/lang/errors'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
@@ -154,10 +160,17 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const code = new TextDecoder().decode(source)
+      const ast = parse(code, wasm)
+      if (ast instanceof KCLError)
+        return yield* Effect.fail(
+          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+        )
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast))
-        return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+        return yield* Effect.fail(
+          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
+        )
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>

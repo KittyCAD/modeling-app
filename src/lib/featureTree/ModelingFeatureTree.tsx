@@ -1,11 +1,8 @@
+import { featureTreeParseNotice } from '@src/lib/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { resolveToCodeRef } from '@src/lang/queryAst'
-import {
-  emptyOperationsByModule,
-  ROOT_MODULE_ID,
-  type SourceRange,
-} from '@src/lang/wasm'
+import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
   FeatureTreeContents,
   type FeatureTreeRowHost,
@@ -43,8 +40,8 @@ export function ModelingFeatureTree({
   const snapshot = state.displayed?.sources
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
-  const operations =
-    state.displayed?.result.operations ?? emptyOperationsByModule()
+  const operations = state.operations
+  const parse = featureTreeParseNotice(execution, capabilities.reveal)
   const selectOperation = useCallback(
     (sourceRange: SourceRange) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
@@ -131,7 +128,7 @@ export function ModelingFeatureTree({
       ref={element}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col [&>div]:flex-1"
     >
-      {state.error && (
+      {state.error && !parse && (
         <p role="status" className="p-2 text-sm">
           {state.error.message}
         </p>
@@ -142,7 +139,10 @@ export function ModelingFeatureTree({
         model={{ operations, code: state.code, readOnly: state.readOnly }}
         operations={operations}
         running={state.running}
-        hasParseErrors={false}
+        hasParseErrors={!!parse}
+        parseMessage={parse?.message}
+        showError={parse?.showError}
+        quickFix={parse?.quickFix}
         hasUnrenderedChanges={state.stale && !state.running && !state.error}
         disablePlanes={state.readOnly}
         renderModel={context.render}

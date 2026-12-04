@@ -2,11 +2,43 @@ import { effect } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
-import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorsService,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
+import type { EditorView } from '@codemirror/view'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+// Creating or revealing a Code tab schedules its mount in the editor pane.
+async function waitForCodeView(
+  editors: EditorsService,
+  instance: EditorViewInstance,
+  signal: AbortSignal
+) {
+  const ready = Promise.withResolvers<EditorView | undefined>()
+  const cancel = () => ready.resolve(undefined)
+  if (signal.aborted) return
+  signal.addEventListener('abort', cancel, { once: true })
+  const stop = effect(() => {
+    const view = instance.codeView.value
+    if (view) ready.resolve(view)
+    else if (
+      !editors.views.value.includes(instance) ||
+      editors.viewState(instance).value.selected?.id !== 'editors.code'
+    )
+      cancel()
+  })
+  try {
+    return await ready.promise
+  } finally {
+    stop()
+    signal.removeEventListener('abort', cancel)
+  }
+}
 
 export function createModelingSourceNavigation({
   editor,
@@ -28,7 +60,13 @@ export function createModelingSourceNavigation({
     closed = true
     pending?.abort()
   })
-  return async ({ path, range, source, isCurrent }: ModelingSourceLocation) => {
+  return async ({
+    path,
+    range,
+    source,
+    isCurrent,
+    apply,
+  }: ModelingSourceLocation) => {
     if (closed || editor.signal.aborted || !isCurrent()) return
     pending?.abort()
     const request = new AbortController()
@@ -62,8 +100,7 @@ export function createModelingSourceNavigation({
           .find(
             (view) =>
               view.editor === target &&
-              editors.viewState(view).peek().selected?.id === 'editors.code' &&
-              view.codeView.peek()
+              editors.viewState(view).peek().selected?.id === 'editors.code'
           ) ?? editors.createView(target, 'editors.code')
       if (isErr(instance)) {
         trap(instance)
@@ -71,8 +108,8 @@ export function createModelingSourceNavigation({
       }
       if (request.signal.aborted) return
       editors.revealView(instance.id)
-      const code = instance.codeView.peek()
-      if (!code) return
+      const code = await waitForCodeView(editors, instance, request.signal)
+      if (!code || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(
           new Error('Render the model again to locate the current KCL source.')
@@ -87,6 +124,13 @@ export function createModelingSourceNavigation({
         ),
         scrollIntoView: true,
       })
+      if (
+        apply &&
+        !request.signal.aborted &&
+        !target.readOnly.peek() &&
+        !code.state.readOnly
+      )
+        apply(code)
     } finally {
       stop()
       if (pending === request) pending = undefined
