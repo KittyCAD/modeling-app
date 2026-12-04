@@ -19,7 +19,9 @@ import {
   type MbdLabel,
   type MbdLayout,
   type MbdLine,
+  layoutControlFrame,
   layoutDatum,
+  layoutInlineTag,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { type ResolvedTheme, Themes } from '@src/lib/theme'
@@ -34,6 +36,7 @@ import {
   Mesh,
   type Object3D,
   OrthographicCamera,
+  PlaneGeometry,
   Sprite,
   Vector3,
 } from 'three'
@@ -50,15 +53,21 @@ import {
 const MM_TO_M = 1 / 1000
 // The engine hides an annotation when its plane is this close to edge-on.
 const MIN_VIEW_NORMAL_Z = 0.05
-// After body edges, which use 2.
-const RENDER_ORDER = 3
+// Label rectangles come first and only write depth, so a label hides the
+// glyphs, lines and dots behind it, whichever is drawn first. Both come after
+// body edges, which use 2.
+const LABEL_BOX_RENDER_ORDER = 3
+const RENDER_ORDER = 4
+// Around a label's glyphs, in font pixels.
+const LABEL_BOX_PADDING_PX = 4
 
 type AnnotationToDraw = { id: string; definition: GdtAnnotationDefinition }
-type PlacedLayout = {
-  layout: MbdLayout
-  target: GdtTarget
-  position: GdtLeaderPosition
-}
+// Where the layout's origin goes: a point on the target, or a fixed point in
+// engine space, in millimeters.
+type Attachment =
+  | { target: GdtTarget; position: GdtLeaderPosition }
+  | { point: ArtifactPoint3d }
+type PlacedLayout = { layout: MbdLayout; attachment: Attachment }
 // The parts of an annotation that share a depth bias, in millimeters.
 type DepthLayer = { object: Group; depthBias: number }
 type DrawnAnnotation = {
@@ -70,11 +79,19 @@ type DrawnAnnotation = {
 }
 
 // Draws GD&T annotations from their artifact definitions, without the engine's
-// MBD meshes. Only datums so far.
+// MBD meshes. Datums, control frames and notes so far.
 export class MbdRenderer {
   private readonly group = new Group()
   private readonly color: Color
   private readonly textMaterial: MeshBasicNodeMaterial
+  // Depth only, and pushed back so the label's own glyphs pass the depth test.
+  private readonly labelBoxMaterial = new MeshBasicNodeMaterial({
+    colorWrite: false,
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  })
   private readonly lineMaterials = new Map<number, Line2NodeMaterial>()
   private readonly dotMaterials = new Map<number, PointsNodeMaterial>()
   private resolver: AttachmentResolver | undefined
@@ -124,7 +141,7 @@ export class MbdRenderer {
       // One annotation that can't be drawn doesn't stop the others.
       for (const { id, definition } of annotations) {
         try {
-          this.build(id, definition, font)
+          this.build(id, definition, font, artifacts)
         } catch (error) {
           reportRejection(error)
         }
@@ -182,11 +199,11 @@ export class MbdRenderer {
   private build(
     id: string,
     definition: GdtAnnotationDefinition,
-    font: MbdFont
+    font: MbdFont,
+    artifacts: ArtifactGraph
   ) {
-    const placed = layoutAnnotation(definition, font.measure)
-    const anchor =
-      placed && this.resolver?.resolve(placed.target, placed.position)
+    const placed = layoutAnnotation(definition, font.measure, artifacts)
+    const anchor = placed && this.attachmentPoint(placed.attachment)
     if (!placed || !anchor) {
       return
     }
@@ -224,6 +241,14 @@ export class MbdRenderer {
     })
   }
 
+  // In glTF world space.
+  private attachmentPoint(attachment: Attachment) {
+    if ('point' in attachment) {
+      return gltfPoint(attachment.point)
+    }
+    return this.resolver?.resolve(attachment.target, attachment.position)
+  }
+
   private createLine({ points, widthPx }: MbdLine) {
     const positions = points
       .slice(1)
@@ -249,11 +274,29 @@ export class MbdRenderer {
       label.alignX,
       label.alignY
     )
-    const mesh = new Mesh(geometry, this.textMaterial)
-    mesh.position.set(label.position[0], label.position[1], 0)
-    mesh.scale.setScalar(label.pixelSize)
-    mesh.renderOrder = RENDER_ORDER
-    return mesh
+    const glyphs = new Mesh(geometry, this.textMaterial)
+    glyphs.renderOrder = RENDER_ORDER
+    const object = new Group()
+    object.add(glyphs)
+    geometry.computeBoundingBox()
+    const bounds = geometry.boundingBox
+    if (bounds && !bounds.isEmpty()) {
+      object.add(this.createLabelBox(bounds))
+    }
+    object.position.set(label.position[0], label.position[1], 0)
+    object.scale.setScalar(label.pixelSize)
+    return object
+  }
+
+  // The glyphs' bounds with a small padding.
+  private createLabelBox({ min, max }: Box3) {
+    const width = max.x - min.x + 2 * LABEL_BOX_PADDING_PX
+    const height = max.y - min.y + 2 * LABEL_BOX_PADDING_PX
+    const geometry = new PlaneGeometry(width, height)
+    geometry.translate((min.x + max.x) / 2, (min.y + max.y) / 2, 0)
+    const box = new Mesh(geometry, this.labelBoxMaterial)
+    box.renderOrder = LABEL_BOX_RENDER_ORDER
+    return box
   }
 
   private lineMaterial(widthPx: number) {
@@ -290,6 +333,7 @@ export class MbdRenderer {
   private materials() {
     return [
       this.textMaterial,
+      this.labelBoxMaterial,
       ...this.lineMaterials.values(),
       ...this.dotMaterials.values(),
     ]
@@ -331,13 +375,27 @@ function getAnnotationsToDraw(
 
 function layoutAnnotation(
   definition: GdtAnnotationDefinition,
-  measure: MeasureText
+  measure: MeasureText,
+  artifacts: ArtifactGraph
 ): PlacedLayout | undefined {
   const { kind } = definition
   if (kind.type === 'featureControl') {
-    const layout = layoutDatum(definition, kind, measure)
+    const layout =
+      layoutDatum(definition, kind, measure) ??
+      layoutControlFrame(definition, kind)
     if (layout) {
-      return { layout, target: kind.target, position: kind.leaderPosition }
+      const attachment = { target: kind.target, position: kind.leaderPosition }
+      return { layout, attachment }
+    }
+  }
+  if (kind.type === 'featureTag') {
+    // The engine draws a tag on a plane inline, at the plane's origin. KCL only
+    // makes tags that way, for notes.
+    const plane =
+      kind.target.type === 'entity' ? artifacts.get(kind.target.id) : undefined
+    if (plane?.type === 'plane' && plane.planeInfo) {
+      const layout = layoutInlineTag(definition, kind)
+      return { layout, attachment: { point: plane.planeInfo.origin } }
     }
   }
   return undefined
@@ -388,6 +446,11 @@ function pullTowardCamera(
 // Engine space is Z up; glTF is Y up.
 function gltfDirection({ x, y, z }: ArtifactPoint3d) {
   return new Vector3(x, z, -y).normalize()
+}
+
+// From engine millimeters to glTF meters.
+function gltfPoint({ x, y, z }: ArtifactPoint3d) {
+  return new Vector3(x, z, -y).multiplyScalar(MM_TO_M)
 }
 
 // The engine draws annotations white, inverted in light mode.
