@@ -325,6 +325,13 @@ export const kclEditorsExtension = factory({
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
       }
+      const revealSource = createModelingSourceNavigation({
+        editor,
+        editors: editorsInput.editorsService.required(),
+        projects: projectsInput.projectSessionService.current.peek(),
+        files: context.fileOperations,
+        onDispose,
+      })
       behavior = createModelingBehavior(
         {
           editor,
@@ -336,13 +343,7 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
-          revealSource: createModelingSourceNavigation({
-            editor,
-            editors: editorsInput.editorsService.required(),
-            projects: projectsInput.projectSessionService.current.peek(),
-            files: context.fileOperations,
-            onDispose,
-          }),
+          revealSource,
           featureTreeFiles: context.fileOperations,
           openModeling: () => openModeling(instance),
           interactions: context.interactions,
@@ -362,6 +363,7 @@ export const kclEditorsExtension = factory({
       onDispose(
         featureTree.attach(instance, {
           execution: featureExecution.state,
+          revealSource,
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )

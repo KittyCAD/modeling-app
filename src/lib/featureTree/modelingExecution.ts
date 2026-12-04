@@ -4,7 +4,12 @@ import {
   signal,
   type ReadonlySignal,
 } from '@preact/signals-core'
-import type { ExecState } from '@src/lang/wasm'
+import { KCLError, KclParseFailure } from '@src/lang/errors'
+import {
+  countOperations,
+  emptyOperationsByModule,
+  type ExecState,
+} from '@src/lang/wasm'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
@@ -46,24 +51,55 @@ export function observeFeatureTreeExecution({
     const current = scene.value
     const last = displayed.value
     const output = execution.value
+    const document = editor.contents.value
     const running =
       output.running || (current?.runtime.executing.value ?? false)
-    const input = last && last.sources.files.get(last.sources.src)
-    const code = input ? new TextDecoder().decode(input) : editor.contents.value
+    const failedInput = output.failedSources?.files.get(
+      output.failedSources.src
+    )
+    const failure =
+      !running &&
+      failedInput &&
+      new TextDecoder().decode(failedInput) === document &&
+      output.failedSources &&
+      output.error
+        ? { sources: output.failedSources, error: output.error }
+        : undefined
+    const partial =
+      failure?.error instanceof KCLError &&
+      countOperations(failure.error.operations) > 0
+        ? { sources: failure.sources, operations: failure.error.operations }
+        : undefined
+    const rows =
+      partial ??
+      (last && {
+        sources: last.sources,
+        operations: last.result.operations,
+      })
+    const input = rows?.sources.files.get(rows.sources.src)
+    const code = input ? new TextDecoder().decode(input) : document
+    const parseFailure =
+      failure?.error instanceof KclParseFailure
+        ? { sources: failure.sources, error: failure.error }
+        : undefined
     const stale =
       !last ||
       last.scene !== current ||
-      code !== editor.contents.value ||
+      code !== document ||
       output.stale ||
       !!output.error ||
       !!current?.runtime.failed.value
+    const documentReadOnly = editor.readOnly.value
     return {
       displayed: last,
+      documentReadOnly,
+      operations: rows?.operations ?? emptyOperationsByModule(),
+      parseFailure,
       code,
       running,
-      error: output.error,
+      error: output.failedSources ? failure?.error : output.error,
       stale,
-      readOnly: stale || running || editor.readOnly.value,
+      readOnly: stale || running || documentReadOnly,
     }
   })
   return { state, dispose }
