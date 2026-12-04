@@ -539,6 +539,9 @@ describe('project screen', () => {
       { initialEntries: ['/project/cloud-id'] }
     )
     render(<RouterProvider router={router} />)
+    expect(
+      within(screen.getByRole('contentinfo')).queryByText('Personal Cloud')
+    ).not.toBeInTheDocument()
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })

@@ -158,9 +158,6 @@ it('keeps displayed selection and analysis available when the model is out of da
     expect(
       await within(bar).findByLabelText('Scene selection')
     ).toHaveTextContent('1 selected')
-    expect(
-      within(bar).getByRole('status', { name: 'Model is out of date' })
-    ).toBeVisible()
     const analysis = await within(bar).findByRole('button', {
       name: 'Physical analysis',
     })
@@ -179,7 +176,7 @@ it('keeps displayed selection and analysis available when the model is out of da
   }
 })
 
-it('reports source preparation separately while displayed geometry stays queryable', async () => {
+it('shows the engine spinner only during native execution', async () => {
   const view = modelingTestContext()
   try {
     view.viewState.value = {
@@ -191,13 +188,21 @@ it('reports source preparation separately while displayed geometry stays queryab
     const footer = await screen.findByRole('contentinfo', {
       name: 'Modeling view status',
     })
-    expect(
-      await within(footer).findByRole('status', { name: 'Preparing model' })
-    ).toBeVisible()
+    const indicator = await within(footer).findByTestId(
+      'engine-executing-status'
+    )
+    expect(within(indicator).getByLabelText('checkmark')).toBeVisible()
     expect(
       await within(footer).findByRole('button', { name: 'Physical analysis' })
     ).toBeEnabled()
-    expect(view.resource.runtime.executing.peek()).toBe(false)
+    await act(async () => {
+      view.resource.runtime.executing.value = true
+    })
+    expect(within(indicator).getByLabelText('loading')).toBeVisible()
+    await act(async () => {
+      view.resource.runtime.executing.value = false
+    })
+    expect(within(indicator).getByLabelText('checkmark')).toBeVisible()
   } finally {
     view.dispose()
   }

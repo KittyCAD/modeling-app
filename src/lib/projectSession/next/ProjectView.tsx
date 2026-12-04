@@ -111,17 +111,17 @@ export function ProjectView({
             registry.observe(statusBarGlobalItemsFacet).value,
             ['project']
           ),
-          {
-            id: 'project-path',
-            element: 'text',
-            label: session.project.value.storage
-              ? 'Personal Cloud'
-              : contents.path,
-            className: 'max-w-[50vw] [&>span]:truncate',
-            toolTip: {
-              children: contents.path,
-            },
-          },
+          ...(!session.project.value.storage
+            ? [
+                {
+                  id: 'project-path',
+                  element: 'text',
+                  label: contents.path,
+                  className: 'max-w-[50vw] [&>span]:truncate',
+                  toolTip: { children: contents.path },
+                } satisfies StatusBarItemType,
+              ]
+            : []),
         ]}
         localItems={[
           ...(!metadata.readWriteAccess
