@@ -1004,6 +1004,22 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
+  async takeSceneSnapshot(): Promise<string | null> {
+    const response = await this.sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'take_snapshot', format: 'png' },
+    })
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      !isModelingResponse(response)
+    )
+      return null
+    const snapshot = response.resp.data.modeling_response
+    return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1253,7 +1269,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   // this.connection.websocket.addEventListener('message') handler
-  createMessageHandler(rustContext?: RustContext) {
+  createMessageHandler(rustContext?: Pick<RustContext, 'sendResponse'>) {
     this.responseDecoder?.dispose()
     const handleMessage = (event: MessageEvent) => {
       let message: WebSocketResponse | null = null
@@ -1297,6 +1313,22 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
+      const pending = this.pendingCommands[message.request_id]
+      if (
+        message.success &&
+        pending?.isSceneCommand !== false &&
+        isModelingResponse(message) &&
+        message.resp.data.modeling_response.type === 'take_snapshot'
+      ) {
+        // Large PNG replies belong to the JS caller and should not be retained
+        // by the command log, artifact graph, or the Rust response context.
+        if (pending) {
+          pending.resolve([message])
+          delete this.pendingCommands[message.request_id]
+        }
+        return
+      }
+
       // If the connection is started from WASM it doesn't need
       // `sendResponse` at all, because the call is coming from
       // inside the house, as it were, from WASM itself.
@@ -1311,7 +1343,6 @@ export class ConnectionManager extends EventTarget {
         })
       })
 
-      const pending = this.pendingCommands[message.request_id || '']
       if (pending && !message.success) {
         pending.reject([message])
         delete this.pendingCommands[message.request_id || '']

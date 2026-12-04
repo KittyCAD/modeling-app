@@ -302,3 +302,49 @@ it('changes only its own view filter and clears its selections, while a dialog r
     second.selection.dispose()
   }
 })
+
+it('hands input and projection to a machine while forwarding view controls to that owner', async () => {
+  const { selection, adapter, pick } = setup()
+  await pick(1)
+  const projectionCount = adapter.present.mock.calls.length
+  const clear = vi.fn(),
+    setFilter = vi.fn(() => undefined)
+  const owned = selection.handoff({ enabled: signal(true), clear, setFilter })
+  owned.observe([region('owned')], ['face'])
+  await pick(2)
+  expect(adapter.pick).toHaveBeenCalledOnce()
+  expect(adapter.present).toHaveBeenCalledTimes(projectionCount)
+  expect(selection.displayed.peek().map((value) => value.reference)).toEqual([
+    region('owned'),
+  ])
+  selection.clear()
+  selection.setFilter(['region'])
+  expect(clear).toHaveBeenCalledOnce()
+  expect(setFilter).toHaveBeenCalledWith(['region'])
+  owned.release()
+  await pick(3)
+  expect(adapter.pick).toHaveBeenCalledTimes(2)
+  expect(selection.selected.peek().map((value) => value.reference)).toEqual([
+    region('3'),
+  ])
+  selection.dispose()
+})
+
+it('ignores a retired handoff and rejects control calls after disposal', async () => {
+  const { selection, adapter, pick } = setup()
+  const first = selection.handoff()
+  const clear = vi.fn(),
+    setFilter = vi.fn(() => undefined)
+  const second = selection.handoff({ enabled: signal(true), clear, setFilter })
+  first.release()
+  first.observe([region('stale')], ['face'])
+  second.observe([region('current')], ['region'])
+  await pick(1)
+  expect(adapter.pick).not.toHaveBeenCalled()
+  expect(selection.selected.peek()[0].reference).toEqual(region('current'))
+  selection.dispose()
+  selection.clear()
+  expect(selection.setFilter(['face'])).toBeInstanceOf(Error)
+  expect(clear).not.toHaveBeenCalled()
+  expect(setFilter).not.toHaveBeenCalled()
+})

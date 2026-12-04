@@ -25,10 +25,14 @@ const projectId = '12902000-0000-4000-8000-000000000091'
 
 test(
   'opens a read-only cloud project without initializing project metadata',
-  { tag: ['@web', '@browsers'] },
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    let zookeeperConnections = 0
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {
+      zookeeperConnections += 1
+    })
     remote.project.files['project.toml'] =
       'default_file = "main.kcl"\n[settings.modeling]\nbase_unit = "cm"\n'
     const originalFiles = { ...remote.project.files }
@@ -65,8 +69,29 @@ test(
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Create an editable copy' })
+      page
+        .getByTestId('app-header')
+        .getByRole('button', { name: 'Create an editable copy' })
     ).toBeVisible()
+
+    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const notice = zookeeper.getByRole('status')
+    await expect(notice.getByText('This project is read-only')).toBeVisible()
+    await expect(zookeeper.getByRole('alert')).toHaveCount(0)
+    await expect(
+      zookeeper.getByTestId('ml-ephant-conversation-input')
+    ).toBeHidden()
+    await notice
+      .getByRole('button', { name: 'Create an editable copy' })
+      .click()
+    await expect(
+      page
+        .getByTestId('command-bar-wrapper')
+        .getByRole('option', { name: 'Personal Cloud', exact: true })
+    ).toBeVisible()
+
+    expect(zookeeperConnections).toBe(0)
     expect(remote.uploads).toEqual([])
     expect(remote.project.files).toEqual(originalFiles)
   }
@@ -79,6 +104,21 @@ for (const startEmpty of [false, true]) {
     async ({ context, page }, testInfo) => {
       await mockClientErrorReports(context)
       await mockCloudStorage(context, { startEmpty })
+      await context.route('**/user/project-libraries**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: '12902000-0000-4000-8000-000000000092',
+                name: 'Shared Designs',
+                org_id: '12902000-0000-4000-8000-000000000002',
+                source: 'zds',
+              },
+            ],
+            next_page: null,
+          },
+        })
+      )
       await setup(context, page, testInfo)
       let release = Promise.withResolvers<undefined>()
       await context.route('**/user/projects**', async (route) => {
@@ -90,17 +130,30 @@ for (const startEmpty of [false, true]) {
         await page.goto('/home')
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
-        await expect(loading).toBeVisible()
-        release.resolve(undefined)
         const cloudLibraries = page.getByRole('region', {
           name: 'Cloud Libraries',
         })
+        await expect(loading).toBeVisible()
+        await expect(cloudLibraries).toBeHidden()
+        release.resolve(undefined)
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
+        await expect(
+          cloudLibraries
+            .getByRole('region', {
+              name: 'Shared Designs library',
+              exact: true,
+            })
+            .getByTestId('project-library-empty')
+        ).toBeVisible()
+        const personalCloud = cloudLibraries.getByRole('region', {
+          name: 'Personal Cloud library',
+          exact: true,
+        })
         const contents = startEmpty
-          ? cloudLibraries.getByTestId('project-library-empty')
-          : page.getByText('Cloud memory model', { exact: true })
+          ? personalCloud.getByTestId('project-library-empty')
+          : personalCloud.getByText('Cloud memory model', { exact: true })
         await expect(contents).toBeVisible()
         release = Promise.withResolvers<undefined>()
         await refresh.click()
@@ -175,6 +228,7 @@ test(
     await setup(context, page, testInfo)
     const root = `/__zoo_cloud__/${projectId}`
     await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await waitForAppLoad(page)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     await installPausedClock(page)
@@ -448,6 +502,7 @@ for (const kind of ['file', 'directory']) {
       await setup(context, page, testInfo)
       const root = `/__zoo_cloud__/${projectId}`
       await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+      await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
       await openLayoutPanes(page, DefaultLayoutPaneID.Files)
       const parts = page.getByRole('treeitem', { name: 'parts', exact: true })

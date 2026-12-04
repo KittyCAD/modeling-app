@@ -1,18 +1,47 @@
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
-import type { ZDSProject } from '@src/lib/projectSession'
 import type { BillingRegistryService } from '@src/lib/billing'
+import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import type { FileEntry, Project } from '@src/lib/project'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  DEFAULT_PROJECT_LIBRARY_ID,
+  DIRECTORY_PROJECT_LIBRARY_TYPE,
+  PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  type ProjectLibrarySetting,
+} from '@src/lib/projectLibraries'
+import type { ZDSProject } from '@src/lib/projectSession'
+import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
-import { createZookeeperRuntime } from '@src/lib/zookeeper/registry/runtime'
-import type { AuthRegistryService } from '@src/registry/contracts/auth'
-import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import {
+  createZookeeperRuntime,
+  zookeeperRuntimeRegistryItem,
+} from '@src/lib/zookeeper/registry/runtime'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/registry/contracts/auth'
+import {
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
+import {
+  type HomeProjectEntryContribution,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
+import {
+  type ProjectSessionService,
+  projectSession,
+} from '@src/registry/contracts/projectSession'
+import {
+  type SettingsRegistryService,
+  settingsService,
+} from '@src/registry/contracts/settings'
+import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
 const projectId = '24d8709c-8d07-4855-9357-f20d7d35a499'
@@ -53,20 +82,25 @@ function createProject(
 
 function createServices({
   apiToken = 'token',
+  librarySettings = [],
   projectPath = '/project',
 }: {
   apiToken?: string
+  librarySettings?: ProjectLibrarySetting[]
   projectPath?: string
 } = {}) {
   const token = signal(apiToken)
   const isLoggedIn = signal(true)
+  const readOnly = signal(false)
   const projectFixture = createProject(projectPath)
   const currentProject = signal<ZDSProject | undefined>(projectFixture.project)
   const projectSession = {
     project: currentProject,
-  } as ProjectSessionService
+    storageFor: () => ({ readOnly }),
+  } as unknown as ProjectSessionService
   let settingsProjectPath = projectPath
   const currentSettings = signal({
+    app: { libraries: { current: librarySettings } },
     meta: { id: { current: projectId } },
   } as SettingsRegistryService['current']['value'])
   const settings = {
@@ -83,6 +117,7 @@ function createServices({
   return {
     currentProject,
     projectFixture,
+    readOnly,
     services: {
       auth: signal({ isLoggedIn, token } as AuthRegistryService),
       billing: signal({} as BillingRegistryService),
@@ -154,6 +189,73 @@ async function startRuntime(
 }
 
 describe('Zookeeper runtime', () => {
+  it('provides only live projects from configured directory libraries', async () => {
+    const { services } = createServices({
+      librarySettings: [
+        {
+          title: 'Local Projects',
+          path: '/library',
+          type: DIRECTORY_PROJECT_LIBRARY_TYPE,
+        },
+        {
+          title: 'Personal Cloud',
+          path: '/cloud',
+          type: CLOUD_PROJECT_LIBRARY_TYPE,
+        },
+      ],
+    })
+    const entries = signal<HomeProjectEntryContribution[]>([])
+    const { createZookeeperSessionController } = createControllerLoader()
+    const registry = new Registry()
+    vi.doMock('@src/lib/zookeeper/registry/controller', () => ({
+      createZookeeperSessionController,
+    }))
+
+    try {
+      await registry.configure([
+        zookeeperRuntimeRegistryItem,
+        contribute(homeProjectEntriesFacet, () => entries.value),
+        provide(authService, services.auth.value),
+        provide(billingService, services.billing.value),
+        provide(fileOperationsService, services.fileOperations.value),
+        provide(projectOperationsService, services.projectOperations.value),
+        provide(projectSession, services.projectSession.value),
+        provide(settingsService, services.settings.value),
+      ])
+      await vi.waitFor(() => {
+        expect(createZookeeperSessionController).toHaveBeenCalledOnce()
+      })
+      const libraryProjects =
+        createZookeeperSessionController.mock.calls[0]?.[0].libraryProjects
+      expect(libraryProjects?.value).toEqual([])
+
+      const localProject = {
+        source: 'local',
+        status: 'local',
+        name: 'Reference',
+        localProjectPath: '/library/reference',
+        libraryIds: [DEFAULT_PROJECT_LIBRARY_ID],
+        readWriteAccess: true,
+      } satisfies HomeProjectEntryContribution
+      const cloudRealization = {
+        source: 'local',
+        status: 'local',
+        name: 'Cloud reference',
+        localProjectPath: '/cloud/reference',
+        libraryIds: [PERSONAL_CLOUD_PROJECT_LIBRARY_ID],
+        readWriteAccess: true,
+      } satisfies HomeProjectEntryContribution
+      entries.value = [localProject, cloudRealization]
+
+      expect(libraryProjects?.value).toEqual([
+        expect.objectContaining(localProject),
+      ])
+    } finally {
+      vi.doUnmock('@src/lib/zookeeper/registry/controller')
+      await registry.dispose()
+    }
+  })
+
   it('starts without waiting for the pane once auth is hydrated', async () => {
     const { services, token } = createServices({ apiToken: '' })
     const { createZookeeperSessionController, loadController } =
@@ -176,6 +278,30 @@ describe('Zookeeper runtime', () => {
     )
 
     await runtime.dispose()
+  })
+
+  it('starts a session only while the project is editable', async () => {
+    const { readOnly, services } = createServices()
+    readOnly.value = true
+    const { controllers, createZookeeperSessionController, loadController } =
+      createControllerLoader()
+    const runtime = createZookeeperRuntime(services, loadController)
+    try {
+      await Promise.resolve()
+      expect(runtime.readOnly.value).toBe(true)
+      expect(loadController).not.toHaveBeenCalled()
+
+      readOnly.value = false
+      await vi.waitFor(() => {
+        expect(createZookeeperSessionController).toHaveBeenCalledOnce()
+      })
+
+      readOnly.value = true
+      expect(runtime.session.value).toBeUndefined()
+      expect(controllers[0].dispose).toHaveBeenCalledOnce()
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   it('waits for the executing editor and file before starting', async () => {
@@ -411,8 +537,9 @@ describe('Zookeeper runtime', () => {
       projectFixture.kclManager
     ).project
     services.projectSession.value = {
+      ...services.projectSession.value,
       project: signal(replacementProject),
-    } as ProjectSessionService
+    }
 
     expect(runtime.session.value).toBe(controllers[0]?.controller)
     expect(controllers[0]?.dispose).not.toHaveBeenCalled()

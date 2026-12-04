@@ -151,6 +151,50 @@ it.each(['local', 'streamed'] as const)(
     preferences.dispose()
   }
 )
+it.each(['local', 'streamed'] as const)(
+  'keeps the %s scene and connection alive until native owner cleanup finishes',
+  async (presentation) => {
+    const { connection, model, preferences, options } = setup()
+    const cleanup = Promise.withResolvers<undefined>()
+    model.dispose.mockImplementation(() => cleanup.promise)
+    const scene = await openKclScene({ ...options, presentation })
+    if (scene instanceof Error) throw scene
+    const detachVideo = connection.attachVideo.mock.results[0]?.value
+    const closing = scene.dispose()
+    try {
+      expect(model.dispose).toHaveBeenCalledOnce()
+      expect(owned.disposeInfra).not.toHaveBeenCalled()
+      expect(connection.dispose).not.toHaveBeenCalled()
+      if (detachVideo) expect(detachVideo).not.toHaveBeenCalled()
+      expect(scene.dispose()).toBe(closing)
+      cleanup.resolve(undefined)
+      await closing
+      expect(owned.disposeInfra).toHaveBeenCalledOnce()
+      expect(connection.dispose).toHaveBeenCalledOnce()
+      if (detachVideo) expect(detachVideo).toHaveBeenCalledOnce()
+    } finally {
+      cleanup.resolve(undefined)
+      await closing
+      preferences.dispose()
+    }
+  }
+)
+
+it('releases scene resources even if native owner cleanup rejects', async () => {
+  const { connection, model, preferences, options } = setup()
+  const failure = new Error('Sketch exit failed')
+  model.dispose.mockRejectedValue(failure)
+  const scene = await openKclScene({ ...options, presentation: 'streamed' })
+  if (scene instanceof Error) throw scene
+  try {
+    await expect(scene.dispose()).rejects.toBe(failure)
+    expect(owned.disposeInfra).toHaveBeenCalledOnce()
+    expect(connection.dispose).toHaveBeenCalledOnce()
+  } finally {
+    preferences.dispose()
+  }
+})
+
 it('frames a local camera only once across renderer attachments, and independently for another scene', async () => {
   const { options, preferences } = setup()
   const first = await openKclScene({ ...options, presentation: 'local' })

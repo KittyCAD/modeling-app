@@ -59,6 +59,8 @@ npm run build:wasm:windows
 
 That will build the Wasm binary and put in the `public` dir (though gitignored).
 
+During development, use `npm run build:wasm:dev:only` to only rebuild the Wasm package and copy its binary into `public/`, with no other effects.
+
 Finally, to build the desktop app locally, pointing to our production zoo.dev infrastructure, accessible to everyone, run:
 
 ```

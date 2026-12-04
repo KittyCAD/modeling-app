@@ -108,6 +108,7 @@ use crate::ModuleId;
 use crate::Program;
 use crate::SourceRange;
 use crate::docs::kcl_doc::ArgData;
+use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::ModData;
 use crate::exec::KclValue;
 use crate::lsp::LspSuggestion;
@@ -1871,13 +1872,25 @@ fn get_completions_from_stdlib_in_context(
             if should_skip_stdlib_doc(d, completions.contains_key(preferred), context) {
                 continue;
             }
-            let key = if context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d) {
+            let unqualify = context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d);
+            let key = if unqualify {
                 ci = rewrite_completion_for_sketch_block(ci);
                 strip_sketch2_prefix(preferred)
             } else {
                 preferred.to_owned()
             };
             completions.insert(key, ci);
+
+            if let DocData::Ty(ty) = d {
+                for variant in ty.variant_completion_items() {
+                    let variant = if unqualify {
+                        rewrite_completion_for_sketch_block(variant)
+                    } else {
+                        variant
+                    };
+                    completions.insert(variant.label.clone(), variant);
+                }
+            }
         }
     }
 
@@ -2275,6 +2288,40 @@ return 42"#;
             !completions.contains_key("toRadians"),
             "module fn should NOT be keyed by bare short name"
         );
+    }
+
+    #[test]
+    fn stdlib_function_completion_labels_use_preferred_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        assert_eq!(completions["view::named"].label, "view::named");
+        assert_eq!(completions["units::toRadians"].label, "units::toRadians");
+        assert_eq!(completions["clone"].label, "clone");
+    }
+
+    #[test]
+    fn stdlib_enum_variant_completions_use_qualified_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        for label in [
+            "view::Orientation::Top",
+            "view::Visibility::Hide",
+            "view::Projection::Perspective",
+            "drawing::SheetSize::AnsiA",
+        ] {
+            let item = completions
+                .get(label)
+                .unwrap_or_else(|| panic!("missing completion for {label}"));
+            assert_eq!(item.label, label);
+            assert_eq!(item.kind, Some(CompletionItemKind::ENUM_MEMBER));
+            assert_eq!(item.insert_text.as_deref(), Some(label));
+            assert_eq!(item.insert_text_format, Some(InsertTextFormat::PLAIN_TEXT));
+        }
+
+        assert!(completions.contains_key("view::Orientation"));
+        assert!(!completions.contains_key("Top"));
     }
 
     #[test]

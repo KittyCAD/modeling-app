@@ -47,14 +47,14 @@ export class CloudApiError extends CloudStorageError {
 async function cloudCall<T>(
   config: CloudApiConfig,
   call: (client: Client) => Promise<T>,
-  signal?: AbortSignal
+  requestOptions?: Parameters<typeof createKCClient>[2]
 ): Promise<T> {
   return withCloudFailureContext(
     { stage: 'network', point: 'cloud-api-request' },
     async () => {
       try {
         return await call(
-          createKCClient(config.token, config.baseUrl, { signal })
+          createKCClient(config.token, config.baseUrl, requestOptions)
         )
       } catch (error) {
         if (error instanceof ApiError) {
@@ -89,7 +89,7 @@ export async function listRemoteProjects(
   const response: unknown = await cloudCall(
     config,
     (client) => collectApiPages(projects.list_projects_pager({ client })),
-    signal
+    { signal }
   )
   if (!isArray(response) || !response.every(isRemoteProjectSummary)) {
     return Promise.reject(
@@ -137,7 +137,7 @@ export async function listRemoteProjectLibraries(
     config,
     (client) =>
       collectApiPages(projects.list_project_libraries_pager({ client })),
-    signal
+    { signal }
   )
   if (
     !libraries.every(
@@ -164,7 +164,7 @@ export async function getRemoteProject(
   return cloudCall(
     config,
     (client) => projects.get_project({ client, id: projectId }),
-    signal
+    { signal }
   )
 }
 
@@ -196,8 +196,11 @@ export async function getRemoteProjectThumbnailUrl(
   project: RemoteProjectSummary
 ) {
   try {
-    const response = await cloudCall(config, (client) =>
-      projects.get_project_thumbnail({ client, id: project.id })
+    const response = await cloudCall(
+      config,
+      (client) => projects.get_project_thumbnail({ client, id: project.id }),
+      // The project cache already tracks revisions, but the HTTP URL is stable.
+      { cache: 'reload' }
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (!bytes.length) return undefined
@@ -255,7 +258,7 @@ export async function downloadRemoteProjectArchive(
         format: 'zip',
         file_ids: fileIds?.join(','),
       }),
-    signal
+    { signal }
   )
   return response.arrayBuffer()
 }

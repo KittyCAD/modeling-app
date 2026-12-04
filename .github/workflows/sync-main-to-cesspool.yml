@@ -1,0 +1,54 @@
+name: Sync main to cesspool
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-main-to-cesspool
+
+jobs:
+  sync:
+    if: github.repository == 'KittyCAD/modeling-app' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out modeling-app main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          path: source
+          persist-credentials: false
+
+      - name: Create cesspool token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.MIRROR_MODELING_APP_ID }}
+          private-key: ${{ secrets.MIRROR_MODELING_APP_PRIVATE_KEY }}
+          owner: KittyCAD
+          repositories: patchy-modeling-app-cesspool
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Check out cesspool main
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: KittyCAD/patchy-modeling-app-cesspool
+          ref: refs/heads/main
+          token: ${{ steps.app-token.outputs.token }}
+          path: cesspool
+
+      - name: Push source main to cesspool
+        working-directory: cesspool
+        run: |
+          expected_cesspool_main=$(git rev-parse HEAD)
+          git fetch --no-tags ../source HEAD
+          git push --no-follow-tags \
+            --force-with-lease="refs/heads/main:${expected_cesspool_main}" \
+            origin FETCH_HEAD:refs/heads/main
