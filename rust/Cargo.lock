@@ -2923,13 +2923,13 @@ dependencies = [
 
 [[package]]
 name = "kittycad"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff4da2d8330036b2f0c482ed4d207b075c05a63f1da597e69290d83ffc9fbf4a"
+checksum = "e195f341e3487ea68dd530d796cfc7864c85c5db3f2a932026cf70fbf4775c03"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bigdecimal",
  "bytes",
  "chrono",
