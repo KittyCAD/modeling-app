@@ -1,9 +1,11 @@
-import { decompress } from 'fzstd'
+import { decompress, init } from '@paddor/zrip'
 
-self.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+const ready = init()
+
+self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
   try {
-    const decoded = decompress(new Uint8Array(event.data))
-    const data = new Uint8Array(decoded).buffer
+    await ready
+    const data = decompress(new Uint8Array(event.data)).buffer as ArrayBuffer
     self.postMessage({ data }, { transfer: [data] })
   } catch (error) {
     self.postMessage({
