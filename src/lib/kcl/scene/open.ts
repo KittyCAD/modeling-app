@@ -322,11 +322,97 @@ function watchConnection(
   }
 }
 
-export type OpenKclScene = (
+export interface KclGeometryResource {
+  readonly presentation: 'geometry-only'
+  readonly runtime: KclRuntime
+  readonly isConnected: () => boolean
+  readonly dispose: () => Promise<void>
+}
+
+/** Open the native execution resources used by Modeling without allocating a viewport. */
+export async function openKclGeometryExecution({
+  wasm,
+  settings,
+  nativeSettings,
+  token,
+  size,
+  signal,
+  onDisconnect,
+  kclVersion,
+}: {
+  wasm: Promise<ModuleType>
+  settings: SettingsRegistryService
+  nativeSettings: SceneExecutionSettings
+  token: string | undefined
+  size: { width: number; height: number }
+  signal: AbortSignal
+  onDisconnect: (error: Error) => void
+  kclVersion?: KclVersion
+}): Promise<KclGeometryResource | Error> {
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const connection = await connectScene({
+    manager,
+    token: token ?? '',
+    size,
+    presentation: 'local',
+    signal,
+    kclVersion,
+    timeoutMs: 30_000,
+  })
+  if (isErr(connection)) {
+    return new SceneDisconnected(
+      connection.message,
+      !!token && !manager.lastConnectionError?.terminal
+    )
+  }
+  let runtime: KclRuntime | undefined
+  let disposing: Promise<void> | undefined
+  const watch = watchConnection(
+    manager,
+    () => signal.aborted || disposing !== undefined,
+    onDisconnect
+  )
+  const dispose = () => {
+    if (disposing) return disposing
+    watch.dispose()
+    disposing = (async () => {
+      try {
+        await runtime?.dispose()
+      } finally {
+        connection.dispose()
+      }
+    })()
+    return disposing
+  }
+  try {
+    runtime = await createKclRuntime(wasm, manager, () =>
+      nativeSettings.configuration.peek()
+    )
+    if (signal.aborted || !watch.isConnected()) {
+      await dispose()
+      return new SceneDisconnected(
+        'The geometry connection closed while opening'
+      )
+    }
+    return {
+      presentation: 'geometry-only',
+      runtime,
+      isConnected: watch.isConnected,
+      dispose,
+    }
+  } catch (cause) {
+    await dispose()
+    return isErr(cause)
+      ? cause
+      : new Error('Unable to start KCL geometry execution', { cause })
+  }
+}
+
+export type OpenKclScene<T = KclSceneResource> = (
   size: { width: number; height: number },
   signal: AbortSignal,
   onDisconnect: (error: Error) => void
-) => Promise<KclSceneResource | Error>
+) => Promise<T | Error>
 
 /** Machine hosts require the scene's native command and interaction dependencies. */
 export type MachineSceneResource = KclSceneResource &
