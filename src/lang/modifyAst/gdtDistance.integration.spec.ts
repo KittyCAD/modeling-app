@@ -242,6 +242,25 @@ plate = extrude(profileRegion, length = 5mm)`,
       )
     ).toEqual(['bounding_box', 'face_is_planar'])
 
+    for (const frame of [{}, { framePlane: 'YZ', framePosition: zero }]) {
+      const closedRim = await run({
+        ...context,
+        args: {
+          ...args,
+          ...frame,
+          objects: {
+            graphSelections: [],
+            otherSelections: [otherSelections[0]],
+          },
+        },
+      })
+      expect(closedRim).toBeInstanceOf(Error)
+      expect(closedRim).toHaveProperty(
+        'message',
+        expect.stringContaining('closed edge')
+      )
+    }
+
     await enginelessExecutor(assertParse(code, instance), rustContext)
   } finally {
     query.mockRestore()
@@ -522,14 +541,15 @@ it('uses endpoint midpoints to infer the plane when straight edge bounds are mis
     selection: { engineEntityId },
   })
   try {
-    const { measurements } = await getDistanceFrameDefaults({
+    const defaults = await getDistanceFrameDefaults({
       data: {},
       measurements: [{ targets: [target('lower'), target('upper')] }],
       engineCommandManager,
       wasmInstance: instance,
       rustContext,
     })
-    expect(measurements[0].framePlane).toBe('XZ')
+    if (defaults instanceof Error) throw defaults
+    expect(defaults.measurements[0].framePlane).toBe('XZ')
     expect(query).not.toHaveBeenCalledWith(
       expect.objectContaining({
         cmd: {
@@ -595,7 +615,7 @@ plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
   )
   const query = mockGeometry(engineCommandManager, () => undefined)
   try {
-    const { measurements } = await getDistanceFrameDefaults({
+    const defaults = await getDistanceFrameDefaults({
       data: {},
       measurements: [
         { targets: graph },
@@ -606,7 +626,8 @@ plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
       wasmInstance: instance,
       rustContext,
     })
-    expect(measurements.map(({ framePlane }) => framePlane)).toEqual([
+    if (defaults instanceof Error) throw defaults
+    expect(defaults.measurements.map(({ framePlane }) => framePlane)).toEqual([
       'XZ',
       'XZ',
     ])

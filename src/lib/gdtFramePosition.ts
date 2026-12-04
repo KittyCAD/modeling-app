@@ -929,6 +929,7 @@ type DistanceEdgeGeometry = DistanceEdge & {
   start?: Point3d
   end?: Point3d
   center?: Point3d
+  closed?: boolean
 }
 
 type DistanceBoundsQuery = (ids: string[]) => Promise<BoundingBox | undefined>
@@ -1005,7 +1006,7 @@ async function getDistanceEdgeGeometry(
   edge: DistanceEdge,
   engine: ConnectionManager,
   outputUnit: UnitLength,
-  boundingBox: DistanceBoundsQuery,
+  boundingBox: DistanceBoundsQuery | undefined,
   between: boolean
 ): Promise<DistanceEdgeGeometry> {
   let { id, parentId } = edge
@@ -1032,7 +1033,7 @@ async function getDistanceEdgeGeometry(
     z: p.z / scale,
   })
   const [bounds, endpoints] = await Promise.all([
-    boundingBox([id]),
+    boundingBox?.([id]),
     queryModelingCommand(engine, {
       type: 'curve_get_end_points',
       curve_id: id,
@@ -1048,12 +1049,12 @@ async function getDistanceEdgeGeometry(
   if (endpoints?.type !== 'curve_get_end_points') return geometry
   const start = point(endpoints.data.start)
   const end = point(endpoints.data.end)
+  const closed =
+    Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <=
+    1e-6 / scale
   let center = geometry.center
   if (between) {
-    if (
-      Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <=
-      1e-6 / scale
-    ) {
+    if (closed) {
       center = (await distanceCircleCenter(engine, id, scale)) ?? center
     } else if (!center) {
       const curve = await queryModelingCommand(engine, {
@@ -1075,7 +1076,7 @@ async function getDistanceEdgeGeometry(
       }
     }
   }
-  return { ...geometry, start, end, center }
+  return { ...geometry, start, end, center, closed }
 }
 
 async function getSharedDistancePlane(
@@ -1214,10 +1215,13 @@ export async function getDistanceFrameDefaults<
   outputUnit?: UnitLength
   wasmInstance: ModuleType
   rustContext: RustContext
-}): Promise<{
-  fontSize?: KclCommandValue
-  measurements: DistanceMeasurement<T>[]
-}> {
+}): Promise<
+  | Error
+  | {
+      fontSize?: KclCommandValue
+      measurements: DistanceMeasurement<T>[]
+    }
+> {
   let sceneBounds: Promise<BoundingBox | undefined> | undefined
   const boundingBox: DistanceBoundsQuery = (entityIds) => {
     if (!entityIds.length && sceneBounds) return sceneBounds
@@ -1238,13 +1242,19 @@ export async function getDistanceFrameDefaults<
     (average !== undefined
       ? createFontSizeCommandValue(average, outputUnit, wasmInstance)
       : undefined)
-  if (data.framePlane && data.framePosition) return { fontSize, measurements }
+  if (
+    data.framePlane &&
+    data.framePosition &&
+    measurements.every(({ targets }) => targets.length === 2)
+  ) {
+    return { fontSize, measurements }
+  }
   const fontHeight =
     measurements[0]?.targets.length === 1 && !data.framePosition
       ? await getGdtFontHeight(fontSize, outputUnit, rustContext)
       : undefined
   const frames = await Promise.all(
-    measurements.map(async (measurement): Promise<DistanceMeasurement<T>> => {
+    measurements.map(async (measurement) => {
       const { targets } = measurement
       const preferred = data.framePlane
         ? undefined
@@ -1272,7 +1282,7 @@ export async function getDistanceFrameDefaults<
       )
       const knownPlane =
         data.framePlane ?? (await getSharedDistancePlane(edges, engine))
-      if (knownPlane && data.framePosition) {
+      if (between && knownPlane && data.framePosition) {
         return {
           ...measurement,
           framePlane: data.framePlane ? undefined : knownPlane,
@@ -1285,12 +1295,17 @@ export async function getDistanceFrameDefaults<
             edge,
             engine,
             outputUnit,
-            boundingBox,
+            between || !data.framePosition ? boundingBox : undefined,
             between
           )
         )
       )
       const [first, second] = geometry
+      if (!between && first.closed) {
+        return new Error(
+          'Edge length requires distinct endpoints. Select two objects to measure from a closed edge.'
+        )
+      }
       const plane =
         knownPlane ??
         getDistancePlane(
@@ -1320,5 +1335,10 @@ export async function getDistanceFrameDefaults<
       }
     })
   )
-  return { fontSize, measurements: frames }
+  const defaults: DistanceMeasurement<T>[] = []
+  for (const frame of frames) {
+    if (isErr(frame)) return frame
+    defaults.push(frame)
+  }
+  return { fontSize, measurements: defaults }
 }
