@@ -113,10 +113,16 @@ it("writes a distance in the program's units, like the engine", () => {
     units: 'in',
   }
   // 300 mm apart: 11.811 in, always to 3 decimals.
-  const layout = layoutDimension(definition, dimension, [300, 0, 0], () => ({
-    width: 100,
-    height: 40,
-  }))
+  const layout = layoutDimension(
+    definition,
+    dimension,
+    [300, 0, 0],
+    300,
+    () => ({
+      width: 100,
+      height: 40,
+    })
+  )
   const { quarterSpace, plusMinus } = MBD_GLYPHS
   expect(layout?.labels[0]?.text).toBe(
     `11.811${quarterSpace}${plusMinus}${quarterSpace}.005`

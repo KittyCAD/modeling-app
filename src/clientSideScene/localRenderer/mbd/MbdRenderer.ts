@@ -576,6 +576,7 @@ function layoutDistance(
     definition,
     dimension,
     layoutPoint(toPoint, fromPoint, definition.plane),
+    fromPoint.distanceTo(toPoint) / MM_TO_M,
     measure
   )
   return layout && { layout, attachment: from }

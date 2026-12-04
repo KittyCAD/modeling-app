@@ -36,12 +36,13 @@ type PlanarFace = {
 // The engine evaluates the face's surface at the given fraction of the
 // surface's UV domain. The GLB does not include that domain, so this uses the
 // face's boundary instead, projected onto the surface's axes. The two match
-// when the surface was fitted to the face, but not when the face was trimmed
-// later, for example by a subtract that cut a corner off it.
+// when the surface was fitted to the face, and still match after a cut that
+// leaves the face's extent, such as one that takes off a corner. They differ
+// after a cut that shortens the face, such as a subtract across a whole side.
 // TODO: Use the plane's UV domain once the engine's GLB export writes it
 // (bridge/src/export.rs writes a plane as its origin and axes only). Until
-// then, a distance to a trimmed face shows a different value than the
-// engine's, not only a leader in a different place.
+// then, a distance to such a face shows a different value than the engine's,
+// not only a leader in a different place.
 export class BrepAttachmentResolver implements AttachmentResolver {
   private readonly faceIndices = new Map<string, number>()
   private readonly edgeIndices = new Map<string, number>()

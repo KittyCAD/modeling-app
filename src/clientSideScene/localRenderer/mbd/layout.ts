@@ -238,16 +238,18 @@ export function layoutInlineTag(
   }
 }
 
-// A distance, measured like the engine: the straight line from the layout's
-// origin, the from end, to the to end, in the same coordinates. Extension
-// lines rise from both ends toward the frame plane's +Y, and the dimension
-// line between them carries the value, or points at it from outside when it
-// doesn't fit. Undefined when the ends are in line with the frame plane's
-// normal, which leaves the engine no direction to draw in.
+// A distance between the layout's origin, the from end, and the to end, in the
+// same coordinates. The value is the engine's measurement: the length between
+// the ends in world space, which a skewed or scaled frame plane would distort
+// here. Extension lines rise from both ends toward the frame plane's +Y, and
+// the dimension line between them carries the value, or points at it from
+// outside when it doesn't fit. Undefined when the ends are in line with the
+// frame plane's normal, which leaves the engine no direction to draw in.
 export function layoutDimension(
   definition: GdtAnnotationDefinition,
   dimension: GdtDimension,
   to: Vec3,
+  lengthMm: number,
   measure: MeasureText
 ): MbdLayout | undefined {
   const [offsetX, offsetY] = definition.offset
@@ -280,7 +282,7 @@ export function layoutDimension(
   const { textPadding, pixelSize } = textMetrics(fontScale)
   const linePadding = 10 * fontScale
   const arrowSize = 5 * fontScale * dimension.arrowScale
-  const text = dimensionText(definition, dimension, length)
+  const text = dimensionText(definition, dimension, lengthMm)
   const textWidth = pixelSize * measure(text, pointSize).width
   const textAlong = new Vector2(lineCenter.x, lineCenter.y).dot(lengthAxis2D)
   const leftEdge = textAlong - textWidth / 2 - 2 * textPadding - linePadding
