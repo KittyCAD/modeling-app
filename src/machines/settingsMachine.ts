@@ -5,7 +5,7 @@ import {
   settingsWithCommandConfigs,
 } from '@src/lib/commandBarConfigs/settingsCommandConfig'
 import type { Command } from '@src/lib/commandTypes'
-import type { Project } from '@src/lib/project'
+import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
@@ -49,7 +49,7 @@ import {
 } from 'xstate'
 
 export type SettingsActorDepsType = {
-  currentProject?: Project
+  currentProject?: ProjectSettingsTarget
   commandBarActor: ActorRefFrom<typeof commandBarMachine>
   defaultProjectLibraries: readonly ProjectLibrarySetting[]
   projectLibrarySettingDefaultPolicies: readonly ProjectLibrarySettingDefaultPolicy[]
@@ -83,7 +83,12 @@ export type SettingsMachineEvent = (
         level: SettingsLevel
       }
     }
-  | { type: 'load.project'; project: Project }
+  | { type: 'load.project'; project: ProjectSettingsTarget }
+  | {
+      type: 'Apply project settings'
+      project: ProjectSettingsTarget
+      settings: SettingsType
+    }
   | { type: 'reload.settings' }
   | { type: 'clear.project' }
 ) & { doNotPersist?: boolean }
@@ -101,7 +106,10 @@ type SettingsLoadInput = Omit<
   'currentProject' | 'commandBarActor'
 >
 
-async function loadSettings(input: SettingsLoadInput, project?: Project) {
+async function loadSettings(
+  input: SettingsLoadInput,
+  project?: ProjectSettingsTarget
+) {
   const { settings } = await loadAndValidateSettings(
     input.fileOperations,
     input.wasmInstancePromise,
@@ -112,6 +120,7 @@ async function loadSettings(input: SettingsLoadInput, project?: Project) {
       extensionSettings: input.extensionSettings,
       projectPath: project?.path,
       projectReadOnly: project?.readWriteAccess === false,
+      projectSignal: project?.signal,
     }
   )
   return settings
@@ -178,6 +187,11 @@ export const settingsMachine = setup({
       // Without this, when a user changes the file, it'd
       // create a detection loop with the file-system watcher.
       if (input.doNotPersist) return
+      if (
+        input.level === 'project' &&
+        input.context.currentProject?.readWriteAccess === false
+      )
+        return
 
       const {
         currentProject,
@@ -200,7 +214,8 @@ export const settingsMachine = setup({
         wasmInstancePromise,
         { ...settings, modeling: { ...settings.modeling, backfaceColor } },
         extensionSettings,
-        input.level === 'user' ? undefined : currentProject?.path
+        input.level === 'user' ? undefined : currentProject?.path,
+        input.level === 'user' ? undefined : currentProject?.signal
       )
 
       if (input.toastCallback) {
@@ -212,11 +227,14 @@ export const settingsMachine = setup({
     ),
     loadProjectSettings: fromPromise<
       SettingsType,
-      SettingsLoadInput & { project: Project; settings: SettingsType }
+      SettingsLoadInput & {
+        project: ProjectSettingsTarget
+        settings: SettingsType
+      }
     >(({ input }) => loadSettings(input, input.project)),
     reloadSettings: fromPromise<
       SettingsType,
-      SettingsLoadInput & { currentProject?: Project }
+      SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
     >(({ input }) => loadSettings(input, input.currentProject)),
     watchSystemTheme: fromCallback<{
       type: 'update.themeWatcher'
@@ -369,6 +387,11 @@ export const settingsMachine = setup({
     }),
     resetSettings: assign(({ context, event }) => {
       if (!('level' in event)) return {}
+      if (
+        event.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
 
       console.log('Resetting settings at level', event.level)
 
@@ -399,6 +422,11 @@ export const settingsMachine = setup({
     ),
     setSettingAtLevel: assign(({ context, event }) => {
       if (!('data' in event)) return {}
+      if (
+        event.data.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
       const colorChange = backfaceColorChange(event)
       if (colorChange) {
         const { level, value } = colorChange
@@ -444,6 +472,11 @@ export const settingsMachine = setup({
       const deferredEvents = [...context.deferredEvents]
       const change = backfaceColorChange(event)
       if (!change) return { deferredEvents: [...deferredEvents, event] }
+      if (
+        change.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
       const previous = deferredEvents.at(-1)
       const previousChange = previous && backfaceColorChange(previous)
       // Coalesce adjacent saves without crossing lifecycle/reset events or
@@ -666,6 +699,16 @@ export const settingsMachine = setup({
           actions: ['setSettingAtLevel', 'toastSuccess'],
         },
 
+        'Apply project settings': {
+          actions: [
+            assign(({ context, event }) => ({
+              ...replaceSettings(context, event.settings),
+              currentProject: event.project,
+            })),
+            'sendThemeToWatcher',
+            'updateRegisteredCommands',
+          ],
+        },
         'load.project': {
           target: 'loadingProject',
         },

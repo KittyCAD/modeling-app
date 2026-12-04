@@ -67,7 +67,9 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
   type S = PathValue<SettingsType, typeof type>
 
   const context = actor.getSnapshot().context
-  const isProjectAvailable = context.currentProject !== undefined
+  const isProjectAvailable =
+    context.currentProject !== undefined &&
+    context.currentProject.readWriteAccess !== false
   const setting = getPropertyByPath(context, type) as Setting<S['default']>
   const valueArgPartialConfig = setting.commandConfig
   const shouldHideOnThisLevel =
