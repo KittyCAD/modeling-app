@@ -19,6 +19,7 @@ use kcl_api::Horizontal;
 use kcl_api::LineCtor;
 use kcl_api::LinesEqualLength;
 use kcl_api::Midpoint;
+use kcl_api::Mirror;
 use kcl_api::Number;
 use kcl_api::Object;
 use kcl_api::ObjectId;
@@ -4345,7 +4346,41 @@ impl SymmetricInput {
     }
 }
 
-fn extract_symmetric_input(segment_value: &KclValue, range: crate::SourceRange) -> Result<SymmetricInput, KclError> {
+fn point_exprs_as_solver_vars(
+    position: &[UnsolvedExpr; 2],
+    exec_state: &mut ExecState,
+    range: crate::SourceRange,
+    function_name: &str,
+) -> Result<[SketchVarId; 2], KclError> {
+    let mut coords = [SketchVarId::INVALID; 2];
+    for (coordinate, expr) in coords.iter_mut().zip(position) {
+        match expr {
+            UnsolvedExpr::Unknown(id) => *coordinate = *id,
+            UnsolvedExpr::Known(value) => {
+                let value = ty_f64_to_kcl_value(value.clone(), range);
+                let (id, fixed) =
+                    extract_point_component(&value, exec_state, range, function_name, "point coordinate")?;
+                *coordinate = id;
+                if let Some(fixed) = fixed {
+                    let Some(sketch_state) = exec_state.sketch_block_mut() else {
+                        return Err(KclError::new_semantic(KclErrorDetails::new(
+                            format!("{function_name}() can only be used inside a sketch block"),
+                            vec![range],
+                        )));
+                    };
+                    sketch_state.solver_constraints.push(fixed);
+                }
+            }
+        }
+    }
+    Ok(coords)
+}
+
+fn extract_symmetric_input(
+    segment_value: &KclValue,
+    exec_state: &mut ExecState,
+    range: crate::SourceRange,
+) -> Result<SymmetricInput, KclError> {
     let KclValue::Segment { value: segment } = segment_value else {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             format!(
@@ -4363,18 +4398,10 @@ fn extract_symmetric_input(segment_value: &KclValue, range: crate::SourceRange) 
     };
 
     match &unsolved.kind {
-        UnsolvedSegmentKind::Point { position, .. } => {
-            let (UnsolvedExpr::Unknown(x), UnsolvedExpr::Unknown(y)) = (&position[0], &position[1]) else {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "point coordinates must be sketch vars for symmetric()".to_owned(),
-                    vec![range],
-                )));
-            };
-            Ok(SymmetricInput::Point(SymmetricPointVars {
-                coords: [*x, *y],
-                object_id: unsolved.object_id,
-            }))
-        }
+        UnsolvedSegmentKind::Point { position, .. } => Ok(SymmetricInput::Point(SymmetricPointVars {
+            coords: point_exprs_as_solver_vars(position, exec_state, range, "symmetric")?,
+            object_id: unsolved.object_id,
+        })),
         UnsolvedSegmentKind::Line { start, end, .. } => {
             let (
                 UnsolvedExpr::Unknown(start_x),
@@ -4444,6 +4471,7 @@ fn extract_symmetric_input(segment_value: &KclValue, range: crate::SourceRange) 
 
 fn extract_symmetric_axis_line(
     segment_value: &KclValue,
+    exec_state: &mut ExecState,
     range: crate::SourceRange,
 ) -> Result<SymmetricLineVars, KclError> {
     let KclValue::Segment { value: segment } = segment_value else {
@@ -4467,22 +4495,9 @@ fn extract_symmetric_axis_line(
             vec![range],
         )));
     };
-    let (
-        UnsolvedExpr::Unknown(start_x),
-        UnsolvedExpr::Unknown(start_y),
-        UnsolvedExpr::Unknown(end_x),
-        UnsolvedExpr::Unknown(end_y),
-    ) = (&start[0], &start[1], &end[0], &end[1])
-    else {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "symmetric() axis line coordinates must be sketch vars".to_owned(),
-            vec![range],
-        )));
-    };
-
     Ok(SymmetricLineVars {
-        start: [*start_x, *start_y],
-        end: [*end_x, *end_y],
+        start: point_exprs_as_solver_vars(start, exec_state, range, "symmetric")?,
+        end: point_exprs_as_solver_vars(end, exec_state, range, "symmetric")?,
         object_id: unsolved.object_id,
     })
 }
@@ -4512,9 +4527,9 @@ pub async fn symmetric(exec_state: &mut ExecState, args: Args) -> Result<KclValu
     let axis: KclValue = args.get_kw_arg("axis", &RuntimeType::Primitive(PrimitiveType::Segment), exec_state)?;
     let range = args.source_range;
 
-    let input0 = extract_symmetric_input(&item0, range)?;
-    let input1 = extract_symmetric_input(&item1, range)?;
-    let axis_line = extract_symmetric_axis_line(&axis, range)?;
+    let input0 = extract_symmetric_input(&item0, exec_state, range)?;
+    let input1 = extract_symmetric_input(&item1, exec_state, range)?;
+    let axis_line = extract_symmetric_axis_line(&axis, exec_state, range)?;
 
     let solver_axis = DatumLineSegment::new(datum_point(axis_line.start, range)?, datum_point(axis_line.end, range)?);
 
@@ -4674,6 +4689,181 @@ pub async fn symmetric(exec_state: &mut ExecState, args: Args) -> Result<KclValu
     sketch_state.sketch_constraints.push(constraint_id);
     track_constraint(constraint_id, constraint, exec_state, &args);
 
+    Ok(KclValue::none())
+}
+
+fn mirror_segment(value: &KclValue, range: crate::SourceRange) -> Result<&UnsolvedSegment, KclError> {
+    let KclValue::Segment { value: segment } = value else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "mirror() requires sketch segments".to_owned(),
+            vec![range],
+        )));
+    };
+    let SegmentRepr::Unsolved { segment } = &segment.repr else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "mirror() requires elements from the current sketch block".to_owned(),
+            vec![range],
+        )));
+    };
+    Ok(segment)
+}
+
+fn mirror_segment_points(kind: &UnsolvedSegmentKind) -> Vec<&[UnsolvedExpr; 2]> {
+    match kind {
+        UnsolvedSegmentKind::Point { position, .. } => vec![position],
+        UnsolvedSegmentKind::Line { start, end, .. } => vec![start, end],
+        UnsolvedSegmentKind::Arc { start, end, center, .. } => vec![start, end, center],
+        UnsolvedSegmentKind::Circle { start, center, .. } => vec![start, center],
+        UnsolvedSegmentKind::ControlPointSpline { controls, .. } => controls.iter().collect(),
+    }
+}
+
+fn validate_mirror_pair(
+    original: &UnsolvedSegment,
+    mate: &UnsolvedSegment,
+    range: crate::SourceRange,
+) -> Result<(), KclError> {
+    let invalid = match (&original.kind, &mate.kind) {
+        (
+            UnsolvedSegmentKind::Arc {
+                direction: original, ..
+            },
+            UnsolvedSegmentKind::Arc { direction: mate, .. },
+        ) if original == mate => Some("mirror() arc pairs must have opposite directions"),
+        (
+            UnsolvedSegmentKind::ControlPointSpline {
+                controls: original,
+                degree: original_degree,
+                ..
+            },
+            UnsolvedSegmentKind::ControlPointSpline {
+                controls: mate,
+                degree: mate_degree,
+                ..
+            },
+        ) if original.len() != mate.len() || original_degree != mate_degree => {
+            Some("mirror() spline pairs must have the same degree and number of control points")
+        }
+        (original, mate) if std::mem::discriminant(original) != std::mem::discriminant(mate) => {
+            Some("mirror() pairs must contain two elements of the same kind")
+        }
+        _ if original.object_id == mate.object_id => Some("mirror() requires distinct original and mate elements"),
+        _ => None,
+    };
+    if let Some(message) = invalid {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            message.to_owned(),
+            vec![range],
+        )));
+    }
+    Ok(())
+}
+
+pub async fn mirror(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let input: Vec<KclValue> = args.get_unlabeled_kw_arg(
+        "input",
+        &RuntimeType::Array(
+            Box::new(RuntimeType::Array(Box::new(RuntimeType::segment()), ArrayLen::Known(2))),
+            ArrayLen::Minimum(1),
+        ),
+        exec_state,
+    )?;
+    let axis: KclValue = args.get_kw_arg("axis", &RuntimeType::segment(), exec_state)?;
+    let range = args.source_range;
+    let axis = mirror_segment(&axis, range)?;
+    let UnsolvedSegmentKind::Line { start, end, .. } = &axis.kind else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "mirror() axis must be a line segment".to_owned(),
+            vec![range],
+        )));
+    };
+    let axis_start = point_exprs_as_solver_vars(start, exec_state, range, "mirror")?;
+    let axis_end = point_exprs_as_solver_vars(end, exec_state, range, "mirror")?;
+    let sketch_vars = exec_state
+        .sketch_block_mut()
+        .ok_or_else(|| {
+            KclError::new_semantic(KclErrorDetails::new(
+                "mirror() can only be used inside a sketch block".to_owned(),
+                vec![range],
+            ))
+        })?
+        .sketch_vars
+        .clone();
+    if points_initial_distance(&sketch_vars, axis_start, axis_end, exec_state, range)? <= f64::EPSILON {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "mirror() axis must have distinct start and end points".to_owned(),
+            vec![range],
+        )));
+    }
+    let solver_axis = DatumLineSegment::new(datum_point(axis_start, range)?, datum_point(axis_end, range)?);
+    let mut pairs = Vec::with_capacity(input.len());
+    let mut solver_constraints = Vec::new();
+    let mut seen_elements = std::collections::HashSet::new();
+    let mut seen_points = std::collections::HashSet::new();
+    for pair in input {
+        let KclValue::HomArray { value: pair, .. } = pair else {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "mirror() requires an array of original and mate pairs".to_owned(),
+                vec![range],
+            )));
+        };
+        let [original, mate]: [KclValue; 2] = pair.try_into().map_err(|_| {
+            KclError::new_semantic(KclErrorDetails::new(
+                "mirror() requires exactly two elements in each pair".to_owned(),
+                vec![range],
+            ))
+        })?;
+        let original = mirror_segment(&original, range)?;
+        let mate = mirror_segment(&mate, range)?;
+        validate_mirror_pair(original, mate, range)?;
+        for id in [original.object_id, mate.object_id] {
+            if id == axis.object_id {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "mirror() axis cannot also be an original or mate element".to_owned(),
+                    vec![range],
+                )));
+            }
+            if !seen_elements.insert(id) {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "mirror() elements may only belong to one pair in a group".to_owned(),
+                    vec![range],
+                )));
+            }
+        }
+        for (original, mate) in mirror_segment_points(&original.kind)
+            .into_iter()
+            .zip(mirror_segment_points(&mate.kind))
+        {
+            let original = point_exprs_as_solver_vars(original, exec_state, range, "mirror")?;
+            let mate = point_exprs_as_solver_vars(mate, exec_state, range, "mirror")?;
+            if seen_points.insert([original[0].0, original[1].0, mate[0].0, mate[1].0]) {
+                solver_constraints.push(SolverConstraint::Symmetric(
+                    solver_axis,
+                    datum_point(original, range)?,
+                    datum_point(mate, range)?,
+                ));
+            }
+        }
+        pairs.push([original.object_id, mate.object_id]);
+    }
+    let constraint_id = exec_state.next_object_id();
+    let sketch_state = exec_state.sketch_block_mut().ok_or_else(|| {
+        KclError::new_semantic(KclErrorDetails::new(
+            "mirror() can only be used inside a sketch block".to_owned(),
+            vec![range],
+        ))
+    })?;
+    sketch_state.solver_constraints.extend(solver_constraints);
+    sketch_state.sketch_constraints.push(constraint_id);
+    track_constraint(
+        constraint_id,
+        Constraint::Mirror(Mirror {
+            input: pairs,
+            axis: axis.object_id,
+        }),
+        exec_state,
+        &args,
+    );
     Ok(KclValue::none())
 }
 
@@ -5463,4 +5653,151 @@ pub async fn horizontal(exec_state: &mut ExecState, args: Args) -> Result<KclVal
 
 pub async fn vertical(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     axis_constraint(AxisConstraintKind::Vertical, exec_state, args).await
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+    use crate::execution::ExecOutcome;
+    use crate::execution::MockConfig;
+
+    async fn execute(code: &str) -> ExecOutcome {
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let result = ctx.run_mock(&program, &MockConfig::default()).await;
+        ctx.close().await;
+        result.unwrap()
+    }
+
+    fn point(outcome: &ExecOutcome, id: ObjectId) -> [f64; 2] {
+        let ObjectKind::Segment {
+            segment: kcl_api::Segment::Point(point),
+        } = &outcome.scene_objects[id.0].kind
+        else {
+            panic!("expected a point");
+        };
+        [point.position.x.value, point.position.y.value]
+    }
+
+    fn segment_points(outcome: &ExecOutcome, id: ObjectId) -> Vec<ObjectId> {
+        let ObjectKind::Segment { segment } = &outcome.scene_objects[id.0].kind else {
+            panic!("expected a segment");
+        };
+        match segment {
+            kcl_api::Segment::Point(_) => vec![id],
+            kcl_api::Segment::Line(line) => vec![line.start, line.end],
+            kcl_api::Segment::Arc(arc) => vec![arc.start, arc.end, arc.center],
+            kcl_api::Segment::Circle(circle) => vec![circle.start, circle.center],
+            kcl_api::Segment::ControlPointSpline(spline) => spline.controls.clone(),
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mirror_reflects_all_geometry_points_and_tracks_one_group() {
+        let outcome = execute(r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  axis = line(start = [0mm, 2mm], end = [10mm, 12mm], construction = true)
+  originalLine = line(start = [4mm, 0mm], end = [6mm, 1mm])
+  mateLine = line(start = [var -1.9mm, var 6.1mm], end = [var -1.1mm, var 7.9mm])
+  originalPoint = point(at = [7mm, -1mm])
+  matePoint = point(at = [var -2.9mm, var 9.1mm])
+  originalArc = arc(start = [9mm, 0mm], end = [8mm, 1mm], center = [8mm, 0mm])
+  mateArc = arc(start = [var -2mm, var 11mm], end = [var -1mm, var 10mm], center = [var -2mm, var 10mm], direction = CW)
+  originalCircle = circle(start = [13mm, 0mm], center = [12mm, 0mm])
+  mateCircle = circle(start = [var -2mm, var 15mm], center = [var -2mm, var 14mm])
+  originalSpline = controlPointSpline(points = [[2mm, 8mm], [4mm, 8mm], [6mm, 10mm]])
+  mateSpline = controlPointSpline(points = [[var 6mm, var 4mm], [var 6mm, var 6mm], [var 8mm, var 8mm]])
+  mirror([[originalLine, mateLine], [originalPoint, matePoint], [originalArc, mateArc], [originalCircle, mateCircle], [originalSpline, mateSpline]], axis = axis)
+}
+"#).await;
+        let constraints: Vec<_> = outcome
+            .scene_objects
+            .iter()
+            .filter_map(|object| match &object.kind {
+                ObjectKind::Constraint { constraint } => Some(constraint),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(constraints.len(), 1);
+        let Constraint::Mirror(group) = constraints[0] else {
+            panic!("expected one mirror group");
+        };
+        assert_eq!(group.input.len(), 5);
+        for [original, mate] in &group.input {
+            for (original, mate) in segment_points(&outcome, *original)
+                .into_iter()
+                .zip(segment_points(&outcome, *mate))
+            {
+                let [x, y] = point(&outcome, original);
+                let [mate_x, mate_y] = point(&outcome, mate);
+                assert!((mate_x - (y - 2.0)).abs() < 1e-6, "{mate_x} != {}", y - 2.0);
+                assert!((mate_y - (x + 2.0)).abs() < 1e-6, "{mate_y} != {}", x + 2.0);
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mirror_rejects_invalid_pairs_and_zero_axis() {
+        for (body, expected) in [
+            ("mirror([[a, p]], axis = axis)", "same kind"),
+            ("mirror([[a, a]], axis = axis)", "distinct original"),
+            ("mirror([[a, b], [a, b]], axis = axis)", "one pair"),
+            ("mirror([[axis, b]], axis = axis)", "axis cannot also"),
+            ("mirror([[arc1, arc2]], axis = axis)", "opposite directions"),
+            ("mirror([[a, b]], axis = zeroAxis)", "distinct start and end"),
+        ] {
+            let code = format!(
+                r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {{
+  axis = line(start = [0mm, -5mm], end = [0mm, 5mm], construction = true)
+  zeroAxis = line(start = [0mm, 0mm], end = [0mm, 0mm], construction = true)
+  a = line(start = [var 2mm, var 1mm], end = [var 4mm, var 3mm])
+  b = line(start = [var -2mm, var 1mm], end = [var -4mm, var 3mm])
+  p = point(at = [var 1mm, var 2mm])
+  arc1 = arc(start = [var 2mm, var 1mm], end = [var 1mm, var 2mm], center = [var 1mm, var 1mm])
+  arc2 = arc(start = [var -2mm, var 1mm], end = [var -1mm, var 2mm], center = [var -1mm, var 1mm])
+  {body}
+}}
+"#
+            );
+            let program = crate::Program::parse_no_errs(&code).unwrap();
+            let ctx = crate::ExecutorContext::new_mock(None).await;
+            let error = ctx.run_mock(&program, &MockConfig::default()).await.unwrap_err();
+            ctx.close().await;
+            assert!(error.error.message().contains(expected), "{error:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn symmetric_mates_support_fixed_source_points_and_axis() {
+        let outcome = execute(
+            r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  axis = line(start = [0mm, 2mm], end = [10mm, 12mm], construction = true)
+  original = line(start = [4mm, 0mm], end = [6mm, 1mm])
+  mate = line(start = [var -1.9mm, var 6.1mm], end = [var -1.1mm, var 7.9mm])
+  symmetric([original.start, mate.start], axis = axis)
+  symmetric([original.end, mate.end], axis = axis)
+}
+"#,
+        )
+        .await;
+        let mut count = 0;
+        for object in &outcome.scene_objects {
+            if let ObjectKind::Constraint {
+                constraint: Constraint::Symmetric(constraint),
+            } = &object.kind
+            {
+                let [x, y] = point(&outcome, constraint.input[0]);
+                let [mate_x, mate_y] = point(&outcome, constraint.input[1]);
+                assert!((mate_x - (y - 2.0)).abs() < 1e-6);
+                assert!((mate_y - (x + 2.0)).abs() < 1e-6);
+                count += 1;
+            }
+        }
+        assert_eq!(count, 2);
+    }
 }

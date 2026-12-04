@@ -103,6 +103,7 @@ use crate::walk::traverse::Visitor;
 use crate::walk::traverse::dfs_mut;
 
 pub(crate) mod api;
+mod mirror;
 pub(crate) mod modify;
 pub(crate) mod sketch;
 
@@ -1274,6 +1275,29 @@ impl SketchApi for FrontendState {
 
         let mut new_ast = self.program.ast.clone();
 
+        let mirror_ids = constraint_ids_set
+            .iter()
+            .chain(referenced_constraint_ids.iter())
+            .copied()
+            .filter(|id| {
+                matches!(
+                    self.scene_graph.objects.get(id.0).map(|object| &object.kind),
+                    Some(ObjectKind::Constraint {
+                        constraint: Constraint::Mirror(_)
+                    })
+                )
+            })
+            .collect::<AhashIndexSet<_>>();
+        self.break_mirrors(
+            &mut new_ast,
+            sketch,
+            &mirror_ids,
+            &resolved_segment_ids_to_delete,
+            &constraint_ids_set,
+        )
+        .map_err(KclErrorWithOutputs::no_outputs)?;
+        constraint_ids_set.extend(mirror_ids);
+
         for constraint_id in referenced_constraint_ids {
             if constraint_ids_set.contains(&constraint_id) {
                 continue;
@@ -1477,6 +1501,9 @@ impl SketchApi for FrontendState {
             Constraint::Symmetric(symmetric) => self
                 .add_symmetric(sketch, symmetric, &mut new_ast)
                 .await
+                .map_err(KclErrorWithOutputs::no_outputs)?,
+            Constraint::Mirror(mirror) => self
+                .add_mirror_constraint(sketch, mirror, &mut new_ast)
                 .map_err(KclErrorWithOutputs::no_outputs)?,
             Constraint::Vertical(vertical) => self
                 .add_vertical(sketch, vertical, &mut new_ast)
@@ -1830,6 +1857,10 @@ impl SketchApi for FrontendState {
                 Constraint::Symmetric(symmetric) => {
                     self.add_symmetric(sketch, symmetric, &mut new_ast)
                         .await
+                        .map_err(KclErrorWithOutputs::no_outputs)?;
+                }
+                Constraint::Mirror(mirror) => {
+                    self.add_mirror_constraint(sketch, mirror, &mut new_ast)
                         .map_err(KclErrorWithOutputs::no_outputs)?;
                 }
                 Constraint::Angle(angle) => {
@@ -4821,11 +4852,12 @@ impl FrontendState {
         let ObjectKind::Segment { segment } = &segment_object.kind else {
             return false;
         };
-        let Segment::Point(point) = segment else {
-            return false;
+        let owner = match segment {
+            Segment::Point(point) => point.owner,
+            Segment::Line(line) => line.owner,
+            _ => None,
         };
-
-        point.owner.is_some_and(|owner_id| segment_ids_set.contains(&owner_id))
+        owner.is_some_and(|owner_id| segment_ids_set.contains(&owner_id))
     }
 
     fn remaining_constraint_segments(
@@ -4933,6 +4965,10 @@ impl FrontendState {
                 Constraint::Symmetric(symmetric) => {
                     segment_or_owner_matches(symmetric.axis)
                         || symmetric.input.iter().copied().any(segment_or_owner_matches)
+                }
+                Constraint::Mirror(mirror) => {
+                    segment_or_owner_matches(mirror.axis)
+                        || mirror.input.iter().flatten().copied().any(segment_or_owner_matches)
                 }
                 Constraint::Tangent(tangent) => tangent.input.iter().copied().any(segment_or_owner_matches),
             };
