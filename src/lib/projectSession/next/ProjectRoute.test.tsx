@@ -367,14 +367,10 @@ describe('project screen', () => {
       'href',
       '/home'
     )
-    fireEvent.click(menu.getByRole('button', { name: 'Open editor' }))
-    expect(commands.send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: {
-        name: OPEN_EDITOR_COMMAND.name,
-        groupId: OPEN_EDITOR_COMMAND.groupId,
-      },
-    })
+    expect(
+      menu.queryByRole('button', { name: 'Open editor' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
     expect(
