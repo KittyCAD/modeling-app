@@ -1,3 +1,4 @@
+import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import '@src/lib/projectSession/next/testFeature'
 import {
   requireSuccess,
@@ -20,7 +21,10 @@ import {
   NEW_EDITOR_COMMAND,
 } from '@src/lib/editors/commands'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
@@ -67,7 +71,19 @@ describe('editors extension', () => {
             const operations = { ...testFileOperations, readFile }
             return {
               exports: { operations },
-              items: [provide(fileOperationsService, operations)],
+              items: [
+                provide(fileOperationsService, operations),
+                provide(
+                  projectOperationsService,
+                  createProjectOperations({
+                    operations,
+                    wasm: () =>
+                      Promise.reject(
+                        new Error('Editor tests must not load WASM')
+                      ),
+                  })
+                ),
+              ],
             }
           },
         })

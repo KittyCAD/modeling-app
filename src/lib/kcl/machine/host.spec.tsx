@@ -1,3 +1,4 @@
+import { createModelingMenuTargets } from '@src/lib/kcl/modeling/projectMenuActions'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
@@ -1309,6 +1310,131 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
     cleanupReact()
     renderModel.mockRestore()
     legacyExecute.mockRestore()
+    await view.dispose()
+  }
+})
+
+it('lends the project menu this owner’s existing export command and withdraws it on disposal', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const menu = createModelingMenuTargets()
+  const owner = await openMachineModelingOwner(
+    view.behavior,
+    view.scene,
+    { ...view.deps, registerMenuTarget: menu.register },
+    view.invalidated
+  )
+  assert(!(owner instanceof Error))
+  try {
+    const target = menu.targets.peek()[0]
+    const command = target.commands
+      .peek()
+      .find((command) => command.name === 'Export')
+    assert(command)
+    target.select(command)
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(owner.actor)
+    await owner.dispose()
+    expect(menu.targets.peek()).toEqual([])
+    target.select(command)
+    expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
+      true
+    )
+  } finally {
+    await owner.dispose()
+    await view.dispose()
+  }
+})
+
+it('keeps model export available in a read-only project without enabling editing commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  view.view.editor.readOnly.value = true
+  const menu = createModelingMenuTargets()
+  const host = createMachineModelingHost(() => view.behavior, {
+    ...view.deps,
+    registerMenuTarget: menu.register,
+  })
+  try {
+    await vi.waitFor(() => expect(menu.targets.peek()).toHaveLength(1))
+    const owner = host.owner.peek()
+    assert(owner)
+    const target = menu.targets.peek()[0]
+    const command = target.commands
+      .peek()
+      .find((command) => command.name === 'Export')
+    assert(command)
+    expect(command.disabled).toBe(false)
+    expect(
+      owner.commandDefinitions
+        .peek()
+        .filter((command) => !command.disabled)
+        .map((command) => command.name)
+    ).toEqual(['Export'])
+    const exported = vi
+      .spyOn(owner.rust, 'export')
+      .mockResolvedValue([
+        { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+    target.select(command)
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(owner.actor)
+    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
+    await vi.waitFor(() => expect(exported).toHaveBeenCalled())
+    owner.model.updateCodeEditor('disallowed edit')
+    expect(view.view.editor.contents.peek()).toContain('answer = 42')
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
+it('retires an active interaction when editing becomes read-only and reopens only export commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const editingOwner = host.owner.peek()
+    assert(editingOwner)
+    editingOwner.actor.send({ type: 'Enter sketch' })
+    await vi.waitFor(() =>
+      expect(
+        editingOwner.modelingSnapshot.peek().matches('Sketch no face')
+      ).toBe(true)
+    )
+    view.view.editor.readOnly.value = true
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(editingOwner)
+    })
+    const exportOwner = host.owner.peek()
+    assert(exportOwner)
+    expect(editingOwner.actor.getSnapshot().status).toBe('stopped')
+    expect(exportOwner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    expect(
+      exportOwner.commandDefinitions
+        .peek()
+        .filter((command) => !command.disabled)
+        .map((command) => command.name)
+    ).toEqual(['Export'])
+    view.view.editor.readOnly.value = false
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(exportOwner)
+    })
+    expect(
+      host.owner
+        .peek()
+        ?.commandDefinitions.peek()
+        .find((command) => command.name === 'Extrude')?.disabled
+    ).toBe(false)
+  } finally {
+    await host.dispose()
     await view.dispose()
   }
 })

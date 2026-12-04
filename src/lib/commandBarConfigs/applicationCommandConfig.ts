@@ -1,3 +1,5 @@
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createAddFileToProjectCommand } from '@src/lib/commandBarConfigs/addFileToProject'
 import { getFileRoute } from '@src/lib/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
@@ -144,15 +146,12 @@ export function createApplicationCommands({
   const defaultCreateProjectLibraryId = () =>
     createProjectLibraryOptions()[0]?.value ?? ''
 
-  const addKCLFileToProject: Command = {
-    scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-    name: 'add-kcl-file-to-project',
-    displayName: 'Add file to project',
-    description:
-      'Add KCL file, Zoo sample, or 3D model to new or existing project.',
-    needsReview: false,
-    icon: 'importFile',
-    groupId: 'application',
+  // The new shell registers session-bound imports and archives. Do not offer
+  // these legacy current-project commands alongside them in its palette.
+  const usesProjectSession = () =>
+    !!app.registry.optional(projectSessionService)?.currentSession.value
+  const addKCLFileToProject = createAddFileToProjectCommand({
+    isAvailable: () => !usesProjectSession(),
     async onSubmit(data) {
       if (data) {
         const error = "The command couldn't be submitted, check the arguments."
@@ -215,115 +214,20 @@ export function createApplicationCommands({
         }
       }
     },
-    args: {
-      source: {
-        inputType: 'options',
-        required: true,
-        skip: true,
-        options() {
-          return [
-            {
-              value: 'local',
-              name: 'Local Drive',
-              isCurrent: false,
-            },
-            {
-              value: 'kcl-samples',
-              name: 'KCL Samples',
-              isCurrent: true,
-            },
-          ]
-        },
-      },
-      sample: {
-        inputType: 'options',
-        required: (commandContext) =>
-          !['local'].includes(
-            commandContext.argumentsToSubmit.source as string
-          ),
-        hidden: (commandContext) =>
-          ['local'].includes(commandContext.argumentsToSubmit.source as string),
-        valueSummary(value) {
-          const MAX_LENGTH = 12
-          if (typeof value === 'string') {
-            return value.length > MAX_LENGTH
-              ? `${value.substring(0, MAX_LENGTH)}...`
-              : value
-          }
-          return value
-        },
-        options: () => {
-          const samples = everyKclSample
-          return samples.map((sample) => {
-            return {
-              value: sample.pathFromProjectDirectoryToFirstFile,
-              name: sample.title,
-            }
-          })
-        },
-      },
-      method: {
-        inputType: 'options',
-        required: true,
-        skip: true,
-        defaultValue: 'existingProject',
-        options: window.electron
+    currentProjectName: () => app.project?.name,
+    projectOptions: () => {
+      const folders = app.projectOperations.projects.value
+      const current = app.project?.projectIORefSignal.value
+      return getProjectDirectoryOptions(
+        current
           ? [
-              { name: 'New project', value: 'newProject', isCurrent: true },
-              { name: 'Existing project', value: 'existingProject' },
+              current,
+              ...folders.filter((folder) => folder.name !== current.name),
             ]
-          : [{ name: 'Existing project', value: 'existingProject' }],
-        valueSummary(value) {
-          return value === 'newProject' ? 'New project' : 'Existing project'
-        },
-      },
-      projectName: {
-        inputType: 'options',
-        required: (commandsContext) =>
-          commandsContext.argumentsToSubmit.method === 'existingProject',
-        skip: true,
-        defaultValue: () => app.project?.name,
-        options: (_, _context) => {
-          const folders = app.projectOperations.projects.value
-          const current = app.project?.projectIORefSignal.value
-          return getProjectDirectoryOptions(
-            current
-              ? [
-                  current,
-                  ...folders.filter((folder) => folder.name !== current.name),
-                ]
-              : folders
-          )
-        },
-      },
-      newProjectName: {
-        inputType: 'string',
-        required: (commandsContext) =>
-          commandsContext.argumentsToSubmit.method === 'newProject',
-        skip: true,
-      },
-      files: {
-        inputType: 'path',
-        skip: true,
-        hidden: false,
-        valueSummary: (value) => {
-          if (value instanceof File) {
-            return value.name
-          }
-          if (typeof value === 'string') {
-            return fsZds.basename(value)
-          }
-          if (isArray(value) && typeof value[0] === 'string') {
-            return fsZds.basename(value[0])
-          }
-          return value
-        },
-        required: (commandContext) =>
-          ['local'].includes(commandContext.argumentsToSubmit.source as string),
-        filters: [],
-      },
+          : folders
+      )
     },
-  }
+  })
 
   const createASample: Command = {
     scopes: [HOME_COMMAND_SCOPE],
@@ -616,6 +520,12 @@ export function createApplicationCommands({
 
   const exportProjectZipCommand: Command = {
     ...EXPORT_PROJECT_ARCHIVE_COMMAND,
+    get disabled() {
+      return usesProjectSession()
+    },
+    get hideFromSearch() {
+      return usesProjectSession()
+    },
     scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
     displayName: EXPORT_PROJECT_ARCHIVE_LABEL,
     description: 'Save the entire project as a ZIP archive.',
