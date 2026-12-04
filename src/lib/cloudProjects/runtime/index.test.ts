@@ -18,6 +18,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
   updateRemoteProjectLibrary: vi.fn(),
+  transferRemoteProjectToOrganization: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1264,6 +1265,38 @@ describe.each([
     await fs.withProject('one', async ({ remote }) => {
       expect(remote.library_id).toBe('target')
     })
+  })
+
+  it('keeps an opened project attached after transferring its ownership', async () => {
+    const { fs } = setup()
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      library_id: 'personal-library',
+    })
+    const transferred = {
+      ...remote,
+      metadata_revision: 'after-transfer',
+      access: {
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: true,
+        scope: 'organization' as const,
+        organization_id: 'org',
+      },
+    }
+    vi.mocked(api.transferRemoteProjectToOrganization).mockResolvedValue(
+      transferred
+    )
+
+    await fs.openProject('one')
+    await expect(fs.transferProjectToOrganization('one')).resolves.toBe(
+      transferred
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBeUndefined()
+      expect(remote.access).toEqual(transferred.access)
+    })
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

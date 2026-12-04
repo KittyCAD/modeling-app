@@ -22,6 +22,8 @@ import {
   canMoveCloudProject,
   createCloudProjectLibraryChangeCommand,
   getCloudProjectMoveDestinations,
+  UNASSIGNED_ORG_LIBRARY_ID,
+  UNASSIGNED_ORG_LIBRARY_TITLE,
 } from '@src/lib/cloudProjects/projectLibraryChange'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
@@ -31,6 +33,7 @@ import {
   createRemoteProjectLibrary,
   deleteRemoteProjectLibrary,
 } from '@src/lib/cloudProjects/runtime/api'
+import type { RemoteProject } from '@src/lib/cloudProjects/runtime/types'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   PROJECT_ENTRYPOINT,
@@ -44,6 +47,7 @@ import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   getDefaultCloudProjectLibrarySetting,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
@@ -106,19 +110,43 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
+    const pathname = computed(() => router.value?.location.value.pathname)
+    const organization = computed(() => auth.value?.organization.current.value)
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
       ...getDefaultCloudProjectLibrarySetting(),
       id: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     }
-    const libraries = computed(() => [
-      personalCloudLibrary,
-      ...apiProjectLibraries(remoteLibraries.value),
-    ])
-    const organization = computed(() => auth.value?.organization.current.value)
+    const libraries = computed(() => {
+      const available: ProjectLibrary[] = [
+        personalCloudLibrary,
+        ...apiProjectLibraries(remoteLibraries.value),
+      ]
+      if (!auth.value?.isLoggedIn.value) return available
+      const unassigned =
+        cloudProjectsInputs.cloudStorageService.current.value?.projects.value.find(
+          (project) =>
+            !project.library_id && project.access?.scope === 'organization'
+        )
+      const organizationId =
+        unassigned?.access?.organization_id ?? organization.value?.id
+      if (
+        unassigned ||
+        (organizationId &&
+          pathname.value === `${PATHS.LIBRARY}/${UNASSIGNED_ORG_LIBRARY_ID}`)
+      ) {
+        available.push({
+          id: UNASSIGNED_ORG_LIBRARY_ID,
+          title: UNASSIGNED_ORG_LIBRARY_TITLE,
+          type: CLOUD_PROJECT_LIBRARY_TYPE,
+          path: 'zoo://project-libraries/unassigned',
+          organizationId,
+        })
+      }
+      return available
+    })
     const refreshCatalog = signal(0)
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
-    const pathname = computed(() => router.value?.location.value.pathname)
     const settledAccount = signal<
       | {
           id: string | undefined
@@ -137,6 +165,60 @@ export default defineFactory({
     const moveDestinations = computed(() =>
       getCloudProjectMoveDestinations(libraries.value)
     )
+    const moveProject = async (
+      id: string,
+      libraryId: string | undefined,
+      revision: string,
+      transferOrganizationId?: string
+    ) => {
+      const storage = cloud()
+      if (!transferOrganizationId) {
+        await storage.changeProjectLibrary(id, libraryId, revision)
+        await storage.listProjects().catch(reportRejection)
+        return
+      }
+
+      if (!libraryId || organization.peek()?.id !== transferOrganizationId)
+        return Promise.reject(
+          new Error(
+            'Switch to the destination organization before moving this project.'
+          )
+        )
+      const accountId = auth.peek()?.user.peek()?.id
+      let transferred: RemoteProject | undefined
+      try {
+        transferred = await storage.transferProjectToOrganization(id)
+        const sameOrganization =
+          auth.peek()?.user.peek()?.id === accountId &&
+          organization.peek()?.id === transferOrganizationId &&
+          transferred.access?.organization_id === transferOrganizationId
+        await (sameOrganization && transferred.metadata_revision
+          ? storage.changeProjectLibrary(
+              id,
+              libraryId,
+              transferred.metadata_revision
+            )
+          : Promise.reject(
+              new Error(
+                'The organization or project details changed before the library could be assigned.'
+              )
+            ))
+      } catch (cause) {
+        if (!transferred) return Promise.reject(cause)
+        const location = transferred.library_id
+          ? 'its current library'
+          : UNASSIGNED_ORG_LIBRARY_TITLE
+        const detail = cause instanceof Error ? ` ${cause.message}` : ''
+        return Promise.reject(
+          new Error(
+            `Project ownership transferred. Find it in ${location} and use Move project to retry the library assignment.${detail}`,
+            { cause }
+          )
+        )
+      } finally {
+        await storage.listProjects().catch(reportRejection)
+      }
+    }
     const openChangeLibrary = (id: string) => {
       const commands = commandsInputs.commandSystemService.current.value
       if (commands)
@@ -150,41 +232,38 @@ export default defineFactory({
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
       const destinations = moveDestinations.value
-      return cloud()
-        .projects.value.filter(
-          (project) =>
-            project.library_id || project.access?.scope !== 'organization'
-        )
-        .map((project) => ({
-          id: `cloud:${project.id}`,
-          source: 'remote',
-          status: 'cloud-only',
-          name: project.id,
-          title: project.title ?? 'Untitled',
-          remoteProjectId: project.id,
-          projectPath: fsZds.join(cloud().root, project.id),
-          watchThumbnail: () => cloud().watchThumbnail(project.id),
-          changeLibrary: canMoveCloudProject(project, destinations)
-            ? () => openChangeLibrary(project.id)
-            : undefined,
-          thumbnail: thumbnails.has(project.id)
-            ? {
-                type: 'remote',
-                url: thumbnails.get(project.id)!,
-              }
-            : undefined,
-          libraryIds: [
-            project.library_id
-              ? apiProjectLibraryId(project.library_id)
+      return cloud().projects.value.map((project) => ({
+        id: `cloud:${project.id}`,
+        source: 'remote',
+        status: 'cloud-only',
+        name: project.id,
+        title: project.title ?? 'Untitled',
+        remoteProjectId: project.id,
+        projectPath: fsZds.join(cloud().root, project.id),
+        watchThumbnail: () => cloud().watchThumbnail(project.id),
+        changeLibrary: canMoveCloudProject(project, destinations)
+          ? () => openChangeLibrary(project.id)
+          : undefined,
+        thumbnail: thumbnails.has(project.id)
+          ? {
+              type: 'remote',
+              url: thumbnails.get(project.id)!,
+            }
+          : undefined,
+        libraryIds: [
+          project.library_id
+            ? apiProjectLibraryId(project.library_id)
+            : project.access?.scope === 'organization'
+              ? UNASSIGNED_ORG_LIBRARY_ID
               : PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
-          ],
-          readWriteAccess: project.access?.can_edit ?? true,
-          deleteRemoteOnDelete: true,
-          modified:
-            typeof project.updated_at === 'string'
-              ? Date.parse(project.updated_at)
-              : undefined,
-        }))
+        ],
+        readWriteAccess: project.access?.can_edit ?? true,
+        deleteRemoteOnDelete: true,
+        modified:
+          typeof project.updated_at === 'string'
+            ? Date.parse(project.updated_at)
+            : undefined,
+      }))
     })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)
@@ -219,6 +298,8 @@ export default defineFactory({
         isDesktop ? undefined : [getDefaultCloudProjectLibrarySetting()],
     } satisfies InputOf<typeof projectLibrarySettingDefaultPoliciesFacet>
     const canCreateCloudLibraries = () => auth.value?.isLoggedIn.value === true
+    const canAddProjectsToLibrary = (library: ProjectLibrary) =>
+      !library.hiddenByDefault && library.id !== UNASSIGNED_ORG_LIBRARY_ID
     const _projectLibraryTypesContribution: InputOf<
       typeof projectLibraryTypesFacet
     > = {
@@ -254,7 +335,7 @@ export default defineFactory({
           },
         },
         createProject: {
-          isAvailable: ({ library }) => !library.hiddenByDefault,
+          isAvailable: ({ library }) => canAddProjectsToLibrary(library),
           run: async ({
             library,
             requestedProjectTitle,
@@ -345,7 +426,7 @@ export default defineFactory({
           },
         },
         cloneProjectTo: {
-          isAvailable: ({ library }) => !library.hiddenByDefault,
+          isAvailable: ({ library }) => canAddProjectsToLibrary(library),
           run: async ({ library, source, project, requestedProjectTitle }) => {
             const archive =
               source.files ??
@@ -539,11 +620,7 @@ export default defineFactory({
                 ? cloud().projects.value
                 : [],
               destinations: moveDestinations.value,
-              changeLibrary: async (id, libraryId, revision) => {
-                const storage = cloud()
-                await storage.changeProjectLibrary(id, libraryId, revision)
-                await storage.listProjects().catch(reportRejection)
-              },
+              changeLibrary: moveProject,
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
