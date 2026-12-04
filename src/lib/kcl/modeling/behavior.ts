@@ -1,5 +1,6 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
+import type { EditorView } from '@codemirror/view'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -16,6 +17,7 @@ export interface ModelingSourceLocation {
   range: SourceRange
   source: string
   isCurrent: () => boolean
+  apply?: (view: EditorView) => void
 }
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */

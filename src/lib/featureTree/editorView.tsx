@@ -1,3 +1,6 @@
+import { featureTreeParseNotice } from '@src/lib/featureTree/modelingDiagnostics'
+import { ParseFailureNotice } from '@src/lib/featureTree/ParseFailureNotice'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense, type ComponentType } from 'react'
@@ -9,6 +12,7 @@ const ReferenceTree = lazy(() => import('@src/lib/featureTree/ReferenceTree'))
 
 export interface ModelingFeatureTreeSurface {
   execution: ModelingFeatureTreeExecution
+  revealSource?: (location: ModelingSourceLocation) => Promise<void>
   tree: ReadonlySignal<
     ComponentType<{ execution: ModelingFeatureTreeExecution }> | undefined
   >
@@ -35,13 +39,16 @@ export function FeatureTreeEditorView({
     )
 
   const state = surface?.execution.value
-  const operations = state?.displayed?.result.operations
+  const operations = state?.operations
+  const parse =
+    surface && featureTreeParseNotice(surface.execution, surface.revealSource)
   return (
     <section
       aria-label="Feature Tree"
       className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
     >
-      {state?.error && (
+      {parse && <ParseFailureNotice {...parse} />}
+      {state?.error && !parse && (
         <p role="status" className="mb-2 text-sm">
           {state.error.message}
         </p>
