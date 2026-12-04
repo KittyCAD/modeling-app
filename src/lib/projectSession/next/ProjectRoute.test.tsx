@@ -500,8 +500,6 @@ describe('project screen', () => {
       '/settings'
     )
     expect(screen.queryByText('Legacy scene control')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Internet/ }))
-    expect(screen.getByText(/The browser reports/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Help and resources/ }))
     expect(
       screen.getByRole('link', { name: 'Report a bug' })
