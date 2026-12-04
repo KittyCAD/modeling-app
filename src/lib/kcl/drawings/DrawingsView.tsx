@@ -92,41 +92,46 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
   const height = sheet.height.value * pixelsPerUnit(sheet.height.unit)
   const viewport = useRef<HTMLDivElement>(null)
   const transform = useRef<ReactZoomPanPinchRef>(null)
+  const [fitScale, setFitScale] = useState(1)
+  const measureFitScale = useCallback(() => {
+    const el = viewport.current
+    if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
+    return Math.min(
+      1,
+      Math.max(el.clientWidth - 64, el.clientWidth / 2) / width,
+      Math.max(el.clientHeight - 64, el.clientHeight / 2) / height
+    )
+  }, [width, height])
   const fitSheet = useCallback(
     (duration = 200) => {
-      const el = viewport.current
-      if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
-      const scale = Math.max(
-        0.1,
-        Math.min(
-          1,
-          (el.clientWidth - 64) / width,
-          (el.clientHeight - 64) / height
-        )
-      )
+      const scale = measureFitScale()
+      if (scale === undefined) return
       transform.current?.centerView(scale, duration).catch(reportRejection)
     },
-    [width, height]
+    [measureFitScale]
   )
 
   useEffect(() => {
     const el = viewport.current
     if (!el) return
-    // Hidden executor panels have no size. Fit once when the view first becomes visible.
+    let fitted = false
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth === 0 || el.clientHeight === 0) return
+      const scale = measureFitScale()
+      if (scale === undefined) return
+      setFitScale(scale)
+      if (fitted) return
+      fitted = true
       fitSheet(0)
-      observer.disconnect()
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fitSheet])
+  }, [fitSheet, measureFitScale])
 
   return (
     <div ref={viewport} className={styles.viewport} aria-label="Drawing canvas">
       <TransformWrapper
         ref={transform}
-        minScale={0.1}
+        minScale={Math.min(0.1, fitScale / 2)}
         maxScale={4}
         limitToBounds={false}
         centerZoomedOut={false}
