@@ -35,7 +35,6 @@ import {
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
 import { Themes } from '@src/lib/theme'
 import { SKETCH_SOLVE_ORIGIN_SPRITE } from '@src/machines/sketchSolve/originSprite'
 import {
@@ -662,76 +661,6 @@ it('retires the old machine before external re-execution and creates a new owner
     await host.dispose()
     await first.dispose()
     await second.dispose()
-  }
-})
-
-it('restores a parked selection to the replayed geometry IDs', async () => {
-  const code = `@settings(kclVersion = 3.0)
-profile = sketch(on = XY) {
-  circle(center = [0, 0], start = [10, 0])
-}`
-  const original = await openMachineTestView('local', code)
-  const replacement = await openMachineTestView('local', code)
-  await original.owner.dispose()
-  await replacement.owner.dispose()
-  let parked = false
-  const host = createMachineModelingHost(
-    () => ({ ...original.behavior, isSceneParked: () => parked }),
-    original.deps
-  )
-  try {
-    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
-    const owner = host.owner.peek()!
-    const sources = original.native.sources.peek()
-    assert(sources)
-    await replacement.native.execute(sources)
-    const graph = original.native.state.peek().artifactGraph
-    const segment = [...graph.values()].find(({ type }) => type === 'segment')
-    assert(segment)
-    const codeRef = getCodeRefsByArtifactId(segment.id, graph)?.[0]
-    assert(codeRef)
-    const replacementState = replacement.native.state.peek()
-    const replacementGraph = new Map(replacementState.artifactGraph)
-    const replacementSegment = [...replacementGraph.values()].find(
-      ({ type }) => type === 'segment'
-    )
-    assert(replacementSegment)
-    const replayed = {
-      ...replacementSegment,
-      id: '7738ac3a-a658-4e20-887b-de64645d02f9',
-    }
-    replacementGraph.delete(replacementSegment.id)
-    replacementGraph.set(replayed.id, replayed)
-    replacement.native.state.value = {
-      ...replacementState,
-      artifactGraph: replacementGraph,
-    }
-    owner.actor.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: {
-          otherSelections: [],
-          graphSelections: [{ artifact: segment, codeRef }],
-        },
-      },
-    })
-    parked = true
-    original.view.context.session.resource.value = undefined
-    expect(host.owner.peek()).toBeUndefined()
-    parked = false
-    original.view.context.session.resource.value = replacement.scene
-    await vi.waitFor(() => {
-      const selected = host.owner.peek()?.actor.getSnapshot().context
-        .selectionRanges.graphSelections
-      expect(selected?.map(({ artifact }) => artifact?.id)).toEqual([
-        replayed.id,
-      ])
-    })
-  } finally {
-    await host.dispose()
-    await original.dispose()
-    await replacement.dispose()
   }
 })
 

@@ -67,7 +67,6 @@ export function modelingTestContext(
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
-    isParked: () => false,
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(

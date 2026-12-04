@@ -32,6 +32,7 @@ import {
 } from '@src/lib/kcl/scene/scenePresentation'
 import {
   connectScene,
+  type SceneConnection,
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -40,10 +41,6 @@ import { isRecord } from '@src/lib/utils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type {
-  SceneConnectionPolicy,
-  SceneTransportLease,
-} from '@src/lib/kcl/scene/connectionHandoff'
 
 /**
  * Resources created by `openKclScene` for one connection attempt. `KclSession`
@@ -81,7 +78,7 @@ export interface KclSceneResource {
   resume: () => void
   /** Apply changed camera/appearance values; execution declarations and local React props have separate consumers. */
   applySettings: () => Promise<void>
-  dispose: (keepConnection?: boolean) => Promise<void>
+  dispose: () => Promise<void>
 }
 
 /** Build the connection, native runtime, and `SceneInfra`; return an `Error` and dispose partial startup resources on failure. */
@@ -96,7 +93,6 @@ export async function openKclScene({
   signal,
   onDisconnect,
   kclVersion,
-  connectionPolicy,
 }: {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
@@ -108,10 +104,10 @@ export async function openKclScene({
   presentation: ScenePresentation
   signal: AbortSignal
   onDisconnect: (error: Error) => void
-  connectionPolicy?: SceneConnectionPolicy
 }): Promise<KclSceneResource | Error> {
-  let lease: SceneTransportLease | undefined
-  let health: ReturnType<typeof observeEngineHealth> | undefined
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const health = observeEngineHealth(manager)
+  let connection: SceneConnection | undefined
   let runtime: KclRuntime | undefined
   let infra: SceneInfra | undefined
   let viewport: SceneViewport | undefined
@@ -123,13 +119,13 @@ export async function openKclScene({
   const element = createSceneElement()
   // Startup assigns each resource as it is acquired. This also disposes a
   // partially opened scene, while concurrent callers await the same cleanup.
-  const dispose = (keepConnection = false) => {
+  const dispose = () => {
     if (disposing) return disposing
     disposed = true
-    health?.dispose()
+    health.dispose()
     connectionWatch?.dispose()
     stopUnits?.()
-    const cleanup = (async () => {
+    disposing = (async () => {
       try {
         // Machine retirement can still exit a sketch, move its camera, and send
         // engine commands. Keep those borrowed resources alive until the runtime
@@ -141,69 +137,33 @@ export async function openKclScene({
         infra?.localRenderer?.dispose()
         if (infra) infra.localRenderer = null
         infra?.dispose()
+        connection?.dispose()
+        if (manager.started)
+          manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
         element.remove()
       }
     })()
-    disposing = lease?.release(cleanup, keepConnection) ?? cleanup
     return disposing
   }
 
   try {
-    const open = async (
-      lifetime: AbortSignal
-    ): Promise<SceneTransportLease | Error> => {
-      const manager = new ConnectionManager({ settingsActor: settings.actor })
-      const connection = await connectScene({
-        manager,
-        token: token ?? '',
-        size: getDimensions(size.width, size.height),
-        presentation,
-        signal: lifetime,
-        kclVersion,
-        timeoutMs: 30_000,
-      })
-      if (isErr(connection)) {
-        if (manager.started)
-          manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
-        return new SceneDisconnected(
-          connection.message,
-          !manager.lastConnectionError?.terminal
-        )
-      }
-      return {
-        manager,
-        connection,
-        release: (cleanup) =>
-          cleanup.finally(() => {
-            connection.dispose()
-            if (manager.started)
-              manager.tearDown({
-                route: 'service-disposed',
-                initiatedBy: 'client',
-              })
-          }),
-      }
-    }
-    const transport = connectionPolicy
-      ? await connectionPolicy.acquire({
-          signal,
-          token,
-          kclVersion,
-          presentation,
-          open,
-        })
-      : await open(signal)
-    if (isErr(transport)) {
+    const connected = await connectScene({
+      manager,
+      token: token ?? '',
+      size: getDimensions(size.width, size.height),
+      presentation,
+      signal,
+      kclVersion,
+      timeoutMs: 30_000,
+    })
+    if (isErr(connected)) {
       await dispose()
-      return transport
+      return new SceneDisconnected(
+        connected.message,
+        !manager.lastConnectionError?.terminal
+      )
     }
-    const { manager, connection: connected } = transport
-    lease = transport
-    if (signal.aborted) {
-      await dispose()
-      return new Error('The KCL scene closed')
-    }
-    health = observeEngineHealth(manager)
+    connection = connected
     connectionWatch = watchConnection(
       manager,
       () => disposed || signal.aborted,
@@ -256,12 +216,9 @@ export async function openKclScene({
       localHost: view.localHost,
       selection: selectionBinding.selection,
       commands: {
-        sendSceneCommand: (command, forceWebsocket) =>
-          disposed || signal.aborted
-            ? Promise.reject(new Error('The KCL scene closed'))
-            : connected.send(command, forceWebsocket),
+        sendSceneCommand: connected.send,
         get pendingCommands() {
-          return disposed || signal.aborted ? {} : manager.pendingCommands
+          return manager.pendingCommands
         },
       },
       captureScreenshot: () =>
@@ -463,8 +420,7 @@ export async function openKclGeometryExecution({
 export type OpenKclScene<T = KclSceneResource> = (
   size: { width: number; height: number },
   signal: AbortSignal,
-  onDisconnect: (error: Error) => void,
-  connectionPolicy?: SceneConnectionPolicy
+  onDisconnect: (error: Error) => void
 ) => Promise<T | Error>
 
 /** Machine hosts require the scene's native command and interaction dependencies. */

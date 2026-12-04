@@ -217,7 +217,7 @@ export const kclEditorsExtension = factory({
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
       const session = createKclSession(
-        async (size, signal, onDisconnect, connectionPolicy) => {
+        async (size, signal, onDisconnect) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
           const version = await readKclVersion(
@@ -237,7 +237,6 @@ export const kclEditorsExtension = factory({
             kclVersion: isErr(version) ? undefined : version,
             size,
             signal,
-            connectionPolicy,
             onDisconnect: (error) => {
               if (
                 !(
@@ -367,7 +366,6 @@ export const kclEditorsExtension = factory({
           editor,
           instance,
           scene: session.resource,
-          isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
           get wasm() {

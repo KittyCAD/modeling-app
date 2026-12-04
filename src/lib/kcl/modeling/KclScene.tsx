@@ -4,22 +4,20 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useContext, useEffect, useRef, Suspense } from 'react'
-import { SceneConnectionPolicyContext } from '@src/lib/kcl/modeling/SceneConnectionPolicyContext'
+import { useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
 /**
  * Renders one Modeling view using the session supplied by its mode context.
- * The session owns the native runtime. The layout can supply a policy that
- * lends its engine connection to the next Modeling view on detach.
+ * The effect's cleanup detaches presentation through `session.attach`; the mode
+ * context owns the connection and native runtime independently of sibling views.
  */
 export function KclScene({ context }: { context: ModelingViewContext }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const { session, attachCameraViewport } = context
-  const connectionPolicy = useContext(SceneConnectionPolicyContext)
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const docked = context.docked?.value
@@ -27,9 +25,8 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   useEffect(() => {
-    if (container.current)
-      return session.attach(container.current, connectionPolicy)
-  }, [session, connectionPolicy])
+    if (container.current) return session.attach(container.current)
+  }, [session])
   useEffect(() => {
     if (viewport.current)
       return attachCameraViewport(

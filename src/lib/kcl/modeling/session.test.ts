@@ -7,7 +7,6 @@ import type {
   OpenKclScene,
 } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
-import type { SceneConnectionPolicy } from '@src/lib/kcl/scene/connectionHandoff'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createTestKclRuntime,
@@ -70,34 +69,6 @@ it('disposes the scene only once when cleanup repeats', async () => {
     session.dispose()
     session.dispose()
     expect(resource.dispose).toHaveBeenCalledOnce()
-  } finally {
-    session.dispose()
-  }
-})
-
-it('rebuilds a detached view with its own camera when the layout shares the transport', async () => {
-  const policy: SceneConnectionPolicy = { acquire: vi.fn() }
-  const original = scene()
-  const reopened = scene()
-  const replay = vi.fn()
-  const open = vi
-    .fn<OpenKclScene>()
-    .mockResolvedValueOnce(original)
-    .mockResolvedValueOnce(reopened)
-  const session = createKclSession(open, replay)
-  const detach = session.attach(container(), policy)
-  try {
-    await session.execute(snapshot, runSignal())
-    const camera = original.snapshotCamera()
-    detach()
-    expect(session.resource.peek()).toBeUndefined()
-    expect(original.dispose).toHaveBeenCalledWith(true)
-
-    session.attach(container(), policy)
-    expect(replay).toHaveBeenCalledOnce()
-    await session.execute(snapshot, runSignal())
-    expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
-    expect(reopened.frameModel).not.toHaveBeenCalled()
   } finally {
     session.dispose()
   }
