@@ -12,6 +12,7 @@ use kcl_api::ObjectKind;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
 pub use kittycad_modeling_cmds::KclVersion;
+use kittycad_modeling_cmds::ModelingCmd;
 use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
@@ -46,6 +47,7 @@ use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::cad_op::Operation;
+use crate::execution::gdt_transforms::GdtTransforms;
 use crate::execution::id_generator::IdGenerator;
 #[cfg(test)]
 use crate::execution::memory::MemoryBackendKind;
@@ -119,6 +121,8 @@ pub(super) struct GlobalState {
     pub(super) named_views: Option<ResolvedViewBatch>,
     /// Artifacts for only the root module.
     pub root_module_artifacts: ModuleArtifactState,
+    /// Transforms GD&T annotations follow after they are created.
+    pub(super) gdt_transforms: GdtTransforms,
     /// The segments that were edited that triggered this execution.
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
@@ -838,7 +842,7 @@ impl ExecState {
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
             operations,
-            artifact_graph: self.global.artifacts.graph,
+            artifact_graph: self.global.gdt_transforms.apply_to_graph(self.global.artifacts.graph),
             named_views: self.global.named_views,
             scene_objects: self.global.root_module_artifacts.scene_objects,
             source_range_to_object: self.global.root_module_artifacts.source_range_to_object,
@@ -1205,7 +1209,15 @@ impl ExecState {
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
+        if let ModelingCmd::SetObjectTransform(transform) = &command.command {
+            self.global.gdt_transforms.apply(transform);
+        }
         self.mod_local.artifacts.unprocessed_commands.push(command);
+    }
+
+    /// The engine moves a GD&T annotation with the object that owns its target.
+    pub(crate) fn add_gdt_annotation_owner(&mut self, annotation_id: Uuid, owner_id: Uuid) {
+        self.global.gdt_transforms.add_annotation(annotation_id, owner_id);
     }
 
     pub(super) fn next_module_id(&self) -> ModuleId {
@@ -1746,6 +1758,7 @@ impl GlobalState {
             artifacts: Default::default(),
             named_views: None,
             root_module_artifacts: Default::default(),
+            gdt_transforms: Default::default(),
             mod_loader: Default::default(),
             issues: Default::default(),
             deprecation_version_override: None,

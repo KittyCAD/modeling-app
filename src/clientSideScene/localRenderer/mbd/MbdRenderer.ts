@@ -75,6 +75,10 @@ type DrawnAnnotation = {
   // The attachment point and the frame plane's normal, in glTF world space.
   anchor: Vector3
   normal: Vector3
+  // Scaling the annotation's solid also scales its frame plane's axes. Only
+  // their lengths are kept: a nonuniform scale at an angle to the frame skews
+  // it in the engine, but not here.
+  axisScale: Vector3
   layers: DepthLayer[]
 }
 
@@ -154,7 +158,8 @@ export class MbdRenderer {
   updateView(camera: Camera) {
     const viewNormal = new Vector3()
     const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld)
-    for (const { object, anchor, normal, layers } of this.annotations) {
+    for (const { object, anchor, normal, axisScale, layers } of this
+      .annotations) {
       viewNormal.copy(normal).transformDirection(camera.matrixWorldInverse)
       object.visible = Math.abs(viewNormal.z) >= MIN_VIEW_NORMAL_Z
       const sceneScale = engineSceneScale(anchor.distanceTo(eye) / MM_TO_M)
@@ -165,7 +170,7 @@ export class MbdRenderer {
           camera,
           layer.depthBias * sceneScale * MM_TO_M
         )
-        layer.object.scale.setScalar(MM_TO_M * scale)
+        layer.object.scale.copy(axisScale).multiplyScalar(MM_TO_M * scale)
       }
     }
   }
@@ -207,8 +212,11 @@ export class MbdRenderer {
     if (!placed || !anchor) {
       return
     }
-    const xAxis = gltfDirection(definition.plane.xAxis)
-    const yAxis = gltfDirection(definition.plane.yAxis)
+    const xAxis = gltfVector(definition.plane.xAxis)
+    const yAxis = gltfVector(definition.plane.yAxis)
+    const axisScale = new Vector3(xAxis.length(), yAxis.length(), 1)
+    xAxis.normalize()
+    yAxis.normalize()
     const normal = new Vector3().crossVectors(xAxis, yAxis).normalize()
     const layers = new Map<number, Group>()
     for (const line of placed.layout.lines) {
@@ -226,7 +234,7 @@ export class MbdRenderer {
     for (const layer of layers.values()) {
       layer.quaternion.setFromRotationMatrix(rotation)
       layer.position.copy(anchor)
-      layer.scale.setScalar(MM_TO_M)
+      layer.scale.copy(axisScale).multiplyScalar(MM_TO_M)
       object.add(layer)
     }
     this.group.add(object)
@@ -234,6 +242,7 @@ export class MbdRenderer {
       object,
       anchor,
       normal,
+      axisScale,
       layers: [...layers].map(([depthBias, layer]) => ({
         object: layer,
         depthBias,
@@ -444,8 +453,8 @@ function pullTowardCamera(
 }
 
 // Engine space is Z up; glTF is Y up.
-function gltfDirection({ x, y, z }: ArtifactPoint3d) {
-  return new Vector3(x, z, -y).normalize()
+function gltfVector({ x, y, z }: ArtifactPoint3d) {
+  return new Vector3(x, z, -y)
 }
 
 // From engine millimeters to glTF meters.

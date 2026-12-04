@@ -39,6 +39,7 @@ use crate::execution::CodeRef;
 use crate::execution::Face;
 use crate::execution::GdtAnnotation;
 use crate::execution::GdtAnnotationArtifact;
+use crate::execution::Geometry;
 use crate::execution::Metadata;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Plane;
@@ -258,6 +259,17 @@ fn add_gdt_annotation_artifact(
         consumed: false,
         definition: Some(Box::new(definition)),
     }));
+}
+
+// The engine moves an annotation with the solid that owns its face, so record
+// that solid for the transforms that follow. Uses the lookup that resolved the
+// face: a tag saved before extrusion still has its sketch's info.
+fn follow_face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier, annotation_id: uuid::Uuid) {
+    if let Ok(info) = args.get_tag_engine_info_check_surface(exec_state, face)
+        && let Geometry::Solid(solid) = &info.geometry
+    {
+        exec_state.add_gdt_annotation_owner(annotation_id, solid.id);
+    }
 }
 
 fn gdt_definition(
@@ -549,6 +561,7 @@ async fn inner_datum(
         )
         .await?;
     add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
+    follow_face_owner(exec_state, args, &face, annotation_id);
     Ok(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -1581,6 +1594,9 @@ async fn inner_annotation(
             &mut annotations,
         )
         .await?;
+        if let Some(annotation) = annotations.last() {
+            follow_face_owner(exec_state, args, face, annotation.id);
+        }
     }
     for edge in &edges {
         match edge {
@@ -1711,6 +1727,9 @@ async fn create_feature_control_annotations(
             &mut annotations,
         )
         .await?;
+        if let Some(annotation) = annotations.last() {
+            follow_face_owner(exec_state, args, face, annotation.id);
+        }
     }
     for edge in &edges {
         match edge {
