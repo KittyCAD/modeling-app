@@ -88,11 +88,6 @@ function createColorSettingsHarness() {
         currentProject: {
           path: '/projects/first',
           name: 'first',
-          metadata: null,
-          children: [],
-          kcl_file_count: 1,
-          directory_count: 0,
-          default_file: '/projects/first/main.kcl',
           readWriteAccess: true,
         },
         commandBarActor,
@@ -457,6 +452,7 @@ describe('settingsMachine', () => {
 
   it('updates the rendering style command when switching renderers', async () => {
     const initialSettings = createSettings()
+    initialSettings.modeling.useLocalRenderer.user = false
     initialSettings.commandBar.includeSettings.user = true
     const wasmInstancePromise = Promise.resolve({} as ModuleType)
     const commandBarActor = createActor(commandBarMachine, {
@@ -593,11 +589,6 @@ describe('settingsMachine', () => {
           currentProject: {
             path: projectPath,
             name: 'bracket',
-            metadata: null,
-            children: [],
-            kcl_file_count: 1,
-            directory_count: 0,
-            default_file: `${projectPath}/main.kcl`,
             readWriteAccess: true,
           },
           defaultProjectLibraries: [],

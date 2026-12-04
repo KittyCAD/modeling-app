@@ -823,7 +823,7 @@ sketch(on = YZ) {
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
@@ -901,7 +901,7 @@ sketch(on = YZ) {
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
@@ -1128,7 +1128,7 @@ sketch(on = YZ) {
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);
@@ -1211,7 +1211,7 @@ import "cylinder.kcl" as cylinder
             crate::modules::ModuleInfo {
                 id: ModuleId::default(),
                 path: crate::modules::ModulePath::Main,
-                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone(), None),
+                repr: crate::modules::ModuleRepr::Kcl(program.ast.clone().into(), None),
             },
         )]);
         let programs = crate::execution::ProgramLookup::new(program.ast, module_infos);

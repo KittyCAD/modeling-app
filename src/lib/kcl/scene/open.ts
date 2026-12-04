@@ -5,6 +5,7 @@ import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect } from '@preact/signals-core'
 import type { CameraViewState } from '@kittycad/lib'
+import { captureViewportScreenshot } from '@src/lib/screenshot'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -42,12 +43,23 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
  * presentation is fixed at creation; a local presentation also supplies a GLB host.
  */
 export interface KclSceneResource {
+  readonly sceneInfra?: SceneInfra
+  readonly machineInput?: {
+    manager: ConnectionManager
+    handoffPicking: ReturnType<typeof createKclSceneSelection>['handoff']
+  }
+
   readonly element: HTMLElement
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
   readonly localHost: LocalRendererHost | undefined
   readonly viewControls?: KclViewControlHost
   readonly selection: SceneSelectionController
+  readonly commands: Pick<
+    ConnectionManager,
+    'sendSceneCommand' | 'pendingCommands'
+  >
+  captureScreenshot: () => string
   readonly preferences: ScenePresentationPreferences
   snapshotCamera: () => CameraViewState
   restoreCamera: (view: CameraViewState) => Promise<void>
@@ -96,25 +108,36 @@ export async function openKclScene({
   let picking: ReturnType<typeof createKclSceneSelection> | undefined
   let stopUnits: (() => void) | undefined
   let disposed = false
+  let disposing: Promise<void> | undefined
   const element = createSceneElement()
-  // Startup assigns each resource as it is acquired. The same disposer handles
-  // partial startup and normal closure; native disposal waits for its work queue.
-  const dispose = async () => {
-    if (disposed) return
+  // Startup assigns each resource as it is acquired. This also disposes a
+  // partially opened scene, while concurrent callers await the same cleanup.
+  const dispose = () => {
+    if (disposing) return disposing
     disposed = true
     connectionWatch?.dispose()
     stopUnits?.()
-    picking?.dispose()
-    viewport?.dispose()
-    infra?.localRenderer?.dispose()
-    if (infra) infra.localRenderer = null
-    infra?.dispose()
-    connection?.dispose()
-    if (manager.started)
-      manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
-    element.remove()
-    await runtime?.dispose()
+    disposing = (async () => {
+      try {
+        // Machine retirement can still exit a sketch, move its camera, and send
+        // engine commands. Keep those borrowed resources alive until the runtime
+        // has retired its editing owner and drained pending native work.
+        await runtime?.dispose()
+      } finally {
+        picking?.dispose()
+        viewport?.dispose()
+        infra?.localRenderer?.dispose()
+        if (infra) infra.localRenderer = null
+        infra?.dispose()
+        connection?.dispose()
+        if (manager.started)
+          manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
+        element.remove()
+      }
+    })()
+    return disposing
   }
+
   try {
     const connected = await connectScene({
       manager,
@@ -177,10 +200,26 @@ export async function openKclScene({
     sceneInfra.animate()
     return {
       element,
+      sceneInfra,
+      machineInput: { manager, handoffPicking: selectionBinding.handoff },
       runtime,
       presentation,
       localHost: view.localHost,
       selection: selectionBinding.selection,
+      commands: {
+        sendSceneCommand: connected.send,
+        get pendingCommands() {
+          return manager.pendingCommands
+        },
+      },
+      captureScreenshot: () =>
+        disposed
+          ? ''
+          : captureViewportScreenshot({
+              canvas: sceneInfra.renderer.domElement,
+              video: view.video,
+              localRenderer: sceneInfra.localRenderer,
+            }),
       preferences,
       viewControls: {
         id: uuidv4(),
@@ -283,8 +322,103 @@ function watchConnection(
   }
 }
 
-export type OpenKclScene = (
+export interface KclGeometryResource {
+  readonly presentation: 'geometry-only'
+  readonly runtime: KclRuntime
+  readonly isConnected: () => boolean
+  readonly dispose: () => Promise<void>
+}
+
+/** Open the native execution resources used by Modeling without allocating a viewport. */
+export async function openKclGeometryExecution({
+  wasm,
+  settings,
+  nativeSettings,
+  token,
+  size,
+  signal,
+  onDisconnect,
+  kclVersion,
+}: {
+  wasm: Promise<ModuleType>
+  settings: SettingsRegistryService
+  nativeSettings: SceneExecutionSettings
+  token: string | undefined
+  size: { width: number; height: number }
+  signal: AbortSignal
+  onDisconnect: (error: Error) => void
+  kclVersion?: KclVersion
+}): Promise<KclGeometryResource | Error> {
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const connection = await connectScene({
+    manager,
+    token: token ?? '',
+    size,
+    presentation: 'local',
+    signal,
+    kclVersion,
+    timeoutMs: 30_000,
+  })
+  if (isErr(connection)) {
+    return new SceneDisconnected(
+      connection.message,
+      !!token && !manager.lastConnectionError?.terminal
+    )
+  }
+  let runtime: KclRuntime | undefined
+  let disposing: Promise<void> | undefined
+  const watch = watchConnection(
+    manager,
+    () => signal.aborted || disposing !== undefined,
+    onDisconnect
+  )
+  const dispose = () => {
+    if (disposing) return disposing
+    watch.dispose()
+    disposing = (async () => {
+      try {
+        await runtime?.dispose()
+      } finally {
+        connection.dispose()
+      }
+    })()
+    return disposing
+  }
+  try {
+    runtime = await createKclRuntime(wasm, manager, () =>
+      nativeSettings.configuration.peek()
+    )
+    if (signal.aborted || !watch.isConnected()) {
+      await dispose()
+      return new SceneDisconnected(
+        'The geometry connection closed while opening'
+      )
+    }
+    return {
+      presentation: 'geometry-only',
+      runtime,
+      isConnected: watch.isConnected,
+      dispose,
+    }
+  } catch (cause) {
+    await dispose()
+    return isErr(cause)
+      ? cause
+      : new Error('Unable to start KCL geometry execution', { cause })
+  }
+}
+
+export type OpenKclScene<T = KclSceneResource> = (
   size: { width: number; height: number },
   signal: AbortSignal,
   onDisconnect: (error: Error) => void
-) => Promise<KclSceneResource | Error>
+) => Promise<T | Error>
+
+/** Machine hosts require the scene's native command and interaction dependencies. */
+export type MachineSceneResource = KclSceneResource &
+  Required<Pick<KclSceneResource, 'sceneInfra' | 'machineInput'>>
+export function hasMachineInput(
+  scene: KclSceneResource
+): scene is MachineSceneResource {
+  return !!scene.sceneInfra && !!scene.machineInput
+}

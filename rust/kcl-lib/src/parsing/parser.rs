@@ -142,6 +142,11 @@ pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseR
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
 
+    #[cfg(feature = "e2e-fault-injection")]
+    if crate::PANIC_ON_NEXT_PARSE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        panic!("E2E fault injection: intentional Rust/Wasm panic during parse");
+    }
+
     // Check token nesting before parsing to fail fast on pathological inputs
     // that could cause stack overflows.
     if let Some(err) = ParseContext::check_max_nesting(&i) {

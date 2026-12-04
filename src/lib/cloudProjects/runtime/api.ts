@@ -1,6 +1,12 @@
 import { validateProjectUpload } from '@src/lib/cloudProjects/runtime/archiveContents'
 import { collectApiPages } from '@src/lib/apiPagination'
-import { ApiError, type Client, projects } from '@kittycad/lib'
+import {
+  ApiError,
+  type Client,
+  projects,
+  type ProjectLibraryResponse,
+  type ProjectLibraryScope,
+} from '@kittycad/lib'
 import { createKCClient } from '@src/lib/kcClient'
 import {
   CloudStorageError,
@@ -41,14 +47,14 @@ export class CloudApiError extends CloudStorageError {
 async function cloudCall<T>(
   config: CloudApiConfig,
   call: (client: Client) => Promise<T>,
-  signal?: AbortSignal
+  requestOptions?: Parameters<typeof createKCClient>[2]
 ): Promise<T> {
   return withCloudFailureContext(
     { stage: 'network', point: 'cloud-api-request' },
     async () => {
       try {
         return await call(
-          createKCClient(config.token, config.baseUrl, { signal })
+          createKCClient(config.token, config.baseUrl, requestOptions)
         )
       } catch (error) {
         if (error instanceof ApiError) {
@@ -83,7 +89,7 @@ export async function listRemoteProjects(
   const response: unknown = await cloudCall(
     config,
     (client) => collectApiPages(projects.list_projects_pager({ client })),
-    signal
+    { signal }
   )
   if (!isArray(response) || !response.every(isRemoteProjectSummary)) {
     return Promise.reject(
@@ -96,21 +102,42 @@ export async function listRemoteProjects(
   return [...response]
 }
 
-export interface RemoteProjectLibrary {
-  id: string
-  name: string
-  source?: string
+export function createRemoteProjectLibrary(
+  config: CloudApiConfig,
+  name: string,
+  scope: ProjectLibraryScope
+) {
+  return cloudCall(config, (client) =>
+    projects.create_project_library({
+      client,
+      body: { name: name.trim(), scope, source: 'zds' },
+    })
+  )
+}
+
+export function deleteRemoteProjectLibrary(
+  config: CloudApiConfig,
+  id: string,
+  expectedRevision: string
+) {
+  return cloudCall(config, (client) =>
+    projects.delete_project_library({
+      client,
+      id,
+      expected_revision: expectedRevision,
+    })
+  )
 }
 
 export async function listRemoteProjectLibraries(
   config: CloudApiConfig,
   signal?: AbortSignal
-): Promise<RemoteProjectLibrary[]> {
+): Promise<ProjectLibraryResponse[]> {
   const libraries = await cloudCall(
     config,
     (client) =>
       collectApiPages(projects.list_project_libraries_pager({ client })),
-    signal
+    { signal }
   )
   if (
     !libraries.every(
@@ -137,7 +164,7 @@ export async function getRemoteProject(
   return cloudCall(
     config,
     (client) => projects.get_project({ client, id: projectId }),
-    signal
+    { signal }
   )
 }
 
@@ -169,8 +196,11 @@ export async function getRemoteProjectThumbnailUrl(
   project: RemoteProjectSummary
 ) {
   try {
-    const response = await cloudCall(config, (client) =>
-      projects.get_project_thumbnail({ client, id: project.id })
+    const response = await cloudCall(
+      config,
+      (client) => projects.get_project_thumbnail({ client, id: project.id }),
+      // The project cache already tracks revisions, but the HTTP URL is stable.
+      { cache: 'reload' }
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (!bytes.length) return undefined
@@ -228,7 +258,7 @@ export async function downloadRemoteProjectArchive(
         format: 'zip',
         file_ids: fileIds?.join(','),
       }),
-    signal
+    { signal }
   )
   return response.arrayBuffer()
 }
@@ -237,14 +267,12 @@ export async function createRemoteProject(
   config: CloudApiConfig,
   projectPath: string,
   files: ProjectArchiveFile[],
-  publicationMetadata: ProjectUploadPublicationMetadata = {
-    description: '',
-    category_ids: [],
-  }
+  options: {
+    publicationMetadata?: ProjectUploadPublicationMetadata
+    libraryId?: string
+  } = {}
 ) {
-  const uploadFiles = buildProjectUploadFiles(projectPath, files, {
-    publicationMetadata,
-  })
+  const uploadFiles = buildProjectUploadFiles(projectPath, files, options)
   return cloudCall(config, (client) =>
     projects.create_project({ client, files: uploadFiles })
   )
@@ -286,6 +314,7 @@ export async function updateRemoteProject({
 
 type BuildProjectFormDataOptions = {
   fallbackTitle?: string
+  libraryId?: string
   expectedRevision?: Revision
   entrypointPath?: string
   publicationMetadata?: ProjectUploadPublicationMetadata

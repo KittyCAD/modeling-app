@@ -122,7 +122,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickEdge, mv] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 1,
           stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
         })
         await mv()
@@ -251,7 +251,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Click on the split edge using ratio clicks to select it first
       const [clickEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
-        index: 3,
+        index: 7,
         stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
       })
       await clickEdge()
@@ -302,8 +302,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain('surface001 = extrude')
     await editor.closePane()
 
-    const [clickSurfaceEdge] = scene.makeMouseHelpers(0.7513, 0.3071, {
-      format: 'ratio',
+    const [clickSurfaceEdge] = await scene.makeSelectionHelpers({
+      kind: 'edge',
+      index: 0,
+      stream: { x: 0.7513, y: 0.3071, format: 'ratio' },
     })
     await clickSurfaceEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
