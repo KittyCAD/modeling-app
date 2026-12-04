@@ -28,10 +28,12 @@ type FeatureTreeCapabilities = {
 export function ModelingFeatureTree({
   owner,
   execution,
+  browser,
   capabilities,
   context,
 }: {
   owner: MachineModelingOwner
+  browser?: boolean
   execution: ModelingFeatureTreeExecution
   capabilities: FeatureTreeCapabilities
   context: ModelingBehaviorContext
@@ -135,6 +137,8 @@ export function ModelingFeatureTree({
         </p>
       )}
       <FeatureTreeContents
+        browser={browser}
+        browserArtifactGraph={state.displayed?.result.artifactGraph}
         model={{ operations, code: state.code, readOnly: state.readOnly }}
         operations={operations}
         running={state.running}

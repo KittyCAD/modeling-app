@@ -3,7 +3,10 @@ import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
-import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import {
+  createFeatureTreeEditorMode,
+  type ModelingFeatureTreeSurface,
+} from '@src/lib/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
@@ -270,9 +273,13 @@ export const kclEditorsExtension = factory({
       })
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
+      const featureTreeSurface = signal<ModelingFeatureTreeSurface | undefined>(
+        undefined
+      )
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
         settings,
+        featureTreeSurface,
         get behavior() {
           return behavior
         },
@@ -329,12 +336,12 @@ export const kclEditorsExtension = factory({
         execution: viewExecution.state,
       })
       onDispose(featureExecution.dispose)
-      onDispose(
-        featureTree.attach(instance, {
-          execution: featureExecution.state,
-          tree: computed(() => behavior.presentation.value?.FeatureTree),
-        })
-      )
+      const surface = {
+        execution: featureExecution.state,
+        tree: computed(() => behavior.presentation.value?.FeatureTree),
+      }
+      featureTreeSurface.value = surface
+      onDispose(featureTree.attach(instance, surface))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {

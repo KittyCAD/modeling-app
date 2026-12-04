@@ -10,6 +10,9 @@
         "./packages/codemirror-lang-kcl/src/index.ts"
       ],
       "@kittycad/ui-components": ["./packages/ui-components/src/index.ts"],
+      "@kittycad/ui-components/web-components": [
+        "./packages/ui-components/src/web-components/index.ts"
+      ],
       "@rust/*": ["./rust/*"],
       "@e2e/*": ["./e2e/*"],
       "@src/*": ["./src/*"],

@@ -33,11 +33,18 @@ export function machinePresentation(
   const { revealSource, featureTreeFiles, openModeling } = context
   const FeatureTree =
     revealSource && featureTreeFiles && openModeling
-      ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
+      ? ({
+          execution,
+          browser,
+        }: {
+          execution: ModelingFeatureTreeExecution
+          browser?: boolean
+        }) => (
           <Suspense fallback={null}>
             <ModelingFeatureTree
               owner={owner}
               execution={execution}
+              browser={browser}
               context={context}
               capabilities={{
                 reveal: revealSource,

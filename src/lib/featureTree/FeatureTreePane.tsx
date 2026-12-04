@@ -40,6 +40,7 @@ import {
   getOperationVariableName,
   getOpTypeLabel,
   getHideOperations,
+  indexHideOperations,
   onHide,
   onUnhide,
   stdLibMap,
@@ -49,7 +50,13 @@ import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, stripQuotes, uuidv4 } from '@src/lib/utils'
 import type { ComponentProps, ReactNode } from 'react'
-import { memo, use, useCallback, useMemo } from 'react'
+import {
+  Fragment as ReactFragment,
+  memo,
+  use,
+  useCallback,
+  useMemo,
+} from 'react'
 import toast from 'react-hot-toast'
 
 export { buildOperationTree } from '@src/lib/featureTree/featureTreeOperationTree'
@@ -78,7 +85,16 @@ import {
   sendDeleteCommand,
   sendSelectionEvent,
 } from '@src/lib/featureTree'
-import { buildFeatureTreeModel } from '@src/lib/featureTree/model'
+import {
+  buildFeatureTreeModel,
+  buildFeatureTreeBodies,
+} from '@src/lib/featureTree/model'
+import { BodyItem, type BodiesHost } from '@src/lib/featureTree/BodiesPane'
+import {
+  FeatureTree,
+  FeatureTreeRow,
+} from '@src/lib/sceneBrowser/FeatureTreeView'
+import { browserOperationRows } from '@src/lib/sceneBrowser/rows'
 import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
@@ -196,150 +212,156 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
   )
 }
 
-export const FeatureTreePaneContents = memo(() => {
-  useSignals()
-  const app = useApp()
-  const navigate = useNavigate()
-  const { layout, commands, settings } = app
-  const settingsValues = settings.useSettings()
-  const platform = usePlatform()
-  const keymap = app.registry.optional(keymapService)
-  const unrenderedExecuteHotkeyLabel = keymapKeystrokesDisplay(
-    keymap &&
-      findKeymapItemForCommand(
-        keymap.keymap.value,
-        APP_COMMAND_IDS.editor.render,
-        keymap.getCurrentScopes(),
-        app.registry.observe(keymapScopesFacet).value
-      )?.keystrokes,
-    platform
-  )
-  const { kclManager } = useSingletons()
-  const executionService =
-    app.registry.optional(projectSession)?.executingEditor.value
-  const { engineCommandManager, rustContext } = kclManager
-  const {
-    send: modelingSend,
-    state: modelingState,
-    actor: modelingActor,
-  } = useModelingContext()
-  const systemDeps: SystemDeps = useMemo(
-    () => ({
-      kclManager,
-      sceneInfra: kclManager.sceneInfra,
-      sceneEntitiesManager: kclManager.sceneEntitiesManager,
-      rustContext,
-      commandBarActor: commands.actor,
-    }),
-    [kclManager, rustContext, commands.actor]
-  )
-
-  const selectOperation = useCallback(
-    (sourceRange: SourceRange) => {
-      sendSelectionEvent({
-        sourceRange,
+export const FeatureTreePaneContents = memo(
+  ({ browser }: { browser?: boolean }) => {
+    useSignals()
+    const app = useApp()
+    const navigate = useNavigate()
+    const { layout, commands, settings } = app
+    const settingsValues = settings.useSettings()
+    const platform = usePlatform()
+    const keymap = app.registry.optional(keymapService)
+    const unrenderedExecuteHotkeyLabel = keymapKeystrokesDisplay(
+      keymap &&
+        findKeymapItemForCommand(
+          keymap.keymap.value,
+          APP_COMMAND_IDS.editor.render,
+          keymap.getCurrentScopes(),
+          app.registry.observe(keymapScopesFacet).value
+        )?.keystrokes,
+      platform
+    )
+    const { kclManager } = useSingletons()
+    const executionService =
+      app.registry.optional(projectSession)?.executingEditor.value
+    const { engineCommandManager, rustContext } = kclManager
+    const {
+      send: modelingSend,
+      state: modelingState,
+      actor: modelingActor,
+    } = useModelingContext()
+    const systemDeps: SystemDeps = useMemo(
+      () => ({
         kclManager,
-        modelingSend,
-      })
-    },
-    [modelingSend, kclManager]
-  )
+        sceneInfra: kclManager.sceneInfra,
+        sceneEntitiesManager: kclManager.sceneEntitiesManager,
+        rustContext,
+        commandBarActor: commands.actor,
+      }),
+      [kclManager, rustContext, commands.actor]
+    )
 
-  const project = app.project
-  const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
-    async ({ moduleId, localRange, importedRange }) => {
-      const target = kclManager.execState.filenames[moduleId]
-      layout.openPane(DefaultLayoutPaneID.Code)
-      if (
-        target?.type === 'Local' &&
-        project &&
-        project.executingPath !== target.value
-      ) {
-        kclManager.pendingFeatureTreeSourceSelection = {
-          path: target.value,
-          range: importedRange,
-        }
-        await navigate(getFileRoute(target.value))
-        return
-      }
-      selectOperation(localRange)
-    },
-    [kclManager, layout, navigate, project, selectOperation]
-  )
-  const rowHost = useMemo<FeatureTreeRowHost>(
-    () => ({ fileOperations: app.fileOperations, revealSource }),
-    [app.fileOperations, revealSource]
-  )
+    const selectOperation = useCallback(
+      (sourceRange: SourceRange) => {
+        sendSelectionEvent({
+          sourceRange,
+          kclManager,
+          modelingSend,
+        })
+      },
+      [modelingSend, kclManager]
+    )
 
-  const hasParseErrors = kclManager.hasParseErrors()
-  const hasUnrenderedChanges = shouldDisableModelingForUnrenderedChanges({
-    settings: settingsValues,
-    hasEditsSinceLastExecution:
-      kclManager.hasEditsSinceLastExecutionSignal.value,
-  })
-  const running = kclManager.isExecuting
-  const operations = kclManager.operationsByModule
-  const model = buildFeatureTreeModel({
-    operations,
-    failedOperations: kclManager.errors.map((error) => error.operations),
-    lastSuccessfulOperations: kclManager.lastSuccessfulOperations,
-    code: kclManager.codeSignal.value,
-    lastSuccessfulCode: kclManager.lastSuccessfulCode,
-    running,
-    hasParseErrors,
-    hasUnrenderedChanges,
-  })
-  const diagnostic = hasParseErrors
-    ? kclManager.diagnosticsSignal.value.find(
-        (diagnostic) => diagnostic.severity === 'error'
-      )
-    : undefined
-  const quickFix = diagnostic?.actions?.[0]
-
-  return (
-    <FeatureTreeContents
-      model={model}
-      operations={operations}
-      running={running}
-      hasParseErrors={hasParseErrors}
-      hasUnrenderedChanges={hasUnrenderedChanges}
-      parseMessage={diagnostic?.message}
-      showError={() => {
+    const project = app.project
+    const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
+      async ({ moduleId, localRange, importedRange }) => {
+        const target = kclManager.execState.filenames[moduleId]
         layout.openPane(DefaultLayoutPaneID.Code)
-        kclManager.scrollToFirstErrorDiagnosticIfExists()
-      }}
-      quickFix={
-        diagnostic && quickFix
-          ? {
-              name: quickFix.name,
-              run: () =>
-                quickFix.apply(
-                  kclManager.editorView,
-                  diagnostic.from,
-                  diagnostic.to
-                ),
-            }
-          : undefined
-      }
-      renderModel={
-        executionService ? () => executionService.executeCode() : undefined
-      }
-      renderHotkey={unrenderedExecuteHotkeyLabel}
-      liveActiveModuleId={kclManager.liveActiveModuleId}
-      liveLatestOperationKey={kclManager.liveLatestOperationKey}
-      rowHost={rowHost}
-      systemDeps={systemDeps}
-      modelingActor={modelingActor}
-      modelingState={modelingState}
-      modelingSend={modelingSend}
-      engineCommandManager={engineCommandManager}
-      selectOperation={selectOperation}
-      editorSelection={kclManager.editorState.selection}
-    />
-  )
-})
+        if (
+          target?.type === 'Local' &&
+          project &&
+          project.executingPath !== target.value
+        ) {
+          kclManager.pendingFeatureTreeSourceSelection = {
+            path: target.value,
+            range: importedRange,
+          }
+          await navigate(getFileRoute(target.value))
+          return
+        }
+        selectOperation(localRange)
+      },
+      [kclManager, layout, navigate, project, selectOperation]
+    )
+    const rowHost = useMemo<FeatureTreeRowHost>(
+      () => ({ fileOperations: app.fileOperations, revealSource }),
+      [app.fileOperations, revealSource]
+    )
+
+    const hasParseErrors = kclManager.hasParseErrors()
+    const hasUnrenderedChanges = shouldDisableModelingForUnrenderedChanges({
+      settings: settingsValues,
+      hasEditsSinceLastExecution:
+        kclManager.hasEditsSinceLastExecutionSignal.value,
+    })
+    const running = kclManager.isExecuting
+    const operations = kclManager.operationsByModule
+    const model = buildFeatureTreeModel({
+      operations,
+      failedOperations: kclManager.errors.map((error) => error.operations),
+      lastSuccessfulOperations: kclManager.lastSuccessfulOperations,
+      code: kclManager.codeSignal.value,
+      lastSuccessfulCode: kclManager.lastSuccessfulCode,
+      running,
+      hasParseErrors,
+      hasUnrenderedChanges,
+    })
+    const diagnostic = hasParseErrors
+      ? kclManager.diagnosticsSignal.value.find(
+          (diagnostic) => diagnostic.severity === 'error'
+        )
+      : undefined
+    const quickFix = diagnostic?.actions?.[0]
+
+    return (
+      <FeatureTreeContents
+        browser={browser}
+        model={model}
+        operations={operations}
+        running={running}
+        hasParseErrors={hasParseErrors}
+        hasUnrenderedChanges={hasUnrenderedChanges}
+        parseMessage={diagnostic?.message}
+        showError={() => {
+          layout.openPane(DefaultLayoutPaneID.Code)
+          kclManager.scrollToFirstErrorDiagnosticIfExists()
+        }}
+        quickFix={
+          diagnostic && quickFix
+            ? {
+                name: quickFix.name,
+                run: () =>
+                  quickFix.apply(
+                    kclManager.editorView,
+                    diagnostic.from,
+                    diagnostic.to
+                  ),
+              }
+            : undefined
+        }
+        renderModel={
+          executionService ? () => executionService.executeCode() : undefined
+        }
+        renderHotkey={unrenderedExecuteHotkeyLabel}
+        liveActiveModuleId={kclManager.liveActiveModuleId}
+        liveLatestOperationKey={kclManager.liveLatestOperationKey}
+        rowHost={rowHost}
+        systemDeps={systemDeps}
+        modelingActor={modelingActor}
+        modelingState={modelingState}
+        modelingSend={modelingSend}
+        engineCommandManager={engineCommandManager}
+        selectOperation={selectOperation}
+        editorSelection={kclManager.editorState.selection}
+      />
+    )
+  }
+)
 
 export interface FeatureTreeContentProps {
+  browser?: boolean
+  browserMenu?: ReactNode
+  browserArtifactGraph?: SystemDeps['kclManager']['artifactGraph']
   model: ReturnType<typeof buildFeatureTreeModel>
   operations: OperationsByModule
   running: boolean
@@ -364,6 +386,9 @@ export interface FeatureTreeContentProps {
 }
 
 export function FeatureTreeContents({
+  browser,
+  browserMenu,
+  browserArtifactGraph,
   model,
   operations,
   running,
@@ -397,10 +422,14 @@ export function FeatureTreeContents({
   )
 
   return (
-    <div className="relative">
+    <div className={browser ? 'flex min-h-0 flex-col' : 'relative'}>
       <section
         data-testid="debug-panel"
-        className="absolute inset-0 p-1 box-border overflow-auto mr-1"
+        className={
+          browser
+            ? 'p-1 box-border'
+            : 'absolute inset-0 p-1 box-border overflow-auto mr-1'
+        }
       >
         <>
           {running && (
@@ -408,7 +437,7 @@ export function FeatureTreeContents({
               Updating feature tree...
             </div>
           )}
-          {!modelingState.matches('Sketch') && (
+          {!browser && !modelingState.matches('Sketch') && (
             <DefaultPlanes
               systemDeps={systemDeps}
               state={modelingState}
@@ -474,27 +503,208 @@ export function FeatureTreeContents({
               </div>
             </div>
           )}
-          {tree.map((node, index) => (
-            <OperationTreeNodeItem
-              key={getOperationTreeNodeKey(node, index)}
-              node={node}
-              rowHost={rowHost}
-              code={model.code}
-              isStaleReference={model.readOnly}
-              sketchNoFace={sketchNoFace}
-              systemDeps={systemDeps}
-              modelingActor={modelingActor}
-              engineCommandManager={engineCommandManager}
-              onSelect={selectOperation}
-              visibilityOperations={visibilityOperations}
-              editorSelection={editorSelection}
-              liveActiveModuleId={liveActiveModuleId}
-              liveLatestOperationKey={liveLatestOperationKey}
+          {browser ? (
+            <BrowserRows
+              tree={tree}
+              menu={browserMenu}
+              operationProps={{
+                rowHost,
+                code: model.code,
+                isStaleReference: model.readOnly,
+                sketchNoFace,
+                systemDeps,
+                modelingActor,
+                engineCommandManager,
+                onSelect: selectOperation,
+                visibilityOperations,
+                editorSelection,
+                liveActiveModuleId,
+                liveLatestOperationKey,
+              }}
+              bodies={buildFeatureTreeBodies(
+                browserArtifactGraph ?? systemDeps.kclManager.artifactGraph,
+                indexHideOperations(operations)
+              )}
+              modelingState={modelingState}
+              modelingSend={modelingSend}
+              disablePlanes={disablePlanes}
             />
-          ))}
+          ) : (
+            <>
+              {tree.map((node, index) => (
+                <OperationTreeNodeItem
+                  key={getOperationTreeNodeKey(node, index)}
+                  node={node}
+                  rowHost={rowHost}
+                  code={model.code}
+                  isStaleReference={model.readOnly}
+                  sketchNoFace={sketchNoFace}
+                  systemDeps={systemDeps}
+                  modelingActor={modelingActor}
+                  engineCommandManager={engineCommandManager}
+                  onSelect={selectOperation}
+                  visibilityOperations={visibilityOperations}
+                  editorSelection={editorSelection}
+                  liveActiveModuleId={liveActiveModuleId}
+                  liveLatestOperationKey={liveLatestOperationKey}
+                />
+              ))}
+            </>
+          )}
         </>
       </section>
     </div>
+  )
+}
+
+function BrowserRows({
+  tree,
+  menu,
+  operationProps,
+  bodies,
+  modelingState,
+  modelingSend,
+  disablePlanes,
+}: {
+  tree: readonly OperationTreeNode[]
+  menu?: ReactNode
+  operationProps: Omit<OperationProps, 'item'>
+  bodies: ReturnType<typeof buildFeatureTreeBodies>
+  modelingState: FeatureTreeContentProps['modelingState']
+  modelingSend: FeatureTreeContentProps['modelingSend']
+  disablePlanes: boolean
+}) {
+  const features = 'scene-browser:features'
+  const bodySection = 'scene-browser:bodies'
+  const {
+    systemDeps,
+    rowHost,
+    isStaleReference,
+    liveActiveModuleId,
+    editorSelection,
+    code,
+  } = operationProps
+  const planes = modelingState.matches('Sketch')
+    ? []
+    : getDefaultPlaneRows(systemDeps.rustContext.defaultPlanes)
+  const rows = browserOperationRows(tree, features, liveActiveModuleId)
+  const operationLabel = (row: (typeof rows)[number]) =>
+    row.kind === 'group'
+      ? `${row.count} ${getOpTypeLabel(row.operationType)}s`
+      : getOperationLabel(row.operation)
+  const nodes = [
+    { id: features, label: 'Feature Tree' },
+    ...planes.map((plane) => ({
+      id: `plane:${plane.key}`,
+      parentId: features,
+      label: plane.name,
+      disabled: disablePlanes,
+    })),
+    ...rows.map((row) => ({
+      id: row.id,
+      parentId: row.parentId,
+      label: operationLabel(row),
+    })),
+    { id: bodySection, label: 'Bodies' },
+    ...bodies.map(({ id, label }) => ({
+      id: `body:${id}`,
+      parentId: bodySection,
+      label,
+      disabled: isStaleReference,
+    })),
+  ]
+  const selected = modelingState.context.selectionRanges
+  const bodyHost: BodiesHost = {
+    kclManager: systemDeps.kclManager,
+    modelingActor: operationProps.modelingActor,
+    modelingContext: modelingState.context,
+    modelingSend,
+    readOnly: isStaleReference,
+  }
+  const selectedIds = [
+    ...planes
+      .filter((plane) =>
+        selected.otherSelections.some(
+          (selection) =>
+            typeof selection === 'object' &&
+            'id' in selection &&
+            selection.id === plane.id
+        )
+      )
+      .map((plane) => `plane:${plane.key}`),
+    ...rows
+      .filter(
+        (row) =>
+          row.kind === 'operation' &&
+          !row.isModuleOwned &&
+          (rowHost.isOperationSelected?.(row.operation) ??
+            editorSelection.ranges.some(({ from, to }) =>
+              isOverlap(
+                sourceRangeToUtf16(row.operation.sourceRange, code),
+                topLevelRange(from, to)
+              )
+            ))
+      )
+      .map(({ id }) => id),
+    ...bodies
+      .filter(({ id, artifact }) =>
+        selected.graphSelections.some(
+          (selection) =>
+            (selection.engineEntityId ?? selection.artifact?.id) === id ||
+            (!selection.engineEntityId &&
+              !selection.artifact &&
+              selection.codeRef?.range[2] === artifact.codeRef.range[2] &&
+              isOverlap(selection.codeRef.range, artifact.codeRef.range))
+        )
+      )
+      .map(({ id }) => `body:${id}`),
+  ]
+  return (
+    <FeatureTree
+      label="Scene browser"
+      nodes={nodes}
+      selectedIds={selectedIds}
+      defaultExpandedIds={[
+        features,
+        bodySection,
+        ...rows.filter(({ open }) => open).map(({ id }) => id),
+      ]}
+    >
+      <FeatureTreeRow nodeId={features} label="Feature Tree" actions={menu} />
+      {planes.length > 0 && (
+        <DefaultPlanes
+          systemDeps={systemDeps}
+          state={modelingState}
+          send={modelingSend}
+          openModeling={rowHost.openModeling}
+          disabled={disablePlanes}
+          browser
+        />
+      )}
+      {rows.map((row) =>
+        row.kind === 'group' ? (
+          <FeatureTreeRow
+            key={row.id}
+            nodeId={row.id}
+            label={operationLabel(row)}
+          />
+        ) : (
+          <OperationItem
+            key={row.id}
+            {...operationProps}
+            item={row.operation}
+            rowId={row.id}
+            moduleBranchId={row.moduleBranchId}
+            referenceModuleId={row.referenceModuleId}
+            isModuleOwned={row.isModuleOwned}
+          />
+        )
+      )}
+      <FeatureTreeRow nodeId={bodySection} label="Bodies" />
+      {bodies.map(({ id, ...body }) => (
+        <BodyItem key={id} {...body} host={bodyHost} rowId={`body:${id}`} />
+      ))}
+    </FeatureTree>
   )
 }
 
@@ -828,6 +1038,8 @@ type OpValueProps = {
 export const OperationItemWrapper = memo(
   ({
     icon,
+    rowId,
+    moduleBranchId,
     name,
     type,
     variableName,
@@ -840,21 +1052,58 @@ export const OperationItemWrapper = memo(
     className,
     Tooltip,
     size = 'default',
+    onClick,
+    onDoubleClick,
+    onContextMenu,
     ...props
-  }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
+  }: Omit<
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
+    'type' | 'onClick' | 'onDoubleClick' | 'onContextMenu'
+  > & {
     icon: CustomIconName
+    rowId?: string
+    moduleBranchId?: number
     visibilityToggle?: VisibilityToggleProps
     customSuffix?: React.JSX.Element
     menuItems?: ComponentProps<typeof ContextMenu>['items']
     errors?: Diagnostic[]
-    onContextMenu?: (e: MouseEvent) => void
+    onContextMenu?: ComponentProps<
+      typeof RowItemWithIconMenuAndToggle
+    >['onContextMenu']
+    onClick?: (event: Pick<Event, 'target'>) => void
+    onDoubleClick?: () => void
     Tooltip?: ReactNode
     isSelected?: boolean
     size?: 'default' | 'sm'
   } & OpValueProps) => {
+    if (rowId)
+      return (
+        <FeatureTreeRow
+          nodeId={rowId}
+          moduleId={moduleBranchId}
+          label={variableName && valueDetail ? name : (variableName ?? name)}
+          icon={<CustomIcon name={icon} className="w-5 h-5" />}
+          tooltip={Tooltip}
+          detail={
+            valueDetail
+              ? getOperationCalculatedDisplay(valueDetail.calculated)
+              : customSuffix
+          }
+          status={errors?.length ? 'has error' : undefined}
+          disabled={props.disabled}
+          visibility={visibilityToggle}
+          menuItems={menuItems}
+          onSelect={onClick}
+          onDoubleClick={onDoubleClick}
+          onContextMenu={onContextMenu}
+        />
+      )
     return (
       <RowItemWithIconMenuAndToggle
         {...props}
+        onClick={onClick}
+        onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
         icon={icon}
         size={size}
         LabelSecondary={
@@ -944,6 +1193,8 @@ export function VariableTooltipContents({
 interface OperationProps {
   item: Operation
   rowHost: FeatureTreeRowHost
+  rowId?: string
+  moduleBranchId?: number
   code: string
   isStaleReference?: boolean
   sketchNoFace: boolean
@@ -1079,6 +1330,8 @@ async function prepareFeatureTreeEditCommand({
 export const OperationItem = ({
   item,
   rowHost,
+  rowId,
+  moduleBranchId,
   code,
   isStaleReference = false,
   sketchNoFace,
@@ -1304,7 +1557,10 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Scale', groupId: 'modeling' })
+          selectCommand(commandBarActor, {
+            name: 'Scale',
+            groupId: 'modeling',
+          })
         }
       })
       .catch((e) => toast.error(e))
@@ -1315,7 +1571,10 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Clone', groupId: 'modeling' })
+          selectCommand(commandBarActor, {
+            name: 'Clone',
+            groupId: 'modeling',
+          })
         }
       })
       .catch((e) => toast.error(e))
@@ -1568,6 +1827,8 @@ export const OperationItem = ({
 
   return (
     <OperationItemWrapper
+      rowId={rowId}
+      moduleBranchId={moduleBranchId}
       icon={getOperationIcon(item)}
       name={name}
       type={item.type}
@@ -1611,9 +1872,11 @@ export const OperationItem = ({
               if (branch) {
                 branch.scrollIntoView({ block: 'center', behavior: 'instant' })
                 // Brief highlight on the module heading row.
-                const row = branch.querySelector<HTMLElement>(
+                const rowSelector =
                   '[data-testid="feature-tree-operation-item"]'
-                )
+                const row = branch.matches(rowSelector)
+                  ? branch
+                  : branch.querySelector<HTMLElement>(rowSelector)
                 if (row) {
                   row.classList.add('bg-primary/25')
                   setTimeout(() => {
@@ -1686,17 +1949,48 @@ export const OperationItem = ({
   )
 }
 
+function getDefaultPlaneRows(defaultPlanes: RustContext['defaultPlanes']) {
+  if (!defaultPlanes) return []
+
+  return [
+    {
+      name: 'Front plane',
+      id: defaultPlanes.xz,
+      key: 'xz',
+      customSuffix: (
+        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
+      ),
+    },
+    {
+      name: 'Top plane',
+      id: defaultPlanes.xy,
+      key: 'xy',
+      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
+    },
+    {
+      name: 'Side plane',
+      id: defaultPlanes.yz,
+      key: 'yz',
+      customSuffix: (
+        <div className="text-green-500/50 font-bold text-xs">YZ</div>
+      ),
+    },
+  ] as const
+}
+
 const DefaultPlanes = ({
   systemDeps,
   state: modelingState,
   send,
   openModeling,
+  browser = false,
   disabled = false,
 }: {
   systemDeps: SystemDeps
   state: FeatureTreeContentProps['modelingState']
   send: FeatureTreeContentProps['modelingSend']
   openModeling?: () => void
+  browser?: boolean
   disabled?: boolean
 }) => {
   const { rustContext, sceneInfra, kclManager } = systemDeps
@@ -1750,39 +2044,17 @@ const DefaultPlanes = ({
     [sceneInfra, kclManager, openModeling]
   )
 
-  const defaultPlanes = rustContext.defaultPlanes
-  if (!defaultPlanes) return null
+  const planes = getDefaultPlaneRows(rustContext.defaultPlanes)
+  if (!planes.length) return null
 
-  const planes = [
-    {
-      name: 'Front plane',
-      id: defaultPlanes.xz,
-      key: 'xz',
-      customSuffix: (
-        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
-      ),
-    },
-    {
-      name: 'Top plane',
-      id: defaultPlanes.xy,
-      key: 'xy',
-      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
-    },
-    {
-      name: 'Side plane',
-      id: defaultPlanes.yz,
-      key: 'yz',
-      customSuffix: (
-        <div className="text-green-500/50 font-bold text-xs">YZ</div>
-      ),
-    },
-  ] as const
+  const Container = browser ? ReactFragment : 'div'
 
   return (
-    <div className="mb-2">
+    <Container {...(browser ? {} : { className: 'mb-2' })}>
       {planes.map((plane) => (
         <OperationItemWrapper
           key={plane.key}
+          rowId={browser ? `plane:${plane.key}` : undefined}
           customSuffix={plane.customSuffix}
           icon={'plane'}
           name={plane.name}
@@ -1817,8 +2089,8 @@ const DefaultPlanes = ({
           }
         />
       ))}
-      <div className="h-px bg-chalkboard-50/20 my-2" />
-    </div>
+      {!browser && <div className="h-px bg-chalkboard-50/20 my-2" />}
+    </Container>
   )
 }
 

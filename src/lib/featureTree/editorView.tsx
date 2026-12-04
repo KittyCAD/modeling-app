@@ -17,13 +17,17 @@ import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modeling
 export interface ModelingFeatureTreeSurface {
   execution: ModelingFeatureTreeExecution
   tree: ReadonlySignal<
-    ComponentType<{ execution: ModelingFeatureTreeExecution }> | undefined
+    | ComponentType<{
+        execution: ModelingFeatureTreeExecution
+        browser?: boolean
+      }>
+    | undefined
   >
 }
 
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
-  openModeling: () => void
+  openModeling?: () => void
 }
 
 function ReferenceNode({ node }: { node: OperationTreeNode }) {
@@ -107,9 +111,11 @@ export function FeatureTreeEditorView({
           </ul>
         </>
       )}
-      <button type="button" onClick={context.openModeling}>
-        Open Modeling
-      </button>
+      {context.openModeling && (
+        <button type="button" onClick={context.openModeling}>
+          Open Modeling
+        </button>
+      )}
     </section>
   )
 }

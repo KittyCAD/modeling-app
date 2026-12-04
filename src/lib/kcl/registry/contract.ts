@@ -1,3 +1,4 @@
+import type { ModelingFeatureTreeSurface } from '@src/lib/featureTree/editorView'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -66,6 +67,7 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  featureTreeSurface?: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
   settings: SettingsRegistryService
   selection: SelectionSource
   interactions: ModelingInteractionAccess
