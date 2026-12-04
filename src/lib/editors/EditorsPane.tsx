@@ -8,6 +8,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type {
   EditorTabIndicator,
   EditorsService,
+  EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
 import { EditorView } from '@src/lib/editors/EditorView'
 import { TabViewPicker } from '@src/components/TabViewPicker'
@@ -28,10 +29,12 @@ export function EditorsPane({
   layout,
   onClose,
   onOpenEditor,
+  onActiveViewChange,
 }: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
   editors: EditorsService
   indicators?: ReadonlySignal<readonly EditorTabIndicator[]>
   onOpenEditor?: () => void
+  onActiveViewChange?: (view: EditorViewInstance | undefined) => void
 }) {
   useSignals()
   const views = service.views.value
@@ -63,6 +66,11 @@ export function EditorsPane({
   const selectedIndex = Math.max(
     0,
     views.findIndex(({ id }) => id === activeId)
+  )
+  const activeView = views[selectedIndex]
+  useEffect(
+    () => onActiveViewChange?.(activeView),
+    [activeView, onActiveViewChange]
   )
 
   return (
