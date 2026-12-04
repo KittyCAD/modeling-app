@@ -4,7 +4,12 @@ import { ActionButton } from '@src/components/ActionButton'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
-import { reportRejection } from '@src/lib/trap'
+import {
+  type ProjectImportSource,
+  projectImportSourceFromDrop,
+} from '@src/lib/homeProjects/importProject'
+import { webSafePathSplit } from '@src/lib/pathUtils'
+import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, toSync } from '@src/lib/utils'
 import { useSelector } from '@xstate/react'
 import type { OpenDialogOptions } from 'electron'
@@ -31,8 +36,13 @@ function CommandBarPathInput({
   const commandBarState = commands.useState()
   const inputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [selectedFile, setSelectedFile] = useState<File | undefined>(() => {
+  const projectPicker = arg.picker === 'project'
+  const electron = projectPicker ? undefined : window.electron
+  const [selection, setSelection] = useState<
+    File | ProjectImportSource | undefined
+  >(() => {
     const value = commandBarState.context.argumentsToSubmit[arg.name]
+    if (projectPicker) return value as ProjectImportSource | undefined
     return value instanceof File ? value : undefined
   })
   const argMachineContext = useSelector(
@@ -56,12 +66,12 @@ function CommandBarPathInput({
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const value = window.electron ? inputRef.current?.value : selectedFile
+    const value = electron ? inputRef.current?.value : selection
     if (value) onSubmit(value)
   }
 
   async function pickFile() {
-    if (!window.electron) {
+    if (!electron) {
       fileInputRef.current?.click()
       return
     }
@@ -80,7 +90,7 @@ function CommandBarPathInput({
         configuration.filters = arg.filters
       }
 
-      const newPath = await window.electron.open(configuration)
+      const newPath = await electron.open(configuration)
       if (newPath.canceled) return
       inputRef.current.value = newPath.filePaths[0]
     } else {
@@ -90,14 +100,34 @@ function CommandBarPathInput({
 
   // Open the picker when entering this argument; desktop tests use seeded paths.
   useEffect(() => {
-    if (window.electron?.process.env.NODE_ENV !== 'test') {
+    if (!projectPicker && electron?.process.env.NODE_ENV !== 'test') {
       toSync(pickFile, reportRejection)()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [])
 
   return (
-    <form {...noAutofillFormProps} id="arg-form" onSubmit={handleSubmit}>
+    <form
+      {...noAutofillFormProps}
+      id="arg-form"
+      aria-label={projectPicker ? 'Project source' : undefined}
+      onSubmit={handleSubmit}
+      onDragOver={(event) => {
+        if (!projectPicker || !event.dataTransfer.types.includes('Files'))
+          return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+      }}
+      onDrop={(event) => {
+        if (!projectPicker || !event.dataTransfer.types.includes('Files'))
+          return
+        event.preventDefault()
+        event.stopPropagation()
+        const dropped = projectImportSourceFromDrop(event.dataTransfer)
+        if (trap(dropped)) return
+        setSelection(dropped)
+      }}
+    >
       <div className="flex items-center mx-4 my-4 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80">
         <label
           htmlFor="cmd-bar-path-input"
@@ -111,29 +141,46 @@ function CommandBarPathInput({
           type="text"
           data-testid="cmd-bar-arg-value"
           id="cmd-bar-path-input"
+          aria-describedby={
+            arg.description ? 'cmd-bar-path-description' : undefined
+          }
           name={arg.inputType}
           ref={inputRef}
           required
-          className="flex-grow px-2 py-1 !bg-transparent focus:outline-none"
-          placeholder="Choose a file"
-          readOnly={!window.electron}
-          defaultValue={window.electron ? defaultValue : undefined}
-          value={window.electron ? undefined : selectedFile?.name || ''}
+          className="min-w-0 flex-grow px-2 py-1 !bg-transparent focus:outline-none"
+          placeholder={projectPicker ? undefined : 'Choose a file'}
+          readOnly={!electron}
+          defaultValue={electron ? defaultValue : undefined}
+          value={electron ? undefined : selection?.name || ''}
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && event.metaKey) {
               stepBack()
             }
           }}
         />
-        {!window.electron && (
+        {!electron && (
           <input
-            ref={fileInputRef}
+            ref={(input) => {
+              fileInputRef.current = input
+              if (input && projectPicker) input.webkitdirectory = true
+            }}
             type="file"
-            aria-label="Choose a file"
+            aria-label={
+              projectPicker ? 'Choose project folder' : 'Choose a file'
+            }
             hidden
             onChange={(event) => {
               const file = event.currentTarget.files?.[0]
-              if (file) setSelectedFile(file)
+              if (file && projectPicker) {
+                const [name] = webSafePathSplit(file.webkitRelativePath)
+                setSelection({
+                  kind: 'folder',
+                  name,
+                  files: Array.from(event.currentTarget.files ?? []),
+                })
+              } else if (file) {
+                setSelection(file)
+              }
               event.currentTarget.value = ''
             }}
           />
@@ -142,7 +189,7 @@ function CommandBarPathInput({
           Element="button"
           type="button"
           tabIndex={0}
-          aria-label="Open file"
+          aria-label={projectPicker ? 'Browse' : 'Open file'}
           onClick={toSync(pickFile, reportRejection)}
           className="p-0 m-0 border-none hover:bg-primary/10 focus:bg-primary/10 dark:hover:bg-primary/20 dark:focus::bg-primary/20"
           data-testid="cmd-bar-arg-file-button"
@@ -152,9 +199,17 @@ function CommandBarPathInput({
             className: 'p-1',
           }}
         >
-          Open file
+          {projectPicker ? 'Browse' : 'Open file'}
         </ActionButton>
       </div>
+      {arg.description && (
+        <p
+          id="cmd-bar-path-description"
+          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40"
+        >
+          {arg.description}
+        </p>
+      )}
     </form>
   )
 }

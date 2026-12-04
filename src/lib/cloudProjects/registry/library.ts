@@ -32,6 +32,10 @@ import {
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  canImportProjectToLibrary,
+  IMPORT_PROJECT_COMMAND,
+} from '@src/lib/homeProjects/importProject'
 import { isOffline } from '@src/lib/networkStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -239,29 +243,29 @@ export default defineFactory({
             initialKclFile,
             initialProject,
           }) => {
-            const instance = await wasm()
-            const settings = await readAppSettingsFile(operations(), instance)
-            const code =
-              initialKclFile?.code ??
-              newKclFile(
-                undefined,
-                settings.settings?.modeling?.base_unit ??
-                  DEFAULT_DEFAULT_LENGTH_UNIT,
-                instance
-              )
-            if (isErr(code)) return Promise.reject(code)
-            const archive = initialProject
-              ? initialProject.files.map((file) => ({
-                  relativePath: file.requestedFileName,
-                  data: file.requestedData,
-                }))
-              : [
-                  {
-                    relativePath:
-                      initialKclFile?.fileName ?? PROJECT_ENTRYPOINT,
-                    data: new TextEncoder().encode(code),
-                  },
-                ]
+            let archive = initialProject?.files.map((file) => ({
+              relativePath: file.requestedFileName,
+              data: file.requestedData,
+            }))
+            if (!archive) {
+              const instance = await wasm()
+              const settings = await readAppSettingsFile(operations(), instance)
+              const code =
+                initialKclFile?.code ??
+                newKclFile(
+                  undefined,
+                  settings.settings?.modeling?.base_unit ??
+                    DEFAULT_DEFAULT_LENGTH_UNIT,
+                  instance
+                )
+              if (isErr(code)) return Promise.reject(code)
+              archive = [
+                {
+                  relativePath: initialKclFile?.fileName ?? PROJECT_ENTRYPOINT,
+                  data: new TextEncoder().encode(code),
+                },
+              ]
+            }
             const created = await cloud().createProject(
               requestedProjectTitle,
               archive,
@@ -412,36 +416,58 @@ export default defineFactory({
       menuTargetElement,
     }: ProjectLibraryHomeContextMenuProps) => {
       useSignals()
+      const items = []
+      if (
+        canImportProjectToLibrary(
+          library,
+          canCreateCloudLibraries() && !isOffline()
+        )
+      ) {
+        items.push(
+          createElement(ContextMenuItem, {
+            key: 'import-project',
+            icon: 'importFile',
+            onClick: () => {
+              const commands = commandsInputs.commandSystemService.current.value
+              if (commands)
+                selectCommand(commands, {
+                  ...IMPORT_PROJECT_COMMAND,
+                  argDefaultValues: { libraryId: library.id },
+                })
+            },
+            children: 'Import project',
+          })
+        )
+      }
       const remote = remoteLibraries.value.find(
         (remote) => remote.id === getApiProjectLibraryId(library)
       )
       if (
-        !deletionEnabled() ||
-        !remote ||
-        !canDeleteCloudLibrary(remote, cloud().projects.value)
-      )
-        return null
-      const onDelete = () => {
-        const commands = commandsInputs.commandSystemService.current.value
-        if (commands)
-          selectCommand(commands, {
-            groupId: 'projects',
-            name: DELETE_CLOUD_LIBRARY_COMMAND,
-            argDefaultValues: { library: remote.id },
-          })
-      }
-      return createElement(ContextMenu, {
-        menuTargetElement,
-        items: [
+        remote &&
+        deletionEnabled() &&
+        canDeleteCloudLibrary(remote, cloud().projects.value)
+      ) {
+        items.push(
           createElement(ContextMenuItem, {
             key: 'delete-library',
             icon: 'trash',
             'data-testid': 'project-library-context-delete',
-            onClick: onDelete,
+            onClick: () => {
+              const commands = commandsInputs.commandSystemService.current.value
+              if (commands)
+                selectCommand(commands, {
+                  groupId: 'projects',
+                  name: DELETE_CLOUD_LIBRARY_COMMAND,
+                  argDefaultValues: { library: remote.id },
+                })
+            },
             children: 'Delete library',
-          }),
-        ],
-      })
+          })
+        )
+      }
+      return items.length > 0
+        ? createElement(ContextMenu, { menuTargetElement, items })
+        : null
     }
     return {
       start: () => {

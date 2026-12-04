@@ -26,7 +26,7 @@ export function validateProjectUpload(files: readonly ProjectArchiveFile[]) {
   return undefined
 }
 
-function safeArchivePath(path: string) {
+export function isSafeProjectArchivePath(path: string) {
   const name = path.endsWith('/') ? path.slice(0, -1) : path
   return (
     name.length > 0 &&
@@ -96,7 +96,7 @@ function validateZipDirectory(
     const name = decoder.decode(
       bytes.subarray(offset + 46, offset + 46 + nameLength)
     )
-    if (!safeArchivePath(name) || names.has(name))
+    if (!isSafeProjectArchivePath(name) || names.has(name))
       return new Error(
         'Project archive contains an unsafe or duplicate file path.'
       )
@@ -171,8 +171,8 @@ export async function readProjectZip(
         ? parseInt(entry.unixPermissions, 8)
         : (entry.unixPermissions ?? 0)
     if (
-      !safeArchivePath(entry.unsafeOriginalName ?? entry.name) ||
-      !safeArchivePath(entry.name) ||
+      !isSafeProjectArchivePath(entry.unsafeOriginalName ?? entry.name) ||
+      !isSafeProjectArchivePath(entry.name) ||
       (permissions & 0o170000) === 0o120000
     )
       return Promise.reject(

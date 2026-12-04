@@ -215,9 +215,9 @@ describe('independent project clones', () => {
       const release = Promise.withResolvers<undefined>()
       const operations = {
         ...scheduler.operations,
-        writeFile: async (
+        createFile: async (
           path: string,
-          contents: Parameters<typeof scheduler.operations.writeFile>[1]
+          contents: Parameters<typeof scheduler.operations.createFile>[1]
         ) => {
           if (path.startsWith('/destination/')) {
             started.resolve(undefined)
@@ -225,7 +225,7 @@ describe('independent project clones', () => {
             if (fail)
               return Promise.reject(new Error('Destination unavailable'))
           }
-          await scheduler.operations.writeFile(path, contents)
+          await scheduler.operations.createFile(path, contents)
         },
       }
       const clone = cloneProjectIntoLocalDirectory({
