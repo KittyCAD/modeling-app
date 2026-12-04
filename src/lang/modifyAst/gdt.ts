@@ -7,6 +7,8 @@ import {
   createLabeledArg,
   createLiteral,
   createLocalName,
+  createVariableDeclaration,
+  findUniqueName,
 } from '@src/lang/create'
 import {
   createPoint2dExpression,
@@ -16,23 +18,45 @@ import {
 } from '@src/lang/modifyAst'
 import {
   createEdgeRefObjectExpression,
+  createPrimitiveEdgeExpression,
   entityReferenceToEdgeRefPayload,
+  getEdgeSelections,
 } from '@src/lang/modifyAst/edges'
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
-import { resolveToCodeRef, traverse, valueOrVariable } from '@src/lang/queryAst'
+import type {
+  DistanceMeasurement,
+  DistanceSelectionTarget,
+} from '@src/lib/gdtFramePosition'
+import {
+  getVariableExprsFromSelection,
+  getBodyIndex,
+  isEnginePrimitiveSelection,
+  resolveToCodeRef,
+  traverse,
+  valueOrVariable,
+} from '@src/lang/queryAst'
 import {
   type ResolvedGraphSelection,
   getArtifactOfTypes,
   getCapForPathId,
+  getMergedSweepBodyArtifact,
 } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph, Expr, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCall } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
-import { err } from '@src/lib/trap'
+import { err, isErr } from '@src/lib/trap'
+import {
+  getBodySelectionFromPrimitiveParentEntityId,
+  getEngineTopologyFallbackNormalized,
+} from '@src/lib/primitiveBodySelection'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  EnginePrimitiveSelection,
+  Selection,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
 
 const GDT_LABELED_SELECTION_ARG_NAMES = [
   'faces',
@@ -88,7 +112,7 @@ function resolveSelectionsForTags(
 }
 
 function getEdgeRefPayloadFromSelection(
-  selection: Selection
+  selection: Selection | EnginePrimitiveSelection
 ): ReturnType<typeof entityReferenceToEdgeRefPayload> | null {
   if (selection.entityRef?.type === 'edge') {
     const payload = entityReferenceToEdgeRefPayload(selection.entityRef)
@@ -107,6 +131,8 @@ function getEdgeRefPayloadFromSelection(
       index: payload.index ?? reference.index,
     }
   }
+
+  if (isEnginePrimitiveSelection(selection)) return null
 
   if (selection.artifact?.type === 'segment') {
     return {
@@ -273,59 +299,6 @@ function withoutEdgeLikeSelections(selections: Selections): Selections {
         selection.artifact?.type !== 'segment' &&
         selection.artifact?.type !== 'sweepEdge'
     ),
-  }
-}
-
-function buildGdtFaceAndEdgeExpressions({
-  selections,
-  artifactGraph,
-  ast,
-  wasmInstance,
-}: {
-  selections: Selections
-  artifactGraph: ArtifactGraph
-  ast: Node<Program>
-  wasmInstance: ModuleType
-}):
-  | Error
-  | { modifiedAst: Node<Program>; faceExprs: Expr[]; edgeExprs: Expr[] } {
-  let modifiedAst = ast
-  const edgeResult = buildGdtEdgeExpressions({
-    selections,
-    artifactGraph,
-    ast: modifiedAst,
-    wasmInstance,
-  })
-  if (err(edgeResult)) return edgeResult
-  modifiedAst = edgeResult.modifiedAst
-
-  const faceSelections = resolveSelectionsForTags(
-    withoutEdgeLikeSelections(selections),
-    artifactGraph,
-    isFaceArtifact
-  )
-
-  const faceExprs: Expr[] = []
-  for (const faceSelection of faceSelections) {
-    const tagResult = modifyAstWithTagsForSelection(
-      modifiedAst,
-      faceSelection,
-      artifactGraph,
-      wasmInstance
-    )
-    if (err(tagResult)) {
-      console.warn('Failed to add tag for face selection', tagResult)
-      continue
-    }
-
-    modifiedAst = tagResult.modifiedAst
-    faceExprs.push(tagResult.exprs[0])
-  }
-
-  return {
-    modifiedAst,
-    faceExprs,
-    edgeExprs: edgeResult.edgeExprs,
   }
 }
 
@@ -1253,20 +1226,7 @@ export function addProfileGdt({
   }
 }
 
-export function addDistanceGdt({
-  ast,
-  artifactGraph,
-  objects,
-  edges,
-  tolerance,
-  wasmInstance,
-  precision,
-  framePosition,
-  framePlane,
-  leaderScale,
-  fontSize,
-  nodeToEdit,
-}: {
+type DistanceGdtArgs = {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
@@ -1279,7 +1239,29 @@ export function addDistanceGdt({
   leaderScale?: KclCommandValue
   fontSize?: KclCommandValue
   nodeToEdit?: PathToNode
-}): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
+}
+
+type ResolvedDistanceTarget = DistanceSelectionTarget & { expr: Expr }
+
+export function addDistanceGdt(args: DistanceGdtArgs) {
+  const prepared = prepareDistanceGdt(args)
+  return err(prepared) ? prepared : prepared.write()
+}
+
+export function prepareDistanceGdt({
+  ast,
+  artifactGraph,
+  objects,
+  edges,
+  tolerance,
+  wasmInstance,
+  precision,
+  framePosition,
+  framePlane,
+  leaderScale,
+  fontSize,
+  nodeToEdit,
+}: DistanceGdtArgs) {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
   const selections = objects ??
@@ -1288,142 +1270,285 @@ export function addDistanceGdt({
       otherSelections: [],
     }
 
-  const targetSelections = mNodeToEdit
-    ? []
-    : selections.graphSelections.filter(
-        (selection) =>
-          getEdgeRefPayloadFromSelection(selection) !== null ||
-          isFaceArtifact(
-            selection.artifact ??
-              resolveToCodeRef(selection, artifactGraph)?.artifact
-          )
-      )
-  if (!mNodeToEdit && targetSelections.length === 0) {
+  const targetSelections = mNodeToEdit ? [] : getEdgeSelections(selections)
+  if (
+    !mNodeToEdit &&
+    (!targetSelections.length ||
+      targetSelections.length !==
+        selections.graphSelections.length + selections.otherSelections.length)
+  ) {
     return new Error(
       'No valid selections found. Select one edge, or exactly two faces or edges.'
     )
   }
 
-  const targets: Array<{ kind: 'face' | 'edge'; expr: Expr }> = mNodeToEdit
-    ? [{ kind: 'edge', expr: createLocalName('selection') }]
+  const targets: ResolvedDistanceTarget[] = mNodeToEdit
+    ? [{ isEdge: true, expr: createLocalName('selection') }]
     : []
-  for (const selection of targetSelections) {
-    const expressions = buildGdtFaceAndEdgeExpressions({
-      selections: { graphSelections: [selection], otherSelections: [] },
-      artifactGraph,
-      ast: modifiedAst,
-      wasmInstance,
-    })
-    if (err(expressions)) {
-      console.warn('Failed to build distance selection', expressions)
-      continue
-    }
-    modifiedAst = expressions.modifiedAst
-
-    const edgeExpr = expressions.edgeExprs[0]
-    const expr = edgeExpr ?? expressions.faceExprs[0]
-    if (!expr) {
-      console.warn('No expression could be generated for distance selection')
-      continue
-    }
-    targets.push({
-      kind: edgeExpr ? 'edge' : 'face',
-      expr,
-    })
-  }
-
-  if (targets.length === 0) {
-    return new Error('No valid distance targets could be generated')
-  }
-
-  if (targets.length === 1 && targets[0].kind !== 'edge') {
-    return new Error(
-      'A single distance selection must be an edge. Select two faces or edges to measure between entities.'
+  const unnamedBodies = new Map<number, string>()
+  const reservedNames = new Set(
+    [
+      tolerance,
+      precision,
+      framePosition,
+      framePlane,
+      leaderScale,
+      fontSize,
+    ].flatMap((value) =>
+      value &&
+      typeof value !== 'string' &&
+      'variableName' in value &&
+      typeof value.variableName === 'string'
+        ? [value.variableName]
+        : []
     )
+  )
+  type ResolvedBody = { expr: Expr; binding?: [number, string] }
+  const bodyExpression = (
+    selection: Selection,
+    lastChildLookup = false
+  ): ResolvedBody | Error => {
+    const owner = getVariableExprsFromSelection(
+      { graphSelections: [selection], otherSelections: [] },
+      artifactGraph,
+      modifiedAst,
+      wasmInstance,
+      undefined,
+      {
+        artifactTypeFilter: ['sweep', 'compositeSolid'],
+        lastChildLookup,
+      }
+    )
+    if (isErr(owner)) return owner
+    if (owner.exprs.length !== 1)
+      return new Error('Could not resolve the distance body.')
+    if (!owner.pathIfPipe) return { expr: owner.exprs[0] }
+    const index = getBodyIndex(owner.pathIfPipe)
+    if (isErr(index)) return index
+    const existingName = unnamedBodies.get(index)
+    if (existingName) return { expr: createLocalName(existingName) }
+    const name = findUniqueName(
+      modifiedAst,
+      'body',
+      3,
+      unnamedBodies.size + 1,
+      reservedNames
+    )
+    return { expr: createLocalName(name), binding: [index, name] }
+  }
+  const bindBody = (body: ResolvedBody | undefined) => {
+    if (!body?.binding) return
+    unnamedBodies.set(...body.binding)
+    reservedNames.add(body.binding[1])
+  }
+  for (const selection of targetSelections) {
+    const primitive = isEnginePrimitiveSelection(selection)
+    const payload = getEdgeRefPayloadFromSelection(selection)
+    if (!primitive && !payload) {
+      const [face] = resolveSelectionsForTags(
+        { graphSelections: [selection], otherSelections: [] },
+        artifactGraph,
+        isFaceArtifact
+      )
+      if (!face)
+        return new Error('Could not resolve the selected distance face.')
+      const result = modifyAstWithTagsForSelection(
+        modifiedAst,
+        face,
+        artifactGraph,
+        wasmInstance,
+        { reservedNames }
+      )
+      if (err(result)) return result
+      modifiedAst = result.modifiedAst
+      targets.push({ selection, isEdge: false, expr: result.exprs[0] })
+      continue
+    }
+
+    let referenceError: Error | undefined
+    if (payload?.side_faces.length) {
+      const cap = [...payload.side_faces, ...(payload.end_faces ?? [])]
+        .map((id) => artifactGraph.get(id))
+        .find((face) => face?.type === 'cap')
+      const sweep =
+        cap?.type === 'cap' ? artifactGraph.get(cap.sweepId) : undefined
+      const owner =
+        sweep?.type === 'sweep'
+          ? bodyExpression({ artifact: sweep, codeRef: sweep.codeRef })
+          : undefined
+      if (isErr(owner)) {
+        referenceError = owner
+      } else {
+        // Solid2D tagging mutates its input. Discard those edits on fallback.
+        const edgeAst = payload.side_faces.some(
+          (id) => artifactGraph.get(id)?.type === 'solid2d'
+        )
+          ? structuredClone(modifiedAst)
+          : modifiedAst
+        const result = createEdgeRefObjectExpression(
+          payload,
+          wasmInstance,
+          edgeAst,
+          artifactGraph,
+          undefined,
+          primitive ? undefined : selection.codeRef,
+          undefined,
+          owner?.expr,
+          { requireEveryFace: true, allowAstEdits: true, reservedNames }
+        )
+        if (!isErr(result)) {
+          bindBody(owner)
+          modifiedAst = result.modifiedAst
+          targets.push({ selection, isEdge: true, expr: result.expr })
+          continue
+        }
+        referenceError = result
+      }
+    }
+
+    const topology = primitive
+      ? {
+          parentId: selection.parentEntityId,
+          primitiveIndex: selection.primitiveIndex,
+        }
+      : getEngineTopologyFallbackNormalized(selection)
+    if (
+      !topology?.parentId ||
+      !Number.isInteger(topology.primitiveIndex) ||
+      topology.primitiveIndex < 0
+    ) {
+      return (
+        referenceError ??
+        new Error('Could not resolve the selected distance edge topology.')
+      )
+    }
+    const body = getBodySelectionFromPrimitiveParentEntityId(
+      topology.parentId,
+      artifactGraph
+    )
+    if (!body) return new Error('Could not resolve the distance edge body.')
+    if (body.artifact?.type === 'sweep') {
+      const merged = getMergedSweepBodyArtifact(body.artifact, artifactGraph)
+      if (err(merged)) return merged
+      body.artifact = merged
+      body.codeRef = merged.codeRef
+    }
+    const owner = bodyExpression(body, true)
+    if (err(owner)) return owner
+    bindBody(owner)
+    targets.push({
+      selection,
+      isEdge: true,
+      expr: createPrimitiveEdgeExpression(
+        owner.expr,
+        topology.primitiveIndex,
+        wasmInstance
+      ),
+    })
   }
 
-  const allTargetsAreEdges = targets.every((target) => target.kind === 'edge')
-
-  if (targets.length > 2 && !allTargetsAreEdges) {
+  if (targets.length !== 2 && targets.some((target) => !target.isEdge)) {
     return new Error(
       'Select one or more edges for edge lengths, or exactly two faces or edges for a distance.'
     )
   }
 
-  if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
-    insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
-  }
-  if (precision && 'variableName' in precision && precision.variableName) {
-    insertVariableAndOffsetPathToNode(precision, modifiedAst, mNodeToEdit)
-  }
-
-  const styleResult = processGdtStyleParameters({
-    modifiedAst,
-    nodeToEdit: mNodeToEdit,
-    wasmInstance,
-    framePosition,
-    framePlane,
-    leaderScale,
-    fontSize,
-  })
-  if (err(styleResult)) {
-    return styleResult
+  // Name variable-less bodies after tag lookups, before argument insertions shift paths.
+  for (const [index, name] of unnamedBodies) {
+    const statement = modifiedAst.body[index]
+    if (statement?.type !== 'ExpressionStatement')
+      return new Error('Could not name the distance body.')
+    const declaration = createVariableDeclaration(name, statement.expression)
+    declaration.preComments = statement.preComments
+    modifiedAst.body[index] = declaration
   }
 
-  const edgeLengthExprs =
-    targets.length === 1 || targets.length > 2
-      ? deduplicateFaceExprs(targets.map((target) => target.expr))
-      : []
-
-  if (
-    (targets.length === 1 || targets.length > 2) &&
-    edgeLengthExprs.length === 0
-  ) {
-    return new Error('No valid edge expressions could be generated')
+  const measurements: DistanceMeasurement<ResolvedDistanceTarget>[] = []
+  if (targets.length === 2) {
+    measurements.push({ targets: [targets[0], targets[1]] })
+  } else {
+    const unique = new Set(
+      deduplicateFaceExprs(targets.map(({ expr }) => expr))
+    )
+    for (const target of targets) {
+      if (unique.delete(target.expr)) measurements.push({ targets: [target] })
+    }
   }
 
-  const labeledArgs: LabeledArg[] =
-    edgeLengthExprs.length > 0
-      ? [createLabeledArg('edges', createArrayExpression(edgeLengthExprs))]
-      : [
-          createLabeledArg('from', targets[0].expr),
-          createLabeledArg('to', targets[1].expr),
-        ]
+  function write(
+    frames = measurements,
+    resolvedFontSize = fontSize
+  ):
+    | Error
+    | { modifiedAst: Node<Program>; pathToNode: PathToNode | PathToNode[] } {
+    if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
+      insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
+    }
+    if (precision && 'variableName' in precision && precision.variableName) {
+      insertVariableAndOffsetPathToNode(precision, modifiedAst, mNodeToEdit)
+    }
 
-  if (tolerance !== undefined) {
-    labeledArgs.push(createLabeledArg('tolerance', valueOrVariable(tolerance)))
+    const styleResult = processGdtStyleParameters({
+      modifiedAst,
+      nodeToEdit: mNodeToEdit,
+      wasmInstance,
+      framePosition,
+      framePlane,
+      leaderScale,
+      fontSize: resolvedFontSize,
+    })
+    if (err(styleResult)) {
+      return styleResult
+    }
+
+    const paths: PathToNode[] = []
+    const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
+    for (const { targets, ...frame } of frames) {
+      const exprs = targets.map((target) => target.expr)
+      // Calculated defaults contain no new argument variables; user variables were inserted once above.
+      const defaults = processGdtStyleParameters({
+        modifiedAst,
+        wasmInstance,
+        ...frame,
+      })
+      if (err(defaults)) return defaults
+      const labeledArgs: LabeledArg[] =
+        exprs.length === 1
+          ? [createLabeledArg('edges', createArrayExpression(exprs))]
+          : [
+              createLabeledArg('from', exprs[0]),
+              createLabeledArg('to', exprs[1]),
+            ]
+      if (tolerance !== undefined)
+        labeledArgs.push(
+          createLabeledArg('tolerance', valueOrVariable(tolerance))
+        )
+      if (precision !== undefined)
+        labeledArgs.push(
+          createLabeledArg('precision', valueOrVariable(precision))
+        )
+      labeledArgs.push(...defaults.labeledArgs, ...styleResult.labeledArgs)
+      const call = createCallExpressionStdLibKw(
+        stdLibCall.name,
+        null,
+        labeledArgs,
+        undefined,
+        stdLibCall.modulePath
+      )
+      const pathToNode = setCallInAst({
+        ast: modifiedAst,
+        call,
+        pathToEdit: mNodeToEdit,
+        pathIfNewPipe: undefined,
+        wasmInstance,
+      })
+      if (err(pathToNode)) return pathToNode
+      paths.push(pathToNode)
+    }
+    return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
   }
 
-  if (precision !== undefined) {
-    labeledArgs.push(createLabeledArg('precision', valueOrVariable(precision)))
-  }
-
-  labeledArgs.push(...styleResult.labeledArgs)
-  const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
-
-  const call = createCallExpressionStdLibKw(
-    stdLibCall.name,
-    null,
-    labeledArgs,
-    undefined,
-    stdLibCall.modulePath
-  )
-
-  const pathToNode = setCallInAst({
-    ast: modifiedAst,
-    call,
-    pathToEdit: mNodeToEdit,
-    pathIfNewPipe: undefined,
-    wasmInstance,
-  })
-  if (err(pathToNode)) {
-    return pathToNode
-  }
-
-  return {
-    modifiedAst,
-    pathToNode,
-  }
+  return { measurements, write }
 }
 
 export function addPerpendicularityGdt({
