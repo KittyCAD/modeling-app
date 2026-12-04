@@ -1,6 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { FeatureTreeRow } from '@src/lib/sceneBrowser/FeatureTreeView'
 import { VisibilityToggle } from '@src/components/VisibilityToggle'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -30,15 +32,6 @@ import toast from 'react-hot-toast'
 type SolidArtifact = Artifact & { type: 'compositeSolid' | 'sweep' | 'pattern' }
 
 export function BodiesPane(props: AreaTypeComponentProps) {
-  useSignals()
-  const { kclManager } = useSingletons()
-  const execState = kclManager.execStateSignal.value
-  const hideOperations = useMemo(
-    () => indexHideOperations(execState.operations),
-    [execState.operations]
-  )
-  const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
-
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -50,28 +43,51 @@ export function BodiesPane(props: AreaTypeComponentProps) {
         icon="model"
         title={props.layout.label}
       />
-      <BodiesList bodies={bodies} />
+      <LegacyBodiesContents />
     </LayoutPanel>
   )
 }
 
-function BodiesList({
-  bodies,
-}: {
-  bodies: ReturnType<typeof buildFeatureTreeBodies>
-}) {
+export interface BodiesHost {
+  kclManager: ReturnType<typeof useSingletons>['kclManager']
+  modelingActor: ReturnType<typeof useModelingContext>['actor']
+  modelingContext: ReturnType<typeof useModelingContext>['context']
+  modelingSend: ReturnType<typeof useModelingContext>['send']
+  readOnly?: boolean
+}
+
+export function LegacyBodiesContents() {
+  useSignals()
+  const { kclManager } = useSingletons()
+  const {
+    actor: modelingActor,
+    context: modelingContext,
+    send: modelingSend,
+  } = useModelingContext()
+  const execState = kclManager.execStateSignal.value
+  const hideOperations = useMemo(
+    () => indexHideOperations(execState.operations),
+    [execState.operations]
+  )
+  const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
   return (
     <section className="overflow-auto mr-1 pb-8">
       <ul>
-        {bodies.map(({ id, ...props }, i) => (
-          <BodyItem key={id || i} {...props} />
+        {bodies.map(({ id, ...props }, index) => (
+          <BodyItem
+            key={id || index}
+            {...props}
+            host={{ kclManager, modelingActor, modelingContext, modelingSend }}
+          />
         ))}
       </ul>
     </section>
   )
 }
 
-function BodyItem({
+export function BodyItem({
+  host,
+  rowId,
   label,
   artifact,
   artifactGraph,
@@ -79,6 +95,8 @@ function BodyItem({
   engineEntityId,
   patternIndex,
 }: {
+  host: BodiesHost
+  rowId?: string
   label: string
   artifact: SolidArtifact
   artifactGraph: ArtifactGraph
@@ -86,12 +104,8 @@ function BodyItem({
   engineEntityId?: string
   patternIndex?: number
 }) {
-  const { kclManager } = useSingletons()
-  const {
-    actor: modelingActor,
-    context: modelingContext,
-    send: modelingSend,
-  } = useModelingContext()
+  const { kclManager, modelingActor, modelingContext, modelingSend, readOnly } =
+    host
 
   const sourceRange = sourceRangeFromRust(artifact.codeRef.range)
   const codeRef = getCodeRefsByArtifactId(artifact.id, artifactGraph)?.[0] ?? {
@@ -143,50 +157,60 @@ function BodyItem({
     })
   }
 
+  const menuItems = [
+    <ContextMenuItem
+      key="delete"
+      onClick={handleDelete}
+      data-testid="context-menu-delete"
+    >
+      Delete
+    </ContextMenuItem>,
+  ]
+  const visibility = {
+    visible: hideOperation === undefined,
+    onVisibilityChange: () => {
+      if (hideOperation === undefined) {
+        onHide({
+          ast: kclManager.ast,
+          artifactGraph: kclManager.artifactGraph,
+          modelingActor,
+          objects: selections,
+        })
+      } else {
+        onUnhide({ hideOperation, targetArtifact: artifact, kclManager })
+          .then((result) => {
+            if (err(result))
+              toast.error(result.message || 'Error while unhiding.')
+          })
+          .catch((error) => {
+            toast.error(error.message || 'Error while unhiding.')
+          })
+      }
+    },
+  }
+  if (rowId)
+    return (
+      <FeatureTreeRow
+        nodeId={rowId}
+        label={label}
+        disabled={readOnly}
+        icon={<CustomIcon name="body" className="w-5 h-5" />}
+        onSelect={onSelect}
+        onContextMenu={onSelect}
+        menuItems={readOnly ? undefined : menuItems}
+        visibility={readOnly ? undefined : visibility}
+      />
+    )
+
   return (
     <li className="px-1 py-0.5 group/visibilityToggle">
       <RowItemWithIconMenuAndToggle
         icon="body"
         onClick={onSelect}
-        onContextMenu={() => onSelect()}
+        onContextMenu={onSelect}
         isSelected={isSelected}
-        menuItems={[
-          <ContextMenuItem
-            onClick={handleDelete}
-            data-testid="context-menu-delete"
-          >
-            Delete
-          </ContextMenuItem>,
-        ]}
-        Toggle={
-          <VisibilityToggle
-            visible={hideOperation === undefined}
-            onVisibilityChange={() => {
-              if (hideOperation === undefined) {
-                onHide({
-                  ast: kclManager.ast,
-                  artifactGraph: kclManager.artifactGraph,
-                  modelingActor,
-                  objects: selections,
-                })
-              } else {
-                onUnhide({
-                  hideOperation,
-                  targetArtifact: artifact,
-                  kclManager,
-                })
-                  .then((result) => {
-                    if (err(result)) {
-                      toast.error(result.message || 'Error while unhiding.')
-                    }
-                  })
-                  .catch((e) => {
-                    toast.error(e.message || 'Error while unhiding.')
-                  })
-              }
-            }}
-          />
-        }
+        menuItems={menuItems}
+        Toggle={<VisibilityToggle {...visibility} />}
       >
         {label}
       </RowItemWithIconMenuAndToggle>

@@ -42,7 +42,10 @@ export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
-  FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
+  FeatureTree?: ComponentType<{
+    execution: ModelingFeatureTreeExecution
+    browser?: boolean
+  }>
   attachCommands: (viewport: HTMLElement) => () => void
 }
 

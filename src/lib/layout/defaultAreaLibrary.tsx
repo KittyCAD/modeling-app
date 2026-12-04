@@ -15,6 +15,8 @@ import { FeatureTreePane } from '@src/lib/featureTree/FeatureTreePane'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { layoutAreaLibraryFacet } from '@src/lib/layout/registry/contract'
 import type { AreaLibrary, AreaTypeDefinition } from '@src/lib/layout/types'
+import { isSceneBrowserEnabled } from '@src/lib/sceneBrowser/featureFlag'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 import {
   EngineSceneViewExtensionOverlay,
   engineSceneStreamClassNamesFacet,
@@ -52,7 +54,10 @@ function ModelingArea() {
   )
 
   return (
-    <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
+    <div
+      data-scene-browser-viewport
+      className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden"
+    >
       <ConnectionStream
         authToken={authToken}
         sketchSolveDimming={sketchSolveDimming}
@@ -72,6 +77,9 @@ export const useDefaultAreaLibrary = () => {
   useSignals()
   const { settings, layout, registry } = useApp()
   const { kclManager } = useSingletons()
+  const sceneBrowserEnabled = isSceneBrowserEnabled(
+    registry.optional(userFeaturesService)
+  )
   const getSettings = settings.get
   const registeredAreaLibrary = registry.observe(layoutAreaLibraryFacet).value
   const onCodeNotificationClick: MouseEventHandler = useCallback(
@@ -88,7 +96,7 @@ export const useDefaultAreaLibrary = () => {
       Object.freeze({
         featureTree: {
           hide: () => false,
-          shortcut: 'Shift + T',
+          shortcut: sceneBrowserEnabled ? undefined : 'Shift + T',
           Component: FeatureTreePane,
         },
         bodies: {
@@ -158,7 +166,13 @@ export const useDefaultAreaLibrary = () => {
         },
         ...registeredAreaLibrary,
       } satisfies AreaLibrary),
-    [getSettings, kclManager, onCodeNotificationClick, registeredAreaLibrary]
+    [
+      getSettings,
+      kclManager,
+      onCodeNotificationClick,
+      registeredAreaLibrary,
+      sceneBrowserEnabled,
+    ]
   )
 }
 
