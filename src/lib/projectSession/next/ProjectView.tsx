@@ -19,6 +19,7 @@ import { useApp } from '@src/lib/boot'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import {
+  editorNamingService,
   editorsService,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
@@ -30,6 +31,7 @@ import {
 } from '@src/lib/layout/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
+import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
 import { useEffect, useMemo, useState } from 'react'
 
 /**
@@ -67,6 +69,7 @@ export function ProjectView({
           <EditorsPane
             {...props}
             editors={editors}
+            naming={registry.optional(editorNamingService)}
             indicators={registry.observe(editorTabIndicatorsFacet)}
             onOpenEditor={() =>
               commands.send({
