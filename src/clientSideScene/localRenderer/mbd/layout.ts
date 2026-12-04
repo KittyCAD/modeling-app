@@ -46,6 +46,7 @@ export const MBD_GLYPHS = {
   letterBackwardUnderline: '_',
   punctuationBackwardUnderline: '\\',
   numericBackwardUnderline: '`',
+  quarterSpace: String.fromCharCode(237),
   eighthSpace: String.fromCharCode(238),
   datumTriangle: String.fromCharCode(295),
   diameter: String.fromCharCode(216),
@@ -149,15 +150,22 @@ export function layoutDatum(
   return layout
 }
 
-// A feature control annotation that only has a control frame: no defined
-// datum and no prefix text.
-export function layoutControlFrame(
+// A feature control annotation drawn as one label: a control frame, prefix
+// text (gdt::annotation), or the prefix above the frame. No defined datum.
+export function layoutControlText(
   definition: GdtAnnotationDefinition,
   control: GdtFeatureControl
 ): MbdLayout | undefined {
-  const frame = control.controlFrame
-  if (!frame || control.definedDatum || control.prefix) {
+  const { controlFrame: frame, prefix } = control
+  if ((!frame && !prefix) || control.definedDatum) {
     return undefined
+  }
+  const lines: string[] = []
+  if (prefix) {
+    lines.push(`${prefix}${MBD_GLYPHS.quarterSpace}`)
+  }
+  if (frame) {
+    lines.push(controlFrameText(frame, control.precision))
   }
   const [offsetX, offsetY] = definition.offset
   const { labelOffset, textPadding, pixelSize } = textMetrics(
@@ -169,7 +177,7 @@ export function layoutControlFrame(
     ...leaderLayout(definition, control),
     labels: [
       {
-        text: controlFrameText(frame, control.precision),
+        text: lines.join('\n'),
         position: [offsetX + side * (labelOffset + textPadding), offsetY],
         alignX: labelOnLeft ? 'right' : 'left',
         alignY: 'center',

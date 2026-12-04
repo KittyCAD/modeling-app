@@ -19,7 +19,7 @@ import {
   type MbdLabel,
   type MbdLayout,
   type MbdLine,
-  layoutControlFrame,
+  layoutControlText,
   layoutDatum,
   layoutInlineTag,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
@@ -83,7 +83,7 @@ type DrawnAnnotation = {
 }
 
 // Draws GD&T annotations from their artifact definitions, without the engine's
-// MBD meshes. Datums, control frames and notes so far.
+// MBD meshes. Datums, control frames, annotation text and notes so far.
 export class MbdRenderer {
   private readonly group = new Group()
   private readonly color: Color
@@ -391,7 +391,7 @@ function layoutAnnotation(
   if (kind.type === 'featureControl') {
     const layout =
       layoutDatum(definition, kind, measure) ??
-      layoutControlFrame(definition, kind)
+      layoutControlText(definition, kind)
     if (layout) {
       const attachment = { target: kind.target, position: kind.leaderPosition }
       return { layout, attachment }
