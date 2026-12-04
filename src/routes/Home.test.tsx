@@ -23,6 +23,14 @@ const cloudLibrary = {
   presentation: describeCloudLibrary({}),
 } satisfies ProjectLibrary
 
+const libraryWithDescription = {
+  ...cloudLibrary,
+  presentation: describeCloudLibrary(
+    {},
+    '**Library notes**\n\n[Team handbook](https://zoo.dev)'
+  ),
+}
+
 const projectActions = {
   pendingActions: signal(new Map()),
   watchRemoteThumbnail: vi.fn(() => vi.fn()),
@@ -138,12 +146,17 @@ describe('HomeHeader', () => {
   )
   it('renders contributed library details with the description', () => {
     renderHomeHeader({
+      library: libraryWithDescription,
       libraryDetails: <span>Additional library details</span>,
     })
 
-    expect(
-      screen.getByText(/Projects in this library are saved to your Zoo account/)
-    ).toHaveTextContent('Additional library details')
+    const subtitle = screen.getByText(
+      /Projects in this library are saved to your Zoo account/
+    )
+    expect(subtitle).toHaveTextContent('Additional library details')
+    expect(subtitle.nextElementSibling).toContainElement(
+      screen.getByRole('strong')
+    )
   })
 
   it('keeps non-directory locations out of the Settings link', () => {
@@ -208,8 +221,8 @@ describe('ProjectLibraryPreviewRow', () => {
     ).toHaveAttribute('aria-label', icon)
   })
 
-  it('shows only descriptive text in the cloud library summary and tooltip', () => {
-    renderProjectLibraryPreviewRow(cloudLibrary)
+  it('keeps the cloud library subtitle and shows Markdown below it', () => {
+    renderProjectLibraryPreviewRow(libraryWithDescription)
 
     const libraryLink = screen.getByTestId('project-library-link')
     const summaryDescription = screen.getByTestId(
@@ -226,5 +239,9 @@ describe('ProjectLibraryPreviewRow', () => {
     expect(screen.getByRole('tooltip', { hidden: true }).textContent).toBe(
       cloudLibrary.presentation.detailsDescription
     )
+    expect(screen.getByRole('strong')).toHaveTextContent('Library notes')
+    const descriptionLink = screen.getByRole('link', { name: 'Team handbook' })
+    expect(descriptionLink).toHaveAttribute('href', 'https://zoo.dev')
+    expect(libraryLink).not.toContainElement(descriptionLink)
   })
 })
