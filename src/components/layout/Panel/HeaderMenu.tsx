@@ -1,17 +1,41 @@
 import { Menu, Portal } from '@headlessui/react'
-import type { PropsWithChildren } from 'react'
-import { useId, useRef } from 'react'
+import type { PropsWithChildren, RefObject } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { ActionIcon } from '@src/components/ActionIcon'
 
 export const HeaderMenu = ({
   children,
   buttonLabel,
-}: PropsWithChildren<{ buttonLabel?: string }>) => {
+  contextMenuTarget,
+}: PropsWithChildren<{
+  buttonLabel?: string
+  contextMenuTarget?: RefObject<HTMLElement | null>
+}>) => {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const anchorName = `--panel-header-menu-${id}`
   const buttonRef = useRef<HTMLButtonElement>(null)
   const itemsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const target = contextMenuTarget?.current
+    if (!target) return
+
+    const openMenu = (event: MouseEvent) => {
+      const button = buttonRef.current
+      if (!button || event.defaultPrevented) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable]')
+      )
+        return
+      event.preventDefault()
+      if (button.getAttribute('aria-expanded') !== 'true') button.click()
+    }
+
+    target.addEventListener('contextmenu', openMenu)
+    return () => target.removeEventListener('contextmenu', openMenu)
+  }, [contextMenuTarget])
 
   return (
     <Menu>

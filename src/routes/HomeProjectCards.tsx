@@ -15,8 +15,11 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import type { HTMLProps } from 'react'
+import type {
+  ProjectLibraryHomeMenuProps,
+  ProjectLibraryTypeContribution,
+} from '@src/registry/contracts/projectLibraries'
+import { useRef, type HTMLProps } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -63,13 +66,15 @@ function projectCountLabel(count: number) {
 
 export function ProjectLibraryMenuSlot({
   library,
+  contextMenuTarget,
   projectLibraryTypes,
-}: {
-  library: ProjectLibrary
+}: ProjectLibraryHomeMenuProps & {
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }) {
   const Menu = projectLibraryTypes?.get(library.type)?.homeMenu
-  return Menu ? <Menu library={library} /> : null
+  return Menu ? (
+    <Menu library={library} contextMenuTarget={contextMenuTarget} />
+  ) : null
 }
 
 export function ProjectLibraryPreviewRow({
@@ -85,6 +90,7 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  const contextMenuTarget = useRef<HTMLDivElement>(null)
   const previewProjects =
     query.length > 0
       ? projects
@@ -107,7 +113,10 @@ export function ProjectLibraryPreviewRow({
       aria-label={`${library.title} library`}
       {...libraryDropTargetProps}
     >
-      <div className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5">
+      <div
+        ref={contextMenuTarget}
+        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
+      >
         <Link
           to={getProjectLibraryRoute(library)}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
@@ -142,6 +151,7 @@ export function ProjectLibraryPreviewRow({
         </Link>
         <ProjectLibraryMenuSlot
           library={library}
+          contextMenuTarget={contextMenuTarget}
           projectLibraryTypes={projectLibraryTypes}
         />
         <Link

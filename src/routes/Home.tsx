@@ -778,12 +778,15 @@ const Home = () => {
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
           libraryMenu={
-            selectedProjectLibrary && (
-              <ProjectLibraryMenuSlot
-                library={selectedProjectLibrary}
-                projectLibraryTypes={projectLibraryTypes}
-              />
-            )
+            selectedProjectLibrary
+              ? (contextMenuTarget) => (
+                  <ProjectLibraryMenuSlot
+                    library={selectedProjectLibrary}
+                    contextMenuTarget={contextMenuTarget}
+                    projectLibraryTypes={projectLibraryTypes}
+                  />
+                )
+              : undefined
           }
           setQuery={setQuery}
           sort={sort}
