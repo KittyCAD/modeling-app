@@ -2,16 +2,20 @@ import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
 } from '@kittycad/lib'
+import { Menu } from '@headlessui/react'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement } from 'react'
+import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
-import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
+import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import {
-  canDeleteCloudLibrary,
   createCloudLibraryDeleteCommand,
   DELETE_CLOUD_LIBRARY_COMMAND,
+  getCloudLibraryDeleteDisabledReason,
 } from '@src/lib/cloudProjects/libraryDeletion'
 import {
   apiProjectLibraries,
@@ -69,7 +73,7 @@ import {
 import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
-  type ProjectLibraryHomeContextMenuProps,
+  type ProjectLibraryHomeMenuProps,
 } from '@src/registry/contracts/projectLibraries'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'
@@ -419,17 +423,24 @@ export default defineFactory({
       createCloudLibraryRenameCommand(libraryEditOptions())
     const setLibraryDescriptionCommand = () =>
       createCloudLibraryDescriptionCommand(libraryEditOptions())
-    const deletionEnabled = () =>
-      Boolean(
-        libraryCommandsEnabled() &&
-          settledAccount.value &&
-          settledAccount.value.projectsLoaded &&
-          settledAccount.value.id === auth.value?.user.value?.id &&
-          !cloud().projectsLoading.value
+    const deletionReadinessReason = (offline = isOffline()) => {
+      const currentAuth = auth.value
+      if (!currentAuth?.isLoggedIn.value)
+        return 'Sign in to delete cloud libraries.'
+      if (offline) return 'Connect to the internet to delete this library.'
+      const account = settledAccount.value
+      if (
+        !account ||
+        account.id !== currentAuth.user.value?.id ||
+        cloud().projectsLoading.value
       )
+        return 'Wait for cloud projects to finish loading.'
+      if (!account.projectsLoaded)
+        return 'Refresh Cloud Libraries on Home to check whether this library is empty.'
+    }
     const deleteLibraryCommand = () =>
       createCloudLibraryDeleteCommand({
-        enabled: deletionEnabled,
+        enabled: () => deletionReadinessReason() === undefined,
         libraries: () => remoteLibraries.value,
         projects: () => cloud().projects.value,
         deleteLibrary: async (id, revision) => {
@@ -443,57 +454,91 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryHomeContextMenu = ({
-      library,
-      menuTargetElement,
-    }: ProjectLibraryHomeContextMenuProps) => {
+    const CloudLibraryMenu = ({ library }: ProjectLibraryHomeMenuProps) => {
       useSignals()
+      const offline = useIsOffline()
+      const tooltipId = useId()
+      const libraryId = getApiProjectLibraryId(library)
       const remote = remoteLibraries.value.find(
-        (remote) => remote.id === getApiProjectLibraryId(library)
+        (remote) => remote.id === libraryId
       )
-      if (!remote) return null
+      const deleteDisabledReason = remote
+        ? (deletionReadinessReason(offline) ??
+          getCloudLibraryDeleteDisabledReason(remote, cloud().projects.value))
+        : library.id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+          ? 'Personal Cloud is built in and cannot be deleted.'
+          : 'Refresh Cloud Libraries on Home to get the latest library details.'
       const selectLibraryCommand = (name: string) => {
         const commands = commandsInputs.commandSystemService.current.value
-        if (commands)
+        if (commands && remote)
           selectCommand(commands, {
             groupId: 'projects',
             name,
             argDefaultValues: { library: remote.id },
           })
       }
-      const items = []
-      if (libraryCommandsEnabled() && canManageCloudLibrary(remote))
-        items.push(
-          createElement(ContextMenuItem, {
-            key: 'rename-library',
-            icon: 'sketch',
-            onClick: () => selectLibraryCommand(RENAME_CLOUD_LIBRARY_COMMAND),
-            children: 'Rename library',
-          }),
-          createElement(ContextMenuItem, {
-            key: 'set-library-description',
-            icon: 'text',
-            onClick: () =>
-              selectLibraryCommand(SET_LIBRARY_DESCRIPTION_COMMAND),
-            children: 'Set library description',
-          })
+      const canEdit =
+        remote && libraryCommandsEnabled() && canManageCloudLibrary(remote)
+      const menuItem = (
+        label: string,
+        icon: CustomIconName,
+        command: string,
+        disabledReason?: string
+      ) => {
+        const disabled = disabledReason !== undefined
+        const item = createElement(
+          Menu.Item,
+          { disabled },
+          createElement(
+            'button',
+            {
+              type: 'button',
+              className: `menuButton w-full !justify-start${disabled ? ' cursor-not-allowed opacity-50' : ''}`,
+              'aria-describedby': disabled ? tooltipId : undefined,
+              disabled,
+              onClick: disabled
+                ? undefined
+                : () => selectLibraryCommand(command),
+            },
+            createElement(CustomIcon, {
+              name: icon,
+              className: 'h-4 w-4',
+              'aria-hidden': true,
+            }),
+            label
+          )
         )
-      if (
-        deletionEnabled() &&
-        canDeleteCloudLibrary(remote, cloud().projects.value)
+        return disabledReason
+          ? createElement(
+              'div',
+              null,
+              item,
+              createElement(
+                Tooltip,
+                { id: tooltipId, position: 'bottom-right' },
+                disabledReason
+              )
+            )
+          : item
+      }
+      return createElement(
+        HeaderMenu,
+        { buttonLabel: `Actions for ${library.title}` },
+        canEdit &&
+          menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
+        canEdit &&
+          menuItem(
+            'Set library description',
+            'text',
+            SET_LIBRARY_DESCRIPTION_COMMAND
+          ),
+        menuItem(
+          'Delete library',
+          'trash',
+          DELETE_CLOUD_LIBRARY_COMMAND,
+          deleteDisabledReason
+        )
       )
-        items.push(
-          createElement(ContextMenuItem, {
-            key: 'delete-library',
-            icon: 'trash',
-            'data-testid': 'project-library-context-delete',
-            onClick: () => selectLibraryCommand(DELETE_CLOUD_LIBRARY_COMMAND),
-            children: 'Delete library',
-          })
-        )
-      return items.length
-        ? createElement(ContextMenu, { menuTargetElement, items })
-        : null
     }
     return {
       start: () => {
@@ -601,7 +646,7 @@ export default defineFactory({
         contribute(projectLibraryTypesFacet, () => ({
           ..._projectLibraryTypesContribution,
           libraries: libraries.value,
-          homeContextMenu: CloudLibraryHomeContextMenu,
+          homeMenu: CloudLibraryMenu,
           homeSection: {
             title: 'Cloud Libraries',
             CreateButton: isSignedIn() ? CloudLibraryCreateButton : undefined,
