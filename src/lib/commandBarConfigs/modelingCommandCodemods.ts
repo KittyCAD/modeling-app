@@ -320,7 +320,7 @@ const distanceCodemod = defineModelingCodemod<
     if (isErr(prepared)) return prepared
     if (args.nodeToEdit) return prepared.write()
 
-    const { fontSize, measurements } = await getDistanceFrameDefaults({
+    const defaults = await getDistanceFrameDefaults({
       data: args,
       measurements: prepared.measurements,
       engineCommandManager: kclManager.engineCommandManager,
@@ -331,7 +331,8 @@ const distanceCodemod = defineModelingCodemod<
       wasmInstance,
       rustContext: kclManager.rustContext,
     })
-    return prepared.write(measurements, fontSize)
+    if (isErr(defaults)) return defaults
+    return prepared.write(defaults.measurements, defaults.fontSize)
   },
 })
 
