@@ -1,5 +1,6 @@
 import '@src/lib/projectSession/next/testFeature'
 import type { Command } from '@src/lib/commandTypes'
+import { OPEN_EDITOR_VIEWS_SCOPE } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
@@ -9,6 +10,7 @@ import {
   type CommandSystemService,
   commandScopeService,
   commandScopesFacet,
+  observations as commandObservations,
   commandSystemService,
   FILE_COMMAND_SCOPES,
   GLOBAL_COMMAND_SCOPES,
@@ -53,6 +55,94 @@ const persistenceMocks = vi.hoisted(() => ({
 const testFileOperations = {} as FileOperationsRegistryService
 vi.mock('@src/registry/extensions/keymap/persistence', () => persistenceMocks)
 describe('keymap extension', () => {
+  it('closes the focused view or all views and preserves the palette shortcut', async () => {
+    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+    const palette = vi.fn()
+    const commandSystem = defineFactory({
+      dependencies: { commands: commandObservations },
+      create: ({ commands }) => ({
+        items: [
+          provide(commandSystemService, {
+            actor: {
+              getSnapshot: () => ({
+                context: { commands: commands.commandsFacet.value },
+              }),
+            },
+            send: (event: Parameters<CommandSystemService['send']>[0]) => {
+              if (event.type === 'Open') palette()
+              if (event.type === 'Find and select command') {
+                const command = commands.commandsFacet.value.find(
+                  ({ name, groupId }) =>
+                    name === event.data.name && groupId === event.data.groupId
+                )
+                command?.onSubmit()
+              }
+            },
+          } as unknown as CommandSystemService),
+        ],
+      }),
+    })
+    const registry = await createRegistryWithKeymapItems([], {
+      extraItems: [commandSystem, editorsExtension],
+    })
+    const editors = registry.required(editorsService)
+    const keymap = registry.required(keymapService)
+    const press = (key: string, altKey = false) =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          code: `Key${key.toUpperCase()}`,
+          altKey,
+          ctrlKey: !/mac/i.test(navigator.platform),
+          metaKey: /mac/i.test(navigator.platform),
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+
+    try {
+      const editor = requireSuccess(editors.openEditor('part.txt', 'part'))
+      const first = requireSuccess(editors.createView(editor))
+      const second = requireSuccess(editors.createView(editor))
+      const code = first.codeView.peek()!
+      document.body.append(code.dom)
+      code.focus()
+      press('w')
+      expect(editors.views.value).toEqual([second])
+      expect(editors.editors.value).toEqual([editor])
+
+      press('k')
+      expect(palette).toHaveBeenCalledOnce()
+      expect(keymap.partialMatch.value).toBe(false)
+      expect(editors.views.value).toEqual([second])
+
+      const third = requireSuccess(editors.createView(editor))
+      const thirdCode = third.codeView.peek()!
+      document.body.append(thirdCode.dom)
+      thirdCode.focus()
+      await keymap.addUserBinding({
+        command: 'zds.editors.close-view',
+        when: [OPEN_EDITOR_VIEWS_SCOPE],
+        keystrokes: ['mod+alt+j'],
+      })
+      press('w')
+      expect(editors.views.value).toEqual([second, third])
+      press('j', true)
+      expect(editors.views.value).toEqual([second])
+
+      requireSuccess(editors.createView(editor))
+      press('w', true)
+      expect(editors.views.value).toEqual([])
+      expect(editors.editors.value).toEqual([])
+      expect(palette).toHaveBeenCalledOnce()
+
+      press('k')
+      expect(palette).toHaveBeenCalledTimes(2)
+    } finally {
+      await registry.dispose()
+    }
+  })
+
   it('keeps undo and redo with the focused editor', async () => {
     await moduleFsViaModuleImport({
       type: StorageName.NodeFS,

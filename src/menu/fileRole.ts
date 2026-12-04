@@ -23,7 +23,8 @@ export const newWindowMenuItem = ({
 
 export const projectFileRole = (
   mainWindow: BrowserWindow,
-  actions: FileMenuActions
+  actions: FileMenuActions,
+  closeWindowAccelerator?: string
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
@@ -86,7 +87,9 @@ export const projectFileRole = (
         id: 'File.Sign out',
         click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
-      isMac ? { role: 'close' } : { role: 'quit' },
+      isMac
+        ? { role: 'close', accelerator: closeWindowAccelerator }
+        : { role: 'quit' },
     ],
   }
 }
