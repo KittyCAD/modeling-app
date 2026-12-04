@@ -1310,6 +1310,12 @@ export class LocalRenderer {
         gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
       )
     }
+    // Edges and sketch lines are only in the drawn model.
+    if (this.drawnModel) {
+      bounds.union(
+        gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
+      )
+    }
     return bounds.isEmpty() ? undefined : bounds
   }
 
