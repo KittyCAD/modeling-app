@@ -3,11 +3,18 @@ import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
-import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
+import {
+  AreaType,
+  type AreaTypeComponentProps,
+  LayoutType,
+} from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
 import { getFileRoute } from '@src/lib/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
-import { layoutAreaLibraryFacet } from '@src/registry/contracts/layout'
+import {
+  layoutAreaLibraryFacet,
+  layoutPaneToolbarsFacet,
+} from '@src/registry/contracts/layout'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { createConversationSelection } from '@src/lib/zookeeper/registry/conversationSelection'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
@@ -86,7 +93,7 @@ import {
   type ConversationAction,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { lazy, type ReactNode, Suspense } from 'react'
+import { lazy, type PropsWithChildren, Suspense } from 'react'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 const ZookeeperConversationPaneWrapper = lazy(async () => {
   const { ZookeeperConversationPaneWrapper } = await import(
@@ -907,10 +914,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
-    const ProjectDrawer = ({ paneToggle }: { paneToggle: ReactNode }) => (
-      <Suspense fallback={paneToggle}>
+    const ProjectDrawer = ({ children }: PropsWithChildren) => (
+      <Suspense fallback={children}>
         <ZookeeperProjectDrawer
-          paneToggle={paneToggle}
+          paneToggle={children}
           session={runtime.sessionEntry}
           currentProject={runtime.currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
@@ -940,7 +947,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               ? ('loading' as const)
               : undefined,
           Component: PaneOutlet,
-          RightToolbar: ProjectDrawer,
         },
       }
     })
@@ -1031,6 +1037,15 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       items: [
         provide(zookeeperHomeService, home),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
+        contribute(layoutPaneToolbarsFacet, () => ({
+          matches: ({ side, children: [pane, ...others], actions }) =>
+            side === 'inline-end' &&
+            others.length === 0 &&
+            !actions?.length &&
+            pane?.type === LayoutType.Simple &&
+            pane.areaType === AreaType.Zookeeper,
+          Component: ProjectDrawer,
+        })),
         provide(zookeeperQuickPromptService, {
           async openWithPrompt(file, prompt) {
             const router = routerInputs.routerService.required()

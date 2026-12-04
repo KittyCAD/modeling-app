@@ -6,8 +6,20 @@ import type {
   Layout,
   LayoutContribution,
   LayoutService,
+  PaneLayout,
 } from '@src/lib/layout/types'
 import { contract, Facet, service } from 'plankton'
+import type { ComponentType, PropsWithChildren } from 'react'
+
+/**
+ * The first matching contribution in facet order replaces the pane toolbar.
+ * Its component receives the standard pane buttons as children.
+ */
+type PaneToolbar = {
+  matches: (layout: PaneLayout) => boolean
+  Component: ComponentType<PropsWithChildren>
+}
+
 /**
  * An idempotent layout transformation controlled by a user feature.
  *
@@ -29,6 +41,10 @@ export const layoutContract = contract({
   layoutActionLibraryFacet: new Facet<Partial<ActionLibrary>, ActionLibrary>(
     'layout.actionLibrary',
     (inputs) => Object.assign({}, ...inputs)
+  ),
+  layoutPaneToolbarsFacet: new Facet<PaneToolbar, readonly PaneToolbar[]>(
+    'layout.paneToolbars',
+    (toolbars) => toolbars
   ),
   layoutContributionsFacet: new Facet<
     LayoutContribution,
@@ -58,6 +74,7 @@ export const {
   layoutService,
   layoutAreaLibraryFacet,
   layoutActionLibraryFacet,
+  layoutPaneToolbarsFacet,
   layoutContributionsFacet,
   layoutUserFeatureTransformationsFacet,
 } = layoutContract

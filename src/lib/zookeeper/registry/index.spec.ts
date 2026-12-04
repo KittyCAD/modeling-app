@@ -1,4 +1,5 @@
 import { type Signal, signal } from '@preact/signals-core'
+import { LayoutRootNode } from '@src/lib/layout/components'
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
@@ -12,9 +13,13 @@ import {
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   layoutAreaLibraryFacet,
+  layoutPaneToolbarsFacet,
   layoutService,
 } from '@src/registry/contracts/layout'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import { HotkeysProvider } from 'react-hotkeys-hook'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -25,11 +30,16 @@ vi.mock(
   })
 )
 
+vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+  ZookeeperProjectDrawer: () =>
+    createElement('aside', { 'aria-label': 'Project drawer' }),
+}))
+
 vi.mock('@src/components/ZookeeperCreditsMenu', () => ({
   ZookeeperCreditsMenu: () => null,
 }))
 
-function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
+function zookeeperPaneLayout(activeIndices: number[] = [0]) {
   return {
     id: DefaultLayoutToolbarID.Right,
     label: DefaultLayoutToolbarID.Right,
@@ -47,7 +57,7 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
         icon: 'sparkles',
       },
     ],
-  }
+  } satisfies Extract<Layout, { type: LayoutType.Panes }>
 }
 
 function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
@@ -66,9 +76,55 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
 }
 
 describe('zookeeper plugin', () => {
+  it('shows the project drawer for a closed Zookeeper pane on the right', async () => {
+    const { default: zookeeper } = await import('.')
+    await using registry = new Registry()
+    await registry.configure([zookeeper])
+
+    const right = zookeeperPaneLayout([])
+    const areaLibrary = registry.get(layoutAreaLibraryFacet)
+    const renderLayout = (layout: Layout) =>
+      createElement(HotkeysProvider, {
+        initiallyActiveScopes: ['modeling'],
+        children: createElement(LayoutRootNode, {
+          layout,
+          getLayout: () => layout,
+          setLayout: vi.fn(),
+          areaLibrary,
+          paneToolbars: registry.get(layoutPaneToolbarsFacet),
+          showDebugPanel: false,
+          notifications: [],
+          artifactGraph: new Map(),
+        }),
+      })
+
+    const { rerender } = render(renderLayout(right))
+    expect(
+      await screen.findByRole('complementary', { name: 'Project drawer' })
+    ).toBeVisible()
+
+    rerender(renderLayout({ ...right, side: 'block-end' }))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+
+    rerender(renderLayout(right))
+    expect(
+      await screen.findByRole('complementary', { name: 'Project drawer' })
+    ).toBeVisible()
+
+    await registry.configure([])
+    rerender(renderLayout(right))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+  })
+
   it('contributes the conversation pane, running indicator, and credits', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
+    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     const registry = new Registry()
     await registry.configure([
       zookeeper,
@@ -116,7 +172,7 @@ describe('zookeeper plugin', () => {
 
   it('removes and restores zookeeper contributions when toggled', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
+    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     const registry = new Registry()
     await registry.configure([
       zookeeper,
