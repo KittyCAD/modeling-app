@@ -279,13 +279,28 @@ function controlFrameText(frame: GdtControlFrame, precision: number) {
 // Utils::MBD::formatTolerance with its defaults: no leading zero, and each
 // character followed by the backward underline for its kind.
 function formatTolerance(value: number, precision: number) {
-  let text = value.toFixed(precision)
+  let text = toFixedHalfEven(value, precision)
   if (value !== 0 && Math.abs(value) < 1 && precision > 0) {
     text = value > 0 ? text.slice(1) : `-${text.slice(2)}`
   }
   return Array.from(text)
     .map((char) => `${char}${backwardUnderline(char)}`)
     .join('')
+}
+
+// std::fixed rounds an exact tie to even, where toFixed rounds it away from
+// zero: 0.125 at 2 digits is .12 from the engine but .13 from toFixed.
+function toFixedHalfEven(value: number, precision: number) {
+  // toFixed works on the double's exact value, so this is its exact decimal
+  // expansion for any tolerance.
+  const exact = Math.abs(value).toFixed(100)
+  const end = exact.indexOf('.') + 1 + precision
+  const kept = exact.slice(0, precision > 0 ? end : end - 1)
+  const isTie = /^50*$/.test(exact.slice(end))
+  if (isTie && Number(kept.at(-1)) % 2 === 0) {
+    return `${value < 0 ? '-' : ''}${kept}`
+  }
+  return value.toFixed(precision)
 }
 
 function backwardUnderline(char: string) {

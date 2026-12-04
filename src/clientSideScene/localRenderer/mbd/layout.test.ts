@@ -4,6 +4,7 @@ import type {
 } from '@rust/kcl-lib/bindings/Artifact'
 import {
   MBD_GLYPHS,
+  layoutControlText,
   layoutDatum,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
 import { expect, it } from 'vitest'
@@ -20,19 +21,7 @@ it('lays out a datum like the engine', () => {
     definedDatum: 'A',
     precision: 0,
   }
-  const definition: GdtAnnotationDefinition = {
-    plane: {
-      origin: { ...axis(0, 0, 0), units: 'mm' },
-      xAxis: axis(1, 0, 0),
-      yAxis: axis(0, 1, 0),
-      zAxis: axis(0, 0, 1),
-    },
-    offset: [100, 100],
-    fontScale: 1.25,
-    fontPointSize: 36,
-    units: 'mm',
-    kind: { type: 'featureControl', ...control },
-  }
+  const definition = featureControlDefinition(control)
   // The engine's triangle text box at 36 pt: 104 px line height plus 4 px.
   const layout = layoutDatum(definition, control, () => ({
     width: 70,
@@ -78,6 +67,45 @@ it('lays out a datum like the engine', () => {
     [expect.stringContaining('A'), [121.25, 78.455], 0],
   ])
 })
+
+it('rounds a tolerance tie to even, like the engine', () => {
+  const control: GdtFeatureControl = {
+    target: { type: 'entity', id: 'face' },
+    leaderPosition: { type: 'normalizedPos', x: 0.5, y: 0.5 },
+    leaderType: 'dot',
+    leaderScale: 5,
+    controlFrame: {
+      characteristic: 'flatness',
+      diameter: false,
+      tolerance: 0.125,
+      datums: [],
+    },
+    precision: 2,
+  }
+  const layout = layoutControlText(featureControlDefinition(control), control)
+  // Without the backward underlines that follow each character.
+  const text = layout?.labels[0]?.text.replace(/[_`\\]/g, '')
+  expect(text).toContain('|.12}')
+})
+
+// KCL's defaults: a 10 mm font and offset (100, 100).
+function featureControlDefinition(
+  control: GdtFeatureControl
+): GdtAnnotationDefinition {
+  return {
+    plane: {
+      origin: { ...axis(0, 0, 0), units: 'mm' },
+      xAxis: axis(1, 0, 0),
+      yAxis: axis(0, 1, 0),
+      zAxis: axis(0, 0, 1),
+    },
+    offset: [100, 100],
+    fontScale: 1.25,
+    fontPointSize: 36,
+    units: 'mm',
+    kind: { type: 'featureControl', ...control },
+  }
+}
 
 function rounded(value: unknown) {
   return JSON.parse(
