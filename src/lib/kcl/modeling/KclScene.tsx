@@ -17,16 +17,12 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, viewExecution, attachCameraViewport } = context
-  const state = session.state.value
+  const { session, attachCameraViewport } = context
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
-  const output = viewExecution.state.value
-  const error =
-    context.behavior.error.value ?? selection?.error.value ?? output.error
   useEffect(() => {
     if (container.current) return session.attach(container.current)
   }, [session])
@@ -80,14 +76,6 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
           />
         )}
         <KclConnectionStatus session={session} />
-        {state.type === 'ready' && error && (
-          <p
-            role="alert"
-            className="absolute bottom-4 left-4 z-50 bg-2 p-3 text-destroy-80"
-          >
-            {error.message}
-          </p>
-        )}
       </div>
       <ModelingStatusBar context={context} />
     </div>
