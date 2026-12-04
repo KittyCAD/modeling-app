@@ -111,7 +111,7 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Can cancel a modeling dialog with an unfinished optional input',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
       await scene.settled()
@@ -139,7 +139,7 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Preserves an Extrude draft while hiding an obstruction',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
@@ -197,7 +197,7 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Uses dialogs for supported modeling commands',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await homePage.goToModelingScene()
       await scene.settled()
@@ -281,7 +281,7 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Keeps Boolean target and tool selections when switching collectors',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
       const bodiesCode = `${profileCode}
 body001 = extrude(region001, length = 10mm)
@@ -314,7 +314,7 @@ body002 = clone(body001)
 
   test(
     'Creates and edits Extrude without losing collapsed fields or selection drafts',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await page.setBodyDimensions({ width: 1200, height: 1000 })
       await homePage.goToModelingScene()
