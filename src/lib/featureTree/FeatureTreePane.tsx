@@ -110,8 +110,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: feature-tree file opening (useNavigate).
-import { useNavigate } from 'react-router-dom'
+import { routerService } from '@src/registry/contracts/router'
 
 interface FeatureTreeSourceTarget {
   moduleId: number
@@ -216,8 +215,7 @@ export const FeatureTreePaneContents = memo(
   ({ browser }: { browser?: boolean }) => {
     useSignals()
     const app = useApp()
-    const navigate = useNavigate()
-    const { layout, commands, settings } = app
+    const { layout, commands, settings, registry } = app
     const settingsValues = settings.useSettings()
     const platform = usePlatform()
     const keymap = app.registry.optional(keymapService)
@@ -272,16 +270,18 @@ export const FeatureTreePaneContents = memo(
           project &&
           project.executingPath !== target.value
         ) {
+          const router = registry.optional(routerService)
+          if (!router?.isReady.peek()) return
           kclManager.pendingFeatureTreeSourceSelection = {
             path: target.value,
             range: importedRange,
           }
-          await navigate(getFileRoute(target.value))
+          await router.navigate(getFileRoute(target.value))
           return
         }
         selectOperation(localRange)
       },
-      [kclManager, layout, navigate, project, selectOperation]
+      [kclManager, layout, project, registry, selectOperation]
     )
     const rowHost = useMemo<FeatureTreeRowHost>(
       () => ({ fileOperations: app.fileOperations, revealSource }),

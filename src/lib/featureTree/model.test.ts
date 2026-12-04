@@ -1,10 +1,10 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import type { HideOperation } from '@src/lib/operations'
 import type { Artifact } from '@src/lang/wasm'
 import {
   buildFeatureTreeBodies,
   buildFeatureTreeModel,
 } from '@src/lib/featureTree/model'
-import { indexHideOperations } from '@src/lib/operations'
 import { expect, it } from 'vitest'
 
 function parameter(name: string): Operation {
@@ -76,7 +76,7 @@ it('identifies and hides individual pattern copies without hiding their siblings
     copyEdgeIds: [],
     codeRef: { range: [0, 10, 0], pathToNode: [], nodePath: { steps: [] } },
   }
-  const hide: Operation = {
+  const hide: HideOperation = {
     type: 'StdLibCall',
     name: 'hide',
     unlabeledArg: {
@@ -90,7 +90,7 @@ it('identifies and hides individual pattern copies without hiding their siblings
   }
   const bodies = buildFeatureTreeBodies(
     new Map([[pattern.id, pattern]]),
-    indexHideOperations({ map: { 0: [hide] } })
+    new Map([['copy-2', hide]])
   )
   expect(
     bodies.map(({ id, engineEntityId, patternIndex, hideOperation }) => [

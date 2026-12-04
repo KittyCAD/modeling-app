@@ -1,18 +1,11 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { ComponentType } from 'react'
-import { isArray } from '@src/lib/utils'
+import { lazy, Suspense, type ComponentType } from 'react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
-import { ROOT_MODULE_ID } from '@src/lang/wasm'
-import {
-  buildOperationTree,
-  getOperationTreeNodeKey,
-  isOperationTreeBranch,
-  type OperationTreeNode,
-} from '@src/lib/featureTree/featureTreeOperationTree'
-import { getOperationLabel } from '@src/lib/operations'
 import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+
+const ReferenceTree = lazy(() => import('@src/lib/featureTree/ReferenceTree'))
 
 export interface ModelingFeatureTreeSurface {
   execution: ModelingFeatureTreeExecution
@@ -28,41 +21,6 @@ export interface ModelingFeatureTreeSurface {
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
   openModeling?: () => void
-}
-
-function ReferenceNode({ node }: { node: OperationTreeNode }) {
-  if (isArray(node))
-    return (
-      <li>
-        <ul className="ml-3">
-          {node
-            .filter((item) => item.type !== 'GroupEnd')
-            .map((item, index) => (
-              <ReferenceNode
-                key={getOperationTreeNodeKey(item, index)}
-                node={item}
-              />
-            ))}
-        </ul>
-      </li>
-    )
-  if (isOperationTreeBranch(node))
-    return (
-      <li>
-        <details open>
-          <summary>{getOperationLabel(node.parent)}</summary>
-          <ul className="ml-3">
-            {node.children.map((child, index) => (
-              <ReferenceNode
-                key={getOperationTreeNodeKey(child, index)}
-                node={child}
-              />
-            ))}
-          </ul>
-        </details>
-      </li>
-    )
-  return node.type === 'GroupEnd' ? null : <li>{getOperationLabel(node)}</li>
 }
 
 export function FeatureTreeEditorView({
@@ -82,7 +40,6 @@ export function FeatureTreeEditorView({
 
   const state = surface?.execution.value
   const operations = state?.displayed?.result.operations
-  const tree = operations ? buildOperationTree(operations, ROOT_MODULE_ID) : []
   return (
     <section
       aria-label="Feature Tree"
@@ -98,18 +55,10 @@ export function FeatureTreeEditorView({
           Updating feature tree…
         </p>
       )}
-      {tree.length > 0 && (
-        <>
-          <p className="mb-2 text-sm">Last executed Feature Tree (read-only)</p>
-          <ul className="mb-2">
-            {tree.map((node, index) => (
-              <ReferenceNode
-                key={getOperationTreeNodeKey(node, index)}
-                node={node}
-              />
-            ))}
-          </ul>
-        </>
+      {operations && (
+        <Suspense fallback={null}>
+          <ReferenceTree operations={operations} />
+        </Suspense>
       )}
       {context.openModeling && (
         <button type="button" onClick={context.openModeling}>
