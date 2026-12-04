@@ -9,6 +9,7 @@ import {
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
 import { lazy, Suspense } from 'react'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
@@ -22,6 +23,13 @@ const ModelingFeatureTree = lazy(() =>
   )
 )
 import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+const ModelingNamedViewsPanel = lazy(() =>
+  import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
+    ({ ModelingNamedViewsPanel }) => ({
+      default: ModelingNamedViewsPanel,
+    })
+  )
+)
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
@@ -51,6 +59,15 @@ export function machinePresentation(
   return {
     FeatureTree,
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel
+          owner={owner}
+          context={context}
+          views={views}
+        />
+      </Suspense>
+    ),
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),

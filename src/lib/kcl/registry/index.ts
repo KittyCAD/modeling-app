@@ -1,3 +1,4 @@
+import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -166,6 +167,12 @@ export const kclEditorsExtension = factory({
       if (isErr(result)) reportRejection(result)
     }
     const featureTree = createFeatureTreeEditorMode(openModeling)
+    const namedViews = createNamedViewsEditorMode((instance) => {
+      const result = editorsInput.editorsService
+        .required()
+        .setView(instance.id, 'kcl.modeling')
+      if (isErr(result)) reportRejection(result)
+    })
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -362,6 +369,29 @@ export const kclEditorsExtension = factory({
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )
+      let namedViewsDisposed = false
+      let releaseNamedViews: (() => void) | undefined
+      onDispose(() => {
+        namedViewsDisposed = true
+        releaseNamedViews?.()
+      })
+      void import('@src/lib/kcl/namedViews/modelingSession')
+        .then(({ createModelingNamedViews }) => {
+          if (namedViewsDisposed) return
+          const views = createModelingNamedViews({
+            resource: session.resource,
+            execution: viewExecution.state,
+            sketchOpen: () =>
+              context.interactions.active.value?.id === 'kcl.sketch',
+            settingsActor: settings.actor,
+          })
+          const detach = namedViews.attach(instance, { views, behavior })
+          releaseNamedViews = () => {
+            detach()
+            views.dispose()
+          }
+        })
+        .catch(reportRejection)
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {
@@ -389,6 +419,7 @@ export const kclEditorsExtension = factory({
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
+        contribute(editorViewsFacet, () => namedViews.contribution),
         contribute(editorViewsFacet, () => variablesView),
         contribute(editorViewsFacet, () => logs.view),
         withUserFeature(
