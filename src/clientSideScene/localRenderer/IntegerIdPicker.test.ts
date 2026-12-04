@@ -1,5 +1,13 @@
 import { isArray } from '@src/lib/utils'
-import { Color, Mesh, PerspectiveCamera, Scene, type Vector2 } from 'three'
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Mesh,
+  PerspectiveCamera,
+  Scene,
+  type Vector2,
+} from 'three'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import {
@@ -10,6 +18,7 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 import { createPlaneMaterials } from '@src/clientSideScene/localRenderer/planeMaterials'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
+import { buildDrawnFaces } from '@src/clientSideScene/localRenderer/faceBatches'
 import {
   EdgeTargetType,
   selectionTypeTag,
@@ -205,5 +214,69 @@ describe('IntegerIdPicker', () => {
     picker.dispose()
     geometry.dispose()
     material.dispose()
+  })
+
+  it('picks batched faces by their face index', async () => {
+    const material = new MeshStandardNodeMaterial()
+    material.polygonOffset = true
+    material.polygonOffsetFactor = 1 / 256
+    material.polygonOffsetUnits = 16
+    const triangle = () => {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute(
+        'position',
+        new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+      )
+      geometry.setAttribute(
+        'normal',
+        new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)
+      )
+      return geometry
+    }
+    const faces = [0, 1, 2].map(() => new Mesh(triangle(), material))
+    const drawn = buildDrawnFaces(faces)
+    let pixel = 0
+    const render = vi.fn()
+    const renderer = {
+      getDrawingBufferSize: (size: Vector2) => size.set(10, 10),
+      getRenderTarget: () => null,
+      setRenderTarget: vi.fn(),
+      render,
+      readRenderTargetPixelsAsync: async () => new Uint32Array([pixel]),
+    } as unknown as WebGPURenderer
+    const picker = new IntegerIdPicker(renderer)
+    picker.setTargets([], null, undefined, undefined, {
+      drawn,
+      isTarget: (face) => face !== faces[1],
+    })
+    const pickId = async (id: number) => {
+      pixel = id
+      const result = await picker.pick({
+        x: 5,
+        y: 5,
+        streamWidth: 10,
+        streamHeight: 10,
+        camera: new PerspectiveCamera(),
+      })
+      return result?.target
+    }
+
+    // ID 0 is the background, so the faces start at 1.
+    expect(await pickId(1)).toBe(faces[0])
+    // Not a target, but it still blocks picks behind it.
+    expect(await pickId(2)).toBeNull()
+    expect(await pickId(3)).toBe(faces[2])
+    // One proxy draws the whole batch, with the batch's depth bias.
+    const scene: Scene = render.mock.calls[0][0]
+    expect(scene.children).toHaveLength(1)
+    const [proxy] = scene.children
+    if (!(proxy instanceof Mesh)) throw new Error('Missing batch proxy')
+    expect(proxy.geometry).toBe(drawn.batches[0].geometry)
+    const proxyMaterial = isArray(proxy.material)
+      ? proxy.material[0]
+      : proxy.material
+    expect(proxyMaterial.polygonOffsetUnits).toBe(16)
+    expect(proxyMaterial.polygonOffsetFactor).toBe(1 / 256)
+    picker.dispose()
   })
 })

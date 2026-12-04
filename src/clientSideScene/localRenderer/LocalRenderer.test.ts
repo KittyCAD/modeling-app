@@ -807,7 +807,9 @@ describe('local GLB loading', () => {
         f.defaultTargets,
         null,
         { source: f.gpu.edgeRenderer.lines, targets: [] },
-        { source: f.gpu.sketchLineRenderer.lines, targets: [] }
+        { source: f.gpu.sketchLineRenderer.lines, targets: [] },
+        // No model, so no batched faces.
+        undefined
       )
       expect(f.highlights.setTargets).toHaveBeenLastCalledWith(f.defaultTargets)
       expect(f.state.baseRenderDirty).toBe(true)

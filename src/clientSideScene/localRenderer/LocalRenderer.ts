@@ -3,6 +3,11 @@ import {
   applyFaceDepthBiasDeferred,
   exportedFacePlane,
 } from '@src/clientSideScene/localRenderer/faceDepthBias'
+import {
+  buildDrawnFaces,
+  type DrawnFaces,
+  disposeDrawnFaces,
+} from '@src/clientSideScene/localRenderer/faceBatches'
 import type {
   EntityReference,
   EntityType,
@@ -10,6 +15,7 @@ import type {
 } from '@kittycad/lib'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
+  LOCAL_WEBGPU_BATCH_FACES,
   LOCAL_WEBGPU_FREEZE_SCENE_MATRICES,
   LOCAL_WEBGPU_GTAO_SAMPLES,
   LOCAL_WEBGPU_GTAO_USE_DENOISE,
@@ -55,6 +61,7 @@ import {
   Color,
   DoubleSide,
   Group,
+  Line,
   Material,
   MathUtils,
   Mesh,
@@ -63,6 +70,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   type Plane,
+  Points,
   Scene,
   Texture,
   Vector2,
@@ -253,6 +261,12 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  /**
+   * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
+   * drawn: its faces in batches, its edges and its sketch lines.
+   */
+  private drawnModel: Group | null = null
+  private drawnFaces: DrawnFaces | null = null
   private readonly modelBounds = new Box3()
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
@@ -431,13 +445,17 @@ export class LocalRenderer {
     // Rebuild lookups
     this.targetsByEntityId.clear()
     this.facesByBodyMesh.clear()
+    const { drawnFaces } = this
+    // The picker draws batched faces from their batches, not one by one.
+    const batchedFaces = new Set(drawnFaces?.faces)
+    const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
       if (
         (object as Mesh).isMesh &&
         typeof object.userData.faceUuid === 'string'
       ) {
         const mesh = object as Mesh
-        targets.push(mesh)
+        ;(batchedFaces.has(mesh) ? faceTargets : targets).push(mesh)
         addToGroup(this.targetsByEntityId, object.userData.faceUuid, mesh)
         if (object.userData.bodyMeshIndex !== undefined) {
           addToGroup(this.facesByBodyMesh, object.userData.bodyMeshIndex, mesh)
@@ -452,21 +470,31 @@ export class LocalRenderer {
 
     // Pass filtered targets to picker
     const filter = this.host.selectionFilter.peek()
+    const isSelectable = (target: Mesh) => this.isSelectable(target, filter)
     gpu.integerIdPicker.setTargets(
-      targets.filter((target) => this.isSelectable(target, filter)),
-      this.currentModel,
+      targets.filter(isSelectable),
+      // Batched faces block picks behind them on their own.
+      drawnFaces ? null : this.currentModel,
       filter.includes('edge')
         ? { source: edgeRenderer.lines, targets: edgeTargets }
         : undefined,
       // Object-selection commands accept paths and helices, not just solids.
       filter.includes('curve') || getBodySelectionType(filter) === 'object'
         ? { source: sketchLineRenderer.lines, targets: sketchLineTargets }
+        : undefined,
+      drawnFaces
+        ? {
+            drawn: drawnFaces,
+            isTarget: (face) =>
+              typeof face.userData.faceUuid === 'string' && isSelectable(face),
+          }
         : undefined
     )
 
     // All targets, so what's already selected stays highlighted when the filter changes
     gpu.selectionHighlightRenderer.setTargets([
       ...targets,
+      ...faceTargets,
       ...edgeTargets.map(({ object }) => object),
       ...sketchLineTargets.map(({ object }) => object),
     ])
@@ -1307,13 +1335,37 @@ export class LocalRenderer {
     gpu?.selectionHighlightRenderer.clearModel()
     if (this.currentModel) {
       gpu?.scene.remove(this.currentModel)
+      if (this.drawnModel) gpu?.scene.remove(this.drawnModel)
       gpu?.edgeRenderer.removeFromParent()
       gpu?.sketchLineRenderer.removeFromParent()
+      if (this.drawnFaces) disposeDrawnFaces(this.drawnFaces)
       disposeObject3D(this.currentModel)
       this.currentModel = null
+      this.drawnModel = null
+      this.drawnFaces = null
     }
 
     this.invalidateBaseRender()
+  }
+
+  /** Merges the model's faces into the batches that draw them. */
+  private rebuildDrawnFaces() {
+    const { currentModel, drawnModel } = this
+    if (!currentModel || !drawnModel) return
+    if (this.drawnFaces) {
+      for (const object of this.drawnFaces.objects) object.removeFromParent()
+      disposeDrawnFaces(this.drawnFaces)
+    }
+    const faces: Mesh[] = []
+    currentModel.traverse((object) => {
+      // Regions are never drawn.
+      if (object instanceof Mesh && !object.userData.isSketchRegion) {
+        faces.push(object)
+      }
+    })
+    this.drawnFaces = buildDrawnFaces(faces)
+    for (const object of this.drawnFaces.objects) drawnModel.add(object)
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
   }
 
   private async initialize() {
@@ -1579,22 +1631,46 @@ export class LocalRenderer {
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
       const { gpu } = this
-      gpu?.scene.add(gltf.scene)
+      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
+      if (LOCAL_WEBGPU_BATCH_FACES) {
+        drawnModel.name = 'drawn_model'
+        this.drawnModel = drawnModel
+      }
+      gpu?.scene.add(drawnModel)
 
       gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(gltf.scene)
+      gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(gltf.scene)
+      gpu?.sketchLineRenderer.addTo(drawnModel)
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }
+      if (LOCAL_WEBGPU_BATCH_FACES) {
+        // The batches are in world space. The model isn't in the scene, so
+        // three.js doesn't update its matrices.
+        gltf.scene.updateMatrixWorld(true)
+        this.rebuildDrawnFaces()
+        // Anything else in the model that draws, such as lines, isn't batched.
+        gltf.scene.traverse((object) => {
+          if (object instanceof Line || object instanceof Points) {
+            const copy = object.clone(false)
+            copy.matrixAutoUpdate = false
+            copy.matrix.copy(object.matrixWorld)
+            drawnModel.add(copy)
+          }
+        })
+      }
       if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
         // The scene doesn't update matrices in each frame. The model never moves.
-        gltf.scene.updateMatrixWorld(true)
+        drawnModel.updateMatrixWorld(true)
       }
 
       this.rebuildSelectionTargets()
       const bounds = new Box3().setFromObject(gltf.scene)
+      // Edges and sketch lines are only in the drawn model.
+      if (drawnModel !== gltf.scene) {
+        bounds.union(new Box3().setFromObject(drawnModel))
+      }
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
@@ -1611,6 +1687,8 @@ export class LocalRenderer {
       )
         .then((applied) => {
           if (!applied || !isModelCurrent()) return
+          // Some faces now have other materials, so other batches.
+          if (LOCAL_WEBGPU_BATCH_FACES) this.rebuildDrawnFaces()
           this.rebuildSelectionTargets()
           this.invalidateBaseRender()
         })
