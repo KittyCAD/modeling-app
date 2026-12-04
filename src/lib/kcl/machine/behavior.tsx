@@ -8,23 +8,53 @@ import {
   type MachineModelingHost,
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
   }))
 )
+const ModelingFeatureTree = lazy(() =>
+  import('@src/lib/featureTree/ModelingFeatureTree').then(
+    ({ ModelingFeatureTree }) => ({
+      default: ModelingFeatureTree,
+    })
+  )
+)
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
+
+import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
 
 export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
+  const { revealSource, featureTreeFiles, openModeling } = context
+  const FeatureTree =
+    revealSource && featureTreeFiles && openModeling
+      ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
+          <Suspense fallback={null}>
+            <ModelingFeatureTree
+              owner={owner}
+              execution={execution}
+              context={context}
+              capabilities={{
+                reveal: revealSource,
+                files: featureTreeFiles,
+                openModeling,
+              }}
+            />
+          </Suspense>
+        )
+      : undefined
   return {
+    FeatureTree,
     Component: () => <MachineModelingView owner={owner} context={context} />,
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
+    selectionActions: computed(() => modelingSelectionActions(owner, context)),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
         viewport,

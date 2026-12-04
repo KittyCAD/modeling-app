@@ -11,6 +11,8 @@ import {
   ContextMenuDivider,
 } from '@src/components/ContextMenu'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { ModelingSelectionActions } from '@src/lib/kcl/modeling/behavior'
+import { reportRejection } from '@src/lib/trap'
 import type { ResolvedTheme } from '@src/lib/theme'
 
 const GizmoView = lazy(async () => ({
@@ -31,9 +33,11 @@ export function KclViewControls({
   resource,
   target,
   shortcuts,
+  selectionActions,
 }: {
   resource: KclSceneResource
   shortcuts?: CameraShortcutHints
+  selectionActions?: ModelingSelectionActions
   target: RefObject<HTMLDivElement | null>
 }) {
   useSignals()
@@ -51,11 +55,27 @@ export function KclViewControls({
       disabled,
       centerDisabled: disabled || !selected,
     }),
+    <ContextMenuItem
+      key="view-source"
+      disabled={!selectionActions?.revealSource}
+      onClick={() => {
+        selectionActions?.revealSource?.().catch(reportRejection)
+      }}
+    >
+      View KCL source code
+    </ContextMenuItem>,
     <ContextMenuDivider key="gizmo-divider" />,
     <ContextMenuItem key="gizmo-toggle" onClick={host.toggleGizmo}>
       {host.gizmoType.value === 'axis' ? 'Use cube gizmo' : 'Use axis gizmo'}
     </ContextMenuItem>,
-    // TODO: Add source navigation through an explicit linked Code view, and Start Sketch through its contributed command.
+    <ContextMenuDivider key="sketch-divider" />,
+    <ContextMenuItem
+      key="start-sketch-on-selection"
+      disabled={!selectionActions?.startSketch}
+      onClick={selectionActions?.startSketch}
+    >
+      Start sketch on selection
+    </ContextMenuItem>,
   ]
   return (
     <>
