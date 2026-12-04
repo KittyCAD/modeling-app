@@ -814,6 +814,41 @@ it('refreshes existing sketch origin colors when the scene theme changes without
   }
 })
 
+it('offers the docked Modeling commands from the palette without viewport focus', async () => {
+  const view = await openMachineTestView('local')
+  const { commands } = view.commandEnv
+  view.view.context.behavior = {
+    presentation: signal(machinePresentation(view.owner, view.behavior)),
+    error: signal(undefined),
+  }
+  view.view.context.docked = signal(true)
+  try {
+    render(
+      <>
+        <button type="button" onClick={() => commands.send({ type: 'Open' })}>
+          Commands
+        </button>
+        <KclScene context={view.view.context} />
+      </>
+    )
+    const entry = () =>
+      commands.actor
+        .getSnapshot()
+        .context.commands.find(
+          (command) =>
+            command.groupId === 'modeling' && command.name === 'Extrude'
+        )
+    expect(entry()).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }))
+    await vi.waitFor(() => expect(entry()?.machineActor).toBe(view.owner.actor))
+    await act(async () => commands.send({ type: 'Close' }))
+    expect(entry()).toBeUndefined()
+  } finally {
+    cleanupReact()
+    await view.dispose()
+  }
+})
+
 it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogue', async () => {
   const view = await openMachineTestView('local')
   view.view.context.behavior = {

@@ -55,6 +55,7 @@ export interface ModelingBehaviorPresentation {
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
   attachCommands: (viewport: HTMLElement) => () => void
+  offerCommandsInPalette?: () => () => void
 }
 
 export interface ModelingSelectionActions {

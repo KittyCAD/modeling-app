@@ -123,6 +123,7 @@ export function machinePresentation(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
+    offerCommandsInPalette: owner.commandSource.offerInPalette,
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
         viewport,
