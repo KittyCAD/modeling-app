@@ -21,10 +21,6 @@ import {
   setArtifactGraphEffect,
 } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import {
-  operationsStateField,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -206,16 +202,8 @@ function createArtifactGraphWithPreviousFileEntry(): ArtifactGraph {
   return artifactGraph
 }
 
-type LiveOperationTestApi = {
-  dispatchUpdateOperations(operations: Operation[]): void
-}
-
 type ExecStateTestApi = {
   execState: ReturnType<typeof emptyExecState>
-}
-
-function liveOperationTestApi(kclManager: KclManager): LiveOperationTestApi {
-  return kclManager as unknown as LiveOperationTestApi
 }
 
 function enableSketchSolveEditorExecution(kclManager: KclManager) {
@@ -1888,9 +1876,6 @@ describe('KclManager live operation updates', () => {
 
   it('finishes execution when a live UI publication throws', async () => {
     const { kclManager } = createKclManagerTestHarness()
-    const liveOperations = liveOperationTestApi(kclManager)
-    const dispatchUpdateOperations =
-      liveOperations.dispatchUpdateOperations.bind(liveOperations)
     const failedLiveOperation = createLiveOperation('failedLive', 0)
     const ignoredLiveOperation = createLiveOperation('ignoredLive', 1)
     const authoritativeOperation = createLiveOperation('authoritative', 2)
@@ -1903,14 +1888,14 @@ describe('KclManager live operation updates', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {})
-    const dispatchSpy = vi
-      .spyOn(liveOperations, 'dispatchUpdateOperations')
-      .mockImplementation((operations) => {
-        if (operations.includes(failedLiveOperation)) {
-          throw new Error('live UI publication failed')
-        }
-        dispatchUpdateOperations(operations)
-      })
+    const observeOperations = vi.fn((operations: Operation[]) => {
+      if (operations.includes(failedLiveOperation)) {
+        throw new Error('live UI publication failed')
+      }
+    })
+    const stop = effect(() => {
+      observeOperations(kclManager.operationsByModule.map[0] ?? [])
+    })
 
     kclManager.engineCommandManager.started = true
     vi.spyOn(kclManager.rustContext, 'execute').mockImplementation(
@@ -1930,17 +1915,26 @@ describe('KclManager live operation updates', () => {
       }
     )
 
-    await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
+    try {
+      await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
 
-    expect(executionContinued).toBe(true)
-    expect(kclManager.isExecuting).toBe(false)
-    expect(kclManager.operationsByModule).toBe(finalExecState.operations)
-    expect(dispatchSpy).not.toHaveBeenCalledWith([ignoredLiveOperation])
-    expect(dispatchSpy).toHaveBeenLastCalledWith([authoritativeOperation])
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Live operation updates failed')
-    )
-    consoleErrorSpy.mockRestore()
+      expect(executionContinued).toBe(true)
+      expect(kclManager.isExecuting).toBe(false)
+      expect(kclManager.operationsByModule).toBe(finalExecState.operations)
+      expect(observeOperations).toHaveBeenCalledWith([failedLiveOperation])
+      expect(observeOperations).not.toHaveBeenCalledWith(
+        expect.arrayContaining([ignoredLiveOperation])
+      )
+      expect(observeOperations).toHaveBeenLastCalledWith([
+        authoritativeOperation,
+      ])
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Live operation updates failed')
+      )
+    } finally {
+      stop()
+      consoleErrorSpy.mockRestore()
+    }
   })
 })
 
@@ -2336,18 +2330,12 @@ describe('KclManager file switching', () => {
     kclManager.lastSuccessfulVariables = { stale: true } as never
     kclManager.artifactGraph = previousArtifactGraph
     kclManager.editorView.dispatch({
-      effects: [
-        setOperationsEffect.of([previousOperation]),
-        setArtifactGraphEffect.of(previousArtifactGraph),
-      ],
+      effects: [setArtifactGraphEffect.of(previousArtifactGraph)],
     })
 
     expect(kclManager.operationsByModule).toStrictEqual(
       previousExecState.operations
     )
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([previousOperation])
     expect(kclManager.artifactGraph.size).toBe(1)
     const previousEditorArtifactGraph = kclManager.editorView.state.field(
       artifactGraphField,
@@ -2367,9 +2355,6 @@ describe('KclManager file switching', () => {
       emptyExecState().operations
     )
     expect(kclManager.lastSuccessfulVariables).toStrictEqual({})
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([])
     expect(kclManager.artifactGraph.size).toBe(0)
     expect(kclManager.artifactIndex).toStrictEqual([])
     const clearedEditorArtifactGraph = kclManager.editorView.state.field(
