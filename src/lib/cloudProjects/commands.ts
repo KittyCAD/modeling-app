@@ -1,6 +1,7 @@
 import type {
   ProjectLibraryResponse,
   ProjectLibraryScope,
+  RenameProjectLibraryRequest,
   UserOrgInfo,
 } from '@kittycad/lib'
 import {
@@ -15,6 +16,7 @@ import type { AnyStateMachine } from 'xstate'
 
 export const CREATE_CLOUD_LIBRARY_COMMAND = 'Create cloud library'
 export const RENAME_CLOUD_LIBRARY_COMMAND = 'Rename cloud library'
+export const SET_LIBRARY_DESCRIPTION_COMMAND = 'Set library description'
 
 export function createCloudLibraryCommand({
   enabled,
@@ -98,31 +100,46 @@ export function createCloudLibraryCommand({
   }
 }
 
+type CloudLibraryEditOptions = {
+  enabled: () => boolean
+  libraries: readonly ProjectLibraryResponse[]
+  updateLibrary: (
+    id: string,
+    body: RenameProjectLibraryRequest
+  ) => Promise<Error | undefined>
+}
+
+function libraryPicker(libraries: readonly ProjectLibraryResponse[]) {
+  // Keep the editor values and expected revision from the same catalog read.
+  const manageableLibraries = libraries.filter(canManageCloudLibrary)
+  const options = manageableLibraries.map((library) => ({
+    name: formatCloudLibraryLabel(library.name, library.org_id),
+    value: library.id,
+  }))
+  return {
+    getLibrary: (id: unknown) =>
+      manageableLibraries.find((library) => library.id === id),
+    library: {
+      inputType: 'options' as const,
+      required: true,
+      options,
+      valueSummary: (id: string | undefined) =>
+        options.find((option) => option.value === id)?.name ??
+        'Unavailable library',
+    },
+  }
+}
+
 export function createCloudLibraryRenameCommand({
   enabled,
   libraries,
-  renameLibrary,
-}: {
-  enabled: () => boolean
-  libraries: readonly ProjectLibraryResponse[]
-  renameLibrary: (
-    id: string,
-    name: string,
-    revision: string
-  ) => Promise<Error | undefined>
-}): Command<
+  updateLibrary,
+}: CloudLibraryEditOptions): Command<
   AnyStateMachine,
   typeof RENAME_CLOUD_LIBRARY_COMMAND,
   { library?: string; name?: string }
 > {
-  // Keep the displayed name and expected revision from the same catalog read.
-  const renamableLibraries = libraries.filter(canManageCloudLibrary)
-  const getLibrary = (id: unknown) =>
-    renamableLibraries.find((library) => library.id === id)
-  const options = renamableLibraries.map((library) => ({
-    name: formatCloudLibraryLabel(library.name, library.org_id),
-    value: library.id,
-  }))
+  const { getLibrary, library } = libraryPicker(libraries)
   const validationMessage = 'Enter a library name between 1 and 255 characters.'
   const validName = (name: string) => {
     const length = Array.from(name).length
@@ -134,17 +151,10 @@ export function createCloudLibraryRenameCommand({
     groupId: 'projects',
     scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'sketch',
-    disabled: !enabled() || options.length === 0,
+    disabled: !enabled() || library.options.length === 0,
     needsReview: false,
     args: {
-      library: {
-        inputType: 'options',
-        required: true,
-        options,
-        valueSummary: (id) =>
-          options.find((option) => option.value === id)?.name ??
-          'Unavailable library',
-      },
+      library,
       name: {
         displayName: 'Library name',
         inputType: 'string',
@@ -165,9 +175,63 @@ export function createCloudLibraryRenameCommand({
       const library = getLibrary(data?.library)
       if (!library) return new Error('Reopen Rename library and try again.')
       if (name === library.name) return
-      const error = await renameLibrary(library.id, name, library.revision)
+      const error = await updateLibrary(library.id, {
+        name,
+        expected_revision: library.revision,
+      })
       if (error) return error
       toast.success('Library renamed.')
+    },
+  }
+}
+
+export function createCloudLibraryDescriptionCommand({
+  enabled,
+  libraries,
+  updateLibrary,
+}: CloudLibraryEditOptions): Command<
+  AnyStateMachine,
+  typeof SET_LIBRARY_DESCRIPTION_COMMAND,
+  { library?: string; description?: string }
+> {
+  const { getLibrary, library } = libraryPicker(libraries)
+  return {
+    name: SET_LIBRARY_DESCRIPTION_COMMAND,
+    description: 'Set or clear the description of a cloud library you manage',
+    groupId: 'projects',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    icon: 'text',
+    disabled: !enabled() || library.options.length === 0,
+    needsReview: false,
+    args: {
+      library,
+      description: {
+        displayName: 'Library description',
+        inputType: 'text',
+        required: true,
+        allowEmpty: true,
+        defaultValue: ({ argumentsToSubmit }) =>
+          getLibrary(argumentsToSubmit.library)?.description ?? '',
+      },
+    },
+    onSubmit: async (data) => {
+      if (!enabled())
+        return new Error('Sign in and connect to edit a library description.')
+      const library = getLibrary(data?.library)
+      const text = data?.description
+      if (!library || text === undefined)
+        return new Error('Reopen Set library description and try again.')
+      const description = text.trim() ? text : null
+      const error = await updateLibrary(library.id, {
+        description,
+        expected_revision: library.revision,
+      })
+      if (error) return error
+      toast.success(
+        description
+          ? 'Library description saved.'
+          : 'Library description cleared.'
+      )
     },
   }
 }
