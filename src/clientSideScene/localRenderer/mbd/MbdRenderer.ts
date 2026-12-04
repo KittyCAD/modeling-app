@@ -24,6 +24,10 @@ import {
   layoutInlineTag,
 } from '@src/clientSideScene/localRenderer/mbd/layout'
 import type { ArtifactGraph } from '@src/lang/wasm'
+import {
+  SKETCH_HIGHLIGHT_COLOR,
+  SKETCH_SELECTION_COLOR,
+} from '@src/lib/constants'
 import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
 import { baseUnitToMm } from '@src/lib/utils'
@@ -71,8 +75,14 @@ type Attachment =
 type PlacedLayout = { layout: MbdLayout; attachment: Attachment }
 // The parts of an annotation that share a depth bias, in millimeters.
 type DepthLayer = { object: Group; depthBias: number }
+// Selection wins over hover, like the rest of the renderer.
+type Highlight = 'none' | 'hover' | 'selection'
 type DrawnAnnotation = {
+  id: string
   object: Group
+  // The label rectangles, which make the annotation pickable.
+  pickTargets: Mesh[]
+  highlight: Highlight
   // The attachment point and the frame plane's normal, in glTF world space.
   anchor: Vector3
   normal: Vector3
@@ -87,8 +97,7 @@ type DrawnAnnotation = {
 // MBD meshes. Datums, control frames, annotation text and notes so far.
 export class MbdRenderer {
   private readonly group = new Group()
-  private readonly color: Color
-  private readonly textMaterial: MeshBasicNodeMaterial
+  private readonly palettes: Record<Highlight, AnnotationMaterials>
   // Depth only, and pushed back so the label's own glyphs pass the depth test.
   private readonly labelBoxMaterial = new MeshBasicNodeMaterial({
     colorWrite: false,
@@ -97,20 +106,20 @@ export class MbdRenderer {
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
-  private readonly lineMaterials = new Map<number, Line2NodeMaterial>()
-  private readonly dotMaterials = new Map<number, PointsNodeMaterial>()
   private resolver: AttachmentResolver | undefined
   private annotations: DrawnAnnotation[] = []
+  private hoveredId: string | null = null
+  private selectedIds = new Set<string>()
   // Lets clear() and newer updates discard an update still waiting for the font.
   private version = 0
 
   constructor(theme: ResolvedTheme) {
     this.group.name = 'mbd_annotations'
-    this.color = annotationColor(theme)
-    this.textMaterial = new MeshBasicNodeMaterial({
-      color: this.color,
-      side: DoubleSide,
-    })
+    this.palettes = {
+      none: new AnnotationMaterials(annotationColor(theme)),
+      hover: new AnnotationMaterials(new Color(SKETCH_HIGHLIGHT_COLOR)),
+      selection: new AnnotationMaterials(new Color(SKETCH_SELECTION_COLOR)),
+    }
   }
 
   addTo(parent: Object3D) {
@@ -156,14 +165,15 @@ export class MbdRenderer {
 
   // Hides annotations seen edge-on, like the engine, and applies the
   // engine's depth biases. Call before fitting the camera's depth range.
-  updateView(camera: Camera) {
+  // The orbit distance is the engine camera's eye offset: from its target to
+  // the eye, in millimeters.
+  updateView(camera: Camera, orbitDistanceMm: number) {
     const viewNormal = new Vector3()
-    const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld)
+    const sceneScale = engineSceneScale(orbitDistanceMm)
     for (const { object, anchor, normal, axisScale, layers } of this
       .annotations) {
       viewNormal.copy(normal).transformDirection(camera.matrixWorldInverse)
       object.visible = Math.abs(viewNormal.z) >= MIN_VIEW_NORMAL_Z
-      const sceneScale = engineSceneScale(anchor.distanceTo(eye) / MM_TO_M)
       for (const layer of layers) {
         layer.object.position.copy(anchor)
         const scale = pullTowardCamera(
@@ -177,15 +187,39 @@ export class MbdRenderer {
   }
 
   setTheme(theme: ResolvedTheme) {
-    this.color.copy(annotationColor(theme))
-    for (const material of this.materials()) {
-      material.color.copy(this.color)
-    }
+    this.palettes.none.setColor(annotationColor(theme))
+  }
+
+  // The label rectangles of all annotations, with their annotation's ID.
+  getPickTargets(): Mesh[] {
+    return this.annotations.flatMap(({ pickTargets }) => pickTargets)
+  }
+
+  // Both return whether an annotation changed colour.
+  setHovered(id: string | null) {
+    this.hoveredId = id
+    return this.applyHighlights()
+  }
+
+  setSelected(ids: Iterable<string>) {
+    this.selectedIds = new Set(ids)
+    return this.applyHighlights()
   }
 
   // In glTF world space.
   getBounds(): Box3 {
     return new Box3().setFromObject(this.group)
+  }
+
+  // The drawn bounds of the given annotations, in glTF world space.
+  getSelectionBounds(ids: string[]): Box3 {
+    const bounds = new Box3()
+    for (const { id, object } of this.annotations) {
+      if (ids.includes(id)) {
+        bounds.union(new Box3().setFromObject(object))
+      }
+    }
+    return bounds
   }
 
   clear() {
@@ -238,9 +272,19 @@ export class MbdRenderer {
       layer.scale.copy(axisScale).multiplyScalar(MM_TO_M)
       object.add(layer)
     }
+    const pickTargets: Mesh[] = []
+    object.traverse((child) => {
+      if (child instanceof Mesh && child.material === this.labelBoxMaterial) {
+        child.userData.annotationId = id
+        pickTargets.push(child)
+      }
+    })
     this.group.add(object)
-    this.annotations.push({
+    const annotation: DrawnAnnotation = {
+      id,
       object,
+      pickTargets,
+      highlight: 'none',
       anchor,
       normal,
       axisScale,
@@ -248,7 +292,43 @@ export class MbdRenderer {
         object: layer,
         depthBias,
       })),
+    }
+    this.annotations.push(annotation)
+    this.applyHighlight(annotation)
+  }
+
+  private applyHighlights() {
+    let changed = false
+    for (const annotation of this.annotations) {
+      changed = this.applyHighlight(annotation) || changed
+    }
+    return changed
+  }
+
+  private applyHighlight(annotation: DrawnAnnotation) {
+    const highlight: Highlight = this.selectedIds.has(annotation.id)
+      ? 'selection'
+      : this.hoveredId === annotation.id
+        ? 'hover'
+        : 'none'
+    if (highlight === annotation.highlight) {
+      return false
+    }
+    annotation.highlight = highlight
+    const materials = this.palettes[highlight]
+    annotation.object.traverse((child) => {
+      if (child instanceof LineSegments2) {
+        child.material = materials.line(child.userData.widthPx)
+      } else if (child instanceof Sprite) {
+        child.material = materials.dot(child.userData.sizePx)
+      } else if (
+        child instanceof Mesh &&
+        child.material !== this.labelBoxMaterial
+      ) {
+        child.material = materials.text
+      }
     })
+    return true
   }
 
   // In glTF world space.
@@ -264,13 +344,15 @@ export class MbdRenderer {
       .slice(1)
       .flatMap((point, i) => [...points[i], 0, ...point, 0])
     const geometry = new LineSegmentsGeometry().setPositions(positions)
-    const line = new LineSegments2(geometry, this.lineMaterial(widthPx))
+    const line = new LineSegments2(geometry, this.palettes.none.line(widthPx))
+    line.userData.widthPx = widthPx
     line.renderOrder = RENDER_ORDER
     return line
   }
 
   private createDot({ position, sizePx }: MbdDot) {
-    const sprite = new Sprite(this.dotMaterial(sizePx))
+    const sprite = new Sprite(this.palettes.none.dot(sizePx))
+    sprite.userData.sizePx = sizePx
     sprite.position.set(position[0], position[1], 0)
     sprite.frustumCulled = false
     sprite.renderOrder = RENDER_ORDER
@@ -284,7 +366,7 @@ export class MbdRenderer {
       label.alignX,
       label.alignY
     )
-    const glyphs = new Mesh(geometry, this.textMaterial)
+    const glyphs = new Mesh(geometry, this.palettes.none.text)
     glyphs.renderOrder = RENDER_ORDER
     const object = new Group()
     object.add(glyphs)
@@ -309,43 +391,10 @@ export class MbdRenderer {
     return box
   }
 
-  private lineMaterial(widthPx: number) {
-    let material = this.lineMaterials.get(widthPx)
-    if (!material) {
-      material = new Line2NodeMaterial({
-        color: this.color,
-        linewidth: widthPx,
-      })
-      material.worldUnits = false
-      this.lineMaterials.set(widthPx, material)
-    }
-    return material
-  }
-
-  private dotMaterial(sizePx: number) {
-    let material = this.dotMaterials.get(sizePx)
-    if (!material) {
-      material = new PointsNodeMaterial({
-        color: this.color,
-        sizeAttenuation: false,
-      })
-      material.sizeNode = float(sizePx)
-      // The sprite's own position places the dot.
-      material.positionNode = vec3(0)
-      // Round, like the engine's point sprites.
-      material.opacityNode = step(uv().sub(0.5).length(), 0.5)
-      material.alphaTest = 0.5
-      this.dotMaterials.set(sizePx, material)
-    }
-    return material
-  }
-
   private materials() {
     return [
-      this.textMaterial,
       this.labelBoxMaterial,
-      ...this.lineMaterials.values(),
-      ...this.dotMaterials.values(),
+      ...Object.values(this.palettes).flatMap((palette) => palette.all()),
     ]
   }
 
@@ -360,6 +409,61 @@ export class MbdRenderer {
       })
     }
     this.annotations = []
+  }
+}
+
+// The materials annotations are drawn with in one colour. Shared by all
+// annotations in that colour, so a highlight swaps materials instead of
+// changing them.
+class AnnotationMaterials {
+  readonly text: MeshBasicNodeMaterial
+  private readonly lines = new Map<number, Line2NodeMaterial>()
+  private readonly dots = new Map<number, PointsNodeMaterial>()
+
+  constructor(private readonly color: Color) {
+    this.text = new MeshBasicNodeMaterial({ color, side: DoubleSide })
+  }
+
+  setColor(color: Color) {
+    this.color.copy(color)
+    for (const material of this.all()) {
+      material.color.copy(color)
+    }
+  }
+
+  line(widthPx: number) {
+    let material = this.lines.get(widthPx)
+    if (!material) {
+      material = new Line2NodeMaterial({
+        color: this.color,
+        linewidth: widthPx,
+      })
+      material.worldUnits = false
+      this.lines.set(widthPx, material)
+    }
+    return material
+  }
+
+  dot(sizePx: number) {
+    let material = this.dots.get(sizePx)
+    if (!material) {
+      material = new PointsNodeMaterial({
+        color: this.color,
+        sizeAttenuation: false,
+      })
+      material.sizeNode = float(sizePx)
+      // The sprite's own position places the dot.
+      material.positionNode = vec3(0)
+      // Round, like the engine's point sprites.
+      material.opacityNode = step(uv().sub(0.5).length(), 0.5)
+      material.alphaTest = 0.5
+      this.dots.set(sizePx, material)
+    }
+    return material
+  }
+
+  all() {
+    return [this.text, ...this.lines.values(), ...this.dots.values()]
   }
 }
 
@@ -412,8 +516,8 @@ function layoutAnnotation(
 }
 
 // Camera::calculateDepthBias multiplies a bias by the scene scale, which
-// Scene::updateSceneScale steps by decades of camera distance: 1 from 20 mm to
-// 200 mm, 10 up to 2 m, 100 up to 20 m, and so on.
+// Scene::updateSceneScale steps by decades of the camera's eye offset: 1 from
+// 20 mm to 200 mm, 10 up to 2 m, 100 up to 20 m, and so on.
 function engineSceneScale(cameraDistanceMm: number) {
   const decade = Math.floor(Math.log10(cameraDistanceMm / 20))
   return 10 ** Math.min(Math.max(decade, -3), 3)

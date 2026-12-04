@@ -385,6 +385,10 @@ export class LocalRenderer {
 
   private updateSelection() {
     this.gpu?.selectionHighlightRenderer.setSelection(this.getSelectedTargets())
+    // Annotations are recoloured in the base scene rather than overlaid.
+    if (this.gpu?.mbdRenderer.setSelected(this.selectedEntityIds)) {
+      this.invalidateBaseRender()
+    }
     this.scheduleRender()
   }
 
@@ -392,6 +396,9 @@ export class LocalRenderer {
     this.hoverRequestVersion++
     this.hoveredTarget = null
     this.gpu?.selectionHighlightRenderer.setHover([])
+    if (this.gpu?.mbdRenderer.setHovered(null)) {
+      this.invalidateBaseRender()
+    }
     this.scheduleRender()
   }
 
@@ -399,7 +406,8 @@ export class LocalRenderer {
   // body with a body filter, otherwise all the meshes of its face, or just the
   // target for edges.
   private getHoverTargets(target: Mesh | null, filter: readonly EntityType[]) {
-    if (!target) {
+    // An annotation is recoloured by MbdRenderer instead.
+    if (!target || annotationIdOf(target)) {
       return []
     }
     const planeTargets = this.getPlaneTargets(target.name)
@@ -448,7 +456,9 @@ export class LocalRenderer {
     // Pass filtered targets to picker
     const filter = this.host.selectionFilter.peek()
     gpu.integerIdPicker.setTargets(
-      targets.filter((target) => this.isSelectable(target, filter)),
+      [...targets, ...gpu.mbdRenderer.getPickTargets()].filter((target) =>
+        this.isSelectable(target, filter)
+      ),
       this.currentModel,
       filter.includes('edge')
         ? { source: edgeRenderer.lines, targets: edgeTargets }
@@ -472,6 +482,10 @@ export class LocalRenderer {
   // Decides if the target can be selected by the currently set filter.
   // Edges and sketch lines are handled in rebuildSelectionTargets.
   private isSelectable(target: Mesh, filter: readonly EntityType[]) {
+    if (annotationIdOf(target)) {
+      // Like the object filter of named views, which lists annotations.
+      return filter.includes('object') || filter.includes('annotation')
+    }
     if (this.gpu?.planeRenderer.planes.has(target.name)) {
       // Only "object" filter allows planes ("All", "Faces" and ['object'] but not "Edges" or "Bodies")
       return filter.includes('object')
@@ -615,7 +629,9 @@ export class LocalRenderer {
       )
         return {}
       const target = result?.target ?? null
+      const annotationId = annotationIdOf(target)
       const entityId =
+        annotationId ||
         (typeof target?.userData.edgeUuid === 'string' &&
           target.userData.edgeUuid) ||
         (typeof target?.userData.faceUuid === 'string' &&
@@ -629,6 +645,9 @@ export class LocalRenderer {
           this.gpu?.selectionHighlightRenderer.setHover(
             this.getHoverTargets(target, filter)
           )
+          if (this.gpu?.mbdRenderer.setHovered(annotationId ?? null)) {
+            this.invalidateBaseRender()
+          }
           this.scheduleRender()
         }
         return {
@@ -638,10 +657,13 @@ export class LocalRenderer {
           },
         }
       }
-      let reference: EntityReference | undefined = entityId
-        ? ((await this.getEngineEntityReference(entityId)) ??
-          this.getLocalEntityReference(entityId))
-        : undefined
+      // The artifact graph already has an annotation's reference.
+      let reference: EntityReference | undefined = annotationId
+        ? { type: 'annotation', annotation_id: annotationId }
+        : entityId
+          ? ((await this.getEngineEntityReference(entityId)) ??
+            this.getLocalEntityReference(entityId))
+          : undefined
       if (
         executionVersion !== this.executionVersion ||
         filter !== this.host.selectionFilter.peek()
@@ -937,10 +959,21 @@ export class LocalRenderer {
     }
   }
 
+  // Before drawing or picking.
   private prepareDepth() {
+    const { camera, gpu } = this
+    if (camera && gpu) {
+      // Before the depth range is fitted, which includes the annotations
+      // where they are drawn. The shared camera, because fitting an
+      // orthographic depth range moves this one.
+      const controls = this.host.sceneInfra.camControls
+      gpu.mbdRenderer.updateView(
+        camera,
+        controls.camera.position.distanceTo(controls.target)
+      )
+    }
     if (!this.depthDirty) return
     this.depthDirty = false
-    const { camera, gpu } = this
     if (!gpu || !(camera instanceof OrthographicCamera)) return
     const depthBounds = this.modelBounds.clone()
     // Reference planes change size with zoom. Include their actual drawn
@@ -973,8 +1006,6 @@ export class LocalRenderer {
       renderer.setDrawingBufferSize(width, height, pixelRatio)
     }
 
-    // Before prepareDepth(), which fits the annotations where they are drawn.
-    gpu.mbdRenderer.updateView(camera)
     this.prepareDepth()
 
     const baseRendered = selectionHighlightRenderer.beginFrame(
@@ -1291,6 +1322,12 @@ export class LocalRenderer {
     const bounds = new Box3()
     for (const target of this.getSelectedTargets()) {
       bounds.union(new Box3().setFromObject(target))
+    }
+    const annotationBounds = this.gpu?.mbdRenderer.getSelectionBounds(
+      this.selectedEntityIds
+    )
+    if (annotationBounds) {
+      bounds.union(annotationBounds)
     }
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
@@ -1621,9 +1658,15 @@ export class LocalRenderer {
         this.host.artifacts(),
         this.host.defaultView()
       )
+      // The annotations' label rectangles are pick targets. A cache hit since
+      // this load started keeps the model, so check the model instead of the
+      // execution.
+      if (isModelCurrent() && gpu?.mbdRenderer.getPickTargets().length) {
+        this.rebuildSelectionTargets()
+        this.invalidateBaseRender()
+      }
       // A newer execution settles its own load.
       if (isCurrent()) {
-        this.invalidateBaseRender()
         this.onModelLoadSettled?.(true)
       }
     } catch (error) {
@@ -1743,6 +1786,12 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
 }
 
 /** Attach B-rep face IDs to the corresponding glTF primitive meshes. */
+// Label rectangles carry their annotation's ID.
+function annotationIdOf(target: Mesh | null) {
+  const id = target?.userData.annotationId
+  return typeof id === 'string' ? id : undefined
+}
+
 export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
   const planes = new Map<Mesh, Plane>()
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation

@@ -23,6 +23,7 @@ import {
   type PickBufferSnapshot,
 } from '@src/clientSideScene/localRenderer/pickBufferDebug'
 import {
+  annotationSelectionId,
   EdgeTargetType,
   selectionTargetId,
   selectionTypeTag,
@@ -147,13 +148,16 @@ export class IntegerIdPicker {
         : source.material
       // Reference planes use -1. Keep regions ahead of their support planes,
       // and lines ahead of regions, even when the source offsets are copied.
-      const region = source.userData.isSketchRegion === true
-      const factor = region
+      // Annotation labels too: their rectangles are offset behind their
+      // glyphs, which can lie in a face's plane.
+      const annotation = typeof source.userData.annotationId === 'string'
+      const inFront = source.userData.isSketchRegion === true || annotation
+      const factor = inFront
         ? -2
         : sourceMaterial.polygonOffset
           ? sourceMaterial.polygonOffsetFactor
           : 0
-      const units = region
+      const units = inFront
         ? -2
         : sourceMaterial.polygonOffset
           ? sourceMaterial.polygonOffsetUnits
@@ -165,7 +169,7 @@ export class IntegerIdPicker {
         materialsByBias.set(key, material)
       }
       proxy.material = material
-      proxy.userData.pickId = id
+      proxy.userData.pickId = annotation ? annotationSelectionId(id) : id
       proxy.matrixAutoUpdate = false
       this.sourceByProxy.set(proxy, source)
       this.scene.add(proxy)
