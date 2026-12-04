@@ -345,7 +345,7 @@ const Home = () => {
     const libraryType = projectLibraryTypes.get(library.type)
     return {
       ...library,
-      icon: libraryType?.icon ?? library.icon,
+      icon: library.icon ?? libraryType?.icon,
       presentation:
         libraryType?.describeLibrary?.(library) ?? library.presentation,
     }

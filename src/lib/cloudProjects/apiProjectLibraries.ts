@@ -43,6 +43,7 @@ export function apiProjectLibraries(
       title: library.name,
       commandLabel: formatCloudLibraryLabel(library.name, library.org_id),
       type: CLOUD_PROJECT_LIBRARY_TYPE,
+      icon: library.org_id ? 'cloudShared' : undefined,
       source: `${API_LIBRARY_SOURCE_PREFIX}${library.id}`,
       path: `zoo://project-libraries/${library.id}`,
       hiddenByDefault: library.source === 'factory_portal',
