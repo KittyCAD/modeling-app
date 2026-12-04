@@ -151,6 +151,10 @@ export default defineFactory({
           title: project.title ?? 'Untitled',
           remoteProjectId: project.id,
           projectPath: fsZds.join(cloud().root, project.id),
+          readProjectSettings: () => cloud().readProjectSettings(project.id),
+          projectSettingsPath: project.project_toml_path
+            ? fsZds.join(cloud().root, project.id, project.project_toml_path)
+            : undefined,
           watchThumbnail: () => cloud().watchThumbnail(project.id),
           thumbnail: thumbnails.has(project.id)
             ? {
