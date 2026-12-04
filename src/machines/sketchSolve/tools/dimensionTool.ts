@@ -49,7 +49,7 @@ import {
   type SnappingCandidate,
 } from '@src/machines/sketchSolve/snapping'
 import type { BaseToolEvent } from '@src/machines/sketchSolve/tools/sharedToolTypes'
-import { setup } from 'xstate'
+import { fromPromise, setup } from 'xstate'
 
 type DimensionToolContext = {
   sceneInfra: SceneInfra
@@ -177,9 +177,10 @@ type DraftRuntime = {
   draftConstraintId: number | null
   lastDraftKey: string | null
   previewWork: Promise<void> | null
-  previewDeletion: Promise<void> | null
+  commitWork: Promise<void> | null
   queuedMousePoint: Coords2d | null
   matchingConstraintId: number | null
+  pointerOnPlane: boolean
   // Used by async api calls in case tool got deactivated since
   active: boolean
   cancelled: boolean
@@ -217,9 +218,10 @@ function createRuntime(): DraftRuntime {
     draftConstraintId: null,
     lastDraftKey: null,
     previewWork: null,
-    previewDeletion: null,
+    commitWork: null,
     queuedMousePoint: null,
     matchingConstraintId: null,
+    pointerOnPlane: false,
     active: true,
     cancelled: false,
   }
@@ -845,37 +847,23 @@ async function deleteVisiblePreviewConstraint(
   context: DimensionToolContext,
   self: ParentSketchSolveSender
 ) {
-  if (runtime.previewDeletion) {
-    await runtime.previewDeletion
-    return
-  }
-
   const constraintId = runtime.draftConstraintId
   if (constraintId === null) {
     return
   }
 
-  const deletion = context.rustContext
-    .deleteObjects(
-      SKETCH_FILE_VERSION,
-      context.sketchId,
-      [constraintId],
-      [],
-      jsAppSettings(context.rustContext.settingsActor),
-      false
-    )
-    .then((result) => {
-      runtime.draftConstraintId = null
-      runtime.lastDraftKey = null
-      sendPreviewResultToParent(self, result)
-      sendParent(self, { type: 'clear draft entities' })
-    })
-  runtime.previewDeletion = deletion
-  try {
-    await deletion
-  } finally {
-    runtime.previewDeletion = null
-  }
+  const result = await context.rustContext.deleteObjects(
+    SKETCH_FILE_VERSION,
+    context.sketchId,
+    [constraintId],
+    [],
+    jsAppSettings(context.rustContext.settingsActor),
+    false
+  )
+  runtime.draftConstraintId = null
+  runtime.lastDraftKey = null
+  sendPreviewResultToParent(self, result)
+  sendParent(self, { type: 'clear draft entities' })
 }
 
 function sendPreviewResultToParent(
@@ -951,7 +939,7 @@ async function updateDraftConstraint(
   )
   if (matchingConstraint) {
     await deleteVisiblePreviewConstraint(runtime, context, self)
-    if (!runtime.active || runtime.cancelled) {
+    if (!runtime.active || runtime.cancelled || !runtime.pointerOnPlane) {
       return
     }
     if (runtime.matchingConstraintId !== matchingConstraint.id) {
@@ -1090,12 +1078,6 @@ async function commitDraftConstraint(
       return
     }
 
-    if (runtime.previewDeletion) {
-      await runtime.previewDeletion
-    }
-    if (runtime.cancelled) {
-      return
-    }
     const settings = jsAppSettings(context.rustContext.settingsActor)
     // This is normally never null, except for edge cases:
     // - click is faster than draft preview creation
@@ -1339,6 +1321,7 @@ function addDimensionListener({
       }
 
       const mousePoint: Coords2d = [twoD.x, twoD.y]
+      runtime.pointerOnPlane = true
       if (!runtime.firstSelection) {
         // First click: choose a line, point, arc, or circle.
         const selection = getClosestDimensionSelection(mousePoint, context)
@@ -1347,7 +1330,12 @@ function addDimensionListener({
           updateSelectedEntities(self, [selection])
 
           if (selection.type === 'arc' || selection.type === 'circle') {
-            void commitCircularDimension(runtime, context, self, selection)
+            runtime.commitWork = commitCircularDimension(
+              runtime,
+              context,
+              self,
+              selection
+            )
             return
           }
 
@@ -1389,7 +1377,12 @@ function addDimensionListener({
       } else {
         // Third click: commit the chosen dimension type and label position.
         // If 2 compatible entities were preselected, this is the first click.
-        void commitDraftConstraint(runtime, context, self, mousePoint)
+        runtime.commitWork = commitDraftConstraint(
+          runtime,
+          context,
+          self,
+          mousePoint
+        )
       }
     },
     onMove: (args) => {
@@ -1397,6 +1390,7 @@ function addDimensionListener({
         return
       }
       const twoD = args?.intersectionPoint?.twoD
+      runtime.pointerOnPlane = !!twoD
       if (!twoD) {
         runtime.matchingConstraintId = null
         sendParent(self, {
@@ -1435,32 +1429,20 @@ function removeDimensionListener({
   })
 }
 
-function deleteDraftEntitiesAfterPendingWork({
+async function deleteDraftEntitiesAfterPendingWork({
   context,
   self,
 }: {
   context: DimensionToolContext
   self: ParentSketchSolveSender
 }) {
-  const previewWork = context.runtime.previewWork
-  void (async () => {
-    if (previewWork) {
-      await previewWork
-    }
-
-    const previewDeletion = context.runtime.previewDeletion
-    if (previewDeletion) {
-      try {
-        await previewDeletion
-      } catch {
-        // The parent cleanup below retries a failed child-owned deletion.
-      }
-    }
-
-    if (context.runtime.draftConstraintId !== null) {
-      sendParent(self, { type: 'delete draft entities' })
-    }
-  })()
+  await context.runtime.previewWork
+  await context.runtime.commitWork
+  try {
+    await deleteVisiblePreviewConstraint(context.runtime, context, self)
+  } catch {
+    await deleteVisiblePreviewConstraint(context.runtime, context, self)
+  }
 }
 
 export const machine = setup({
@@ -1472,10 +1454,18 @@ export const machine = setup({
   actions: {
     'add dimension listener': addDimensionListener,
     'remove dimension listener': removeDimensionListener,
-    'delete draft entities': deleteDraftEntitiesAfterPendingWork,
     'toast sketch solve error': ({ event }) => {
       toastSketchSolveError(event)
     },
+  },
+  actors: {
+    'delete draft entities': fromPromise(
+      ({
+        input,
+      }: {
+        input: { context: DimensionToolContext; self: DimensionToolSelf }
+      }) => deleteDraftEntitiesAfterPendingWork(input)
+    ),
   },
 }).createMachine({
   /** @xstate-layout N4IgpgJg5mDOIC5QBECWBbMA7WqD2WABAC554A2AxAK5ZgCO1qADgNoAMAuoqM3rsXxYeIAB6J2AGhABPCQF950tJhxCSZcgDoAhgHcdqQViiEAZqgBOsYoT6osxSjogQ7eB8Q7ckIPgKERcQQANgAWMK0AZgB2AFYYgE4ADhD2AEYQqIzpOQQo9PStGOT00rCQxMqAJijkuMVlDGxcAg0KXQMjQlgwAGMCN3tHZ1d3T28RfyNA32DwyNiElLTM7PTcxDC45K1qkLKQ5OqYqLj09iiwxpAVFvVSDoBhAgtLdAdTCGa1AlhKCAEMBaBwANzwAGtgXdfkRHtoXlg3h8TIRvqpWjgEGC8H0dIICN5Jr5pgThHNEHF2DE9ok4md9tUIuFkmFNghkjFqtFUiztmV9jcYZj2gjXlYUV8fpj-mBLJY8JYtMxyPizIr0FphQ9NFpEcjPmjpUJYNisOC8WSiVwpvwZgQglt2OwtCF6TFnYkomd0tU4uzStyyhF0lFEtVEuxqqzFEoQFg8BA4CJtW14baAg6KQgALRhZLsnOhorpL0xLKJeLh-NC41p3X6QzGUxvGzjRwZ+3k0DBKIHLThj0FCJxMIxMKxdm1bkxX1pEpxJnjhpx1NwhtdWy9AZYIYeDsku1kx35EI0kfsKkT9Ie8MhdkRGnHN3bdiRirR66ruvr57i96Gui9x-J2x7Zt6NJemEzp+icfr3rIiAHJEYTVDeo6ltUfqJIktYYjqHS0AwTDMMwnygbMPYSAGZwDr6VLjuElaLrG8hAA */
@@ -1495,12 +1485,10 @@ export const machine = setup({
   initial: 'selecting entities',
   on: {
     unequip: {
-      target: '#Dimension tool.unequipping',
-      actions: 'delete draft entities',
+      target: '#Dimension tool.cleaning up',
     },
     escape: {
-      target: '#Dimension tool.unequipping',
-      actions: 'delete draft entities',
+      target: '#Dimension tool.cleaning up',
     },
   },
   description: 'Creates dimension constraints from sketch selections.',
@@ -1513,6 +1501,15 @@ export const machine = setup({
         },
       },
       exit: 'remove dimension listener',
+    },
+    'cleaning up': {
+      on: { unequip: {}, escape: {} },
+      invoke: {
+        src: 'delete draft entities',
+        input: ({ context, self }) => ({ context, self }),
+        onDone: 'unequipping',
+        onError: { target: 'unequipping', actions: 'toast sketch solve error' },
+      },
     },
     unequipping: {
       type: 'final',

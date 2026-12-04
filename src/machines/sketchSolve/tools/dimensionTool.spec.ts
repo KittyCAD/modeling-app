@@ -159,6 +159,7 @@ function createParentHarness(
   rustContext.deleteObjects = deleteObjectsMock
 
   const sceneGraphDelta = createSceneGraphDelta(objects)
+  const toolDone = vi.fn()
   const parentMachine = setup({
     types: {
       context: {} as {
@@ -209,6 +210,7 @@ function createParentHarness(
         invoke: {
           id: 'childTool',
           src: 'childTool',
+          onDone: { actions: () => toolDone() },
           input: {
             sceneInfra,
             rustContext,
@@ -233,6 +235,7 @@ function createParentHarness(
     editDistanceConstraintMock,
     deleteObjectsMock,
     events,
+    toolDone,
   }
 }
 
@@ -909,16 +912,235 @@ describe('dimensionTool', () => {
     )
 
     finishEdit()
-    if (action === 'duplicate') {
-      await waitFor(actor, () => deleteObjectsMock.mock.calls.length === 1)
-      expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
-    } else {
-      await waitFor(actor, () =>
-        events.some((event) => event.type === 'delete draft entities')
-      )
-      expect(deleteObjectsMock).not.toHaveBeenCalled()
-    }
+    await vi.waitFor(() => expect(deleteObjectsMock).toHaveBeenCalledOnce())
+    expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
     expect(addConstraintMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('finishes cancelling its own draft before the next tool can start', async () => {
+    const sketch = createSketchApiObject({ id: 0 })
+    const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+    const {
+      actor,
+      sceneInfra,
+      editDistanceConstraintMock,
+      deleteObjectsMock,
+      events,
+      toolDone,
+    } = createParentHarness([sketch, point0, point1], {
+      initialSelectionIds: [1, 2],
+    })
+    const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+    const editDistanceConstraint =
+      editDistanceConstraintMock.getMockImplementation()
+    const deleteObjects = deleteObjectsMock.getMockImplementation()
+    if (!callbacks?.onMove || !editDistanceConstraint || !deleteObjects) {
+      throw new Error('Dimension tool harness was not initialized')
+    }
+    let finishEdit = () => {}
+    editDistanceConstraintMock.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => {
+        finishEdit = resolve
+      })
+      return editDistanceConstraint(...args)
+    })
+    let finishDelete = () => {}
+    deleteObjectsMock.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => {
+        finishDelete = resolve
+      })
+      return deleteObjects(...args)
+    })
+
+    await callbacks.onMove(createMouseEvent([2, 1.5]))
+    await vi.waitFor(() =>
+      expect(events.some((event) => event.type === 'set draft entities')).toBe(
+        true
+      )
+    )
+    await callbacks.onMove(createMouseEvent([2, 5]))
+    await vi.waitFor(() =>
+      expect(editDistanceConstraintMock).toHaveBeenCalledOnce()
+    )
+    actor.getSnapshot().children.childTool?.send({ type: 'unequip' })
+    expect(toolDone).not.toHaveBeenCalled()
+    expect(deleteObjectsMock).not.toHaveBeenCalled()
+
+    finishEdit()
+    await vi.waitFor(() => expect(deleteObjectsMock).toHaveBeenCalledOnce())
+    expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
+    expect(toolDone).not.toHaveBeenCalled()
+    finishDelete()
+    await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+    expect(events.some((event) => event.type === 'delete draft entities')).toBe(
+      false
+    )
+  })
+
+  it.each([1, 2])(
+    'retains draft tracking after %s cleanup failures',
+    async (failures) => {
+      const sketch = createSketchApiObject({ id: 0 })
+      const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+      const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+      const { actor, sceneInfra, deleteObjectsMock, events, toolDone } =
+        createParentHarness([sketch, point0, point1], {
+          initialSelectionIds: [1, 2],
+        })
+      const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+      if (!callbacks?.onMove) {
+        throw new Error('Dimension tool harness was not initialized')
+      }
+      await callbacks.onMove(createMouseEvent([2, 1.5]))
+      await vi.waitFor(() =>
+        expect(
+          events.some((event) => event.type === 'set draft entities')
+        ).toBe(true)
+      )
+      for (let failure = 0; failure < failures; failure++) {
+        deleteObjectsMock.mockRejectedValueOnce(
+          new Error('Temporary deletion failure')
+        )
+      }
+      actor.getSnapshot().children.childTool?.send({ type: 'escape' })
+      await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+      expect(deleteObjectsMock).toHaveBeenCalledTimes(2)
+      expect(
+        deleteObjectsMock.mock.calls.every((call) => call[2][0] === 30)
+      ).toBe(true)
+      expect(
+        events.some((event) => event.type === 'clear draft entities')
+      ).toBe(failures === 1)
+    }
+  )
+
+  it.each(['circle', 'line'] as const)(
+    'finishes an in-flight %s commit before another tool can start',
+    async (kind) => {
+      const sketch = createSketchApiObject({ id: 0 })
+      const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+      const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+      const segment =
+        kind === 'circle'
+          ? createCircleApiObject({ id: 10, center: 1, start: 2 })
+          : createLineApiObject({ id: 10, start: 1, end: 2 })
+      const {
+        actor,
+        sceneInfra,
+        addConstraintMock,
+        editDistanceConstraintMock,
+        deleteObjectsMock,
+        events,
+        toolDone,
+      } = createParentHarness([sketch, point0, point1, segment])
+      const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+      const addConstraint = addConstraintMock.getMockImplementation()
+      const editDistanceConstraint =
+        editDistanceConstraintMock.getMockImplementation()
+      if (!callbacks?.onClick || !addConstraint || !editDistanceConstraint) {
+        throw new Error('Dimension tool harness was not initialized')
+      }
+      let finishCommit = () => {}
+      if (kind === 'circle') {
+        addConstraintMock.mockImplementationOnce(async (...args) => {
+          await new Promise<void>((resolve) => {
+            finishCommit = resolve
+          })
+          return addConstraint(...args)
+        })
+        await callbacks.onClick(createMouseEvent([0, 5]))
+      } else {
+        await callbacks.onClick(createMouseEvent([2, 1.5]))
+        await vi.waitFor(() =>
+          expect(
+            events.some((event) => event.type === 'set draft entities')
+          ).toBe(true)
+        )
+        editDistanceConstraintMock.mockImplementationOnce(async (...args) => {
+          await new Promise<void>((resolve) => {
+            finishCommit = resolve
+          })
+          return editDistanceConstraint(...args)
+        })
+        await callbacks.onClick(createMouseEvent([2, 5]))
+        await vi.waitFor(() =>
+          expect(editDistanceConstraintMock).toHaveBeenCalledOnce()
+        )
+      }
+      actor.getSnapshot().children.childTool?.send({ type: 'unequip' })
+      expect(toolDone).not.toHaveBeenCalled()
+      expect(deleteObjectsMock).not.toHaveBeenCalled()
+      finishCommit()
+      await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+      expect(deleteObjectsMock).not.toHaveBeenCalled()
+      expect(
+        events.some((event) => event.type === 'update sketch outcome')
+      ).toBe(true)
+    }
+  )
+
+  it('does not restore duplicate hover after leaving during preview deletion', async () => {
+    const sketch = createSketchApiObject({ id: 0 })
+    const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+    const existing = createConstraintApiObject({
+      id: 20,
+      constraint: {
+        type: 'HorizontalDistance',
+        segments: [1, 2],
+        distance: { value: 4, units: 'Mm' },
+        source: { expr: '4', is_literal: true },
+      },
+    })
+    const { sceneInfra, deleteObjectsMock, events } = createParentHarness(
+      [sketch, point0, point1, existing],
+      { initialSelectionIds: [1, 2] }
+    )
+    const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+    const deleteObjects = deleteObjectsMock.getMockImplementation()
+    if (!callbacks?.onMove || !deleteObjects) {
+      throw new Error('Dimension tool harness was not initialized')
+    }
+    let finishDelete = () => {}
+    deleteObjectsMock.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => {
+        finishDelete = resolve
+      })
+      return deleteObjects(...args)
+    })
+    await callbacks.onMove(createMouseEvent([2, 1.5]))
+    await vi.waitFor(() =>
+      expect(events.some((event) => event.type === 'set draft entities')).toBe(
+        true
+      )
+    )
+    await callbacks.onMove(createMouseEvent([2, 5]))
+    await vi.waitFor(() => expect(deleteObjectsMock).toHaveBeenCalledOnce())
+    // @ts-expect-error Pointer leave has no sketch-plane intersection.
+    await callbacks.onMove(undefined)
+    finishDelete()
+    await vi.waitFor(() =>
+      expect(
+        events.some((event) => event.type === 'clear draft entities')
+      ).toBe(true)
+    )
+    expect(
+      events.filter((event) => event.type === 'update hovered id').at(-1)?.data
+    ).toEqual({ hoveredId: null })
+    expect(
+      toolbarToastsSignal.value.some(
+        (toast) => toast.message === 'That dimension already exists.'
+      )
+    ).toBe(false)
+
+    await callbacks.onMove(createMouseEvent([2, 5]))
+    await vi.waitFor(() =>
+      expect(
+        events.filter((event) => event.type === 'update hovered id').at(-1)
+          ?.data
+      ).toEqual({ hoveredId: 20 })
+    )
   })
 
   it.each(['commit', 'escape'] as const)(
