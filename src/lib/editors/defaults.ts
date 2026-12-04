@@ -1,3 +1,4 @@
+import { reportRejection } from '@src/lib/trap'
 import { editorAppearance } from '@src/editor/plugins/theme/appearance'
 import {
   closeBrackets,
@@ -31,9 +32,19 @@ import {
 /** Standard editing behavior shared by every file, independent of modeling and storage. */
 export function defaultEditorExtensions({ editor, view }: CodeEditorHost) {
   const runHistory = (redo: boolean) => {
-    const changed = redo ? editor.redo() : editor.undo()
-    if (changed)
+    const scroll = () =>
       view.dispatch({ selection: editor.state.selection, scrollIntoView: true })
+    if (editor.projectHistory) {
+      void editor.projectHistory
+        .run(redo ? 'redo' : 'undo')
+        .then((changed) => {
+          if (changed && view.state.doc.eq(editor.state.doc)) scroll()
+        })
+        .catch(reportRejection)
+      return true
+    }
+    const changed = redo ? editor.redo() : editor.undo()
+    if (changed) scroll()
     return changed
   }
   return [

@@ -10,15 +10,27 @@ import {
   StateEffect,
   type TransactionSpec,
 } from '@codemirror/state'
-import { history, isolateHistory, undo, redo } from '@codemirror/commands'
+import {
+  history,
+  isolateHistory,
+  undo,
+  redo,
+  undoDepth,
+} from '@codemirror/commands'
 import { batch, signal } from '@preact/signals-core'
 import type { Editor, EditorUpdate } from '@src/lib/editors/registry/contract'
+import type { HistoryDirection } from '@src/lib/projectSession/next/history'
 import { documentChanges } from '@src/lib/editors/changes'
 
 /** Document transactions and undo history exist without a mounted CodeMirror surface. */
 export function createEditorDocument(
   contents: string,
-  canEdit: () => boolean = () => true
+  canEdit: () => boolean = () => true,
+  projectHistory?: {
+    isolate: () => boolean
+    record: () => void
+    replayed: (direction: HistoryDirection) => void
+  }
 ) {
   const text = signal(contents)
   const lifetime = new AbortController()
@@ -110,6 +122,9 @@ export function createEditorDocument(
       else if (input.docChanged && !unrecordedBase)
         unrecordedBase = withConfiguration(previous)
     }
+    if (replaying)
+      projectHistory?.replayed(input.isUserEvent('undo') ? 'undo' : 'redo')
+    else if (undoDepth(state) > undoDepth(previous)) projectHistory?.record()
     const update: EditorUpdate = { transactions, state, changes, docChanged }
     batch(() => {
       if (docChanged) text.value = state.doc.toString()
@@ -127,7 +142,25 @@ export function createEditorDocument(
     contents: text,
     signal: lifetime.signal,
     dispatch: (...specs: TransactionSpec[]) => {
-      if (!lifetime.signal.aborted) apply(state.update(...specs))
+      if (lifetime.signal.aborted) return
+      const input = state.update(...specs)
+      const isolate = input.annotation(isolateHistory)
+      apply(
+        input.docChanged &&
+          input.annotation(Transaction.addToHistory) !== false &&
+          projectHistory?.isolate() &&
+          isolate !== 'full' &&
+          isolate !== 'before'
+          ? state.update(
+              {
+                annotations: isolateHistory.of(
+                  isolate === 'after' ? 'full' : 'before'
+                ),
+              },
+              ...specs
+            )
+          : input
+      )
     },
     subscribe: (listener) => {
       listeners.add(listener)

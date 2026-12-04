@@ -1,0 +1,100 @@
+import { createEditorDocument } from '@src/lib/editors/document'
+import { createProjectHistory } from '@src/lib/projectSession/next/history'
+import { expect, it } from 'vitest'
+
+it('undoes edits and a file operation in the order they happened across editors', async () => {
+  const opening = new AbortController()
+  const history = createProjectHistory(opening.signal)
+  const addEditor = () => {
+    const { document } = createEditorDocument('', () => true, {
+      isolate: () => history.shouldIsolate(document),
+      record: () => history.record(document),
+      replayed: (direction) => history.replayed(direction, document),
+    })
+    return document
+  }
+  const first = addEditor()
+  const second = addEditor()
+  let hasFile = true
+  first.dispatch({ changes: { from: 0, insert: 'a' }, userEvent: 'input.type' })
+  first.dispatch({ changes: { from: 1, insert: 'b' }, userEvent: 'input.type' })
+  hasFile = false
+  history.record({
+    undo: async () => {
+      hasFile = true
+      return true
+    },
+    redo: async () => {
+      hasFile = false
+      return true
+    },
+  })
+  second.dispatch({
+    changes: { from: 0, insert: 'x' },
+    userEvent: 'input.type',
+  })
+  first.dispatch({ changes: { from: 2, insert: 'c' }, userEvent: 'input.type' })
+
+  await history.run('undo')
+  expect(first.contents.peek()).toBe('ab')
+  await history.run('undo')
+  expect(second.contents.peek()).toBe('')
+  await history.run('undo')
+  expect(hasFile).toBe(true)
+  await history.run('undo')
+  expect(first.contents.peek()).toBe('')
+  expect(history.canUndo.peek()).toBe(false)
+
+  await history.run('redo')
+  expect(first.contents.peek()).toBe('ab')
+  await history.run('redo')
+  expect(hasFile).toBe(false)
+  await history.run('redo')
+  expect(second.contents.peek()).toBe('x')
+  await history.run('redo')
+  expect(first.contents.peek()).toBe('abc')
+  expect(history.canRedo.peek()).toBe(false)
+})
+
+it('keeps a failed file action available for retry and drops history when the project closes', async () => {
+  const opening = new AbortController()
+  const history = createProjectHistory(opening.signal)
+  let blocked = true
+  history.record({
+    undo: async () =>
+      blocked
+        ? Promise.reject(new Error('The original filename is in use'))
+        : true,
+    redo: () => true,
+  })
+  await expect(history.run('undo')).rejects.toThrow(
+    'The original filename is in use'
+  )
+  expect(history.canUndo.peek()).toBe(true)
+  expect(history.canRedo.peek()).toBe(false)
+
+  blocked = false
+  await expect(history.run('undo')).resolves.toBe(true)
+  expect(history.canRedo.peek()).toBe(true)
+  opening.abort()
+  await expect(history.run('redo')).resolves.toBe(false)
+  expect(history.canRedo.peek()).toBe(false)
+})
+
+it('drops redo when a new edit branches project history', async () => {
+  const history = createProjectHistory(new AbortController().signal)
+  const first: ReturnType<typeof createEditorDocument>['document'] =
+    createEditorDocument('', () => true, {
+      isolate: () => history.shouldIsolate(first),
+      record: () => history.record(first),
+      replayed: (direction) => history.replayed(direction, first),
+    }).document
+  first.dispatch({ changes: { from: 0, insert: 'a' }, userEvent: 'input.type' })
+  history.record({ undo: () => true, redo: () => true })
+  await history.run('undo')
+  expect(history.canRedo.peek()).toBe(true)
+  first.dispatch({ changes: { from: 1, insert: 'b' }, userEvent: 'input.type' })
+  expect(history.canRedo.peek()).toBe(false)
+  await history.run('undo')
+  expect(first.contents.peek()).toBe('a')
+})
