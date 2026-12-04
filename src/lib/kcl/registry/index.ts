@@ -52,13 +52,17 @@ import {
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
+import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  withProjectShellFeature,
+  withUserFeature,
+} from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -139,6 +143,15 @@ export const kclEditorsExtension = factory({
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
       readTheme,
+    })
+    const drawingsView = defineDrawingsView({
+      capability: execution.capability,
+      getExecutors: () => executorsInput.executorsService.required(),
+      getSettings: () => settingsInput.settingsService.required(),
+      getWasm,
+      getToken: () => auth.authService.current.value?.token.peek(),
+      nativeSettings,
+      attachRender: render.attach,
     })
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
@@ -342,6 +355,10 @@ export const kclEditorsExtension = factory({
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
         contribute(editorViewsFacet, () => logs.view),
+        withUserFeature(
+          contribute(editorViewsFacet, () => drawingsView),
+          'drawings'
+        ),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,
