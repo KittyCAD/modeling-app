@@ -1,3 +1,4 @@
+import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -44,7 +45,12 @@ export interface ModelingRuntimeState {
 /** Contributions can query the displayed model; native ownership and machine inputs stay with the view. */
 export type ModelingSceneAccess = Pick<
   KclSceneResource,
-  'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
+  | 'element'
+  | 'presentation'
+  | 'captureScreenshot'
+  | 'commands'
+  | 'isConnected'
+  | 'engineHealth'
 > & {
   runtime: ModelingRuntimeState
   selection: Pick<
@@ -93,12 +99,18 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }
-export interface ModelingStatusItem {
+export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
   order: number
-  Component: ComponentType<{ context: ModelingViewContext }>
-}
+} & (
+  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      textItem: (
+        context: ModelingViewContext
+      ) => Extract<StatusBarItemType, { element: 'text' }> | null
+    }
+)
 export const modelingViewContract = contract({
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'

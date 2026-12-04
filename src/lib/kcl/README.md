@@ -85,3 +85,13 @@ they display the same file. Closing the chosen view requires choosing another;
 the action never switches to a different model silently. The machine adapter
 registers these commands while its editing owner is ready and withdraws them
 when that owner closes.
+
+### Connection diagnostics
+
+The project status bar reports browser online/offline availability. It does not
+probe Zoo services or summarize engine connections. Each Modeling view contributes
+its own Engine health item, backed by that scene's connection. Its popover shows
+latency and connection steps; local rendering uses WebSocket diagnostics only,
+while streaming also includes ICE and WebRTC. Reconnecting or switching renderers
+replaces the diagnostics with those of the new scene. The legacy route uses the
+same engine-health observer through its React adapter.

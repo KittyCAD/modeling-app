@@ -1,9 +1,9 @@
 import { lazy } from 'react'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
+import { engineExecutionStatusItem } from '@src/registry/extensions/engineScene/executionIndicator/statusItem'
 const item = (
   name:
     | 'ScreenshotItem'
-    | 'ExecutionItem'
     | 'MeasurementItem'
     | 'PhysicalAnalysisItem'
     | 'SelectionItem'
@@ -15,12 +15,36 @@ const item = (
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
   {
+    id: 'engine-health',
+    side: 'start',
+    order: -10,
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/kcl/modeling/EngineHealthItem'))
+        .EngineHealthItem,
+    })),
+  },
+  {
     id: 'screenshot',
     side: 'start',
     order: 0,
     Component: item('ScreenshotItem'),
   },
-  { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
+  {
+    id: 'execution',
+    side: 'end',
+    order: 0,
+    textItem: (context) => {
+      const scene = context.session.resource.value
+      return engineExecutionStatusItem(
+        scene && {
+          isExecuting: scene.runtime.executing,
+          executionElapsedMs: scene.runtime.executionElapsedMs,
+          getPendingCommandCount: () =>
+            Object.keys(scene.commands.pendingCommands).length,
+        }
+      )
+    },
+  },
   {
     id: 'measurement',
     side: 'end',
