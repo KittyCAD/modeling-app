@@ -8,11 +8,19 @@ import {
   type MachineModelingHost,
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
   }))
+)
+const ModelingNamedViewsPanel = lazy(() =>
+  import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
+    ({ ModelingNamedViewsPanel }) => ({
+      default: ModelingNamedViewsPanel,
+    })
+  )
 )
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 
@@ -22,6 +30,15 @@ export function machinePresentation(
 ) {
   return {
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel
+          owner={owner}
+          context={context}
+          views={views}
+        />
+      </Suspense>
+    ),
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
