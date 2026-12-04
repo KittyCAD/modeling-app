@@ -1,26 +1,27 @@
 import { attachSafeLinkHandler, renderSafeMarkdown } from '@src/lib/markdown'
-import { useEffect, useRef } from 'react'
 
 export type MarkdownTextProps = {
   text: string
   className?: string
+  as?: 'span' | 'div'
 }
 
-export function MarkdownText({ text, className }: MarkdownTextProps) {
-  const markdownRef = useRef<HTMLSpanElement>(null)
+function attachMarkdownLinks(element: HTMLElement | null) {
+  if (element) return attachSafeLinkHandler(element)
+}
 
-  useEffect(() => {
-    if (markdownRef.current === null) return
-    attachSafeLinkHandler(markdownRef.current)
-  }, [])
-
+export function MarkdownText({
+  text,
+  className,
+  as: Element = 'span',
+}: MarkdownTextProps) {
   return (
-    <span
-      ref={markdownRef}
-      className={`parsed-markdown inline-block ${className ?? ''}`}
+    <Element
+      ref={attachMarkdownLinks}
+      className={`parsed-markdown ${Element === 'span' ? 'inline-block ' : ''}${className ?? ''}`}
       dangerouslySetInnerHTML={{
         __html: renderSafeMarkdown(text),
       }}
-    ></span>
+    />
   )
 }

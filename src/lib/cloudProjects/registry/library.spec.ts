@@ -314,8 +314,7 @@ it.each(['success', 'failure'] as const)(
               id: library.id,
               title: renamedTitle,
               presentation: expect.objectContaining({
-                summaryDescription:
-                  'Projects in this library are saved to your Zoo account',
+                descriptionMarkdown: undefined,
               }),
             })
           )
