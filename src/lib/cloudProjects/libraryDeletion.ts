@@ -1,5 +1,8 @@
 import type { ProjectLibraryResponse } from '@kittycad/lib'
-import { formatCloudLibraryLabel } from '@src/lib/cloudProjects/apiProjectLibraries'
+import {
+  canManageCloudLibrary,
+  formatCloudLibraryLabel,
+} from '@src/lib/cloudProjects/apiProjectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -20,12 +23,10 @@ export function canDeleteCloudLibrary(
   library: RemoteProjectLibrary,
   projects: readonly RemoteProjectSummary[]
 ) {
-  return Boolean(
-    library.can_manage === true &&
-      library.revision &&
-      library.source !== 'org_dataset' &&
-      library.source !== 'factory_portal' &&
-      !projects.some((project) => project.library_id === library.id)
+  return (
+    canManageCloudLibrary(library) &&
+    library.source !== 'org_dataset' &&
+    !projects.some((project) => project.library_id === library.id)
   )
 }
 
