@@ -10,6 +10,7 @@ import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { modelingMenuTargetsService } from '@src/lib/kcl/modeling/projectMenuActions'
+import { useProjectExperimentalFeaturesCommand } from '@src/lib/kcl/registry/projectExperimentalFeatures'
 import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
@@ -75,6 +76,14 @@ export function ProjectView({
   const active = useActiveProjectView(editors)
   const model =
     active && registry.optional(modelingViewContextsService)?.value.get(active)
+  useProjectExperimentalFeaturesCommand({
+    commands,
+    editor: active?.editor,
+    wasm: registry.observe(wasmPromiseFacet).value,
+    save: registry.optional(editorSaveService),
+    render: model?.render,
+    projectLifetime: session.signal,
+  })
   const modelingStatus = modelingStatusBarItems(model)
   const chatController = useSignal<ZookeeperSessionController | undefined>(
     undefined
