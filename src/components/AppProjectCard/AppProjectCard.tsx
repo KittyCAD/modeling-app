@@ -16,6 +16,9 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
+import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
   getHomeProjectDisplayName,
@@ -23,11 +26,15 @@ import {
 } from '@src/lib/homeProjects'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
+import {
+  zookeeperHomeService,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
-  HomeProjectThumbnail,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -38,7 +45,7 @@ import { Link, useNavigate } from 'react-router-dom'
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
   projectActions: HomeProjectActionsService
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
   projectShellEnabled?: boolean
@@ -80,74 +87,6 @@ function getDisplayedTime(dateTimeMs: number) {
     : date.toLocaleTimeString()
 }
 
-function useProjectThumbnailUrl(
-  thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-) {
-  const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
-  const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
-
-  useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
-
-    const thumbnailPath = localThumbnailPath
-    let disposed = false
-    let createdImageUrl: string | undefined
-
-    async function setupImageUrl() {
-      try {
-        await fileOperations.stat(thumbnailPath)
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        const blob = new Blob([new Uint8Array(imageData)], {
-          type: 'image/png',
-        })
-
-        if (blob.size === 0) {
-          return
-        }
-
-        createdImageUrl = URL.createObjectURL(blob)
-        if (disposed) {
-          URL.revokeObjectURL(createdImageUrl)
-          return
-        }
-        setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
-      }
-    }
-
-    setImageUrl('')
-    void setupImageUrl()
-
-    return () => {
-      disposed = true
-      if (createdImageUrl) {
-        URL.revokeObjectURL(createdImageUrl)
-      }
-    }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
-
-  return imageUrl
-}
-
 function AppProjectCard({
   project,
   projectActions,
@@ -162,6 +101,9 @@ function AppProjectCard({
   ...props
 }: AppProjectCardProps) {
   useSignals()
+  const app = useApp()
+  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
+  const homeConversations = app.registry.optional(zookeeperHomeService)
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -179,12 +121,6 @@ function AppProjectCard({
     observer.observe(card)
     return () => observer.disconnect()
   }, [])
-
-  useEffect(() => {
-    if (isInView && remoteProjectId && !hasLocalThumbnail) {
-      return projectActions.watchRemoteThumbnail(remoteProjectId)
-    }
-  }, [isInView, remoteProjectId, hasLocalThumbnail, projectActions])
 
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
@@ -206,9 +142,14 @@ function AppProjectCard({
     showCloudSyncUi && project.conflict && project.localProjectPath
   )
   const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
-    fileOperations
+    projectPath,
+    fileOperations,
+    isInView && remoteProjectId && !hasLocalThumbnail
+      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
   const [optimisticProjectName, setOptimisticProjectName] = useState<{
@@ -534,6 +475,55 @@ function AppProjectCard({
     </>
   )
 
+  function openProject({
+    shiftKey = false,
+    message,
+    conversationId,
+  }: {
+    shiftKey?: boolean
+    message?: string
+    conversationId?: string
+  }) {
+    if (!canOpen || isBusy) return
+    setIsOpening(true)
+    void (async () => {
+      if (projectShellEnabled && shiftKey) {
+        if (project.localProjectPath) {
+          await navigate(
+            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+          )
+          return
+        }
+        if (project.remoteProjectId) {
+          await navigate(
+            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
+          )
+          return
+        }
+      }
+      const result = await projectActions.open(project)
+      if (result?.defaultFile) {
+        // Navigation can finish before React commits the next view. Keep
+        // this card busy until it unmounts after a successful handoff.
+        if (quickPrompt && message) {
+          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        } else {
+          const path = result.localProjectPath ?? projectPath
+          if (conversationId && path) {
+            homeConversations?.selectConversation(path, conversationId)
+          }
+          await navigate(getFileRoute(result.defaultFile))
+        }
+      } else {
+        setIsOpening(false)
+      }
+    })().catch((error: unknown) => {
+      setIsOpening(false)
+      if (message) trap(error)
+      else reportRejection(error)
+    })
+  }
+
   return (
     <UiProjectCard
       {...props}
@@ -559,8 +549,27 @@ function AppProjectCard({
       aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
+      thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
       badges={badges}
       details={details}
+      footer={
+        showDetails &&
+        app.auth.isLoggedIn.value &&
+        homeConversations && (
+          <HomeProjectConversations
+            project={project}
+            service={homeConversations}
+            editor={app.singletons.kclManager}
+            onOpen={(conversationId) => openProject({ conversationId })}
+            onStart={
+              quickPrompt && project.readWriteAccess && canOpen
+                ? (message) => openProject({ message })
+                : undefined
+            }
+            disabled={isBusy}
+          />
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -644,37 +653,9 @@ function AppProjectCard({
         />
       }
       dialogs={dialogs}
-      onOpen={(e) => {
-        e.preventDefault()
-        if (!canOpen || isBusy) return
-        setIsOpening(true)
-        void (async () => {
-          if (projectShellEnabled && e.shiftKey) {
-            if (project.localProjectPath) {
-              await navigate(
-                `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-              )
-              return
-            }
-            if (project.remoteProjectId) {
-              await navigate(
-                `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-              )
-              return
-            }
-          }
-          const result = await projectActions.open(project)
-          if (result?.defaultFile) {
-            // Navigation can finish before React commits the next view. Keep
-            // this card busy until it unmounts after a successful handoff.
-            await navigate(getFileRoute(result.defaultFile))
-          } else {
-            setIsOpening(false)
-          }
-        })().catch((error: unknown) => {
-          setIsOpening(false)
-          reportRejection(error)
-        })
+      onOpen={(event) => {
+        event.preventDefault()
+        openProject({ shiftKey: event.shiftKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link

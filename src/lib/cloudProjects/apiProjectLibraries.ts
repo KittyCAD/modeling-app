@@ -18,6 +18,16 @@ export function formatCloudLibraryLabel(name: string, organizationId?: string) {
   return `${name} (${organizationId ? 'Organization' : 'Personal'})`
 }
 
+export function canManageCloudLibrary({
+  can_manage,
+  revision,
+  source,
+}: Partial<
+  Pick<ProjectLibraryResponse, 'can_manage' | 'revision' | 'source'>
+>) {
+  return can_manage === true && Boolean(revision) && source !== 'factory_portal'
+}
+
 export function apiProjectLibraries(
   libraries: readonly Pick<
     ProjectLibraryResponse,

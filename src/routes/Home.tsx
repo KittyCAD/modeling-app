@@ -919,6 +919,14 @@ function ProjectLibraryOverview({
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
+  if (!projectsLoaded) {
+    return (
+      <section data-testid="home-section" {...rest}>
+        <ProjectsLoading />
+      </section>
+    )
+  }
+
   const displayedProjects = query.length > 0 ? searchResults : projects
   const sortProjects = getSortFunction(sort)
   const libraryRows = libraries
@@ -930,7 +938,6 @@ function ProjectLibraryOverview({
       ).toSorted(sortProjects),
     }))
     .filter(({ projects }) => query.length === 0 || projects.length > 0)
-  const initiallyLoading = !projectsLoaded && projects.length === 0
   const renderLibraryRow = ({
     library,
     projects,
@@ -950,11 +957,6 @@ function ProjectLibraryOverview({
       projectLibraryTypes={projectLibraryTypes}
     />
   )
-  const loadingMore = !projectsLoaded ? (
-    <div className="py-4">
-      <ProjectsLoading />
-    </div>
-  ) : null
   const renderSection = (
     type: ProjectLibrary['type'],
     title: string,
@@ -979,7 +981,7 @@ function ProjectLibraryOverview({
             </div>
           )}
         </div>
-        {!initiallyLoading && rows.length > 0 && (
+        {rows.length > 0 && (
           <div className="flex flex-col gap-8">
             {rows.map(renderLibraryRow)}
           </div>
@@ -993,8 +995,7 @@ function ProjectLibraryOverview({
   return (
     <section data-testid="home-section" {...rest}>
       <div className="flex flex-col gap-8">
-        {initiallyLoading && <ProjectsLoading />}
-        {!initiallyLoading && libraryRows.length === 0 && (
+        {libraryRows.length === 0 && (
           <p
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1025,7 +1026,6 @@ function ProjectLibraryOverview({
           )}
         {sections}
       </div>
-      {!initiallyLoading && loadingMore}
     </section>
   )
 }

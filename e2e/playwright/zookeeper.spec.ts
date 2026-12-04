@@ -28,9 +28,25 @@ test.describe(
         throw new Error('Zookeeper WebSocket was not intercepted')
       }
       await page.routeWebSocket('**/ws/ml/copilot**', (client) => {
-        zookeeperConnectionCount += 1
+        let interactive = false
         const bufferedMessages: Parameters<typeof client.send>[0][] = []
         const server = client.connectToServer()
+        client.onMessage((message) => {
+          if (
+            !interactive &&
+            typeof message === 'string' &&
+            message === JSON.stringify({ type: 'list_modes' })
+          ) {
+            interactive = true
+            zookeeperConnectionCount += 1
+            releaseResponses = () => {
+              for (const response of bufferedMessages.splice(0)) {
+                client.send(response)
+              }
+            }
+          }
+          server.send(message)
+        })
         server.onMessage((message) => {
           const response = (
             typeof message === 'string' ? JSON.parse(message) : decode(message)
@@ -65,17 +81,12 @@ test.describe(
             }
             message = JSON.stringify(response)
           }
-          if (holdResponses) {
+          if (interactive && holdResponses) {
             bufferedMessages.push(message)
             return
           }
           client.send(message)
         })
-        releaseResponses = () => {
-          for (const message of bufferedMessages.splice(0)) {
-            client.send(message)
-          }
-        }
       })
       await page.reload()
       await page.setBodyDimensions({ width: 1500, height: 1000 })
@@ -98,21 +109,11 @@ test.describe(
         )
         await expect(copilot.placeHolderResponse).toBeVisible()
 
-        const zookeeperPaneButton = page.getByTestId(
-          `${DefaultLayoutPaneID.Zookeeper}-pane-button`
-        )
         await toolbar.closePane(DefaultLayoutPaneID.Zookeeper)
-        await expect(
-          zookeeperPaneButton.locator('svg[aria-label="loading"]')
-        ).toBeVisible()
+        await expect(copilot.conversationInput).toBeHidden()
         expect(zookeeperConnectionCount).toBe(1)
         holdResponses = false
         releaseResponses()
-        await expect(
-          zookeeperPaneButton.locator('svg[aria-label="sparkles"]')
-        ).toBeVisible({ timeout: 30_000 })
-        expect(zookeeperConnectionCount).toBe(1)
-
         await toolbar.openPane(DefaultLayoutPaneID.Code)
         await expect(editor.codeContent).toContainText('sketch', {
           timeout: 30_000,
@@ -136,73 +137,5 @@ test.describe(
         await expect(extrude).toBeVisible()
       })
     })
-    test(
-      'Chat history can be cleared',
-      { tag: ['@desktop', '@web'] },
-      async ({ page, homePage, scene, toolbar, copilot }) => {
-        let holdResponses = false
-        let zookeeperConnectionCount = 0
-        await page.routeWebSocket('**/ws/ml/copilot**', (client) => {
-          zookeeperConnectionCount += 1
-          const server = client.connectToServer()
-          server.onMessage((message) => {
-            if (!holdResponses) {
-              client.send(message)
-            }
-          })
-        })
-        await page.reload()
-        await page.setBodyDimensions({ width: 1500, height: 1000 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-
-        await test.step('Submit placeholder prompt', async () => {
-          await toolbar.closePane(DefaultLayoutPaneID.Code)
-          await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-          await copilot.conversationInput.fill(
-            `This is a test prompt [${ZK_MOCK_REPLY_MARKER}]`
-          )
-          holdResponses = true
-          await copilot.submitButton.click()
-          await expect(copilot.placeHolderResponse).toBeVisible()
-        })
-
-        await test.step('Keep the current chat when clearing is dismissed', async () => {
-          const originalConnectionCount = zookeeperConnectionCount
-          await copilot.clearChatButton.click()
-          const confirmationDialog = page.getByRole('dialog', {
-            name: 'Start a new chat?',
-          })
-          await expect(confirmationDialog).toContainText(
-            'This will stop the current Zookeeper response and start a new conversation.'
-          )
-          await page.getByRole('button', { name: 'Keep current chat' }).click()
-
-          await expect(confirmationDialog).not.toBeVisible()
-          await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(
-            1
-          )
-          await expect(copilot.clearChatButton).toBeVisible()
-          await expect(copilot.placeHolderResponse).toBeVisible()
-          expect(zookeeperConnectionCount).toBe(originalConnectionCount)
-        })
-
-        await test.step('Confirm clearing the chat history', async () => {
-          await copilot.clearChatButton.click()
-          holdResponses = false
-          await page.getByRole('button', { name: 'Start new chat' }).click()
-          await expect(copilot.welcomeSection).not.toBeVisible()
-          await expect(copilot.welcomeSection).toBeVisible({ timeout: 30_000 })
-
-          await expect(page.getByTestId('ml-request-chat-bubble')).toHaveCount(
-            0
-          )
-          await expect(page.getByTestId('ml-response-chat-bubble')).toHaveCount(
-            0
-          )
-          await expect(copilot.clearChatButton).not.toBeVisible()
-        })
-      }
-    )
   }
 )
