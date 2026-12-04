@@ -6,9 +6,10 @@ import {
   clearSessionExpiredNotice,
   sessionExpiredNotice,
 } from '@src/lib/sessionExpired'
-import { provide, Registry } from 'plankton'
+import { contribute, provide, Registry } from 'plankton'
 import { signal } from '@preact/signals-core'
 import type { UserOrgInfo } from '@kittycad/lib'
+import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { CREATE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/commands'
 import {
   authService,
@@ -16,6 +17,7 @@ import {
 } from '@src/registry/contracts/auth'
 import {
   cloudStorageService,
+  shareProjectMoveService,
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
@@ -66,6 +68,148 @@ afterEach(async () => {
   await registry?.dispose()
   vi.unstubAllGlobals()
   clearSessionExpiredNotice()
+})
+
+it('copies private projects and moves shared projects from the Share picker', async () => {
+  const libraries = [
+    { id: 'current', name: 'Current', org_id: 'team', source: 'zds' },
+    { id: 'target', name: 'Target', org_id: 'team', source: 'zds' },
+    { id: 'other', name: 'Other', org_id: 'other-team', source: 'zds' },
+  ] as const
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ items: libraries, next_page: null })
+  )
+  const localPath = '/projects/local'
+  const duplicateToLibrary = vi.fn(async () => undefined)
+  const changeProjectLibrary = vi.fn(async () => {})
+  const listProjects = vi.fn(async () => [])
+  const deleteProject = vi.fn(async () => {})
+  const send = vi.fn<CommandSystemService['send']>()
+  const localLibrary = {
+    id: 'local',
+    title: 'Local',
+    type: 'directory',
+    path: '/projects',
+  }
+  const copyTargets = apiProjectLibraries(libraries).map((library) => ({
+    library,
+    sourceLibrary: localLibrary,
+  }))
+  registry = new Registry()
+  await registry.configure([
+    cloudProjects,
+    contribute(homeProjectEntriesFacet, () => ({
+      id: 'local',
+      source: 'local' as const,
+      status: 'local' as const,
+      name: 'Local model',
+      localProjectPath: localPath,
+      readWriteAccess: true,
+    })),
+    provide(authService, {
+      user: signal({ id: 'user' }),
+      token: signal('token'),
+      isLoggedIn: signal(true),
+      organization: { current: signal({ id: 'team' }) },
+    } as unknown as AuthRegistryService),
+    provide(commandSystemService, { send } as unknown as CommandSystemService),
+    provide(homeProjectActionsService, {
+      getDuplicateToLibraryTargets: () => copyTargets,
+      duplicateToLibrary,
+      delete: deleteProject,
+    } as unknown as HomeProjectActionsService),
+    provide(runtimeService, {
+      current: signal({ apiBaseUrl: 'https://api.test' }),
+    } as unknown as RuntimeRegistryService),
+    provide(cloudStorageService, {
+      root: '/__zoo_cloud__',
+      projects: signal([
+        { id: 'personal', access: { scope: 'personal', can_edit: true } },
+        {
+          id: 'shared',
+          library_id: 'current',
+          metadata_revision: 'before',
+          access: {
+            scope: 'organization',
+            organization_id: 'team',
+            can_edit: true,
+          },
+        },
+      ]),
+      thumbnails: signal(new Map()),
+      changeProjectLibrary,
+      listProjects,
+    } as unknown as CloudStorageService),
+  ])
+  const share = registry.required(shareProjectMoveService)
+  await vi.waitFor(() => expect(share.getMoveAction(localPath)).toBeDefined())
+  const command = registry
+    .get(commandsFacet)
+    .find(({ name }) => name === MOVE_PROJECT_COMMAND)
+  const destination = command?.args?.destination
+  const { hidden, required } = command?.args?.project ?? {}
+  if (
+    !command ||
+    destination?.inputType !== 'options' ||
+    typeof destination.options !== 'function' ||
+    typeof hidden !== 'function' ||
+    typeof required !== 'function'
+  )
+    throw new Error('Expected Share picker arguments')
+  const options = destination.options
+  const openPicker = (path: string, copy: boolean) => {
+    const action = share.getMoveAction(path)
+    expect(action?.copy).toBe(copy)
+    action?.open()
+    const event = send.mock.lastCall?.[0]
+    expect(event).toMatchObject({
+      type: 'Find and select command',
+      data: {
+        name: MOVE_PROJECT_COMMAND,
+        argDefaultValues: { sharing: { projectPath: path } },
+      },
+    })
+    if (event?.type !== 'Find and select command')
+      throw new Error('Expected Move project')
+    const argumentsToSubmit = event.data.argDefaultValues ?? {}
+    expect(hidden({ argumentsToSubmit })).toBe(true)
+    expect(required({ argumentsToSubmit })).toBe(false)
+    return argumentsToSubmit
+  }
+
+  for (const [path, id] of [
+    [localPath, 'local'],
+    ['/__zoo_cloud__/personal', 'cloud:personal'],
+  ]) {
+    const args = openPicker(path, true)
+    expect(
+      options({ argumentsToSubmit: args }).map(({ value }) => value)
+    ).toEqual(['cloud-library-current', 'cloud-library-target'])
+    await expect(
+      command.onSubmit({ ...args, destination: 'cloud-library-target' })
+    ).resolves.toBeUndefined()
+    expect(duplicateToLibrary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id }),
+      'cloud-library-target',
+      expect.anything()
+    )
+  }
+  expect(changeProjectLibrary).not.toHaveBeenCalled()
+  const args = openPicker('/__zoo_cloud__/shared', false)
+  expect(
+    options({ argumentsToSubmit: args }).map(({ value }) => value)
+  ).toEqual(['target'])
+  await expect(
+    command.onSubmit({ ...args, destination: 'target' })
+  ).resolves.toBeUndefined()
+  expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
+    'shared',
+    'target',
+    'before'
+  )
+  expect(listProjects).toHaveBeenCalledOnce()
+  expect(duplicateToLibrary).toHaveBeenCalledTimes(2)
+  expect(deleteProject).not.toHaveBeenCalled()
 })
 
 it.each(['success', 'failure'] as const)(
