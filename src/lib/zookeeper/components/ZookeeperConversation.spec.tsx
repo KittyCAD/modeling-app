@@ -842,7 +842,6 @@ describe('ZookeeperConversation', () => {
       conversation: { exchanges: [] },
       onProcess: vi.fn(),
       onMigrateKcl,
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
@@ -1390,7 +1389,6 @@ describe('ZookeeperConversation', () => {
     const conversationProps = {
       isLoading: false,
       onProcess: vi.fn(),
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
