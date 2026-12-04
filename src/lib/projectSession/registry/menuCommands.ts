@@ -30,7 +30,7 @@ export const PROJECT_ARCHIVE_COMMAND = {
   name: 'archive',
   groupId: 'project-session',
 } as const
-export const PROJECT_MENU_SCOPE = 'project-session.actions'
+const PROJECT_MENU_SCOPE = 'project-session.actions'
 
 /** These commands capture the selected session when offered to the palette, not after submission. */
 export const projectMenuCommands = factory({

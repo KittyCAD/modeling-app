@@ -4,11 +4,13 @@ import { changeExperimentalFeatures, parse, resultIsOk } from '@src/lang/wasm'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import { PROJECT_MENU_SCOPE } from '@src/lib/projectSession/registry/menuCommands'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
 import { useEffect, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 
@@ -46,7 +48,7 @@ export function useProjectExperimentalFeaturesCommand({
       .then((instance) => {
         if (!current()) return
         const command = createExperimentalFeaturesCommand({
-          scopes: [PROJECT_MENU_SCOPE],
+          scopes: GLOBAL_COMMAND_SCOPES,
           readLevel: () => {
             const parsed = parse(editor.contents.peek(), instance)
             if (isErr(parsed) || !resultIsOk(parsed)) return undefined
