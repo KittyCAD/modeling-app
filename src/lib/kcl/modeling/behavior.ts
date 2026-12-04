@@ -24,6 +24,7 @@ export interface ModelingBehaviorContext {
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
+  Debug?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   attachCommands: (viewport: HTMLElement) => () => void
 }
