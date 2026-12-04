@@ -71,7 +71,7 @@ afterEach(async () => {
 })
 
 it.each(['success', 'failure'] as const)(
-  'edits populated libraries and guards deletion after project list %s',
+  'edits populated libraries and keeps Delete visible after project list %s',
   async (initialListing) => {
     let deleted = false
     let conflict = true
@@ -139,6 +139,7 @@ it.each(['success', 'failure'] as const)(
         machineManager: {} as MachineManager,
       },
     })
+    const send = vi.spyOn(commandBar, 'send')
     registry = new Registry()
     await registry.configure([
       cloudProjects,
@@ -183,20 +184,39 @@ it.each(['success', 'failure'] as const)(
       (library) => library.id === 'cloud-library-empty'
     )!
     const Menu = registry.get(projectLibraryTypesFacet).get('cloud')!.homeMenu!
-    const view = render(createElement(Menu, { library: personalCloud }))
-    expect(
-      screen.queryByRole('button', {
-        name: `Actions for ${personalCloud.title}`,
-      })
-    ).toBeNull()
-    view.rerender(createElement(Menu, { library }))
-    const actionsName = `Actions for ${library.title}`
-    const openMenu = () =>
-      fireEvent.click(screen.getByRole('button', { name: actionsName }))
+    const view = render(createElement(Menu, { library, key: library.id }))
+    const openMenu = (title = library.title) =>
+      fireEvent.click(
+        screen.getByRole('button', { name: `Actions for ${title}` })
+      )
     const deleteItem = () =>
-      screen.queryByRole('menuitem', { name: 'Delete library' })
+      screen.findByRole('menuitem', { name: /Delete library/ })
+    const expectDisabledDelete = async (reason: string) => {
+      const item = await deleteItem()
+      expect(item).toBeDisabled()
+      expect(screen.getByText(reason)).toBeInTheDocument()
+      const sends = send.mock.calls.length
+      fireEvent.click(item)
+      expect(send).toHaveBeenCalledTimes(sends)
+    }
+    if (initialListing === 'success') {
+      view.rerender(
+        createElement(Menu, { library: personalCloud, key: personalCloud.id })
+      )
+      openMenu(personalCloud.title)
+      await expectDisabledDelete(
+        'Personal Cloud is built in and cannot be deleted.'
+      )
+      expect(
+        screen.queryByRole('menuitem', { name: 'Rename library' })
+      ).toBeNull()
+      expect(
+        screen.queryByRole('menuitem', { name: 'Set library description' })
+      ).toBeNull()
+      view.rerender(createElement(Menu, { library, key: library.id }))
+    }
     openMenu()
-    expect(deleteItem()).toBeNull()
+    await expectDisabledDelete('Wait for cloud projects to finish loading.')
     await act(async () => {
       if (initialListing === 'success') listing.resolve([])
       else listing.reject(new Error('Project list failed'))
@@ -208,6 +228,9 @@ it.each(['success', 'failure'] as const)(
         .find((command) => command.name === DELETE_CLOUD_LIBRARY_COMMAND)!
     if (initialListing === 'failure') {
       expect(command().disabled).toBe(true)
+      await expectDisabledDelete(
+        'Refresh Cloud Libraries on Home to check whether this library is empty.'
+      )
       await act(async () => {
         await libraryTypes.value.get('cloud')!.operations!.refresh!.run({
           library,
@@ -221,7 +244,9 @@ it.each(['success', 'failure'] as const)(
         type: 'Add commands',
         data: { commands: [...registry.get(commandsFacet)] },
       })
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete library' }))
+      const enabledDelete = await deleteItem()
+      expect(enabledDelete).toBeEnabled()
+      fireEvent.click(enabledDelete)
       expect(commandBar.getSnapshot().context.selectedCommand?.name).toBe(
         DELETE_CLOUD_LIBRARY_COMMAND
       )
@@ -233,7 +258,9 @@ it.each(['success', 'failure'] as const)(
         projects.value = [{ id: 'project', library_id: 'empty' }]
       })
       openMenu()
-      expect(deleteItem()).toBeNull()
+      await expectDisabledDelete(
+        'Move or delete all projects in this library first.'
+      )
       const expectPrefilledName = () => {
         const { context } = commandBar.getSnapshot()
         const name = context.currentArgument

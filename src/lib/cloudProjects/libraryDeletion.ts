@@ -23,11 +23,21 @@ export function canDeleteCloudLibrary(
   library: RemoteProjectLibrary,
   projects: readonly RemoteProjectSummary[]
 ) {
-  return (
-    canManageCloudLibrary(library) &&
-    library.source !== 'org_dataset' &&
-    !projects.some((project) => project.library_id === library.id)
-  )
+  return getCloudLibraryDeleteDisabledReason(library, projects) === undefined
+}
+
+export function getCloudLibraryDeleteDisabledReason(
+  library: RemoteProjectLibrary,
+  projects: readonly RemoteProjectSummary[]
+) {
+  if (library.source === 'org_dataset' || library.source === 'factory_portal')
+    return 'This library is managed outside Design Studio.'
+  if (!canManageCloudLibrary(library))
+    return library.can_manage === true
+      ? 'Refresh Cloud Libraries on Home to get the latest library details.'
+      : 'You need permission to manage this library.'
+  if (projects.some((project) => project.library_id === library.id))
+    return 'Move or delete all projects in this library first.'
 }
 
 export function createCloudLibraryDeleteCommand({
