@@ -1,4 +1,9 @@
 import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
+import {
+  observeEngineHealth,
+  type EngineHealth,
+} from '@src/lib/engineConnection/health'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { uuidv4 } from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
@@ -43,6 +48,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
  * presentation is fixed at creation; a local presentation also supplies a GLB host.
  */
 export interface KclSceneResource {
+  readonly engineHealth: ReadonlySignal<EngineHealth>
   readonly sceneInfra?: SceneInfra
   readonly machineInput?: {
     manager: ConnectionManager
@@ -100,6 +106,7 @@ export async function openKclScene({
   onDisconnect: (error: Error) => void
 }): Promise<KclSceneResource | Error> {
   const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const health = observeEngineHealth(manager)
   let connection: SceneConnection | undefined
   let runtime: KclRuntime | undefined
   let infra: SceneInfra | undefined
@@ -115,6 +122,7 @@ export async function openKclScene({
   const dispose = () => {
     if (disposing) return disposing
     disposed = true
+    health.dispose()
     connectionWatch?.dispose()
     stopUnits?.()
     disposing = (async () => {
@@ -200,6 +208,7 @@ export async function openKclScene({
     sceneInfra.animate()
     return {
       element,
+      engineHealth: health.state,
       sceneInfra,
       machineInput: { manager, handoffPicking: selectionBinding.handoff },
       runtime,

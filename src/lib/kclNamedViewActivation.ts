@@ -37,7 +37,7 @@ export function isSketchSessionOpen(
   )
 }
 
-type DeclaredViewIdentity = {
+export type DeclaredViewIdentity = {
   name: string
   moduleKey: string | undefined
 }
@@ -169,6 +169,16 @@ async function applyVisibility({
   execState: ExecState
   kclManager: KclManager
 }): Promise<void> {
+  await applyNamedViewVisibility(target, execState, (visibility) =>
+    kclManager.engineCommandManager.setObjectsHidden(visibility)
+  )
+}
+
+export async function applyNamedViewVisibility(
+  target: ActivationTarget,
+  execState: ExecState,
+  setObjectsHidden: KclManager['engineCommandManager']['setObjectsHidden']
+): Promise<void> {
   const artifactGraph = execState.artifactGraph
   const universe = getViewUniverse(artifactGraph)
 
@@ -182,7 +192,7 @@ async function applyVisibility({
         })
       : visibilityForView({ universe, view: target.view.artifact })
 
-  await kclManager.engineCommandManager.setObjectsHidden(
+  await setObjectsHidden(
     engineIdsForVisibility({ visibility, universe, artifactGraph })
   )
 }
@@ -284,7 +294,7 @@ function reapplyContext(kclManager: KclManager): {
 }
 
 /** Returns the view a declared identity names, or undefined once it is gone. */
-function findDeclaredView({
+export function findDeclaredView({
   active,
   execState,
 }: {

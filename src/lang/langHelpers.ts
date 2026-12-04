@@ -18,7 +18,7 @@ import type {
   Program,
 } from '@src/lang/wasm'
 import { emptyExecState, kclLint } from '@src/lang/wasm'
-import { EXECUTE_AST_INTERRUPT_ERROR_STRING } from '@src/lib/constants'
+import { isInterruptedKclExecution } from '@src/lib/kcl/logs/diagnosticMessages'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { isArray } from '@src/lib/utils'
@@ -91,16 +91,7 @@ function handleExecuteError(e: unknown): ExecutionResult {
 
   if (e instanceof KCLError) {
     // Detect if it is a force interrupt error which is not a KCL processing error.
-    if (
-      e.msg.includes(EXECUTE_AST_INTERRUPT_ERROR_STRING) ||
-      e.msg.includes('Failed to wait for promise from send modeling command') ||
-      e.msg.includes(
-        'no connection to send on, connection manager called tearDown()'
-      ) ||
-      e.msg.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE)
-    ) {
-      isInterrupted = true
-    }
+    isInterrupted = isInterruptedKclExecution(e)
     const execState = emptyExecState()
     // We're passing back those so the user can still fix issues in p&c
     execState.variables = e.variables

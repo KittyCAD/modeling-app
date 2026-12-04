@@ -2,8 +2,11 @@ import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import {
+  PATHS,
+  buildDialogUrl,
+  buildDialogReturnUrl,
+} from '@src/lib/routePaths'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
@@ -153,32 +156,39 @@ export const createSettingsExtension = ({
     },
   }) satisfies Factory
 export const settingsExtension = createSettingsExtension()
-const settingsRegistryItem = [
-  contribute(
-    statusBarGlobalItemsFacet,
-    (): InputOf<typeof statusBarGlobalItemsFacet> =>
-      ({
-        id: 'settings',
-        element: 'link',
-        icon: 'settings',
-        href: (location, { activeFileRoutePath } = {}) => {
-          const pathname = location.pathname
-          const routePath =
-            !pathname.includes(PATHS.SETTINGS) &&
-            pathname.includes(PATHS.FILE) &&
-            activeFileRoutePath
-              ? activeFileRoutePath
-              : pathname
-          const settingsPath = pathname.includes(PATHS.SETTINGS)
-            ? pathname
-            : webSafeJoin([routePath, makeUrlPathRelative(PATHS.SETTINGS)])
-          return `${settingsPath}${routePath.includes(PATHS.FILE) ? '?tab=project' : ''}`
-        },
-        'data-testid': 'settings-link',
-        order: 1,
-        label: 'Settings',
-      }) satisfies InputOf<typeof statusBarGlobalItemsFacet>
-  ),
-  settingsExtension,
-]
+export const settingsStatusBarItem = contribute(
+  statusBarGlobalItemsFacet,
+  (): InputOf<typeof statusBarGlobalItemsFacet> =>
+    ({
+      id: 'settings',
+      element: 'link',
+      icon: 'settings',
+      href: (location, { activeFileRoutePath } = {}) => {
+        const pathname = location.pathname
+        const routePath =
+          !pathname.includes(PATHS.SETTINGS) &&
+          pathname.includes(PATHS.FILE) &&
+          activeFileRoutePath
+            ? activeFileRoutePath
+            : pathname
+        const basePath = buildDialogReturnUrl(
+          routePath,
+          routePath.endsWith(PATHS.TELEMETRY)
+            ? PATHS.TELEMETRY
+            : PATHS.SETTINGS,
+          ''
+        )
+        return buildDialogUrl(
+          basePath,
+          PATHS.SETTINGS,
+          location.search,
+          basePath.startsWith(`${PATHS.FILE}/`) ? 'project' : undefined
+        )
+      },
+      'data-testid': 'settings-link',
+      order: 1,
+      label: 'Settings',
+    }) satisfies InputOf<typeof statusBarGlobalItemsFacet>
+)
+const settingsRegistryItem = [settingsStatusBarItem, settingsExtension]
 export default settingsRegistryItem

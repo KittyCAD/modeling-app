@@ -2,10 +2,6 @@ import executorsExtension from '@src/lib/executors/registry'
 import { signal } from '@preact/signals-core'
 import savingExtension from '@src/lib/save/registry'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import {
-  NEW_EDITOR_COMMAND,
-  OPEN_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   codeEditorsExtensionFacet,
@@ -35,7 +31,7 @@ describe('experimental editor registration', () => {
     await registry?.dispose()
   })
   it.each([false, true])(
-    'registers experimental services and commands only with the project-shell flag: %s',
+    'registers experimental services only with the project-shell flag: %s',
     async (enabled) => {
       granted.value = enabled
       registry = new Registry()
@@ -59,11 +55,11 @@ describe('experimental editor registration', () => {
           expect(registry!.get(codeEditorsExtensionFacet).length > 0).toBe(
             active
           )
-          for (const command of [OPEN_EDITOR_COMMAND, NEW_EDITOR_COMMAND]) {
-            expect(
-              registry!.get(commandsFacet).some(({ id }) => id === command.id)
-            ).toBe(active)
-          }
+          const commands = registry!.get(commandsFacet)
+          expect(commands.some(({ name }) => name === 'open-editor')).toBe(
+            false
+          )
+          expect(commands.some(({ name }) => name === 'new-editor')).toBe(false)
         })
       }
     }

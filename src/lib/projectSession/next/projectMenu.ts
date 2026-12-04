@@ -1,3 +1,5 @@
+import type { Editor } from '@src/lib/editors/registry/contract'
+
 import type { ProjectMenuGroup } from '@src/components/ProjectMenu/grouping'
 import type { App } from '@src/lib/app'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -28,3 +30,17 @@ export const projectMenuItemsFacet = new Facet<
 >('project-session.menu-items', (items) =>
   items.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
 )
+
+export interface ProjectBreadcrumbItemProps {
+  session: OpenProjectSession
+  activeEditor?: Editor
+}
+
+/** Supplemental text displayed inside the project menu trigger. */
+export const projectBreadcrumbItemsFacet = new Facet<
+  { id: string; Component: ComponentType<ProjectBreadcrumbItemProps> },
+  readonly {
+    id: string
+    Component: ComponentType<ProjectBreadcrumbItemProps>
+  }[]
+>('project-session.breadcrumb-items', (items) => items)

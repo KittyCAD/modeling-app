@@ -5,6 +5,8 @@ import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
 /** Capture one connection-independent source snapshot for every view leasing this executor. */
+export const KCL_EXECUTION_CAPABILITY_ID = 'kcl.execution'
+
 export function createKclExecution(
   loadSources: (
     contents: string,
@@ -13,7 +15,7 @@ export function createKclExecution(
   revision?: ReadonlySignal<unknown>
 ) {
   const capability = defineExecutorCapability({
-    id: 'kcl.execution',
+    id: KCL_EXECUTION_CAPABILITY_ID,
     revision,
     matches: ({ languageId }) => languageId === 'kcl',
     async execute(contents: string, context: ExecutorRunContext) {

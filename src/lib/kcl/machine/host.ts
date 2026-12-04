@@ -315,6 +315,7 @@ export async function openMachineModelingOwner(
       scopes: computed(() => [commandScope.value]),
     })
     const releaseMenuTarget = deps.registerMenuTarget?.({
+      instance: context.instance,
       projectRoot: deps.projectPath.peek(),
       get source() {
         return context.editor.src.value
@@ -415,10 +416,12 @@ export async function openMachineModelingOwner(
       )
     })
     rollback.push(stopInteraction)
+    const lifetime = new AbortController()
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
       closed = true
+      lifetime.abort()
       picking.stopInput()
       stopInteraction()
       context.interactions.observe(undefined)
@@ -482,6 +485,7 @@ export async function openMachineModelingOwner(
     }
     published = true
     return {
+      signal: lifetime.signal,
       scene,
       model,
       keymapTree: deps.keymapTree,
@@ -493,12 +497,14 @@ export async function openMachineModelingOwner(
       commands,
       commandSource,
       commandDefinitions,
-      toolbarConfig: buildToolbarConfig(commands, {
-        showExperimentalFeatures: deps.userFeatures.has(
-          EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-          false
-        ),
-      }),
+      toolbarConfig: computed(() =>
+        buildToolbarConfig(commands, {
+          showExperimentalFeatures: deps.userFeatures.has(
+            EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+            false
+          ),
+        })
+      ),
       dispose: () => (closing ??= dispose()),
     }
   } catch (cause) {

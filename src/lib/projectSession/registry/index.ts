@@ -1,3 +1,4 @@
+import { ActiveFileBreadcrumb } from '@src/lib/projectSession/next/ActiveFileBreadcrumb'
 import {
   createProjectHistory,
   projectHistoryService,
@@ -17,6 +18,7 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { ProjectHomeMenuItem } from '@src/lib/projectSession/next/ProjectHomeMenuItem'
 import {
   projectMenuItemsFacet,
+  projectBreadcrumbItemsFacet,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -70,6 +72,10 @@ export const createProjectSessionExtension = (
               id: 'project.history',
               order: 30,
               Component: HistoryHeader,
+            })),
+            contribute(projectBreadcrumbItemsFacet, () => ({
+              id: 'project.active-file',
+              Component: ActiveFileBreadcrumb,
             })),
             projectRouteCommands(service),
             projectMenuActions,

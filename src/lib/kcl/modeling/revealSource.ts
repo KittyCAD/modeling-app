@@ -1,0 +1,152 @@
+import { effect } from '@preact/signals-core'
+import { EditorSelection } from '@codemirror/state'
+import { sourceRangeToUtf16 } from '@src/lang/errors'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
+import type {
+  Editor,
+  EditorsService,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
+import type { EditorView } from '@codemirror/view'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { isErr, trap } from '@src/lib/trap'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+// Creating or revealing a Code tab schedules its mount in the editor pane.
+async function waitForCodeView(
+  editors: EditorsService,
+  instance: EditorViewInstance,
+  signal: AbortSignal,
+  docked: boolean
+) {
+  const ready = Promise.withResolvers<EditorView | undefined>()
+  const cancel = () => ready.resolve(undefined)
+  if (signal.aborted) return
+  signal.addEventListener('abort', cancel, { once: true })
+  const stop = effect(() => {
+    const view = instance.codeView.value
+    if (view) ready.resolve(view)
+    else if (
+      !editors.views.value.includes(instance) ||
+      (docked
+        ? !editors.docked?.value
+        : editors.viewState(instance).value.selected?.id !== 'editors.code')
+    )
+      cancel()
+  })
+  try {
+    return await ready.promise
+  } finally {
+    stop()
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+export function createModelingSourceNavigation({
+  editor,
+  editors,
+  projects,
+  files,
+  onDispose,
+}: {
+  editor: Editor
+  editors: EditorsService
+  projects: ProjectSessionService | undefined
+  files: FileOperationsRegistryService
+  onDispose: (dispose: () => void) => void
+}) {
+  const opening = projects?.currentSession.peek()
+  let closed = false
+  let pending: AbortController | undefined
+  onDispose(() => {
+    closed = true
+    pending?.abort()
+  })
+  return async ({
+    path,
+    range,
+    source,
+    isCurrent,
+    apply,
+  }: ModelingSourceLocation) => {
+    if (closed || editor.signal.aborted || !isCurrent()) return
+    pending?.abort()
+    const request = new AbortController()
+    pending = request
+    const stop = effect(() => {
+      if (!isCurrent() || projects?.currentSession.value !== opening)
+        request.abort()
+    })
+    try {
+      if (request.signal.aborted) return
+      const target = path
+        ? await loadProjectEditor(
+            path,
+            editors,
+            () => projects,
+            () => files,
+            {
+              signal: request.signal,
+              reuseExisting: true,
+            }
+          )
+        : editor
+      if (request.signal.aborted) return
+      if (isErr(target)) {
+        trap(target)
+        return
+      }
+      const docked = editors.docked?.peek() ?? false
+      const instance =
+        editors.views
+          .peek()
+          .find(
+            (view) =>
+              view.editor === target &&
+              (docked ||
+                editors.viewState(view).peek().selected?.id === 'editors.code')
+          ) ?? editors.createView(target, 'editors.code')
+      if (isErr(instance)) {
+        trap(instance)
+        return
+      }
+      if (request.signal.aborted) return
+      if (docked) {
+        editors.bindMode?.(instance, 'editors.code')
+        editors.revealView(instance.id, 'editors.code')
+      } else editors.revealView(instance.id)
+      const code = await waitForCodeView(
+        editors,
+        instance,
+        request.signal,
+        docked
+      )
+      if (!code || request.signal.aborted) return
+      if (!code.state.doc.eq(code.state.toText(source))) {
+        trap(
+          new Error('Render the model again to locate the current KCL source.')
+        )
+        return
+      }
+      const [from, to] = sourceRangeToUtf16(range, source)
+      code.dispatch({
+        selection: EditorSelection.range(
+          code.state.toText(source.slice(0, from)).length,
+          code.state.toText(source.slice(0, to)).length
+        ),
+        scrollIntoView: true,
+      })
+      if (
+        apply &&
+        !request.signal.aborted &&
+        !target.readOnly.peek() &&
+        !code.state.readOnly
+      )
+        apply(code)
+    } finally {
+      stop()
+      if (pending === request) pending = undefined
+    }
+  }
+}

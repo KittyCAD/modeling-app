@@ -1,3 +1,5 @@
+import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -17,6 +19,7 @@ import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
@@ -44,7 +47,12 @@ export interface ModelingRuntimeState {
 /** Contributions can query the displayed model; native ownership and machine inputs stay with the view. */
 export type ModelingSceneAccess = Pick<
   KclSceneResource,
-  'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
+  | 'element'
+  | 'presentation'
+  | 'captureScreenshot'
+  | 'commands'
+  | 'isConnected'
+  | 'engineHealth'
 > & {
   runtime: ModelingRuntimeState
   selection: Pick<
@@ -67,6 +75,7 @@ export type ModelingSceneAccess = Pick<
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
   settings: SettingsRegistryService
+  behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
   interactions: ModelingInteractionAccess
 
@@ -84,6 +93,8 @@ export interface ModelingViewContext {
   measurement: ReturnType<typeof createMeasurementToolService>
   physicalAnalysis: ReturnType<typeof createPhysicalAnalysisService>
   statusItems: ReadonlySignal<readonly ModelingStatusItem[]>
+  docked?: ReadonlySignal<boolean>
+  zookeeperModel?: ReadonlySignal<ZookeeperModel | undefined>
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */
 export interface ModelingViewRuntime extends ModelingViewContext {
@@ -93,13 +104,22 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }
-export interface ModelingStatusItem {
+export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
   order: number
-  Component: ComponentType<{ context: ModelingViewContext }>
-}
+} & (
+  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      textItem: (
+        context: ModelingViewContext
+      ) => Extract<StatusBarItemType, { element: 'text' }> | null
+    }
+)
 export const modelingViewContract = contract({
+  modelingViewContextsService: service<
+    ReadonlySignal<ReadonlyMap<EditorViewInstance, ModelingViewContext>>
+  >('modeling-view.contexts'),
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'
   ),
@@ -113,6 +133,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
   modelingBehaviorService,

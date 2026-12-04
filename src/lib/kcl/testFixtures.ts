@@ -1,3 +1,4 @@
+import { observeEngineHealth } from '@src/lib/engineConnection/health'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
@@ -69,6 +70,7 @@ export function createTestKclRuntime() {
     events: new EventTarget(),
     state: signal(emptyExecState()),
     executing: signal(false),
+    logs: signal<string[]>([]),
     failed: signal(false),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi
@@ -91,7 +93,12 @@ export function createTestKclScene(
     ['face', 'edge', 'solid3d']
   )
   onTestFinished(selection.dispose)
+  const health = observeEngineHealth(
+    Object.assign(new EventTarget(), { connection: undefined, isReady: false })
+  )
+  onTestFinished(health.dispose)
   return {
+    engineHealth: health.state,
     selection,
     commands: {
       sendSceneCommand: vi.fn<KclSceneResource['commands']['sendSceneCommand']>(

@@ -36,7 +36,11 @@ vi.mock('@src/components/PublishDialog', () => ({
   },
 }))
 
-import { PublishButton } from '@src/components/PublishButton'
+import {
+  PublishButton,
+  PublishProjectButton,
+} from '@src/components/PublishButton'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { App } from '@src/lib/app'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Project } from '@src/lib/project'
@@ -329,6 +333,54 @@ describe('PublishButton', () => {
       })
     )
   })
+  test('stops publication if the project closes while its editor is saving', async () => {
+    const project = new AbortController()
+    const saved = Promise.withResolvers<{ path: string; contents: string }>()
+    const save = vi.fn(() => saved.promise)
+    const rename = vi.fn()
+    const app = createApp({
+      homeProjectActions: {
+        canRename: () => true,
+        rename,
+      } as unknown as HomeProjectActionsService,
+    })
+    render(
+      <MemoryRouter>
+        <PublishProjectButton
+          app={app}
+          project={{
+            path: localProject.path,
+            name: 'example',
+            title: 'Example',
+          }}
+          cloudId="remote-123"
+          isCloud
+          projectLifetime={project.signal}
+          source={{
+            ready: true,
+            save,
+            wasm: Promise.resolve({} as ModuleType),
+          }}
+        />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByTestId('publish-button'))
+    const dialog = mockState.publishDialogProps
+    if (!dialog) throw new Error('Publish dialog did not open')
+    await act(async () => {
+      const submitted = dialog.onSubmit(publishSubmission)
+      await waitFor(() => expect(save).toHaveBeenCalledOnce())
+      project.abort()
+      saved.resolve({
+        path: '/projects/example/part.kcl',
+        contents: 'part = 42',
+      })
+      expect(await submitted).toBe(false)
+    })
+    expect(rename).not.toHaveBeenCalled()
+    expect(mockState.publishCurrentProject).not.toHaveBeenCalled()
+  })
+
   test('does not publish when the cloud transfer fails', async () => {
     const duplicateToLibrary = vi
       .fn()

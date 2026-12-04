@@ -22,7 +22,7 @@ import {
 import type { ZDSProject } from '@src/lib/projectSession'
 import type {
   ZookeeperSessionController,
-  ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
@@ -71,7 +71,7 @@ type ZookeeperRuntimeServices = {
 }
 type ZookeeperSessionControllerModule = {
   createZookeeperSessionController: (
-    deps: ZookeeperSessionControllerDependencies
+    deps: LegacyZookeeperSessionControllerDependencies
   ) => ZookeeperSessionController
 }
 type ZookeeperActivation = {

@@ -31,6 +31,10 @@ vi.mock('@src/lib/isPlaywright', () => ({
 import { signal } from '@preact/signals-core'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { emptyOperationsByModule } from '@src/lang/wasm'
 import type { KclManager } from '@src/lang/KclManager'
 import type { KclNamedView } from '@src/lang/std/kclNamedViews'
 import type { Artifact, ExecState, KclNamedViewArtifact } from '@src/lang/wasm'
@@ -207,6 +211,87 @@ async function activateFront(f: ReturnType<typeof fakes>) {
   f.setCameraToAxis.mockClear()
   f.zoomToFit.mockClear()
 }
+
+it('reapplies an imported named view only to the Modeling tab that activated it', async () => {
+  const imported: ModulePath = {
+    type: 'Local',
+    value: '/parts/bracket.kcl',
+    original_import_path: 'parts/bracket.kcl',
+  }
+  const output = (bodyId: string): ExecState => {
+    const result = execStateWith({ bodies: [bodyId] })
+    const rootView = result.artifactGraph.get('view-Front')
+    if (rootView?.type !== 'namedView') throw new Error('Missing fixture view')
+    result.artifactGraph.set('imported-front', {
+      ...rootView,
+      id: 'imported-front',
+      codeRef: { ...rootView.codeRef, range: [0, 3, 1] },
+      baseline: 'hide',
+    })
+    return {
+      ...result,
+      operations: emptyOperationsByModule(),
+      filenames: { ...result.filenames, 1: imported },
+    }
+  }
+  const sources = () => ({ src: '/main.kcl', files: new Map() })
+  function tab(bodyId: string) {
+    const controls = fakes()
+    const runtime = {
+      state: signal(output(bodyId)),
+      sources: signal(sources()),
+      executing: signal(false),
+      failed: signal(false),
+    }
+    const resource = signal({
+      sceneInfra: controls.raw.sceneInfra,
+      machineInput: { manager: controls.raw.engineCommandManager },
+      isConnected: () => true,
+      runtime,
+    } as unknown as KclSceneResource)
+    const views = createModelingNamedViews({
+      resource,
+      execution: signal({ running: false, stale: false }),
+      sketchOpen: () => false,
+      settingsActor: controls.raw.systemDeps
+        .settings as unknown as SettingsActorType,
+    })
+    return { controls, runtime, views }
+  }
+
+  const left = tab('left-1')
+  const right = tab('right-1')
+  try {
+    const view = left.views.views.value.find(
+      (view) => view.artifact.id === 'imported-front'
+    )
+    if (!view) throw new Error('Expected imported Front view in the left tab')
+    left.views.activate({ kind: 'declared', view })
+    await flush()
+    expect(left.views.active.value).toEqual({
+      name: 'Front',
+      moduleKey: 'Local:/parts/bracket.kcl',
+    })
+    expect(left.controls.setObjectsHidden).toHaveBeenCalledWith(
+      new Map([['left-1', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.views.active.value).toBe('kclDefault')
+    expect(right.controls.setObjectsHidden).not.toHaveBeenCalled()
+
+    left.runtime.state.value = output('left-2')
+    left.runtime.sources.value = sources()
+    await flush()
+    expect(left.controls.setObjectsHidden).toHaveBeenLastCalledWith(
+      new Map([['left-2', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.controls.setCameraToAxis).not.toHaveBeenCalled()
+  } finally {
+    left.views.dispose()
+    right.views.dispose()
+  }
+})
 
 describe('moduleKeyOf', () => {
   it('distinguishes the module kinds and reports an absent path', () => {

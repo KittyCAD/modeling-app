@@ -4,6 +4,17 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
+import {
+  compilationIssuesToDiagnostics,
+  kclErrorsToDiagnostics,
+  KCLError,
+  KclParseFailure,
+} from '@src/lang/errors'
+import {
+  executionDiagnosticMessages,
+  executionWarningMessages,
+  isInterruptedKclExecution,
+} from '@src/lib/kcl/logs/diagnosticMessages'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
@@ -66,6 +77,7 @@ export async function createKclRuntime(
   const sources = signal<KclSourceSnapshot | undefined>(undefined)
   const state = signal<ExecState>(emptyExecState())
   const executing = signal(false)
+  const logs = signal<string[]>([])
   const program = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
@@ -154,16 +166,35 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const code = new TextDecoder().decode(source)
+      const ast = parse(code, wasm)
+      if (ast instanceof KCLError) {
+        if (!disposed) logs.value = executionDiagnosticMessages([ast])
+        return yield* Effect.fail(
+          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+        )
+      }
       if (isErr(ast)) return yield* Effect.fail(ast)
-      if (!resultIsOk(ast))
-        return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+      if (!resultIsOk(ast)) {
+        if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
+        return yield* Effect.fail(
+          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
+        )
+      }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
         native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
       )
-      yield* fromPromise(() => engine.waitForAllModelingCommands())
+      yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
+        // Unexpected command-drain rejections use the legacy Logs fallback.
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!disposed && !(error instanceof KCLError))
+              logs.value = [String(error)]
+          })
+        )
+      )
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
@@ -171,6 +202,7 @@ export async function createKclRuntime(
         state.value = result
         program.value = ast.program
         fileSettings.value = isErr(annotation) ? {} : annotation
+        logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
       sources.value = {
@@ -197,6 +229,16 @@ export async function createKclRuntime(
             }
           return Effect.fail(error)
         })
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (
+            !disposed &&
+            error instanceof KCLError &&
+            !isInterruptedKclExecution(error)
+          )
+            logs.value = executionDiagnosticMessages([error])
+        })
       )
     )
   const execute = (
@@ -214,7 +256,10 @@ export async function createKclRuntime(
           Effect.sync(() => {
             const stopTracking = engine.trackExecution()
             executionRevision.value++
-            executing.value = true
+            batch(() => {
+              logs.value = []
+              executing.value = true
+            })
             const started = performance.now()
             executionElapsedMs.value = 0
             elapsedTimer = setInterval(() => {
@@ -320,6 +365,7 @@ export async function createKclRuntime(
     executionRevision,
     executionElapsedMs,
     executing,
+    logs,
     failed,
     events,
     execute: async (

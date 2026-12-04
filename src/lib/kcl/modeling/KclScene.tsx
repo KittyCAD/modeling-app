@@ -17,16 +17,13 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
-  const { session, viewExecution, attachCameraViewport } = context
-  const state = session.state.value
+  const { session, attachCameraViewport } = context
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
+  const docked = context.docked?.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
-  const output = viewExecution.state.value
-  const error =
-    context.behavior.error.value ?? selection?.error.value ?? output.error
   useEffect(() => {
     if (container.current) return session.attach(container.current)
   }, [session])
@@ -41,6 +38,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
     if (viewport.current && behavior)
       return behavior.attachCommands(viewport.current)
   }, [behavior])
+  useEffect(() => {
+    if (docked) return behavior?.offerCommandsInPalette?.()
+  }, [behavior, docked])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
@@ -77,19 +77,14 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             resource={resource}
             target={viewport}
             shortcuts={context.cameraShortcuts.value}
+            selectionActions={behavior?.selectionActions?.value}
           />
         )}
         <KclConnectionStatus session={session} />
-        {state.type === 'ready' && error && (
-          <p
-            role="alert"
-            className="absolute bottom-4 left-4 z-50 bg-2 p-3 text-destroy-80"
-          >
-            {error.message}
-          </p>
-        )}
       </div>
-      <ModelingStatusBar context={context} />
+      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
+          shell as users transition to independent Modeling views. */}
+      {!docked && <ModelingStatusBar context={context} />}
     </div>
   )
 }

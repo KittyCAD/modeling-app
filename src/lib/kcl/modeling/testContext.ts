@@ -90,6 +90,9 @@ export function modelingTestContext(
   const context: ModelingViewContext = {
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
+    get behaviorError() {
+      return context.behavior.error
+    },
     selection: createActiveSelection(
       () => context.interactions.active.value?.selection
     ),

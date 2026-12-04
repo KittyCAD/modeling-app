@@ -1,6 +1,17 @@
+import {
+  modelingViewContextsService,
+  type ModelingViewContext,
+} from '@src/lib/kcl/registry/contract'
+import { createModelingPaneMode } from '@src/lib/kcl/modeling/paneMode'
+import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
+import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
+import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
@@ -25,7 +36,7 @@ import {
   kclExecutionSettingsFactory,
 } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
-import { factory, contribute } from 'plankton'
+import { factory, contribute, provide } from 'plankton'
 import {
   signal,
   effect,
@@ -35,6 +46,7 @@ import {
 } from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
+  type EditorViewInstance,
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
   editorViewsFacet,
@@ -51,6 +63,7 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -88,6 +101,7 @@ export const kclEditorsExtension = factory({
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
+    projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -101,6 +115,7 @@ export const kclEditorsExtension = factory({
     render,
     nativeSettings,
     sources,
+    projectsInput,
     settingsInput,
     auth,
     wasmInput,
@@ -130,16 +145,18 @@ export const kclEditorsExtension = factory({
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
     }, sources.revision)
+    const readTheme = () =>
+      getResolvedTheme(
+        settingsInput.settingsService.current.value?.current.value.app.theme
+          .currentSignal.value ?? Themes.System
+      )
+    const logs = createLogsView(readTheme)
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
-      readTheme: () =>
-        getResolvedTheme(
-          settingsInput.settingsService.current.value?.current.value.app.theme
-            .currentSignal.value ?? Themes.System
-        ),
+      readTheme,
     })
     const drawingsView = defineDrawingsView({
       capability: execution.capability,
@@ -150,6 +167,33 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       attachRender: render.attach,
     })
+    function openModeling(instance: EditorViewInstance) {
+      const editors = editorsInput.editorsService.required()
+      const result = editors.setView(instance.id, 'kcl.modeling')
+      if (isErr(result)) reportRejection(result)
+    }
+    const featureTree = createFeatureTreeEditorMode(openModeling)
+    const bodies = createModelingPaneMode('kcl.bodies', 'Bodies')
+    const namedViews = createNamedViewsEditorMode((instance) => {
+      const result = editorsInput.editorsService
+        .required()
+        .setView(instance.id, 'kcl.modeling')
+      if (isErr(result)) reportRejection(result)
+    })
+    const debug = createDebugEditorView(
+      () =>
+        settingsInput.settingsService.current.value?.current.value.debug
+          .showPanel.currentSignal.value ?? false,
+      (instance) => {
+        const result = editorsInput.editorsService
+          .required()
+          .setView(instance.id, 'kcl.modeling')
+        if (isErr(result)) reportRejection(result)
+      }
+    )
+    const contexts = signal<
+      ReadonlyMap<EditorViewInstance, ModelingViewContext>
+    >(new Map())
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -235,6 +279,12 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
+      onDispose(
+        logs.track(
+          editor,
+          computed(() => session.resource.value?.runtime)
+        )
+      )
       onDispose(freshness.track(instance, viewExecution.state))
       onDispose(
         acquireKclExecutionPolicy(
@@ -276,6 +326,9 @@ export const kclEditorsExtension = factory({
         get behavior() {
           return behavior
         },
+        get behaviorError() {
+          return behavior.error
+        },
         selection: createActiveSelection(
           () => context.interactions.active.value?.selection
         ),
@@ -296,10 +349,22 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
+        docked: editorsInput.editorsService.required().docked,
+        zookeeperModel: computed(
+          () => behavior?.presentation.value?.zookeeperModel
+        ),
       }
+      const revealSource = createModelingSourceNavigation({
+        editor,
+        editors: editorsInput.editorsService.required(),
+        projects: projectsInput.projectSessionService.current.peek(),
+        files: context.fileOperations,
+        onDispose,
+      })
       behavior = createModelingBehavior(
         {
           editor,
+          instance,
           scene: session.resource,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
@@ -307,6 +372,9 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          revealSource,
+          featureTreeFiles: context.fileOperations,
+          openModeling: () => openModeling(instance),
           interactions: context.interactions,
         },
         behaviorProvider
@@ -314,6 +382,49 @@ export const kclEditorsExtension = factory({
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })
+      const featureExecution = observeFeatureTreeExecution({
+        editor,
+        scene: session.resource,
+        execution: viewExecution.state,
+      })
+      onDispose(featureExecution.dispose)
+      onDispose(
+        featureTree.attach(instance, {
+          execution: featureExecution.state,
+          revealSource,
+          tree: computed(() => behavior.presentation.value?.FeatureTree),
+        })
+      )
+      onDispose(
+        bodies.attach(
+          instance,
+          computed(() => behavior.presentation.value?.Bodies)
+        )
+      )
+      let namedViewsDisposed = false
+      let releaseNamedViews: (() => void) | undefined
+      onDispose(() => {
+        namedViewsDisposed = true
+        releaseNamedViews?.()
+      })
+      void import('@src/lib/kcl/namedViews/modelingSession')
+        .then(({ createModelingNamedViews }) => {
+          if (namedViewsDisposed) return
+          const views = createModelingNamedViews({
+            resource: session.resource,
+            execution: viewExecution.state,
+            sketchOpen: () =>
+              context.interactions.active.value?.id === 'kcl.sketch',
+            settingsActor: settings.actor,
+          })
+          const detach = namedViews.attach(instance, { views, behavior })
+          releaseNamedViews = () => {
+            detach()
+            views.dispose()
+          }
+        })
+        .catch(reportRejection)
+      onDispose(debug.attach(instance, behavior))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {
@@ -324,6 +435,12 @@ export const kclEditorsExtension = factory({
       })
       onDispose(stopRecovery)
       onDispose(context.interactions.dispose)
+      contexts.value = new Map(contexts.peek()).set(instance, context)
+      onDispose(() => {
+        const next = new Map(contexts.peek())
+        if (next.get(instance) === context) next.delete(instance)
+        contexts.value = next
+      })
       return context
     })({
       id: 'kcl.modeling',
@@ -334,6 +451,7 @@ export const kclEditorsExtension = factory({
     })
     return {
       items: [
+        provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,
@@ -341,11 +459,16 @@ export const kclEditorsExtension = factory({
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
+        contribute(editorViewsFacet, () => namedViews.contribution),
+        contribute(editorViewsFacet, () => debug.contribution),
         contribute(editorViewsFacet, () => variablesView),
+        contribute(editorViewsFacet, () => logs.view),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
           'drawings'
         ),
+        contribute(editorViewsFacet, () => featureTree.view),
+        contribute(editorViewsFacet, () => bodies.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

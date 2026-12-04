@@ -15,7 +15,7 @@ import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type {
   ZookeeperSessionController,
-  ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
   createZookeeperRuntime,
@@ -161,7 +161,7 @@ function createControllerLoader(
 ) {
   const controllers: ReturnType<typeof createController>[] = []
   const createZookeeperSessionController = vi.fn(
-    (deps: ZookeeperSessionControllerDependencies) => {
+    (deps: LegacyZookeeperSessionControllerDependencies) => {
       const controller = createController(
         deps.projectPath,
         getDisposal(controllers.length)
@@ -657,11 +657,11 @@ describe('Zookeeper runtime', () => {
     const { services } = createServices()
     const controllerModule = Promise.withResolvers<{
       createZookeeperSessionController: (
-        deps: ZookeeperSessionControllerDependencies
+        deps: LegacyZookeeperSessionControllerDependencies
       ) => ZookeeperSessionController
     }>()
     const createZookeeperSessionController = vi.fn(
-      (deps: ZookeeperSessionControllerDependencies) =>
+      (deps: LegacyZookeeperSessionControllerDependencies) =>
         createController(deps.projectPath).controller
     )
     const loadController = vi.fn(() => controllerModule.promise)

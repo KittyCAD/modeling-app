@@ -401,9 +401,9 @@ export type ZookeeperManagerEvents =
       projectFiles: FileMeta[]
       selections: Selections | null
       artifactGraph: ArtifactGraph
-      kclManager: KclManager
-      engineCommandManager: ConnectionManager
-      wasmInstance: ModuleType
+      kclManager?: KclManager
+      engineCommandManager?: ConnectionManager
+      wasmInstance?: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]
     }
@@ -2089,7 +2089,7 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineCommandManager.apiCallId),
+        ...createZookeeperCorrelation(event.engineCommandManager?.apiCallId),
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined

@@ -36,6 +36,38 @@ export function createEditorModes(
   const bound = signal<
     { view: EditorViewContribution; binding: EditorViewBinding } | undefined
   >(undefined)
+  const bindings = signal(0)
+  const additional = new Set<string>()
+  function acquire(view: EditorViewContribution) {
+    let instance = instances.get(view)
+    if (!instance) {
+      const resources = createEditorCleanup()
+      let component: ReturnType<EditorViewContribution['bind']>
+      try {
+        component = contextBoundary.run(() =>
+          view.bind({
+            editor,
+            instance: presentation,
+            onDispose: (callback) =>
+              resources.onDispose(() => contextBoundary.run(callback)),
+          })
+        )
+      } catch (cause) {
+        component = isErr(cause) ? cause : new Error(String(cause))
+      }
+      const binding: EditorViewBinding = isErr(component)
+        ? { type: 'error', error: component }
+        : { type: 'ready', Component: component }
+      if (isErr(component)) resources.dispose()
+      if (lifetime.closed) {
+        resources.dispose()
+        return
+      }
+      instance = { binding, dispose: resources.dispose }
+      instances.set(view, instance)
+    }
+    return instance
+  }
   let refreshing = false
   const refresh = () => {
     if (lifetime.closed || refreshing) return
@@ -49,41 +81,20 @@ export function createEditorModes(
         instance.dispose()
         if (lifetime.closed) return
       }
+      for (const view of available) {
+        if (additional.has(view.id)) acquire(view)
+      }
       const { selected } = options.peek()
       if (!selected) {
         bound.value = undefined
         return
       }
-      let instance = instances.get(selected)
-      if (!instance) {
-        const resources = createEditorCleanup()
-        let component: ReturnType<EditorViewContribution['bind']>
-        try {
-          component = contextBoundary.run(() =>
-            selected.bind({
-              editor,
-              instance: presentation,
-              onDispose: (callback) =>
-                resources.onDispose(() => contextBoundary.run(callback)),
-            })
-          )
-        } catch (cause) {
-          component = isErr(cause) ? cause : new Error(String(cause))
-        }
-        const binding: EditorViewBinding = isErr(component)
-          ? { type: 'error', error: component }
-          : { type: 'ready', Component: component }
-        if (isErr(component)) resources.dispose()
-        if (lifetime.closed) {
-          resources.dispose()
-          return
-        }
-        instance = { binding, dispose: resources.dispose }
-        instances.set(selected, instance)
-      }
+      const instance = acquire(selected)
+      if (!instance) return
       bound.value = { view: selected, binding: instance.binding }
     } finally {
       refreshing = false
+      bindings.value = bindings.peek() + 1
     }
   }
   lifetime.onDispose(() => {
@@ -113,6 +124,17 @@ export function createEditorModes(
   return {
     state,
     refresh,
+    observeBinding: (id: string) =>
+      computed(() => {
+        void bindings.value
+        const view = options.value.available.find((item) => item.id === id)
+        return view ? instances.get(view)?.binding : undefined
+      }),
+    bindMode: (id: string) => {
+      if (additional.has(id)) return
+      additional.add(id)
+      refresh()
+    },
     select: (id: string) => {
       if (options.peek().available.some((view) => view.id === id))
         choice.value = id

@@ -15,9 +15,13 @@ import {
 } from '@src/lib/cloudProjects/cloneOpenedProjectToCloudLibrary'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { Project } from '@src/lib/project'
+import {
+  type PublicationProject,
+  type CurrentProjectPublicationDetails,
+} from '@src/lib/publishing/publication'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import { type CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { PATHS } from '@src/lib/paths'
 import { err } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import {
@@ -50,40 +54,71 @@ export const PublishButton = memo(function PublishButton({
 }: PublishButtonProps) {
   useSignals()
   const project = app.projectSignal.value?.projectIORefSignal.value
+  const { kclManager } = app.singletons
+  const ast = kclManager.astSignal.value
   return (
-    <Popover className="relative hidden sm:flex">
-      {(popover) => (
-        <PublishPopoverContent
-          app={app}
-          project={project}
-          open={popover.open}
-        />
-      )}
-    </Popover>
+    <PublishProjectButton
+      app={app}
+      project={project}
+      cloudId={project?.cloudProjectId}
+      isCloud={project?.libraryType === CLOUD_PROJECT_LIBRARY_TYPE}
+      source={{
+        ready: !kclManager.isAstBodyEmpty(ast) && !kclManager.hasErrors(),
+        wasm: kclManager.wasmInstancePromise,
+        save: async () => {
+          const saved = await kclManager.writeToFile(kclManager.code)
+          if (saved instanceof Error) return saved
+          return { path: kclManager.path, contents: kclManager.code }
+        },
+      }}
+    />
   )
 })
+
+interface PublishSource {
+  ready: boolean
+  wasm: Promise<ModuleType>
+  save: () => Promise<{ path: string; contents: string } | Error>
+  signal?: AbortSignal
+}
+
+type PublishProjectButtonProps = {
+  app: App
+  project: PublicationProject | undefined
+  cloudId?: string
+  isCloud: boolean
+  source: PublishSource
+  projectLifetime?: AbortSignal
+}
+
+export function PublishProjectButton(props: PublishProjectButtonProps) {
+  return (
+    <Popover className="relative hidden sm:flex">
+      {(popover) => <PublishPopoverContent {...props} open={popover.open} />}
+    </Popover>
+  )
+}
+
 function PublishPopoverContent({
   app,
   project,
+  cloudId,
+  isCloud,
+  source,
+  projectLifetime,
   open,
-}: {
-  app: App
-  project: Project | undefined
+}: PublishProjectButtonProps & {
   open: boolean
 }) {
   useSignals()
   const { auth } = app
-  const { kclManager } = app.singletons
   const navigate = useNavigate()
-  const ast = kclManager.astSignal.value
-  const kclEmpty = kclManager.isAstBodyEmpty(ast)
-  const hasKclErrors = kclManager.hasErrors()
   const authState = auth.useAuthState()
   const token = auth.useToken()
   const user = auth.useUser()
   const fetchedProjectStatus = useProjectStatus(
     app.registry.required(cloudStorageService),
-    project?.cloudProjectId,
+    cloudId,
     token
   )
   const [submittedProjectStatus, setSubmittedProjectStatus] = useState<{
@@ -98,16 +133,11 @@ function PublishPopoverContent({
   const isCheckingUser = authState.matches('checkIfLoggedIn') && !!token
   const publishRequiresUsername = !isCheckingUser && !!token && !username
   const accountUrl = withSiteBaseURL('/account')
-  const buttonDisabled = kclEmpty || hasKclErrors
+  const buttonDisabled = !source.ready
   const cloudStorage = app.registry.optional(cloudStorageService)
-  const willCloneProjectToCloud = Boolean(
-    cloudStorage &&
-      project &&
-      project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE
-  )
+  const willCloneProjectToCloud = Boolean(cloudStorage && project && !isCloud)
   const projectStatus =
-    submittedProjectStatus &&
-    submittedProjectStatus.projectId === project?.cloudProjectId
+    submittedProjectStatus && submittedProjectStatus.projectId === cloudId
       ? submittedProjectStatus.status
       : fetchedProjectStatus
   const buttonPresentation = getPublishButtonPresentation(projectStatus)
@@ -128,7 +158,7 @@ function PublishPopoverContent({
       if (!token || !project) {
         return null
       }
-      const wasmInstance = await kclManager.wasmInstancePromise
+      const wasmInstance = await source.wasm
       const details = await app.registry
         .required(cloudStorageService)
         .getCurrentProjectPublicationDetails({
@@ -136,7 +166,7 @@ function PublishPopoverContent({
           token,
           project,
           wasmInstance,
-          remoteProjectId,
+          remoteProjectId: remoteProjectId ?? cloudId,
         })
       if (err(details)) {
         console.error('Failed to load project publication details', details)
@@ -144,7 +174,7 @@ function PublishPopoverContent({
       }
       return details
     },
-    [app.fileOperations, app.registry, kclManager, project, token]
+    [app.fileOperations, app.registry, cloudId, project, source.wasm, token]
   )
   useEffect(() => {
     let isCancelled = false
@@ -170,18 +200,16 @@ function PublishPopoverContent({
     Required<ComponentProps<typeof PublishDialog>>['onSubmit']
   >(
     async (submission) => {
-      const wasmInstance = await kclManager.wasmInstancePromise
-      const saved = await kclManager.writeToFile(kclManager.code)
-      if (err(saved)) {
-        return false
-      }
-      if (!project) {
-        return false
-      }
+      const cancelled = () => projectLifetime?.aborted || source.signal?.aborted
+      if (!project || cancelled()) return false
+      const wasmInstance = await source.wasm
+      if (cancelled()) return false
+      const saved = await source.save()
+      if (err(saved) || cancelled()) return false
       const publicationTitle = submission.title.trim()
       let publicationProject = project
-      let publicationFilePath = kclManager.path
-      let publicationFileContents = kclManager.code
+      let publicationFilePath = saved.path
+      let publicationFileContents = saved.contents
       if (willCloneProjectToCloud) {
         const relativeFilePath = fsZds.relative(
           project.path,
@@ -191,7 +219,7 @@ function PublishPopoverContent({
           actions: app.registry.optional(homeProjectActionsService),
           entries: app.registry.get(homeProjectEntriesFacet),
           projectPath: project.path,
-          navigate,
+          navigate: projectLifetime ? undefined : navigate,
           title: publicationTitle,
         })
         if (err(created)) {
@@ -213,9 +241,6 @@ function PublishPopoverContent({
           title: publicationTitle,
           name: fsZds.basename(created.projectPath),
           path: created.projectPath,
-          default_file: created.defaultFile,
-          libraryPath: fsZds.dirname(created.projectPath),
-          libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
         }
       } else {
         const updatedTitle = await updateProjectTitleForPublication({
@@ -236,7 +261,8 @@ function PublishPopoverContent({
           title: publicationTitle,
         }
       }
-      let remoteProjectId: string | undefined
+      if (cancelled()) return false
+      let remoteProjectId = cloudId
       if (willCloneProjectToCloud && cloudStorage) {
         remoteProjectId = cloudStorage.idFor(publicationProject.path)
       }
@@ -252,8 +278,13 @@ function PublishPopoverContent({
           submission,
           remoteProjectId,
         })
-      if (!published) {
-        return false
+      if (!published) return false
+      if (cancelled()) return true
+      if (projectLifetime && willCloneProjectToCloud) {
+        await navigate(
+          `${PATHS.PROJECT}/${encodeURIComponent(published.remoteProjectId)}`
+        )
+        return true
       }
       const details = await fetchPublicationDetails(published.remoteProjectId)
       setPublicationDetails(details)
@@ -275,11 +306,13 @@ function PublishPopoverContent({
     [
       app,
       cloudStorage,
+      cloudId,
       fetchPublicationDetails,
       fetchedProjectStatus,
-      kclManager,
       navigate,
       project,
+      projectLifetime,
+      source,
       token,
       willCloneProjectToCloud,
     ]

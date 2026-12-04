@@ -108,6 +108,32 @@ describe('constructZookeeperUserPromptRequest', () => {
     expect(request.body).not.toHaveProperty('source_ranges')
   })
 
+  it('builds a prompt with Markdown as the active file without engine context', async () => {
+    const content = '# Design notes'
+    const entry = {
+      path: '/projects/zoo-project/parts/notes.md',
+      name: 'notes.md',
+      children: null,
+    }
+    const request = await constructZookeeperUserPromptRequest({
+      prompt: 'summarize this file',
+      selections: null,
+      projectFiles: [
+        { type: 'other', relPath: 'parts/notes.md', data: new Blob([content]) },
+      ],
+      applicationProjectDirectory: '/projects',
+      artifactGraph: new Map(),
+      projectName: 'zoo-project',
+      currentFile: { entry, content },
+      kclVersion: '3.0.0',
+    })
+    if (isErr(request)) throw request
+    expect(request.activeFile).toBe('parts/notes.md')
+    expect(request.body.prompt).toBe('summarize this file')
+    expect(request.body).not.toHaveProperty('source_ranges')
+    expect(await request.files[0].data.text()).toBe(content)
+  })
+
   it('returns a forward-slash active file for nested files', async () => {
     const request = await constructZookeeperUserPromptRequest({
       prompt: 'change the bracket',

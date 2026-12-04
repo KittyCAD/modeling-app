@@ -1,8 +1,11 @@
+import { service } from 'plankton'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 
 /** Each Modeling view lends just its export/Make commands. Actors and native models remain private. */
 export interface ModelingMenuTarget {
+  readonly instance?: EditorViewInstance
   readonly projectRoot: string
   readonly source: string | undefined
   readonly commands: ReadonlySignal<readonly Command[]>
@@ -17,6 +20,7 @@ export function createModelingMenuTargets() {
     register: (target: ModelingMenuTarget) => {
       const registered = {
         id: String(++nextId),
+        instance: target.instance,
         projectRoot: target.projectRoot,
         get source() {
           return target.source
@@ -31,3 +35,7 @@ export function createModelingMenuTargets() {
     },
   }
 }
+
+export const modelingMenuTargetsService = service<
+  ReturnType<typeof createModelingMenuTargets>['targets']
+>('kcl.modeling-menu-targets')

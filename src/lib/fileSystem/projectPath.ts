@@ -1,6 +1,6 @@
 import { FileNotFound } from '@src/lib/fileSystem/fileSystem'
+import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import fsZds from '@src/lib/fs-zds'
-import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
 /** Reject existing links before project-owned I/O. External filesystem writers can still race these checks. */
@@ -9,7 +9,8 @@ export async function assertProjectPathWithoutSymlinks(
   root: string,
   target: string
 ): Promise<void> {
-  if (getRelativePathIfContained(root, target) === undefined) {
+  const paths = { relative: fsZds.relative, sep: fsZds.sep }
+  if (getContainedRelativePath(paths, root, target) === undefined) {
     return Promise.reject(new Error('File path is outside its project.'))
   }
   const projectRoot = fsZds.resolve(root)
@@ -29,7 +30,7 @@ export async function assertProjectPathWithoutSymlinks(
         return Promise.reject(error)
       }
     }
-    if (getRelativePathIfContained(projectRoot, path) === '') {
+    if (getContainedRelativePath(paths, projectRoot, path) === '') {
       return
     }
     path = fsZds.dirname(path)

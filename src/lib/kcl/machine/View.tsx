@@ -57,7 +57,7 @@ export function MachineModelingView({
           kclManager: owner.model,
           commands: owner.commands,
           settings: context.settings,
-          toolbarConfig: owner.toolbarConfig,
+          toolbarConfig: owner.toolbarConfig.value,
         }}
         container={owner.scene.element}
         cameraControls={settings.modeling.mouseControls.current}
@@ -80,7 +80,7 @@ export function MachineModelingView({
           isStreamReady={owner.scene.isConnected()}
           isStreamAcceptingInput={owner.scene.isConnected()}
           host={{
-            toolbarConfig: owner.toolbarConfig,
+            toolbarConfig: owner.toolbarConfig.value,
             registeredCommands: owner.commandDefinitions.value,
             activeDialogCommandKey: dialogOpen
               ? commandKey(current)
