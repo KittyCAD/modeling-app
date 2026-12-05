@@ -18,7 +18,7 @@ solver::patternMate(
 The fraction is an exact pair of integers: instance index and span divisions.
 Lines and arcs use one fewer division than the original instance count;
 circles use the instance count. This constraint keeps the guide live without
-anchoring the source again. Zoo Design Studio creates these mates when a
+attaching the source to it. Zoo Design Studio creates these mates when a
 pattern group is broken or one of its members is deleted.
 
 ### Arguments

@@ -170,11 +170,6 @@ fn assert_full_span(frontend: &FrontendState) {
     };
     let start = frontend.mirror_point_position(start).unwrap();
     let center = frontend.mirror_point_position(center).unwrap();
-    let first = &pattern.input[0];
-    assert_point(
-        frontend.mirror_point_position(anchor(frontend, first[0])).unwrap(),
-        start,
-    );
     for row in &pattern.input {
         let divisions = if closed { row.len() } else { row.len() - 1 };
         for (index, mate) in row.iter().enumerate().skip(1) {
@@ -207,22 +202,6 @@ fn assert_full_span(frontend: &FrontendState) {
                 assert_point(frontend.mirror_point_position(copy).unwrap(), expected);
             }
         }
-    }
-    let last = frontend
-        .mirror_point_position(anchor(frontend, *first.last().unwrap()))
-        .unwrap();
-    if closed {
-        assert!(
-            libm::hypot(last[0] - start[0], last[1] - start[1]) > 1e-6,
-            "Circle repeated its seam instance"
-        );
-    } else {
-        let end = match guide {
-            Segment::Line(line) => line.end,
-            Segment::Arc(arc) => arc.end,
-            _ => unreachable!(),
-        };
-        assert_point(last, frontend.mirror_point_position(end).unwrap());
     }
     assert_healthy(frontend);
 }
@@ -292,9 +271,17 @@ async fn mixed_geometry_uses_full_line_arc_and_circle_guides() {
             Segment::Circle(circle) => (circle.start, None),
             _ => unreachable!(),
         };
-        assert_joint(&frontend, anchor(&frontend, named_id(&frontend, &first_name)), start);
+        assert!(!coincident_connected(
+            &frontend,
+            anchor(&frontend, named_id(&frontend, &first_name)),
+            start,
+        ));
         if let Some(end) = end {
-            assert_joint(&frontend, anchor(&frontend, named_id(&frontend, &last_name)), end);
+            assert!(!coincident_connected(
+                &frontend,
+                anchor(&frontend, named_id(&frontend, &last_name)),
+                end,
+            ));
         }
         assert_healthy(&frontend);
         ctx.close().await;
@@ -309,7 +296,7 @@ fn guide_is_constructor(frontend: &FrontendState, constructor: &str) -> bool {
 }
 
 #[tokio::test]
-async fn circle_center_and_first_spline_control_are_seed_anchors() {
+async fn circles_and_splines_keep_their_positions_when_used_as_pattern_sources() {
     for name in ["round", "smooth"] {
         let (mut frontend, ctx, sketch) = seeded(
             "line(start = [12mm, 8mm], end = [24mm, 8mm], construction = true)",
@@ -317,36 +304,75 @@ async fn circle_center_and_first_spline_control_are_seed_anchors() {
         )
         .await;
         let source = named_id(&frontend, name);
+        let original_points = mirror_point_ids(source, frontend.mirror_segment(source).unwrap())
+            .into_iter()
+            .map(|point| frontend.mirror_point_position(point).unwrap())
+            .collect::<Vec<_>>();
         let guide = named_id(&frontend, "guide");
         frontend
             .pattern_segments(&ctx, Version(0), sketch, vec![source], guide, 3)
             .await
             .unwrap_or_else(fail_exec);
         assert_full_span(&frontend);
+        for (point, before) in mirror_point_ids(source, frontend.mirror_segment(source).unwrap())
+            .into_iter()
+            .zip(original_points)
+        {
+            assert_point(frontend.mirror_point_position(point).unwrap(), before);
+        }
         ctx.close().await;
     }
 }
 
 #[tokio::test]
-async fn off_guide_creation_translates_the_original_without_distorting_its_shape() {
-    let (mut frontend, ctx, sketch) = seeded(
+async fn off_guide_creation_and_break_keep_the_original_and_guide_separate() {
+    for guide in [
         "line(start = [10mm, 0mm], end = [30mm, 0mm], construction = true)",
-        "original = line(start = [var 0mm, var 0mm], end = [var 3mm, var 0mm])",
-    )
-    .await;
-    let original = named_id(&frontend, "original");
-    let guide = named_id(&frontend, "guide");
-    frontend
-        .pattern_segments(&ctx, Version(0), sketch, vec![original], guide, 3)
-        .await
-        .unwrap_or_else(fail_exec);
-    let Segment::Line(original) = frontend.mirror_segment(named_id(&frontend, "original")).unwrap() else {
-        panic!("Expected original line")
-    };
-    assert_point(frontend.mirror_point_position(original.start).unwrap(), [10.0, 0.0]);
-    assert_point(frontend.mirror_point_position(original.end).unwrap(), [13.0, 0.0]);
-    assert_full_span(&frontend);
-    ctx.close().await;
+        "arc(start = [10mm, 0mm], end = [0mm, 10mm], center = [0mm, 0mm], construction = true)",
+        "circle(start = [10mm, 0mm], center = [0mm, 0mm], construction = true)",
+    ] {
+        let (mut frontend, ctx, sketch) = seeded(
+            guide,
+            "original = line(start = [var 4mm, var 3mm], end = [var 7mm, var 3mm])",
+        )
+        .await;
+        let original = named_id(&frontend, "original");
+        let guide = named_id(&frontend, "guide");
+        frontend
+            .pattern_segments(&ctx, Version(0), sketch, vec![original], guide, 4)
+            .await
+            .unwrap_or_else(fail_exec);
+        assert_full_span(&frontend);
+        for operation in ["count", "break", "reload"] {
+            let (source, _) = if operation == "count" {
+                let pattern = group(&frontend).0;
+                frontend.set_pattern_count(&ctx, Version(0), sketch, pattern, 6).await
+            } else if operation == "break" {
+                let pattern = group(&frontend).0;
+                frontend
+                    .delete_objects(&ctx, Version(0), sketch, vec![pattern], vec![])
+                    .await
+            } else {
+                frontend.execute_mock(&ctx, Version(0), sketch).await
+            }
+            .unwrap_or_else(fail_exec);
+            let original = named_id(&frontend, "original");
+            let [start, end] = endpoints(&frontend, "original");
+            assert_point(frontend.mirror_point_position(start).unwrap(), [4.0, 3.0]);
+            assert_point(frontend.mirror_point_position(end).unwrap(), [7.0, 3.0]);
+            let guide = named_id(&frontend, "guide");
+            for point in mirror_point_ids(guide, frontend.mirror_segment(guide).unwrap()) {
+                assert!(!coincident_connected(&frontend, anchor(&frontend, original), point));
+            }
+            if operation == "count" {
+                assert_full_span(&frontend);
+            } else {
+                assert!(!source.text.contains(" = pattern("));
+            }
+            assert_healthy(&frontend);
+        }
+        ctx.close().await;
+    }
 }
 
 #[tokio::test]
@@ -408,6 +434,9 @@ async fn guide_dimensions_added_before_or_after_pattern_remain_live() {
                 }
             }
             assert_full_span(&frontend);
+            let source_points = endpoints(&frontend, "original");
+            assert_point(frontend.mirror_point_position(source_points[0]).unwrap(), [12.0, 0.0]);
+            assert_point(frontend.mirror_point_position(source_points[1]).unwrap(), [14.0, 1.0]);
             let before = frontend
                 .mirror_point_position(anchor(&frontend, group(&frontend).1.input[0][1]))
                 .unwrap();
@@ -430,13 +459,31 @@ async fn guide_dimensions_added_before_or_after_pattern_remain_live() {
                 .await
                 .unwrap_or_else(fail_exec);
             assert_full_span(&frontend);
+            let source_points = endpoints(&frontend, "original");
+            assert_point(frontend.mirror_point_position(source_points[0]).unwrap(), [12.0, 0.0]);
+            assert_point(frontend.mirror_point_position(source_points[1]).unwrap(), [14.0, 1.0]);
             let after = frontend
                 .mirror_point_position(anchor(&frontend, group(&frontend).1.input[0][1]))
                 .unwrap();
-            assert!(
-                libm::hypot(after[0] - before[0], after[1] - before[1]) > 1.0,
-                "Guide dimension did not move its pattern"
-            );
+            match frontend.mirror_segment(named_id(&frontend, "guide")).unwrap() {
+                Segment::Line(_) => assert!(
+                    libm::hypot(after[0] - before[0], after[1] - before[1]) > 1.0,
+                    "Guide length did not move its pattern"
+                ),
+                Segment::Arc(arc) => {
+                    let start = frontend.mirror_point_position(arc.start).unwrap();
+                    let center = frontend.mirror_point_position(arc.center).unwrap();
+                    assert!((libm::hypot(start[0] - center[0], start[1] - center[1]) - 36.0).abs() < 1e-6);
+                    assert_point(after, before);
+                }
+                Segment::Circle(circle) => {
+                    let start = frontend.mirror_point_position(circle.start).unwrap();
+                    let center = frontend.mirror_point_position(circle.center).unwrap();
+                    assert!((libm::hypot(start[0] - center[0], start[1] - center[1]) - 36.0).abs() < 1e-6);
+                    assert_point(after, before);
+                }
+                _ => panic!("Expected a pattern guide"),
+            }
             ctx.close().await;
         }
     }
@@ -470,6 +517,8 @@ async fn arc_pattern_reseeds_major_span_and_reverse_seam_after_ordinary_pins() {
             &guide,
             r#"
   original = line(start = [var 10mm, var 0mm], end = [var 12mm, var 1mm])
+  sourceStart = point(at = [10mm, 0mm])
+  coincident([original.start, sourceStart])
   horizontalDistance([original.start, original.end]) == 2mm
   verticalDistance([original.start, original.end]) == 1mm
 "#,
@@ -515,14 +564,14 @@ async fn arc_pattern_reseeds_major_span_and_reverse_seam_after_ordinary_pins() {
         let Segment::Line(original) = frontend.mirror_segment(named_id(&frontend, "original")).unwrap() else {
             panic!("Expected original line")
         };
-        assert_point(frontend.mirror_point_position(original.start).unwrap(), [28.0, -2.0]);
-        assert_point(frontend.mirror_point_position(original.end).unwrap(), [30.0, -1.0]);
+        assert_point(frontend.mirror_point_position(original.start).unwrap(), [10.0, 0.0]);
+        assert_point(frontend.mirror_point_position(original.end).unwrap(), [12.0, 1.0]);
         ctx.close().await;
     }
 }
 
 #[tokio::test]
-async fn invalid_or_unsatisfiable_pattern_creation_is_atomic() {
+async fn invalid_pattern_creation_is_atomic_and_fixed_off_guide_sources_are_allowed() {
     let (mut frontend, ctx, sketch) = seeded(
         "line(start = [0mm, 0mm], end = [12mm, 0mm], construction = true)",
         "original = line(start = [5mm, 5mm], end = [6mm, 5mm])",
@@ -541,7 +590,6 @@ async fn invalid_or_unsatisfiable_pattern_creation_is_atomic() {
         (vec![guide], 3),
         (vec![endpoint], 3),
         (vec![], 3),
-        (vec![original], 3),
     ] {
         assert!(
             frontend
@@ -562,6 +610,14 @@ async fn invalid_or_unsatisfiable_pattern_creation_is_atomic() {
         }
         assert_eq!(frontend.point_freedom_cache, point_freedom_cache);
     }
+    frontend
+        .pattern_segments(&ctx, Version(0), sketch, vec![original], guide, 3)
+        .await
+        .unwrap_or_else(fail_exec);
+    assert_full_span(&frontend);
+    let [start, end] = endpoints(&frontend, "original");
+    assert_point(frontend.mirror_point_position(start).unwrap(), [5.0, 5.0]);
+    assert_point(frontend.mirror_point_position(end).unwrap(), [6.0, 5.0]);
     ctx.close().await;
 }
 
@@ -1256,9 +1312,10 @@ async fn guide_construction_toggle_keeps_the_compact_pattern_and_all_copy_positi
 
 #[tokio::test]
 async fn invalid_local_copy_edit_rolls_back_the_entire_automatic_materialization() {
+    let elements = format!("{RIGID_CHAIN}\n  coincident([first.start, ORIGIN])\n");
     let (mut frontend, ctx, sketch) = seeded(
         "line(start = [0mm, 0mm], end = [0mm, 30mm], construction = true)",
-        RIGID_CHAIN,
+        &elements,
     )
     .await;
     let sources = ["first", "second"].map(|name| named_id(&frontend, name)).to_vec();
@@ -1699,8 +1756,16 @@ async fn break_and_member_or_guide_deletion_preserve_chain_topology_after_drag()
             let Segment::Line(guide) = frontend.mirror_segment(named_id(&frontend, "guide")).unwrap() else {
                 unreachable!()
             };
-            assert_joint(&frontend, endpoints(&frontend, &names[0][0])[0], guide.start);
-            assert_joint(&frontend, endpoints(&frontend, &names[0][2])[0], guide.end);
+            assert!(!coincident_connected(
+                &frontend,
+                endpoints(&frontend, &names[0][0])[0],
+                guide.start
+            ));
+            assert!(!coincident_connected(
+                &frontend,
+                endpoints(&frontend, &names[0][2])[0],
+                guide.end
+            ));
         }
         assert_healthy(&frontend);
         ctx.close().await;

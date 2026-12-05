@@ -2605,38 +2605,48 @@ impl Node<SketchBlock> {
                 ezpz::solve(&constraints, guesses, config(iterations)).map(|outcome| (outcome, None))
             }
         };
-        let mut solve_result = solve(initial_guesses.clone(), 50);
-        let needs_retry = match &solve_result {
-            Ok((outcome, _)) => !outcome.converged() || outcome.is_unsatisfied(),
-            Err(_) => true,
-        };
-        if needs_retry && sketch_block_state.guide_pattern_cache.requires_prepass() {
-            // A large arc edit can leave internal anchors on the old sweep. Use the
-            // ordinary sketch's solution to seed a retry of the same exact equations.
+        let mut pattern_guesses = None;
+        if !sketch_block_state.guide_pattern_cache.constraints.is_empty() {
+            // Seed copies from the ordinary sketch before solving the full system,
+            // so changing a guide does not pull a free source toward stale copies.
             let ordinary_constraints = constraints
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| !sketch_block_state.guide_pattern_cache.constraints.contains(index))
                 .map(|(_, constraint)| *constraint)
                 .collect::<Vec<_>>();
-            if !ordinary_constraints.is_empty()
-                && let Ok(ordinary) = ezpz::solve(&ordinary_constraints, initial_guesses.clone(), config(50))
-                && ordinary.converged()
-                && ordinary.is_satisfied()
-            {
-                let values = ordinary.final_values();
+            let ordinary_values = if ordinary_constraints.is_empty() {
+                Some(initial_guesses.iter().map(|(_, value)| *value).collect::<Vec<_>>())
+            } else {
+                ezpz::solve(&ordinary_constraints, initial_guesses.clone(), config(50))
+                    .ok()
+                    .filter(|ordinary| ordinary.converged() && ordinary.is_satisfied())
+                    .map(|ordinary| ordinary.final_values().to_vec())
+            };
+            if let Some(values) = ordinary_values {
                 let mut guesses = initial_guesses.clone();
                 for (id, guess) in &mut guesses {
                     if let Some(value) = values.get(*id as usize).filter(|value| value.is_finite()) {
                         *guess = *value;
                     }
                 }
-                if sketch_block_state.guide_pattern_cache.reseed(values, &mut guesses) {
-                    let retry = solve(guesses, 500);
-                    if matches!(&retry, Ok((outcome, _)) if outcome.converged() && outcome.is_satisfied()) {
-                        solve_result = retry;
-                    }
+                if sketch_block_state.guide_pattern_cache.reseed(&values, &mut guesses) {
+                    pattern_guesses = Some(guesses);
                 }
+            }
+        }
+        let mut solve_result = solve(pattern_guesses.as_ref().unwrap_or(&initial_guesses).clone(), 50);
+        let needs_retry = match &solve_result {
+            Ok((outcome, _)) => !outcome.converged() || outcome.is_unsatisfied(),
+            Err(_) => true,
+        };
+        if needs_retry
+            && sketch_block_state.guide_pattern_cache.requires_prepass()
+            && let Some(guesses) = pattern_guesses
+        {
+            let retry = solve(guesses, 500);
+            if matches!(&retry, Ok((outcome, _)) if outcome.converged() && outcome.is_satisfied()) {
+                solve_result = retry;
             }
         }
         let num_required_constraints = sketch_block_state.solver_constraints.len();

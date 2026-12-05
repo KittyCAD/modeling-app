@@ -12,7 +12,6 @@ const MAX_INSTANCES: usize = 100;
 pub(crate) struct GuidePatternCache {
     points: BTreeMap<ObjectId, [SketchVarId; 2]>,
     guides: BTreeMap<(ObjectId, u32), GuideSupport>,
-    quarters: Vec<QuarterSeed>,
     auxiliaries: Vec<AuxiliarySeed>,
     mates: Vec<MateSeed>,
     pub(crate) constraints: BTreeSet<usize>,
@@ -40,20 +39,18 @@ enum GuideMapping {
     Curve {
         center: DatumPoint,
         anchors: Vec<DatumPoint>,
-        quarters: Vec<DatumPoint>,
+        stride: usize,
+        axes: Vec<DatumLineSegment>,
     },
 }
 
 #[derive(Debug, Clone, Copy)]
-struct QuarterSeed {
-    center: DatumPoint,
-    ray: DatumPoint,
-    quarter: DatumPoint,
-    middle: DatumPoint,
-}
-
-#[derive(Debug, Clone, Copy)]
 enum AuxiliarySeed {
+    UnitRay {
+        point: DatumPoint,
+        center: DatumPoint,
+        ray: DatumPoint,
+    },
     Offset {
         point: DatumPoint,
         center: DatumPoint,
@@ -72,8 +69,8 @@ struct MateSeed {
     index: u32,
     source: DatumPoint,
     mate: DatumPoint,
+    // Translation midpoint or first reflection for a rotation.
     middle: Option<DatumPoint>,
-    source_anchor: Option<DatumPoint>,
 }
 
 fn error(range: crate::SourceRange, message: impl Into<String>) -> KclError {
@@ -135,21 +132,6 @@ fn points(segment: &UnsolvedSegment) -> Vec<(ObjectId, &[UnsolvedExpr; 2])> {
             ..
         } => control_object_ids.iter().copied().zip(controls).collect(),
     }
-}
-
-fn anchor(segment: &UnsolvedSegment, range: crate::SourceRange) -> Result<(ObjectId, &[UnsolvedExpr; 2]), KclError> {
-    if let UnsolvedSegmentKind::Circle {
-        center,
-        center_object_id,
-        ..
-    } = &segment.kind
-    {
-        return Ok((*center_object_id, center));
-    }
-    points(segment)
-        .into_iter()
-        .next()
-        .ok_or_else(|| error(range, "Pattern source has no anchor point"))
 }
 
 fn validate_pair(source: &UnsolvedSegment, mate: &UnsolvedSegment, range: crate::SourceRange) -> Result<(), KclError> {
@@ -219,56 +201,6 @@ fn is_circle(guide: &UnsolvedSegment) -> bool {
     matches!(guide.kind, UnsolvedSegmentKind::Circle { .. })
 }
 
-fn guide_start(guide: &UnsolvedSegment) -> Option<(ObjectId, &[UnsolvedExpr; 2])> {
-    match &guide.kind {
-        UnsolvedSegmentKind::Line {
-            start, start_object_id, ..
-        }
-        | UnsolvedSegmentKind::Arc {
-            start, start_object_id, ..
-        }
-        | UnsolvedSegmentKind::Circle {
-            start, start_object_id, ..
-        } => Some((*start_object_id, start)),
-        _ => None,
-    }
-}
-
-fn seed_sources(
-    rows: &[Vec<KclValue>],
-    offset: [f64; 2],
-    exec_state: &mut ExecState,
-    range: crate::SourceRange,
-) -> Result<(), KclError> {
-    let solver_unit = exec_state.length_unit();
-    let mut updated = BTreeSet::new();
-    for row in rows {
-        let source = segment(&row[0], range, "pattern")?;
-        for (_, position) in points(source) {
-            for (coordinate, offset) in position.iter().zip(offset) {
-                let UnsolvedExpr::Unknown(id) = coordinate else {
-                    continue;
-                };
-                if !updated.insert(id.0) {
-                    continue;
-                }
-                let sketch = exec_state
-                    .sketch_block_mut()
-                    .ok_or_else(|| error(range, "Patterns require a sketch block"))?;
-                let Some(KclValue::SketchVar { value }) = sketch.sketch_vars.get_mut(id.0) else {
-                    return Err(error(range, "Pattern source coordinate has no sketch variable"));
-                };
-                let unit = value
-                    .ty
-                    .as_length()
-                    .ok_or_else(|| error(range, "Pattern source coordinates must be lengths"))?;
-                value.initial_value += solver_unit.convert_to(unit, offset);
-            }
-        }
-    }
-    Ok(())
-}
-
 fn arc(
     center: DatumPoint,
     start: DatumPoint,
@@ -283,7 +215,6 @@ fn arc(
 struct Lowerer {
     range: crate::SourceRange,
     constraints: Vec<SolverConstraint>,
-    source_anchor: Option<DatumPoint>,
 }
 
 impl Lowerer {
@@ -291,7 +222,6 @@ impl Lowerer {
         Self {
             range: args.source_range,
             constraints: Vec::new(),
-            source_anchor: None,
         }
     }
 
@@ -363,38 +293,39 @@ impl Lowerer {
         Ok(DatumLineSegment::new(center, end))
     }
 
-    fn quarter_turn(
+    fn unit_axis(
         &mut self,
         center: DatumPoint,
         ray: DatumPoint,
         exec_state: &mut ExecState,
-    ) -> Result<DatumPoint, KclError> {
+    ) -> Result<DatumLineSegment, KclError> {
+        // Unit axes keep reflection derivatives stable across sketch length units.
         let c = self.initial(center, exec_state)?;
-        let s = self.initial(ray, exec_state)?;
-        let quarter = self.hidden([c[0] + c[1] - s[1], c[1] + s[0] - c[0]], exec_state)?;
-        let middle = self.hidden([(c[0] + c[1]) / 2.0, (c[1] + s[0]) / 2.0], exec_state)?;
+        let p = self.initial(ray, exec_state)?;
+        let length = libm::hypot(p[0] - c[0], p[1] - c[1]);
+        if length <= 0.0 {
+            return Err(error(self.range, "A pattern guide must have nonzero radius"));
+        }
+        let end = self.hidden(
+            [c[0] + (p[0] - c[0]) / length, c[1] + (p[1] - c[1]) / length],
+            exec_state,
+        )?;
+        let axis = DatumLineSegment::new(center, end);
         self.constraints.extend([
-            SolverConstraint::Midpoint(
-                DatumLineSegment::new(quarter, DatumPoint::new_xy(ray.y_id, center.x_id)),
-                middle,
-            ),
-            SolverConstraint::Midpoint(
-                DatumLineSegment::new(center, DatumPoint::new_xy(center.y_id, ray.x_id)),
-                middle,
-            ),
+            SolverConstraint::Distance(center, end, 1.0),
+            SolverConstraint::PointLineDistance(ray, axis, 0.0),
         ]);
         exec_state
             .sketch_block_mut()
             .ok_or_else(|| error(self.range, "Patterns require a sketch block"))?
             .guide_pattern_cache
-            .quarters
-            .push(QuarterSeed {
+            .auxiliaries
+            .push(AuxiliarySeed::UnitRay {
+                point: end,
                 center,
                 ray,
-                quarter,
-                middle,
             });
-        Ok(quarter)
+        Ok(axis)
     }
 
     fn support(
@@ -477,6 +408,7 @@ impl Lowerer {
                 let radius = libm::hypot(a[0] - c[0], a[1] - c[1]);
                 let phase = libm::atan2(a[1] - c[1], a[0] - c[0]);
                 let mut anchors = vec![start];
+                let mut axes = vec![base];
                 for index in 1..divisions {
                     let half = std::f64::consts::PI * f64::from(index) / f64::from(divisions);
                     let half_axis = self.fixed_axis(center, c, [libm::cos(half), libm::sin(half)], exec_state)?;
@@ -490,19 +422,16 @@ impl Lowerer {
                     self.constraints
                         .push(SolverConstraint::Symmetric(half_axis, reflected, point));
                     anchors.push(point);
+                    axes.push(half_axis);
                 }
-                let quarters = anchors
-                    .iter()
-                    .copied()
-                    .map(|point| self.quarter_turn(center, point, exec_state))
-                    .collect::<Result<Vec<_>, _>>()?;
                 GuideSupport {
                     start,
                     kind: GuideKind::Circle,
                     mapping: GuideMapping::Curve {
                         center,
                         anchors,
-                        quarters,
+                        stride: 1,
+                        axes,
                     },
                 }
             }
@@ -536,9 +465,11 @@ impl Lowerer {
                         "A pattern arc guide must have nonzero radius and sweep",
                     ));
                 }
+                // Half-step rays define reflection axes; even samples are placements.
+                let samples = 2 * divisions;
                 let mut anchors = vec![start];
-                for index in 1..divisions {
-                    let angle = phase + sweep * f64::from(index) / f64::from(divisions);
+                for index in 1..samples {
+                    let angle = phase + sweep * f64::from(index) / f64::from(samples);
                     anchors.push(self.hidden(
                         [c[0] + radius * libm::cos(angle), c[1] + radius * libm::sin(angle)],
                         exec_state,
@@ -546,7 +477,7 @@ impl Lowerer {
                 }
                 anchors.push(end);
                 let whole = arc(center, start, end, *direction, self.range)?;
-                for index in 1..divisions as usize {
+                for index in 1..samples as usize {
                     self.constraints.push(whole.point_coincident_constraint(anchors[index]));
                     self.constraints.push(
                         arc(center, start, anchors[index + 1], *direction, self.range)?
@@ -557,10 +488,11 @@ impl Lowerer {
                         DatumLineSegment::new(anchors[index], anchors[index + 1]),
                     ));
                 }
-                let quarters = anchors
+                let axes = anchors
                     .iter()
                     .copied()
-                    .map(|point| self.quarter_turn(center, point, exec_state))
+                    .take(divisions as usize + 1)
+                    .map(|point| self.unit_axis(center, point, exec_state))
                     .collect::<Result<Vec<_>, _>>()?;
                 GuideSupport {
                     start,
@@ -568,7 +500,8 @@ impl Lowerer {
                     mapping: GuideMapping::Curve {
                         center,
                         anchors,
-                        quarters,
+                        stride: 2,
+                        axes,
                     },
                 }
             }
@@ -626,32 +559,17 @@ impl Lowerer {
                     ]);
                     Some(middle)
                 }
-                GuideMapping::Curve {
-                    center,
-                    anchors,
-                    quarters,
-                } => {
-                    let same = |a: DatumPoint, b: DatumPoint| a.x_id == b.x_id && a.y_id == b.y_id;
-                    if same(source, *center) {
-                        self.constraints.push(SolverConstraint::PointsCoincident(mate, *center));
-                    } else if same(source, support.start)
-                        || self.source_anchor.is_some_and(|anchor| same(source, anchor))
-                    {
-                        self.constraints
-                            .push(SolverConstraint::PointsCoincident(mate, anchors[index as usize]));
-                    } else {
-                        for (source_reference, mate_reference) in [
-                            (*center, *center),
-                            (support.start, anchors[index as usize]),
-                            (quarters[0], quarters[index as usize]),
-                        ] {
-                            self.constraints.push(SolverConstraint::LinesEqualLength(
-                                DatumLineSegment::new(source_reference, source),
-                                DatumLineSegment::new(mate_reference, mate),
-                            ));
-                        }
-                    }
-                    None
+                GuideMapping::Curve { axes, .. } => {
+                    let base = axes[0];
+                    let point = self.initial(source, exec_state)?;
+                    let start = self.initial(base.p0, exec_state)?;
+                    let end = self.initial(base.p1, exec_state)?;
+                    let reflected = self.hidden(reflect_point_across_line(point, start, end), exec_state)?;
+                    self.constraints.extend([
+                        SolverConstraint::Symmetric(base, source, reflected),
+                        SolverConstraint::Symmetric(axes[index as usize], reflected, mate),
+                    ]);
+                    Some(reflected)
                 }
             };
             exec_state
@@ -665,7 +583,6 @@ impl Lowerer {
                     source,
                     mate,
                     middle,
-                    source_anchor: self.source_anchor,
                 });
         }
         Ok(())
@@ -710,34 +627,8 @@ pub(crate) async fn pattern(exec_state: &mut ExecState, args: Args) -> Result<Kc
     }
     let divisions = if is_circle(guide) { count } else { count - 1 };
     let mut lowerer = Lowerer::new(&args);
-    let source = sources
-        .first()
-        .ok_or_else(|| error(args.source_range, "A pattern needs at least one source"))?;
-    let source = segment(source, args.source_range, "pattern")?;
-    let (anchor_id, anchor_position) = anchor(source, args.source_range)?;
-    let source_anchor = lowerer.point(anchor_id, anchor_position, exec_state)?;
-    let (guide_start_id, guide_start_position) =
-        guide_start(guide).ok_or_else(|| error(args.source_range, "A pattern guide must be a line, arc, or circle"))?;
-    let guide_anchor = lowerer.point(guide_start_id, guide_start_position, exec_state)?;
-    let source_initial = lowerer.initial(source_anchor, exec_state)?;
-    let guide_initial = lowerer.initial(guide_anchor, exec_state)?;
     let mut rows = sources.iter().cloned().map(|source| vec![source]).collect::<Vec<_>>();
-    seed_sources(
-        &rows,
-        [
-            guide_initial[0] - source_initial[0],
-            guide_initial[1] - source_initial[1],
-        ],
-        exec_state,
-        args.source_range,
-    )?;
     let support = lowerer.support(guide, divisions, exec_state)?;
-    if source_anchor.x_id != support.start.x_id || source_anchor.y_id != support.start.y_id {
-        lowerer
-            .constraints
-            .push(SolverConstraint::PointsCoincident(source_anchor, support.start));
-    }
-    lowerer.source_anchor = Some(source_anchor);
     let source_positions = sources
         .iter()
         .map(|source| {
@@ -824,18 +715,6 @@ pub(crate) async fn pattern_mate(exec_state: &mut ExecState, args: Args) -> Resu
     }
     let fraction = [fraction[0].n as u32, fraction[1].n as u32];
     let mut lowerer = Lowerer::new(&args);
-    // Materialized anchor joints retain the group's exact first-anchor mapping.
-    if matches!(
-        &guide.kind,
-        UnsolvedSegmentKind::Arc { .. } | UnsolvedSegmentKind::Circle { .. }
-    ) {
-        let (source_id, source_position) = anchor(source, args.source_range)?;
-        let (guide_start_id, _) = guide_start(guide)
-            .ok_or_else(|| error(args.source_range, "A pattern guide must be a line, arc, or circle"))?;
-        if declared_coincident_points(source_id, guide_start_id, exec_state) {
-            lowerer.source_anchor = Some(lowerer.point(source_id, source_position, exec_state)?);
-        }
-    }
     lowerer.constrain_pair(source, mate, guide, fraction, exec_state)?;
     lowerer.finish(
         Constraint::PatternMate(PatternMate {
@@ -846,54 +725,6 @@ pub(crate) async fn pattern_mate(exec_state: &mut ExecState, args: Args) -> Resu
         exec_state,
         &args,
     )
-}
-
-fn declared_coincident_points(source: ObjectId, target: ObjectId, exec_state: &mut ExecState) -> bool {
-    let Some(sketch) = exec_state.sketch_block() else {
-        return false;
-    };
-    let point_ids = sketch
-        .needed_by_engine
-        .iter()
-        .flat_map(points)
-        .map(|(id, _)| id)
-        .collect::<BTreeSet<_>>();
-    let constraints = sketch.sketch_constraints.clone();
-    let groups = constraints
-        .into_iter()
-        .filter_map(|id| {
-            let ObjectKind::Constraint {
-                constraint: Constraint::Coincident(joint),
-            } = &exec_state.scene_object(id)?.kind
-            else {
-                return None;
-            };
-            joint
-                .segments
-                .iter()
-                .map(|segment| match segment {
-                    ConstraintSegment::Segment(id) if point_ids.contains(id) => Some(Some(*id)),
-                    ConstraintSegment::Origin(_) => Some(None),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()
-        })
-        .collect::<Vec<_>>();
-    let mut connected = BTreeSet::from([Some(source)]);
-    loop {
-        if connected.contains(&Some(target)) {
-            return true;
-        }
-        let previous = connected.len();
-        for group in &groups {
-            if group.iter().any(|point| connected.contains(point)) {
-                connected.extend(group.iter().copied());
-            }
-        }
-        if connected.len() == previous {
-            return false;
-        }
-    }
 }
 
 #[cfg(test)]

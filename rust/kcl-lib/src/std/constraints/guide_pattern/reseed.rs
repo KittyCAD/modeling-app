@@ -45,7 +45,12 @@ impl GuidePatternCache {
                         )?;
                     }
                 }
-                GuideMapping::Curve { center, anchors, .. } => {
+                GuideMapping::Curve {
+                    center,
+                    anchors,
+                    stride,
+                    ..
+                } => {
                     let center = point(&values, *center)?;
                     let radius = libm::hypot(start[0] - center[0], start[1] - center[1]);
                     if radius <= 0.0 {
@@ -74,7 +79,7 @@ impl GuidePatternCache {
                         anchors.len().saturating_sub(2)
                     };
                     for (index, anchor) in anchors.iter().enumerate().skip(1).take(hidden) {
-                        let angle = phase + sweep * index as f64 / f64::from(*divisions);
+                        let angle = phase + sweep * index as f64 / (f64::from(*divisions) * *stride as f64);
                         set(
                             &mut values,
                             *anchor,
@@ -89,6 +94,26 @@ impl GuidePatternCache {
         }
         for seed in &self.auxiliaries {
             match *seed {
+                AuxiliarySeed::UnitRay {
+                    point: target,
+                    center,
+                    ray,
+                } => {
+                    let center = point(&values, center)?;
+                    let ray = point(&values, ray)?;
+                    let length = libm::hypot(ray[0] - center[0], ray[1] - center[1]);
+                    if length <= 0.0 {
+                        return None;
+                    }
+                    set(
+                        &mut values,
+                        target,
+                        [
+                            center[0] + (ray[0] - center[0]) / length,
+                            center[1] + (ray[1] - center[1]) / length,
+                        ],
+                    )?;
+                }
                 AuxiliarySeed::Offset {
                     point: target,
                     center,
@@ -108,28 +133,10 @@ impl GuidePatternCache {
                 }
             }
         }
-        for seed in &self.quarters {
-            let center = point(&values, seed.center)?;
-            let ray = point(&values, seed.ray)?;
-            set(
-                &mut values,
-                seed.quarter,
-                [center[0] + center[1] - ray[1], center[1] + ray[0] - center[0]],
-            )?;
-            set(
-                &mut values,
-                seed.middle,
-                [(center[0] + center[1]) / 2.0, (center[1] + ray[0]) / 2.0],
-            )?;
-        }
         for seed in &self.mates {
             let support = self.guides.get(&seed.key)?;
             let start = point(&values, support.start)?;
-            let mut source = point(&values, seed.source)?;
-            if let Some(anchor) = seed.source_anchor {
-                let anchor = point(&values, anchor)?;
-                source = [source[0] + start[0] - anchor[0], source[1] + start[1] - anchor[1]];
-            }
+            let source = point(&values, seed.source)?;
             let mate = match &support.mapping {
                 GuideMapping::Line { anchors } => {
                     let anchor = point(&values, *anchors.get(seed.index as usize)?)?;
@@ -142,9 +149,20 @@ impl GuidePatternCache {
                     }
                     [source[0] + anchor[0] - start[0], source[1] + anchor[1] - start[1]]
                 }
-                GuideMapping::Curve { center, anchors, .. } => {
+                GuideMapping::Curve {
+                    center,
+                    anchors,
+                    stride,
+                    axes,
+                } => {
+                    if let Some(reflected) = seed.middle {
+                        let base = axes.first()?;
+                        let position =
+                            reflect_point_across_line(source, point(&values, base.p0)?, point(&values, base.p1)?);
+                        set(&mut values, reflected, position)?;
+                    }
                     let center = point(&values, *center)?;
-                    let anchor = point(&values, *anchors.get(seed.index as usize)?)?;
+                    let anchor = point(&values, *anchors.get(seed.index as usize * *stride)?)?;
                     let from = libm::atan2(start[1] - center[1], start[0] - center[0]);
                     let to = libm::atan2(anchor[1] - center[1], anchor[0] - center[0]);
                     let (sin, cos) = libm::sincos(to - from);

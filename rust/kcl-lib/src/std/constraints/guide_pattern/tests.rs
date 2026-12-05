@@ -2,6 +2,8 @@ use super::*;
 use crate::execution::ExecOutcome;
 use crate::execution::MockConfig;
 
+mod placement;
+
 async fn execute(code: &str) -> ExecOutcome {
     let program = crate::Program::parse_no_errs(code).unwrap();
     let context = crate::ExecutorContext::new_mock(None).await;
@@ -71,7 +73,7 @@ async fn line_guide_uses_live_endpoint_dimensions_before_or_after_pattern() {
                 r#"@settings(kclVersion = 3.0, defaultLengthUnit = {unit})
 profile = sketch(on = XY) {{
   guide = line(start = [0mm, 0mm], end = [var 10mm, var 0mm], construction = true)
-  original = point(at = [var 0mm, var 0mm])
+  original = point(at = [0mm, 0mm])
   {}
   instances = pattern([original], guide = guide, count = 3)
   {}
@@ -98,7 +100,7 @@ profile = sketch(on = XY) {{
 }
 
 #[tokio::test]
-async fn neighboring_circle_instances_drive_the_live_guide_radius() {
+async fn explicitly_connected_circle_instances_drive_the_live_guide_radius() {
     for unit in ["mm", "in", "m"] {
         let code = format!(
             r#"@settings(kclVersion = 3.0, defaultLengthUnit = {unit})
@@ -106,6 +108,7 @@ profile = sketch(on = XY) {{
   guide = circle(start = [var 10mm, var 0mm], center = [0mm, 0mm], construction = true)
   original = point(at = [var 10mm, var 0mm])
   horizontal([guide.center, guide.start])
+  coincident([original, guide.start])
   instances = pattern([original], guide = guide, count = 4)
   distance([original, instances[1][0]]) == 20mm
 }}
@@ -147,6 +150,7 @@ async fn neighboring_arc_instances_drive_the_live_guide_sweep() {
 profile = sketch(on = XY) {{
   guide = arc(start = [10mm, 0mm], end = [var 0mm, var {}mm], center = [0mm, 0mm], construction = true{direction})
   original = point(at = [var 10mm, var 0mm])
+  coincident([original, [10mm, 0mm]])
   radius(guide) == 10mm
   instances = pattern([original], guide = guide, count = {count})
   distance([original, instances[1][0]]) == {chord}mm
@@ -174,8 +178,8 @@ profile = sketch(on = XY) {{
 }
 
 #[tokio::test]
-async fn incompatible_fixed_source_reports_an_error_even_when_scene_points_are_fixed() {
-    let program = crate::Program::parse_no_errs(
+async fn fixed_off_guide_source_keeps_its_position() {
+    let outcome = execute(
         r#"@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   guide = line(start = [0mm, 0mm], end = [12mm, 0mm], construction = true)
@@ -184,41 +188,40 @@ profile = sketch(on = XY) {
 }
 "#,
     )
-    .unwrap();
-    let context = crate::ExecutorContext::new_mock(None).await;
-    let outcome = context.run_mock(&program, &MockConfig::default()).await.unwrap();
-    context.close().await;
-    assert!(
-        outcome
-            .issues
-            .iter()
-            .any(|issue| issue.is_err() && issue.message == "Pattern conflicts with existing sketch constraints"),
-        "{:?}",
-        outcome.issues
-    );
+    .await;
+    for (id, x) in group(&outcome).input[0].iter().zip([5.0, 17.0]) {
+        let ObjectKind::Segment {
+            segment: kcl_api::Segment::Line(line),
+        } = &outcome.scene_objects[id.0].kind
+        else {
+            panic!("Expected line")
+        };
+        close(point(&outcome, line.start), [x, 5.0]);
+        close(point(&outcome, line.end), [x + 1.0, 5.0]);
+    }
 }
 
 #[tokio::test]
-async fn circle_source_anchors_its_center_to_the_guide_start() {
+async fn line_guide_translates_circle_without_relocating_its_source_center() {
     let outcome = execute(
         r#"@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   guide = line(start = [10mm, 4mm], end = [22mm, 4mm], construction = true)
-  original = circle(start = [var 11mm, var 4mm], center = [var 10mm, var 4mm])
+  original = circle(start = [3mm, 7mm], center = [2mm, 7mm])
   instances = pattern([original], guide = guide, count = 3)
 }
 "#,
     )
     .await;
-    for (id, x) in group(&outcome).input[0].iter().zip([10.0, 16.0, 22.0]) {
+    for (id, x) in group(&outcome).input[0].iter().zip([2.0, 8.0, 14.0]) {
         let ObjectKind::Segment {
             segment: kcl_api::Segment::Circle(circle),
         } = &outcome.scene_objects[id.0].kind
         else {
             panic!("Expected patterned circle");
         };
-        close(point(&outcome, circle.center), [x, 4.0]);
-        close(point(&outcome, circle.start), [x + 1.0, 4.0]);
+        close(point(&outcome, circle.center), [x, 7.0]);
+        close(point(&outcome, circle.start), [x + 1.0, 7.0]);
     }
 }
 
@@ -411,6 +414,7 @@ profile = sketch(on = XY) {
   coincident([middle.end, last.start])
   tangent([first, middle])
   tangent([middle, last])
+  coincident([first.start, [35mm, 0mm]])
   horizontalDistance([first.start, first.end]) == 4mm
   verticalDistance([first.start, first.end]) == 0mm
   radius(middle) == 2mm

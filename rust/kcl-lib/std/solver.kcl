@@ -699,8 +699,9 @@ export fn mirror(
 /// Lines translate the copies evenly across their full length. Arcs rotate them
 /// across their full directed sweep, including both ends. Circles rotate them
 /// counterclockwise around a full turn without repeating the first placement.
-/// The first original is anchored to the guide's start using its point, line or
-/// arc start, circle center, or first spline control point.
+/// The originals keep their positions. A line defines the translation vector;
+/// arcs and circles define rotation around their centers without attaching the
+/// source elements to the guide.
 ///
 /// The guide remains live sketch geometry: dimensions applied before or after
 /// this constraint can change the guide or the spacing between instances.
@@ -729,7 +730,7 @@ export fn pattern(
 /// The fraction is an exact pair of integers: instance index and span divisions.
 /// Lines and arcs use one fewer division than the original instance count;
 /// circles use the instance count. This constraint keeps the guide live without
-/// anchoring the source again. Zoo Design Studio creates these mates when a
+/// attaching the source to it. Zoo Design Studio creates these mates when a
 /// pattern group is broken or one of its members is deleted.
 ///
 /// ```kcl,norun

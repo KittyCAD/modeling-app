@@ -23,8 +23,9 @@ contains the original elements; every other instance is relative to those origin
 Lines translate the copies evenly across their full length. Arcs rotate them
 across their full directed sweep, including both ends. Circles rotate them
 counterclockwise around a full turn without repeating the first placement.
-The first original is anchored to the guide's start using its point, line or
-arc start, circle center, or first spline control point.
+The originals keep their positions. A line defines the translation vector;
+arcs and circles define rotation around their centers without attaching the
+source elements to the guide.
 
 The guide remains live sketch geometry: dimensions applied before or after
 this constraint can change the guide or the spacing between instances.

@@ -24,9 +24,14 @@ pub(super) fn positions(
                 .map(|point| [point[0] + anchor[0] - start[0], point[1] + anchor[1] - start[1]])
                 .collect())
         }
-        GuideMapping::Curve { center, anchors, .. } => {
+        GuideMapping::Curve {
+            center,
+            anchors,
+            stride,
+            ..
+        } => {
             let center = lowerer.initial(*center, exec_state)?;
-            let anchor = lowerer.initial(anchors[index as usize], exec_state)?;
+            let anchor = lowerer.initial(anchors[index as usize * *stride], exec_state)?;
             let angle = libm::atan2(anchor[1] - center[1], anchor[0] - center[0])
                 - libm::atan2(start[1] - center[1], start[0] - center[0]);
             let (sin, cos) = libm::sincos(angle);

@@ -33,19 +33,6 @@ impl FrontendState {
         Ok(result)
     }
 
-    fn pattern_anchor(&self, id: ObjectId) -> Result<ObjectId, KclError> {
-        Ok(match self.mirror_segment(id)? {
-            Segment::Point(_) => id,
-            Segment::Line(line) => line.start,
-            Segment::Arc(arc) => arc.start,
-            Segment::Circle(circle) => circle.center,
-            Segment::ControlPointSpline(spline) => *spline
-                .controls
-                .first()
-                .ok_or_else(|| KclError::refactor("Pattern spline has no control points".to_owned()))?,
-        })
-    }
-
     pub(super) fn add_pattern_mate(
         &mut self,
         sketch: ObjectId,
@@ -84,17 +71,6 @@ impl FrontendState {
             },
         )
         .map(|(reference, _)| reference)
-    }
-}
-
-fn pattern_guide_start(guide: &Segment) -> Result<ObjectId, KclError> {
-    match guide {
-        Segment::Line(line) => Ok(line.start),
-        Segment::Arc(arc) => Ok(arc.start),
-        Segment::Circle(circle) => Ok(circle.start),
-        _ => Err(KclError::refactor(
-            "Pattern guide must be a line, arc, or circle".to_owned(),
-        )),
     }
 }
 
@@ -231,22 +207,6 @@ impl FrontendState {
                     );
                 }
                 continue;
-            }
-            if let Constraint::Pattern(pattern) = constraint
-                && let Some(source) = pattern.input.first().and_then(|row| row.first()).copied()
-            {
-                let anchor = Some(self.pattern_anchor(source)?);
-                let start = Some(pattern_guide_start(self.mirror_segment(pattern.guide)?)?);
-                before.join([anchor, start]);
-                if breaking.contains(id) {
-                    affected.extend([anchor, start]);
-                } else {
-                    retained.join(
-                        [anchor, start]
-                            .into_iter()
-                            .filter(|point| point.is_none_or(|point| !self.segment_will_be_deleted(point, deleted))),
-                    );
-                }
             }
             for (key, mapping) in self.point_transform_mappings(constraint)? {
                 let combined = mappings.entry(key).or_default();

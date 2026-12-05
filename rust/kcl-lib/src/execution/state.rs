@@ -1002,10 +1002,6 @@ impl ExecState {
             .insert(artifact_id, id);
     }
 
-    pub(crate) fn scene_object(&self, id: ObjectId) -> Option<&Object> {
-        self.mod_local.artifacts.scene_object_by_id(id)
-    }
-
     pub fn scene_object_id_by_artifact_id(&self, artifact_id: ArtifactId) -> Option<ObjectId> {
         self.mod_local
             .artifacts
