@@ -960,6 +960,36 @@ fn resolved_signature_type<'a>(
     })
 }
 
+/// Coerce the input argument to the type declared for `@input`.
+fn coerce_input_arg(
+    fn_name: Option<&str>,
+    fn_def: &FunctionSource,
+    ty: Option<&Type>,
+    mut arg: Arg,
+    exec_state: &mut ExecState,
+) -> Result<Arg, KclError> {
+    let Some(ty) = ty else {
+        return Ok(arg);
+    };
+    let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
+    arg.value = arg
+        .value
+        .coerce(rty, CoercionMode::implicit(), exec_state)
+        .map_err(|_| {
+            KclError::new_argument(KclErrorDetails::new(
+                format!(
+                    "The input argument of {} requires {}",
+                    fn_name
+                        .map(|n| format!("`{n}`"))
+                        .unwrap_or_else(|| "this function".to_owned()),
+                    type_err_str(ty, &arg.value, &arg.source_range, exec_state),
+                ),
+                vec![arg.source_range],
+            ))
+        })?;
+    Ok(arg)
+}
+
 fn type_check_params_kw(
     fn_name: Option<&str>,
     fn_def: &FunctionSource,
@@ -1018,6 +1048,7 @@ fn type_check_params_kw(
 
             if let Some(pipe) = args.pipe_value {
                 // But there is a pipeline
+                let pipe = coerce_input_arg(fn_name, fn_def, ty.as_ref(), pipe, exec_state)?;
                 result.unlabeled = vec![(None, pipe)];
             } else if let Some(arg) = args.labeled.swap_remove(name) {
                 // Mistakenly labelled
@@ -1041,25 +1072,7 @@ fn type_check_params_kw(
         } else if args.unlabeled.len() == 1
             && let Some(unlabeled_arg) = args.unlabeled.pop()
         {
-            let mut arg = unlabeled_arg.1;
-            if let Some(ty) = ty {
-                let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
-                arg.value = arg
-                    .value
-                    .coerce(rty, CoercionMode::implicit(), exec_state)
-                    .map_err(|_| {
-                        KclError::new_argument(KclErrorDetails::new(
-                            format!(
-                                "The input argument of {} requires {}",
-                                fn_name
-                                    .map(|n| format!("`{n}`"))
-                                    .unwrap_or_else(|| "this function".to_owned()),
-                                type_err_str(ty, &arg.value, &arg.source_range, exec_state),
-                            ),
-                            vec![arg.source_range],
-                        ))
-                    })?;
-            }
+            let arg = coerce_input_arg(fn_name, fn_def, ty.as_ref(), unlabeled_arg.1, exec_state)?;
             result.unlabeled = vec![(None, arg)]
         } else {
             // Multiple unlabelled args
@@ -1597,6 +1610,40 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
             err.message(),
             "prefix requires a value with type `string`, but found a value with type `number`.\nThe found value is a number but has incomplete units information. You can probably fix this error by specifying the units using type ascription, e.g., `len: mm` or `(a * b): deg`."
         )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn piped_input_is_coerced() {
+        let program = r#"@settings(kclVersion = 3.0)
+
+fn echoString(@value: string): any {
+  return value
+}
+
+direct = echoString(["hello"])
+piped = ["hello"] |> echoString()"#;
+        let result = parse_execute(program).await.unwrap();
+        for name in ["direct", "piped"] {
+            let KclValue::String { value, .. } = get_var(&result, name) else {
+                panic!("expected `{name}` to be a string");
+            };
+            assert_eq!(value, "hello", "`{name}`");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn piped_input_type_mismatch_errors_like_direct_call() {
+        let decl = r#"@settings(kclVersion = 3.0)
+
+fn echoString(@value: string): any {
+  return value
+}
+"#;
+        let direct_err = parse_execute(&format!("{decl}x = echoString(true)")).await.unwrap_err();
+        let piped_err = parse_execute(&format!("{decl}x = true |> echoString()"))
+            .await
+            .unwrap_err();
+        assert_eq!(piped_err.message(), direct_err.message());
     }
 
     #[tokio::test(flavor = "multi_thread")]
