@@ -3,6 +3,11 @@ import {
   applyFaceDepthBiasDeferred,
   exportedFacePlane,
 } from '@src/clientSideScene/localRenderer/faceDepthBias'
+import {
+  buildDrawnFaces,
+  type DrawnFaces,
+  disposeDrawnFaces,
+} from '@src/clientSideScene/localRenderer/faceBatches'
 import type {
   EntityReference,
   EntityType,
@@ -10,6 +15,8 @@ import type {
 } from '@kittycad/lib'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
+  LOCAL_WEBGPU_BATCH_FACES,
+  LOCAL_WEBGPU_FREEZE_SCENE_MATRICES,
   LOCAL_WEBGPU_GTAO_SAMPLES,
   LOCAL_WEBGPU_GTAO_USE_DENOISE,
   LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT,
@@ -54,6 +61,7 @@ import {
   Color,
   DoubleSide,
   Group,
+  Line,
   Material,
   MathUtils,
   Mesh,
@@ -62,6 +70,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   type Plane,
+  Points,
   Scene,
   Texture,
   Vector2,
@@ -70,6 +79,7 @@ import {
 import {
   GLTFLoader,
   type GLTFLoaderPlugin,
+  type GLTFParser,
   type GLTFReference,
 } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type DenoiseNode from 'three/examples/jsm/tsl/display/DenoiseNode.js'
@@ -77,13 +87,13 @@ import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js'
 import type GTAONode from 'three/examples/jsm/tsl/display/GTAONode.js'
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js'
 import {
-  color,
+  diffuseColor,
   frontFacing,
-  materialColor,
   mrt,
   normalView,
   output,
   pass,
+  renderGroup,
   select,
   uniform,
   vec3,
@@ -91,7 +101,9 @@ import {
 } from 'three/tsl'
 import {
   MeshStandardNodeMaterial,
+  type MeshStandardNodeMaterialParameters,
   type Node,
+  type NodeBuilder,
   type PassNode,
   RenderPipeline,
   WebGPURenderer,
@@ -249,10 +261,18 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  /**
+   * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
+   * drawn: its faces in batches, its edges and its sketch lines.
+   */
+  private drawnModel: Group | null = null
+  private drawnFaces: DrawnFaces | null = null
   private readonly modelBounds = new Box3()
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
-  private readonly backfaceColor = uniform(new Color())
+  // In renderGroup, which is updated in every render: three.js skips unchanged
+  // meshes, so they would miss a new color.
+  private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   /** The engine scene generation of the model on screen, once it has loaded. */
@@ -306,6 +326,7 @@ export class LocalRenderer {
     this.backfaceColor.value.set(props.backfaceColor)
     const backfacePlugin = backfaceColorPlugin(this.backfaceColor)
     this.gltfLoader.register(() => backfacePlugin)
+    this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
     host.executionEvents.addEventListener(
@@ -424,13 +445,19 @@ export class LocalRenderer {
     // Rebuild lookups
     this.targetsByEntityId.clear()
     this.facesByBodyMesh.clear()
+    const { drawnFaces } = this
+    // The picker draws batched faces from their batches, not one by one.
+    // Before they're merged, it has none: picking waits for the merge.
+    const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
       if (
         (object as Mesh).isMesh &&
         typeof object.userData.faceUuid === 'string'
       ) {
         const mesh = object as Mesh
-        targets.push(mesh)
+        const batched =
+          LOCAL_WEBGPU_BATCH_FACES && !object.userData.isSketchRegion
+        ;(batched ? faceTargets : targets).push(mesh)
         addToGroup(this.targetsByEntityId, object.userData.faceUuid, mesh)
         if (object.userData.bodyMeshIndex !== undefined) {
           addToGroup(this.facesByBodyMesh, object.userData.bodyMeshIndex, mesh)
@@ -445,21 +472,31 @@ export class LocalRenderer {
 
     // Pass filtered targets to picker
     const filter = this.host.selectionFilter.peek()
+    const isSelectable = (target: Mesh) => this.isSelectable(target, filter)
     gpu.integerIdPicker.setTargets(
-      targets.filter((target) => this.isSelectable(target, filter)),
-      this.currentModel,
+      targets.filter(isSelectable),
+      // Batched faces block picks behind them on their own.
+      LOCAL_WEBGPU_BATCH_FACES ? null : this.currentModel,
       filter.includes('edge')
         ? { source: edgeRenderer.lines, targets: edgeTargets }
         : undefined,
       // Object-selection commands accept paths and helices, not just solids.
       filter.includes('curve') || getBodySelectionType(filter) === 'object'
         ? { source: sketchLineRenderer.lines, targets: sketchLineTargets }
+        : undefined,
+      drawnFaces
+        ? {
+            drawn: drawnFaces,
+            isTarget: (face) =>
+              typeof face.userData.faceUuid === 'string' && isSelectable(face),
+          }
         : undefined
     )
 
     // All targets, so what's already selected stays highlighted when the filter changes
     gpu.selectionHighlightRenderer.setTargets([
       ...targets,
+      ...faceTargets,
       ...edgeTargets.map(({ object }) => object),
       ...sketchLineTargets.map(({ object }) => object),
     ])
@@ -583,6 +620,7 @@ export class LocalRenderer {
         // The old model stays on screen until the new one has loaded,
         // but don't allow hover/picking if the new model is already downloading.
         (this.currentModel !== null && !this.isLoadedSceneCurrent()) ||
+        !this.facesPickable ||
         controls.isDragging ||
         (isHover &&
           (!this.pointerOverCanvas || controls.hoverPickingDisabled)) ||
@@ -675,6 +713,19 @@ export class LocalRenderer {
         },
       }
     }
+
+  /**
+   * With LOCAL_WEBGPU_BATCH_FACES, a new model's faces are merged once the face
+   * depth bias has been applied. Until then they're drawn one by one and
+   * picking is off, because the picker draws them from their batches.
+   */
+  private get facesPickable() {
+    return (
+      !LOCAL_WEBGPU_BATCH_FACES ||
+      !this.currentModel ||
+      this.drawnFaces !== null
+    )
+  }
 
   private get backgroundColor() {
     return getThemeBackgroundColor(this.settings.theme)
@@ -973,6 +1024,9 @@ export class LocalRenderer {
       this.baseRenderDirty
     )
     if (baseRendered) {
+      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+        gpu.planeRenderer.updateMatrixWorld()
+      }
       // Thumbnails are drawn without SSAO. Its scene, AO and denoise passes
       // draw into textures that three.js redraws only once per animation
       // frame. A thumbnail is drawn in the same frame as the viewport, but at
@@ -1077,6 +1131,7 @@ export class LocalRenderer {
       !camera ||
       !currentModel ||
       !this.isLoadedSceneCurrent() ||
+      !this.facesPickable ||
       this.host.executing.peek()
     ) {
       return null
@@ -1142,6 +1197,7 @@ export class LocalRenderer {
       !canvas ||
       !this.currentModel ||
       !this.isLoadedSceneCurrent() ||
+      !this.facesPickable ||
       this.host.executing.peek() ||
       limit <= 0
     )
@@ -1272,6 +1328,12 @@ export class LocalRenderer {
         gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
       )
     }
+    // Edges and sketch lines are only in the drawn model.
+    if (this.drawnModel) {
+      bounds.union(
+        gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
+      )
+    }
     return bounds.isEmpty() ? undefined : bounds
   }
 
@@ -1297,12 +1359,44 @@ export class LocalRenderer {
     gpu?.selectionHighlightRenderer.clearModel()
     if (this.currentModel) {
       gpu?.scene.remove(this.currentModel)
+      if (this.drawnModel) gpu?.scene.remove(this.drawnModel)
       gpu?.edgeRenderer.removeFromParent()
       gpu?.sketchLineRenderer.removeFromParent()
+      if (this.drawnFaces) disposeDrawnFaces(this.drawnFaces)
       disposeObject3D(this.currentModel)
       this.currentModel = null
+      this.drawnModel = null
+      this.drawnFaces = null
     }
 
+    this.invalidateBaseRender()
+  }
+
+  /**
+   * Draws the model's faces in batches instead of one by one; see DrawnFaces.
+   * Runs once, after the face depth bias, which gives some faces other materials.
+   */
+  private mergeFaces() {
+    const { currentModel, drawnModel, gpu } = this
+    if (!currentModel || !drawnModel || this.drawnFaces) return
+    gpu?.scene.remove(currentModel)
+    const faces: Mesh[] = []
+    currentModel.traverse((object) => {
+      // Regions are never drawn.
+      if (object instanceof Mesh && !object.userData.isSketchRegion) {
+        faces.push(object)
+      } else if (object instanceof Line || object instanceof Points) {
+        // Anything else in the model that draws, such as lines, isn't batched.
+        const copy = object.clone(false)
+        copy.matrixAutoUpdate = false
+        copy.matrix.copy(object.matrixWorld)
+        drawnModel.add(copy)
+      }
+    })
+    this.drawnFaces = buildDrawnFaces(faces)
+    for (const object of this.drawnFaces.objects) drawnModel.add(object)
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
+    this.rebuildSelectionTargets()
     this.invalidateBaseRender()
   }
 
@@ -1366,6 +1460,11 @@ export class LocalRenderer {
 
     const scene = new Scene()
     scene.background = null
+    // Updating the world matrices of every object in each frame is slow on large
+    // models, and the model never moves. The model updates its matrices once when
+    // it loads, and render() updates the planes, which scale with zoom.
+    // Anything else added to this scene must update its own matrices.
+    scene.matrixWorldAutoUpdate = !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
     const envMapLoader = new EnvMapLoader(renderer, device)
     const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
     if (hdrEnvMapUrl) {
@@ -1564,36 +1663,70 @@ export class LocalRenderer {
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
       const { gpu } = this
-      gpu?.scene.add(gltf.scene)
+      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
+      if (LOCAL_WEBGPU_BATCH_FACES) {
+        drawnModel.name = 'drawn_model'
+        this.drawnModel = drawnModel
+        // Draws the faces one by one until mergeFaces().
+        gpu?.scene.add(gltf.scene)
+      }
+      gpu?.scene.add(drawnModel)
 
       gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(gltf.scene)
+      gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(gltf.scene)
+      gpu?.sketchLineRenderer.addTo(drawnModel)
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
+      }
+      if (LOCAL_WEBGPU_BATCH_FACES) {
+        // The batches will be in world space. Once they're drawn, the model
+        // leaves the scene and three.js no longer updates its matrices.
+        gltf.scene.updateMatrixWorld(true)
+      }
+      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+        // The scene doesn't update matrices in each frame. The model never moves.
+        drawnModel.updateMatrixWorld(true)
       }
 
       this.rebuildSelectionTargets()
       const bounds = new Box3().setFromObject(gltf.scene)
+      // Edges and sketch lines are only in the drawn model.
+      if (drawnModel !== gltf.scene) {
+        bounds.union(new Box3().setFromObject(drawnModel))
+      }
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       await this.settleModelLoad(sceneGeneration, isCurrent)
-      if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
+      if (!isCurrent()) {
+        // A new execution started, which may keep this model. Its faces must
+        // be merged anyway, or they could never be picked.
+        if (LOCAL_WEBGPU_BATCH_FACES && isModelCurrent()) this.mergeFaces()
+        return
+      }
       void applyFaceDepthBiasDeferred(
         model,
         isModelCurrent,
         undefined,
         facePlanes
       )
+        .catch((error: unknown) => {
+          reportRejection(error)
+          return false
+        })
         .then((applied) => {
-          if (!applied || !isModelCurrent()) return
-          this.rebuildSelectionTargets()
-          this.invalidateBaseRender()
+          if (!isModelCurrent()) return
+          if (LOCAL_WEBGPU_BATCH_FACES) {
+            // Whether or not the bias changed any faces.
+            this.mergeFaces()
+          } else if (applied) {
+            this.rebuildSelectionTargets()
+            this.invalidateBaseRender()
+          }
         })
         .catch(reportRejection)
     } catch (error) {
@@ -1662,17 +1795,74 @@ export class LocalRenderer {
 
 // The glTF materials are single-sided, but the engine draws the backs of faces
 // in the backface color, which shows on open surfaces.
-// This makes GLTFLoaderbuild doubleSided materials.
+// This makes GLTFLoader build double-sided materials.
 function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
-  const colorNode = select(frontFacing, color(materialColor), backfaceColor)
   return {
     name: 'zoo_backface_color',
-    getMaterialType: () => MeshStandardNodeMaterial,
+    getMaterialType: () => ModelMaterial,
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
-      params.colorNode = colorNode
+      params.backfaceColor = backfaceColor
       return null
     },
+  }
+}
+
+// The engine exports a material for each solid, even if they are all the same.
+// This makes GLTFLoader create only one material for each distinct definition.
+function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
+  const firstIndexByDefinition = new Map<string, number>()
+  return {
+    name: 'zoo_shared_materials',
+    loadMaterial: (materialIndex) => {
+      const definition = JSON.stringify(parser.json.materials[materialIndex])
+      const firstIndex = firstIndexByDefinition.get(definition) ?? materialIndex
+      firstIndexByDefinition.set(definition, firstIndex)
+      // Returning null makes GLTFLoader load the material as usual.
+      return firstIndex === materialIndex
+        ? null
+        : parser.getDependency('material', firstIndex)
+    },
+  }
+}
+
+type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
+  backfaceColor?: Node<'color'> | null
+}
+
+class ModelMaterial extends MeshStandardNodeMaterial {
+  // If any property of a material is a node, such as colorNode, three.js updates
+  // all its meshes in every frame, even if they haven't changed. That is slow on
+  // models with thousands of faces.
+  // It can't see # fields, so this has to be prefixed with "#"" instead of "private".
+  #backfaceColor: Node<'color'> | null
+
+  constructor({
+    backfaceColor = null,
+    ...parameters
+  }: ModelMaterialParameters = {}) {
+    super(parameters)
+    this.#backfaceColor = backfaceColor
+  }
+
+  // Part of the shader cache key, so it has to differ from the base class.
+  static get type() {
+    return 'ModelMaterial'
+  }
+
+  copy(source: this) {
+    super.copy(source)
+    this.#backfaceColor = source.#backfaceColor
+    return this
+  }
+
+  setupDiffuseColor(builder: NodeBuilder) {
+    super.setupDiffuseColor(builder)
+    if (this.#backfaceColor) {
+      diffuseColor.rgb.assign(
+        select(frontFacing, diffuseColor.rgb, this.#backfaceColor)
+      )
+    }
   }
 }
 

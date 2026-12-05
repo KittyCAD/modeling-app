@@ -1,4 +1,7 @@
-import { LOCAL_WEBGPU_EDGE_LINE_WIDTH_PX } from '@src/clientSideScene/localRenderer/config'
+import {
+  LOCAL_WEBGPU_BATCH_FACES,
+  LOCAL_WEBGPU_EDGE_LINE_WIDTH_PX,
+} from '@src/clientSideScene/localRenderer/config'
 import { Color, Group, InstancedBufferAttribute, type Object3D } from 'three'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
@@ -153,7 +156,9 @@ export class EdgeRenderer {
       const object = new LineSegments2(geometry, this.selectionMaterial)
       object.userData.edgeUuid = uuid
       object.frustumCulled = false
-      this.group.add(object)
+      // These are never drawn, only picked and highlighted. With batched faces
+      // they stay out of the scene, so three.js doesn't visit them in each frame.
+      if (!LOCAL_WEBGPU_BATCH_FACES) this.group.add(object)
       this.selectionTargets.push({
         object,
         ranges: rangesByUuid.get(uuid) ?? [],

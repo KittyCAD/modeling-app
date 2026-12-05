@@ -1,4 +1,10 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
+import { applyFaceDepthBiasDeferred } from '@src/clientSideScene/localRenderer/faceDepthBias'
+import {
+  buildDrawnFaces,
+  type DrawnFaces,
+} from '@src/clientSideScene/localRenderer/faceBatches'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
@@ -11,6 +17,7 @@ import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { Themes } from '@src/lib/theme'
+import { reportRejection } from '@src/lib/trap'
 import {
   BufferGeometry,
   Float32BufferAttribute,
@@ -33,6 +40,16 @@ vi.mock('@src/lib/settings/settingsUtils', () => ({
   jsAppSettings: () => ({ settings: { modeling: { base_unit: 'mm' } } }),
 }))
 vi.mock('@src/lib/trap', () => ({ reportRejection: vi.fn() }))
+vi.mock(
+  '@src/clientSideScene/localRenderer/faceDepthBias',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof FaceDepthBias>()
+    return {
+      ...actual,
+      applyFaceDepthBiasDeferred: vi.fn(actual.applyFaceDepthBiasDeferred),
+    }
+  }
+)
 vi.mock('@src/lib/clientErrors', () => ({
   ClientErrorCode: { LocalRendererFailure: 'local_renderer_failure' },
   reportClientError: vi.fn(async () => {}),
@@ -56,6 +73,7 @@ type RendererInternals = {
   scheduleRender(): void
   gpu: FakeGpu | null
   currentModel: Group | null
+  drawnFaces: DrawnFaces | null
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
   rebuildSelectionTargets(): void
@@ -261,6 +279,8 @@ describe('local GLB loading', () => {
       camera.position.z = 10
       state.camera = camera
       state.currentModel = new Group()
+      // As after the depth bias: the faces are merged, so they can be picked.
+      state.drawnFaces = buildDrawnFaces([])
       state.loadedSceneGeneration = 0
       vi.spyOn(
         gpu.renderer.domElement,
@@ -527,11 +547,22 @@ describe('local GLB loading', () => {
     face.userData.faceUuid = 'face'
     model.add(face)
     f.state.currentModel = model
+    // As after the depth bias: the faces are merged, so they can be picked.
+    f.state.drawnFaces = buildDrawnFaces([face])
     f.state.loadedSceneGeneration = f.manager.engineSceneGenerationSignal.value
     f.state.rebuildSelectionTargets()
     f.picker.pick.mockResolvedValue({ target: face, stale: false })
     return f
   }
+
+  it('ignores picks until the faces are merged', async () => {
+    const f = selectionFixture()
+    f.state.drawnFaces = null
+    expect(await f.pick()).toEqual({})
+    expect(await f.pick(true)).toEqual({})
+    expect(f.picker.pick).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
 
   it.each<EntityType>(['solid3d', 'object'])(
     'hovers the face without the engine but clicks select its body with the %s filter',
@@ -587,6 +618,51 @@ describe('local GLB loading', () => {
     const invalidations = f.picker.invalidate.mock.calls.length
     await f.pick()
     expect(f.picker.invalidate).toHaveBeenCalledTimes(invalidations)
+  })
+
+  it('draws faces one by one until the depth bias is done, then merges them', async () => {
+    let finishDepthBias = (_applied: boolean) => {}
+    vi.mocked(applyFaceDepthBiasDeferred).mockClear()
+    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDepthBias = resolve
+        })
+    )
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() =>
+      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
+    )
+    const model = f.state.currentModel
+    const face = model?.children[0]
+    if (!model || !(face instanceof Mesh)) throw new Error('Missing face')
+    expect(f.gpu.scene.children).toContain(model)
+    expect(f.state.drawnFaces).toBeNull()
+
+    // Even a bias that changes nothing ends with the merge.
+    finishDepthBias(false)
+    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    expect(f.gpu.scene.children).not.toContain(model)
+    const drawn = f.state.drawnFaces
+    expect(drawn?.faces).toEqual([face])
+    // The picker draws the merged faces.
+    expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
+      drawn,
+    })
+    f.renderer.dispose()
+  })
+
+  it('merges the faces when the depth bias fails', async () => {
+    vi.mocked(applyFaceDepthBiasDeferred).mockRejectedValueOnce(
+      new Error('Depth bias failed')
+    )
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    expect(f.gpu.scene.children).not.toContain(f.state.currentModel)
+    expect(reportRejection).toHaveBeenCalledWith(new Error('Depth bias failed'))
+    f.renderer.dispose()
   })
 
   it.each([false, true])(
@@ -807,7 +883,9 @@ describe('local GLB loading', () => {
         f.defaultTargets,
         null,
         { source: f.gpu.edgeRenderer.lines, targets: [] },
-        { source: f.gpu.sketchLineRenderer.lines, targets: [] }
+        { source: f.gpu.sketchLineRenderer.lines, targets: [] },
+        // No model, so no batched faces.
+        undefined
       )
       expect(f.highlights.setTargets).toHaveBeenLastCalledWith(f.defaultTargets)
       expect(f.state.baseRenderDirty).toBe(true)
