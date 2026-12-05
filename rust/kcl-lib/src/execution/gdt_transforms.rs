@@ -162,3 +162,81 @@ fn transform_plane(plane: &ArtifactPlaneInfo, transform: &glm::DMat4) -> Artifac
         z_axis: point(&plane.z_axis, 0.0),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::execution::Artifact;
+    use crate::execution::parse_execute_with_project_dir;
+
+    // A block exported with an edge tag saved before its extrusion.
+    const PART: &str = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 100mm, var 0mm])
+  line2 = line(start = [var 100mm, var 0mm], end = [var 100mm, var 40mm])
+  line3 = line(start = [var 100mm, var 40mm], end = [var 0mm, var 40mm])
+  line4 = line(start = [var 0mm, var 40mm], end = [var 0mm, var 0mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+blockRegion = region(point = [50mm, 20mm], sketch = profile)
+export savedEdge = blockRegion.tags.line1
+export block = extrude(blockRegion, length = 20mm)
+"#;
+
+    // Both annotations made before the rotation turn with the block. The one
+    // made after it keeps its plane.
+    const ANNOTATIONS: &str = r#"
+gdt::straightness(edges = [savedEdge], tolerance = 0.05mm, framePosition = [30, 40], framePlane = XZ)
+gdt::straightness(edges = [block.sketch.tags.line1], tolerance = 0.1mm, framePosition = [30, 70], framePlane = XZ)
+rotate(block, yaw = 90)
+gdt::straightness(edges = [savedEdge], tolerance = 0.2mm, framePosition = [30, 100], framePlane = XZ)
+"#;
+
+    // The X axis of each annotation's frame plane, in code order.
+    async fn frame_x_axes(main: &str, files: &[(&str, &str)]) -> Vec<[f64; 3]> {
+        let project = tempfile::TempDir::with_prefix("gdt_transforms").unwrap();
+        for (name, contents) in files {
+            tokio::fs::write(project.path().join(name), contents).await.unwrap();
+        }
+        let result = parse_execute_with_project_dir(main, Some(crate::TypedPath(project.path().into())))
+            .await
+            .unwrap();
+        let outcome = result
+            .exec_state
+            .into_exec_outcome(result.mem_env, &result.exec_ctxt)
+            .await
+            .unwrap();
+        let mut annotations: Vec<_> = outcome
+            .artifact_graph
+            .values()
+            .filter_map(|artifact| match artifact {
+                Artifact::GdtAnnotation(annotation) => Some(annotation),
+                _ => None,
+            })
+            .collect();
+        annotations.sort_by_key(|annotation| annotation.code_ref.range.start());
+        annotations
+            .iter()
+            .map(|annotation| {
+                let x = &annotation.definition.as_ref().unwrap().plane.x_axis;
+                [x.x, x.y, x.z].map(|v| (v * 100.0).round() / 100.0)
+            })
+            .collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn saved_edge_tags_follow_their_solid() {
+        let expected = vec![[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
+
+        let one_file = PART.replace("export ", "") + ANNOTATIONS;
+        assert_eq!(frame_x_axes(&one_file, &[]).await, expected);
+
+        let imported = format!(
+            "@settings(defaultLengthUnit = mm, kclVersion = 3.0)\nimport block, savedEdge from \"part.kcl\"\n{ANNOTATIONS}"
+        );
+        assert_eq!(frame_x_axes(&imported, &[("part.kcl", PART)]).await, expected);
+    }
+}
