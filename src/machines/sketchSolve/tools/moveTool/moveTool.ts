@@ -1972,7 +1972,9 @@ export function setUpOnDragAndSelectionClickCallbacks({
     constraintHoverPopupState.entries = []
   }
 
+  let lastDragEditorUpdate = -Infinity
   const beginDragSession = () => {
+    lastDragEditorUpdate = -Infinity
     setIsDragActive(true)
     const nextDragSessionId = getActiveDragSessionId() + 1
     setActiveDragSessionId(nextDragSessionId)
@@ -2574,6 +2576,11 @@ export function setUpOnDragAndSelectionClickCallbacks({
         )
       },
       onNewSketchOutcome: (outcome) => {
+        // Geometry follows each solve. Limit the work of writing and parsing
+        // the draft KCL while the pointer is moving.
+        const now = performance.now()
+        const deferEditorUpdate = now - lastDragEditorUpdate < 200
+        if (!deferEditorUpdate) lastDragEditorUpdate = now
         self.send({
           type: 'update sketch outcome',
           data: {
@@ -2582,6 +2589,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             writeToDisk: false,
             suppressExecOutcomeIssues: outcome.suppressExecOutcomeIssues,
             refreshLintDiagnostics: false,
+            deferEditorUpdate,
           },
         })
       },
