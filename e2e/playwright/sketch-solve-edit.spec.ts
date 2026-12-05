@@ -152,7 +152,7 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await scene.settled()
       const source = `@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
 dragSketch = sketch(on = XY) {
-  p = point(at = [var -18mm, var 12mm])
+  p = point(at = [-18mm, var 1.2cm])
   edge = line(start = [var -14mm, var -6mm], end = [var -5mm, var -6mm])
   horizontal(edge)
   curve = arc(start = [var -3mm, var 5mm], end = [var -8mm, var 0mm], center = [var -8mm, var 5mm], direction = CW)
@@ -199,6 +199,18 @@ dragSketch = sketch(on = XY) {
         if (!box) throw new Error('The sketch handle is not visible')
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       }
+      const positions = () =>
+        handles.evaluateAll((elements) =>
+          elements.map((element) => {
+            const { x, y } = element.getBoundingClientRect()
+            return { x, y }
+          })
+        )
+      const checkpoint = () =>
+        page.evaluate(
+          () =>
+            window.app.project?.executingEditor.value?.currentSketchCheckpointId
+        )
       const midpoint = (
         a: Awaited<ReturnType<typeof handle>>,
         b: Awaited<ReturnType<typeof handle>>
@@ -207,18 +219,13 @@ dragSketch = sketch(on = XY) {
         const previousCode = await editor.getCurrentCode()
         const executionMark = 'test-sketch-drag-execution'
         const previewMark = 'test-sketch-drag-preview'
-        const checkpoint = () =>
-          page.evaluate(
-            () =>
-              window.app.project?.executingEditor.value
-                ?.currentSketchCheckpointId
-          )
         const previousCheckpoint = await checkpoint()
         const executionsBefore = await markCount(executionMark)
         const previewsBefore = await markCount(previewMark)
         await page.mouse.move(x, y)
         await page.mouse.down()
         await page.keyboard.down('Shift')
+        let previewPositions: Awaited<ReturnType<typeof positions>> = []
         try {
           await page.mouse.move(x + dx, y + dy, { steps: 12 })
           await expect
@@ -229,6 +236,7 @@ dragSketch = sketch(on = XY) {
             { useInnerText: true }
           )
           expect(await markCount(executionMark)).toBe(executionsBefore)
+          previewPositions = await positions()
         } finally {
           await page.mouse.up()
           await page.keyboard.up('Shift')
@@ -238,12 +246,77 @@ dragSketch = sketch(on = XY) {
           .toBe(executionsBefore + 1)
         expect(await markCount(executionMark)).toBe(executionsBefore + 1)
         await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+        const committedPositions = await positions()
+        expect(committedPositions).toHaveLength(previewPositions.length)
+        for (const [index, previewPosition] of previewPositions.entries()) {
+          const committed = committedPositions[index]
+          expect(
+            Math.hypot(
+              committed.x - previewPosition.x,
+              committed.y - previewPosition.y
+            )
+          ).toBeLessThan(1)
+        }
       }
 
       const point = await handle(0)
       await drag(point.x, point.y, 23, -11)
-      // A second body drag reuses inputs saved at the previous release. The
-      // temporary cursor constraint from that release must no longer be present.
+      expect((await handle(0)).x).toBeCloseTo(point.x)
+      await editor.expectEditor.toContain('point(at = [-18mm, var')
+
+      // A direct edit and its history checkpoint must restore preview inputs
+      // without requiring the user to leave and re-enter the sketch.
+      const previousCheckpoint = await checkpoint()
+      const marker = '  marker = point(at = [var 18mm, var 17mm])'
+      await editor.replaceCodeByTyping('\n}', '\n' + marker + '\n}')
+      await editor.expectEditor.toContain(marker)
+      await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+      await expect(handles).toHaveCount(12)
+      const pointAfterTyping = await handle(0)
+      await drag(pointAfterTyping.x, pointAfterTyping.y, 20, -11)
+      const checkpointAfterDrag = await checkpoint()
+      await page.locator('.cm-content').focus()
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(checkpoint).not.toBe(checkpointAfterDrag)
+      await editor.expectEditor.toContain(marker)
+      const pointAfterUndo = await handle(0)
+      await drag(pointAfterUndo.x, pointAfterUndo.y, 20, -11)
+
+      // Moving into snap range should preview the endpoint before the
+      // constraint is added. A rejected snap should still commit that pose.
+      const axisY = (await handle(4)).y
+      const snapToAxis = async (index: number, constraint: string) => {
+        const pointBeforeSnap = await handle(index)
+        const snapCheckpoint = await checkpoint()
+        await page.mouse.move(pointBeforeSnap.x, pointBeforeSnap.y)
+        await page.mouse.down()
+        let previewPosition = pointBeforeSnap
+        try {
+          await page.mouse.move(pointBeforeSnap.x, axisY + 3, { steps: 12 })
+          await expect
+            .poll(async () => Math.abs((await handle(index)).y - axisY))
+            .toBeLessThan(1)
+          expect(await editor.getCurrentCode()).not.toContain(constraint)
+          previewPosition = await handle(index)
+        } finally {
+          await page.mouse.up()
+        }
+        await expect.poll(checkpoint).not.toBe(snapCheckpoint)
+        expect(Math.abs((await handle(index)).y - axisY)).toBeLessThan(1)
+        expect(
+          Math.abs((await handle(index)).x - previewPosition.x)
+        ).toBeLessThan(1)
+      }
+      await snapToAxis(11, 'horizontal([marker, ORIGIN])')
+      await editor.expectEditor.toContain('horizontal([marker, ORIGIN])')
+      // KCL's horizontal constraint rejects a fixed X and variable Y.
+      await snapToAxis(0, 'horizontal([p, ORIGIN])')
+      expect(await editor.getCurrentCode()).not.toContain(
+        'horizontal([p, ORIGIN])'
+      )
+      await editor.expectEditor.toContain('p = point(at = [-18mm, var')
+
+      // The next gesture uses solver inputs captured at the previous release.
       for (const dy of [24, -16]) {
         const line = midpoint(await handle(1), await handle(2))
         await drag(line.x, line.y, 0, dy)

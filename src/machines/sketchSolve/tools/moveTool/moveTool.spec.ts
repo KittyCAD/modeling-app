@@ -91,11 +91,12 @@ describe('constraint popup pointer ownership', () => {
   })
 })
 
-function createTestMouseEvent(detail = 1): MouseEvent {
+function createTestMouseEvent(detail = 1, shiftKey = false): MouseEvent {
   return new MouseEvent('click', {
     bubbles: true,
     cancelable: true,
     detail,
+    shiftKey,
   })
 }
 
@@ -2705,16 +2706,17 @@ describe('createOnDragCallback', () => {
       points: [4, 'ORIGIN'],
     })
 
-    const { onDragStart, onDragEnd, rustContext } = setUpMoveToolCallbacks({
-      apiObjects: [
-        draggedStart,
-        draggedPoint,
-        draggedLine,
-        horizontalConstraint,
-      ],
-      hoveredId: 4,
-      selectedIds: [4],
-    })
+    const { onDragStart, onDrag, onDragEnd, rustContext } =
+      setUpMoveToolCallbacks({
+        apiObjects: [
+          draggedStart,
+          draggedPoint,
+          draggedLine,
+          horizontalConstraint,
+        ],
+        hoveredId: 4,
+        selectedIds: [4],
+      })
 
     const editResult = {
       kclSource: { text: 'edited' },
@@ -2738,6 +2740,16 @@ describe('createOnDragCallback', () => {
       intersects: [],
     })
 
+    rustContext.previewSketchDrag.mockResolvedValue(editResult)
+    await onDrag({
+      intersectionPoint: {
+        twoD: new Vector2(20, 1),
+        threeD: new Vector3(20, 1, 0),
+      },
+      selected: undefined,
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
     await onDragEnd({
       intersectionPoint: {
         twoD: new Vector2(20, 1),
@@ -3285,7 +3297,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(10, 20, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3309,7 +3321,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(15, 25, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3385,7 +3397,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(10, 20, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3589,7 +3601,11 @@ describe('createOnDragCallback', () => {
       await onDragEnd(dragArgs)
       expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
       expect(rustContext.editSegments).toHaveBeenCalledOnce()
-      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([pointEdit])
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([
+        ownerEdit,
+        pointEdit,
+      ])
+      expect(rustContext.editSegments.mock.calls[0]?.[9]).toBe(true)
       expect(rustContext.addConstraint).not.toHaveBeenCalled()
     }
   )

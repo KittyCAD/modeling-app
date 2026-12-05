@@ -939,7 +939,8 @@ class RustContext {
     anchorSegmentIds?: ApiObjectId[],
     commitSolverResults = true,
     dragAnchors: SegmentDragAnchor[] = [],
-    constraintLabelEdits: ConstraintLabelPositionEdit[] = []
+    constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
+    commitDragPose = false
   ): Promise<SketchMutationResult> {
     return await this.withContext(async (instance) => {
       try {
@@ -962,7 +963,8 @@ class RustContext {
           JSON.stringify(anchorSegmentIds ?? null),
           JSON.stringify(dragAnchors),
           commitSolverResults,
-          JSON.stringify(constraintLabelEdits)
+          JSON.stringify(constraintLabelEdits),
+          commitDragPose
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {

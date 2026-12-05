@@ -124,6 +124,60 @@ impl PreparedPointDrag {
     }
 }
 
+struct PointDragPose {
+    prepared: std::sync::Arc<PreparedPointDrag>,
+    solved: HashMap<ezpz::Id, f64>,
+}
+
+struct ApplyDragPose<'a> {
+    paths: HashMap<&'a ast::NodePath, Number>,
+    ranges: HashMap<SourceRange, Number>,
+    default_length_unit: UnitLength,
+}
+
+impl Visitor for ApplyDragPose<'_> {
+    type Break = KclError;
+    type Continue = ();
+
+    fn visit(&mut self, node: NodeMut<'_>) -> TraversalReturn<Self::Break, Self::Continue> {
+        let NodeMut::SketchVar(var) = node else {
+            return TraversalReturn::new_continue(());
+        };
+        let value = var
+            .node_path
+            .as_ref()
+            .and_then(|path| self.paths.remove(path))
+            .or_else(|| self.ranges.remove(&SourceRange::from(&*var)));
+        if let Some(value) = value {
+            let value = match var.initial.as_ref() {
+                Some(initial) => {
+                    if !var_solution_needs_commit(initial, value, self.default_length_unit) {
+                        return TraversalReturn::new_continue(());
+                    }
+                    preserve_var_solution_literal_style(initial, value, self.default_length_unit)
+                }
+                None => value,
+            };
+            // These literals seed the next solve. The UI's two-decimal
+            // formatting can cause visible drift with larger unit suffixes.
+            let Ok(raw) = format_number_literal(value.value, value.units, Some(12)) else {
+                return TraversalReturn::new_break(KclError::refactor(
+                    "Could not format a solved sketch coordinate.".to_owned(),
+                ));
+            };
+            var.initial = Some(BoxNode::new(ast::Node::no_src(ast::NumericLiteral {
+                value: value.value,
+                suffix: value.units,
+                raw,
+                digest: None,
+            })));
+        }
+        TraversalReturn::new_continue(())
+    }
+
+    fn finish(&mut self, _node: NodeMut) {}
+}
+
 pub const MAX_SKETCH_CHECKPOINTS: usize = 100;
 
 #[derive(Debug, Clone)]
@@ -1994,7 +2048,7 @@ impl FrontendState {
     /// Evaluate an input expression using the current model's settings and cached variables.
     pub async fn evaluate_expression(&self, ctx: &ExecutorContext, mut program: Program) -> ExecResult<ExecOutcome> {
         program.ast.inner_attrs.clone_from(&self.program.ast.inner_attrs);
-        ctx.run_mock(&program, &MockConfig::default()).await
+        ctx.evaluate_mock(&program).await
     }
 
     pub async fn hack_set_program(&mut self, ctx: &ExecutorContext, program: Program) -> ExecResult<SetProgramOutcome> {
@@ -2014,6 +2068,23 @@ impl FrontendState {
         match ctx.run_with_caching(program).await {
             Ok(outcome) => {
                 let outcome = self.update_state_after_exec(outcome, true);
+                if let Some(sketch) = self.scene_graph.sketch_mode
+                    && let Ok(sketch_ref) = sketch_block_ref_from_id(&self.scene_graph, sketch)
+                {
+                    let mut program = self.program.clone();
+                    if let Err(error) = async {
+                        only_sketch_block(&mut program.ast, &sketch_ref, ChangeKind::None)
+                            .map_err(KclErrorWithOutputs::no_outputs)?;
+                        ctx.refresh_prepared_drag(&program, sketch).await
+                    }
+                    .await
+                    {
+                        crate::log::log(format!(
+                            "Could not refresh sketch drag preview: {}",
+                            error.error.message()
+                        ));
+                    }
+                }
                 let checkpoint_id = self
                     .create_sketch_checkpoint(&ctx.cache, outcome.clone())
                     .await
@@ -5068,11 +5139,93 @@ impl FrontendState {
         anchors: &[ObjectId],
         body_anchors: &[SegmentDragAnchor],
     ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
-        let Some(prepared) = cache.prepared_drag().await.filter(|prepared| prepared.sketch == sketch) else {
+        let Some(pose) = self.solve_point_drag(cache, sketch, edits, anchors, body_anchors).await else {
             return Ok(None);
         };
+        let ast = self.draft_point_drag_ast(&pose)?;
+        let units = pose.prepared.input.units();
+        let mut graph = self.scene_graph_for_ui();
+        for (id, [x, y]) in pose.prepared.input.point_variables() {
+            let Some(Object {
+                kind: ObjectKind::Segment {
+                    segment: Segment::Point(point),
+                },
+                ..
+            }) = graph.objects.get_mut(id.0)
+            else {
+                return Ok(None);
+            };
+            if let Some(value) = x.and_then(|id| pose.solved.get(&id)) {
+                point.position.x = (*value, units).into();
+            }
+            if let Some(value) = y.and_then(|id| pose.solved.get(&id)) {
+                point.position.y = (*value, units).into();
+            }
+        }
+
+        Ok(Some((
+            SourceDelta {
+                text: source_from_ast(&ast),
+            },
+            SceneGraphDelta::new(graph, Vec::new(), false, pose.prepared.outcome.clone()),
+        )))
+    }
+
+    /// Execute the pose that was previewed, starting the interpreter from its solved variables.
+    pub async fn commit_point_drag(
+        &mut self,
+        ctx: &ExecutorContext,
+        sketch: ObjectId,
+        edits: Vec<ExistingSegmentCtor>,
+        options: EditSegmentsOptions,
+    ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        let anchors = options
+            .anchor_segment_ids
+            .unwrap_or_else(|| edits.iter().map(|edit| edit.id).collect());
+        let pose = self
+            .solve_point_drag(&ctx.cache, sketch, edits, &anchors, &options.drag_anchors)
+            .await
+            .ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::refactor(
+                    "The sketch has changed or the drag pose could not be solved.".to_owned(),
+                ))
+            })?;
+        let mut ast = self.draft_point_drag_ast(&pose)?;
+        for edit in options.constraint_label_edits {
+            self.mutate_constraint_label_position(&mut ast, edit.constraint_id, edit.label_position)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
+
+        let sketch_ref =
+            sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
+        self.execute_after_edit(
+            ctx,
+            sketch,
+            sketch_ref,
+            &mut ast,
+            ExecuteAfterEditOptions {
+                segment_ids_edited: Default::default(),
+                edit_kind: EditDeleteKind::Edit,
+                commit_solved_initial_guesses: false,
+            },
+        )
+        .await
+    }
+
+    async fn solve_point_drag(
+        &self,
+        cache: &crate::Cache,
+        sketch: ObjectId,
+        edits: Vec<ExistingSegmentCtor>,
+        anchors: &[ObjectId],
+        body_anchors: &[SegmentDragAnchor],
+    ) -> Option<PointDragPose> {
+        let prepared = cache
+            .prepared_drag()
+            .await
+            .filter(|prepared| prepared.sketch == sketch)?;
         if self.scene_graph.sketch_mode != Some(sketch) || edits.is_empty() {
-            return Ok(None);
+            return None;
         }
         let units = prepared.input.units();
         let point_ids: HashMap<_, _> = prepared.input.point_variables().iter().copied().collect();
@@ -5085,9 +5238,9 @@ impl FrontendState {
             _ => None,
         };
 
-        let mut seeds = Vec::with_capacity(edits.len() * 2);
-        let mut targets = Vec::with_capacity(anchors.len() * 2);
-        let mut point_updates = IndexMap::new();
+        let mut seeds = IndexMap::new();
+        let mut targets = IndexMap::new();
+        let authored: HashSet<_> = prepared.input.variable_sources.iter().map(|(id, _, _)| *id).collect();
         for edit in &edits {
             let points = match (segment(edit.id), &edit.ctor) {
                 (Some(Segment::Point(_)), SegmentCtor::Point(ctor)) => vec![(edit.id, &ctor.position)],
@@ -5109,24 +5262,21 @@ impl FrontendState {
                 {
                     spline.controls.iter().copied().zip(&ctor.points).collect()
                 }
-                _ => return Ok(None),
+                _ => return None,
             };
             for (id, position) in points {
-                let Some(ids) = point_ids.get(&id) else {
-                    return Ok(None);
-                };
-                let mut updates = [None; 2];
-                for (index, (expr, solver_id)) in [&position.x, &position.y].into_iter().zip(ids).enumerate() {
-                    if let (Expr::Var(number) | Expr::Number(number), Some(solver_id)) = (expr, solver_id) {
-                        let seed = (*solver_id, number_value_in_default_length_units(*number, units));
-                        seeds.push(seed);
+                let ids = point_ids.get(&id)?;
+                for (expr, solver_id) in [&position.x, &position.y].into_iter().zip(ids) {
+                    if let (Expr::Var(number) | Expr::Number(number), Some(id)) = (expr, solver_id)
+                        && authored.contains(id)
+                    {
+                        let value = number_value_in_default_length_units(*number, units);
+                        seeds.insert(*id, value);
                         if anchors.contains(&edit.id) {
-                            targets.push(seed);
+                            targets.insert(*id, value);
                         }
-                        updates[index] = Some((seed.1, units).into());
                     }
                 }
-                point_updates.insert(id, updates);
             }
         }
 
@@ -5162,34 +5312,45 @@ impl FrontendState {
                 ],
             ));
         }
-        let Some(solved) = prepared.input.solve_preview(&seeds, &targets, &solver_body_anchors) else {
-            return Ok(None);
+        let solved = prepared.input.solve_preview(
+            &seeds.into_iter().collect::<Vec<_>>(),
+            &targets.into_iter().collect::<Vec<_>>(),
+            &solver_body_anchors,
+        )?;
+        Some(PointDragPose {
+            prepared,
+            solved: solved.into_iter().collect(),
+        })
+    }
+
+    fn draft_point_drag_ast(&self, pose: &PointDragPose) -> ExecResult<ast::Node<ast::Program>> {
+        let units = pose.prepared.input.units();
+        let mut visitor = ApplyDragPose {
+            paths: HashMap::new(),
+            ranges: HashMap::new(),
+            default_length_unit: self.default_length_unit(),
         };
-        let solved: HashMap<_, _> = solved.into_iter().collect();
-        let source = self.draft_prepared_drag_source(point_updates, Vec::new())?;
-        let mut graph = self.scene_graph_for_ui();
-        for (id, [x, y]) in prepared.input.point_variables() {
-            let Some(Object {
-                kind: ObjectKind::Segment {
-                    segment: Segment::Point(point),
-                },
-                ..
-            }) = graph.objects.get_mut(id.0)
-            else {
-                return Ok(None);
+        for (id, range, path) in &pose.prepared.input.variable_sources {
+            let Some(value) = pose.solved.get(id) else {
+                continue;
             };
-            if let Some(value) = x.and_then(|id| solved.get(&id)) {
-                point.position.x = (*value, units).into();
-            }
-            if let Some(value) = y.and_then(|id| solved.get(&id)) {
-                point.position.y = (*value, units).into();
+            let number = (*value, units).into();
+            if let Some(path) = path {
+                visitor.paths.insert(path, number);
+            } else {
+                visitor.ranges.insert(*range, number);
             }
         }
-
-        Ok(Some((
-            source,
-            SceneGraphDelta::new(graph, Vec::new(), false, prepared.outcome.clone()),
-        )))
+        let mut ast = self.program.ast.clone();
+        if let ControlFlow::Break(error) = dfs_mut(&mut ast, &mut visitor) {
+            return Err(KclErrorWithOutputs::no_outputs(error));
+        }
+        if !visitor.paths.is_empty() || !visitor.ranges.is_empty() {
+            return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(
+                "Could not locate the sketch variables in the current source.".to_owned(),
+            )));
+        }
+        Ok(ast)
     }
 
     /// Preview a label move without modifying the sketch or evaluating its code.
@@ -5224,106 +5385,15 @@ impl FrontendState {
             _ => return Ok(None),
         };
         *label_position = Some(position.clone());
-        let source = self.draft_prepared_drag_source(
-            IndexMap::new(),
-            vec![ConstraintLabelPositionEdit {
-                constraint_id,
-                label_position: position,
-            }],
-        )?;
+        let mut ast = self.program.ast.clone();
+        self.mutate_constraint_label_position(&mut ast, constraint_id, position)
+            .map_err(KclErrorWithOutputs::no_outputs)?;
         Ok(Some((
-            source,
+            SourceDelta {
+                text: source_from_ast(&ast),
+            },
             SceneGraphDelta::new(graph, Vec::new(), false, prepared.outcome.clone()),
         )))
-    }
-
-    fn draft_prepared_drag_source(
-        &self,
-        point_updates: IndexMap<ObjectId, [Option<Number>; 2]>,
-        label_edits: Vec<ConstraintLabelPositionEdit>,
-    ) -> ExecResult<SourceDelta> {
-        let mut ast = self.program.ast.clone();
-        let default_length_unit = self.default_length_unit();
-        for (id, values) in point_updates {
-            if values.iter().all(Option::is_none) {
-                continue;
-            }
-            let Some(Object {
-                kind: ObjectKind::Segment {
-                    segment: Segment::Point(point),
-                },
-                ..
-            }) = self.scene_graph.objects.get(id.0)
-            else {
-                continue;
-            };
-            let (object_id, argument, point_index) = match point.owner {
-                None => (id, POINT_AT_PARAM, None),
-                Some(owner) => match self.scene_graph.objects.get(owner.0).map(|object| &object.kind) {
-                    Some(ObjectKind::Segment {
-                        segment: Segment::Line(line),
-                    }) => (
-                        owner,
-                        if line.start == id {
-                            LINE_START_PARAM
-                        } else {
-                            LINE_END_PARAM
-                        },
-                        None,
-                    ),
-                    Some(ObjectKind::Segment {
-                        segment: Segment::Arc(arc),
-                    }) => {
-                        let argument = if arc.start == id {
-                            ARC_START_PARAM
-                        } else if arc.end == id {
-                            ARC_END_PARAM
-                        } else {
-                            ARC_CENTER_PARAM
-                        };
-                        (owner, argument, None)
-                    }
-                    Some(ObjectKind::Segment {
-                        segment: Segment::Circle(circle),
-                    }) => (
-                        owner,
-                        if circle.start == id {
-                            CIRCLE_START_PARAM
-                        } else {
-                            CIRCLE_CENTER_PARAM
-                        },
-                        None,
-                    ),
-                    Some(ObjectKind::Segment {
-                        segment: Segment::ControlPointSpline(spline),
-                    }) => {
-                        let Some(index) = spline.controls.iter().position(|control| *control == id) else {
-                            continue;
-                        };
-                        (owner, CONTROL_POINT_SPLINE_POINTS_PARAM, Some(index))
-                    }
-                    _ => continue,
-                },
-            };
-            self.mutate_ast(
-                &mut ast,
-                object_id,
-                AstMutateCommand::EditPreparedDragPoint {
-                    argument,
-                    point_index,
-                    values,
-                    default_length_unit,
-                },
-            )
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-        }
-        for edit in label_edits {
-            self.mutate_constraint_label_position(&mut ast, edit.constraint_id, edit.label_position)
-                .map_err(KclErrorWithOutputs::no_outputs)?;
-        }
-        Ok(SourceDelta {
-            text: source_from_ast(&ast),
-        })
     }
 
     fn mutate_constraint_label_position(
@@ -6149,12 +6219,6 @@ enum AstMutateCommand {
     EditPoint {
         at: ast::Expr,
     },
-    EditPreparedDragPoint {
-        argument: &'static str,
-        point_index: Option<usize>,
-        values: [Option<Number>; 2],
-        default_length_unit: UnitLength,
-    },
     EditLine {
         start: ast::Expr,
         end: ast::Expr,
@@ -6560,53 +6624,6 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                         // Remove construction kwarg if it exists
                         call.arguments
                             .retain(|arg| arg.label.as_ref().map(|id| id.name.as_str()) != Some(CONSTRUCTION_PARAM));
-                    }
-                }
-                return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
-            }
-        }
-        AstMutateCommand::EditPreparedDragPoint {
-            argument,
-            point_index,
-            values,
-            default_length_unit,
-        } => {
-            if let NodeMut::CallExpressionKw(call) = node {
-                if let Some(arg) = call
-                    .arguments
-                    .iter_mut()
-                    .find(|arg| arg.label.as_ref().map(|label| label.name.as_str()) == Some(*argument))
-                    && let ast::Expr::ArrayExpression(array) = &mut arg.arg
-                {
-                    let point = if let Some(index) = point_index {
-                        let Some(ast::Expr::ArrayExpression(point)) = array.elements.get_mut(*index) else {
-                            return TraversalReturn::new_break(Err(KclError::refactor(
-                                "Could not locate the spline control point in source.".to_owned(),
-                            )));
-                        };
-                        point
-                    } else {
-                        array
-                    };
-                    for (coordinate, value) in point.elements.iter_mut().zip(values) {
-                        if let (ast::Expr::SketchVar(var), Some(value)) = (coordinate, value) {
-                            let value = match var.initial.as_ref() {
-                                Some(initial) => {
-                                    if !var_solution_needs_commit(initial, *value, *default_length_unit) {
-                                        continue;
-                                    }
-                                    preserve_var_solution_literal_style(initial, *value, *default_length_unit)
-                                }
-                                None => *value,
-                            };
-                            let literal = match to_source_number(value) {
-                                Ok(literal) => literal,
-                                Err(err) => {
-                                    return TraversalReturn::new_break(Err(KclError::refactor(err.to_string())));
-                                }
-                            };
-                            var.initial = Some(BoxNode::new(ast::Node::no_src(literal)));
-                        }
                     }
                 }
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
@@ -9691,7 +9708,7 @@ sketch(on = XY) {
 
 first = sketch(on = XY) {
   // Keep this tangent pair through preview, commit, and undo.
-  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+  line1 = line(start = [var 0mm, var 0mm], end = [var 1cm, var 0mm], construction = true)
   arc1 = arc(start = [var 10mm, var 0mm], end = [var 15mm, var 5mm], center = [var 10mm, var 5mm])
   fixed([line1.start, [0mm, 0mm]])
   horizontal(line1)
@@ -9805,7 +9822,7 @@ second = sketch(on = XZ) {
         // Commit the drag through edit_segments. execute_mock leaves the preview
         // source unchanged and does not write solved initial guesses.
         let (committed, committed_delta) = frontend
-            .edit_segments(&ctx, version, sketch_id, vec![drag])
+            .edit_segments(&ctx, version, sketch_id, vec![drag.clone()])
             .await
             .unwrap();
         assert_ne!(committed.text, preview_source.text);
@@ -9826,6 +9843,42 @@ second = sketch(on = XZ) {
         let (after_restore, restored_delta) = frontend.execute_mock(&ctx, version, sketch_id).await.unwrap();
         assert_eq!(after_restore.text, original_source);
         assert_tangent(&restored_delta.new_graph);
+        // The solver-only preview and the interpreter commit must agree on
+        // the unedited support geometry as well as the point under the cursor.
+        let (preview_source, preview_delta) = frontend
+            .preview_point_drag(&ctx.cache, sketch_id, vec![drag.clone()], &[arc.end], &[])
+            .await
+            .unwrap()
+            .unwrap();
+        let (commit_source, commit_delta) = frontend
+            .commit_point_drag(
+                &ctx,
+                sketch_id,
+                vec![drag],
+                EditSegmentsOptions {
+                    anchor_segment_ids: Some(vec![arc.end]),
+                    drag_anchors: Vec::new(),
+                    constraint_label_edits: Vec::new(),
+                    commit_solved_initial_guesses: true,
+                },
+            )
+            .await
+            .unwrap();
+        assert_tangent(&preview_delta.new_graph);
+        assert_tangent(&commit_delta.new_graph);
+        for point in [line.start, line.end, arc.start, arc.end, arc.center] {
+            let preview = point_position(&preview_delta.new_graph, point);
+            let committed = point_position(&commit_delta.new_graph, point);
+            assert!(
+                (preview.x.value - committed.x.value).abs() < 1e-6
+                    && (preview.y.value - committed.y.value).abs() < 1e-6,
+                "{point:?}: preview {preview:?}, commit {committed:?}
+{}
+{}",
+                preview_source.text,
+                commit_source.text
+            );
+        }
         ctx.close().await;
     }
 

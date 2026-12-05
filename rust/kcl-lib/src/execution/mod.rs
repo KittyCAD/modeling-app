@@ -1730,6 +1730,39 @@ impl ExecutorContext {
         Ok(outcome)
     }
 
+    /// Evaluate an expression using the cached model without replacing sketch state.
+    pub(crate) async fn evaluate_mock(&self, program: &crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let (state, main_ref) = self.run_mock_returning_state(program, &MockConfig::default()).await?;
+        state
+            .into_exec_outcome(main_ref, self)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)
+    }
+
+    /// Rebuild the active sketch's preview after a full program execution.
+    pub(crate) async fn refresh_prepared_drag(
+        &self,
+        program: &crate::Program,
+        sketch: ObjectId,
+    ) -> Result<(), KclErrorWithOutputs> {
+        let mut mock = self.clone_with_fresh_execution_batch();
+        mock.engine = Arc::new(EngineManager::new_mock());
+        mock.context_type = ContextType::Mock;
+        let (mut state, main_ref) = mock
+            .run_mock_returning_state(program, &MockConfig::new_sketch_mode(sketch))
+            .await?;
+        let input = state.global.prepared_sketch_input.take();
+        let outcome = state
+            .into_exec_outcome(main_ref, &mock)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let prepared = input
+            .filter(|_| !outcome.issues.iter().any(|issue| issue.is_err()))
+            .map(|input| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome)));
+        self.cache.write_prepared_drag(prepared).await;
+        Ok(())
+    }
+
     /// The mock-execution pipeline through interpretation: set up mock state,
     /// restore or prepare memory, and execute. Split from [`Self::run_mock`],
     /// which converts the state to an [`ExecOutcome`], so that tests can

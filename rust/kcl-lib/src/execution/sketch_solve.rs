@@ -68,6 +68,7 @@ pub(crate) struct SketchSolveInput {
     tolerance: f64,
     units: UnitLength,
     point_variables: Vec<(kcl_api::ObjectId, [Option<ezpz::Id>; 2])>,
+    pub(crate) variable_sources: Vec<(ezpz::Id, SourceRange, Option<crate::parsing::ast::types::NodePath>)>,
 }
 
 impl SketchSolveInput {
@@ -132,6 +133,7 @@ impl SketchSolveInput {
             tolerance: solver_convergence_tolerance(exec_state),
             units: solver_unit(exec_state),
             point_variables: Vec::new(),
+            variable_sources: Vec::new(),
         })
     }
 
@@ -218,6 +220,15 @@ impl SketchSolveInput {
             .iter()
             .zip(solved)
             .map(|((id, _), value)| (*id, *value))
+            .collect();
+        prepared.variable_sources = state
+            .sketch_vars
+            .iter()
+            .zip(&self.initial_guesses)
+            .filter_map(|(value, (id, _))| {
+                let var = value.as_sketch_var()?;
+                Some((*id, var.meta.first()?.source_range, var.node_path.clone()))
+            })
             .collect();
         prepared
     }

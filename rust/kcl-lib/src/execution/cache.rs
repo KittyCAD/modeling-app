@@ -172,6 +172,15 @@ impl Cache {
         }
     }
 
+    pub(crate) async fn write_prepared_drag(&self, prepared: Option<Arc<crate::frontend::PreparedPointDrag>>) {
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner)
+            && let Some(memory) = inner.prev_memory.as_mut()
+        {
+            memory.prepared_drag = prepared;
+        }
+    }
+
     pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
         let inner = self.storage.inner().read().await;
         if self.owns(&inner) {
