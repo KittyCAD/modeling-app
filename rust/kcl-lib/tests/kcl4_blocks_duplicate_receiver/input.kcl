@@ -1,0 +1,5 @@
+@settings(kclVersion = "4.0-preview")
+
+fn save(@code: Block, second?: Block) { return code }
+saved = save() {}
+save(saved) {}

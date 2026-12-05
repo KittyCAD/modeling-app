@@ -1,0 +1,22 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_source_location.kcl
+---
+KCL UndefinedValue error
+
+  × undefined value: `missing` is not defined
+   ╭─[2:40]
+ 1 │ fn save(code: Block) { return code }
+ 2 │ export fn make() { return save() { x = missing } }
+   ·                                        ───┬───
+   ·                                           ╰── tests/kcl4_blocks_source_location/lib.kcl
+   ╰────
+  ╰─▶ KCL UndefinedValue error
+      
+        × undefined value: `missing` is not defined
+         ╭─[5:1]
+       4 │ saved = make()
+       5 │ sketch(on = XY, block = saved)
+         · ───────────────┬──────────────
+         ·                ╰── tests/kcl4_blocks_source_location/input.kcl
+         ╰────

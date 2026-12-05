@@ -1,0 +1,22 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_missing_on.kcl
+---
+KCL Semantic error
+
+  × semantic: The `sketch` function requires a keyword argument `on`
+   ╭─[3:1]
+ 2 │ 
+ 3 │ sketch() {}
+   · ─────┬─────
+   ·      ╰── tests/kcl4_blocks_missing_on/input.kcl
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: The `sketch` function requires a keyword argument `on`
+         ╭─[3:1]
+       2 │
+       3 │ sketch() {}
+         · ─────┬─────
+         ·      ╰── tests/kcl4_blocks_missing_on/input.kcl
+         ╰────

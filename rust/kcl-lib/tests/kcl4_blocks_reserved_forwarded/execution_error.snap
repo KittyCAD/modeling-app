@@ -1,0 +1,25 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_reserved_forwarded.kcl
+---
+KCL Semantic error
+
+  × semantic: `id` is a reserved name and cannot be defined in a sketch.
+   ╭─[3:34]
+ 2 │ 
+ 3 │ fn forward(code: Block) { return sketch(on = XY, block = code) }
+   ·                                  ──────────────┬──────────────
+   ·                                                ╰── in forward()
+ 4 │ forward() { id = 123 }
+   ·             ─┬
+   ·              ╰── tests/kcl4_blocks_reserved_forwarded/input.kcl
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: `id` is a reserved name and cannot be defined in a sketch.
+         ╭─[4:1]
+       3 │ fn forward(code: Block) { return sketch(on = XY, block = code) }
+       4 │ forward() { id = 123 }
+         · ───────────┬──────────
+         ·            ╰── tests/kcl4_blocks_reserved_forwarded/input.kcl
+         ╰────
