@@ -1809,9 +1809,6 @@ impl ExecutorContext {
             ModuleRepr::Dummy => unreachable!("Looking up {}, but it is still being interpreted", path),
         };
 
-        if let ModuleRepr::Kcl(_, Some(outcome)) = &repr {
-            exec_state.adopt_gdt_edge_owners(&outcome.artifacts);
-        }
         exec_state.global.module_infos[&module_id].restore_repr(repr);
         result
     }
@@ -1868,9 +1865,6 @@ impl ExecutorContext {
             ModuleRepr::Dummy => unreachable!(),
         };
 
-        if let ModuleRepr::Kcl(_, Some(outcome)) = &repr {
-            exec_state.adopt_gdt_edge_owners(&outcome.artifacts);
-        }
         exec_state.global.module_infos[&module_id].restore_repr(repr);
 
         result

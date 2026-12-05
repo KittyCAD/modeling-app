@@ -1230,23 +1230,17 @@ impl ExecState {
     }
 
     /// The solid an extruded sketch edge became part of. Edges from the main
-    /// module's earlier runs are in the root state when only new statements run.
+    /// module's earlier runs are in the root state when only new statements run,
+    /// and edges extruded in imported modules are in their cached outcomes.
     pub(crate) fn gdt_edge_owner(&self, edge_id: Uuid) -> Option<Uuid> {
-        self.mod_local
-            .artifacts
-            .gdt_edge_owners
-            .get(&edge_id)
-            .or_else(|| self.global.root_module_artifacts.gdt_edge_owners.get(&edge_id))
-            .copied()
-    }
-
-    /// Imported modules run on their own state, so carry the edges they
-    /// extruded into the importer.
-    pub(crate) fn adopt_gdt_edge_owners(&mut self, artifacts: &ModuleArtifactState) {
-        self.mod_local
-            .artifacts
-            .gdt_edge_owners
-            .extend(artifacts.gdt_edge_owners.iter().map(|(edge, owner)| (*edge, *owner)));
+        let imported = self.global.module_infos.values().filter_map(|info| match &info.repr {
+            ModuleRepr::Kcl(_, Some(outcome)) => Some(&outcome.artifacts),
+            _ => None,
+        });
+        [&self.mod_local.artifacts, &self.global.root_module_artifacts]
+            .into_iter()
+            .chain(imported)
+            .find_map(|artifacts| artifacts.gdt_edge_owners.get(&edge_id).copied())
     }
 
     pub(super) fn next_module_id(&self) -> ModuleId {
