@@ -123,6 +123,8 @@ pub(super) struct GlobalState {
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
     pub drag_anchors: Vec<SegmentDragAnchor>,
+    pub(super) preview_sketch: Option<ObjectId>,
+    pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
@@ -545,6 +547,7 @@ pub(crate) struct SketchBlockState {
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
+    pub temporary_drag_variables: Vec<ezpz::Id>,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
@@ -1750,6 +1753,8 @@ impl GlobalState {
             id_to_source: Default::default(),
             segment_ids_edited,
             drag_anchors: Vec::new(),
+            preview_sketch: None,
+            prepared_sketch_input: None,
             sketch_mode: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),

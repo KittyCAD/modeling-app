@@ -77,13 +77,12 @@ use crate::execution::kcl_value::TypeDef;
 use crate::execution::memory::SKETCH_PREFIX;
 use crate::execution::memory::{self};
 use crate::execution::sketch_constraint_status_for_sketch;
-use crate::execution::sketch_solve::FreedomAnalysis;
+use crate::execution::sketch_solve::SketchSolveInput;
 use crate::execution::sketch_solve::Solved;
 use crate::execution::sketch_solve::UnsatisfiedDirectionalConstraint;
 use crate::execution::sketch_solve::create_segment_scene_objects;
 use crate::execution::sketch_solve::normalize_to_solver_angle_unit;
 use crate::execution::sketch_solve::normalize_to_solver_distance_unit;
-use crate::execution::sketch_solve::solver_convergence_tolerance;
 use crate::execution::sketch_solve::solver_numeric_type;
 use crate::execution::sketch_solve::substitute_sketch_var_in_segment;
 use crate::execution::sketch_solve::substitute_sketch_vars;
@@ -2540,66 +2539,9 @@ impl Node<SketchBlock> {
         ctx: &ExecutorContext,
     ) -> Result<KclValue, KclError> {
         let range = SourceRange::from(self);
-        // Translate sketch variables and constraints to solver input.
-        let constraints = sketch_block_state
-            .solver_constraints
-            .iter()
-            .cloned()
-            .map(ezpz::ConstraintRequest::highest_priority)
-            .chain(
-                // Optional constraints have a lower priority.
-                sketch_block_state
-                    .solver_optional_constraints
-                    .iter()
-                    .cloned()
-                    .map(|c| ezpz::ConstraintRequest::new(c, 1)),
-            )
-            .collect::<Vec<_>>();
-        let initial_guesses = sketch_block_state
-            .sketch_vars
-            .iter()
-            .map(|v| {
-                let Some(sketch_var) = v.as_sketch_var() else {
-                    return Err(internal_err("Expected sketch variable", self));
-                };
-                let constraint_id = sketch_var.id.to_constraint_id(range)?;
-                // Normalize units.
-                let number_value = KclValue::Number {
-                    value: sketch_var.initial_value,
-                    ty: sketch_var.ty,
-                    meta: sketch_var.meta.clone(),
-                };
-                let initial_guess_value = normalize_to_solver_distance_unit(
-                    &number_value,
-                    v.into(),
-                    exec_state,
-                    "sketch variable initial value",
-                )?;
-                let initial_guess = if let Some(n) = initial_guess_value.as_ty_f64() {
-                    n.n
-                } else {
-                    let message = format!(
-                        "Expected number after coercion, but found {}",
-                        initial_guess_value.human_friendly_type()
-                    );
-                    debug_assert!(false, "{}", &message);
-                    return Err(internal_err(message, self));
-                };
-                Ok((constraint_id, initial_guess))
-            })
-            .collect::<Result<Vec<_>, KclError>>()?;
-        // Solve constraints.
-        let config = ezpz::Config::default()
-            .with_max_iterations(50)
-            .with_convergence_tolerance(solver_convergence_tolerance(exec_state));
-        let solve_result = if exec_state.mod_local.freedom_analysis {
-            ezpz::solve_analysis(&constraints, initial_guesses.clone(), config).map(|outcome| {
-                let freedom_analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, constraints.len());
-                (outcome.outcome, Some(freedom_analysis))
-            })
-        } else {
-            ezpz::solve(&constraints, initial_guesses.clone(), config).map(|outcome| (outcome, None))
-        };
+        let solver_input = SketchSolveInput::from_evaluated_block(&sketch_block_state, exec_state, range)?;
+        let initial_guesses = &solver_input.initial_guesses;
+        let solve_result = solver_input.solve(exec_state.mod_local.freedom_analysis);
         // Build a combined list of all constraints (regular + optional) for conflict detection
         let num_required_constraints = sketch_block_state.solver_constraints.len();
         let all_constraints: Vec<ezpz::Constraint> = sketch_block_state
@@ -2681,6 +2623,11 @@ impl Node<SketchBlock> {
                 }
             }
         };
+        if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
+            let mut prepared = solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values);
+            prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
+            exec_state.global.prepared_sketch_input = Some(prepared);
+        }
         // Propagate warnings.
         for warning in &solve_outcome.warnings {
             let message = if let Some(index) = warning.about_constraint.as_ref() {

@@ -889,6 +889,46 @@ class RustContext {
     })
   }
 
+  async previewSketchDrag(
+    sketch: ApiObjectId,
+    segments: ExistingSegmentCtor[],
+    anchors: ApiObjectId[],
+    bodyAnchors: SegmentDragAnchor[]
+  ): Promise<Pick<
+    SketchMutationResult,
+    'kclSource' | 'sceneGraphDelta'
+  > | null> {
+    return this.withContext(async (instance) => {
+      const preview: [SourceDelta, SceneGraphDelta] | null =
+        await instance.previewSketchDrag(
+          sketch,
+          JSON.stringify(segments),
+          JSON.stringify(anchors),
+          JSON.stringify(bodyAnchors)
+        )
+      return preview && { kclSource: preview[0], sceneGraphDelta: preview[1] }
+    })
+  }
+
+  async previewConstraintLabelDrag(
+    sketch: ApiObjectId,
+    constraint: ApiObjectId,
+    position: ApiPoint2d<Number>
+  ): Promise<Pick<
+    SketchMutationResult,
+    'kclSource' | 'sceneGraphDelta'
+  > | null> {
+    return this.withContext(async (instance) => {
+      const preview: [SourceDelta, SceneGraphDelta] | null =
+        await instance.previewConstraintLabelDrag(
+          sketch,
+          constraint,
+          JSON.stringify(position)
+        )
+      return preview && { kclSource: preview[0], sceneGraphDelta: preview[1] }
+    })
+  }
+
   /** Edit segments and optional constraint label positions in one sketch execution. */
   async editSegments(
     version: ApiVersion,
@@ -899,7 +939,8 @@ class RustContext {
     anchorSegmentIds?: ApiObjectId[],
     commitSolverResults = true,
     dragAnchors: SegmentDragAnchor[] = [],
-    constraintLabelEdits: ConstraintLabelPositionEdit[] = []
+    constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
+    commitDragPose = false
   ): Promise<SketchMutationResult> {
     return await this.withContext(async (instance) => {
       try {
@@ -922,7 +963,8 @@ class RustContext {
           JSON.stringify(anchorSegmentIds ?? null),
           JSON.stringify(dragAnchors),
           commitSolverResults,
-          JSON.stringify(constraintLabelEdits)
+          JSON.stringify(constraintLabelEdits),
+          commitDragPose
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {

@@ -178,10 +178,10 @@ fn fixed_drag_anchor_point(
         }),
     });
 
-    let point = DatumPoint::new_xy(
-        anchor_x_id.to_constraint_id(range)?,
-        anchor_y_id.to_constraint_id(range)?,
-    );
+    let x = anchor_x_id.to_constraint_id(range)?;
+    let y = anchor_y_id.to_constraint_id(range)?;
+    sketch_state.temporary_drag_variables.extend([x, y]);
+    let point = DatumPoint::new_xy(x, y);
     Ok(FixedDragAnchorPoint {
         point,
         fixed_constraints: [

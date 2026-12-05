@@ -55,12 +55,26 @@ impl SolverArc {
                 point[1].to_constraint_id(range)?,
             ))
         };
+        Ok(Self::from_solver_points(
+            datum_point(center)?,
+            datum_point(declared_start)?,
+            datum_point(declared_end)?,
+            direction,
+        ))
+    }
+
+    pub(crate) fn from_solver_points(
+        center: DatumPoint,
+        declared_start: DatumPoint,
+        declared_end: DatumPoint,
+        direction: ArcDirection,
+    ) -> Self {
         let (sweep_start, sweep_end) = direction.ccw_order(declared_start, declared_end);
-        Ok(Self {
-            center: datum_point(center)?,
-            sweep_start: datum_point(sweep_start)?,
-            sweep_end: datum_point(sweep_end)?,
-        })
+        Self {
+            center,
+            sweep_start,
+            sweep_end,
+        }
     }
 
     /// The solver's datum for this arc, in its counterclockwise convention.
