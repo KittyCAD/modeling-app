@@ -36,6 +36,7 @@ import {
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
+import { FrameTimeLog } from '@src/clientSideScene/localRenderer/frameTimeLog'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
@@ -260,6 +261,7 @@ export class LocalRenderer {
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
+  private readonly frameTimeLog = new FrameTimeLog()
   private currentModel: Object3D | null = null
   /**
    * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
@@ -447,7 +449,7 @@ export class LocalRenderer {
     this.facesByBodyMesh.clear()
     const { drawnFaces } = this
     // The picker draws batched faces from their batches, not one by one.
-    const batchedFaces = new Set(drawnFaces?.faces)
+    // Before they're merged, it has none: picking waits for the merge.
     const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
       if (
@@ -455,7 +457,9 @@ export class LocalRenderer {
         typeof object.userData.faceUuid === 'string'
       ) {
         const mesh = object as Mesh
-        ;(batchedFaces.has(mesh) ? faceTargets : targets).push(mesh)
+        const batched =
+          LOCAL_WEBGPU_BATCH_FACES && !object.userData.isSketchRegion
+        ;(batched ? faceTargets : targets).push(mesh)
         addToGroup(this.targetsByEntityId, object.userData.faceUuid, mesh)
         if (object.userData.bodyMeshIndex !== undefined) {
           addToGroup(this.facesByBodyMesh, object.userData.bodyMeshIndex, mesh)
@@ -474,7 +478,7 @@ export class LocalRenderer {
     gpu.integerIdPicker.setTargets(
       targets.filter(isSelectable),
       // Batched faces block picks behind them on their own.
-      drawnFaces ? null : this.currentModel,
+      LOCAL_WEBGPU_BATCH_FACES ? null : this.currentModel,
       filter.includes('edge')
         ? { source: edgeRenderer.lines, targets: edgeTargets }
         : undefined,
@@ -618,6 +622,7 @@ export class LocalRenderer {
         // The old model stays on screen until the new one has loaded,
         // but don't allow hover/picking if the new model is already downloading.
         (this.currentModel !== null && !this.isLoadedSceneCurrent()) ||
+        !this.facesPickable ||
         controls.isDragging ||
         (isHover &&
           (!this.pointerOverCanvas || controls.hoverPickingDisabled)) ||
@@ -711,6 +716,19 @@ export class LocalRenderer {
       }
     }
 
+  /**
+   * With LOCAL_WEBGPU_BATCH_FACES, a new model's faces are merged once the face
+   * depth bias has been applied. Until then they're drawn one by one and
+   * picking is off, because the picker draws them from their batches.
+   */
+  private get facesPickable() {
+    return (
+      !LOCAL_WEBGPU_BATCH_FACES ||
+      !this.currentModel ||
+      this.drawnFaces !== null
+    )
+  }
+
   private get backgroundColor() {
     return getThemeBackgroundColor(this.settings.theme)
   }
@@ -775,6 +793,7 @@ export class LocalRenderer {
     this.disposed = true
     this.lifetime.abort()
     this.frameListeners.clear()
+    this.frameTimeLog.dispose()
     for (const dispose of this.disposers.splice(0)) {
       dispose()
     }
@@ -1115,6 +1134,7 @@ export class LocalRenderer {
       !camera ||
       !currentModel ||
       !this.isLoadedSceneCurrent() ||
+      !this.facesPickable ||
       this.host.executing.peek()
     ) {
       return null
@@ -1180,6 +1200,7 @@ export class LocalRenderer {
       !canvas ||
       !this.currentModel ||
       !this.isLoadedSceneCurrent() ||
+      !this.facesPickable ||
       this.host.executing.peek() ||
       limit <= 0
     )
@@ -1282,13 +1303,15 @@ export class LocalRenderer {
       return
     }
 
-    this.animationFrameId = requestAnimationFrame(() => {
+    this.animationFrameId = requestAnimationFrame((frameTime) => {
       this.animationFrameId = -1
       if (this.disposed || !this.camera) {
         return
       }
 
+      const renderStart = performance.now()
       this.render()
+      this.frameTimeLog.record(frameTime, performance.now() - renderStart)
       this.frameListeners.forEach((listener) => listener())
     })
   }
@@ -1354,24 +1377,32 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
-  /** Merges the model's faces into the batches that draw them. */
-  private rebuildDrawnFaces() {
-    const { currentModel, drawnModel } = this
-    if (!currentModel || !drawnModel) return
-    if (this.drawnFaces) {
-      for (const object of this.drawnFaces.objects) object.removeFromParent()
-      disposeDrawnFaces(this.drawnFaces)
-    }
+  /**
+   * Draws the model's faces in batches instead of one by one; see DrawnFaces.
+   * Runs once, after the face depth bias, which gives some faces other materials.
+   */
+  private mergeFaces() {
+    const { currentModel, drawnModel, gpu } = this
+    if (!currentModel || !drawnModel || this.drawnFaces) return
+    gpu?.scene.remove(currentModel)
     const faces: Mesh[] = []
     currentModel.traverse((object) => {
       // Regions are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
+      } else if (object instanceof Line || object instanceof Points) {
+        // Anything else in the model that draws, such as lines, isn't batched.
+        const copy = object.clone(false)
+        copy.matrixAutoUpdate = false
+        copy.matrix.copy(object.matrixWorld)
+        drawnModel.add(copy)
       }
     })
     this.drawnFaces = buildDrawnFaces(faces)
     for (const object of this.drawnFaces.objects) drawnModel.add(object)
     if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
+    this.rebuildSelectionTargets()
+    this.invalidateBaseRender()
   }
 
   private async initialize() {
@@ -1641,6 +1672,8 @@ export class LocalRenderer {
       if (LOCAL_WEBGPU_BATCH_FACES) {
         drawnModel.name = 'drawn_model'
         this.drawnModel = drawnModel
+        // Draws the faces one by one until mergeFaces().
+        gpu?.scene.add(gltf.scene)
       }
       gpu?.scene.add(drawnModel)
 
@@ -1652,19 +1685,9 @@ export class LocalRenderer {
         gltf.scene.add(mesh)
       }
       if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches are in world space. The model isn't in the scene, so
-        // three.js doesn't update its matrices.
+        // The batches will be in world space. Once they're drawn, the model
+        // leaves the scene and three.js no longer updates its matrices.
         gltf.scene.updateMatrixWorld(true)
-        this.rebuildDrawnFaces()
-        // Anything else in the model that draws, such as lines, isn't batched.
-        gltf.scene.traverse((object) => {
-          if (object instanceof Line || object instanceof Points) {
-            const copy = object.clone(false)
-            copy.matrixAutoUpdate = false
-            copy.matrix.copy(object.matrixWorld)
-            drawnModel.add(copy)
-          }
-        })
       }
       if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
         // The scene doesn't update matrices in each frame. The model never moves.
@@ -1682,21 +1705,33 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       await this.settleModelLoad(sceneGeneration, isCurrent)
-      if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
+      if (!isCurrent()) {
+        // A new execution started, which may keep this model. Its faces must
+        // be merged anyway, or they could never be picked.
+        if (LOCAL_WEBGPU_BATCH_FACES && isModelCurrent()) this.mergeFaces()
+        return
+      }
       void applyFaceDepthBiasDeferred(
         model,
         isModelCurrent,
         undefined,
         facePlanes
       )
+        .catch((error: unknown) => {
+          reportRejection(error)
+          return false
+        })
         .then((applied) => {
-          if (!applied || !isModelCurrent()) return
-          // Some faces now have other materials, so other batches.
-          if (LOCAL_WEBGPU_BATCH_FACES) this.rebuildDrawnFaces()
-          this.rebuildSelectionTargets()
-          this.invalidateBaseRender()
+          if (!isModelCurrent()) return
+          if (LOCAL_WEBGPU_BATCH_FACES) {
+            // Whether or not the bias changed any faces.
+            this.mergeFaces()
+          } else if (applied) {
+            this.rebuildSelectionTargets()
+            this.invalidateBaseRender()
+          }
         })
         .catch(reportRejection)
     } catch (error) {
