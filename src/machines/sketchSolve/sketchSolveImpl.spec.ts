@@ -549,6 +549,35 @@ describe('updateSketchOutcome', () => {
     )
   })
 
+  test('updates the sketch scene while deferring the draft editor update', () => {
+    const kclManager = {
+      code: 'previous draft',
+      dispatch: vi.fn(),
+      setSketchSolveDiagnostics: vi.fn(),
+      updateCodeEditor: vi.fn(),
+      syncSketchSolveOutcome: vi.fn(),
+    }
+    const sceneGraphDelta = createSceneGraphDelta([])
+    const sourceDelta = { text: 'latest pose' }
+    const result = updateSketchOutcome({
+      context: { kclManager, selectedIds: [], duringAreaSelectIds: [] },
+      event: {
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta,
+          sceneGraphDelta,
+          deferEditorUpdate: true,
+          writeToDisk: false,
+        },
+      },
+    } as unknown as Parameters<typeof updateSketchOutcome>[0])
+
+    expect(kclManager.dispatch).toHaveBeenCalledOnce()
+    expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+    expect(kclManager.syncSketchSolveOutcome).not.toHaveBeenCalled()
+    expect(result.sketchExecOutcome).toEqual({ sourceDelta, sceneGraphDelta })
+  })
+
   test('does not rewrite the editor for direct CodeMirror execution outcomes', () => {
     const setSketchSolveDiagnostics = vi.fn()
     const dispatch = vi.fn()

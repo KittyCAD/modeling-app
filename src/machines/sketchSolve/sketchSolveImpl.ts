@@ -211,6 +211,7 @@ export type UpdateSketchOutcomeEvent = {
      * outcome refresh lint diagnostics using the committed source and metadata.
      */
     refreshLintDiagnostics?: boolean
+    deferEditorUpdate?: boolean
     checkpointId?: number | null
   }
 }
@@ -1366,7 +1367,8 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
     ],
   }
 
-  const shouldUpdateEditor = event.data.updateEditor !== false
+  const shouldUpdateEditor =
+    event.data.updateEditor !== false && !event.data.deferEditorUpdate
   // Disk/history writes are coupled to editor writes here. When an outcome is
   // derived from direct editor text, the file already follows the editor through
   // the normal CodeMirror listener, and this async outcome may be older than the
@@ -1390,6 +1392,15 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
       annotations: Transaction.addToHistory.of(false),
       effects: additionalSpec.effects,
     })
+  }
+
+  if (event.data.deferEditorUpdate) {
+    return {
+      sketchExecOutcome: {
+        sourceDelta: event.data.sourceDelta,
+        sceneGraphDelta,
+      },
+    }
   }
 
   // Strip scene effects from the follow-up editor update when we already
