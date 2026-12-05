@@ -4,4 +4,4 @@ import type { BodyItem } from "./BodyItem";
 import type { Node } from "./Node";
 import type { NonCodeMeta } from "./NonCodeMeta";
 
-export type Block = { "type": "Block", items: Array<BodyItem>, non_code_meta?: NonCodeMeta, inner_attrs?: Array<Node<Annotation>>, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], };
+export type Block = { "type": "Block", directSketch?: boolean, items: Array<BodyItem>, non_code_meta?: NonCodeMeta, inner_attrs?: Array<Node<Annotation>>, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], };

@@ -25,7 +25,12 @@ import toast from 'react-hot-toast'
 import { describe, expect, test, vi } from 'vitest'
 import { createActor } from 'xstate'
 
-test.each(['replaced', 'removed', 'missing parent'] as const)(
+test.each([
+  'replaced',
+  'removed',
+  'missing parent',
+  'forwarded block',
+] as const)(
   'resolves cached sketch selections against the live artifact graph (%s)',
   (change) => {
     const codeRef = {
@@ -52,10 +57,11 @@ test.each(['replaced', 'removed', 'missing parent'] as const)(
       codeRef,
       planeId: 'plane',
       sketchId: 7,
+      codeOnly: change === 'forwarded block',
     })
     if (change !== 'removed')
       graph.set('segment', { ...selected, pathId: 'new-path' })
-    if (change === 'replaced')
+    if (change === 'replaced' || change === 'forwarded block')
       graph.set('new-path', {
         type: 'path',
         subType: 'sketch',

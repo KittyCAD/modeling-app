@@ -43,7 +43,11 @@ EnumVariant { identifier }
 ImportItems { commaSep1NoTrailingComma<ImportItem> }
 ImportItem { identifier (ImportItemAs identifier)? }
 
-expression[@isGroup=Expression] {
+expression { expr<attachedBody> }
+
+attachedBody { (!call Body)? }
+
+expr[@isGroup=Expression]<body> {
   String |
   Number |
   SketchVar { kw<"var"> AddOp? Number } |
@@ -52,27 +56,29 @@ expression[@isGroup=Expression] {
   kw<"true"> | kw<"false"> | kw<"nil"> |
   PipeSubstitution |
   BinaryExpression {
-    expression !add AddOp expression |
-    expression !mult MultOp expression |
-    expression !exp ExpOp expression |
-    expression !comp CompOp expression |
-    expression !logic LogicOp expression
+    expr<body> !add AddOp expr<body> |
+    expr<body> !mult MultOp expr<body> |
+    expr<body> !exp ExpOp expr<body> |
+    expr<body> !comp CompOp expr<body> |
+    expr<body> !logic LogicOp expr<body>
   } |
-  UnaryExpression { UnaryOp expression } |
-  ParenthesizedExpression { "(" expression ")" } |
-  IfExpression { kw<"if"> expression Body kw<"else"> Body } |
-  SketchBlockExpression { kw<"sketch"> ArgumentList Body } |
-  CallExpression { expression !call ArgumentList } |
-  ArrayExpression { "[" commaSep<expression | IntegerRange { expression !range ".." expression }> "]" } |
-  ObjectExpression { "{" commaSep<ObjectProperty> "}" } |
-  MemberExpression { expression !member "." PropertyName } |
-  SubscriptExpression { expression !member "[" expression "]" } |
-  PipeExpression { expression (!pipe PipeOperator expression)+ }
+  UnaryExpression { UnaryOp expr<body> } |
+  ParenthesizedExpression { "(" expr<body> ")" } |
+  IfExpression { kw<"if"> expr<()> Body (kw<"else"> kw<"if"> expr<()> Body)* kw<"else"> Body } |
+  CallExpression {
+    VariableName !call ArgumentList<body> body |
+    expr<body> !call ArgumentList<body>
+  } |
+  ArrayExpression { "[" commaSep<expr<body> | IntegerRange { expr<body> !range ".." expr<body> }> "]" } |
+  ObjectExpression { "{" commaSep<ObjectProperty<body>> "}" } |
+  MemberExpression { expr<body> !member "." PropertyName } |
+  SubscriptExpression { expr<body> !member "[" expr<body> "]" } |
+  PipeExpression { expr<body> (!pipe PipeOperator expr<body>)+ }
 }
 
 UnaryOp { AddOp | BangOp }
 
-ObjectProperty { PropertyName (":" | Equals) expression }
+ObjectProperty<body> { PropertyName (":" | Equals) expr<body> }
 
 AnnotationProperty {
   PropertyName
@@ -80,9 +86,9 @@ AnnotationProperty {
   expression
 }
 
-LabeledArgument { ArgumentLabel Equals expression }
+LabeledArgument<body> { ArgumentLabel Equals expr<body> }
 
-ArgumentList { "(" commaSep<LabeledArgument | expression> ")" }
+ArgumentList<body> { "(" commaSep<LabeledArgument<body> | expr<body>> ")" }
 
 type[@isGroup=Type] {
   TypeName { "::"? identifier ("::" identifier)* } |

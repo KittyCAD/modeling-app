@@ -101,6 +101,7 @@ pub enum KclValueView {
     },
     ImportedGeometry(ImportedGeometryView),
     Function {},
+    Block {},
     Module {
         value: ModuleId,
     },

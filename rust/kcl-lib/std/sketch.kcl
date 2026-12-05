@@ -7,7 +7,19 @@
 @no_std
 @settings(defaultLengthUnit = mm, experimentalFeatures = allow)
 
-import Axis2d, Axis3d, BoundedEdge, Edge, Face, Helix, Plane, Point2d, Point3d, Segment, Sketch, Solid, TaggedEdge, TaggedFace from "std::types"
+import * from "std::types"
+
+/// Create a sketch on a plane or face by solving the segments and constraints in a block.
+///
+/// ```kcl,no3d,sketchSolve
+/// @settings(kclVersion = "4.0-preview")
+/// profile = sketch(on = XY) {
+///   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+/// }
+/// disk = extrude(region(segments = [profile.rim]), length = 3mm)
+/// ```
+@(impl = std_rust, added_in = "4.0", feature_tree = false)
+export fn sketch(on: Sketch | Plane | Face, block: Block): any {}
 
 /// Start a new 2-dimensional sketch on a specific plane or face.
 ///

@@ -139,6 +139,7 @@ export async function activateSceneEntityAtPoint(
     directArtifact,
     kclManager.artifactGraph
   )
+  if (sketchBlockArtifact?.codeOnly) return
   if (sketchBlockArtifact) {
     send({
       type: 'Edit sketch solve',
@@ -159,6 +160,8 @@ export async function activateSceneEntityAtPoint(
     )
 
     if (isCurrent() && regionSelection?.sketchId) {
+      const owner = kclManager.artifactGraph.get(regionSelection.sketchId)
+      if (owner?.type === 'sketchBlock' && owner.codeOnly) return
       send({
         type: 'Edit sketch solve',
         data: { artifactId: regionSelection.sketchId },

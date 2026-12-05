@@ -57,6 +57,7 @@ pub struct Args<Status: ArgsStatus = Desugared> {
     /// If this call happens inside a pipe (|>) expression, this holds the LHS of that |>.
     /// Otherwise it's None.
     pub pipe_value: Option<Arg>,
+    pub(super) trailing_block: Option<Arg>,
     _status: std::marker::PhantomData<Status>,
 }
 
@@ -94,6 +95,7 @@ impl Args<Sugary> {
             node_path,
             ctx,
             pipe_value: exec_state.pipe_value().map(|v| Arg::new(v.clone(), source_range)),
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -126,6 +128,7 @@ impl Args<Desugared> {
             node_path,
             ctx,
             pipe_value: None,
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -606,7 +609,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::GdtAnnotation { .. } => false,
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
-        KclValue::Sheet { .. } => false,
+        KclValue::Sheet { .. } | KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,
         KclValue::Face { .. } => false,
         KclValue::BoundedEdge { .. } => false,
@@ -998,6 +1001,7 @@ fn type_check_params_kw(
     exec_state: &mut ExecState,
 ) -> Result<Args<Desugared>, KclError> {
     let fn_name = fn_name.or(args.fn_name.as_deref());
+    let trailing_block = args.trailing_block.take();
     let mut result = Args::new_no_args(
         args.source_range,
         args.node_path.clone(),
@@ -1039,6 +1043,36 @@ fn type_check_params_kw(
     for (l, arg) in labeled_unlabeled {
         let previous = args.labeled.insert(l.unwrap(), arg);
         debug_assert!(previous.is_none());
+    }
+
+    if let Some(block) = trailing_block {
+        let block_type = RuntimeType::Primitive(crate::execution::types::PrimitiveType::Block);
+        let receiver = fn_def.resolved_input_ty.as_ref() == Some(&block_type);
+        let name = if receiver {
+            fn_def.input_arg.as_ref().map(|(name, _)| name)
+        } else {
+            fn_def
+                .active_named_args(exec_state)
+                .find(|(_, param)| param.resolved_ty.as_ref() == Some(&block_type))
+                .map(|(name, _)| name)
+        }
+        .ok_or_else(|| {
+            KclError::new_argument(KclErrorDetails::new(
+                "This function has no parameter of type Block for the trailing block.".to_owned(),
+                vec![block.source_range],
+            ))
+        })?;
+        if args.labeled.contains_key(name) || receiver && (!args.unlabeled.is_empty() || args.pipe_value.is_some()) {
+            return Err(KclError::new_argument(KclErrorDetails::new(
+                format!("Argument `{name}` was supplied twice, including the trailing block."),
+                vec![block.source_range],
+            )));
+        }
+        if receiver {
+            args.unlabeled.push((None, block));
+        } else {
+            args.labeled.insert(name.clone(), block);
+        }
     }
 
     if let Some((name, ty)) = &fn_def.input_arg {
@@ -1592,6 +1626,7 @@ mod test {
                 node_path: None,
                 ctx: exec_ctxt,
                 pipe_value: None,
+                trailing_block: None,
                 _status: std::marker::PhantomData,
             };
 

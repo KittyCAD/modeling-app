@@ -626,6 +626,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             StdFnProps::default("std::sketch::extrude")
                 .consumes_regions(ConsumedRegionArg::new(ConsumedRegionOperation::Extrude).reject_alias_with("to")),
         ),
+        ("sketch", "sketch") => (
+            |e, a| Box::pin(crate::execution::machine::execute_sketch(e, a)),
+            StdFnProps::default("std::sketch::sketch").reads_regions_locally(),
+        ),
         ("sketch", "patternTransform2d") => (
             |e, a| Box::pin(crate::std::patterns::pattern_transform_2d(e, a)),
             StdFnProps::default("std::sketch::patternTransform2d").resumable(ResumableKind::PatternTransform2d),
@@ -935,6 +939,7 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
 pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
     match (path, fn_name) {
         ("types", "Segment") => (PrimitiveType::Segment, StdFnProps::default("std::types::Segment")),
+        ("types", "Block") => (PrimitiveType::Block, StdFnProps::default("std::types::Block")),
         ("types", "Sketch") => (PrimitiveType::Sketch, StdFnProps::default("std::types::Sketch")),
         ("types", "Solid") => (PrimitiveType::Solid, StdFnProps::default("std::types::Solid")),
         ("types", "Plane") => (PrimitiveType::Plane, StdFnProps::default("std::types::Plane")),

@@ -135,12 +135,13 @@ const ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK: &str =
 
 #[cfg(test)]
 pub(crate) fn run_parser(i: TokenSlice) -> super::InnerParseResult {
-    run_parser_with_never_ranges(i, NodePathFormat::Current).0
+    run_parser_with_never_ranges(i, NodePathFormat::Current, None).0
 }
 
 pub(super) fn run_parser_with_never_ranges(
     i: TokenSlice,
     node_path_format: NodePathFormat,
+    entry_version: Option<crate::KclVersion>,
 ) -> (super::InnerParseResult, Vec<SourceRange>) {
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
@@ -158,6 +159,16 @@ pub(super) fn run_parser_with_never_ranges(
         return ((None, ctxt.errors).into(), ctxt.never_type_ranges);
     }
 
+    // Parse a versioned import before its declaration is checked against the
+    // entry point so a mismatch still gets the normal import diagnostic.
+    let generalized_blocks = entry_version.is_some_and(|v| v >= crate::KclVersion::V4Preview)
+        || declared_block_grammar_version(&i) >= crate::KclVersion::V4Preview;
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(ctx) = ctx {
+            ctx.generalized_blocks = generalized_blocks;
+        }
+    });
+
     let ast = match program.parse(i) {
         Ok(ast) => Some(ast),
         Err(e) => {
@@ -168,8 +179,10 @@ pub(super) fn run_parser_with_never_ranges(
     let ast = {
         let mut ast = ast;
         if let Some(ast) = &mut ast {
-            // Fill in NodePath on every AST node. We do this in the parser so
-            // that an AST never exists without NodePaths.
+            if generalized_blocks {
+                super::sketch_calls::classify(ast);
+            }
+            // Fill in NodePath on every AST node before returning it.
             fill_node_paths_in_format(ast, node_path_format);
         }
         ast
@@ -178,11 +191,33 @@ pub(super) fn run_parser_with_never_ranges(
     ((ast, ctxt.errors).into(), ctxt.never_type_ranges)
 }
 
+/// A top-level version setting can follow code that needs the new grammar.
+fn declared_block_grammar_version(tokens: &TokenSlice<'_>) -> crate::KclVersion {
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.value.as_str() {
+            "(" | "{" | "[" => depth += 1,
+            ")" | "}" | "]" => depth = depth.saturating_sub(1),
+            "@" if depth == 0 && tokens.get(index + 1).is_some_and(|t| t.value == "settings") => {
+                let mut rest = tokens.clone();
+                rest.next_slice(index);
+                let _ = annotation(&mut rest);
+            }
+            _ => {}
+        }
+    }
+    // The full parse reports diagnostics and applies these settings again.
+    let version = ParseContext::take().settings.kcl_version;
+    ParseContext::init();
+    version
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum CodeKind {
     #[default]
     Standard,
     Sketch,
+    Block,
 }
 
 /// Context built up while parsing a program.
@@ -193,6 +228,9 @@ struct ParseContext {
     pub errors: Vec<CompilationIssue>,
     settings: MetaSettings,
     code_kind: CodeKind,
+    generalized_blocks: bool,
+    // The first candidate block brace seen while parsing the current condition.
+    condition_brace: Option<Option<SourceRange>>,
     // Record type positions so version validation can use the final settings.
     never_type_ranges: Vec<SourceRange>,
     // Tracks current recursive parser depth so we can reject pathological input
@@ -226,6 +264,8 @@ impl ParseContext {
             errors: Vec::new(),
             settings: Default::default(),
             code_kind: Default::default(),
+            generalized_blocks: false,
+            condition_brace: None,
             never_type_ranges: Vec::new(),
             nesting_depth: 0,
         }
@@ -366,6 +406,10 @@ impl ParseContext {
         });
     }
 
+    fn generalized_blocks() -> bool {
+        CTXT.with_borrow(|ctx| ctx.as_ref().is_some_and(|c| c.generalized_blocks))
+    }
+
     fn is_in_sketch_block() -> bool {
         CTXT.with_borrow(|ctxt| {
             let ctxt = ctxt.as_ref().expect("no parse context");
@@ -373,10 +417,21 @@ impl ParseContext {
         })
     }
 
-    fn in_sketch_block<R, F: FnOnce() -> R>(f: F) -> R {
+    fn can_attach_block(brace: SourceRange) -> bool {
+        CTXT.with_borrow_mut(|ctx| {
+            if let Some(first) = ctx.as_mut().and_then(|ctx| ctx.condition_brace.as_mut()) {
+                first.get_or_insert(brace);
+                false
+            } else {
+                true
+            }
+        })
+    }
+
+    fn with_code_kind<R>(kind: CodeKind, f: impl FnOnce() -> R) -> R {
         let previous_code_kind = CTXT.with_borrow_mut(|ctxt| {
             let ctxt = ctxt.as_mut().expect("no parse context");
-            std::mem::replace(&mut ctxt.code_kind, CodeKind::Sketch)
+            std::mem::replace(&mut ctxt.code_kind, kind)
         });
         let result = f();
         CTXT.with_borrow_mut(|ctxt| {
@@ -965,12 +1020,13 @@ fn sketch_var(i: &mut TokenSlice) -> ModalResult<Node<SketchVar>> {
     let var_token = keyword(i, "var")?;
     let literal = opt(preceded(require_whitespace, numeric_literal)).parse_next(i)?;
     let end = literal.as_ref().map(|t| t.end).unwrap_or(var_token.end);
-    if !ParseContext::is_in_sketch_block() {
+    let kind = CTXT.with_borrow(|ctx| ctx.as_ref().map_or(CodeKind::Standard, |ctx| ctx.code_kind));
+    if kind == CodeKind::Standard {
         ParseContext::experimental(
             "sketch var",
             SourceRange::new(var_token.start, end, var_token.module_id),
         );
-    } else if literal.is_none() {
+    } else if kind == CodeKind::Sketch && literal.is_none() {
         ParseContext::experimental(
             "sketch var without initial value",
             SourceRange::new(var_token.start, end, var_token.module_id),
@@ -1060,7 +1116,7 @@ fn operand(i: &mut TokenSlice) -> ModalResult<BinaryPart> {
                 | Expr::PipeExpression(_)
                 | Expr::PipeSubstitution(_)
                 | Expr::LabelledExpression(..) => return Err(CompilationIssue::fatal(source_range, TODO_783)),
-                Expr::CallExpressionKw(call) if call.block.is_some() => {
+                Expr::CallExpressionKw(call) if call.block.is_some() && !ParseContext::generalized_blocks() => {
                     return Err(CompilationIssue::fatal(source_range, TODO_783));
                 }
                 Expr::None(_) => {
@@ -1596,6 +1652,30 @@ fn pipe_sub(i: &mut TokenSlice) -> ModalResult<Node<PipeSubstitution>> {
     .parse_next(i)
 }
 
+fn condition(i: &mut TokenSlice) -> ModalResult<Expr> {
+    if !ParseContext::generalized_blocks() {
+        return expression(i);
+    }
+    let outer = CTXT.with_borrow_mut(|ctx| ctx.as_mut().and_then(|c| c.condition_brace.replace(None)));
+    let expr = expression(i);
+    let brace = CTXT.with_borrow_mut(|ctx| {
+        ctx.as_mut()
+            .and_then(|c| std::mem::replace(&mut c.condition_brace, outer))
+            .flatten()
+    });
+    let expr = expr?;
+    // A final brace starts the if arm. A brace consumed within the
+    // condition (e.g. as an object argument during recovery) cannot be a block.
+    if let Some(brace) = brace
+        && brace.start() < expr.end()
+    {
+        return Err(ErrMode::Cut(
+            CompilationIssue::fatal(brace, "A trailing block cannot be used in an if condition.").into(),
+        ));
+    }
+    Ok(expr)
+}
+
 fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
     let else_ = any
         .try_map(|token: Token| {
@@ -1625,7 +1705,7 @@ fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
         .context(expected("the 'if' keyword"))
         .parse_next(i)?;
     ignore_whitespace(i);
-    let cond = expression(i)?;
+    let cond = condition(i)?;
     ignore_whitespace(i);
     let _ = open_brace(i)?;
     let then_val = program
@@ -1662,7 +1742,7 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         .context(expected("the 'if' keyword"))
         .parse_next(i)?;
     let _ = whitespace(i)?;
-    let cond = expression(i).map(Box::new)?;
+    let cond = condition(i).map(Box::new)?;
     let _ = whitespace(i)?;
     let _ = open_brace(i)?;
     ignore_whitespace(i);
@@ -2334,6 +2414,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
     Ok(Node::new(
         Block {
             is_being_edited: false,
+            direct_sketch: None,
             items: body,
             non_code_meta,
             inner_attrs,
@@ -4425,12 +4506,21 @@ fn is_sketch_block_arg_shorthand(arg: &Expr) -> bool {
 
 fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
     let mut fn_call = fn_call_kw.parse_next(i)?;
-    if fn_call.has_sketch_callee() && peek((opt(whitespace), open_brace)).parse_next(i).is_ok() {
-        // We have `sketch() {`. Parse the block.
-        // Cut on error: no other parser accepts `sketch(...) {`, so backtracking would only move the error to `sketch(`.
+    let kind = if ParseContext::generalized_blocks() {
+        CodeKind::Block
+    } else if fn_call.has_sketch_callee() {
+        CodeKind::Sketch
+    } else {
+        return Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)));
+    };
+    if let Ok(brace) = peek(preceded(opt(whitespace), open_brace)).parse_next(i)
+        && (kind == CodeKind::Sketch || ParseContext::can_attach_block(brace.as_source_range()))
+    {
         ignore_whitespace(i);
-        let (_, body, close) = ParseContext::in_sketch_block(|| parse_block(i)).map_err(|e| e.cut())?;
-        if let Some(unlabeled) = fn_call.unlabeled.take() {
+        let (_, body, close) = ParseContext::with_code_kind(kind, || parse_block(i)).map_err(|e| e.cut())?;
+        if kind == CodeKind::Sketch
+            && let Some(unlabeled) = fn_call.unlabeled.take()
+        {
             if is_sketch_block_arg_shorthand(&unlabeled) {
                 fn_call.arguments.insert(
                     0,
@@ -4670,7 +4760,7 @@ mod tests {
 
     fn in_sketch_ctx<R, F: FnOnce() -> R>(f: F) -> R {
         ParseContext::init();
-        let result = ParseContext::in_sketch_block(f);
+        let result = ParseContext::with_code_kind(CodeKind::Sketch, f);
         ParseContext::take();
         result
     }
@@ -4752,7 +4842,7 @@ e
     // generalizing blocks.
     #[test]
     fn historical_sketch_call_recognition() {
-        for version in ["1.0", "2.0", "3.0", "4.0-preview"] {
+        for version in ["1.0", "2.0", "3.0"] {
             let header = format!("@settings(kclVersion = \"{version}\", experimentalFeatures = allow)\n");
             for code in [
                 "sketch(on = XY) {}",
@@ -4778,6 +4868,36 @@ e
                 );
             }
         }
+    }
+
+    // The simulation harness requires valid syntax before executing a fixture.
+    #[test]
+    fn trailing_block_expression_positions() {
+        let header = "@settings(kclVersion = \"4.0-preview\")\n";
+        for invalid in [
+            "x = if f() {} { 1 } else { 2 }",
+            "x = if check(f() {}) { 1 } else { 2 }",
+            "x = if check(a = 1, f() {}) { 1 } else { 2 }",
+            "x = if check(a = 1, b = f() {}) { 1 } else { 2 }",
+            "x = if true { 1 } else if values[f() {}] { 2 } else { 3 }",
+            "x = if 1 + f() {} > 0 { 1 } else { 2 }",
+        ] {
+            assert!(
+                crate::Program::parse_no_errs(&format!("{header}{invalid}")).is_err(),
+                "{invalid}"
+            );
+        }
+        for valid in [
+            "x = if f(code = value) { 1 } else { 2 }",
+            "x = if check(f(), {}) { 1 } else { 2 }",
+            "x = if check(if f() { 1 } else { 2 }) { 3 } else { 4 }",
+            "x = f() {} + f() {}",
+            "x = 1 + sketch(on = XY) {}",
+        ] {
+            crate::Program::parse_no_errs(&format!("{header}{valid}")).unwrap();
+        }
+        crate::Program::parse_no_errs(&format!("x = f() {{}} + 1\n{header}")).unwrap();
+        crate::Program::parse_no_errs(&format!("{header}x = f() {{}}\n@settings(kclVersion = 3.0)")).unwrap_err();
     }
 
     #[test]

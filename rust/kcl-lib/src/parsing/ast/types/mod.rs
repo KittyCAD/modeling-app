@@ -1849,7 +1849,7 @@ impl TryFrom<Expr> for BinaryPart {
             Expr::Literal(n) => Ok(BinaryPart::Literal(n)),
             Expr::Name(n) => Ok(BinaryPart::Name(n)),
             Expr::BinaryExpression(n) => Ok(BinaryPart::BinaryExpression(n)),
-            Expr::CallExpressionKw(n) if n.sketch_block().is_none() => Ok(BinaryPart::CallExpressionKw(n)),
+            Expr::CallExpressionKw(n) => Ok(BinaryPart::CallExpressionKw(n)),
             Expr::UnaryExpression(n) => Ok(BinaryPart::UnaryExpression(n)),
             Expr::MemberExpression(n) => Ok(BinaryPart::MemberExpression(n)),
             Expr::ArrayExpression(n) => Ok(BinaryPart::ArrayExpression(n)),
@@ -1921,6 +1921,10 @@ pub struct Block {
     /// Sketch preview stops execution after evaluating the block under edit.
     #[serde(skip)]
     pub is_being_edited: bool,
+    // Editor classification when lexical resolution differs from the bare spelling.
+    #[serde(default, rename = "directSketch", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub direct_sketch: Option<bool>,
     pub items: Vec<BodyItem>,
     #[serde(default, skip_serializing_if = "NonCodeMeta::is_empty")]
     pub non_code_meta: NonCodeMeta,
@@ -1937,6 +1941,7 @@ impl From<Program> for Block {
         Block {
             items: program.body,
             is_being_edited: false,
+            direct_sketch: None,
             non_code_meta: program.non_code_meta,
             inner_attrs: program.inner_attrs,
             digest: None,
@@ -2776,8 +2781,15 @@ impl CallExpressionKw {
         !self.callee.abs_path && self.callee.path.is_empty() && self.callee.name.name == Self::SKETCH_NAME
     }
 
+    fn is_direct_sketch(&self) -> bool {
+        self.block
+            .as_ref()
+            .and_then(|block| block.direct_sketch)
+            .unwrap_or_else(|| self.has_sketch_callee())
+    }
+
     pub fn sketch_block(&self) -> Option<&Node<Block>> {
-        if self.has_sketch_callee() {
+        if self.is_direct_sketch() {
             self.block.as_deref()
         } else {
             None
@@ -2785,7 +2797,7 @@ impl CallExpressionKw {
     }
 
     pub fn sketch_block_mut(&mut self) -> Option<&mut Node<Block>> {
-        if self.has_sketch_callee() {
+        if self.is_direct_sketch() {
             self.block.as_deref_mut()
         } else {
             None

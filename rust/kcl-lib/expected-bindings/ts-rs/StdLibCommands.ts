@@ -8795,6 +8795,45 @@ export default {
       }
     ]
   },
+  "sketch": {
+    "name": "sketch",
+    "preferredName": "sketch",
+    "qualName": "std::sketch::sketch",
+    "moduleName": "sketch",
+    "returnType": "any",
+    "addedIn": "4.0",
+    "summary": "Create a sketch on a plane or face by solving the segments and constraints in a block.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "on",
+        "ty": "Sketch | Plane | Face",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "block",
+        "ty": "Block",
+        "docs": null,
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "slice": {
     "name": "slice",
     "preferredName": "slice",

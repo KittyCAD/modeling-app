@@ -72,3 +72,19 @@ Program(ExpressionStatement(CallExpression(VariableName,
                                                         LabeledArgument(ArgumentLabel,
                                                                         Equals,
                                                                         VariableName)))))
+
+# Trailing block on a qualified call
+
+library::draw() { width = 4mm }
+
+==>
+
+Program(ExpressionStatement(CallExpression(VariableName, ArgumentList, Body(VariableDeclaration(VariableDefinition, Equals, Number)))))
+
+# Call in an if condition followed by a block call in the arm
+
+if check(code = saved) { draw() {} } else { 0 }
+
+==>
+
+Program(ExpressionStatement(IfExpression(if, CallExpression(VariableName, ArgumentList(LabeledArgument(ArgumentLabel, Equals, VariableName))), Body(ExpressionStatement(CallExpression(VariableName, ArgumentList, Body))), else, Body(ExpressionStatement(Number)))))

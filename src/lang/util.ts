@@ -146,9 +146,10 @@ export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
   return (
     expr.type === 'CallExpressionKw' &&
     expr.block !== undefined &&
-    expr.callee.name.name === 'sketch' &&
-    !expr.callee.abs_path &&
-    expr.callee.path.length === 0
+    (expr.block.directSketch ??
+      (expr.callee.name.name === 'sketch' &&
+        !expr.callee.abs_path &&
+        expr.callee.path.length === 0))
   )
 }
 

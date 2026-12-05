@@ -314,6 +314,9 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  if (sketchBlockArtifact.codeOnly) {
+    return reject(new Error('This sketch can be edited in the code editor.'))
+  }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
     const errorMessage = 'SketchBlock does not have a sketchId'
     toast.error(errorMessage)
@@ -7839,7 +7842,7 @@ export const modelingMachine = setup({
               artifact,
               context.kclManager.artifactGraph
             )
-            if (sketchBlock?.id) {
+            if (sketchBlock?.id && !sketchBlock.codeOnly) {
               return {
                 artifactId: sketchBlock.id,
                 kclManager: context.kclManager,

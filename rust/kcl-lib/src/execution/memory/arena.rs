@@ -464,23 +464,37 @@ impl ProgramMemory {
     pub fn get_from(
         &self,
         var: &str,
-        mut env_ref: EnvironmentRef,
+        env_ref: EnvironmentRef,
         source_range: SourceRange,
         owner: usize,
     ) -> Result<KclValue, KclError> {
+        self.lookup(var, env_ref, owner, false)?
+            .ok_or_else(|| undefined_value(var, source_range))
+    }
+
+    fn lookup(
+        &self,
+        var: &str,
+        mut env_ref: EnvironmentRef,
+        owner: usize,
+        stop_at_prelude: bool,
+    ) -> Result<Option<KclValue>, KclError> {
         loop {
+            if stop_at_prelude && self.std.get().is_some_and(|std| std.index() == env_ref.index()) {
+                break;
+            }
             let env_index = env_ref.index();
             let env = self.get_env_checked(env_index, "looking up a variable")?;
             let env = self.read_env(&env, env_index, "looking up a variable")?;
             env.check_readable_by(owner, "looking up a variable")?;
             env_ref = match env.get(var, env_ref.epoch()) {
-                Ok(item) => return Ok(item),
+                Ok(item) => return Ok(Some(item)),
                 Err(Some(parent)) => parent,
                 Err(None) => break,
             };
         }
 
-        Err(undefined_value(var, source_range))
+        Ok(None)
     }
 
     /// Get an owned value from a specific environment of the memory.
@@ -830,7 +844,26 @@ impl Stack {
 
     /// Add a value to the program memory (in the current scope). The value must not already exist.
     pub fn add(&mut self, key: String, value: KclValue, source_range: SourceRange) -> Result<(), KclError> {
-        let env_index = self.current_env.index();
+        self.add_in_env(self.current_env, key, value, source_range)
+    }
+
+    pub(crate) fn add_to_caller(&mut self, key: String, value: KclValue, range: SourceRange) -> Result<(), KclError> {
+        let caller = self
+            .call_stack
+            .last()
+            .copied()
+            .ok_or_else(|| arena_invariant_failed("caching a sketch argument", "missing caller"))?;
+        self.add_in_env(caller, key, value, range)
+    }
+
+    fn add_in_env(
+        &mut self,
+        target: EnvironmentRef,
+        key: String,
+        value: KclValue,
+        source_range: SourceRange,
+    ) -> Result<(), KclError> {
+        let env_index = target.index();
         let env = self.memory.get_env_checked(env_index, "adding a binding")?;
         let mut env = self.memory.write_env(&env, env_index, "adding a binding")?;
         if env.contains_key(&key) {
@@ -932,6 +965,10 @@ impl Stack {
     /// Return Err if not found.
     pub fn get(&self, var: &str, source_range: SourceRange) -> Result<KclValue, KclError> {
         self.memory.get_from(var, self.current_env, source_range, self.id)
+    }
+
+    pub(crate) fn has_lexical_binding(&self, name: &str) -> Result<bool, KclError> {
+        Ok(self.memory.lookup(name, self.current_env, self.id, true)?.is_some())
     }
 
     /// Get a cloned value from the program memory.
