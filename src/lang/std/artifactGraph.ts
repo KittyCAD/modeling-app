@@ -1003,8 +1003,11 @@ export function getArtifactFromRange(
   for (const artifact of artifactGraph.values()) {
     const codeRef = getFaceCodeRef(artifact)
     if (codeRef) {
+      // Ranges in different files can share byte offsets.
       const match =
-        codeRef?.range[0] === range[0] && codeRef.range[1] === range[1]
+        codeRef.range[0] === range[0] &&
+        codeRef.range[1] === range[1] &&
+        codeRef.range[2] === range[2]
       if (match) {
         if (preferredType && artifact.type === preferredType) {
           preferredMatch = artifact

@@ -71,6 +71,7 @@ import {
   getArtifactOfTypes,
   getCapCodeRef,
   getCodeRefsByArtifactId,
+  getGdtAnnotationsFromRange,
   getOriginalSegmentArtifact,
   getSegmentArtifactForEdgeCut,
   getPatternArtifactForCopyId,
@@ -3024,6 +3025,25 @@ export function codeToIdSelections(
       }
 
       const resolved = resolveToCodeRef(selection, artifactGraph)
+      // A gdt call can make several annotations with the call's range, and
+      // the range lookup returns one of them. Select them all from code, like
+      // the feature tree does.
+      if (
+        resolved?.artifact?.type === 'gdtAnnotation' &&
+        !selection.artifact &&
+        !selection.entityRef
+      ) {
+        // A later delete() can consume them all. Keep the selected range then.
+        const annotations = getGdtAnnotationsFromRange(
+          resolved.codeRef.range,
+          artifactGraph
+        )
+        return annotations.length
+          ? annotations.map((annotation) =>
+              createSelectionToEngine(selection, annotation.id)
+            )
+          : [createSelectionToEngine(selection)]
+      }
       if (resolved?.artifact?.id) {
         const selectionWithArtifact = {
           ...selection,
