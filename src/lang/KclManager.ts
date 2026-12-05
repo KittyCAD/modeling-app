@@ -13,7 +13,6 @@ import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type { EntityType } from '@kittycad/lib'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
   artifactAnnotationsEvent,
@@ -170,10 +169,6 @@ import {
   requestSkipExecution,
 } from '@src/editor/plugins/execution'
 import { fsHistoryExtension } from '@src/editor/plugins/fs'
-import {
-  operationsAnnotation,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import {
   appSettingsThemeEffect,
@@ -810,7 +805,6 @@ export class KclManager extends File {
     this.execState = emptyState
     this.lastSuccessfulOperations = emptyState.operations
     this.endLiveOperationUpdates()
-    this.dispatchUpdateOperations([])
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
@@ -851,13 +845,6 @@ export class KclManager extends File {
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
     this.setArtifactGraphState(state.artifactGraph)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: state.operations,
-        filenames: state.filenames,
-        currentPath: this.path,
-      })
-    )
     this.rustContext
       .adoptExecutedProject(state.defaultPlanes, state.engineSceneGeneration)
       .catch(reportRejection)
@@ -880,7 +867,6 @@ export class KclManager extends File {
     this._liveActiveModuleId.value = null
     this._liveLatestOperationKey.value = null
     this._showLiveOperationsByModule.value = true
-    this.dispatchUpdateOperations([])
   }
 
   private endLiveOperationUpdates() {
@@ -917,13 +903,6 @@ export class KclManager extends File {
             }
           )
           this._liveOperationsByModule.value = operationsByModule
-          this.dispatchUpdateOperations(
-            getOperationsForCurrentFile({
-              operationsByModule,
-              filenames: this.execState.filenames,
-              currentPath: this.path,
-            })
-          )
         } catch (error) {
           // An exception escaping into WASM can strand its async execution.
           // Stop progressive updates for this run and let finalization continue.
@@ -1119,13 +1098,6 @@ export class KclManager extends File {
     this.lastSuccessfulOperations = execState.operations
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: execState.operations,
-        filenames: execState.filenames,
-        currentPath: this.path,
-      })
-    )
     void this.updateArtifactGraph(execState.artifactGraph)
   }
 
@@ -2312,18 +2284,6 @@ export class KclManager extends File {
   }
 
   /**
-   */
-  private dispatchUpdateOperations(newOperations: Operation[]) {
-    this.editorView.dispatch({
-      effects: [setOperationsEffect.of(newOperations)],
-      annotations: [
-        operationsAnnotation.of(true),
-        Transaction.addToHistory.of(false),
-      ],
-    })
-  }
-
-  /**
    * Dispatches a CodeMirror state effect to update the AST
    * stored on the current EditorView.
    *
@@ -2603,13 +2563,6 @@ export class KclManager extends File {
       if (execState.engineSceneGeneration !== null) {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
-      this.dispatchUpdateOperations(
-        getOperationsForCurrentFile({
-          operationsByModule: execState.operations,
-          filenames: execState.filenames,
-          currentPath: this.path,
-        })
-      )
 
       if (!isInterrupted) {
         this.sceneInfra.modelingSend({
@@ -2642,7 +2595,7 @@ export class KclManager extends File {
       if (
         !this.viewHost &&
         args.updateThumbnail !== false &&
-        sourceChanged &&
+        (sourceChanged || args.updateThumbnail === true) &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&

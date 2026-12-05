@@ -423,6 +423,7 @@ export class ConnectionManager extends EventTarget {
     unitTestGeometryOnly,
     rustContext,
     geometryOnly = false,
+    receiveVideo = !geometryOnly,
     kclVersion,
     prepareForReconnect,
     onConnectionCreated,
@@ -436,6 +437,7 @@ export class ConnectionManager extends EventTarget {
     unitTestGeometryOnly?: boolean
     rustContext?: RustContext
     geometryOnly?: boolean
+    receiveVideo?: boolean
     kclVersion?: KclVersion
     prepareForReconnect?: (signal: AbortSignal) => Promise<undefined | Error>
     onConnectionCreated?: (
@@ -480,11 +482,16 @@ export class ConnectionManager extends EventTarget {
 
     const handleMessage = this.createMessageHandler(rustContext)
 
-    const url = this.generateWebsocketURL(geometryOnly, kclVersion)
+    const url = this.generateWebsocketURL(
+      geometryOnly,
+      kclVersion,
+      receiveVideo
+    )
     const connection = new Connection({
       url,
       token,
       geometryOnly,
+      receiveVideo,
       handleOnDataChannelMessage: this.handleOnDataChannelMessage.bind(this),
       recordShutdownTrigger: this.recordShutdownTrigger.bind(this),
       tearDownManager: (options) => {
@@ -545,7 +552,7 @@ export class ConnectionManager extends EventTarget {
     // Moved from ondatachannelopen in RTCPeerConnection.
     this.inSequence = 1
 
-    if (!geometryOnly && !connection.peerConnection) {
+    if (connection.webrtc && !connection.peerConnection) {
       return Promise.reject(new Error('connection.peerConnection is undefined'))
     }
     if (!connection.websocket) {
@@ -679,7 +686,11 @@ export class ConnectionManager extends EventTarget {
     })
   }
 
-  generateWebsocketURL(geometryOnly = false, kclVersion?: KclVersion) {
+  generateWebsocketURL(
+    geometryOnly = false,
+    kclVersion?: KclVersion,
+    receiveVideo = !geometryOnly
+  ) {
     const versionQuery =
       kclVersion === undefined
         ? ''
@@ -697,6 +708,7 @@ export class ConnectionManager extends EventTarget {
     let additionalSettings = `&post_effect=${this.settings.viewportRendering}`
     additionalSettings +=
       '&show_grid=' + (this.settings.showScaleGrid ? 'true' : 'false')
+    if (!receiveVideo) additionalSettings += '&webrtc=false'
     additionalSettings += versionQuery
     const url = withKittycadWebSocketURL(
       `?video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}${additionalSettings}`
@@ -1004,8 +1016,11 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
-  async takeSceneSnapshot(): Promise<string | null> {
-    const response = await this.sendSceneCommand({
+  async takeSceneSnapshot(
+    sendSceneCommand = (command: EngineCommand) =>
+      this.sendSceneCommand(command)
+  ): Promise<string | null> {
+    const response = await sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'take_snapshot', format: 'png' },

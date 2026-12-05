@@ -69,7 +69,10 @@ region001 = region(segments = [sketch001.circle1])`
           await toolbar.extrudeButton.click()
         })
         await test.step('Select profile', async () => {
-          await editor.selectText('region(')
+          const profiles = modelingDialog.selection('Profiles')
+          await expect(profiles).toBeFocused()
+          await editor.selectText('region001 = region')
+          await expect(profiles).toHaveText('1 region')
         })
         await test.step('Set length', async () => {
           await expect(modelingDialog.input('length')).toHaveText('5')

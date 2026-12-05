@@ -293,30 +293,29 @@ describe('ProjectCard', () => {
       render(<RouterProvider router={router} />)
       try {
         const link = screen.getByTestId('project-link')
+        const openingStatus = { name: 'Opening project Old cloud title' }
         fireEvent.click(link)
-        expect(
-          screen.getByRole('status', {
-            name: 'Opening project Old cloud title',
-          })
-        ).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         expect(link.closest('li')).toHaveAttribute('aria-busy', 'true')
         fireEvent.click(link)
         expect(projectActions.open).toHaveBeenCalledOnce()
         await act(async () => {
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           opening.resolve({ defaultFile: '/project/main.kcl' })
           await opening.promise
         })
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           navigation.resolve(undefined)
           await navigation.promise
         })
         expect(screen.getByText('Editor ready')).toBeInTheDocument()
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
       } finally {
         opening.resolve(undefined)
         navigation.resolve(undefined)
@@ -366,15 +365,12 @@ describe('ProjectCard', () => {
         </BrowserRouter>
       )
       try {
+        const openingStatus = { name: 'Opening project Old cloud title' }
         await act(async () => {
           fireEvent.click(screen.getByTestId('project-link'))
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(
-          screen.getByRole('status', {
-            name: 'Opening project Old cloud title',
-          })
-        ).toBeVisible()
+        expect(screen.getByRole('status', openingStatus)).toBeVisible()
         expect(screen.queryByText('Editor ready')).not.toBeInTheDocument()
         fireEvent.click(screen.getByTestId('project-link'))
         expect(projectActions.open).toHaveBeenCalledOnce()
@@ -383,7 +379,9 @@ describe('ProjectCard', () => {
           await nextView.promise
         })
         expect(screen.getByText('Editor ready')).toBeVisible()
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
       } finally {
         nextView.resolve({ default: () => <p>Editor ready</p> })
         view.unmount()
@@ -406,16 +404,19 @@ describe('ProjectCard', () => {
         .mockResolvedValue(undefined)
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
+        const openingStatus = { name: 'Opening project Old cloud title' }
         renderProjectCard({ projectActions })
         fireEvent.click(screen.getByTestId('project-link'))
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           if (outcome === 'rejected')
             opening.reject(new Error('Opening failed'))
           else opening.resolve(undefined)
           await opening.promise.catch(() => undefined)
         })
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
         fireEvent.click(screen.getByTestId('project-link'))
         expect(projectActions.open).toHaveBeenCalledTimes(2)
       } finally {
@@ -1009,6 +1010,7 @@ describe('ProjectCard', () => {
       const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
       renderProjectCard({ project, projectActions })
       try {
+        const renameStatus = { name: 'Renaming project New title' }
         clickRenameProject()
         fireEvent.change(screen.getByTestId('project-rename-input'), {
           target: { value: 'New title' },
@@ -1017,9 +1019,7 @@ describe('ProjectCard', () => {
         expect(
           screen.queryByTestId('project-rename-input')
         ).not.toBeInTheDocument()
-        expect(
-          screen.getByRole('status', { name: 'Renaming project New title' })
-        ).toBeVisible()
+        expect(screen.getByRole('status', renameStatus)).toBeVisible()
         expect(screen.getByTestId('project-link')).toHaveAttribute(
           'aria-disabled',
           'true'
@@ -1035,12 +1035,14 @@ describe('ProjectCard', () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(screen.getByRole('status')).toBeVisible()
+        expect(screen.getByRole('status', renameStatus)).toBeVisible()
         await act(async () => {
           gate.reject(new Error('Rename failed'))
           await gate.promise.catch(() => undefined)
         })
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', renameStatus)
+        ).not.toBeInTheDocument()
         expect(screen.getByTestId('project-link')).toHaveAttribute(
           'aria-disabled',
           'false'
@@ -1073,20 +1075,19 @@ describe('ProjectCard', () => {
       | ReturnType<HomeProjectActionsService['duplicateToLibrary']>
       | undefined
     try {
+      const duplicationStatus = { name: 'Duplicating project Old cloud title' }
       act(() => {
         pending = service.duplicateToLibrary(cloudProject, 'another-library')
       })
-      expect(
-        screen.getByRole('status', {
-          name: 'Duplicating project Old cloud title',
-        })
-      ).toBeVisible()
+      expect(screen.getByRole('status', duplicationStatus)).toBeVisible()
       expect(screen.getByRole('listitem')).toHaveAttribute('aria-busy', 'true')
       await act(async () => {
         gate.resolve(undefined)
         await pending
       })
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('status', duplicationStatus)
+      ).not.toBeInTheDocument()
     } finally {
       gate.resolve(undefined)
       await pending
