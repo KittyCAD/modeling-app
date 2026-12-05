@@ -1846,6 +1846,10 @@ export function setUpOnDragAndSelectionClickCallbacks({
     createGetSet<DeferredVoid | null>(null)
   const [getLastGoodPreview, setLastGoodPreview] =
     createGetSet<DragCommitCandidate | null>(null)
+  let pendingDrag: Pick<
+    DragCommitCandidate,
+    'segmentsToEdit' | 'dragAnchorSegmentIds' | 'dragAnchors'
+  > | null = null
   const [getDragStartOutcome, setDragStartOutcome] =
     createGetSet<DragSketchOutcome | null>(null)
   const [getPreDragCheckpointId, setPreDragCheckpointId] = createGetSet<
@@ -1973,6 +1977,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
   }
 
   const beginDragSession = () => {
+    pendingDrag = null
     setIsDragActive(true)
     const nextDragSessionId = getActiveDragSessionId() + 1
     setActiveDragSessionId(nextDragSessionId)
@@ -2423,13 +2428,15 @@ export function setUpOnDragAndSelectionClickCallbacks({
               )
             }
           } else {
-            // No snap, this is the normal drag completion
-            if (lastGoodPreview?.segmentsToEdit.length) {
+            // If the solver could not preview the gesture, try the last
+            // pointer edit once in the interpreter on release.
+            const dragCommit = lastGoodPreview ?? pendingDrag
+            if (dragCommit?.segmentsToEdit.length) {
               result = await commitSegmentAndLabelEdits(
-                lastGoodPreview.segmentsToEdit,
-                lastGoodPreview.constraintLabelEdits,
-                lastGoodPreview.dragAnchorSegmentIds,
-                lastGoodPreview.dragAnchors
+                dragCommit.segmentsToEdit,
+                lastGoodPreview?.constraintLabelEdits,
+                dragCommit.dragAnchorSegmentIds,
+                dragCommit.dragAnchors
               )
             } else if (!currentSceneGraphDelta) {
               result = await context.rustContext.sketchExecuteMock(
@@ -2536,43 +2543,37 @@ export function setUpOnDragAndSelectionClickCallbacks({
         }
       },
       editSegments: async (
-        version: number,
-        sketchId: number,
-        segments: Array<ExistingSegmentCtor>,
-        settings: DeepPartial<Configuration>,
-        dragAnchorSegmentIds?: number[],
-        dragAnchors?: SegmentDragAnchor[]
+        _version,
+        sketchId,
+        segments,
+        _settings,
+        dragAnchorSegmentIds,
+        dragAnchors
       ) => {
-        return context.rustContext.editSegments(
-          version,
+        pendingDrag = {
+          segmentsToEdit: segments,
+          dragAnchorSegmentIds:
+            dragAnchorSegmentIds ?? segments.map(({ id }) => id),
+          dragAnchors: dragAnchors ?? [],
+        }
+        return context.rustContext.previewSketchDrag(
           sketchId,
-          segments,
-          settings,
-          false,
-          dragAnchorSegmentIds,
-          false,
-          dragAnchors
+          pendingDrag.segmentsToEdit,
+          pendingDrag.dragAnchorSegmentIds,
+          pendingDrag.dragAnchors
         )
       },
-      editDistanceConstraintLabelPosition: async (
-        version: number,
-        sketchId: number,
-        constraintId: number,
-        labelPosition: ApiPoint2d<ApiNumber>,
-        settings: DeepPartial<Configuration>,
-        anchorSegmentIds?: number[]
-      ) => {
-        return context.rustContext.editDistanceConstraintLabelPosition(
-          version,
+      editDistanceConstraintLabelPosition: (
+        _version,
+        sketchId,
+        constraintId,
+        labelPosition
+      ) =>
+        context.rustContext.previewConstraintLabelDrag(
           sketchId,
           constraintId,
-          labelPosition,
-          settings,
-          false,
-          anchorSegmentIds,
-          false
-        )
-      },
+          labelPosition
+        ),
       onNewSketchOutcome: (outcome) => {
         self.send({
           type: 'update sketch outcome',

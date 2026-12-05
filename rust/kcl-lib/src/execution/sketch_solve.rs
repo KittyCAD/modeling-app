@@ -3,6 +3,8 @@ use std::sync::Arc;
 
 use ahash::AHashSet;
 use ezpz::Warning;
+use ezpz::datatypes::inputs::DatumLineSegment;
+use ezpz::datatypes::inputs::DatumPoint;
 use indexmap::IndexMap;
 use kcl_api::Freedom;
 use kcl_api::Object;
@@ -25,15 +27,286 @@ use crate::execution::Segment;
 use crate::execution::SegmentKind;
 use crate::execution::SegmentRepr;
 use crate::execution::SketchSurface;
+use crate::execution::SolverArc;
 use crate::execution::UnsolvedExpr;
 use crate::execution::UnsolvedSegment;
 use crate::execution::UnsolvedSegmentKind;
+use crate::execution::state::SketchBlockState;
 use crate::execution::types::CoercionMode;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::std::args::TyF64;
 use crate::std::solver::POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM;
 use crate::std::solver::SOLVER_CONVERGENCE_TOLERANCE;
+
+/// The geometry that a temporary cursor point is constrained to lie on.
+#[derive(Clone, Copy)]
+pub(crate) enum BodyDragConstraint {
+    Line(DatumLineSegment),
+    Arc(SolverArc),
+    Circle { center: DatumPoint, start: DatumPoint },
+}
+
+impl BodyDragConstraint {
+    pub(crate) fn with_cursor(self, cursor: DatumPoint) -> ezpz::Constraint {
+        match self {
+            Self::Line(line) => ezpz::Constraint::PointLineDistance(cursor, line, 0.0),
+            Self::Arc(arc) => arc.point_coincident_constraint(cursor),
+            Self::Circle { center, start } => ezpz::Constraint::LinesEqualLength(
+                DatumLineSegment::new(center, cursor),
+                DatumLineSegment::new(center, start),
+            ),
+        }
+    }
+}
+
+/// Numerical inputs produced by evaluating a sketch block.
+#[derive(Debug, Clone)]
+pub(crate) struct SketchSolveInput {
+    constraints: Vec<ezpz::ConstraintRequest>,
+    pub(super) initial_guesses: Vec<(ezpz::Id, f64)>,
+    tolerance: f64,
+    units: UnitLength,
+    point_variables: Vec<(kcl_api::ObjectId, [Option<ezpz::Id>; 2])>,
+}
+
+impl SketchSolveInput {
+    pub(super) fn from_evaluated_block(
+        sketch_block_state: &SketchBlockState,
+        exec_state: &mut ExecState,
+        range: SourceRange,
+    ) -> Result<Self, KclError> {
+        let constraints = sketch_block_state
+            .solver_constraints
+            .iter()
+            .cloned()
+            .map(ezpz::ConstraintRequest::highest_priority)
+            .chain(
+                // Optional constraints have a lower priority.
+                sketch_block_state
+                    .solver_optional_constraints
+                    .iter()
+                    .cloned()
+                    .map(|c| ezpz::ConstraintRequest::new(c, 1)),
+            )
+            .collect::<Vec<_>>();
+        let initial_guesses = sketch_block_state
+            .sketch_vars
+            .iter()
+            .map(|v| {
+                let Some(sketch_var) = v.as_sketch_var() else {
+                    return Err(KclError::new_internal(KclErrorDetails::new(
+                        "Expected sketch variable".to_owned(),
+                        vec![range],
+                    )));
+                };
+                let constraint_id = sketch_var.id.to_constraint_id(range)?;
+                // Normalize units.
+                let number_value = KclValue::Number {
+                    value: sketch_var.initial_value,
+                    ty: sketch_var.ty,
+                    meta: sketch_var.meta.clone(),
+                };
+                let initial_guess_value = normalize_to_solver_distance_unit(
+                    &number_value,
+                    v.into(),
+                    exec_state,
+                    "sketch variable initial value",
+                )?;
+                let initial_guess = if let Some(n) = initial_guess_value.as_ty_f64() {
+                    n.n
+                } else {
+                    let message = format!(
+                        "Expected number after coercion, but found {}",
+                        initial_guess_value.human_friendly_type()
+                    );
+                    debug_assert!(false, "{}", &message);
+                    return Err(KclError::new_internal(KclErrorDetails::new(message, vec![range])));
+                };
+                Ok((constraint_id, initial_guess))
+            })
+            .collect::<Result<Vec<_>, KclError>>()?;
+        Ok(Self {
+            constraints,
+            initial_guesses,
+            tolerance: solver_convergence_tolerance(exec_state),
+            units: solver_unit(exec_state),
+            point_variables: Vec::new(),
+        })
+    }
+
+    pub(super) fn map_point_variables(
+        &mut self,
+        segments: &[UnsolvedSegment],
+        range: SourceRange,
+    ) -> Result<(), KclError> {
+        let mut add_point = |id, point: &[UnsolvedExpr; 2]| -> Result<(), KclError> {
+            let x = point[0].var().map(|id| id.to_constraint_id(range)).transpose()?;
+            let y = point[1].var().map(|id| id.to_constraint_id(range)).transpose()?;
+            self.point_variables.push((id, [x, y]));
+            Ok(())
+        };
+        for segment in segments {
+            match &segment.kind {
+                UnsolvedSegmentKind::Point { position, .. } => add_point(segment.object_id, position)?,
+                UnsolvedSegmentKind::Line {
+                    start,
+                    end,
+                    start_object_id,
+                    end_object_id,
+                    ..
+                } => {
+                    add_point(*start_object_id, start)?;
+                    add_point(*end_object_id, end)?;
+                }
+                UnsolvedSegmentKind::Arc {
+                    start,
+                    end,
+                    center,
+                    start_object_id,
+                    end_object_id,
+                    center_object_id,
+                    ..
+                } => {
+                    add_point(*start_object_id, start)?;
+                    add_point(*end_object_id, end)?;
+                    add_point(*center_object_id, center)?;
+                }
+                UnsolvedSegmentKind::Circle {
+                    start,
+                    center,
+                    start_object_id,
+                    center_object_id,
+                    ..
+                } => {
+                    add_point(*start_object_id, start)?;
+                    add_point(*center_object_id, center)?;
+                }
+                UnsolvedSegmentKind::ControlPointSpline {
+                    controls,
+                    control_object_ids,
+                    ..
+                } => {
+                    for (id, control) in control_object_ids.iter().zip(controls.iter()) {
+                        add_point(*id, control)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn without_drag_constraints(&self, state: &SketchBlockState, solved: &[f64]) -> Self {
+        let mut prepared = self.clone();
+        // Priority-one constraints here belong to the gesture that just committed.
+        // Required cursor constraints reference synthetic variables from that gesture.
+        let mut variables = Vec::new();
+        prepared.constraints = state
+            .solver_constraints
+            .iter()
+            .filter(|constraint| {
+                variables.clear();
+                constraint.extend_dependent_variable_ids(&mut variables);
+                !variables.iter().any(|id| state.temporary_drag_variables.contains(id))
+            })
+            .cloned()
+            .map(ezpz::ConstraintRequest::highest_priority)
+            .collect();
+        // Keep the solver variable IDs dense after discarding the cursor constraints.
+        prepared.initial_guesses = self
+            .initial_guesses
+            .iter()
+            .zip(solved)
+            .map(|((id, _), value)| (*id, *value))
+            .collect();
+        prepared
+    }
+
+    /// Length unit expected by the solver inputs.
+    pub fn units(&self) -> UnitLength {
+        self.units
+    }
+
+    /// Coordinates controlled by a solver variable, indexed by scene point.
+    pub fn point_variables(&self) -> &[(kcl_api::ObjectId, [Option<ezpz::Id>; 2])] {
+        &self.point_variables
+    }
+
+    fn config(&self) -> ezpz::Config {
+        ezpz::Config::default()
+            .with_max_iterations(50)
+            .with_convergence_tolerance(self.tolerance)
+    }
+
+    /// Apply changed starting values and optional cursor coordinates in solver units.
+    /// Returns no preview if the requested update cannot be solved.
+    pub(crate) fn solve_preview(
+        &self,
+        seed_updates: &[(ezpz::Id, f64)],
+        cursor_targets: &[(ezpz::Id, f64)],
+        body_anchors: &[(BodyDragConstraint, [f64; 2])],
+    ) -> Option<Vec<(ezpz::Id, f64)>> {
+        let mut guesses = self.initial_guesses.clone();
+        for &(id, value) in seed_updates {
+            if !value.is_finite() {
+                return None;
+            }
+            guesses.iter_mut().find(|(candidate, _)| *candidate == id)?.1 = value;
+        }
+
+        let mut constraints = Vec::with_capacity(self.constraints.len() + cursor_targets.len());
+        constraints.extend_from_slice(&self.constraints);
+        for &(id, value) in cursor_targets {
+            if !value.is_finite() || !guesses.iter().any(|(candidate, _)| *candidate == id) {
+                return None;
+            }
+            constraints.push(ezpz::ConstraintRequest::new(ezpz::Constraint::Fixed(id, value), 1));
+        }
+
+        for &(constraint, [x, y]) in body_anchors {
+            if !x.is_finite() || !y.is_finite() {
+                return None;
+            }
+            let anchor_x = guesses.iter().map(|(id, _)| *id).max()?.checked_add(1)?;
+            let anchor_y = anchor_x.checked_add(1)?;
+            guesses.extend([(anchor_x, x), (anchor_y, y)]);
+            constraints.extend([
+                ezpz::ConstraintRequest::new(ezpz::Constraint::Fixed(anchor_x, x), 1),
+                ezpz::ConstraintRequest::new(ezpz::Constraint::Fixed(anchor_y, y), 1),
+                ezpz::ConstraintRequest::highest_priority(
+                    constraint.with_cursor(DatumPoint::new_xy(anchor_x, anchor_y)),
+                ),
+            ]);
+        }
+
+        let solution = ezpz::solve(&constraints, guesses, self.config()).ok()?;
+        if !solution.converged() || solution.final_values().iter().any(|value| !value.is_finite()) {
+            return None;
+        }
+        Some(
+            self.initial_guesses
+                .iter()
+                .map(|(id, _)| *id)
+                .zip(solution.final_values().iter().copied())
+                .collect(),
+        )
+    }
+
+    pub(super) fn solve(
+        &self,
+        freedom_analysis: bool,
+    ) -> Result<(ezpz::SolveOutcome, Option<FreedomAnalysis>), ezpz::FailureOutcome> {
+        let guesses = self.initial_guesses.clone();
+        if freedom_analysis {
+            ezpz::solve_analysis(&self.constraints, guesses, self.config()).map(|outcome| {
+                let analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, self.constraints.len());
+                (outcome.outcome, Some(analysis))
+            })
+        } else {
+            ezpz::solve(&self.constraints, guesses, self.config()).map(|outcome| (outcome, None))
+        }
+    }
+}
 
 /// Freedom analysis results from solving a sketch constraint system. The `Vec`
 /// is converted to a set to avoid quadratic runtime.
