@@ -112,7 +112,7 @@ pub(crate) mod modify;
 pub(crate) mod sketch;
 
 #[derive(Debug)]
-pub(crate) struct PreparedPointDrag {
+pub struct PreparedPointDrag {
     sketch: ObjectId,
     input: SketchSolveInput,
     outcome: ExecOutcome,
@@ -176,6 +176,24 @@ impl Visitor for ApplyDragPose<'_> {
     }
 
     fn finish(&mut self, _node: NodeMut) {}
+}
+
+#[derive(Debug)]
+struct CapturePointDrag {
+    sketch: ObjectId,
+    input: std::sync::Mutex<Option<crate::SketchSolveInput>>,
+}
+
+impl crate::ExecutionCallbacks for CapturePointDrag {
+    fn wants_sketch_solve_input(&self, id: ObjectId) -> bool {
+        self.sketch == id
+    }
+
+    fn on_sketch_solve_input(&self, _: ObjectId, input: &crate::SketchSolveInput) {
+        if let Ok(mut slot) = self.input.lock() {
+            *slot = Some(input.clone());
+        }
+    }
 }
 
 pub const MAX_SKETCH_CHECKPOINTS: usize = 100;
@@ -794,7 +812,10 @@ impl SketchApi for FrontendState {
         let outcome = ctx
             .run_mock(&truncated_program, &MockConfig::new_sketch_mode(sketch))
             .await?;
-        let new_source = source_from_ast(&self.program.ast);
+        let new_source = ctx
+            .accepted_remote_sketch_source()
+            .await
+            .unwrap_or_else(|| source_from_ast(&self.program.ast));
         let src_delta = SourceDelta { text: new_source };
         // MockConfig::default() has freedom_analysis: true
         let outcome = self.update_state_after_exec(outcome, true);
@@ -1051,229 +1072,14 @@ impl SketchApi for FrontendState {
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
 
-        let mut new_ast = self.program.ast.clone();
-        let mut edited_segment_ids = AhashIndexSet::with_capacity_and_hasher(segments.len(), Default::default());
-        let mut invalidates_ids = false;
-
-        // edited_segment_ids still has to be the original segments (not final_edits), otherwise the owner segments
-        // are passed to `execute_after_edit` which changes the result of the solver, causing tests to fail.
-        for segment in &segments {
-            edited_segment_ids.insert(segment.id);
-            if let SegmentCtor::ControlPointSpline(new_ctor) = &segment.ctor
-                && let Some(existing_object) = self.scene_graph.objects.get(segment.id.0)
-                && let ObjectKind::Segment {
-                    segment: Segment::ControlPointSpline(existing_spline),
-                } = &existing_object.kind
-                && existing_spline.controls.len() != new_ctor.points.len()
-            {
-                invalidates_ids = true;
-            }
-        }
+        // Solver anchors need the original segment IDs, before edits are folded into their owners.
         let drag_anchor_segment_ids = self
             .next_drag_anchor_segment_ids
             .take()
-            .unwrap_or_else(|| edited_segment_ids.clone());
+            .unwrap_or_else(|| segments.iter().map(|segment| segment.id).collect());
         let constraint_label_edits = self.next_constraint_label_edits.take().unwrap_or_default();
         let commit_solved_initial_guesses = self.next_edit_commits_solver_solutions.take().unwrap_or(true);
-
-        // Preprocess segments into a final_edits vector to handle if segments contains:
-        // - edit start point of line1 (as SegmentCtor::Point)
-        // - edit end point of line1 (as SegmentCtor::Point)
-        //
-        // This would result in only the end point to be updated because edit_point() clones line1's ctor from
-        // scene_graph, but this is still the old ctor because self.scene_graph is only updated after the loop finishes.
-        //
-        // To fix this, and other cases when the same point is edited from multiple elements in the segments Vec
-        // we apply all edits in order to final_edits in a way that owned point edits result in line edits,
-        // so the above example would result in a single line1 edit:
-        // - the first start point edit creates a new line edit entry in final_edits
-        // - the second end point edit finds this line edit and mutates the end position only.
-        //
-        // The result is that segments are flattened into a single IndexMap of edits by their owners, later edits overriding earlier ones.
-        let mut final_edits: IndexMap<ObjectId, SegmentCtor> = IndexMap::new();
-
-        for segment in segments {
-            let segment_id = segment.id;
-            match segment.ctor {
-                SegmentCtor::Point(ctor) => {
-                    // Find the owner, if any (point -> line / arc)
-                    if let Some(segment_object) = self.scene_graph.objects.get(segment_id.0)
-                        && let ObjectKind::Segment { segment } = &segment_object.kind
-                        && let Segment::Point(point) = segment
-                        && let Some(owner_id) = point.owner
-                        && let Some(owner_object) = self.scene_graph.objects.get(owner_id.0)
-                        && let ObjectKind::Segment { segment: owner_segment } = &owner_object.kind
-                    {
-                        match owner_segment {
-                            Segment::Line(line) if line.start == segment_id || line.end == segment_id => {
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Line(line_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected line ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    // Line owner is already in final_edits -> apply this point edit
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                } else if let SegmentCtor::Line(line_ctor) = &line.ctor {
-                                    // Line owner is not in final_edits yet -> create it
-                                    let mut line_ctor = line_ctor.clone();
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                    final_edits.insert(owner_id, SegmentCtor::Line(line_ctor));
-                                } else {
-                                    // This should never run..
-                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Line does not have line ctor, but found {}",
-                                        line.ctor.human_friendly_kind_with_article()
-                                    ))));
-                                }
-                                continue;
-                            }
-                            Segment::Arc(arc)
-                                if arc.start == segment_id || arc.end == segment_id || arc.center == segment_id =>
-                            {
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Arc(arc_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected arc ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    if arc.start == segment_id {
-                                        arc_ctor.start = ctor.position;
-                                    } else if arc.end == segment_id {
-                                        arc_ctor.end = ctor.position;
-                                    } else {
-                                        arc_ctor.center = ctor.position;
-                                    }
-                                } else if let SegmentCtor::Arc(arc_ctor) = &arc.ctor {
-                                    let mut arc_ctor = arc_ctor.clone();
-                                    if arc.start == segment_id {
-                                        arc_ctor.start = ctor.position;
-                                    } else if arc.end == segment_id {
-                                        arc_ctor.end = ctor.position;
-                                    } else {
-                                        arc_ctor.center = ctor.position;
-                                    }
-                                    final_edits.insert(owner_id, SegmentCtor::Arc(arc_ctor));
-                                } else {
-                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Arc does not have arc ctor, but found {}",
-                                        arc.ctor.human_friendly_kind_with_article()
-                                    ))));
-                                }
-                                continue;
-                            }
-                            Segment::Circle(circle) if circle.start == segment_id || circle.center == segment_id => {
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Circle(circle_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected circle ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    if circle.start == segment_id {
-                                        circle_ctor.start = ctor.position;
-                                    } else {
-                                        circle_ctor.center = ctor.position;
-                                    }
-                                } else if let SegmentCtor::Circle(circle_ctor) = &circle.ctor {
-                                    let mut circle_ctor = circle_ctor.clone();
-                                    if circle.start == segment_id {
-                                        circle_ctor.start = ctor.position;
-                                    } else {
-                                        circle_ctor.center = ctor.position;
-                                    }
-                                    final_edits.insert(owner_id, SegmentCtor::Circle(circle_ctor));
-                                } else {
-                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Circle does not have circle ctor, but found {}",
-                                        circle.ctor.human_friendly_kind_with_article()
-                                    ))));
-                                }
-                                continue;
-                            }
-                            Segment::ControlPointSpline(spline) if spline.controls.contains(&segment_id) => {
-                                let Some(control_index) =
-                                    spline.controls.iter().position(|control_id| *control_id == segment_id)
-                                else {
-                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Point is not part of owner's controlPointSpline segment: point={segment_id:?}, spline={owner_id:?}"
-                                    ))));
-                                };
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::ControlPointSpline(spline_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected controlPointSpline ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    spline_ctor.points[control_index] = ctor.position;
-                                } else if let SegmentCtor::ControlPointSpline(spline_ctor) = &spline.ctor {
-                                    let mut spline_ctor = spline_ctor.clone();
-                                    spline_ctor.points[control_index] = ctor.position;
-                                    final_edits.insert(owner_id, SegmentCtor::ControlPointSpline(spline_ctor));
-                                } else {
-                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Control point spline does not have controlPointSpline ctor, but found {}",
-                                        spline.ctor.human_friendly_kind_with_article()
-                                    ))));
-                                }
-                                continue;
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    // No owner, it's an individual point
-                    final_edits.insert(segment_id, SegmentCtor::Point(ctor));
-                }
-                SegmentCtor::Line(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Line(ctor));
-                }
-                SegmentCtor::Arc(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Arc(ctor));
-                }
-                SegmentCtor::Circle(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Circle(ctor));
-                }
-                SegmentCtor::ControlPointSpline(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::ControlPointSpline(ctor));
-                }
-            }
-        }
-
-        for (segment_id, ctor) in final_edits {
-            match ctor {
-                SegmentCtor::Point(ctor) => self
-                    .edit_point(&mut new_ast, sketch, segment_id, ctor)
-                    .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment_id, ctor)
-                    .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Arc(ctor) => self
-                    .edit_arc(&mut new_ast, sketch, segment_id, ctor)
-                    .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Circle(ctor) => self
-                    .edit_circle(&mut new_ast, sketch, segment_id, ctor)
-                    .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::ControlPointSpline(ctor) => self
-                    .edit_control_point_spline(&mut new_ast, sketch, segment_id, ctor)
-                    .map_err(KclErrorWithOutputs::no_outputs)?,
-            }
-        }
-        for edit in constraint_label_edits {
-            self.mutate_constraint_label_position(&mut new_ast, edit.constraint_id, edit.label_position)
-                .map_err(KclErrorWithOutputs::no_outputs)?;
-        }
+        let (mut new_ast, invalidates_ids) = self.draft_segment_edits(sketch, segments, constraint_label_edits)?;
         let (source_delta, mut scene_graph_delta) = self
             .execute_after_edit(
                 ctx,
@@ -2240,7 +2046,7 @@ impl FrontendState {
             )
             .map_err(KclErrorWithOutputs::no_outputs)?;
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(&new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch_id, &new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -2254,11 +2060,8 @@ impl FrontendState {
             )))
         })?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
         // Truncate after the sketch block for mock execution.
-        let mut truncated_program = new_program;
+        let mut truncated_program = new_program.clone();
         only_sketch_block(&mut truncated_program.ast, &sketch_block_ref, ChangeKind::Add)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2296,6 +2099,7 @@ impl FrontendState {
             };
             vec![segment_id]
         };
+        self.program = new_program;
         let src_delta = SourceDelta { text: new_source };
         // Uses .no_freedom_analysis() so freedom_analysis: false
         let outcome = self.update_state_after_exec(outcome, false);
@@ -2370,7 +2174,7 @@ impl FrontendState {
             )
             .map_err(KclErrorWithOutputs::no_outputs)?;
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(&new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch, &new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -2384,11 +2188,8 @@ impl FrontendState {
             )))
         })?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
         // Truncate after the sketch block for mock execution.
-        let mut truncated_program = new_program;
+        let mut truncated_program = new_program.clone();
         only_sketch_block(&mut truncated_program.ast, &sketch_block_ref, ChangeKind::Add)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2425,6 +2226,7 @@ impl FrontendState {
             };
             vec![line.start, line.end, segment_id]
         };
+        self.program = new_program;
         let src_delta = SourceDelta { text: new_source };
         // Uses .no_freedom_analysis() so freedom_analysis: false
         let outcome = self.update_state_after_exec(outcome, false);
@@ -2513,7 +2315,7 @@ impl FrontendState {
             )
             .map_err(KclErrorWithOutputs::no_outputs)?;
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(&new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch, &new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -2527,11 +2329,8 @@ impl FrontendState {
             )))
         })?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
         // Truncate after the sketch block for mock execution.
-        let mut truncated_program = new_program;
+        let mut truncated_program = new_program.clone();
         only_sketch_block(&mut truncated_program.ast, &sketch_block_ref, ChangeKind::Add)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2569,6 +2368,7 @@ impl FrontendState {
             };
             vec![arc.start, arc.end, arc.center, segment_id]
         };
+        self.program = new_program;
         let src_delta = SourceDelta { text: new_source };
         // Uses .no_freedom_analysis() so freedom_analysis: false
         let outcome = self.update_state_after_exec(outcome, false);
@@ -2646,7 +2446,7 @@ impl FrontendState {
             )
             .map_err(KclErrorWithOutputs::no_outputs)?;
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(&new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch, &new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -2660,11 +2460,8 @@ impl FrontendState {
             )))
         })?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
         // Truncate after the sketch block for mock execution.
-        let mut truncated_program = new_program;
+        let mut truncated_program = new_program.clone();
         only_sketch_block(&mut truncated_program.ast, &sketch_block_ref, ChangeKind::Add)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2702,6 +2499,7 @@ impl FrontendState {
             };
             vec![circle.start, circle.center, segment_id]
         };
+        self.program = new_program;
         let src_delta = SourceDelta { text: new_source };
         // Uses .no_freedom_analysis() so freedom_analysis: false
         let outcome = self.update_state_after_exec(outcome, false);
@@ -2720,8 +2518,20 @@ impl FrontendState {
         sketch: ObjectId,
         ctor: ControlPointSplineCtor,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
-        let new_program = ensure_control_point_spline_experimental_features(&self.program)
+        let mut new_program = ensure_control_point_spline_experimental_features(&self.program)
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        if new_program.ast.inner_attrs != self.program.ast.inner_attrs
+            && ctx.accepted_remote_sketch_source().await.is_some()
+        {
+            // The opt-in is outside the sketch body. Refresh the retained
+            // bindings with the new setting before inserting the draft.
+            new_program = Program::parse_no_errs(&new_program.recast())
+                .map_err(KclErrorWithOutputs::no_outputs)?
+                .fill_node_paths();
+            let outcome = ctx.refresh_remote_project_from_sketch(new_program.clone()).await?;
+            self.program = new_program.clone();
+            self.update_state_after_exec(outcome, true);
+        }
 
         let points_ast = to_ast_point2d_array(&ctor.points)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
@@ -2766,7 +2576,7 @@ impl FrontendState {
                 AstMutateCommand::AddSketchBlockExprStmt { expr: spline_ast },
             )
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        let new_source = source_from_ast(&new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch, &new_ast).await?;
         let new_program = parse_frontend_mutation_source(
             &new_source,
             "Error parsing KCL source after adding controlPointSpline",
@@ -2779,9 +2589,7 @@ impl FrontendState {
             )))
         })?;
 
-        self.program = new_program.clone();
-
-        let mut truncated_program = new_program;
+        let mut truncated_program = new_program.clone();
         only_sketch_block(&mut truncated_program.ast, &sketch_block_ref, ChangeKind::Add)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2835,6 +2643,7 @@ impl FrontendState {
             ids.push(segment_id);
             ids
         };
+        self.program = new_program;
         let src_delta = SourceDelta { text: new_source };
         let outcome = self.update_state_after_exec(outcome, false);
         let scene_graph_delta = SceneGraphDelta {
@@ -2847,7 +2656,7 @@ impl FrontendState {
     }
 
     fn edit_point(
-        &mut self,
+        &self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         point: ObjectId,
@@ -2993,7 +2802,7 @@ impl FrontendState {
     }
 
     fn edit_line(
-        &mut self,
+        &self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         line: ObjectId,
@@ -3046,7 +2855,7 @@ impl FrontendState {
     }
 
     fn edit_arc(
-        &mut self,
+        &self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         arc: ObjectId,
@@ -3099,7 +2908,7 @@ impl FrontendState {
     }
 
     fn edit_circle(
-        &mut self,
+        &self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         circle: ObjectId,
@@ -3151,7 +2960,7 @@ impl FrontendState {
     }
 
     fn edit_control_point_spline(
-        &mut self,
+        &self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         spline: ObjectId,
@@ -3512,7 +3321,7 @@ impl FrontendState {
         } = options;
 
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch, new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -4777,7 +4586,7 @@ impl FrontendState {
         new_ast: &mut ast::Node<ast::Program>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Convert to string source to create real source ranges.
-        let new_source = source_from_ast(new_ast);
+        let new_source = self.sketch_mutation_source(ctx, sketch_id, new_ast).await?;
         // Parse the new KCL source.
         let new_program = parse_frontend_mutation_source(
             &new_source,
@@ -4831,6 +4640,653 @@ impl FrontendState {
             exec_outcome: outcome,
         };
         Ok((src_delta, scene_graph_delta))
+    }
+
+    fn can_prepare_point_drag(&self, sketch: ObjectId) -> bool {
+        let Some(Object {
+            kind: ObjectKind::Sketch(block),
+            ..
+        }) = self.scene_graph.objects.get(sketch.0)
+        else {
+            return false;
+        };
+        if self.scene_graph.sketch_mode != Some(sketch)
+            || !block.segments.iter().all(|id| {
+                matches!(
+                    self.scene_graph.objects.get(id.0).map(|object| &object.kind),
+                    Some(ObjectKind::Segment {
+                        segment: Segment::Point(_) | Segment::Line(_) | Segment::ControlPointSpline(_)
+                    })
+                )
+            })
+            || !block.constraints.iter().all(|id| {
+                matches!(
+                    self.scene_graph.objects.get(id.0).map(|object| &object.kind),
+                    Some(ObjectKind::Constraint {
+                        constraint: Constraint::Horizontal(_) | Constraint::Vertical(_) | Constraint::Coincident(_)
+                    })
+                )
+            })
+        {
+            return false;
+        }
+        true
+    }
+
+    /// Prepare a browser preview from the numerical inputs returned by Engine.
+    pub fn prepare_remote_point_drag(
+        &self,
+        sketch: ObjectId,
+        input: &[u8],
+        outcome: ExecOutcome,
+    ) -> Result<Option<PreparedPointDrag>, KclError> {
+        if self.scene_graph.sketch_mode != Some(sketch) {
+            return Ok(None);
+        }
+        let input = crate::SketchSolveInput::decode(input)?;
+        Ok(Some(PreparedPointDrag { sketch, input, outcome }))
+    }
+
+    /// Prepare one point drag without advancing the frontend or its cached execution.
+    pub async fn prepare_point_drag(
+        &self,
+        ctx: &ExecutorContext,
+        sketch: ObjectId,
+    ) -> ExecResult<Option<PreparedPointDrag>> {
+        if !self.can_prepare_point_drag(sketch) {
+            return Ok(None);
+        }
+        let Some(memory) = ctx.cache.read_old_memory().await else {
+            return Ok(None);
+        };
+        let cache = crate::Cache::default();
+        cache.write_old_memory(memory).await;
+        let mut isolated = ctx.clone().with_cache(cache);
+        let capture = std::sync::Arc::new(CapturePointDrag {
+            sketch,
+            input: Default::default(),
+        });
+        isolated.execution_callbacks = Some(capture.clone());
+        let sketch_ref =
+            sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
+        let mut program = self.program.clone();
+        only_sketch_block(&mut program.ast, &sketch_ref, ChangeKind::None).map_err(KclErrorWithOutputs::no_outputs)?;
+        let outcome = isolated
+            .run_mock(&program, &MockConfig::new_sketch_mode(sketch))
+            .await?;
+        if outcome.issues.iter().any(|issue| issue.is_err()) {
+            return Ok(None);
+        }
+        let input = capture.input.lock().ok().and_then(|mut slot| slot.take());
+        Ok(input.map(|input| PreparedPointDrag { sketch, input, outcome }))
+    }
+
+    /// Draft and solve a frame without evaluating the sketch's KCL.
+    pub fn preview_remote_point_drag(
+        &self,
+        prepared: &PreparedPointDrag,
+        edits: Vec<ExistingSegmentCtor>,
+        anchors: &[ObjectId],
+        body_anchors: &[SegmentDragAnchor],
+    ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
+        if self.scene_graph.sketch_mode != Some(prepared.sketch) || edits.is_empty() {
+            return Ok(None);
+        }
+        let units = prepared.input.units();
+        let point_ids: HashMap<_, _> = prepared.input.point_variables().iter().copied().collect();
+        let segment = |id: ObjectId| match &self.scene_graph.objects.get(id.0)?.kind {
+            ObjectKind::Segment { segment } => Some(segment),
+            _ => None,
+        };
+        let datum = |id| match point_ids.get(&id)? {
+            [Some(x), Some(y)] => Some(DatumPoint::new_xy(*x, *y)),
+            _ => None,
+        };
+
+        let mut seeds = Vec::with_capacity(edits.len() * 2);
+        let mut targets = Vec::with_capacity(anchors.len() * 2);
+        let mut point_updates = IndexMap::new();
+        for edit in &edits {
+            let points = match (segment(edit.id), &edit.ctor) {
+                (Some(Segment::Point(_)), SegmentCtor::Point(ctor)) => vec![(edit.id, &ctor.position)],
+                (Some(Segment::Line(line)), SegmentCtor::Line(ctor)) => {
+                    vec![(line.start, &ctor.start), (line.end, &ctor.end)]
+                }
+                (Some(Segment::Arc(arc)), SegmentCtor::Arc(ctor)) => {
+                    vec![
+                        (arc.start, &ctor.start),
+                        (arc.end, &ctor.end),
+                        (arc.center, &ctor.center),
+                    ]
+                }
+                (Some(Segment::Circle(circle)), SegmentCtor::Circle(ctor)) => {
+                    vec![(circle.start, &ctor.start), (circle.center, &ctor.center)]
+                }
+                (Some(Segment::ControlPointSpline(spline)), SegmentCtor::ControlPointSpline(ctor))
+                    if spline.controls.len() == ctor.points.len() =>
+                {
+                    spline.controls.iter().copied().zip(&ctor.points).collect()
+                }
+                _ => return Ok(None),
+            };
+            for (id, position) in points {
+                let Some(ids) = point_ids.get(&id) else {
+                    return Ok(None);
+                };
+                let mut updates = [None; 2];
+                for (index, (expr, solver_id)) in [&position.x, &position.y].into_iter().zip(ids).enumerate() {
+                    if let (Expr::Var(number) | Expr::Number(number), Some(solver_id)) = (expr, solver_id) {
+                        let seed = (*solver_id, number_value_in_default_length_units(*number, units));
+                        seeds.push(seed);
+                        if anchors.contains(&edit.id) {
+                            targets.push(seed);
+                        }
+                        updates[index] = Some((seed.1, units).into());
+                    }
+                }
+                point_updates.insert(id, updates);
+            }
+        }
+
+        let mut solver_body_anchors = Vec::with_capacity(body_anchors.len());
+        for anchor in body_anchors {
+            let constraint = (|| {
+                Some(match segment(anchor.segment_id)? {
+                    Segment::Line(line) => {
+                        BodyDragConstraint::Line(DatumLineSegment::new(datum(line.start)?, datum(line.end)?))
+                    }
+                    Segment::Arc(arc) => BodyDragConstraint::Arc(SolverArc::from_solver_points(
+                        datum(arc.center)?,
+                        datum(arc.start)?,
+                        datum(arc.end)?,
+                        arc.direction,
+                    )),
+                    Segment::Circle(circle) => BodyDragConstraint::Circle {
+                        center: datum(circle.center)?,
+                        start: datum(circle.start)?,
+                    },
+                    _ => return None,
+                })
+            })();
+            let Some(constraint) = constraint else {
+                return Ok(None);
+            };
+            solver_body_anchors.push((
+                constraint,
+                [
+                    number_value_in_default_length_units(anchor.target.x, units),
+                    number_value_in_default_length_units(anchor.target.y, units),
+                ],
+            ));
+        }
+        let Some(solved) = prepared.input.solve_preview(&seeds, &targets, &solver_body_anchors) else {
+            return Ok(None);
+        };
+        let solved: HashMap<_, _> = solved.into_iter().collect();
+        let source = self.draft_prepared_drag_source(prepared.sketch, point_updates, Vec::new())?;
+        let mut graph = self.scene_graph_for_ui();
+        for (id, [x, y]) in prepared.input.point_variables() {
+            let Some(Object {
+                kind: ObjectKind::Segment {
+                    segment: Segment::Point(point),
+                },
+                ..
+            }) = graph.objects.get_mut(id.0)
+            else {
+                return Ok(None);
+            };
+            if let Some(value) = x.and_then(|id| solved.get(&id)) {
+                point.position.x = (*value, units).into();
+            }
+            if let Some(value) = y.and_then(|id| solved.get(&id)) {
+                point.position.y = (*value, units).into();
+            }
+        }
+
+        Ok(Some((
+            source,
+            SceneGraphDelta::new(graph, Vec::new(), false, prepared.outcome.clone()),
+        )))
+    }
+
+    /// Draft the settled values from a local solve so Engine can reproduce the gesture.
+    pub fn draft_point_drag_commit(
+        &self,
+        prepared: &PreparedPointDrag,
+        edits: Vec<ExistingSegmentCtor>,
+        anchors: &[ObjectId],
+        body_anchors: &[SegmentDragAnchor],
+        label_edits: Vec<ConstraintLabelPositionEdit>,
+    ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
+        let Some((_, preview)) = self.preview_remote_point_drag(prepared, edits, anchors, body_anchors)? else {
+            return Ok(None);
+        };
+        let point_updates = prepared
+            .input
+            .point_variables()
+            .iter()
+            .filter_map(|(id, [x, y])| {
+                let ObjectKind::Segment {
+                    segment: Segment::Point(point),
+                } = &preview.new_graph.objects.get(id.0)?.kind
+                else {
+                    return None;
+                };
+                Some((*id, [x.map(|_| point.position.x), y.map(|_| point.position.y)]))
+            })
+            .collect();
+        let source = self.draft_prepared_drag_source(prepared.sketch, point_updates, label_edits)?;
+        Ok(Some((source, preview)))
+    }
+
+    fn draft_prepared_drag_source(
+        &self,
+        sketch: ObjectId,
+        point_updates: IndexMap<ObjectId, [Option<Number>; 2]>,
+        label_edits: Vec<ConstraintLabelPositionEdit>,
+    ) -> ExecResult<SourceDelta> {
+        let mut ast = self.program.ast.clone();
+        let default_length_unit = self.default_length_unit();
+        for (id, values) in point_updates {
+            if values.iter().all(Option::is_none) {
+                continue;
+            }
+            let Some(Object {
+                kind: ObjectKind::Segment {
+                    segment: Segment::Point(point),
+                },
+                ..
+            }) = self.scene_graph.objects.get(id.0)
+            else {
+                continue;
+            };
+            let (object_id, argument, point_index) = match point.owner {
+                None => (id, POINT_AT_PARAM, None),
+                Some(owner) => match self.scene_graph.objects.get(owner.0).map(|object| &object.kind) {
+                    Some(ObjectKind::Segment {
+                        segment: Segment::Line(line),
+                    }) => (
+                        owner,
+                        if line.start == id {
+                            LINE_START_PARAM
+                        } else {
+                            LINE_END_PARAM
+                        },
+                        None,
+                    ),
+                    Some(ObjectKind::Segment {
+                        segment: Segment::Arc(arc),
+                    }) => {
+                        let argument = if arc.start == id {
+                            ARC_START_PARAM
+                        } else if arc.end == id {
+                            ARC_END_PARAM
+                        } else {
+                            ARC_CENTER_PARAM
+                        };
+                        (owner, argument, None)
+                    }
+                    Some(ObjectKind::Segment {
+                        segment: Segment::Circle(circle),
+                    }) => (
+                        owner,
+                        if circle.start == id {
+                            CIRCLE_START_PARAM
+                        } else {
+                            CIRCLE_CENTER_PARAM
+                        },
+                        None,
+                    ),
+                    Some(ObjectKind::Segment {
+                        segment: Segment::ControlPointSpline(spline),
+                    }) => {
+                        let Some(index) = spline.controls.iter().position(|control| *control == id) else {
+                            continue;
+                        };
+                        (owner, CONTROL_POINT_SPLINE_POINTS_PARAM, Some(index))
+                    }
+                    _ => continue,
+                },
+            };
+            self.mutate_ast(
+                &mut ast,
+                object_id,
+                AstMutateCommand::EditPreparedDragPoint {
+                    argument,
+                    point_index,
+                    values,
+                    default_length_unit,
+                },
+            )
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
+        for edit in label_edits {
+            self.mutate_constraint_label_position(&mut ast, edit.constraint_id, edit.label_position)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
+        let sketch_ref =
+            sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
+        let start = sketch_ref.range.start();
+        let path = sketch_ref.node_path.as_ref();
+        let (mut original_ast, mut text) = if self.program.original_file_contents.is_empty() {
+            // Programs from the browser's AST interface omit the original source.
+            let text = source_from_ast(&self.program.ast);
+            let original = Program::parse_no_errs(&text)
+                .map_err(KclErrorWithOutputs::no_outputs)?
+                .fill_node_paths();
+            (original.ast, text)
+        } else {
+            (
+                self.program.clone().fill_node_paths().ast,
+                self.program.original_file_contents.clone(),
+            )
+        };
+        let recast = source_from_ast(&ast);
+        let mut edited = Program::parse_no_errs(&recast)
+            .map_err(KclErrorWithOutputs::no_outputs)?
+            .fill_node_paths();
+
+        let changed_body = || {
+            KclErrorWithOutputs::no_outputs(KclError::refactor(
+                "Could not locate the sketch body for the draft edit.".to_owned(),
+            ))
+        };
+        let before = mark_cached_sketch(&mut original_ast, &text, start, path).ok_or_else(changed_body)?;
+        let after = mark_cached_sketch(&mut edited.ast, &recast, start, path).ok_or_else(changed_body)?;
+        let body = recast.get(after).ok_or_else(changed_body)?;
+        if text.get(before.clone()).is_none() {
+            return Err(changed_body());
+        }
+        text.replace_range(before, body);
+        Ok(SourceDelta { text })
+    }
+
+    async fn sketch_mutation_source(
+        &self,
+        ctx: &ExecutorContext,
+        sketch: ObjectId,
+        ast: &ast::Node<ast::Program>,
+    ) -> ExecResult<String> {
+        let edited = source_from_ast(ast);
+        match ctx.accepted_remote_sketch_source().await {
+            Some(accepted) => self.preserve_remote_sketch_source(sketch, &accepted, &edited),
+            None => Ok(edited),
+        }
+    }
+
+    /// Keep the accepted bytes outside the sketch when a local codemod reformats the program.
+    pub fn preserve_remote_sketch_source(&self, sketch: ObjectId, accepted: &str, edited: &str) -> ExecResult<String> {
+        let sketch_ref =
+            sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
+        let locate = |source: &str| {
+            let mut program = Program::parse_no_errs(source)?.fill_node_paths();
+            mark_cached_sketch(
+                &mut program.ast,
+                source,
+                sketch_ref.range.start(),
+                sketch_ref.node_path.as_ref(),
+            )
+            .ok_or_else(|| KclError::refactor("Could not locate the edited sketch body.".to_owned()))
+        };
+        let outside = |source: &str, range: std::ops::Range<usize>| {
+            let mut outer = source.to_owned();
+            outer.replace_range(range, "");
+            Program::parse_no_errs(&outer).map(|program| program.recast())
+        };
+        let original = locate(accepted).map_err(KclErrorWithOutputs::no_outputs)?;
+        let updated = locate(edited).map_err(KclErrorWithOutputs::no_outputs)?;
+        let original_outer = outside(accepted, original.clone()).map_err(KclErrorWithOutputs::no_outputs)?;
+        let updated_outer = outside(edited, updated.clone()).map_err(KclErrorWithOutputs::no_outputs)?;
+        if original_outer != updated_outer {
+            return Ok(edited.to_owned());
+        }
+        let mut source = accepted.to_owned();
+        source.replace_range(original, &edited[updated]);
+        Ok(source)
+    }
+
+    /// The current entrypoint source, including any accepted sketch edits.
+    pub fn program_source(&self) -> &str {
+        &self.program.original_file_contents
+    }
+
+    /// Enter sketch mode with geometry already evaluated by Engine.
+    pub fn accept_remote_sketch_entry(
+        &mut self,
+        sketch: ObjectId,
+        program: Program,
+        outcome: ExecOutcome,
+    ) -> SceneGraphDelta {
+        self.scene_graph.sketch_mode = Some(sketch);
+        self.accept_remote_sketch_execution(program, outcome)
+    }
+
+    /// Install source and geometry returned by the engine for subsequent sketch codemods.
+    pub fn accept_remote_sketch_execution(&mut self, program: Program, outcome: ExecOutcome) -> SceneGraphDelta {
+        self.program = program.fill_node_paths();
+        let exec_outcome = self.update_state_after_exec(outcome, true);
+        SceneGraphDelta::new(self.scene_graph_for_ui(), Vec::new(), false, exec_outcome)
+    }
+
+    fn draft_segment_edits(
+        &self,
+        sketch: ObjectId,
+        segments: Vec<ExistingSegmentCtor>,
+        constraint_label_edits: Vec<ConstraintLabelPositionEdit>,
+    ) -> ExecResult<(ast::Node<ast::Program>, bool)> {
+        let mut new_ast = self.program.ast.clone();
+        let mut invalidates_ids = false;
+        for segment in &segments {
+            if let SegmentCtor::ControlPointSpline(new_ctor) = &segment.ctor
+                && let Some(existing_object) = self.scene_graph.objects.get(segment.id.0)
+                && let ObjectKind::Segment {
+                    segment: Segment::ControlPointSpline(existing_spline),
+                } = &existing_object.kind
+                && existing_spline.controls.len() != new_ctor.points.len()
+            {
+                invalidates_ids = true;
+            }
+        }
+
+        // Preprocess segments into a final_edits vector to handle if segments contains:
+        // - edit start point of line1 (as SegmentCtor::Point)
+        // - edit end point of line1 (as SegmentCtor::Point)
+        //
+        // This would result in only the end point to be updated because edit_point() clones line1's ctor from
+        // scene_graph, but this is still the old ctor because self.scene_graph is only updated after the loop finishes.
+        //
+        // To fix this, and other cases when the same point is edited from multiple elements in the segments Vec
+        // we apply all edits in order to final_edits in a way that owned point edits result in line edits,
+        // so the above example would result in a single line1 edit:
+        // - the first start point edit creates a new line edit entry in final_edits
+        // - the second end point edit finds this line edit and mutates the end position only.
+        //
+        // The result is that segments are flattened into a single IndexMap of edits by their owners, later edits overriding earlier ones.
+        let mut final_edits: IndexMap<ObjectId, SegmentCtor> = IndexMap::new();
+
+        for segment in segments {
+            let segment_id = segment.id;
+            match segment.ctor {
+                SegmentCtor::Point(ctor) => {
+                    // Find the owner, if any (point -> line / arc)
+                    if let Some(segment_object) = self.scene_graph.objects.get(segment_id.0)
+                        && let ObjectKind::Segment { segment } = &segment_object.kind
+                        && let Segment::Point(point) = segment
+                        && let Some(owner_id) = point.owner
+                        && let Some(owner_object) = self.scene_graph.objects.get(owner_id.0)
+                        && let ObjectKind::Segment { segment: owner_segment } = &owner_object.kind
+                    {
+                        match owner_segment {
+                            Segment::Line(line) if line.start == segment_id || line.end == segment_id => {
+                                if let Some(existing) = final_edits.get_mut(&owner_id) {
+                                    let SegmentCtor::Line(line_ctor) = existing else {
+                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                            "Internal: Expected line ctor for owner, but found {}",
+                                            existing.human_friendly_kind_with_article()
+                                        ))));
+                                    };
+                                    // Line owner is already in final_edits -> apply this point edit
+                                    if line.start == segment_id {
+                                        line_ctor.start = ctor.position;
+                                    } else {
+                                        line_ctor.end = ctor.position;
+                                    }
+                                } else if let SegmentCtor::Line(line_ctor) = &line.ctor {
+                                    // Line owner is not in final_edits yet -> create it
+                                    let mut line_ctor = line_ctor.clone();
+                                    if line.start == segment_id {
+                                        line_ctor.start = ctor.position;
+                                    } else {
+                                        line_ctor.end = ctor.position;
+                                    }
+                                    final_edits.insert(owner_id, SegmentCtor::Line(line_ctor));
+                                } else {
+                                    // This should never run..
+                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                        "Internal: Line does not have line ctor, but found {}",
+                                        line.ctor.human_friendly_kind_with_article()
+                                    ))));
+                                }
+                                continue;
+                            }
+                            Segment::Arc(arc)
+                                if arc.start == segment_id || arc.end == segment_id || arc.center == segment_id =>
+                            {
+                                if let Some(existing) = final_edits.get_mut(&owner_id) {
+                                    let SegmentCtor::Arc(arc_ctor) = existing else {
+                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                            "Internal: Expected arc ctor for owner, but found {}",
+                                            existing.human_friendly_kind_with_article()
+                                        ))));
+                                    };
+                                    if arc.start == segment_id {
+                                        arc_ctor.start = ctor.position;
+                                    } else if arc.end == segment_id {
+                                        arc_ctor.end = ctor.position;
+                                    } else {
+                                        arc_ctor.center = ctor.position;
+                                    }
+                                } else if let SegmentCtor::Arc(arc_ctor) = &arc.ctor {
+                                    let mut arc_ctor = arc_ctor.clone();
+                                    if arc.start == segment_id {
+                                        arc_ctor.start = ctor.position;
+                                    } else if arc.end == segment_id {
+                                        arc_ctor.end = ctor.position;
+                                    } else {
+                                        arc_ctor.center = ctor.position;
+                                    }
+                                    final_edits.insert(owner_id, SegmentCtor::Arc(arc_ctor));
+                                } else {
+                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                        "Internal: Arc does not have arc ctor, but found {}",
+                                        arc.ctor.human_friendly_kind_with_article()
+                                    ))));
+                                }
+                                continue;
+                            }
+                            Segment::Circle(circle) if circle.start == segment_id || circle.center == segment_id => {
+                                if let Some(existing) = final_edits.get_mut(&owner_id) {
+                                    let SegmentCtor::Circle(circle_ctor) = existing else {
+                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                            "Internal: Expected circle ctor for owner, but found {}",
+                                            existing.human_friendly_kind_with_article()
+                                        ))));
+                                    };
+                                    if circle.start == segment_id {
+                                        circle_ctor.start = ctor.position;
+                                    } else {
+                                        circle_ctor.center = ctor.position;
+                                    }
+                                } else if let SegmentCtor::Circle(circle_ctor) = &circle.ctor {
+                                    let mut circle_ctor = circle_ctor.clone();
+                                    if circle.start == segment_id {
+                                        circle_ctor.start = ctor.position;
+                                    } else {
+                                        circle_ctor.center = ctor.position;
+                                    }
+                                    final_edits.insert(owner_id, SegmentCtor::Circle(circle_ctor));
+                                } else {
+                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                        "Internal: Circle does not have circle ctor, but found {}",
+                                        circle.ctor.human_friendly_kind_with_article()
+                                    ))));
+                                }
+                                continue;
+                            }
+                            Segment::ControlPointSpline(spline) if spline.controls.contains(&segment_id) => {
+                                let Some(control_index) =
+                                    spline.controls.iter().position(|control_id| *control_id == segment_id)
+                                else {
+                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                        "Internal: Point is not part of owner's controlPointSpline segment: point={segment_id:?}, spline={owner_id:?}"
+                                    ))));
+                                };
+                                if let Some(existing) = final_edits.get_mut(&owner_id) {
+                                    let SegmentCtor::ControlPointSpline(spline_ctor) = existing else {
+                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                            "Internal: Expected controlPointSpline ctor for owner, but found {}",
+                                            existing.human_friendly_kind_with_article()
+                                        ))));
+                                    };
+                                    spline_ctor.points[control_index] = ctor.position;
+                                } else if let SegmentCtor::ControlPointSpline(spline_ctor) = &spline.ctor {
+                                    let mut spline_ctor = spline_ctor.clone();
+                                    spline_ctor.points[control_index] = ctor.position;
+                                    final_edits.insert(owner_id, SegmentCtor::ControlPointSpline(spline_ctor));
+                                } else {
+                                    return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
+                                        "Internal: Control point spline does not have controlPointSpline ctor, but found {}",
+                                        spline.ctor.human_friendly_kind_with_article()
+                                    ))));
+                                }
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
+
+                    // No owner, it's an individual point
+                    final_edits.insert(segment_id, SegmentCtor::Point(ctor));
+                }
+                SegmentCtor::Line(ctor) => {
+                    final_edits.insert(segment_id, SegmentCtor::Line(ctor));
+                }
+                SegmentCtor::Arc(ctor) => {
+                    final_edits.insert(segment_id, SegmentCtor::Arc(ctor));
+                }
+                SegmentCtor::Circle(ctor) => {
+                    final_edits.insert(segment_id, SegmentCtor::Circle(ctor));
+                }
+                SegmentCtor::ControlPointSpline(ctor) => {
+                    final_edits.insert(segment_id, SegmentCtor::ControlPointSpline(ctor));
+                }
+            }
+        }
+
+        for (segment_id, ctor) in final_edits {
+            match ctor {
+                SegmentCtor::Point(ctor) => self
+                    .edit_point(&mut new_ast, sketch, segment_id, ctor)
+                    .map_err(KclErrorWithOutputs::no_outputs)?,
+                SegmentCtor::Line(ctor) => self
+                    .edit_line(&mut new_ast, sketch, segment_id, ctor)
+                    .map_err(KclErrorWithOutputs::no_outputs)?,
+                SegmentCtor::Arc(ctor) => self
+                    .edit_arc(&mut new_ast, sketch, segment_id, ctor)
+                    .map_err(KclErrorWithOutputs::no_outputs)?,
+                SegmentCtor::Circle(ctor) => self
+                    .edit_circle(&mut new_ast, sketch, segment_id, ctor)
+                    .map_err(KclErrorWithOutputs::no_outputs)?,
+                SegmentCtor::ControlPointSpline(ctor) => self
+                    .edit_control_point_spline(&mut new_ast, sketch, segment_id, ctor)
+                    .map_err(KclErrorWithOutputs::no_outputs)?,
+            }
+        }
+        for edit in constraint_label_edits {
+            self.mutate_constraint_label_position(&mut new_ast, edit.constraint_id, edit.label_position)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
+        Ok((new_ast, invalidates_ids))
     }
 
     fn commit_var_solutions_to_program(&mut self, outcome: &ExecOutcome, operation: &str) -> ExecResult<SourceDelta> {
@@ -5364,6 +5820,17 @@ impl FrontendState {
         let Some(prepared) = cache.prepared_drag().await.filter(|prepared| prepared.sketch == sketch) else {
             return Ok(None);
         };
+        self.preview_constraint_label_from_outcome(sketch, constraint_id, position, prepared.outcome.clone())
+    }
+
+    /// Preview a label move using the last accepted execution outcome.
+    pub fn preview_constraint_label_from_outcome(
+        &self,
+        sketch: ObjectId,
+        constraint_id: ObjectId,
+        position: Point2d<Number>,
+        outcome: ExecOutcome,
+    ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
         if self.scene_graph.sketch_mode != Some(sketch) {
             return Ok(None);
         }
@@ -5392,7 +5859,7 @@ impl FrontendState {
             SourceDelta {
                 text: source_from_ast(&ast),
             },
-            SceneGraphDelta::new(graph, Vec::new(), false, prepared.outcome.clone()),
+            SceneGraphDelta::new(graph, Vec::new(), false, outcome),
         )))
     }
 
@@ -5464,6 +5931,141 @@ fn expect_single_node_ref(object: &Object) -> Result<AstNodeRef, KclError> {
                 node_path: range.1.clone(),
             })
         }
+    }
+}
+
+/// Execute an edited sketch against the retained bindings from the last run.
+impl ExecutorContext {
+    pub async fn run_cached_sketch_edit(
+        &self,
+        baseline: &Program,
+        edited_source: &str,
+        sketch_id: usize,
+    ) -> ExecResult<(Program, ExecOutcome)> {
+        let sketch = ObjectId(sketch_id);
+        let err = |message: &str| KclErrorWithOutputs::no_outputs(KclError::refactor(message.to_owned()));
+        if !self.is_mock() {
+            return Err(err("Cached sketch edits require a mock executor."));
+        }
+        let memory = self
+            .cache
+            .read_old_memory()
+            .await
+            .ok_or_else(|| err("No retained sketch execution."))?;
+        let object = memory
+            .scene_objects
+            .get(sketch.0)
+            .filter(|object| object.id == sketch && matches!(object.kind, ObjectKind::Sketch(_)))
+            .ok_or_else(|| err("The retained execution has no such sketch."))?;
+        let sketch_ref = expect_single_node_ref(object).map_err(KclErrorWithOutputs::no_outputs)?;
+        if sketch_ref.range.module_id() != crate::modules::ModuleId::default() {
+            return Err(err("Cached sketch edits require a sketch in the entrypoint."));
+        }
+
+        let edited = Program::parse_no_errs(edited_source).map_err(KclErrorWithOutputs::no_outputs)?;
+        let mut execution_program = edited.clone();
+        let mut original_ast = baseline.ast.clone();
+        let source = &baseline.original_file_contents;
+        let original = mark_cached_sketch(&mut original_ast, source, sketch_ref.range.start(), None)
+            .ok_or_else(|| err("Could not locate the sketch in the retained source."))?;
+        let updated = mark_cached_sketch(
+            &mut execution_program.ast,
+            edited_source,
+            sketch_ref.range.start(),
+            None,
+        )
+        .ok_or_else(|| err("Could not locate the sketch in the edited source."))?;
+        if source.get(..original.start) != edited_source.get(..updated.start)
+            || source.get(original.end..) != edited_source.get(updated.end..)
+        {
+            return Err(err(
+                "Source outside the sketch body changed. Execute the project again.",
+            ));
+        }
+
+        // A rejected edit must leave the previous execution usable.
+        let cache = crate::Cache::default();
+        cache.write_old_memory(memory).await;
+        let mock = self.clone().with_cache(cache);
+        let outcome = mock
+            .run_mock(&execution_program, &MockConfig::new_sketch_mode(sketch))
+            .await?;
+        if !outcome.issues.iter().any(|issue| issue.is_err())
+            && let Some(memory) = mock.cache.read_old_memory().await
+        {
+            self.cache.write_old_memory(memory).await;
+        }
+        Ok((edited, outcome))
+    }
+}
+
+fn mark_cached_sketch(
+    ast: &mut ast::Node<ast::Program>,
+    source: &str,
+    start: usize,
+    path: Option<&ast::NodePath>,
+) -> Option<std::ops::Range<usize>> {
+    struct MarkSketch<'a> {
+        source: &'a str,
+        start: usize,
+        path: Option<&'a ast::NodePath>,
+    }
+
+    impl Visitor for MarkSketch<'_> {
+        type Break = std::ops::Range<usize>;
+        type Continue = ();
+
+        fn visit(&mut self, node: NodeMut<'_>) -> TraversalReturn<Self::Break, Self::Continue> {
+            if let NodeMut::SketchBlock(sketch) = node
+                && self.path.map_or_else(
+                    || sketch.start == self.start,
+                    |path| sketch.node_path.as_ref() == Some(path),
+                )
+            {
+                // Block spans can start on either side of the opening brace.
+                // Find the matching delimiters so an empty and a nonempty
+                // revision keep the same bytes outside the sketch body.
+                use crate::parsing::token::TokenType;
+                use crate::parsing::token::lex;
+                if let Some(source) = self.source.get(sketch.start..sketch.end)
+                    && let Ok(tokens) = lex(source, sketch.module_id)
+                {
+                    let mut braces = tokens
+                        .into_iter()
+                        .rev()
+                        .filter(|token| token.token_type == TokenType::Brace);
+                    if let Some(close) = braces
+                        .next()
+                        .filter(|token| source.as_bytes().get(token.start) == Some(&b'}'))
+                    {
+                        let mut depth = 1;
+                        for token in braces {
+                            match source.as_bytes().get(token.start) {
+                                Some(b'}') => depth += 1,
+                                Some(b'{') => {
+                                    depth -= 1;
+                                    if depth == 0 {
+                                        sketch.is_being_edited = true;
+                                        return TraversalReturn::new_break(
+                                            (sketch.start + token.end)..(sketch.start + close.start),
+                                        );
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+            TraversalReturn::new_continue(())
+        }
+
+        fn finish(&mut self, _node: NodeMut<'_>) {}
+    }
+
+    match dfs_mut(ast, &mut MarkSketch { source, start, path }) {
+        ControlFlow::Break(range) => Some(range),
+        ControlFlow::Continue(_) => None,
     }
 }
 
@@ -6219,6 +6821,12 @@ enum AstMutateCommand {
     EditPoint {
         at: ast::Expr,
     },
+    EditPreparedDragPoint {
+        argument: &'static str,
+        point_index: Option<usize>,
+        values: [Option<Number>; 2],
+        default_length_unit: UnitLength,
+    },
     EditLine {
         start: ast::Expr,
         end: ast::Expr,
@@ -6624,6 +7232,53 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                         // Remove construction kwarg if it exists
                         call.arguments
                             .retain(|arg| arg.label.as_ref().map(|id| id.name.as_str()) != Some(CONSTRUCTION_PARAM));
+                    }
+                }
+                return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
+            }
+        }
+        AstMutateCommand::EditPreparedDragPoint {
+            argument,
+            point_index,
+            values,
+            default_length_unit,
+        } => {
+            if let NodeMut::CallExpressionKw(call) = node {
+                if let Some(arg) = call
+                    .arguments
+                    .iter_mut()
+                    .find(|arg| arg.label.as_ref().map(|label| label.name.as_str()) == Some(*argument))
+                    && let ast::Expr::ArrayExpression(array) = &mut arg.arg
+                {
+                    let point = if let Some(index) = point_index {
+                        let Some(ast::Expr::ArrayExpression(point)) = array.elements.get_mut(*index) else {
+                            return TraversalReturn::new_break(Err(KclError::refactor(
+                                "Could not locate the spline control point in source.".to_owned(),
+                            )));
+                        };
+                        point
+                    } else {
+                        array
+                    };
+                    for (coordinate, value) in point.elements.iter_mut().zip(values) {
+                        if let (ast::Expr::SketchVar(var), Some(value)) = (coordinate, value) {
+                            let value = match var.initial.as_ref() {
+                                Some(initial) => {
+                                    if !var_solution_needs_commit(initial, *value, *default_length_unit) {
+                                        continue;
+                                    }
+                                    preserve_var_solution_literal_style(initial, *value, *default_length_unit)
+                                }
+                                None => *value,
+                            };
+                            let literal = match to_source_number(value) {
+                                Ok(literal) => literal,
+                                Err(err) => {
+                                    return TraversalReturn::new_break(Err(KclError::refactor(err.to_string())));
+                                }
+                            };
+                            var.initial = Some(BoxNode::new(ast::Node::no_src(literal)));
+                        }
                     }
                 }
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
@@ -9696,6 +10351,302 @@ sketch(on = XY) {
         assert_eq!(mock_source.text, preview_source.text);
 
         mock_ctx.close().await;
+    }
+
+    #[tokio::test]
+    async fn test_prepared_endpoint_preview_matches_interpreted_sketch() {
+        #[derive(Debug, Default)]
+        struct Capture(std::sync::Mutex<Option<crate::SketchSolveInput>>);
+
+        impl crate::ExecutionCallbacks for Capture {
+            fn wants_sketch_solve_input(&self, _: ObjectId) -> bool {
+                true
+            }
+
+            fn on_sketch_solve_input(&self, _: ObjectId, input: &crate::SketchSolveInput) {
+                *self.0.lock().unwrap() = Some(input.clone());
+            }
+        }
+
+        let source = r#"@settings(kclVersion = "3.0", experimentalFeatures = allow)
+first    = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 4mm, var 0mm])
+  horizontal(line1)
+}
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let mut frontend = FrontendState::new();
+        let capture = std::sync::Arc::new(Capture::default());
+        let mut ctx = ExecutorContext::new_mock(None).await;
+        ctx.execution_callbacks = Some(capture.clone());
+        seed_frontend_with_mock(&mut frontend, &ctx, &program).await;
+        let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap().id;
+        let endpoint = frontend
+            .scene_graph
+            .objects
+            .iter()
+            .find_map(|object| {
+                if let ObjectKind::Segment {
+                    segment: Segment::Line(line),
+                } = &object.kind
+                {
+                    Some(line.end)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        ctx.execution_callbacks = None;
+
+        let input = capture.0.lock().unwrap().take().unwrap();
+        let prepared = crate::SketchSolveInput::decode(&input.encode().unwrap()).unwrap();
+        let (_, coordinate_ids) = prepared
+            .point_variables()
+            .iter()
+            .find(|(id, _)| *id == endpoint)
+            .unwrap();
+        let [Some(x), Some(y)] = *coordinate_ids else {
+            panic!("Expected the endpoint to be backed by two solver variables.");
+        };
+        let edit = ExistingSegmentCtor {
+            id: endpoint,
+            ctor: SegmentCtor::Point(PointCtor {
+                position: point_expr_mm(10.0, 3.0),
+            }),
+        };
+        let draft = frontend
+            .draft_prepared_drag_source(
+                sketch,
+                IndexMap::from([(
+                    endpoint,
+                    [
+                        Some((10.0, UnitLength::Millimeters).into()),
+                        Some((3.0, UnitLength::Millimeters).into()),
+                    ],
+                )]),
+                Vec::new(),
+            )
+            .unwrap();
+        assert!(draft.text.contains("first    = sketch(on = XY) {"));
+        assert!(draft.text.contains("end = [var 10mm, var 3mm]"));
+        assert_eq!(frontend.program.original_file_contents, source);
+        let targets = [(x, 10.0), (y, 3.0)];
+        let preview = prepared.solve_preview(&targets, &targets, &[]).unwrap();
+        let solved = |id| preview.iter().find(|(variable, _)| *variable == id).unwrap().1;
+
+        frontend
+            .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        let gesture = frontend.prepare_point_drag(&ctx, sketch).await.unwrap().unwrap();
+        let (draft, local_preview) = frontend
+            .preview_remote_point_drag(&gesture, vec![edit.clone()], &[endpoint], &[])
+            .unwrap()
+            .unwrap();
+        assert!(draft.text.contains("end = [var 10mm, var 3mm]"));
+        assert_eq!(frontend.program.original_file_contents, source);
+        let saved_source = std::mem::take(&mut frontend.program.original_file_contents);
+        let browser_draft = frontend
+            .draft_prepared_drag_source(
+                sketch,
+                IndexMap::from([(
+                    endpoint,
+                    [
+                        Some((10.0, UnitLength::Millimeters).into()),
+                        Some((3.0, UnitLength::Millimeters).into()),
+                    ],
+                )]),
+                Vec::new(),
+            )
+            .unwrap();
+        assert!(browser_draft.text.contains("end = [var 10mm, var 3mm]"));
+        frontend.program.original_file_contents = saved_source;
+        let (committed_source, _) = frontend
+            .draft_point_drag_commit(&gesture, vec![edit.clone()], &[endpoint], &[], Vec::new())
+            .unwrap()
+            .unwrap();
+        let cache = crate::Cache::default();
+        cache.write_old_memory(ctx.cache.read_old_memory().await.unwrap()).await;
+        let isolated = ctx.clone().with_cache(cache);
+        let (_, engine_commit) = isolated
+            .run_cached_sketch_edit(&program, &committed_source.text, sketch.0)
+            .await
+            .unwrap();
+        let mut engine_graph = local_preview.new_graph.clone();
+        engine_graph.objects = engine_commit.scene_objects;
+        for (point, _) in gesture.input.point_variables() {
+            assert_point_position_close(
+                point_position(&local_preview.new_graph, *point),
+                point_position(&engine_graph, *point),
+            );
+        }
+        let (_, edited) = frontend
+            .edit_segments(&ctx, Version(0), sketch, vec![edit])
+            .await
+            .unwrap();
+        assert_point_position_close(
+            point_position(&local_preview.new_graph, endpoint),
+            point_position(&edited.new_graph, endpoint),
+        );
+        assert_point_position_close(
+            point_position(&edited.new_graph, endpoint),
+            point_number_mm(solved(x), solved(y)),
+        );
+    }
+
+    #[tokio::test]
+    async fn test_prepared_spline_body_preview_preserves_fixed_coordinates() {
+        let source = r#"@settings(kclVersion = "3.0", experimentalFeatures = allow)
+originX = 0mm
+s = sketch(on = XY) {
+  curve = controlPointSpline(points = [[originX, var 0mm], [var 10mm, var 20mm], [var 20mm, var 0mm]])
+}
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let mut frontend = FrontendState::new();
+        let ctx = ExecutorContext::new_mock(None).await;
+        seed_frontend_with_mock(&mut frontend, &ctx, &program).await;
+        let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap().id;
+        frontend
+            .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        let (spline, controls) = frontend
+            .scene_graph
+            .objects
+            .iter()
+            .find_map(|object| match &object.kind {
+                ObjectKind::Segment {
+                    segment: Segment::ControlPointSpline(spline),
+                } => Some((object.id, spline.controls.clone())),
+                _ => None,
+            })
+            .unwrap();
+        let prepared = frontend.prepare_point_drag(&ctx, sketch).await.unwrap().unwrap();
+        let edit = ExistingSegmentCtor {
+            id: spline,
+            ctor: SegmentCtor::ControlPointSpline(ControlPointSplineCtor {
+                points: vec![
+                    point_expr_mm(4.0, 7.0),
+                    point_expr_mm(14.0, 27.0),
+                    point_expr_mm(24.0, 7.0),
+                ],
+                construction: None,
+            }),
+        };
+
+        let (draft, preview) = frontend
+            .draft_point_drag_commit(&prepared, vec![edit], &[spline], &[], Vec::new())
+            .unwrap()
+            .unwrap();
+        assert!(draft.text.contains("[originX, var 7mm]"));
+        assert_eq!(frontend.program.original_file_contents, source);
+        let (_, committed) = ctx
+            .run_cached_sketch_edit(&program, &draft.text, sketch.0)
+            .await
+            .unwrap();
+        let committed = SceneGraph {
+            objects: committed.scene_objects,
+            ..preview.new_graph.clone()
+        };
+        for (id, (x, y)) in controls.into_iter().zip([(0.0, 7.0), (14.0, 27.0), (24.0, 7.0)]) {
+            let position = point_position(&preview.new_graph, id);
+            assert_point_position_close(position.clone(), point_number_mm(x, y));
+            assert_point_position_close(position, point_position(&committed, id));
+        }
+    }
+
+    #[tokio::test]
+    async fn test_cached_sketch_edit_can_fill_and_clear_an_empty_sketch() {
+        let source = r#"@settings(kclVersion = 3.0)
+plane = XY
+profile = sketch(on = plane) {}
+tail = 1
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let initial = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        let mut frontend = FrontendState::new();
+        frontend.scene_graph.objects = initial.scene_objects;
+        let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap().id;
+        let edited = source.replace(
+            "{}",
+            "{
+  // A brace in a comment: }
+  line(start = [var 0mm, var 0mm], end = [var 5mm, var 2mm])
+}",
+        );
+        let reflowed = edited.replace("tail = 1", "tail    = 1");
+        assert_eq!(
+            frontend
+                .preserve_remote_sketch_source(sketch, source, &reflowed)
+                .unwrap(),
+            edited
+        );
+        let (revision, outcome) = ctx.run_cached_sketch_edit(&program, &edited, sketch.0).await.unwrap();
+        assert!(outcome.scene_objects.iter().any(|obj| matches!(
+            obj.kind,
+            ObjectKind::Segment {
+                segment: Segment::Line(_)
+            }
+        )));
+        let (_, outcome) = ctx.run_cached_sketch_edit(&revision, source, sketch.0).await.unwrap();
+        assert!(
+            outcome
+                .scene_objects
+                .iter()
+                .all(|obj| !matches!(obj.kind, ObjectKind::Segment { .. }))
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cached_sketch_edit_checks_the_baseline_and_reuses_outer_values() {
+        let source = r#"@settings(kclVersion = "3.0", experimentalFeatures = allow)
+width = 10mm
+first = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 4mm, var 0mm])
+  horizontal(line1)
+  distance([line1.start, line1.end]) == width
+}
+widthAfterSketch = 50mm
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let initial = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        let sketch = initial
+            .scene_objects
+            .iter()
+            .find(|object| matches!(object.kind, ObjectKind::Sketch(_)))
+            .unwrap()
+            .id
+            .0;
+        let edited = source.replace("var 4mm", "var 8mm");
+        let error = ctx
+            .run_cached_sketch_edit(&program, &edited.replace("width = 10mm", "width = 15mm"), sketch)
+            .await
+            .unwrap_err();
+        assert!(error.error.message().contains("Source outside the sketch body changed"));
+        let (revision, outcome) = ctx.run_cached_sketch_edit(&program, &edited, sketch).await.unwrap();
+        assert_eq!(revision.original_file_contents, edited);
+        assert!(
+            outcome.issues.iter().all(|issue| !issue.is_err()),
+            "{:?}",
+            outcome.issues
+        );
+        assert!(!outcome.var_solutions.is_empty());
+        let changed_again = edited.replace(
+            "  horizontal(line1)",
+            "  horizontal(line1)\n  coincident([line1.start, ORIGIN])",
+        );
+        let (_, outcome) = ctx
+            .run_cached_sketch_edit(&revision, &changed_again, sketch)
+            .await
+            .unwrap();
+        assert!(
+            outcome.issues.iter().all(|issue| !issue.is_err()),
+            "{:?}",
+            outcome.issues
+        );
     }
 
     // Simulation tests cannot preview edits, commit them, or restore

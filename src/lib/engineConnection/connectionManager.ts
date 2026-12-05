@@ -1330,6 +1330,25 @@ export class ConnectionManager extends EventTarget {
 
       const pending = this.pendingCommands[message.request_id]
       if (
+        pending?.command.type === 'exec_kcl_project' ||
+        pending?.command.type === 'exec_kcl_sketch'
+      ) {
+        // The WASM caller decodes the execution result, including KCL diagnostics.
+        // It is not a modeling-command response and has no artifact callbacks.
+        delete this.pendingCommands[message.request_id]
+        if (
+          message.success &&
+          'resp' in message &&
+          String(message.resp.type) === 'exec_kcl_project'
+        ) {
+          pending.resolve([message])
+        } else {
+          pending.reject([message])
+        }
+        return
+      }
+
+      if (
         message.success &&
         pending?.isSceneCommand !== false &&
         isModelingResponse(message) &&
@@ -1930,7 +1949,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     const range: SourceRange = JSON.parse(rangeStr)
-    const command: EngineCommand = JSON.parse(commandStr)
+    const command: PendingMessage['command'] = JSON.parse(commandStr)
     const idToRangeMap: { [key: string]: SourceRange } =
       JSON.parse(idToRangeStr)
 
@@ -1977,7 +1996,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     const range: SourceRange = JSON.parse(rangeStr)
-    const command: EngineCommand = JSON.parse(commandStr)
+    const command: PendingMessage['command'] = JSON.parse(commandStr)
     const idToRangeMap: { [key: string]: SourceRange } =
       JSON.parse(idToRangeStr)
     // Current execution is stale, going to interrupt, a new execution will trigger

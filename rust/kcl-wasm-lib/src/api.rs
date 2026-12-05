@@ -186,6 +186,12 @@ impl Context {
 
         let program: Program =
             serde_json::from_str(program_ast_json).map_err(|e| format!("Could not deserialize KCL AST: {e}"))?;
+        let program = if self.is_remote_project_execution() {
+            Program::parse_no_errs(&program.recast())
+                .map_err(|error| js_value_from_serde(&KclErrorWithOutputs::no_outputs(error)))?
+        } else {
+            program
+        };
         let program = program.fill_node_paths();
 
         let (mut guard, ctx) = self
@@ -219,7 +225,7 @@ impl Context {
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -307,15 +313,29 @@ impl Context {
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize sketch ObjectId: {e}"))?;
 
+        let remote = self.is_remote_project_execution();
+        let mode = if remote {
+            ExecutionMode::Engine
+        } else {
+            ExecutionMode::Mock
+        };
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
-        let scene_graph_delta = guard
-            .edit_sketch(&ctx, project, file, version, sketch)
-            .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let scene_graph_delta = if remote {
+            let (program, outcome) = self
+                .run_remote_sketch(&ctx, sketch.0, guard.program_source())
+                .await
+                .map_err(|error| js_value_from_serde(&error))?;
+            guard.accept_remote_sketch_entry(sketch, program, outcome)
+        } else {
+            guard
+                .edit_sketch(&ctx, project, file, version, sketch)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        };
         let checkpoint_id = guard
             .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
             .await
@@ -403,7 +423,7 @@ impl Context {
             serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -411,6 +431,13 @@ impl Context {
             .add_segment(&ctx, version, sketch, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -468,7 +495,7 @@ impl Context {
                 .map_err(|e| format!("Could not deserialize constraint label edits: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -478,7 +505,7 @@ impl Context {
             constraint_label_edits,
             commit_solved_initial_guesses: commit_solver_results,
         };
-        let (source_delta, scene_graph_delta) = if commit_drag_pose {
+        let (source_delta, scene_graph_delta) = if commit_drag_pose && !self.is_remote_project_execution() {
             guard.commit_point_drag(&ctx, sketch, segments, options).await
         } else {
             guard
@@ -486,6 +513,13 @@ impl Context {
                 .await
         }
         .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -529,7 +563,7 @@ impl Context {
             serde_json::from_str(segment_ids_json).map_err(|e| format!("Could not deserialize Segment IDs: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -537,6 +571,13 @@ impl Context {
             .delete_objects(&ctx, version, sketch, constraint_ids, segment_ids)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -577,7 +618,7 @@ impl Context {
             serde_json::from_str(constraint_json).map_err(|e| format!("Could not deserialize ConstraintCtor: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -585,6 +626,13 @@ impl Context {
             .add_constraint(&ctx, version, sketch, constraint)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -626,7 +674,7 @@ impl Context {
             serde_json::from_str(constraint_id_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -634,6 +682,13 @@ impl Context {
             .edit_constraint_value(&ctx, version, sketch, constraint_id, value_expression.to_string())
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -685,8 +740,13 @@ impl Context {
             return Err("edit_angle_constraint requires an Angle constraint".into());
         };
 
+        let mode = if create_checkpoint {
+            ExecutionMode::Sketch
+        } else {
+            ExecutionMode::Mock
+        };
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -703,6 +763,13 @@ impl Context {
             )
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -759,8 +826,13 @@ impl Context {
             return Err("edit_distance_constraint requires a distance constraint".into());
         }
 
+        let mode = if create_checkpoint {
+            ExecutionMode::Sketch
+        } else {
+            ExecutionMode::Mock
+        };
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -777,6 +849,13 @@ impl Context {
             )
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -828,8 +907,13 @@ impl Context {
         let anchor_segment_ids: Vec<kcl_api::ObjectId> = serde_json::from_str(anchor_segment_ids_json)
             .map_err(|e| format!("Could not deserialize anchor segment ids: {e}"))?;
 
+        let mode = if create_checkpoint {
+            ExecutionMode::Sketch
+        } else {
+            ExecutionMode::Mock
+        };
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -847,6 +931,13 @@ impl Context {
             )
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -892,7 +983,7 @@ impl Context {
         }
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -967,6 +1058,13 @@ impl Context {
             (source_delta, scene_graph_delta)
         };
 
+        let (source_delta, scene_graph_delta) = if operations_performed {
+            self.reconcile_committed_sketch(&mut guard, &ctx, actual_sketch_id, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if operations_performed {
             Some(
                 guard
@@ -1015,7 +1113,7 @@ impl Context {
             serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
 
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, ExecutionMode::Sketch)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -1023,6 +1121,13 @@ impl Context {
             .chain_segment(&ctx, version, sketch, previous_segment_end_point_id, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let (source_delta, scene_graph_delta) = if create_checkpoint {
+            self.reconcile_committed_sketch(&mut guard, &ctx, sketch, source_delta, scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?
+        } else {
+            (source_delta, scene_graph_delta)
+        };
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -1044,18 +1149,35 @@ impl Context {
     }
 
     #[wasm_bindgen]
-    pub async fn restore_sketch_checkpoint(&self, checkpoint_id_json: &str) -> Result<JsValue, JsValue> {
+    pub async fn restore_sketch_checkpoint(
+        &self,
+        checkpoint_id_json: &str,
+        settings: Option<String>,
+    ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
         let checkpoint_id: kcl_lib::front::SketchCheckpointId = serde_json::from_str(checkpoint_id_json)
             .map_err(|e| format!("Could not deserialize checkpoint id: {e}"))?;
 
-        let frontend = Arc::clone(&self.frontend);
-        let mut guard = frontend.write().await;
-        let result = guard
+        let mode = if self.is_remote_project_execution() {
+            ExecutionMode::Engine
+        } else {
+            ExecutionMode::Mock
+        };
+        let (mut guard, ctx) = self
+            .executor_for_operation(settings.as_deref().unwrap_or("{}"), None, mode)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let mut result = guard
             .restore_sketch_checkpoint(&self.cache, checkpoint_id)
             .await
             .map_err(|e: Error| js_value_from_serde(&e))?;
+        if let Some(sketch) = result.scene_graph_delta.new_graph.sketch_mode {
+            (result.source_delta, result.scene_graph_delta) = self
+                .reconcile_sketch_checkpoint(&mut guard, &ctx, sketch, result.source_delta, result.scene_graph_delta)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?;
+        }
 
         Ok(JsValue::from_serde(&result)
             .map_err(|e| format!("Could not serialize sketch checkpoint restore result. {TRUE_BUG} Details: {e}"))?)

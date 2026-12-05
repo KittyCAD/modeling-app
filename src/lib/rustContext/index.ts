@@ -43,7 +43,10 @@ import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import { defaultPlaneStrToKey } from '@src/lib/planes'
-import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import {
+  executeKclOnEngine,
+  jsAppSettings,
+} from '@src/lib/settings/settingsUtils'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { err, reportRejection } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
@@ -359,12 +362,17 @@ class RustContext {
     )
   }
 
+  get usesEngineKclExecution() {
+    return this.#ctxInstance?.usesEngineExecution?.() ?? false
+  }
+
   /** Execute a program. */
   async execute(
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    callbacks?: ExecCallbacks
+    callbacks?: ExecCallbacks,
+    source?: string
   ): Promise<ExecState> {
     return await this.withContext(async (instance) => {
       const planeOwner = this.#capturePlaneOwner(instance)
@@ -376,7 +384,10 @@ class RustContext {
         const result: SceneGraphDelta = await executionContext.execute(
           JSON.stringify(node),
           path,
-          JSON.stringify(settings)
+          JSON.stringify(settings),
+          this.engineCommandManager.geometryOnly &&
+            executeKclOnEngine(settings),
+          source
         )
         const outcome = execStateFromRust(result.exec_outcome)
 
@@ -614,7 +625,11 @@ class RustContext {
     )
       return
 
-    this.#planePublicationReceipt = { owner, generation, planes: { ...planes } }
+    this.#planePublicationReceipt = {
+      owner,
+      generation,
+      planes: { ...planes },
+    }
     this.planesCreated.dispatch()
   }
 
@@ -926,6 +941,68 @@ class RustContext {
           JSON.stringify(position)
         )
       return preview && { kclSource: preview[0], sceneGraphDelta: preview[1] }
+    })
+  }
+
+  /** Preview endpoint edits with the solver prepared for this gesture. */
+  async previewPreparedPointDrag(
+    gestureId: string,
+    sketch: ApiObjectId,
+    segments: ExistingSegmentCtor[],
+    anchorIds: ApiObjectId[],
+    settings: DeepPartial<Configuration>,
+    bodyAnchors?: SegmentDragAnchor[]
+  ): Promise<{
+    kclSource: SourceDelta
+    sceneGraphDelta: SceneGraphDelta
+  } | null> {
+    return await this.withContext(async (instance) => {
+      if (typeof instance.previewPreparedPointDrag !== 'function') return null
+      const result: [SourceDelta, SceneGraphDelta] | null =
+        await instance.previewPreparedPointDrag(
+          gestureId,
+          sketch,
+          JSON.stringify(segments),
+          JSON.stringify(anchorIds),
+          JSON.stringify(settings),
+          bodyAnchors && JSON.stringify(bodyAnchors)
+        )
+      return result && { kclSource: result[0], sceneGraphDelta: result[1] }
+    })
+  }
+
+  /** Commit an eligible prepared drag using the engine's retained sketch. */
+  async commitPreparedPointDragOnEngine(
+    gestureId: string,
+    sketch: ApiObjectId,
+    segments: ExistingSegmentCtor[],
+    anchorIds: ApiObjectId[],
+    settings: DeepPartial<Configuration>,
+    bodyAnchors?: SegmentDragAnchor[],
+    labelEdits?: ConstraintLabelPositionEdit[]
+  ): Promise<SketchMutationResult | null> {
+    return await this.withContext(async (instance) => {
+      const result: {
+        sourceDelta: SourceDelta
+        sceneGraphDelta: SceneGraphDelta
+        checkpointId?: number | null
+      } | null = await instance.commitPreparedPointDragOnEngine(
+        gestureId,
+        sketch,
+        JSON.stringify(segments),
+        JSON.stringify(anchorIds),
+        JSON.stringify(settings),
+        bodyAnchors && JSON.stringify(bodyAnchors),
+        labelEdits && JSON.stringify(labelEdits)
+      )
+      if (!result) return null
+      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+      if (checkpointId instanceof Error) return Promise.reject(checkpointId)
+      return {
+        kclSource: result.sourceDelta,
+        sceneGraphDelta: result.sceneGraphDelta,
+        checkpointId,
+      }
     })
   }
 
@@ -1286,7 +1363,8 @@ class RustContext {
           sourceDelta: SourceDelta
           sceneGraphDelta: SceneGraphDelta
         } = await instance.restore_sketch_checkpoint(
-          JSON.stringify(checkpointId)
+          JSON.stringify(checkpointId),
+          JSON.stringify(jsAppSettings(this.settingsActor))
         )
         return {
           kclSource: result.sourceDelta,

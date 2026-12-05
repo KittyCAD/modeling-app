@@ -5,6 +5,7 @@ vi.mock('@src/lib/clientErrors', async (importOriginal) => {
   return { ...actual, reportClientError }
 })
 
+import { decode as msgpackDecode } from '@msgpack/msgpack'
 import type { ModelingCmdReq } from '@kittycad/lib'
 import type * as ClientErrorsModule from '@src/lib/clientErrors'
 import type {
@@ -1157,6 +1158,44 @@ describe('ConnectionManager', () => {
       })
     )
     await expect(result).resolves.toBeInstanceOf(Uint8Array)
+  })
+
+  it('returns sketch execution diagnostics to WASM on the existing connection', async () => {
+    const manager = createConnectionManager()
+    const send = vi.fn()
+    addConnectedState(manager).send = send
+    const id = '00000000-0000-4000-8000-000000000015'
+    const request = {
+      type: 'exec_kcl_sketch',
+      request_id: id,
+      params: { base_request_id: 'baseline', sketch_id: 2, source: 'sketch' },
+    }
+    const result = manager.sendModelingCommandFromWasm(
+      id,
+      '[0,0,0]',
+      JSON.stringify(request),
+      '{}'
+    )
+    expect(send).toHaveBeenCalledWith(request)
+
+    const response = {
+      success: true,
+      request_id: id,
+      resp: {
+        type: 'exec_kcl_project',
+        data: { result: { Err: { error: 'stale revision' } } },
+      },
+    }
+    const sendResponse = vi.fn()
+    manager.createMessageHandler({ sendResponse })(
+      new MessageEvent('message', { data: JSON.stringify(response) })
+    )
+
+    const bytes = await result
+    expect(bytes).toBeInstanceOf(Uint8Array)
+    expect(msgpackDecode(bytes ?? new Uint8Array())).toEqual(response)
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(manager.pendingCommands).toEqual({})
   })
 
   it('settles modeling responses before the WebRTC readiness handoff', async () => {

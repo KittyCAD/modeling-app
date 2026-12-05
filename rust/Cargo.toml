@@ -28,7 +28,7 @@ console_error_panic_hook = "0.1.7"
 dashmap = { version = "6.2.1" }
 http = "1"
 indexmap = "2.13.1"
-ezpz = "0.2.29"
+ezpz = { version = "0.2.29", features = ["serde"] }
 kittycad = { version = "0.8.0", default-features = false, features = [
   "js",
   "requests",

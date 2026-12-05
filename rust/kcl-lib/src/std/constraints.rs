@@ -41,6 +41,7 @@ use crate::execution::AbstractSegment;
 use crate::execution::AngleConstraintMode;
 use crate::execution::AngleSector;
 use crate::execution::Artifact;
+use crate::execution::sketch_solve::BodyDragConstraint;
 use crate::execution::CodeRef;
 use crate::execution::ConstrainableLine2d;
 use crate::execution::ConstrainablePoint2d;
@@ -918,20 +919,17 @@ pub async fn line(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kc
         && let (Some(start_x), Some(start_y), Some(end_x), Some(end_y)) = line_var_ids
     {
         let anchor = fixed_drag_anchor_point(exec_state, args.source_range, target)?;
-        required_constraints.push(SolverConstraint::PointLineDistance(
-            anchor.point,
-            DatumLineSegment::new(
-                DatumPoint::new_xy(
-                    start_x.to_constraint_id(args.source_range)?,
-                    start_y.to_constraint_id(args.source_range)?,
-                ),
-                DatumPoint::new_xy(
-                    end_x.to_constraint_id(args.source_range)?,
-                    end_y.to_constraint_id(args.source_range)?,
-                ),
+        let line = DatumLineSegment::new(
+            DatumPoint::new_xy(
+                start_x.to_constraint_id(args.source_range)?,
+                start_y.to_constraint_id(args.source_range)?,
             ),
-            0.0,
-        ));
+            DatumPoint::new_xy(
+                end_x.to_constraint_id(args.source_range)?,
+                end_y.to_constraint_id(args.source_range)?,
+            ),
+        );
+        required_constraints.push(BodyDragConstraint::Line(line).with_cursor(anchor.point));
         optional_constraints.extend(anchor.fixed_constraints);
     }
 
@@ -1233,7 +1231,7 @@ pub async fn arc(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
         )));
     };
     if let Some(anchor) = drag_anchor {
-        required_constraints.push(solver_arc.point_coincident_constraint(anchor.point));
+        required_constraints.push(BodyDragConstraint::Arc(solver_arc).with_cursor(anchor.point));
         sketch_state
             .solver_optional_constraints
             .extend(anchor.fixed_constraints);
@@ -1418,16 +1416,11 @@ pub async fn circle(exec_state: &mut ExecState, args: Args) -> Result<KclValue, 
             center_x.to_constraint_id(args.source_range)?,
             center_y.to_constraint_id(args.source_range)?,
         );
-        required_constraints.push(SolverConstraint::LinesEqualLength(
-            DatumLineSegment::new(center, anchor.point),
-            DatumLineSegment::new(
-                center,
-                DatumPoint::new_xy(
-                    start_x.to_constraint_id(args.source_range)?,
-                    start_y.to_constraint_id(args.source_range)?,
-                ),
-            ),
-        ));
+        let start = DatumPoint::new_xy(
+            start_x.to_constraint_id(args.source_range)?,
+            start_y.to_constraint_id(args.source_range)?,
+        );
+        required_constraints.push(BodyDragConstraint::Circle { center, start }.with_cursor(anchor.point));
         optional_constraints.extend(anchor.fixed_constraints);
     }
 

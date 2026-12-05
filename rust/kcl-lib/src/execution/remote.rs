@@ -1,12 +1,14 @@
-//! Native clients can execute a project on their existing engine connection.
+//! Clients can execute a project on their existing engine connection.
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
+use kittycad_modeling_cmds::exec_kcl::ExecKclParams;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectErr;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectOk;
+use kittycad_modeling_cmds::exec_kcl::ExecKclSketchParams;
 use kittycad_modeling_cmds::exec_kcl::KclFile;
 use kittycad_modeling_cmds::exec_kcl::KclProject;
 use kittycad_modeling_cmds::shared::safe_filepath::SafeFilepath;
@@ -22,6 +24,7 @@ use crate::Program;
 use crate::SourceRange;
 use crate::TypedPath;
 use crate::engine::GridScaleBehavior;
+use crate::engine::engine_manager::EngineSessionId;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::errors::KclErrorWithOutputs;
@@ -29,6 +32,41 @@ use crate::modules::ModuleId;
 use crate::modules::ModulePath;
 use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
+
+/// Revision and source mapping for sketch-only execution on an engine connection.
+pub struct RemoteSketchSession {
+    project: UploadedProject,
+    revision: uuid::Uuid,
+    scene_generation: usize,
+    engine_session: EngineSessionId,
+    current_file: Option<TypedPath>,
+    prepared_sketch: Option<PreparedRemoteSketch>,
+    accepted_source: String,
+}
+
+struct PreparedRemoteSketch {
+    sketch_id: usize,
+    solver: Vec<u8>,
+    outcome: ExecOutcome,
+}
+
+impl RemoteSketchSession {
+    /// Source of the most recent revision accepted on this connection.
+    pub fn accepted_source(&self) -> &str {
+        &self.accepted_source
+    }
+
+    /// Request ID of the most recent accepted revision.
+    pub fn revision(&self) -> uuid::Uuid {
+        self.revision
+    }
+
+    /// Solver and scene data for the sketch in the most recent accepted revision.
+    pub fn prepared_sketch(&self, sketch_id: usize) -> Option<(&[u8], &ExecOutcome)> {
+        let sketch = self.prepared_sketch.as_ref()?;
+        (sketch.sketch_id == sketch_id).then_some((sketch.solver.as_slice(), &sketch.outcome))
+    }
+}
 
 impl ExecutorContext {
     /// Execute KCL on the engine, retaining this connection for follow-up commands.
@@ -49,11 +87,132 @@ impl ExecutorContext {
         program: &Program,
         state: &mut ExecState,
     ) -> Result<(ExecOutcome, KclProject), KclErrorWithOutputs> {
+        let (outcome, project, _) = self
+            .send_remote_project(program, state, ExecKclParams::default())
+            .await?;
+        Ok((outcome, project.request))
+    }
+
+    /// Begin an interactive KCL session. Sketch edits will use the engine's retained bindings.
+    pub async fn start_remote_sketch_session(
+        &self,
+        program: &Program,
+        state: &mut ExecState,
+    ) -> Result<(ExecOutcome, RemoteSketchSession), KclErrorWithOutputs> {
+        let engine_session = self.engine.session_identity();
+        let params = ExecKclParams::builder().retain_sketch_state(true).build();
+        let (outcome, project, revision) = self.send_remote_project(program, state, params).await?;
+        if outcome.issues.iter().any(|issue| issue.is_err()) {
+            return Err(KclErrorWithOutputs::from_error_outcome(
+                remote_error("The engine could not retain the KCL execution."),
+                outcome,
+            ));
+        }
+        let scene_generation = outcome.engine_scene_generation;
+        Ok((
+            outcome,
+            RemoteSketchSession {
+                project,
+                revision,
+                scene_generation,
+                engine_session,
+                current_file: self.settings.current_file.clone(),
+                prepared_sketch: None,
+                accepted_source: program.original_file_contents.clone(),
+            },
+        ))
+    }
+
+    /// Evaluate an edited sketch using the latest accepted revision. The returned
+    /// geometry is for sketch mode; a full execution updates downstream features.
+    pub async fn execute_remote_sketch_edit(
+        &self,
+        session: &mut RemoteSketchSession,
+        sketch_id: usize,
+        source: &str,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        self.validate_remote_sketch_session(session).await?;
+        let id = uuid::Uuid::new_v4();
+        let range = SourceRange::synthetic();
+        let response = self
+            .engine
+            .transport
+            .inner_send_modeling_cmd(
+                id,
+                range,
+                WebSocketRequest::ExecKclSketch {
+                    request_id: id,
+                    params: ExecKclSketchParams {
+                        base_request_id: session.revision,
+                        sketch_id,
+                        source: source.to_owned(),
+                    },
+                },
+                Default::default(),
+            )
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let response = self
+            .engine
+            .parse_websocket_response(response, range)
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let OkWebSocketResponseData::ExecKclProject { result } = response else {
+            return Err(KclErrorWithOutputs::no_outputs(remote_error(
+                "Engine did not return a KCL sketch execution result.",
+            )));
+        };
+        self.validate_remote_sketch_session(session).await?;
+        let mut result = *result;
+        let accepted = result.is_ok();
+        let prepared_solver = result
+            .as_mut()
+            .ok()
+            .and_then(|reply| reply.prepared_sketch_solver.take());
+        let outcome = session
+            .project
+            .outcome(result, session.scene_generation, Some(source))?;
+        if !accepted {
+            return Err(KclErrorWithOutputs::from_error_outcome(
+                remote_error("The engine did not accept the sketch edit."),
+                outcome,
+            ));
+        }
+        session.revision = id;
+        session.prepared_sketch = prepared_solver.map(|solver| PreparedRemoteSketch {
+            sketch_id,
+            solver,
+            outcome: outcome.clone(),
+        });
+        session.accepted_source = source.to_owned();
+        Ok(outcome)
+    }
+
+    async fn validate_remote_sketch_session(&self, session: &RemoteSketchSession) -> Result<(), KclErrorWithOutputs> {
+        if session.scene_generation != self.cache.engine_scene_generation().await
+            || session.current_file != self.settings.current_file
+            || session.engine_session != self.engine.session_identity()
+        {
+            return Err(KclErrorWithOutputs::no_outputs(remote_error(
+                "The active file or engine scene changed. Execute the project again before editing its sketch.",
+            )));
+        }
+        Ok(())
+    }
+
+    async fn send_remote_project(
+        &self,
+        program: &Program,
+        state: &mut ExecState,
+        params: ExecKclParams,
+    ) -> Result<(ExecOutcome, UploadedProject, uuid::Uuid), KclErrorWithOutputs> {
         let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let id = uuid::Uuid::new_v4();
         let range = SourceRange::synthetic();
+        self.cache.bust_cache().await;
+        self.cache.clear_mem_cache().await;
+        let engine_session = self.engine.session_identity();
         self.cache.bump_engine_scene_generation().await;
         let engine_scene_generation = self.cache.engine_scene_generation().await;
         let response = self
@@ -62,11 +221,7 @@ impl ExecutorContext {
             .inner_send_modeling_cmd(
                 id,
                 range,
-                WebSocketRequest::exec_kcl_project(
-                    id,
-                    project.request.clone(),
-                    kittycad_modeling_cmds::exec_kcl::ExecKclParams::default(),
-                ),
+                WebSocketRequest::exec_kcl_project(id, project.request.clone(), params),
                 Default::default(),
             )
             .await
@@ -80,7 +235,14 @@ impl ExecutorContext {
                 "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
             )));
         };
-        let outcome = project.outcome(*result, engine_scene_generation)?;
+        if engine_session != self.engine.session_identity()
+            || engine_scene_generation != self.cache.engine_scene_generation().await
+        {
+            return Err(KclErrorWithOutputs::no_outputs(remote_error(
+                "The engine scene or connection changed during KCL execution.",
+            )));
+        }
+        let outcome = project.outcome(*result, engine_scene_generation, None)?;
 
         state.mod_local.settings = program
             .meta_settings()
@@ -120,7 +282,7 @@ impl ExecutorContext {
                 .await
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
-        Ok((outcome, project.request))
+        Ok((outcome, project, id))
     }
 }
 
@@ -129,44 +291,69 @@ fn remote_error(message: impl Into<String>) -> KclError {
 }
 
 /// Normalize uploaded virtual paths without accessing the host filesystem.
-fn normalize(path: &Path) -> PathBuf {
-    PathBuf::from(
-        typed_path::TypedPath::derive(path.as_os_str().as_encoded_bytes())
-            .normalize()
-            .to_string_lossy()
-            .as_ref(),
-    )
+fn normalize(path: &TypedPath) -> TypedPath {
+    #[cfg(target_arch = "wasm32")]
+    {
+        TypedPath(path.0.normalize())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        TypedPath(PathBuf::from(
+            typed_path::TypedPath::derive(path.0.as_os_str().as_encoded_bytes())
+                .normalize()
+                .to_string_lossy()
+                .as_ref(),
+        ))
+    }
 }
 
 struct UploadedProject {
     request: KclProject,
     /// Original client filenames in the same order as the upload files.
-    original_paths: IndexMap<String, PathBuf>,
+    original_paths: IndexMap<String, TypedPath>,
     inline: bool,
 }
 
 impl UploadedProject {
     async fn collect(ctx: &ExecutorContext, program: &Program) -> Result<Self, KclError> {
-        let cwd = std::env::current_dir().map_err(|err| remote_error(err.to_string()))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let cwd = TypedPath(std::env::current_dir().map_err(|err| remote_error(err.to_string()))?);
+        #[cfg(target_arch = "wasm32")]
+        let cwd = TypedPath::default();
         let root = normalize(
             &ctx.settings
                 .current_file
                 .as_ref()
-                .map(|path| cwd.join(&path.0))
+                .map(|path| {
+                    if path.is_absolute() {
+                        path.clone()
+                    } else {
+                        cwd.join_typed(path)
+                    }
+                })
                 .unwrap_or_else(|| {
                     ctx.settings
                         .project_directory
                         .as_ref()
-                        .map(|dir| cwd.join(&dir.0))
+                        .map(|dir| {
+                            if dir.is_absolute() {
+                                dir.clone()
+                            } else {
+                                cwd.join_typed(dir)
+                            }
+                        })
                         .unwrap_or(cwd)
-                        .join(format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
+                        .join(&format!("__zoo_kcl_{}.kcl", uuid::Uuid::new_v4()))
                 }),
         );
         let mut files = IndexMap::new();
         files.insert(root.clone(), program.original_file_contents.as_bytes().to_vec());
-        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<PathBuf>::new())]);
-        while let Some((path, program, mut ancestors)) = pending.pop_front() {
-            if let Ok(real_path) = tokio::fs::canonicalize(&path).await {
+        let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<TypedPath>::new())]);
+        while let Some((path, program, ancestors)) = pending.pop_front() {
+            #[cfg(not(target_arch = "wasm32"))]
+            let mut ancestors = ancestors;
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(real_path) = tokio::fs::canonicalize(&path.0).await.map(TypedPath) {
                 if ancestors.contains(&real_path) {
                     continue;
                 }
@@ -186,17 +373,13 @@ impl UploadedProject {
             .map_err(|err| remote_error(err.to_string()))?;
             for (import, is_kcl) in imports.into_inner() {
                 reject_absolute_import(&import.to_string())?;
-                let imported_path = normalize(&path.parent().unwrap_or(Path::new("")).join(&import.0));
+                let imported_path = normalize(&path.parent().unwrap_or_default().join_typed(&import));
                 if files.contains_key(&imported_path) {
                     continue;
                 }
                 // Leave missing files and invalid modules to the engine so its
                 // diagnostics retain the correct source ranges and partial output.
-                let Ok(bytes) = ctx
-                    .fs
-                    .read(&TypedPath(imported_path.clone()), SourceRange::synthetic())
-                    .await
-                else {
+                let Ok(bytes) = ctx.fs.read(&imported_path, SourceRange::synthetic()).await else {
                     continue;
                 };
                 if is_kcl {
@@ -216,12 +399,8 @@ impl UploadedProject {
                             && !uri.starts_with("data:")
                         {
                             reject_absolute_import(&uri)?;
-                            let buffer_path = normalize(&imported_path.parent().unwrap_or(Path::new("")).join(uri));
-                            if let Ok(data) = ctx
-                                .fs
-                                .read(&TypedPath(buffer_path.clone()), SourceRange::synthetic())
-                                .await
-                            {
+                            let buffer_path = normalize(&imported_path.parent().unwrap_or_default().join(&uri));
+                            if let Ok(data) = ctx.fs.read(&buffer_path, SourceRange::synthetic()).await {
                                 files.entry(buffer_path).or_insert(data);
                             }
                         }
@@ -232,16 +411,17 @@ impl UploadedProject {
         }
 
         // A common root keeps relative parent imports inside the uploaded project.
-        let mut directory = root.parent().unwrap_or(Path::new("")).to_path_buf();
+        let mut directory = root.parent().unwrap_or_default();
         for path in files.keys() {
             while !path.starts_with(&directory) {
-                if !directory.pop() {
+                if !directory.0.pop() {
                     return Err(remote_error("Imported files do not share a project root"));
                 }
             }
         }
-        let relative = |path: &Path| -> Result<String, KclError> {
-            path.strip_prefix(&directory)
+        let relative = |path: &TypedPath| -> Result<String, KclError> {
+            path.0
+                .strip_prefix(&directory.0)
                 .map(|path| path.to_string_lossy().replace('\\', "/"))
                 .map_err(|err| remote_error(err.to_string()))
         };
@@ -263,13 +443,17 @@ impl UploadedProject {
         })
     }
 
-    fn file(&self, upload_name: &str) -> Option<(&Path, &[u8])> {
+    fn file(&self, upload_name: &str) -> Option<(&TypedPath, &[u8])> {
         let (index, _, path) = self.original_paths.get_full(upload_name)?;
         let file = self.request.files.get(index)?;
-        Some((path.as_path(), file.contents.as_slice()))
+        Some((path, file.contents.as_slice()))
     }
 
-    fn sources(&self, filenames: &mut IndexMap<ModuleId, ModulePath>) -> IndexMap<ModuleId, ModuleSource> {
+    fn sources(
+        &self,
+        filenames: &mut IndexMap<ModuleId, ModulePath>,
+        edited_entrypoint: Option<&str>,
+    ) -> IndexMap<ModuleId, ModuleSource> {
         let mut sources = IndexMap::new();
         let entrypoint = self.request.entrypoint.to_string();
         for (id, path) in filenames {
@@ -279,19 +463,19 @@ impl UploadedProject {
                         ModulePath::Main
                     } else {
                         ModulePath::Local {
-                            value: TypedPath(original.to_path_buf()),
+                            value: original.clone(),
                             original_import_path: None,
                         }
                     };
-                    bytes
+                    edited_entrypoint.map_or(bytes, str::as_bytes)
                 })
             } else {
                 match path {
                     ModulePath::Main => self.file(&entrypoint).map(|(_, bytes)| bytes),
                     ModulePath::Local { value, .. } => {
-                        let name = normalize(&value.0).to_string_lossy().replace('\\', "/");
+                        let name = normalize(value).to_string_lossy().replace('\\', "/");
                         self.file(&name).map(|(original, bytes)| {
-                            *value = TypedPath(original.to_path_buf());
+                            *value = original.clone();
                             bytes
                         })
                     }
@@ -315,6 +499,7 @@ impl UploadedProject {
         &self,
         result: Result<ExecKclProjectOk, ExecKclProjectErr>,
         engine_scene_generation: usize,
+        edited_entrypoint: Option<&str>,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let mut response = match result {
             Ok(response) => response,
@@ -333,7 +518,7 @@ impl UploadedProject {
                     error.artifact_graph = response.artifact_graph;
                     error.scene_objects = response.scene_objects;
                     error.filenames = response.filenames;
-                    error.source_files = self.sources(&mut error.filenames);
+                    error.source_files = self.sources(&mut error.filenames, edited_entrypoint);
                     error.default_planes = response.default_planes.map(|planes| *planes);
                     error.engine_scene_generation = Some(engine_scene_generation);
                     return Err(error);
@@ -355,7 +540,18 @@ impl UploadedProject {
             self.restore_entrypoint_name(&mut issue.message);
         }
         let mut filenames = response.filenames;
-        let source_files = self.sources(&mut filenames);
+        let source_files = self.sources(&mut filenames, edited_entrypoint);
+        let source_range_to_object = response
+            .scene_objects
+            .iter()
+            .filter_map(|object| {
+                let range = match &object.source {
+                    kcl_api::SourceRef::Simple { range, .. } => Some(*range),
+                    kcl_api::SourceRef::BackTrace { ranges } => ranges.first().map(|(range, _)| *range),
+                };
+                range.map(|range| (range, object.id))
+            })
+            .collect();
         Ok(ExecOutcome {
             variables: response.variables,
             operations: OperationsByModule {
@@ -364,8 +560,8 @@ impl UploadedProject {
             artifact_graph: response.artifact_graph,
             named_views: None,
             scene_objects: response.scene_objects,
-            source_range_to_object: Default::default(),
-            var_solutions: Default::default(),
+            source_range_to_object,
+            var_solutions: response.sketch_var_solutions,
             refactor_metadata: Default::default(),
             issues: response.issues,
             filenames,
@@ -380,12 +576,12 @@ impl UploadedProject {
     fn restore_entrypoint_name(&self, message: &mut String) {
         let upload_name = self.request.entrypoint.to_string();
         let client_name = if self.inline {
-            Cow::Borrowed("main")
+            "main".to_owned()
         } else {
             self.original_paths
                 .get(&upload_name)
-                .map(|path| path.to_string_lossy())
-                .unwrap_or(Cow::Borrowed(&upload_name))
+                .map(TypedPath::to_string_lossy)
+                .unwrap_or_else(|| upload_name.clone())
         };
         *message = message.replace(&format!("`{upload_name}`"), &format!("`{client_name}`"));
     }
@@ -405,7 +601,7 @@ fn safe_path(path: &str) -> Result<SafeFilepath, KclError> {
         .map_err(|err| remote_error(format!("Cannot upload project path {path}: {err}")))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::sync::Arc;
 
@@ -488,7 +684,7 @@ mod tests {
     async fn reconstructs_sources_from_uploaded_bytes_after_files_change() {
         let (dir, project) = project().await;
         std::fs::write(dir.path().join("main.kcl"), "changed").unwrap();
-        let outcome = project.outcome(Ok(response()), 1).unwrap();
+        let outcome = project.outcome(Ok(response()), 1, None).unwrap();
         assert_eq!(outcome.source_files[&ModuleId::default()].source, ROOT);
         assert_eq!(
             outcome.filenames[&ModuleId::default()].to_string(),
@@ -509,6 +705,7 @@ mod tests {
                     project.request.entrypoint
                 )))),
                 1,
+                None,
             )
             .unwrap_err();
         assert_eq!(error.error.message(), "The entry point `main` failed");
@@ -532,6 +729,7 @@ mod tests {
                     .filenames(success.filenames)
                     .build()),
                 1,
+                None,
             )
             .unwrap_err();
         assert_eq!(error.non_fatal, [warning.clone()]);
@@ -549,6 +747,7 @@ mod tests {
                     .filenames(response.filenames)
                     .build()),
                 1,
+                None,
             )
             .unwrap();
         assert_eq!(outcome.issues, [warning]);
@@ -647,6 +846,26 @@ mod tests {
                 WebSocketRequest::ExecKclProject { .. } => OkWebSocketResponseData::ExecKclProject {
                     result: Box::new(Ok(response())),
                 },
+                WebSocketRequest::ExecKclSketch { params, .. } => {
+                    let result = if params.source == "rejected" {
+                        Err(ExecKclProjectErr::error_before_execution(remote_error("invalid edit")))
+                    } else {
+                        let mut response = response();
+                        response.prepared_sketch_solver = params.source.contains("point(").then_some(vec![1, 2]);
+                        response.sketch_var_solutions.push((
+                            SourceRange::synthetic(),
+                            None,
+                            kcl_api::Number {
+                                value: 0.0,
+                                units: kcl_api::NumericSuffix::Mm,
+                            },
+                        ));
+                        Ok(response)
+                    };
+                    OkWebSocketResponseData::ExecKclProject {
+                        result: Box::new(result),
+                    }
+                }
                 WebSocketRequest::ModelingCmdReq(request) if matches!(&request.cmd, ModelingCmd::Export3d(_)) => {
                     OkWebSocketResponseData::Export { files: Vec::new() }
                 }
@@ -721,6 +940,85 @@ mod tests {
         assert_eq!(export.format, format);
         assert_eq!(export.kcl_source.as_ref(), Some(upload));
         assert_ne!(state.next_uuid(), IdGenerator::new(None).next_uuid());
+    }
+
+    #[tokio::test]
+    async fn remote_sketch_edits_chain_the_accepted_revision() {
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let mut engine = EngineManager::new_mock();
+        engine.transport = Arc::new(Box::new(RecordingTransport {
+            requests: requests.clone(),
+        }));
+        let ctx = ExecutorContext::new_with_engine(
+            Arc::new(engine),
+            ExecutorSettings {
+                geometry_only: true,
+                ..Default::default()
+            },
+        );
+        let mut state = ExecState::new(&ctx);
+        let source = "@settings(kclVersion = 3.0)\nsketch(on = XY) {}";
+        let (_, mut session) = ctx
+            .start_remote_sketch_session(&Program::parse_no_errs(source).unwrap(), &mut state)
+            .await
+            .unwrap();
+        let edited = "@settings(kclVersion = 3.0)\nsketch(on = XY) { point(at = [var 0mm, var 0mm]) }";
+        let outcome = ctx.execute_remote_sketch_edit(&mut session, 3, edited).await.unwrap();
+        assert_eq!(outcome.source_files[&ModuleId::default()].source, edited);
+        assert_eq!(outcome.var_solutions.len(), 1);
+        let accepted_revision = session.revision();
+        let (solver, prepared_outcome) = session.prepared_sketch(3).unwrap();
+        assert_eq!(solver, [1, 2]);
+        assert_eq!(prepared_outcome.source_files[&ModuleId::default()].source, edited);
+        assert!(session.prepared_sketch(4).is_none());
+        let error = ctx
+            .execute_remote_sketch_edit(&mut session, 3, "rejected")
+            .await
+            .unwrap_err();
+        assert_eq!(error.error.message(), "invalid edit");
+        assert_eq!(session.revision(), accepted_revision);
+        assert_eq!(session.prepared_sketch(3).unwrap().0, [1, 2]);
+        ctx.execute_remote_sketch_edit(&mut session, 3, source).await.unwrap();
+        assert_ne!(session.revision(), accepted_revision);
+        assert!(session.prepared_sketch(3).is_none());
+
+        let sent_requests = requests.lock().await;
+        let [
+            WebSocketRequest::ExecKclProject {
+                request_id: base,
+                params: full,
+                ..
+            },
+            WebSocketRequest::ExecKclSketch {
+                request_id: first,
+                params: first_params,
+            },
+            WebSocketRequest::ExecKclSketch { params: rejected, .. },
+            WebSocketRequest::ExecKclSketch {
+                request_id: second,
+                params: second_params,
+            },
+        ] = sent_requests.as_slice()
+        else {
+            panic!("expected a retained execution followed by two sketch edits");
+        };
+        assert!(full.retain_sketch_state);
+        assert_eq!(&first_params.base_request_id, base);
+        assert_eq!(first_params.source, edited);
+        assert_eq!(first_params.sketch_id, 3);
+        assert_eq!(&rejected.base_request_id, first);
+        assert_eq!(&second_params.base_request_id, first);
+        assert_eq!(&session.revision, second);
+        assert_eq!(ctx.cache.engine_scene_generation().await, 1);
+        drop(sent_requests);
+
+        ctx.cache.bump_engine_scene_generation().await;
+        let err = ctx
+            .execute_remote_sketch_edit(&mut session, 3, source)
+            .await
+            .unwrap_err();
+        assert!(err.error.message().contains("active file or engine scene changed"));
+        assert_eq!(requests.lock().await.len(), 4);
     }
 
     #[tokio::test]

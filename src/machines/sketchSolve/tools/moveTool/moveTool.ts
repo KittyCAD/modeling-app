@@ -1971,13 +1971,32 @@ export function setUpOnDragAndSelectionClickCallbacks({
     constraintHoverPopupState.entries = []
   }
 
+  const useEngineExecution = context.rustContext.usesEngineKclExecution
+  const usePreparedDrag = useEngineExecution
+  let preparedGestureId: string | null = null
+  let lastPreparedGestureId: string | null = null
+  let isPreparedCurvedBodyDrag = false
+  let dragEngineSession: string | undefined
+  const engine = context.kclManager.engineCommandManager
+  const isDragEngineCurrent = () =>
+    !useEngineExecution ||
+    (dragEngineSession !== undefined &&
+      dragEngineSession === engine.engineSessionId &&
+      engine.isReady &&
+      !engine.isReconnectPending)
+
   const beginDragSession = () => {
+    preparedGestureId = usePreparedDrag ? crypto.randomUUID() : null
+    lastPreparedGestureId = null
+    isPreparedCurvedBodyDrag = false
+    dragEngineSession = useEngineExecution ? engine.engineSessionId : undefined
     setIsDragActive(true)
     const nextDragSessionId = getActiveDragSessionId() + 1
     setActiveDragSessionId(nextDragSessionId)
   }
 
   const invalidateDragSession = () => {
+    preparedGestureId = null
     setIsDragActive(false)
     const nextDragSessionId = getActiveDragSessionId() + 1
     setActiveDragSessionId(nextDragSessionId)
@@ -2089,6 +2108,11 @@ export function setUpOnDragAndSelectionClickCallbacks({
           clearDragSnappingState()
           sendHoveredState(null)
 
+          if (!isDragEngineCurrent()) {
+            context.kclManager.discardEngineDragPreview()
+            return
+          }
+
           const snapshot = self.getSnapshot()
           const currentSceneGraphDelta =
             snapshot.context.sketchExecOutcome?.sceneGraphDelta
@@ -2166,6 +2190,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             checkpointId?: number | null
           }
           const lastGoodPreview = getLastGoodPreview()
+          if (isPreparedCurvedBodyDrag && !lastGoodPreview) return
           const preDragCheckpointId = getPreDragCheckpointId()
           const previewHasIssues = hasSketchSolveIssues(currentSceneGraphDelta)
           const shouldRecoverInvalidPreview = previewHasIssues
@@ -2175,8 +2200,21 @@ export function setUpOnDragAndSelectionClickCallbacks({
             constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
             dragAnchorSegmentIds = segmentsToEdit.map(({ id }) => id),
             dragAnchors: SegmentDragAnchor[] = []
-          ) =>
-            context.rustContext.editSegments(
+          ) => {
+            if (useEngineExecution && lastPreparedGestureId) {
+              const committed =
+                await context.rustContext.commitPreparedPointDragOnEngine(
+                  lastPreparedGestureId,
+                  context.sketchId,
+                  segmentsToEdit,
+                  dragAnchorSegmentIds,
+                  settings,
+                  dragAnchors,
+                  constraintLabelEdits
+                )
+              if (committed) return committed
+            }
+            return context.rustContext.editSegments(
               0,
               context.sketchId,
               segmentsToEdit,
@@ -2188,6 +2226,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
               constraintLabelEdits,
               true
             )
+          }
 
           const ensureRestoredBaseline = async () => {
             if (restoredPreDragOutcome) {
@@ -2485,6 +2524,12 @@ export function setUpOnDragAndSelectionClickCallbacks({
             )
           }
 
+          if (!isDragEngineCurrent()) {
+            context.kclManager.discardEngineDragPreview()
+            return
+          }
+          if (useEngineExecution) context.kclManager.clearEngineDragPreview()
+
           // Send the event to update the sketch outcome
           self.send({
             type: 'update sketch outcome',
@@ -2495,6 +2540,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             },
           })
         } catch (err) {
+          if (useEngineExecution) context.kclManager.discardEngineDragPreview()
           console.error('error in onDragEnd sketchExecuteMock', err)
           toastSketchSolveError(err)
         }
@@ -2523,10 +2569,57 @@ export function setUpOnDragAndSelectionClickCallbacks({
         _version,
         sketchId,
         segments,
-        _settings,
+        settings,
         dragAnchorSegmentIds,
         dragAnchors
       ) => {
+        if (!isDragEngineCurrent()) return null
+        if (
+          preparedGestureId &&
+          segments.every(
+            ({ ctor }) =>
+              ctor.type === 'Point' ||
+              ctor.type === 'Line' ||
+              ctor.type === 'Arc' ||
+              ctor.type === 'Circle' ||
+              ctor.type === 'ControlPointSpline'
+          )
+        ) {
+          const gestureId = preparedGestureId
+          isPreparedCurvedBodyDrag ||=
+            useEngineExecution &&
+            segments.some(
+              ({ ctor }) =>
+                ctor.type === 'Arc' ||
+                ctor.type === 'Circle' ||
+                ctor.type === 'ControlPointSpline'
+            )
+          performance.mark('prepared-sketch-drag-attempt')
+          const preview = await context.rustContext
+            .previewPreparedPointDrag(
+              gestureId,
+              sketchId,
+              segments,
+              dragAnchorSegmentIds ?? segments.map(({ id }) => id),
+              settings,
+              dragAnchors
+            )
+            .catch((error: unknown) => {
+              console.warn('Could not solve prepared point drag', error)
+              return null
+            })
+          if (preparedGestureId !== gestureId || !isDragEngineCurrent())
+            return null
+          if (preview) {
+            lastPreparedGestureId = gestureId
+            performance.mark('prepared-sketch-drag-preview')
+            return preview
+          }
+          // A later cursor position can be solvable again. The browser lacks
+          // the interpreter bindings needed to retry this Engine sketch locally.
+          if (isPreparedCurvedBodyDrag) return null
+        }
+        if (useEngineExecution) return null
         return context.rustContext.previewSketchDrag(
           sketchId,
           segments,
@@ -2546,6 +2639,14 @@ export function setUpOnDragAndSelectionClickCallbacks({
           labelPosition
         ),
       onNewSketchOutcome: (outcome) => {
+        if (!isDragEngineCurrent()) return
+        const baseline = getDragStartOutcome()?.kclSource.text
+        if (useEngineExecution && baseline !== undefined) {
+          context.kclManager.trackEngineDragPreview(
+            baseline,
+            outcome.kclSource.text
+          )
+        }
         self.send({
           type: 'update sketch outcome',
           data: {

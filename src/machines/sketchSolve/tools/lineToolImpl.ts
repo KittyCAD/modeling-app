@@ -1,5 +1,6 @@
 import type {
   ApiObject,
+  ExistingSegmentCtor,
   SceneGraphDelta,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
@@ -132,9 +133,20 @@ function getSnappingExcludedPointIds(
 
 export function animateDraftSegmentListener({ self, context }: ToolActionArgs) {
   let isEditInProgress = false
+  const engine = context.rustContext.usesEngineKclExecution
+    ? context.kclManager.engineCommandManager
+    : undefined
+  const session = engine?.engineSessionId
+  const previewId = engine ? crypto.randomUUID() : undefined
+  const isCurrentSession = () =>
+    !engine ||
+    (session !== undefined &&
+      engine.engineSessionId === session &&
+      engine.isReady &&
+      !engine.isReconnectPending)
   context.sceneInfra.setCallbacks({
     onMove: async (args) => {
-      if (!args || !context.draftPointId) return
+      if (!args || !context.draftPointId || !isCurrentSession()) return
       const twoD = args.intersectionPoint?.twoD
       if (twoD && !isEditInProgress) {
         const mousePosition = [twoD.x, twoD.y] as Coords2d
@@ -164,31 +176,38 @@ export function animateDraftSegmentListener({ self, context }: ToolActionArgs) {
           isEditInProgress = true
           const settings = jsAppSettings(context.rustContext.settingsActor)
           // Sketch-plane positions are scaled to the current units.
-          const result = await context.rustContext.editSegments(
-            0,
-            context.sketchId,
-            [
-              {
-                id: context.draftPointId,
-                ctor: {
-                  type: 'Point',
-                  position: {
-                    x: {
-                      type: 'Var',
-                      value: roundOff(x),
-                      units,
-                    },
-                    y: {
-                      type: 'Var',
-                      value: roundOff(y),
-                      units,
-                    },
-                  },
-                },
+          const edit: ExistingSegmentCtor = {
+            id: context.draftPointId,
+            ctor: {
+              type: 'Point',
+              position: {
+                x: { type: 'Var', value: roundOff(x), units },
+                y: { type: 'Var', value: roundOff(y), units },
               },
-            ],
-            settings
-          )
+            },
+          }
+          const owner = previewId ? self.getSnapshot() : undefined
+          const isCurrent = () =>
+            !owner || (isCurrentSession() && self.getSnapshot() === owner)
+          const preview = previewId
+            ? await context.rustContext.previewPreparedPointDrag(
+                previewId,
+                context.sketchId,
+                [edit],
+                [edit.id],
+                settings
+              )
+            : null
+          if (!isCurrent()) return
+          const result =
+            preview ??
+            (await context.rustContext.editSegments(
+              0,
+              context.sketchId,
+              [edit],
+              settings
+            ))
+          if (!isCurrent()) return
           const sendData: SketchSolveMachineEvent = {
             type: 'update sketch outcome',
             data: {

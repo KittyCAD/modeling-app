@@ -2623,10 +2623,19 @@ impl Node<SketchBlock> {
                 }
             }
         };
-        if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
+        let callbacks = exec_state
+            .execution_callbacks
+            .as_ref()
+            .filter(|callbacks| callbacks.wants_sketch_solve_input(sketch_id));
+        if solve_outcome.converged && (exec_state.global.preview_sketch == Some(sketch_id) || callbacks.is_some()) {
             let mut prepared = solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values);
             prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
-            exec_state.global.prepared_sketch_input = Some(prepared);
+            if let Some(callbacks) = callbacks {
+                callbacks.on_sketch_solve_input(sketch_id, &prepared);
+            }
+            if exec_state.global.preview_sketch == Some(sketch_id) {
+                exec_state.global.prepared_sketch_input = Some(prepared);
+            }
         }
         // Propagate warnings.
         for warning in &solve_outcome.warnings {
@@ -6931,6 +6940,7 @@ d = b + c
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         };
         let mut exec_state = ExecState::new(&exec_ctxt);
 

@@ -110,6 +110,14 @@ function getTomlSettingsSection(
   return asTomlJsonObject(settingsObject?.[key])
 }
 
+/** Read the user preference from the configuration sent to KCL. */
+export function executeKclOnEngine(configuration: unknown): boolean {
+  const settings = getTomlSettingsSection(configuration, 'settings')
+  return (
+    getTomlSettingsSection(settings, 'modeling')?.execute_kcl_on_engine === true
+  )
+}
+
 type AppOnlySettingsFieldSelector = {
   category: keyof SaveSettingsPayload
   field: string
@@ -525,6 +533,10 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
       'use_local_renderer'
     ),
     defineBooleanAppOnlyField(
+      { category: 'modeling', field: 'executeKclOnEngine' },
+      'execute_kcl_on_engine'
+    ),
+    defineBooleanAppOnlyField(
       { category: 'modeling', field: 'showSketchGrid' },
       'show_sketch_grid'
     ),
@@ -611,6 +623,10 @@ const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('modeling', [
+    defineBooleanAppOnlyField(
+      { category: 'modeling', field: 'executeKclOnEngine' },
+      'execute_kcl_on_engine'
+    ),
     defineBooleanAppOnlyField(
       { category: 'modeling', field: 'showSketchGrid' },
       'show_sketch_grid'

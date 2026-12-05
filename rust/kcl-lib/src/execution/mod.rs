@@ -135,6 +135,12 @@ pub struct OperationCallbackArgs {
 
 pub trait ExecutionCallbacks: std::fmt::Debug + Send + Sync + 'static {
     fn on_operation(&self, _args: OperationCallbackArgs) {}
+
+    fn wants_sketch_solve_input(&self, _sketch_id: ObjectId) -> bool {
+        false
+    }
+
+    fn on_sketch_solve_input(&self, _sketch_id: ObjectId, _input: &SketchSolveInput) {}
 }
 
 impl OperationsByModule {
@@ -182,9 +188,10 @@ mod memory;
 mod modeling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod named_view_tests;
-#[cfg(not(target_arch = "wasm32"))]
 mod remote;
+pub use remote::RemoteSketchSession;
 pub(crate) mod sketch_solve;
+pub use sketch_solve::SketchSolveInput;
 mod solver_arc;
 mod state;
 pub use kcl_api::typed_path;
@@ -998,6 +1005,16 @@ pub struct ExecutorContext {
     /// In a CPU-only engine, this to see if you should enable OIT in the engine.
     /// In a GPU-enabled engine, this is done for you by the KCL runtime during the `appearance` function.
     pub(crate) needs_oit: Arc<AtomicBool>,
+    remote_execution: Option<RemoteExecution>,
+}
+
+#[derive(Clone)]
+enum RemoteExecution {
+    Project(Arc<tokio::sync::Mutex<Option<RemoteSketchSession>>>),
+    Sketch {
+        engine: Arc<EngineManager>,
+        session: Arc<tokio::sync::Mutex<Option<RemoteSketchSession>>>,
+    },
 }
 
 impl std::fmt::Debug for ExecutorContext {
@@ -1230,6 +1247,54 @@ impl ExecutorContext {
         self
     }
 
+    /// Execute project runs remotely and retain the most recent revision on this connection.
+    pub fn with_remote_project_session(
+        mut self,
+        session: Arc<tokio::sync::Mutex<Option<RemoteSketchSession>>>,
+    ) -> Self {
+        self.remote_execution = Some(RemoteExecution::Project(session));
+        self
+    }
+
+    /// Run a sketch tool's codemod locally and evaluate the resulting source on Engine.
+    pub fn with_remote_sketch_executor(mut self, live: ExecutorContext) -> Self {
+        if let Some(RemoteExecution::Project(session)) = live.remote_execution {
+            self.remote_execution = Some(RemoteExecution::Sketch {
+                engine: live.engine,
+                session,
+            });
+        }
+        self
+    }
+
+    pub(crate) async fn accepted_remote_sketch_source(&self) -> Option<String> {
+        let Some(RemoteExecution::Sketch { session, .. }) = &self.remote_execution else {
+            return None;
+        };
+        session
+            .lock()
+            .await
+            .as_ref()
+            .map(|session| session.accepted_source().to_owned())
+    }
+
+    /// File-level settings edits require a fresh retained project execution.
+    pub(crate) async fn refresh_remote_project_from_sketch(
+        &self,
+        program: crate::Program,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let Some(RemoteExecution::Sketch { engine, session }) = &self.remote_execution else {
+            return Err(KclErrorWithOutputs::no_outputs(KclError::internal(
+                "A retained Engine session is required to refresh the sketch's project.".to_owned(),
+            )));
+        };
+        Self::new_with_engine_and_fs(engine.clone(), self.fs.clone(), self.settings.clone())
+            .with_cache(self.cache.clone())
+            .with_remote_project_session(session.clone())
+            .run_with_caching(program)
+            .await
+    }
+
     /// Create a new live executor context from an engine and file manager.
     pub fn new_with_engine_and_fs(
         engine: Arc<EngineManager>,
@@ -1247,6 +1312,7 @@ impl ExecutorContext {
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         }
     }
 
@@ -1262,6 +1328,7 @@ impl ExecutorContext {
             machine_call_depth_limit: self.machine_call_depth_limit,
             configure_engine_render: true,
             needs_oit: self.needs_oit.clone(),
+            remote_execution: self.remote_execution.clone(),
         }
     }
 
@@ -1396,6 +1463,7 @@ impl ExecutorContext {
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         }
     }
 
@@ -1412,6 +1480,7 @@ impl ExecutorContext {
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         }
     }
 
@@ -1435,6 +1504,7 @@ impl ExecutorContext {
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         })
     }
 
@@ -1451,6 +1521,7 @@ impl ExecutorContext {
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         }
     }
 
@@ -1687,6 +1758,9 @@ impl ExecutorContext {
         program: &crate::Program,
         mock_config: &MockConfig,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        if let Some(remote_run) = self.run_remote_mock(program, mock_config.sketch_block_id) {
+            return remote_run.await;
+        }
         let (mut exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
 
         // Restore any temporary variables, then save any newly created variables back to
@@ -1761,6 +1835,28 @@ impl ExecutorContext {
             .map(|input| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome)));
         self.cache.write_prepared_drag(prepared).await;
         Ok(())
+    }
+
+    fn run_remote_mock<'a>(
+        &'a self,
+        program: &'a crate::Program,
+        sketch: Option<ObjectId>,
+    ) -> Option<BoxFuture<'a, Result<ExecOutcome, KclErrorWithOutputs>>> {
+        let Some(RemoteExecution::Sketch { engine, session }) = &self.remote_execution else {
+            return None;
+        };
+        Some(Box::pin(async move {
+            let live = Self::new_with_engine_and_fs(engine.clone(), self.fs.clone(), self.settings.clone())
+                .with_cache(self.cache.clone());
+            let mut session = session.lock().await;
+            let (Some(session), Some(sketch)) = (session.as_mut(), sketch) else {
+                return Err(KclErrorWithOutputs::no_outputs(KclError::internal(
+                    "The Engine project must run before a sketch can be edited.".to_owned(),
+                )));
+            };
+            live.execute_remote_sketch_edit(session, sketch.0, &program.original_file_contents)
+                .await
+        }))
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,
@@ -1882,7 +1978,19 @@ impl ExecutorContext {
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let mut ctx = self.clone().with_cache(cache);
         ctx.engine_batch = batch;
-        let result = ctx.run_with_caching_inner(program).await;
+        let result = if let Some(RemoteExecution::Project(session)) = &ctx.remote_execution {
+            let mut session = session.lock().await;
+            *session = None;
+            let mut state = ExecState::new(&ctx);
+            ctx.start_remote_sketch_session(&program, &mut state)
+                .await
+                .map(|(outcome, retained)| {
+                    *session = Some(retained);
+                    outcome
+                })
+        } else {
+            ctx.run_with_caching_inner(program).await
+        };
         match result {
             Ok(outcome) => Ok(outcome),
             Err(mut err) => {
@@ -3008,6 +3116,7 @@ pub(crate) fn new_mock_executor_context(project_directory: Option<TypedPath>) ->
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
         needs_oit: Default::default(),
+        remote_execution: None,
     }
 }
 
@@ -3652,6 +3761,7 @@ appearance(body, color = "#dba09a", opacity = {opacity})
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         };
         let mut exec_state = ExecState::new_with_memory_backend(&ctx, backend);
         let (env_ref, _) = ctx.run(&program, &mut exec_state).await.unwrap();
@@ -6792,6 +6902,7 @@ face = disc()
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         }
     }
 
@@ -9029,6 +9140,7 @@ type Color { | Red | Green | Red }
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
+            remote_execution: None,
         };
         let mut exec_state = ExecState::new(&ctx);
         // Close the context even if execution panics, then let the panic

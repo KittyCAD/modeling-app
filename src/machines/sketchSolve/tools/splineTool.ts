@@ -919,6 +919,14 @@ export const machine = setup({
       if (!('output' in event)) return
       sendSketchOutcomeToParent({ self, output: event.output })
     },
+    'send draft result to parent': ({ context, event, self }) => {
+      if (!('output' in event)) return
+      sendSketchOutcomeToParent({
+        self,
+        output: event.output,
+        writeToDisk: !context.rustContext.usesEngineKclExecution,
+      })
+    },
     'set draft entities': ({ event, self }) => {
       if (!('output' in event)) return
       if (
@@ -1150,6 +1158,10 @@ export const machine = setup({
         )
         const settings = jsAppSettings(rustContext.settingsActor)
 
+        const constraint = snapTarget
+          ? getConstraintForSnapTarget(draftPointId, snapTarget)
+          : null
+        const checkpoint = rustContext.usesEngineKclExecution
         try {
           let result = await rustContext.editSegments(
             0,
@@ -1163,23 +1175,19 @@ export const machine = setup({
                 },
               },
             ],
-            settings
+            settings,
+            checkpoint && constraint === null
           )
 
-          if (snapTarget) {
-            const constraint = getConstraintForSnapTarget(
-              draftPointId,
-              snapTarget
+          if (constraint !== null) {
+            const snapResult = await rustContext.addConstraint(
+              0,
+              sketchId,
+              constraint,
+              settings,
+              checkpoint
             )
-            if (constraint !== null) {
-              const snapResult = await rustContext.addConstraint(
-                0,
-                sketchId,
-                constraint,
-                settings
-              )
-              result = mergeMutationResults(result, snapResult)
-            }
+            result = mergeMutationResults(result, snapResult)
           }
 
           return {
@@ -1308,6 +1316,13 @@ export const machine = setup({
         const settings = jsAppSettings(rustContext.settingsActor)
         const remainingPoints = points.slice(0, -1)
         try {
+          const checkpointId = kclManager.currentSketchCheckpointId
+          if (rustContext.usesEngineKclExecution && checkpointId != null) {
+            const restored =
+              await rustContext.restoreSketchCheckpoint(checkpointId)
+            return { ...restored, checkpointId }
+          }
+
           if (remainingPoints.length < MIN_CONTROL_POINTS) {
             const result = await rustContext.deleteObjects(
               0,
@@ -1457,8 +1472,8 @@ export const machine = setup({
           {
             target: 'Animating draft point',
             actions: [
-              'send result to parent',
               'set draft entities',
+              'send draft result to parent',
               'store created spline',
             ],
           },
@@ -1526,8 +1541,8 @@ export const machine = setup({
           {
             target: 'waiting for append move',
             actions: [
-              'send result to parent',
               'refresh spline draft entities',
+              'send result to parent',
               'store finalized draft point',
               'reset finish closed spline flag',
             ],
@@ -1591,8 +1606,8 @@ export const machine = setup({
           {
             target: 'Animating draft point',
             actions: [
-              'send result to parent',
               'set draft entities',
+              'send draft result to parent',
               'store appended draft point',
             ],
           },
@@ -1645,7 +1660,7 @@ export const machine = setup({
           {
             target: 'after cancelling draft point',
             actions: [
-              'send result to parent',
+              'send draft result to parent',
               'clear draft entities',
               'clear spline state',
               'clear staged points',
