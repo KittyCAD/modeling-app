@@ -1437,6 +1437,12 @@ pub(crate) async fn do_post_extrude<'a>(
         pending_edge_cut_ids: vec![],
     };
 
+    // An edge tag saved before extrusion still describes its sketch, so GD&T
+    // annotations on it find their solid by the edge's ID.
+    for surface in &solid.value {
+        exec_state.add_gdt_edge_owner(surface.get_id(), solid.id);
+    }
+
     if matches!(being_extruded, BeingExtruded::SketchSegments) {
         let geometry = Geometry::Solid(solid.clone());
         for surface in &solid.value {

@@ -275,18 +275,17 @@ fn add_gdt_annotation_artifact(
 }
 
 // The engine moves an annotation with the solid that owns its face, so record
-// that solid for the transforms that follow.
+// that solid for the transforms that follow. Uses the lookup that resolved the
+// face: a tag saved before extrusion still has its sketch's info.
 fn follow_face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier, annotation_id: uuid::Uuid) {
-    if let Some(owner) = tag_owner(exec_state, args, face) {
+    if let Some(owner) = face_owner(exec_state, args, face) {
         exec_state.add_gdt_annotation_owner(annotation_id, owner);
     }
 }
 
-// The solid whose transforms move annotations on this face or edge (see
-// gdt_transforms). A tag saved before extrusion still has its sketch's info, and
-// this lookup falls back to the tag's extruded info.
-fn tag_owner(exec_state: &mut ExecState, args: &Args, tag: &TagIdentifier) -> Option<uuid::Uuid> {
-    let info = args.get_tag_engine_info_check_surface(exec_state, tag).ok()?;
+// The solid whose transforms move annotations on this face (see gdt_transforms).
+fn face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier) -> Option<uuid::Uuid> {
+    let info = args.get_tag_engine_info_check_surface(exec_state, face).ok()?;
     match info.geometry {
         Geometry::Solid(solid) => Some(solid.id),
         _ => None,
@@ -294,11 +293,16 @@ fn tag_owner(exec_state: &mut ExecState, args: &Args, tag: &TagIdentifier) -> Op
 }
 
 // An edge given by ID alone can't be traced to its solid, so annotations on it
-// keep the frame plane they were made with.
+// keep the frame plane they were made with. A tag saved before extrusion still
+// describes its sketch, so its solid is found by the edge's ID.
 fn edge_owner(exec_state: &mut ExecState, args: &Args, edge: &EdgeReference) -> Option<uuid::Uuid> {
-    match edge {
-        EdgeReference::Tag(tag) => tag_owner(exec_state, args, tag),
-        _ => None,
+    let EdgeReference::Tag(tag) = edge else {
+        return None;
+    };
+    let info = args.get_tag_engine_info(exec_state, tag).ok()?;
+    match info.geometry {
+        Geometry::Solid(solid) => Some(solid.id),
+        Geometry::Sketch(_) => exec_state.gdt_edge_owner(info.id),
     }
 }
 
@@ -309,7 +313,7 @@ fn specifier_owner(
     specifier: &edge::UnresolvedEdgeSpecifier,
 ) -> Option<uuid::Uuid> {
     specifier.side_faces.iter().find_map(|face| match face {
-        edge::TagOrUuid::Tag(tag) => tag_owner(exec_state, args, tag),
+        edge::TagOrUuid::Tag(tag) => face_owner(exec_state, args, tag),
         edge::TagOrUuid::Uuid(_) => None,
     })
 }
@@ -388,7 +392,7 @@ impl DistanceEntity {
                 entity_id: Some(args.get_adjacent_face_to_tag(exec_state, face, false).await?),
                 edge_reference: None,
                 entity_pos: GdtLeaderPosition::Centroid,
-                owner: tag_owner(exec_state, args, face),
+                owner: face_owner(exec_state, args, face),
             }),
             DistanceEntity::Edge(edge) => Ok(DistanceEndpoint {
                 entity_id: Some(edge.get_engine_id(exec_state, args)?),

@@ -345,6 +345,10 @@ pub struct ModuleArtifactState {
     /// operation that knows the target solid.
     #[serde(skip)]
     pub(crate) pending_edge_refactor_metadata: Vec<PendingEdgeRefactorMeta>,
+    /// The solid each extruded sketch edge became part of, for GD&T annotations
+    /// on an edge tag saved before extrusion.
+    #[serde(skip)]
+    pub(crate) gdt_edge_owners: IndexMap<Uuid, Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -1220,6 +1224,31 @@ impl ExecState {
         self.global.gdt_transforms.add_annotation(annotation_id, owner_id);
     }
 
+    /// Records the solid an extruded sketch edge became part of.
+    pub(crate) fn add_gdt_edge_owner(&mut self, edge_id: Uuid, owner_id: Uuid) {
+        self.mod_local.artifacts.gdt_edge_owners.insert(edge_id, owner_id);
+    }
+
+    /// The solid an extruded sketch edge became part of. Edges from the main
+    /// module's earlier runs are in the root state when only new statements run.
+    pub(crate) fn gdt_edge_owner(&self, edge_id: Uuid) -> Option<Uuid> {
+        self.mod_local
+            .artifacts
+            .gdt_edge_owners
+            .get(&edge_id)
+            .or_else(|| self.global.root_module_artifacts.gdt_edge_owners.get(&edge_id))
+            .copied()
+    }
+
+    /// Imported modules run on their own state, so carry the edges they
+    /// extruded into the importer.
+    pub(crate) fn adopt_gdt_edge_owners(&mut self, artifacts: &ModuleArtifactState) {
+        self.mod_local
+            .artifacts
+            .gdt_edge_owners
+            .extend(artifacts.gdt_edge_owners.iter().map(|(edge, owner)| (*edge, *owner)));
+    }
+
     pub(super) fn next_module_id(&self) -> ModuleId {
         ModuleId::from_usize(self.global.path_to_source_id.len())
     }
@@ -1891,6 +1920,7 @@ impl ModuleArtifactState {
             .extend(other.artifact_id_to_scene_object);
         self.var_solutions.extend(other.var_solutions);
         self.refactor_metadata.extend(other.refactor_metadata);
+        self.gdt_edge_owners.extend(other.gdt_edge_owners);
     }
 
     // Move unprocessed artifact commands so that we don't try to process them
