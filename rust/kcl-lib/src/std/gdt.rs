@@ -125,13 +125,24 @@ enum DistanceEntity {
     Face(Box<Face>),
     TaggedFace(Box<TagIdentifier>),
     Edge(EdgeReference),
-    Specifier(kcmc::shared::EdgeSpecifier),
+    // With the solid its side faces are on, found before they are resolved.
+    Specifier(Box<kcmc::shared::EdgeSpecifier>, Option<uuid::Uuid>),
 }
 
 #[derive(Debug, Clone)]
 enum GdtEdgeReference {
     Entity(EdgeReference),
-    Specifier(kcmc::shared::EdgeSpecifier),
+    // With the solid its side faces are on, found before they are resolved.
+    Specifier(Box<kcmc::shared::EdgeSpecifier>, Option<uuid::Uuid>),
+}
+
+impl GdtEdgeReference {
+    fn owner(&self, exec_state: &mut ExecState, args: &Args) -> Option<uuid::Uuid> {
+        match self {
+            GdtEdgeReference::Entity(edge) => edge_owner(exec_state, args, edge),
+            GdtEdgeReference::Specifier(_, owner) => *owner,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -139,6 +150,8 @@ struct DistanceEndpoint {
     entity_id: Option<uuid::Uuid>,
     edge_reference: Option<kcmc::shared::EdgeSpecifier>,
     entity_pos: GdtLeaderPosition,
+    // The solid this end is on, when it can be found.
+    owner: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -265,11 +278,43 @@ fn add_gdt_annotation_artifact(
 // that solid for the transforms that follow. Uses the lookup that resolved the
 // face: a tag saved before extrusion still has its sketch's info.
 fn follow_face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier, annotation_id: uuid::Uuid) {
-    if let Ok(info) = args.get_tag_engine_info_check_surface(exec_state, face)
-        && let Geometry::Solid(solid) = &info.geometry
-    {
-        exec_state.add_gdt_annotation_owner(annotation_id, solid.id);
+    if let Some(owner) = face_owner(exec_state, args, face) {
+        exec_state.add_gdt_annotation_owner(annotation_id, owner);
     }
+}
+
+// The solid whose transforms move annotations on this face (see gdt_transforms).
+fn face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier) -> Option<uuid::Uuid> {
+    let info = args.get_tag_engine_info_check_surface(exec_state, face).ok()?;
+    match info.geometry {
+        Geometry::Solid(solid) => Some(solid.id),
+        _ => None,
+    }
+}
+
+// An edge given by ID alone can't be traced to its solid, so annotations on it
+// keep the frame plane they were made with.
+fn edge_owner(exec_state: &mut ExecState, args: &Args, edge: &EdgeReference) -> Option<uuid::Uuid> {
+    let EdgeReference::Tag(tag) = edge else {
+        return None;
+    };
+    let info = args.get_tag_engine_info(exec_state, tag).ok()?;
+    match info.geometry {
+        Geometry::Solid(solid) => Some(solid.id),
+        _ => None,
+    }
+}
+
+// The solid of the first side face given by tag.
+fn specifier_owner(
+    exec_state: &mut ExecState,
+    args: &Args,
+    specifier: &edge::UnresolvedEdgeSpecifier,
+) -> Option<uuid::Uuid> {
+    specifier.side_faces.iter().find_map(|face| match face {
+        edge::TagOrUuid::Tag(tag) => face_owner(exec_state, args, tag),
+        edge::TagOrUuid::Uuid(_) => None,
+    })
 }
 
 fn gdt_definition(
@@ -340,21 +385,25 @@ impl DistanceEntity {
                 entity_id: Some(face.id),
                 edge_reference: None,
                 entity_pos: GdtLeaderPosition::Centroid,
+                owner: Some(face.parent_solid.solid_id),
             }),
             DistanceEntity::TaggedFace(face) => Ok(DistanceEndpoint {
                 entity_id: Some(args.get_adjacent_face_to_tag(exec_state, face, false).await?),
                 edge_reference: None,
                 entity_pos: GdtLeaderPosition::Centroid,
+                owner: face_owner(exec_state, args, face),
             }),
             DistanceEntity::Edge(edge) => Ok(DistanceEndpoint {
                 entity_id: Some(edge.get_engine_id(exec_state, args)?),
                 edge_reference: None,
                 entity_pos: GdtLeaderPosition::Centroid,
+                owner: edge_owner(exec_state, args, edge),
             }),
-            DistanceEntity::Specifier(edge_reference) => Ok(DistanceEndpoint {
+            DistanceEntity::Specifier(edge_reference, owner) => Ok(DistanceEndpoint {
                 entity_id: None,
-                edge_reference: Some(edge_reference.clone()),
+                edge_reference: Some((**edge_reference).clone()),
                 entity_pos: GdtLeaderPosition::Centroid,
+                owner: *owner,
             }),
         }
     }
@@ -383,7 +432,8 @@ async fn parse_distance_entity_arg(
     if edge::is_edge_specifier_object(&value) {
         let unresolved = edge::parse_edge_specifier_value(&value, args)?;
         let edge_reference = edge::resolve_edge_specifier_with_face_tags(&unresolved, None, exec_state, args).await?;
-        return Ok(Some(DistanceEntity::Specifier(edge_reference)));
+        let owner = specifier_owner(exec_state, args, &unresolved);
+        return Ok(Some(DistanceEntity::Specifier(Box::new(edge_reference), owner)));
     }
 
     DistanceEntity::from_kcl_val(&value)
@@ -430,7 +480,8 @@ async fn parse_gdt_edges_arg(exec_state: &mut ExecState, args: &Args) -> Result<
             let unresolved = edge::parse_edge_specifier_value(edge_value, args)?;
             let edge_reference =
                 edge::resolve_edge_specifier_with_face_tags(&unresolved, None, exec_state, args).await?;
-            parsed_edges.push(GdtEdgeReference::Specifier(edge_reference));
+            let owner = specifier_owner(exec_state, args, &unresolved);
+            parsed_edges.push(GdtEdgeReference::Specifier(Box::new(edge_reference), owner));
         } else if let Some(edge) = EdgeReference::from_kcl_val(edge_value) {
             parsed_edges.push(GdtEdgeReference::Entity(edge));
         } else {
@@ -1201,18 +1252,21 @@ async fn inner_distance(
     for edge in &edges {
         let (entity_id, edge_reference) = match edge {
             GdtEdgeReference::Entity(edge) => (Some(edge.get_engine_id(exec_state, args)?), None),
-            GdtEdgeReference::Specifier(edge_reference) => (None, Some(edge_reference.clone())),
+            GdtEdgeReference::Specifier(edge_reference, _) => (None, Some((**edge_reference).clone())),
         };
+        let owner = edge.owner(exec_state, args);
         create_basic_distance_annotation(
             DistanceEndpoint {
                 entity_id,
                 edge_reference: edge_reference.clone(),
                 entity_pos: GdtLeaderPosition::NormalizedPos { x: 0.0, y: 0.0 },
+                owner,
             },
             DistanceEndpoint {
                 entity_id,
                 edge_reference,
                 entity_pos: GdtLeaderPosition::NormalizedPos { x: 1.0, y: 0.0 },
+                owner,
             },
             &tolerance,
             precision,
@@ -1383,6 +1437,14 @@ async fn create_basic_distance_annotation(
     let cmd_meta = ModelingCmdMeta::from_args_id(exec_state, args, annotation_id);
     exec_state.batch_modeling_cmd(cmd_meta, annotation_cmd).await?;
     add_gdt_annotation_artifact(exec_state, args, annotation_id, definition);
+    // The engine moves a distance's frame plane with its solid only when both
+    // ends are on it. With ends on two solids, only the moved end follows, which
+    // the B-rep the local renderer measures already shows.
+    if let (Some(from_owner), Some(to_owner)) = (from.owner, to.owner)
+        && from_owner == to_owner
+    {
+        exec_state.add_gdt_annotation_owner(annotation_id, from_owner);
+    }
     annotations.push(GdtAnnotation {
         id: annotation_id,
         meta,
@@ -1615,10 +1677,10 @@ async fn inner_annotation(
                 )
                 .await?;
             }
-            GdtEdgeReference::Specifier(edge_reference) => {
+            GdtEdgeReference::Specifier(edge_reference, _) => {
                 create_annotation(
                     None,
-                    Some(edge_reference.clone()),
+                    Some((**edge_reference).clone()),
                     &annotation,
                     frame_position.as_ref(),
                     &frame_plane,
@@ -1630,6 +1692,11 @@ async fn inner_annotation(
                 )
                 .await?;
             }
+        }
+        if let Some(owner) = edge.owner(exec_state, args)
+            && let Some(annotation) = annotations.last()
+        {
+            exec_state.add_gdt_annotation_owner(annotation.id, owner);
         }
     }
 
@@ -1751,10 +1818,10 @@ async fn create_feature_control_annotations(
                 )
                 .await?;
             }
-            GdtEdgeReference::Specifier(edge_reference) => {
+            GdtEdgeReference::Specifier(edge_reference, _) => {
                 create_feature_control_annotation(
                     None,
-                    Some(edge_reference.clone()),
+                    Some((**edge_reference).clone()),
                     kind,
                     &tolerance,
                     &datums,
@@ -1769,6 +1836,11 @@ async fn create_feature_control_annotations(
                 )
                 .await?;
             }
+        }
+        if let Some(owner) = edge.owner(exec_state, args)
+            && let Some(annotation) = annotations.last()
+        {
+            exec_state.add_gdt_annotation_owner(annotation.id, owner);
         }
     }
 

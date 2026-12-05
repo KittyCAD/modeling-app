@@ -5,8 +5,9 @@
 //! renderer would draw annotations on a rotated or scaled solid in their
 //! original orientation and size.
 //!
-//! When an annotation is created on a face, the solid that owns the face is
-//! recorded. Every `SetObjectTransform` is then followed with the engine's
+//! When an annotation is created on a face or an edge, the solid that owns it
+//! is recorded; for a distance, only when both ends are on the same solid,
+//! like the engine. Every `SetObjectTransform` is then followed with the engine's
 //! pivot rules (`engine/commands/object.cpp`), updating each solid's transform
 //! and those of its annotations. The transforms are applied when the execution
 //! result is built, so the cached artifact graph keeps the original planes and
@@ -17,9 +18,12 @@
 //!   dropped after the import, so annotations created in an imported file keep
 //!   their original frame plane, even when the import or the main file moves
 //!   the solid they're on.
-//! - Only annotations on faces follow their solid. Annotations on edges and
-//!   distances don't; the engine moves each end of a distance with its own
-//!   solid.
+//! - Annotations on an edge given by ID alone, such as from `getCommonEdge`,
+//!   don't follow: the ID can't be traced to its solid here. Edges given by
+//!   tag, or by side faces given by tag, do.
+//! - A distance with ends on two solids keeps its frame plane, like the
+//!   engine's. Its ends move with their solids, which KCL doesn't track; the
+//!   local renderer measures them from the B-rep.
 //! - Copies made by `clone` or by patterns don't follow their transforms.
 //! - Absolute transforms (`set`) are ignored. KCL only sends relative ones.
 
