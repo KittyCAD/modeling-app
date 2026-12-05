@@ -36,7 +36,6 @@ import {
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
-import { FrameTimeLog } from '@src/clientSideScene/localRenderer/frameTimeLog'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
@@ -261,7 +260,6 @@ export class LocalRenderer {
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
-  private readonly frameTimeLog = new FrameTimeLog()
   private currentModel: Object3D | null = null
   /**
    * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
@@ -793,7 +791,6 @@ export class LocalRenderer {
     this.disposed = true
     this.lifetime.abort()
     this.frameListeners.clear()
-    this.frameTimeLog.dispose()
     for (const dispose of this.disposers.splice(0)) {
       dispose()
     }
@@ -1303,15 +1300,13 @@ export class LocalRenderer {
       return
     }
 
-    this.animationFrameId = requestAnimationFrame((frameTime) => {
+    this.animationFrameId = requestAnimationFrame(() => {
       this.animationFrameId = -1
       if (this.disposed || !this.camera) {
         return
       }
 
-      const renderStart = performance.now()
       this.render()
-      this.frameTimeLog.record(frameTime, performance.now() - renderStart)
       this.frameListeners.forEach((listener) => listener())
     })
   }
