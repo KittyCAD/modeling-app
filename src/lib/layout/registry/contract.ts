@@ -6,17 +6,13 @@ import type {
   Layout,
   LayoutContribution,
   LayoutService,
-  PaneLayout,
 } from '@src/lib/layout/types'
 import { contract, Facet, service } from 'plankton'
 import type { ComponentType, PropsWithChildren } from 'react'
 
-/**
- * The first matching contribution in facet order replaces the pane toolbar.
- * Its component receives the standard pane buttons as children.
- */
+/** A named control bar receives the standard pane buttons as children. */
 type PaneToolbar = {
-  matches: (layout: PaneLayout) => boolean
+  id: string
   Component: ComponentType<PropsWithChildren>
 }
 
@@ -42,10 +38,16 @@ export const layoutContract = contract({
     'layout.actionLibrary',
     (inputs) => Object.assign({}, ...inputs)
   ),
-  layoutPaneToolbarsFacet: new Facet<PaneToolbar, readonly PaneToolbar[]>(
-    'layout.paneToolbars',
-    (toolbars) => toolbars
-  ),
+  layoutPaneToolbarsFacet: new Facet<
+    PaneToolbar,
+    ReadonlyMap<string, PaneToolbar['Component']>
+  >('layout.paneToolbars', (toolbars) => {
+    const components = new Map<string, PaneToolbar['Component']>()
+    for (const { id, Component } of toolbars) {
+      if (!components.has(id)) components.set(id, Component)
+    }
+    return components
+  }),
   layoutContributionsFacet: new Facet<
     LayoutContribution,
     readonly LayoutContribution[]

@@ -28,10 +28,11 @@ import type {
 import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
 import { isErr } from '@src/lib/trap'
 import { capitaliseFC, isArray, throttle } from '@src/lib/utils'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import type React from 'react'
 
 /** Most recent layout system version */
-export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v5'
+export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v6'
 
 export const defaultLayout = defaultLayoutConfig
 
@@ -1156,6 +1157,35 @@ function getLayoutMigrations(): LayoutMigrationMap {
                   })
                 }
                 return layout
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'v5',
+      {
+        newVersion: 'v6',
+        transformationSets: [
+          {
+            matcher: (layout) => layout.id === DefaultLayoutToolbarID.Right,
+            transformations: [
+              (layout) => {
+                if (
+                  layout.type !== LayoutType.Panes ||
+                  layout.side !== 'inline-end' ||
+                  !isArray(layout.children) ||
+                  layout.children.length !== 1 ||
+                  layout.actions?.length
+                ) {
+                  return layout
+                }
+                const [pane] = layout.children
+                return pane?.type === LayoutType.Simple &&
+                  pane.areaType === AreaType.Zookeeper
+                  ? { ...layout, controlBar: ZOOKEEPER_PROJECT_DRAWER }
+                  : layout
               },
             ],
           },

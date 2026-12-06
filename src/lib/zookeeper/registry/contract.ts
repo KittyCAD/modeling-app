@@ -3,6 +3,8 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import { contract, service } from 'plankton'
 
+export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
+
 export function conversationKey(projectPath: string, conversationId?: string) {
   return JSON.stringify([projectPath, conversationId])
 }

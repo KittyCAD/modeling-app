@@ -473,6 +473,46 @@ describe('Layout utils', () => {
       ])
     })
 
+    it('records the project drawer in a saved default right pane', () => {
+      const layout = {
+        id: DefaultLayoutToolbarID.Right,
+        label: 'right-toolbar',
+        type: LayoutType.Panes,
+        side: 'inline-end',
+        activeIndices: [],
+        sizes: [],
+        splitOrientation: 'block',
+        children: [
+          {
+            type: LayoutType.Simple,
+            id: DefaultLayoutPaneID.Zookeeper,
+            label: 'Zookeeper',
+            areaType: AreaType.Zookeeper,
+            icon: 'sparkles',
+          },
+        ],
+      }
+      expect(
+        parseLayoutWithMigrations({ version: 'v5', layout })
+      ).toMatchObject({
+        version: 'v6',
+        layout: { ...layout, controlBar: 'zookeeper.projectDrawer' },
+      })
+      const withActions = { ...layout, actions: [exportModelAction] }
+      const customized = parseLayoutWithMigrations({
+        version: 'v5',
+        layout: withActions,
+      })
+      expect(customized).toMatchObject({ layout: withActions })
+      expect(customized).not.toHaveProperty('layout.controlBar')
+      expect(
+        parseLayoutWithMigrations({
+          version: 'v6',
+          layout: structuredClone(layout),
+        })
+      ).not.toHaveProperty('layout.controlBar')
+    })
+
     it('gives the switcher an icon of its own, not the feature tree pane one', () => {
       expect(namedViewsPaneConfig.icon).not.toBe(featureTreePaneConfig.icon)
     })

@@ -249,6 +249,8 @@ function parsePaneLayout(
     return new Error('Pane layout with no children, invalid')
   }
 
+  const { controlBar, ...pane } = layout
+
   // Invalid side is healable, default to the inline-start (left in LTR)
   const side = validateSide(layout.side) ? layout.side : 'block-start'
 
@@ -321,8 +323,11 @@ function parsePaneLayout(
   }
 
   return {
-    ...layout,
+    ...pane,
     type: LayoutType.Panes,
+    ...(typeof controlBar === 'string' && controlBar.trim()
+      ? { controlBar }
+      : {}),
     actions,
     activeIndices,
     children: newChildren,

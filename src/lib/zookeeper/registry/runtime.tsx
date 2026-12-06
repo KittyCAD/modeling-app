@@ -3,11 +3,7 @@ import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
-import {
-  AreaType,
-  type AreaTypeComponentProps,
-  LayoutType,
-} from '@src/lib/layout/types'
+import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
 import { getFileRoute } from '@src/lib/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
@@ -86,6 +82,7 @@ import {
   type Factory,
 } from 'plankton'
 import {
+  ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
   zookeeperQuickPromptService,
   conversationKey,
@@ -1038,12 +1035,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         provide(zookeeperHomeService, home),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(layoutPaneToolbarsFacet, () => ({
-          matches: ({ side, children: [pane, ...others], actions }) =>
-            side === 'inline-end' &&
-            others.length === 0 &&
-            !actions?.length &&
-            pane?.type === LayoutType.Simple &&
-            pane.areaType === AreaType.Zookeeper,
+          id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {

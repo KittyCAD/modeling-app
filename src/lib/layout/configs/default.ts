@@ -16,6 +16,8 @@ import {
   type PaneLayout,
 } from '@src/lib/layout/types'
 
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
+
 export const exportModelAction: Action = {
   id: 'export',
   label: EXPORT_MODEL_LABEL,
@@ -196,6 +198,7 @@ const secondaryPane: Layout = {
   label: DefaultLayoutToolbarID.Right,
   type: LayoutType.Panes,
   side: 'inline-end',
+  controlBar: ZOOKEEPER_PROJECT_DRAWER,
   activeIndices: [0],
   sizes: [100],
   splitOrientation: 'block',

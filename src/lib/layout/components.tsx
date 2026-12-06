@@ -94,7 +94,7 @@ const missingActionDefinition = {
 
 const nullAreaLibrary: AreaLibrary = {}
 const nullActionLibrary: ActionLibrary = {}
-const noPaneToolbars: LayoutState['paneToolbars'] = []
+const noPaneToolbars: LayoutState['paneToolbars'] = new Map()
 
 const LayoutStateContext = createContext<LayoutState>({
   areaLibrary: nullAreaLibrary,
@@ -398,7 +398,9 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
-  const Toolbar = paneToolbars.find(({ matches }) => matches(layout))?.Component
+  const Toolbar = layout.controlBar
+    ? paneToolbars.get(layout.controlBar)
+    : undefined
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({

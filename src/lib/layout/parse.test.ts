@@ -56,6 +56,21 @@ const validPaneLayout = {
 
 describe('Layout utils', () => {
   describe('Layout parsing', () => {
+    it('keeps a named pane control bar in a parsed layout', () => {
+      expect(
+        parseLayoutInner({ ...validPaneLayout, controlBar: 'plugin.drawer' })
+      ).toHaveProperty('controlBar', 'plugin.drawer')
+    })
+
+    it.each([42, '', ' '])(
+      'uses the standard pane control bar for an invalid choice %j',
+      (controlBar) => {
+        expect(parseLayoutInner({ ...validPaneLayout, controlBar })).toEqual(
+          validPaneLayout
+        )
+      }
+    )
+
     describe('simple layouts', () => {
       it('should parse valid simple layout with no change', () => {
         // Nothing should be altered if the layout is valid

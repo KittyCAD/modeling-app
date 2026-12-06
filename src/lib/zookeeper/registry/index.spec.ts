@@ -16,6 +16,7 @@ import {
   layoutPaneToolbarsFacet,
   layoutService,
 } from '@src/registry/contracts/layout'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import { render, screen } from '@testing-library/react'
 import { createElement } from 'react'
@@ -76,12 +77,13 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
 }
 
 describe('zookeeper plugin', () => {
-  it('shows the project drawer for a closed Zookeeper pane on the right', async () => {
+  it('shows the project drawer when the layout names it, even with the pane closed', async () => {
     const { default: zookeeper } = await import('.')
     await using registry = new Registry()
     await registry.configure([zookeeper])
 
-    const right = zookeeperPaneLayout([])
+    const standard = zookeeperPaneLayout([])
+    const drawer = { ...standard, controlBar: ZOOKEEPER_PROJECT_DRAWER }
     const areaLibrary = registry.get(layoutAreaLibraryFacet)
     const renderLayout = (layout: Layout) =>
       createElement(HotkeysProvider, {
@@ -98,24 +100,19 @@ describe('zookeeper plugin', () => {
         }),
       })
 
-    const { rerender } = render(renderLayout(right))
-    expect(
-      await screen.findByRole('complementary', { name: 'Project drawer' })
-    ).toBeVisible()
-
-    rerender(renderLayout({ ...right, side: 'block-end' }))
+    const { rerender } = render(renderLayout(standard))
     expect(
       screen.queryByRole('complementary', { name: 'Project drawer' })
     ).toBeNull()
     expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
 
-    rerender(renderLayout(right))
+    rerender(renderLayout(drawer))
     expect(
       await screen.findByRole('complementary', { name: 'Project drawer' })
     ).toBeVisible()
 
     await registry.configure([])
-    rerender(renderLayout(right))
+    rerender(renderLayout(drawer))
     expect(
       screen.queryByRole('complementary', { name: 'Project drawer' })
     ).toBeNull()
