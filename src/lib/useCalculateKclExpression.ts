@@ -28,6 +28,7 @@ export function useCalculateKclExpression({
   ast,
   variables,
   options,
+  debounceMs = rustContext.usesEngineKclExecution ? 150 : 0,
 }: {
   value: string
   initialVariableName?: string
@@ -37,6 +38,7 @@ export function useCalculateKclExpression({
   code: string
   ast: Node<Program>
   variables: VariableMap
+  debounceMs?: number
   options?: { allowArrays?: boolean; allowStringArrays?: boolean }
 }): {
   inputRef: React.RefObject<HTMLInputElement | null>
@@ -49,6 +51,7 @@ export function useCalculateKclExpression({
   newVariableInsertIndex: number
   setNewVariableName: (a: string) => void
   isExecuting: boolean
+  flushCalculation: () => void
 } {
   // Executing the mini AST to calculate the expression value
   // is asynchronous. Use this state variable to track if execution
@@ -119,6 +122,12 @@ export function useCalculateKclExpression({
   const [completedCalculationInput, setCompletedCalculationInput] =
     useState<typeof calculationInput>()
 
+  const inFlight = useRef<Promise<void> | undefined>(undefined)
+  const flushPending = useRef<(() => void) | undefined>(undefined)
+  const flushCalculation = useCallback(() => {
+    flushPending.current?.()
+  }, [])
+
   useEffect(() => {
     let isCancelled = false
     const execAstAndSetResult = async () => {
@@ -147,20 +156,47 @@ export function useCalculateKclExpression({
       return
     }
     setIsExecuting(true)
-    execAstAndSetResult().catch(() => {
-      if (isCancelled) {
-        return
-      }
+    const calculate = () =>
+      execAstAndSetResult().catch(() => {
+        if (isCancelled) return
+        setCalcResult('NAN')
+        setIsExecuting(false)
+        setValueNode(null)
+        setCompletedCalculationInput(calculationInput)
+      })
 
-      setCalcResult('NAN')
-      setIsExecuting(false)
-      setValueNode(null)
-      setCompletedCalculationInput(calculationInput)
-    })
+    if (!debounceMs) {
+      void calculate()
+      return () => {
+        isCancelled = true
+      }
+    }
+
+    let started = false
+    const start = () => {
+      if (started) return
+      started = true
+      clearTimeout(timer)
+      const run = () => {
+        if (isCancelled) return
+        const request = calculate()
+        inFlight.current = request
+        void request.then(() => {
+          if (inFlight.current === request) inFlight.current = undefined
+          if (flushPending.current === start) flushPending.current = undefined
+        })
+      }
+      if (inFlight.current) void inFlight.current.then(run)
+      else run()
+    }
+    const timer = setTimeout(start, debounceMs)
+    flushPending.current = start
     return () => {
       isCancelled = true
+      clearTimeout(timer)
+      if (flushPending.current === start) flushPending.current = undefined
     }
-  }, [value, rustContext, options, ast, calculationInput])
+  }, [value, rustContext, options, ast, calculationInput, debounceMs])
 
   // A render for new input must not expose the previous expression's AST,
   // even before the calculation effect has started.
@@ -176,6 +212,7 @@ export function useCalculateKclExpression({
     setNewVariableName,
     inputRef,
     setInputRef,
+    flushCalculation,
     isExecuting: Boolean(value) && (!hasCurrentResult || isExecuting),
   }
 }

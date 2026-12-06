@@ -162,6 +162,7 @@ type DraftRuntime = {
   draftContext: DimensionDraftContext | null
   draftConstraintId: number | null
   lastDraftKey: string | null
+  lastDraftShape: string | null
   previewInFlight: boolean
   queuedMousePoint: Coords2d | null
   // Used by async api calls in case tool got deactivated since
@@ -198,6 +199,7 @@ function createRuntime(): DraftRuntime {
     draftContext: null,
     draftConstraintId: null,
     lastDraftKey: null,
+    lastDraftShape: null,
     previewInFlight: false,
     queuedMousePoint: null,
     active: true,
@@ -647,26 +649,20 @@ function getConstraintIdFromResult(
   )
 }
 
-function getDraftKey(constraint: ApiDimensionConstraint) {
-  if (constraint.type === 'Angle') {
-    return [
-      constraint.type,
-      constraint.lines.join(','),
-      constraint.angle.value,
-      constraint.sector ?? '',
-      constraint.inverse === true ? 'inverse' : 'direct',
-      constraint.labelPosition?.x.value ?? '',
-      constraint.labelPosition?.y.value ?? '',
-    ].join(':')
-  }
-
-  return [
-    constraint.type,
-    constraint.segments.join(','),
-    constraint.distance.value,
-    constraint.labelPosition?.x.value ?? '',
-    constraint.labelPosition?.y.value ?? '',
-  ].join(':')
+function getDraftShape(constraint: ApiDimensionConstraint) {
+  return constraint.type === 'Angle'
+    ? [
+        constraint.type,
+        constraint.lines.join(','),
+        constraint.angle.value,
+        constraint.sector ?? '',
+        constraint.inverse === true ? 'inverse' : 'direct',
+      ].join(':')
+    : [
+        constraint.type,
+        constraint.segments.join(','),
+        constraint.distance.value,
+      ].join(':')
 }
 
 async function deleteInactivePreviewConstraint(
@@ -750,7 +746,12 @@ async function updateDraftConstraint(
     mousePoint,
     getDefaultLengthUnit(context.kclManager)
   )
-  const draftKey = getDraftKey(constraint)
+  const draftShape = getDraftShape(constraint)
+  const draftKey = [
+    draftShape,
+    constraint.labelPosition?.x.value ?? '',
+    constraint.labelPosition?.y.value ?? '',
+  ].join(':')
   // Skip constraint edits when the mouse moved too little to change the draft.
   if (draftKey === runtime.lastDraftKey) {
     return
@@ -758,6 +759,23 @@ async function updateDraftConstraint(
 
   const settings = jsAppSettings(context.rustContext.settingsActor)
   const existingConstraintId = runtime.draftConstraintId
+  if (
+    context.rustContext.usesEngineKclExecution &&
+    existingConstraintId !== null &&
+    draftShape === runtime.lastDraftShape &&
+    constraint.labelPosition
+  ) {
+    const preview = await context.rustContext.previewConstraintLabelDrag(
+      context.sketchId,
+      existingConstraintId,
+      constraint.labelPosition
+    )
+    if (preview && runtime.active) {
+      runtime.lastDraftKey = draftKey
+      sendPreviewResultToParent(self, preview)
+    }
+    return
+  }
   const result =
     existingConstraintId === null
       ? await context.rustContext.addConstraint(
@@ -789,6 +807,7 @@ async function updateDraftConstraint(
 
   runtime.draftConstraintId = constraintId
   runtime.lastDraftKey = draftKey
+  runtime.lastDraftShape = draftShape
 
   sendPreviewResultToParent(self, result)
   if (existingConstraintId === null) {

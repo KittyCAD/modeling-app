@@ -1,6 +1,8 @@
 //! The wasm engine interface.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use gloo_utils::format::JsValueSerdeExt;
 use kcl_lib::ExecOutcome;
@@ -11,7 +13,9 @@ use kcl_lib::MockConfig;
 use kcl_lib::OperationCallbackArgs;
 use kcl_lib::Program;
 use kcl_lib::ProjectManager;
+use kcl_lib::RemoteSketchSession;
 use kcl_lib::front::FrontendState;
+use kcl_lib::front::PreparedPointDrag;
 use kcl_lib::front::SceneGraphDelta;
 use kcl_lib::wasm_engine::FileManager;
 use wasm_bindgen::prelude::*;
@@ -43,6 +47,12 @@ impl ExecutionCallbacks for JsExecutionCallbacks {
     }
 }
 
+struct PointDragGesture {
+    id: String,
+    revision: Option<uuid::Uuid>,
+    preview: Option<PreparedPointDrag>,
+}
+
 #[wasm_bindgen]
 pub struct Context {
     engine_manager: kcl_lib::wasm_engine::EngineCommandManager,
@@ -52,11 +62,16 @@ pub struct Context {
     response_context: Arc<kcl_lib::wasm_engine::ResponseContext>,
     pub(crate) project_manager: ProjectManager,
     pub(crate) frontend: Arc<tokio::sync::RwLock<FrontendState>>,
+    remote_sketch_session: Arc<tokio::sync::Mutex<Option<RemoteSketchSession>>>,
+    point_drag_gesture: Arc<tokio::sync::Mutex<Option<PointDragGesture>>>,
+    remote_project_execution: Arc<AtomicBool>,
 }
 
 pub(crate) enum ExecutionMode {
+    Project { remote: bool },
     Engine,
     Mock,
+    Sketch,
 }
 
 #[wasm_bindgen]
@@ -102,6 +117,9 @@ impl Context {
             response_context,
             project_manager: ProjectManager::default(),
             frontend: Arc::new(tokio::sync::RwLock::new(FrontendState::new())),
+            remote_sketch_session: Arc::default(),
+            point_drag_gesture: Arc::default(),
+            remote_project_execution: Arc::default(),
         })
     }
 
@@ -120,6 +138,9 @@ impl Context {
             response_context: self.response_context.clone(),
             project_manager: self.project_manager.clone(),
             frontend: self.frontend.clone(),
+            remote_sketch_session: self.remote_sketch_session.clone(),
+            point_drag_gesture: self.point_drag_gesture.clone(),
+            remote_project_execution: self.remote_project_execution.clone(),
         }
     }
 
@@ -159,19 +180,37 @@ impl Context {
             }
         };
         let mut settings: kcl_lib::ExecutorSettings = config.into();
-        let mut ctx = match mode {
-            ExecutionMode::Engine => {
-                // The mode can change on reconnect, so read it from the live connection.
-                settings.geometry_only = self.engine_manager.geometry_only();
-                self.executor.clone()
-            }
-            ExecutionMode::Mock => self.mock_executor.clone(),
-        };
+        if let ExecutionMode::Project { remote } = mode {
+            self.remote_project_execution.store(remote, Ordering::Relaxed);
+        }
+        if !matches!(mode, ExecutionMode::Mock) {
+            // An Engine connection can change renderer mode on reconnect.
+            settings.geometry_only = self.engine_manager.geometry_only();
+        }
         settings.enable_ssao &= !settings.geometry_only;
         if let Some(file) = file {
             settings.with_current_file(file);
         }
-        ctx.settings = settings;
+        let engine = || {
+            let mut ctx = self.executor.clone();
+            ctx.settings = settings.clone();
+            if self.is_remote_project_execution() {
+                ctx.with_remote_project_session(self.remote_sketch_session.clone())
+            } else {
+                ctx
+            }
+        };
+        let ctx = match mode {
+            ExecutionMode::Project { .. } | ExecutionMode::Engine => engine(),
+            ExecutionMode::Mock | ExecutionMode::Sketch => {
+                let mut ctx = self.mock_executor.clone();
+                if matches!(mode, ExecutionMode::Sketch) && self.is_remote_project_execution() {
+                    ctx = ctx.with_remote_sketch_executor(engine());
+                }
+                ctx.settings = settings;
+                ctx
+            }
+        };
         Ok((owner, ctx))
     }
 
@@ -204,10 +243,12 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        remote: Option<bool>,
+        source: Option<String>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_typed(program_ast_json, path, settings)
+        self.execute_typed(program_ast_json, path, settings, remote.unwrap_or(false), source)
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -226,16 +267,24 @@ impl Context {
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
+        remote: bool,
+        source: Option<String>,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
-        let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
+        let mut program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
             KclErrorWithOutputs::no_outputs(err)
         })?;
+        if remote {
+            let source = source.unwrap_or_else(|| program.recast());
+            program = Program::parse_no_errs(&source).map_err(KclErrorWithOutputs::no_outputs)?;
+        }
         let program = program.fill_node_paths();
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
+            .executor_for_operation(settings, path.as_deref(), ExecutionMode::Project { remote })
             .await?;
 
+        *self.remote_sketch_session.lock().await = None;
+        *self.point_drag_gesture.lock().await = None;
         guard.engine_execute(&ctx, program).await
     }
 
@@ -276,19 +325,156 @@ impl Context {
         position_json: &str,
     ) -> Result<JsValue, JsValue> {
         let position = serde_json::from_str(position_json).map_err(|error| error.to_string())?;
-        let preview = self
-            .frontend
-            .read()
-            .await
-            .preview_constraint_label_drag(
-                &self.cache,
-                kcl_api::ObjectId(sketch_id),
-                kcl_api::ObjectId(constraint_id),
-                position,
-            )
-            .await
-            .map_err(|error| error.error.message().to_owned())?;
+        let frontend = self.frontend.read().await;
+        let sketch = kcl_api::ObjectId(sketch_id);
+        let constraint = kcl_api::ObjectId(constraint_id);
+        let preview = if self.is_remote_project_execution() {
+            let session = self.remote_sketch_session.lock().await;
+            let Some((_, outcome)) = session.as_ref().and_then(|session| session.prepared_sketch(sketch_id)) else {
+                return Ok(JsValue::NULL);
+            };
+            frontend.preview_constraint_label_from_outcome(sketch, constraint, position, outcome.clone())
+        } else {
+            frontend
+                .preview_constraint_label_drag(&self.cache, sketch, constraint, position)
+                .await
+        }
+        .map_err(|error| error.error.message().to_owned())?;
         JsValue::from_serde(&preview).map_err(|error| error.to_string().into())
+    }
+
+    /// Whether the active project uses the retained Engine executor.
+    #[wasm_bindgen(js_name = usesEngineExecution)]
+    pub fn uses_engine_execution(&self) -> bool {
+        self.is_remote_project_execution()
+    }
+
+    /// Solve a drag frame locally using one prepared sketch per gesture.
+    #[wasm_bindgen(js_name = previewPreparedPointDrag)]
+    pub async fn preview_prepared_point_drag(
+        &self,
+        gesture_id: &str,
+        sketch_id: usize,
+        segments_json: &str,
+        anchors_json: &str,
+        settings: &str,
+        body_anchors_json: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let segments = serde_json::from_str(segments_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let anchors: Vec<kcl_api::ObjectId> =
+            serde_json::from_str(anchors_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let body_anchors: Vec<kcl_lib::SegmentDragAnchor> =
+            serde_json::from_str(body_anchors_json.as_deref().unwrap_or("[]"))
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let (owner, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .await
+            .map_err(|error| JsValue::from_str(error.error.message()))?;
+        let mut gesture = self.point_drag_gesture.lock().await;
+        if gesture.as_ref().is_none_or(|gesture| gesture.id != gesture_id) {
+            let sketch = kcl_api::ObjectId(sketch_id);
+            let (revision, preview) = if self.is_remote_project_execution() {
+                let session = self.remote_sketch_session.lock().await;
+                let revision = session.as_ref().map(RemoteSketchSession::revision);
+                let preview = session
+                    .as_ref()
+                    .and_then(|session| session.prepared_sketch(sketch_id))
+                    .map(|(bytes, outcome)| owner.prepare_remote_point_drag(sketch, bytes, outcome.clone()))
+                    .transpose()
+                    .map_err(|error| JsValue::from_str(error.message()))?
+                    .flatten();
+                (revision, preview)
+            } else {
+                let preview = owner
+                    .prepare_point_drag(&ctx, sketch)
+                    .await
+                    .map_err(|error| JsValue::from_str(error.error.message()))?;
+                (None, preview)
+            };
+            *gesture = Some(PointDragGesture {
+                id: gesture_id.to_owned(),
+                revision,
+                preview,
+            });
+        }
+        let Some(prepared) = gesture.as_mut().and_then(|gesture| gesture.preview.as_ref()) else {
+            return Ok(JsValue::NULL);
+        };
+        let preview = owner
+            .preview_remote_point_drag(prepared, segments, &anchors, &body_anchors)
+            .map_err(|error| JsValue::from_str(error.error.message()))?;
+        JsValue::from_serde(&preview).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    /// Commit a prepared point drag through the retained engine session.
+    #[wasm_bindgen(js_name = commitPreparedPointDragOnEngine)]
+    pub async fn commit_prepared_point_drag_on_engine(
+        &self,
+        gesture_id: &str,
+        sketch_id: usize,
+        segments_json: &str,
+        anchors_json: &str,
+        settings: &str,
+        body_anchors_json: Option<String>,
+        label_edits_json: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        if !self.engine_manager.geometry_only() {
+            return Ok(JsValue::NULL);
+        }
+        let segments = serde_json::from_str(segments_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let anchors: Vec<kcl_api::ObjectId> =
+            serde_json::from_str(anchors_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let body_anchors: Vec<kcl_lib::SegmentDragAnchor> =
+            serde_json::from_str(body_anchors_json.as_deref().unwrap_or("[]"))
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let label_edits = serde_json::from_str(label_edits_json.as_deref().unwrap_or("[]"))
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let (mut owner, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Engine)
+            .await
+            .map_err(|error| JsValue::from_str(error.error.message()))?;
+        let draft = {
+            let gesture = self.point_drag_gesture.lock().await;
+            let Some(gesture) = gesture.as_ref().filter(|gesture| gesture.id == gesture_id) else {
+                return Err(JsValue::from_str(
+                    "The sketch changed during the drag. Start a new drag.",
+                ));
+            };
+            let revision = self
+                .remote_sketch_session
+                .lock()
+                .await
+                .as_ref()
+                .map(RemoteSketchSession::revision);
+            if revision.is_none() || gesture.revision != revision {
+                return Err(JsValue::from_str(
+                    "The sketch changed during the drag. Start a new drag.",
+                ));
+            }
+            let Some(prepared) = gesture.preview.as_ref() else {
+                return Ok(JsValue::NULL);
+            };
+            owner.draft_point_drag_commit(prepared, segments, &anchors, &body_anchors, label_edits)
+        }
+        .map_err(|error| JsValue::from_str(error.error.message()))?;
+        let Some((source_delta, _)) = draft else {
+            return Ok(JsValue::NULL);
+        };
+        let (program, outcome) = self
+            .run_remote_sketch(&ctx, sketch_id, &source_delta.text)
+            .await
+            .map_err(|error| JsValue::from_str(error.error.message()))?;
+        let scene_graph_delta = owner.accept_remote_sketch_execution(program, outcome);
+        let checkpoint_id = owner
+            .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
+            .await
+            .map_err(|error| JsValue::from_str(&error.msg))?;
+        JsValue::from_serde(&kcl_lib::front::SketchMutationOutcome {
+            source_delta,
+            scene_graph_delta,
+            checkpoint_id: Some(checkpoint_id),
+        })
+        .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
     /// Send a response to kcl lib's engine.
@@ -396,5 +582,107 @@ impl Context {
             }
             Err(err) => Err(serde_json::to_string(&err).map_err(|serde_err| serde_err.to_string())?),
         }
+    }
+}
+
+impl Context {
+    pub(crate) fn is_remote_project_execution(&self) -> bool {
+        self.remote_project_execution.load(Ordering::Relaxed)
+    }
+
+    pub(crate) async fn run_remote_sketch(
+        &self,
+        ctx: &kcl_lib::ExecutorContext,
+        sketch_id: usize,
+        source: &str,
+    ) -> Result<(Program, ExecOutcome), KclErrorWithOutputs> {
+        let program = Program::parse_no_errs(source).map_err(KclErrorWithOutputs::no_outputs)?;
+        let mut session = self.remote_sketch_session.lock().await;
+        let session = session.as_mut().ok_or_else(|| {
+            KclErrorWithOutputs::no_outputs(KclError::internal(
+                "The Engine project must run before a sketch can be edited.".to_owned(),
+            ))
+        })?;
+        let outcome = ctx.execute_remote_sketch_edit(session, sketch_id, source).await?;
+        Ok((program, outcome))
+    }
+
+    pub(crate) async fn reconcile_sketch_checkpoint(
+        &self,
+        owner: &mut FrontendState,
+        ctx: &kcl_lib::ExecutorContext,
+        sketch: kcl_api::ObjectId,
+        source: kcl_lib::front::SourceDelta,
+        delta: SceneGraphDelta,
+    ) -> Result<(kcl_lib::front::SourceDelta, SceneGraphDelta), KclErrorWithOutputs> {
+        if !self.is_remote_project_execution() {
+            return Ok((source, delta));
+        }
+
+        let program = Program::parse_no_errs(&source.text).map_err(KclErrorWithOutputs::no_outputs)?;
+        let file_settings = |program: &Program| {
+            program
+                .meta_settings()
+                .map(Option::unwrap_or_default)
+                .map_err(KclErrorWithOutputs::no_outputs)
+        };
+        let settings_changed = {
+            let session = self.remote_sketch_session.lock().await;
+            let session = session.as_ref().ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::internal(
+                    "The Engine project must run before a sketch can be edited.".to_owned(),
+                ))
+            })?;
+            let accepted =
+                Program::parse_no_errs(session.accepted_source()).map_err(KclErrorWithOutputs::no_outputs)?;
+            file_settings(&accepted)? != file_settings(&program)?
+        };
+        if !settings_changed {
+            return self.reconcile_committed_sketch(owner, ctx, sketch, source, delta).await;
+        }
+
+        // The first spline changes @settings. Rebuild the retained bindings
+        // before preparing the restored sketch for the next local drag.
+        ctx.run_with_caching(program).await?;
+        let (program, outcome) = self.run_remote_sketch(ctx, sketch.0, &source.text).await?;
+        let mut authoritative = owner.accept_remote_sketch_execution(program, outcome);
+        authoritative.invalidates_ids = delta.invalidates_ids;
+        Ok((source, authoritative))
+    }
+
+    /// Publish an accepted edit from a sketch tool through the live retained revision.
+    pub(crate) async fn reconcile_committed_sketch(
+        &self,
+        owner: &mut FrontendState,
+        mock: &kcl_lib::ExecutorContext,
+        sketch: kcl_api::ObjectId,
+        source: kcl_lib::front::SourceDelta,
+        delta: SceneGraphDelta,
+    ) -> Result<(kcl_lib::front::SourceDelta, SceneGraphDelta), KclErrorWithOutputs> {
+        if !self.is_remote_project_execution() || delta.exec_outcome.issues.iter().any(|issue| issue.is_err()) {
+            return Ok((source, delta));
+        }
+
+        let text = {
+            let session = self.remote_sketch_session.lock().await;
+            let session = session.as_ref().ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::internal(
+                    "The Engine project must run before a sketch can be edited.".to_owned(),
+                ))
+            })?;
+            let text = owner.preserve_remote_sketch_source(sketch, session.accepted_source(), &source.text)?;
+            if text == session.accepted_source() {
+                return Ok((kcl_lib::front::SourceDelta { text }, delta));
+            }
+            text
+        };
+        let mut live = self.executor.clone();
+        live.settings = mock.settings.clone();
+        live.settings.geometry_only = self.engine_manager.geometry_only();
+        let (program, outcome) = self.run_remote_sketch(&live, sketch.0, &text).await?;
+        let mut authoritative = owner.accept_remote_sketch_execution(program, outcome);
+        authoritative.new_objects = delta.new_objects;
+        authoritative.invalidates_ids = delta.invalidates_ids;
+        Ok((kcl_lib::front::SourceDelta { text }, authoritative))
     }
 }

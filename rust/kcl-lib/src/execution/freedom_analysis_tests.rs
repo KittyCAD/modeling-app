@@ -24,6 +24,7 @@ async fn run_with_freedom_analysis(kcl: &str) -> Vec<(ObjectId, Freedom)> {
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
         needs_oit: Default::default(),
+        remote_execution: None,
     };
 
     let mock_config = MockConfig {

@@ -27,6 +27,7 @@ import {
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 
 type NativeEngine = Pick<
   ConnectionManager,
@@ -124,7 +125,8 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    remote: boolean
   ) =>
     Effect.gen(function* () {
       sources.value = undefined
@@ -154,14 +156,21 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const text = new TextDecoder().decode(source)
+      const ast = parse(text, wasm)
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast))
         return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+        native.execute(
+          JSON.stringify(ast.program),
+          snapshot.src,
+          configuration,
+          remote,
+          text
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands())
       const result = execStateFromRust(delta.exec_outcome)
@@ -222,7 +231,12 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () =>
+            executionProgram(
+              snapshot,
+              capturedSettings,
+              engine.geometryOnly && executeKclOnEngine(configuration)
+            ),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)

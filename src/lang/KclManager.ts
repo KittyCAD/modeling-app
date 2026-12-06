@@ -219,6 +219,7 @@ interface DeferredEditorExecution extends EditorExecutionRequest {
 
 interface ExecuteArgs {
   ast?: Node<Program>
+  source?: string
   executionId?: number
   updateThumbnail?: boolean
   frameScene?: () => Promise<void>
@@ -1473,7 +1474,8 @@ export class KclManager extends File {
 
         const setProgramOutcome = await this.rustContext.hackSetProgram(
           this.ast,
-          jsAppSettings(this.systemDeps.settings)
+          jsAppSettings(this.systemDeps.settings),
+          newCode
         )
         if (!isCurrentDirectEditorExecution()) return
 
@@ -2469,6 +2471,8 @@ export class KclManager extends File {
         path: this.path,
         rustContext: this.rustContext,
         callbacks: this.createExecutionCallbacks(currentExecutionId),
+        source:
+          args.source ?? (ast === this.ast ? codeThatExecuted : undefined),
       })
 
       if (!isCurrent()) return
@@ -2798,10 +2802,48 @@ export class KclManager extends File {
       this._cancelTokens.set(key, true)
     })
   }
+  private engineDragPreview: {
+    path: string | undefined
+    baseline: string
+    preview: string
+  } | null = null
+
+  trackEngineDragPreview(baseline: string, preview: string) {
+    this.engineDragPreview = { path: this.path, baseline, preview }
+  }
+
+  clearEngineDragPreview() {
+    this.engineDragPreview = null
+  }
+
+  discardEngineDragPreview() {
+    const drag = this.engineDragPreview
+    this.clearEngineDragPreview()
+    if (
+      drag &&
+      drag.path === this.path &&
+      this.code === drag.preview &&
+      drag.preview !== drag.baseline
+    ) {
+      this.updateCodeEditor(drag.baseline, {
+        shouldExecute: false,
+        shouldSyncRust: false,
+        shouldWriteToDisk: false,
+        shouldAddToHistory: false,
+      })
+    }
+  }
+
   async executeCode(
-    newCode = this.codeSignal.value,
+    newCode?: string,
     options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
+    if (newCode === undefined) {
+      // A new execution replaces the retained session. Use committed source
+      // when rebuilding from the current editor, including after a reconnect.
+      this.discardEngineDragPreview()
+      newCode = this.codeSignal.value
+    }
     const version = this._userDocumentVersion
     const path = this.path
     const isCurrent = () =>
@@ -2847,7 +2889,7 @@ export class KclManager extends File {
       this.dispatchEvent(new CustomEvent(KclManagerEvents.LongExecution, {}))
     }, this.longExecutionTimeMs)
 
-    await this.executeAst({ ast, ...options })
+    await this.executeAst({ ast, source: newCode, ...options })
   }
 
   async format() {

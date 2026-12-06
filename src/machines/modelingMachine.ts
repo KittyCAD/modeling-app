@@ -366,10 +366,12 @@ async function enterSketchSolveFromSketchBlockArtifact({
     | undefined
   try {
     await rustContext.clearSketchCheckpoints()
-    await rustContext.hackSetProgram(
-      kclManager.ast,
-      jsAppSettings(rustContext.settingsActor)
-    )
+    if (!rustContext.usesEngineKclExecution) {
+      await rustContext.hackSetProgram(
+        kclManager.ast,
+        jsAppSettings(rustContext.settingsActor)
+      )
+    }
     editSketchResult = await rustContext.editSketch(
       0,
       0,

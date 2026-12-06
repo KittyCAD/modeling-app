@@ -389,6 +389,7 @@ export async function openMachineModelingOwner(
       stopModifiers()
       // Stop document publication first. The legacy exit flow may finish native
       // draft cleanup, but cannot overwrite a newer canonical source snapshot.
+      model.discardEngineDragPreview()
       document.suspend()
       scene.sceneInfra.resetMouseListeners()
       try {

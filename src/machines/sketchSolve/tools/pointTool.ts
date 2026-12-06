@@ -22,6 +22,7 @@ import type {
   ToolInput,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
+  GRID_TARGET,
   type SnapTarget,
   applyConstraintsForSnapTarget,
 } from '@src/machines/sketchSolve/snapping'
@@ -152,15 +153,13 @@ export const machine = setup({
       if (event.type !== CONFIRMING_DIMENSIONS_DONE) {
         return
       }
-      const output = event.output as {
-        kclSource: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-      }
+      const output = event.output
       const sendData: SketchSolveMachineEvent = {
         type: 'update sketch outcome',
         data: {
           sourceDelta: output.kclSource,
           sceneGraphDelta: output.sceneGraphDelta,
+          checkpointId: output.checkpointId,
         },
       }
       self._parent?.send(sendData)
@@ -192,6 +191,7 @@ export const machine = setup({
             kclManager.fileSettings.defaultLengthUnit
           )
           const settings = jsAppSettings(rustContext.settingsActor)
+          const remote = rustContext.usesEngineKclExecution
 
           // Note: x and y come from intersectionPoint.twoD which is in world coordinates and scaled to match current units
           const segmentCtor: SegmentCtor = {
@@ -209,7 +209,11 @@ export const machine = setup({
             sketchId, // sketchId from context
             segmentCtor,
             'point-tool-point', // label
-            settings
+            settings,
+            ...(remote &&
+            (snapTarget === undefined || snapTarget.type === GRID_TARGET)
+              ? ([true] as const)
+              : [])
           )
 
           if (snapTarget === undefined) {
@@ -233,6 +237,7 @@ export const machine = setup({
             rustContext,
             sketchId,
             settings,
+            createCheckpoint: remote,
           })
           if (snapResult.result === null) {
             return result

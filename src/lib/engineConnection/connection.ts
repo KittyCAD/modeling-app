@@ -3,6 +3,7 @@ import type {
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib/dist/types/src'
+import type { KclExecutionCommand } from '@src/lang/std/artifactGraph'
 import { EngineDebugger } from '@src/lib/debugger'
 import {
   createOnConnectionStateChange,
@@ -1117,7 +1118,7 @@ export class Connection extends EventTarget {
     )
   }
 
-  send(message: WebSocketRequest) {
+  send(message: WebSocketRequest | KclExecutionCommand) {
     if (!this.websocket) {
       console.warn('send, websocket is undefined')
       return
@@ -1131,12 +1132,14 @@ export class Connection extends EventTarget {
         metadata: { id: this.id, readyState: this.websocket?.readyState },
       })
       // If the command has an id, reject it!
-      if (
-        message.type === 'modeling_cmd_req' &&
-        message.cmd &&
-        message.cmd_id
-      ) {
+      if (message.type === 'modeling_cmd_req' && message.cmd_id) {
         this.rejectPendingCommand({ cmdId: message.cmd_id })
+      } else if (
+        message.type === 'exec_kcl_project' ||
+        message.type === 'exec_kcl_sketch' ||
+        message.type === 'exec_kcl_expression'
+      ) {
+        this.rejectPendingCommand({ cmdId: message.request_id })
       }
       return
     }

@@ -9,6 +9,8 @@ import type {
   Wall,
 } from '@rust/kcl-lib/bindings/Artifact'
 
+import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
+
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type {
   Artifact,
@@ -76,6 +78,30 @@ export interface WallArtifactRich extends BaseArtifact {
 }
 
 export type EngineCommand = WebSocketRequest
+
+/** KCL execution messages available through the Rust modeling protocol. */
+export type KclExecutionCommand =
+  | {
+      type: 'exec_kcl_project'
+      request_id: string
+      project: KclProject
+      params?: { retain_sketch_state: boolean }
+    }
+  | {
+      type: 'exec_kcl_sketch'
+      request_id: string
+      params: {
+        base_request_id: string
+        sketch_id: number
+        source: string
+      }
+    }
+  | {
+      type: 'exec_kcl_expression'
+      request_id: string
+      base_request_id: string
+      source: string
+    }
 
 export interface ResponseMap {
   [commandId: string]: OkWebSocketResponseData

@@ -61,13 +61,14 @@ impl BodyDragConstraint {
 }
 
 /// Numerical inputs produced by evaluating a sketch block.
-#[derive(Debug, Clone)]
-pub(crate) struct SketchSolveInput {
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SketchSolveInput {
     constraints: Vec<ezpz::ConstraintRequest>,
     pub(super) initial_guesses: Vec<(ezpz::Id, f64)>,
     tolerance: f64,
     units: UnitLength,
     point_variables: Vec<(kcl_api::ObjectId, [Option<ezpz::Id>; 2])>,
+    #[serde(skip)]
     pub(crate) variable_sources: Vec<(ezpz::Id, SourceRange, Option<crate::parsing::ast::types::NodePath>)>,
 }
 
@@ -247,6 +248,23 @@ impl SketchSolveInput {
         ezpz::Config::default()
             .with_max_iterations(50)
             .with_convergence_tolerance(self.tolerance)
+    }
+
+    /// Encode the numerical inputs independently of interpreter memory.
+    pub fn encode(&self) -> Result<Vec<u8>, KclError> {
+        rmp_serde::to_vec_named(&(1u8, self)).map_err(|error| KclError::internal(error.to_string()))
+    }
+
+    /// Decode a prepared sketch before starting local preview solves.
+    pub fn decode(bytes: &[u8]) -> Result<Self, KclError> {
+        let (version, input) =
+            rmp_serde::from_slice::<(u8, Self)>(bytes).map_err(|error| KclError::internal(error.to_string()))?;
+        if version != 1 {
+            return Err(KclError::internal(
+                "Unsupported sketch solver input version.".to_owned(),
+            ));
+        }
+        Ok(input)
     }
 
     /// Apply changed starting values and optional cursor coordinates in solver units.

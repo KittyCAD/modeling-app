@@ -183,6 +183,44 @@ describe('useCalculateKclExpression calculation ownership', () => {
     }
   })
 
+  it('flushes a debounced calculation and sends only the latest queued input', async () => {
+    vi.useFakeTimers()
+    try {
+      const props = { ...hookProps, debounceMs: 150 }
+      const { result, rerender } = renderHook(useCalculateKclExpression, {
+        initialProps: props,
+      })
+      rerender({ ...props, value: '11' })
+      expect(kclHelpers.getCalculatedKclExpressionValue).not.toHaveBeenCalled()
+      act(() => result.current.flushCalculation())
+      expect(kclHelpers.getCalculatedKclExpressionValue).toHaveBeenCalledWith(
+        '11',
+        props.rustContext,
+        undefined
+      )
+
+      rerender({ ...props, value: '12' })
+      await act(async () => vi.advanceTimersByTimeAsync(150))
+      rerender({ ...props, value: '13' })
+      act(() => result.current.flushCalculation())
+      expect(kclHelpers.getCalculatedKclExpressionValue).toHaveBeenCalledTimes(
+        1
+      )
+
+      await act(async () => pending.get('11')?.resolve())
+      expect(kclHelpers.getCalculatedKclExpressionValue).toHaveBeenCalledTimes(
+        2
+      )
+      expect(
+        kclHelpers.getCalculatedKclExpressionValue
+      ).toHaveBeenLastCalledWith('13', props.rustContext, undefined)
+      await act(async () => pending.get('13')?.resolve())
+      expect(result.current.calcResult).toBe('13')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('withholds an old AST on the first render of a changed value', async () => {
     const snapshots: ReturnType<typeof useCalculateKclExpression>[] = []
     const { result, rerender } = await act(async () =>
