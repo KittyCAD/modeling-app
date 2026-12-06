@@ -1813,12 +1813,51 @@ impl ExecutorContext {
             .map_err(KclErrorWithOutputs::no_outputs)
     }
 
+    /// Evaluate against retained bindings without advancing the accepted execution.
+    pub async fn evaluate_retained_expression(
+        &self,
+        baseline: &crate::Program,
+        mut program: crate::Program,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        program.ast.inner_attrs.clone_from(&baseline.ast.inner_attrs);
+        self.evaluate_mock(&program).await
+    }
+
+    pub(crate) async fn evaluate_project_expression(
+        &self,
+        baseline: &crate::Program,
+        program: crate::Program,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        if let Some(RemoteExecution::Project(session)) = &self.remote_execution {
+            let session = session.lock().await;
+            let session = session.as_ref().ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::internal(
+                    "The Engine project must run before evaluating an expression.".to_owned(),
+                ))
+            })?;
+            self.evaluate_remote_expression(session, &program.recast()).await
+        } else {
+            self.evaluate_retained_expression(baseline, program).await
+        }
+    }
+
     /// Rebuild the active sketch's preview after a full program execution.
     pub(crate) async fn refresh_prepared_drag(
         &self,
         program: &crate::Program,
         sketch: ObjectId,
     ) -> Result<(), KclErrorWithOutputs> {
+        if let Some(RemoteExecution::Project(session)) = &self.remote_execution {
+            let mut session = session.lock().await;
+            let session = session.as_mut().ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::internal(
+                    "The Engine project must run before preparing a sketch.".to_owned(),
+                ))
+            })?;
+            let source = session.accepted_source().to_owned();
+            self.execute_remote_sketch_edit(session, sketch.0, &source).await?;
+            return Ok(());
+        }
         let mut mock = self.clone_with_fresh_execution_batch();
         mock.engine = Arc::new(EngineManager::new_mock());
         mock.context_type = ContextType::Mock;

@@ -668,7 +668,8 @@ class RustContext {
    */
   async hackSetProgram(
     program_ast: Node<Program>,
-    settings: DeepPartial<Configuration>
+    settings: DeepPartial<Configuration>,
+    source?: string
   ): Promise<SetProgramOutcome> {
     return await this.withContext(async (instance) => {
       try {
@@ -676,7 +677,8 @@ class RustContext {
           checkpointId?: bigint | number | null
         } = await instance.hack_set_program(
           JSON.stringify(program_ast),
-          JSON.stringify(settings)
+          JSON.stringify(settings),
+          source
         )
         if (result.type !== 'Success') {
           this.namedViewsInvalidated.dispatch()

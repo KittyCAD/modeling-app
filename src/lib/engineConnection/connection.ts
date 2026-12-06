@@ -1136,7 +1136,8 @@ export class Connection extends EventTarget {
         this.rejectPendingCommand({ cmdId: message.cmd_id })
       } else if (
         message.type === 'exec_kcl_project' ||
-        message.type === 'exec_kcl_sketch'
+        message.type === 'exec_kcl_sketch' ||
+        message.type === 'exec_kcl_expression'
       ) {
         this.rejectPendingCommand({ cmdId: message.request_id })
       }

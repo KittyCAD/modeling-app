@@ -5,6 +5,7 @@ import type {
   EngineCommand,
   KclExecutionCommand,
 } from '@src/lang/std/artifactGraph'
+import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 
 type ModelingFrame =
@@ -108,11 +109,21 @@ const test = zooTest.extend<{
       window.WebSocket = class extends EngineSocket {
         private dropNextSketchReply = false
         private interruptedRequestId: string | undefined
+        private delayedExpressions = new Set<string>()
 
         override send(data: Parameters<WebSocket['send']>[0]) {
-          if (this.dropNextSketchReply && typeof data === 'string') {
+          if (typeof data === 'string') {
             const request = JSON.parse(data)
-            if (request.type === 'exec_kcl_sketch') {
+            if (
+              request.type === 'exec_kcl_expression' &&
+              sessionStorage.getItem('test:delay-engine-expressions')
+            ) {
+              this.delayedExpressions.add(request.request_id)
+            }
+            if (
+              this.dropNextSketchReply &&
+              request.type === 'exec_kcl_sketch'
+            ) {
               this.interruptedRequestId = request.request_id
               this.dropNextSketchReply = false
             }
@@ -145,9 +156,22 @@ const test = zooTest.extend<{
             { once: true }
           )
           this.addEventListener('message', (event: MessageEvent) => {
-            if (!this.interruptedRequestId || typeof event.data !== 'string')
+            if (typeof event.data !== 'string') return
+            if (
+              !this.interruptedRequestId &&
+              this.delayedExpressions.size === 0
+            )
               return
             const reply = JSON.parse(event.data)
+            if (this.delayedExpressions.delete(reply.request_id)) {
+              event.stopImmediatePropagation()
+              setTimeout(() => {
+                this.dispatchEvent(
+                  new MessageEvent('message', { data: event.data })
+                )
+              }, 40)
+              return
+            }
             if (
               reply.request_id !== this.interruptedRequestId ||
               reply.resp?.type !== 'exec_kcl_project' ||
@@ -389,6 +413,235 @@ test.describe(
       await expect
         .poll(() => replies.get(circleHandleCommit!.request_id))
         .toBe(true)
+    })
+
+    test('applies a declared view and restores drag previews after a code edit', async ({
+      page,
+      scene,
+      toolbar,
+      editor,
+      retained,
+    }) => {
+      const { commands, replies, drag, handleCenter } = retained
+      const viewSource = `
+front = view::named(
+  "Engine Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+)
+`
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', source + viewSource)
+      )
+      await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+      const view = page
+        .getByTestId('named-view-row')
+        .filter({ hasText: 'Engine Front' })
+      await view
+        .getByRole('button', { name: 'Apply Engine Front', exact: true })
+        .click()
+      await expect(view).toHaveAttribute('data-active', 'true')
+
+      const expression = await page.evaluate(async () => {
+        const editor = window.app.project?.executingEditor.value
+        if (!editor) throw new Error('Missing executing editor')
+        const wasm = await editor.rustContext.wasmInstancePromise
+        const [ast] = wasm.parse_wasm('result = height / 2')
+        if (!ast) throw new Error('Could not parse expression input')
+        const result = await editor.rustContext.evaluateExpression(ast)
+        return result.variables.result
+      })
+      expect(expression).toMatchObject({ type: 'Number', value: 2.5 })
+      expect(
+        commands.findLast((command) => command.type === 'exec_kcl_expression')
+      ).toMatchObject({
+        base_request_id: commands.findLast(
+          (command) => command.type === 'exec_kcl_project'
+        )?.request_id,
+      })
+
+      await resetView(scene)
+      await toolbar.openFeatureTreePane()
+      await (await toolbar.getFeatureTreeOperation('guide', 0)).dblclick()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      const offset = commands.length
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping('var -5mm, var -4mm', 'var -6mm, var -4mm')
+      )
+      const latest = () =>
+        commands
+          .slice(offset)
+          .findLast((command) => command.type === 'exec_kcl_sketch')
+      await expect
+        .poll(() => replies.get(latest()?.request_id ?? ''))
+        .toBe(true)
+      const prepared = latest()!
+      const project = commands
+        .slice(offset)
+        .findLast((command) => command.type === 'exec_kcl_project')
+      expect(prepared.params.base_request_id).toBe(project?.request_id)
+      const dragCommit = await drag(await handleCenter(0), 45, -35)
+      expect(dragCommit?.params.base_request_id).toBe(prepared.request_id)
+      await expect
+        .poll(() => replies.get(dragCommit?.request_id ?? ''))
+        .toBe(true)
+    })
+
+    test('submits the latest command expression with delayed Engine replies', async ({
+      page,
+      scene,
+      toolbar,
+      editor,
+      cmdBar,
+      retained,
+    }) => {
+      const parameterSource = source.replace(
+        'body001 = extrude(region001, length = height)',
+        'length001 = 5mm\nbody001 = extrude(region001, length = length001)'
+      )
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', parameterSource)
+      )
+      await toolbar.openFeatureTreePane()
+      await (await toolbar.getFeatureTreeOperation('length001', 0)).dblclick()
+      const input = cmdBar.argumentInput.locator('[contenteditable]')
+      await expect(input).toHaveText('5mm')
+      await expect(page.locator('#arg-form')).toHaveAttribute(
+        'data-can-submit',
+        'true'
+      )
+      await page.evaluate(() =>
+        sessionStorage.setItem('test:delay-engine-expressions', '1')
+      )
+      const count = retained.commands.length
+      await input.fill('height / 3')
+      await input.fill('height / 2')
+      await input.evaluate((element) =>
+        element.closest('form')?.requestSubmit()
+      )
+      await expect(page.locator('#review-form')).toBeVisible()
+      await expect(
+        page.getByTestId('header-arg-value').filter({ hasText: '2.5' })
+      ).toBeVisible()
+      const evaluations = retained.commands
+        .slice(count)
+        .filter((command) => command.type === 'exec_kcl_expression')
+      expect(evaluations).toHaveLength(1)
+      expect(evaluations[0]?.source).toContain('height / 2')
+    })
+
+    test('previews a dimension, trims a line, and deletes a feature in Engine mode', async ({
+      page,
+      scene,
+      toolbar,
+      editor,
+      retained,
+    }) => {
+      const { commands, replies } = retained
+      const currentCode = () =>
+        page.evaluate(
+          () => window.app.project?.executingEditor.value?.code ?? ''
+        )
+      await toolbar.openFeatureTreePane()
+      const body = await toolbar.getFeatureTreeOperation('body001', 0)
+      const deleteOffset = commands.length
+      await body.click()
+      await page.keyboard.press('Delete')
+      await expect(body).toBeHidden()
+      await expect(page.locator('.cm-content')).not.toContainText('body001 =')
+      await expect
+        .poll(() => {
+          const run = commands
+            .slice(deleteOffset)
+            .findLast((command) => command.type === 'exec_kcl_project')
+          return replies.get(run?.request_id ?? '')
+        })
+        .toBe(true)
+
+      const sketchSource = `@settings(kclVersion = 3.0)
+dimensionSketch = sketch(on = XY) {
+  p = point(at = [var -8mm, var -4mm])
+  q = point(at = [var 8mm, var 4mm])
+}
+trimSketch = sketch(on = XY) {
+  horizontalLine = line(start = [var -10mm, var 0mm], end = [var 10mm, var 0mm])
+  verticalLine = line(start = [var 0mm, var -8mm], end = [var 0mm, var 8mm])
+}
+`
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', sketchSource)
+      )
+      await resetView(scene)
+      await (
+        await toolbar.getFeatureTreeOperation('dimensionSketch', 0)
+      ).dblclick()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      const p = await retained.handleCenter(0)
+      const q = await retained.handleCenter(1)
+      await page.getByTestId('Dimension').click()
+      await page.mouse.click(p.x, p.y)
+      await page.mouse.click(q.x, q.y)
+      const x = (p.x + q.x) / 2
+      const y = Math.min(p.y, q.y) - 22
+      await page.mouse.move(x, y)
+      const code = page.locator('.cm-content')
+      await expect(code).toContainText('horizontalDistance(')
+      const draft = await currentCode()
+      const requestsBeforeLabelMove = commands.filter(
+        (command) => command.type === 'exec_kcl_sketch'
+      ).length
+      await page.mouse.move(x + 12, y - 16)
+      await expect.poll(currentCode).not.toBe(draft)
+      expect(
+        commands.filter((command) => command.type === 'exec_kcl_sketch')
+      ).toHaveLength(requestsBeforeLabelMove)
+
+      await page.mouse.move(Math.max(p.x, q.x) + 30, y - 16)
+      await expect(code).toContainText('distance([p, q]')
+      await page.mouse.move(x + 12, y - 16)
+      await expect(code).toContainText('horizontalDistance(')
+      const requestsBeforePlacement = commands.filter(
+        (command) => command.type === 'exec_kcl_sketch'
+      ).length
+      await page.mouse.click(x + 12, y - 16)
+      await expect
+        .poll(
+          () =>
+            commands.filter((command) => command.type === 'exec_kcl_sketch')
+              .length
+        )
+        .toBeGreaterThan(requestsBeforePlacement)
+      await expect
+        .poll(() => {
+          const request = commands.findLast(
+            (command) => command.type === 'exec_kcl_sketch'
+          )
+          return replies.get(request?.request_id ?? '')
+        })
+        .toBe(true)
+      await toolbar.exitSketch()
+      await scene.waitForModelReady()
+
+      await (await toolbar.getFeatureTreeOperation('trimSketch', 0)).dblclick()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      const left = await retained.handleCenter(0)
+      const right = await retained.handleCenter(1)
+      const cutX = (left.x * 3 + right.x) / 4
+      const cutY = (left.y * 3 + right.y) / 4
+      await page.getByTestId('trim').click()
+      const beforeTrim = await currentCode()
+      await page.mouse.move(cutX, cutY - 12)
+      await page.mouse.down()
+      await page.mouse.move(cutX, cutY + 12, { steps: 12 })
+      await page.mouse.up()
+      await expect.poll(() => currentCode()).not.toBe(beforeTrim)
+      const trimmed = await currentCode()
+      expect(trimmed).not.toContain(
+        'horizontalLine = line(start = [var -10mm, var 0mm]'
+      )
+      expect(trimmed).toContain('verticalLine = line(')
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(currentCode).toBe(beforeTrim)
     })
 
     for (const disconnect of [

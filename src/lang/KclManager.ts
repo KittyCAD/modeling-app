@@ -1474,7 +1474,8 @@ export class KclManager extends File {
 
         const setProgramOutcome = await this.rustContext.hackSetProgram(
           this.ast,
-          jsAppSettings(this.systemDeps.settings)
+          jsAppSettings(this.systemDeps.settings),
+          newCode
         )
         if (!isCurrentDirectEditorExecution()) return
 

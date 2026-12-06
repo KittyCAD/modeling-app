@@ -162,8 +162,13 @@ impl Context {
 
         let program: Program =
             serde_json::from_str(program_ast_json).map_err(|e| format!("Could not deserialize KCL AST: {e}"))?;
+        let mode = if self.is_remote_project_execution() {
+            ExecutionMode::Engine
+        } else {
+            ExecutionMode::Mock
+        };
         let (guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -181,13 +186,18 @@ impl Context {
     /// Set the current program AST and execute it. Temporary hack for
     /// development purposes only.
     #[wasm_bindgen]
-    pub async fn hack_set_program(&self, program_ast_json: &str, settings: &str) -> Result<JsValue, JsValue> {
+    pub async fn hack_set_program(
+        &self,
+        program_ast_json: &str,
+        settings: &str,
+        source: Option<String>,
+    ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
         let program: Program =
             serde_json::from_str(program_ast_json).map_err(|e| format!("Could not deserialize KCL AST: {e}"))?;
         let program = if self.is_remote_project_execution() {
-            Program::parse_no_errs(&program.recast())
+            Program::parse_no_errs(&source.unwrap_or_else(|| program.recast()))
                 .map_err(|error| js_value_from_serde(&KclErrorWithOutputs::no_outputs(error)))?
         } else {
             program
@@ -740,7 +750,7 @@ impl Context {
             return Err("edit_angle_constraint requires an Angle constraint".into());
         };
 
-        let mode = if create_checkpoint {
+        let mode = if create_checkpoint || self.is_remote_project_execution() {
             ExecutionMode::Sketch
         } else {
             ExecutionMode::Mock
@@ -826,7 +836,7 @@ impl Context {
             return Err("edit_distance_constraint requires a distance constraint".into());
         }
 
-        let mode = if create_checkpoint {
+        let mode = if create_checkpoint || self.is_remote_project_execution() {
             ExecutionMode::Sketch
         } else {
             ExecutionMode::Mock

@@ -23,7 +23,8 @@ export type KclExpressionRuntime = Pick<
   | 'wasmInstancePromise'
   | 'evaluateExpression'
   | 'waitForAllEngineModelingCommands'
->
+> &
+  Partial<Pick<RustContext, 'usesEngineKclExecution'>>
 
 // Type guard for number value items
 type KclNumber<T = KclValueView> = T extends { type: 'Number' } ? T : never

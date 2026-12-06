@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo, useState } from 'react'
+import { use, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from '@xstate/react'
 import type { AnyStateMachine, SnapshotFrom } from 'xstate'
 import {
@@ -50,7 +50,18 @@ function CommandBarKclInput({
   const [value, setValue] = useState(initialValue)
   const [resolvedValue, setResolvedValue] = useState<KclCommandValue>()
   const [canSubmit, setCanSubmit] = useState(false)
+  const [isChecking, setIsChecking] = useState(false)
+  const [pendingSubmission, setPendingSubmission] = useState<string>()
+  const flushCalculationRef = useRef<(() => void) | null>(null)
   useEffect(() => {
+    if (pendingSubmission === undefined || isChecking) return
+    setPendingSubmission(undefined)
+    if (pendingSubmission !== value) return
+    if (canSubmit && resolvedValue) onSubmit(resolvedValue)
+    else toast.error('Unable to submit command.')
+  }, [canSubmit, isChecking, onSubmit, pendingSubmission, resolvedValue, value])
+  useEffect(() => {
+    setPendingSubmission(undefined)
     setValue(initialValue)
   }, [arg.name, initialValue])
   useHotkeyWrapper(
@@ -64,6 +75,11 @@ function CommandBarKclInput({
   )
 
   function submit() {
+    if (isChecking && executingEditor.rustContext.usesEngineKclExecution) {
+      flushCalculationRef.current?.()
+      setPendingSubmission(value)
+      return
+    }
     if (!canSubmit || !resolvedValue) {
       toast.error('Unable to submit command.')
       return
@@ -115,17 +131,21 @@ function CommandBarKclInput({
         }
         selectionRanges={selectionRanges}
         autoFocus
+        flushCalculationRef={flushCalculationRef}
         onChange={(change) => {
-          if (change.source === 'edit' && typeof change.value === 'string')
+          if (change.source === 'edit' && typeof change.value === 'string') {
+            setPendingSubmission(undefined)
             setValue(change.value)
+          }
           if (change.source === 'calculation')
             setResolvedValue(
               isKclCommandValue(change.value) ? change.value : undefined
             )
         }}
-        onValidationChange={(state) =>
+        onValidationChange={(state) => {
+          setIsChecking(state.isChecking)
           setCanSubmit(state.canSubmit && !state.isChecking)
-        }
+        }}
       />
     </form>
   )

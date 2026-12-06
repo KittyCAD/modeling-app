@@ -1331,7 +1331,8 @@ export class ConnectionManager extends EventTarget {
       const pending = this.pendingCommands[message.request_id]
       if (
         pending?.command.type === 'exec_kcl_project' ||
-        pending?.command.type === 'exec_kcl_sketch'
+        pending?.command.type === 'exec_kcl_sketch' ||
+        pending?.command.type === 'exec_kcl_expression'
       ) {
         // The WASM caller decodes the execution result, including KCL diagnostics.
         // It is not a modeling-command response and has no artifact callbacks.

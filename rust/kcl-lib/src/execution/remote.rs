@@ -187,6 +187,42 @@ impl ExecutorContext {
         Ok(outcome)
     }
 
+    pub(super) async fn evaluate_remote_expression(
+        &self,
+        session: &RemoteSketchSession,
+        source: &str,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        self.validate_remote_sketch_session(session).await?;
+        let id = uuid::Uuid::new_v4();
+        let range = SourceRange::synthetic();
+        let response = self
+            .engine
+            .transport
+            .inner_send_modeling_cmd(
+                id,
+                range,
+                WebSocketRequest::ExecKclExpression {
+                    request_id: id,
+                    base_request_id: session.revision,
+                    source: source.to_owned(),
+                },
+                Default::default(),
+            )
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let response = self
+            .engine
+            .parse_websocket_response(response, range)
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let OkWebSocketResponseData::ExecKclProject { result } = response else {
+            return Err(KclErrorWithOutputs::no_outputs(remote_error(
+                "Engine did not return a KCL expression result.",
+            )));
+        };
+        self.validate_remote_sketch_session(session).await?;
+        session.project.outcome(*result, session.scene_generation, Some(source))
+    }
+
     async fn validate_remote_sketch_session(&self, session: &RemoteSketchSession) -> Result<(), KclErrorWithOutputs> {
         if session.scene_generation != self.cache.engine_scene_generation().await
             || session.current_file != self.settings.current_file
@@ -552,13 +588,18 @@ impl UploadedProject {
                 range.map(|range| (range, object.id))
             })
             .collect();
+        // Named views resolve from the completed execution data, including the
+        // client paths restored above. Sketch and expression results are partial.
+        let named_views = edited_entrypoint
+            .is_none()
+            .then(|| crate::named_views::resolve_all(&response.artifact_graph, &response.operations, &filenames));
         Ok(ExecOutcome {
             variables: response.variables,
             operations: OperationsByModule {
                 map: response.operations,
             },
             artifact_graph: response.artifact_graph,
-            named_views: None,
+            named_views,
             scene_objects: response.scene_objects,
             source_range_to_object,
             var_solutions: response.sketch_var_solutions,
@@ -677,6 +718,51 @@ mod tests {
                 .map(|file| file.path.to_string())
                 .collect::<Vec<_>>(),
             ["main.kcl", "sub/main.kcl"]
+        );
+    }
+
+    #[tokio::test]
+    async fn project_result_resolves_declared_views_using_client_paths() {
+        use kcl_api::artifact::ArtifactCameraLook;
+        use kcl_api::artifact::ArtifactCameraView;
+        use kcl_api::artifact::ArtifactOrientation;
+        use kcl_api::artifact::ArtifactProjection;
+        use kcl_api::artifact::ArtifactVisibility;
+        use kcl_api::artifact::NamedViewArtifact;
+
+        let (dir, project) = project().await;
+        let mut response = response();
+        let id = uuid::Uuid::new_v4().into();
+        let module = ModuleId::from_usize(1);
+        response.artifact_graph = kcl_api::artifact::ArtifactGraph::from_parts(
+            IndexMap::from([(
+                id,
+                kcl_api::artifact::Artifact::NamedView(NamedViewArtifact {
+                    id,
+                    name: "Front".to_owned(),
+                    declaring_module_id: module,
+                    camera: ArtifactCameraView {
+                        look: ArtifactCameraLook::Oriented {
+                            orientation: ArtifactOrientation::Front,
+                        },
+                        target: None,
+                        distance: None,
+                        projection: ArtifactProjection::Orthographic,
+                    },
+                    baseline: ArtifactVisibility::Show,
+                    show_ids: Vec::new(),
+                    hide_ids: Vec::new(),
+                    code_ref: Default::default(),
+                }),
+            )]),
+            1,
+        );
+        let outcome = project.outcome(Ok(response), 1, None).unwrap();
+        let views = outcome.named_views.unwrap().list_named_views();
+        assert_eq!(views[0].name, "Front");
+        assert_eq!(
+            views[0].module_path.to_string(),
+            dir.path().join("sub/main.kcl").display().to_string(),
         );
     }
 
@@ -846,6 +932,9 @@ mod tests {
                 WebSocketRequest::ExecKclProject { .. } => OkWebSocketResponseData::ExecKclProject {
                     result: Box::new(Ok(response())),
                 },
+                WebSocketRequest::ExecKclExpression { .. } => OkWebSocketResponseData::ExecKclProject {
+                    result: Box::new(Ok(response())),
+                },
                 WebSocketRequest::ExecKclSketch { params, .. } => {
                     let result = if params.source == "rejected" {
                         Err(ExecKclProjectErr::error_before_execution(remote_error("invalid edit")))
@@ -982,6 +1071,11 @@ mod tests {
         assert_ne!(session.revision(), accepted_revision);
         assert!(session.prepared_sketch(3).is_none());
 
+        let revision_before_expression = session.revision();
+        let expression = ctx.evaluate_remote_expression(&session, "result = 2").await.unwrap();
+        assert!(expression.named_views.is_none());
+        assert_eq!(session.revision(), revision_before_expression);
+
         let sent_requests = requests.lock().await;
         let [
             WebSocketRequest::ExecKclProject {
@@ -998,6 +1092,11 @@ mod tests {
                 request_id: second,
                 params: second_params,
             },
+            WebSocketRequest::ExecKclExpression {
+                base_request_id,
+                source: expression_source,
+                ..
+            },
         ] = sent_requests.as_slice()
         else {
             panic!("expected a retained execution followed by two sketch edits");
@@ -1009,6 +1108,8 @@ mod tests {
         assert_eq!(&rejected.base_request_id, first);
         assert_eq!(&second_params.base_request_id, first);
         assert_eq!(&session.revision, second);
+        assert_eq!(base_request_id, second);
+        assert_eq!(expression_source, "result = 2");
         assert_eq!(ctx.cache.engine_scene_generation().await, 1);
         drop(sent_requests);
 
@@ -1018,7 +1119,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.error.message().contains("active file or engine scene changed"));
-        assert_eq!(requests.lock().await.len(), 4);
+        assert_eq!(requests.lock().await.len(), 5);
     }
 
     #[tokio::test]

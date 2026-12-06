@@ -105,6 +105,7 @@ export function CommandKclInput({
   autoFocus,
   onChange,
   onValidationChange,
+  flushCalculationRef,
 }: {
   kclManager: KclExpressionInputContext
   settings: AppSettingsSystem
@@ -127,6 +128,7 @@ export function CommandKclInput({
   autoFocus?: boolean
   onChange: (change: CommandKclChange) => void
   onValidationChange: (state: CommandInputValidationState) => void
+  flushCalculationRef?: { current: (() => void) | null }
 }) {
   useSignals()
   const wasmInstance = use(wasmPromise)
@@ -222,6 +224,7 @@ export function CommandKclInput({
     isNewVariableNameUnique,
     prevVariables,
     isExecuting,
+    flushCalculation,
   } = useCalculateKclExpression({
     value: kclValue,
     initialVariableName,
@@ -233,6 +236,14 @@ export function CommandKclInput({
     variables: kclManager.variablesSignal.value,
     options,
   })
+
+  useEffect(() => {
+    if (!flushCalculationRef) return
+    flushCalculationRef.current = flushCalculation
+    return () => {
+      flushCalculationRef.current = null
+    }
+  }, [flushCalculation, flushCalculationRef])
 
   const varMentionData: Completion[] = prevVariables.map((v) => {
     const roundedWithUnits = (() => {

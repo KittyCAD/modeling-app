@@ -96,6 +96,12 @@ export type KclExecutionCommand =
         source: string
       }
     }
+  | {
+      type: 'exec_kcl_expression'
+      request_id: string
+      base_request_id: string
+      source: string
+    }
 
 export interface ResponseMap {
   [commandId: string]: OkWebSocketResponseData
