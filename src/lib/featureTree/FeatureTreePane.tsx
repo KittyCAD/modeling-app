@@ -1,6 +1,7 @@
 import { ParseFailureNotice } from '@src/lib/featureTree/ParseFailureNotice'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
+import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
 import { type ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
@@ -171,6 +172,19 @@ export function supportsZ0006AutoFixBeforeFeatureTreeEdit(
   )
 }
 
+export function getImportedFeatureTreeSourcePath(
+  module: ModulePath | undefined,
+  executingPath: string | null | undefined
+): string | null {
+  if (
+    module?.type !== 'Local' ||
+    !module.value ||
+    module.value === executingPath
+  )
+    return null
+  return module.value
+}
+
 export function FeatureTreePane(props: AreaTypeComponentProps) {
   return (
     <LayoutPanel
@@ -247,20 +261,21 @@ export const FeatureTreePaneContents = memo(() => {
   const project = app.project
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
     async ({ moduleId, localRange, importedRange }) => {
-      const target = kclManager.execState.filenames[moduleId]
-      layout.openPane(DefaultLayoutPaneID.Code)
-      if (
-        target?.type === 'Local' &&
+      const importedPath =
         project &&
-        project.executingPath !== target.value
-      ) {
+        getImportedFeatureTreeSourcePath(
+          kclManager.execState.filenames[moduleId],
+          project.executingPath
+        )
+      layout.openPane(DefaultLayoutPaneID.Code)
+      if (importedPath != null) {
         const router = registry.optional(routerService)
         if (!router?.isReady.peek()) return
         kclManager.pendingFeatureTreeSourceSelection = {
-          path: target.value,
+          path: importedPath,
           range: importedRange,
         }
-        await router.navigate(getFileRoute(target.value))
+        await router.navigate(getFileRoute(importedPath))
         return
       }
       selectOperation(localRange)
