@@ -103,9 +103,9 @@ it('renders original binary bytes and releases image URLs on source replacement 
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0xff])
   )
   const oldUrl = image.getAttribute('src')
-  act(() =>
+  await act(async () => {
     registry.required(editorsService).setSource(editor.id, '/renamed.png')
-  )
+  })
   await vi.waitFor(() => expect(createUrl).toHaveBeenCalledTimes(2))
   expect(revokeUrl).toHaveBeenCalledWith(oldUrl)
   unmount()
@@ -119,9 +119,9 @@ it('shows decoding and file-read failures', async () => {
     'Unable to display sample.PNG as a PNG image.'
   )
   readFile.mockRejectedValueOnce(new Error('Permission denied'))
-  act(() =>
+  await act(async () => {
     registry.required(editorsService).setSource(editor.id, '/unreadable.png')
-  )
+  })
   expect(await screen.findByText('Permission denied')).toBeVisible()
 })
 
@@ -141,7 +141,9 @@ it('ignores an older read after the source changes', async () => {
   const pending = Promise.withResolvers<Uint8Array>()
   readFile.mockReturnValueOnce(pending.promise)
   const { editor } = openImage()
-  act(() => registry.required(editorsService).setSource(editor.id, '/new.png'))
+  await act(async () => {
+    registry.required(editorsService).setSource(editor.id, '/new.png')
+  })
   expect(await screen.findByRole('img', { name: 'new.png' })).toBeVisible()
   await act(async () => {
     pending.resolve(new Uint8Array([1, 2, 3]))
