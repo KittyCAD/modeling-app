@@ -14,6 +14,7 @@ import {
 } from '@src/lib/editors/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
 import markdownExtension from '@src/lib/markdown/registry'
+import pngExtension from '@src/lib/png/registry'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import {
@@ -45,13 +46,16 @@ describe('experimental editor registration', () => {
         executorsExtension,
         savingExtension,
         markdownExtension,
+        pngExtension,
         kclExtension,
       ])
       registry.required(userFeaturesService)
       for (const active of [enabled, !enabled]) {
         granted.value = active
         await vi.waitFor(() => {
-          expect(registry!.get(editorViewsFacet).length > 0).toBe(active)
+          const views = registry!.get(editorViewsFacet)
+          expect(views.length > 0).toBe(active)
+          expect(views.some(({ id }) => id === 'png.image')).toBe(active)
           expect(registry!.optional(editorsService) !== undefined).toBe(active)
           expect(registry!.optional(editorSaveService) !== undefined).toBe(
             active
