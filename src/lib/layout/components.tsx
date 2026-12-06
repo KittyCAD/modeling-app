@@ -398,9 +398,12 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
-  const Toolbar = layout.controlBar
-    ? paneToolbars.get(layout.controlBar)
-    : undefined
+  const { controlBar } = layout
+  const Toolbar =
+    controlBar.type === 'contributed'
+      ? paneToolbars.get(controlBar.id)
+      : undefined
+  const actions = controlBar.type === 'standard' ? controlBar.actions : []
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -443,12 +446,12 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
         data-pane-toolbar
       >
         {paneButtons}
-        {layout.children.length && layout.actions?.length ? (
+        {layout.children.length && actions.length ? (
           <hr
             className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
           />
         ) : null}
-        {layout.actions?.map((action) => (
+        {actions.map((action) => (
           <ActionButton key={action.id} action={action} side={layout.side} />
         ))}
         {enableContextMenus ? (

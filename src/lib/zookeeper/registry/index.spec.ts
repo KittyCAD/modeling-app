@@ -45,6 +45,7 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]) {
     id: DefaultLayoutToolbarID.Right,
     label: DefaultLayoutToolbarID.Right,
     type: LayoutType.Panes,
+    controlBar: { type: 'standard', actions: [] },
     side: 'inline-end',
     activeIndices,
     sizes: [100],
@@ -83,7 +84,10 @@ describe('zookeeper plugin', () => {
     await registry.configure([zookeeper])
 
     const standard = zookeeperPaneLayout([])
-    const drawer = { ...standard, controlBar: ZOOKEEPER_PROJECT_DRAWER }
+    const drawer: Layout = {
+      ...standard,
+      controlBar: { type: 'contributed', id: ZOOKEEPER_PROJECT_DRAWER },
+    }
     const areaLibrary = registry.get(layoutAreaLibraryFacet)
     const renderLayout = (layout: Layout) =>
       createElement(HotkeysProvider, {
