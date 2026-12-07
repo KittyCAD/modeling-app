@@ -54,7 +54,7 @@ import {
 } from 'three'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
-import { float, step, uv, vec3 } from 'three/tsl'
+import { step, uniform, uv, vec3 } from 'three/tsl'
 import {
   Line2NodeMaterial,
   MeshBasicNodeMaterial,
@@ -343,7 +343,7 @@ export class MbdRenderer {
       if (child instanceof LineSegments2) {
         child.material = materials.line(child.userData.widthPx)
       } else if (child instanceof Sprite) {
-        child.material = materials.dot(child.userData.sizePx)
+        child.material = materials.dot
       } else if (
         child instanceof Mesh &&
         child.material !== this.labelBoxMaterial
@@ -374,7 +374,7 @@ export class MbdRenderer {
   }
 
   private createDot({ position, sizePx }: MbdDot) {
-    const sprite = new Sprite(this.palettes.none.dot(sizePx))
+    const sprite = new Sprite(this.palettes.none.dot)
     sprite.userData.sizePx = sizePx
     sprite.position.set(position[0], position[1], 0)
     sprite.frustumCulled = false
@@ -451,11 +451,12 @@ export class MbdRenderer {
 // changing them.
 class AnnotationMaterials {
   readonly text: MeshBasicNodeMaterial
+  readonly dot: PointsNodeMaterial
   private readonly lines = new Map<number, Line2NodeMaterial>()
-  private readonly dots = new Map<number, PointsNodeMaterial>()
 
   constructor(private readonly color: Color) {
     this.text = new MeshBasicNodeMaterial({ color, side: DoubleSide })
+    this.dot = createDotMaterial(color)
   }
 
   setColor(color: Color) {
@@ -478,27 +479,24 @@ class AnnotationMaterials {
     return material
   }
 
-  dot(sizePx: number) {
-    let material = this.dots.get(sizePx)
-    if (!material) {
-      material = new PointsNodeMaterial({
-        color: this.color,
-        sizeAttenuation: false,
-      })
-      material.sizeNode = float(sizePx)
-      // The sprite's own position places the dot.
-      material.positionNode = vec3(0)
-      // Round, like the engine's point sprites.
-      material.opacityNode = step(uv().sub(0.5).length(), 0.5)
-      material.alphaTest = 0.5
-      this.dots.set(sizePx, material)
-    }
-    return material
-  }
-
   all() {
-    return [this.text, ...this.lines.values(), ...this.dots.values()]
+    return [this.text, this.dot, ...this.lines.values()]
   }
+}
+
+// Each sprite's size is a uniform of its own, so dots of every size share one
+// material and shader.
+function createDotMaterial(color: Color) {
+  const material = new PointsNodeMaterial({ color, sizeAttenuation: false })
+  material.sizeNode = uniform(0).onObjectUpdate(({ object }) =>
+    Number(object?.userData.sizePx ?? 0)
+  )
+  // The sprite's own position places the dot.
+  material.positionNode = vec3(0)
+  // Round, like the engine's point sprites.
+  material.opacityNode = step(uv().sub(0.5).length(), 0.5)
+  material.alphaTest = 0.5
+  return material
 }
 
 // Deleted annotations are not in the default view, so they are skipped by
