@@ -7,6 +7,7 @@ import {
   buildDrawnFaces,
   type DrawnFaces,
   disposeDrawnFaces,
+  freeIndividualFaceResources,
 } from '@src/clientSideScene/localRenderer/faceBatches'
 import type {
   EntityReference,
@@ -1395,6 +1396,7 @@ export class LocalRenderer {
     })
     this.drawnFaces = buildDrawnFaces(faces)
     for (const object of this.drawnFaces.objects) drawnModel.add(object)
+    freeIndividualFaceResources(this.drawnFaces)
     if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
     this.rebuildSelectionTargets()
     this.invalidateBaseRender()

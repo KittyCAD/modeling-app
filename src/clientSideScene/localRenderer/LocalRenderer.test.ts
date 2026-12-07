@@ -639,11 +639,15 @@ describe('local GLB loading', () => {
     if (!model || !(face instanceof Mesh)) throw new Error('Missing face')
     expect(f.gpu.scene.children).toContain(model)
     expect(f.state.drawnFaces).toBeNull()
+    const faceDisposed = vi.fn()
+    face.addEventListener('dispose', faceDisposed)
 
     // Even a bias that changes nothing ends with the merge.
     finishDepthBias(false)
     await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
     expect(f.gpu.scene.children).not.toContain(model)
+    // What drew the face on its own is freed.
+    expect(faceDisposed).toHaveBeenCalledOnce()
     const drawn = f.state.drawnFaces
     expect(drawn?.faces).toEqual([face])
     // The picker draws the merged faces.

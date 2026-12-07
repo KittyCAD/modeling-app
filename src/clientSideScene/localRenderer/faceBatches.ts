@@ -72,6 +72,26 @@ export function disposeDrawnFaces(drawn: DrawnFaces) {
   for (const batch of drawn.batches) batch.geometry.dispose()
 }
 
+/**
+ * Frees the GPU resources three.js kept from drawing each face on its own,
+ * before the faces were merged:
+ * - A batched face's own vertex buffers, which duplicate its vertices in the
+ *   batch. The batch keeps its buffers.
+ * - Every face mesh's render state, since the face meshes themselves are no
+ *   longer drawn.
+ * Only the GPU copies are freed. The faces keep their vertices for picking and
+ * highlights, and a face that's highlighted uploads them again.
+ */
+export function freeIndividualFaceResources(drawn: DrawnFaces) {
+  const unbatched = new Set(drawn.unbatched)
+  for (const face of drawn.faces) {
+    // Copies of the unbatched faces still draw their geometry.
+    if (!unbatched.has(face)) face.geometry.dispose()
+    // Disposing a mesh frees its render state.
+    face.dispatchEvent({ type: 'dispose' })
+  }
+}
+
 // A batch keeps only positions and normals, so faces with other attributes
 // are drawn on their own.
 function canBatch(face: Mesh) {
