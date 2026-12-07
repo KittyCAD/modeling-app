@@ -29,9 +29,19 @@ export function createCloudProjectsServices(
   })
   const thumbnails = signal<ReadonlyMap<string, string>>(new Map())
   const thumbnailWatches = signal<ReadonlyMap<string, number>>(new Map())
-  const thumbnailVersions = new Map<string, string>()
+  const thumbnailVersions = new Map<
+    string,
+    { version: string; owner?: string }
+  >()
   const thumbnailRequests = new Map<string, string>()
   let disposed = false
+  const pendingPreviews = new Map<
+    string,
+    {
+      version: string
+      timer?: ReturnType<typeof setTimeout>
+    }
+  >()
   const thumbnailVersion = (project: RemoteProjectSummary) =>
     JSON.stringify([
       config().accountId,
@@ -42,16 +52,11 @@ export function createCloudProjectsServices(
   const loadThumbnail = (project: RemoteProjectSummary) => {
     const version = thumbnailVersion(project)
     if (
-      thumbnailVersions.get(project.id) === version ||
+      thumbnailVersions.get(project.id)?.version === version ||
       thumbnailRequests.get(project.id) === version
     )
       return
     thumbnailRequests.set(project.id, version)
-    if (thumbnails.peek().has(project.id)) {
-      const next = new Map(thumbnails.peek())
-      next.delete(project.id)
-      thumbnails.value = next
-    }
     void fileSystem
       .thumbnail(project)
       .then((url) => {
@@ -66,16 +71,58 @@ export function createCloudProjectsServices(
         if (url && !thumbnailWatches.peek().has(project.id)) return
         // Remember missing thumbnails too, even if the card scrolled away.
         // Project metadata or account changes produce a new cache version.
-        thumbnailVersions.set(project.id, version)
-        if (url) {
-          thumbnails.value = new Map(thumbnails.peek()).set(project.id, url)
-        }
+        thumbnailVersions.set(project.id, {
+          version,
+          owner: config().accountId,
+        })
+        const next = new Map(thumbnails.peek())
+        if (url) next.set(project.id, url)
+        else next.delete(project.id)
+        thumbnails.value = next
       })
       .catch(reportRejection)
       .finally(() => {
         if (thumbnailRequests.get(project.id) === version)
           thumbnailRequests.delete(project.id)
       })
+  }
+  const clearPendingPreview = (id: string) => {
+    clearTimeout(pendingPreviews.get(id)?.timer)
+    pendingPreviews.delete(id)
+  }
+  const pollPendingPreview = (project: RemoteProjectSummary) => {
+    const version = thumbnailVersion(project)
+    if (pendingPreviews.get(project.id)?.version === version) return
+    clearPendingPreview(project.id)
+    const pending: { version: string; timer?: ReturnType<typeof setTimeout> } =
+      { version }
+    pendingPreviews.set(project.id, pending)
+    const stillWatching = () =>
+      !disposed &&
+      pendingPreviews.get(project.id) === pending &&
+      thumbnailWatches.peek().has(project.id)
+    // The version endpoint can report pending before the preview asset exists.
+    // Retry only for observed cards and stop after a bounded wait.
+    const schedule = (attempt: number) => {
+      if (!stillWatching() || attempt >= 8) return
+      pending.timer = setTimeout(
+        () => {
+          if (!stillWatching()) return
+          void fileSystem
+            .checkThumbnailPreview(project)
+            .then((isPending) => {
+              if (isPending) schedule(attempt + 1)
+            })
+            .catch((error: unknown) => {
+              if (!stillWatching()) return
+              reportRejection(error)
+              schedule(attempt + 1)
+            })
+        },
+        Math.min(1_000 * 2 ** attempt, 10_000)
+      )
+    }
+    schedule(0)
   }
   let stopThumbnailWatcher = () => {}
   queueMicrotask(() => {
@@ -84,14 +131,26 @@ export function createCloudProjectsServices(
       const watched = thumbnailWatches.value
       const visible = new Set(projects.value.map((project) => project.id))
       for (const id of thumbnails.peek().keys())
-        if (!visible.has(id)) {
+        if (
+          !visible.has(id) ||
+          thumbnailVersions.get(id)?.owner !== config().accountId
+        ) {
           const next = new Map(thumbnails.peek())
           next.delete(id)
           thumbnails.value = next
           thumbnailVersions.delete(id)
         }
-      for (const project of projects.value)
-        if (watched.has(project.id)) loadThumbnail(project)
+      for (const id of pendingPreviews.keys())
+        if (!watched.has(id) || !visible.has(id)) clearPendingPreview(id)
+      for (const project of projects.value) {
+        if (!watched.has(project.id)) continue
+        if (project.preview_status === 'pending') {
+          pollPendingPreview(project)
+          continue
+        }
+        clearPendingPreview(project.id)
+        loadThumbnail(project)
+      }
     })
   })
   const withFileOperations = async <T>(
@@ -198,6 +257,7 @@ export function createCloudProjectsServices(
     dispose: async () => {
       disposed = true
       stopThumbnailWatcher()
+      for (const id of pendingPreviews.keys()) clearPendingPreview(id)
       await fileSystem.detach()
       await scheduler.dispose()
     },

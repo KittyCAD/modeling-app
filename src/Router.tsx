@@ -7,8 +7,7 @@ import { MachineApiController } from '@src/components/MachineApiController'
 import ModelingMachineProvider from '@src/components/ModelingMachineProvider'
 import ModelingPageProvider from '@src/components/ModelingPageProvider'
 import { OpenedProject } from '@src/components/OpenedProject'
-import { NetworkContext } from '@src/hooks/useNetworkContext'
-import { useNetworkStatus } from '@src/hooks/useNetworkStatus'
+import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
@@ -47,7 +46,6 @@ export const Router = () => {
   useSignals()
   const app = useApp()
   const { kclManager } = useSingletons()
-  const networkStatus = useNetworkStatus(kclManager.engineCommandManager)
   const router = useMemo(
     () =>
       createRouter([
@@ -236,9 +234,11 @@ export const Router = () => {
   )
 
   return (
-    <NetworkContext.Provider value={networkStatus}>
+    <NetworkStatusProvider
+      engineCommandManager={kclManager.engineCommandManager}
+    >
       <MachineApiController />
       <RouterProvider router={router} />
-    </NetworkContext.Provider>
+    </NetworkStatusProvider>
   )
 }

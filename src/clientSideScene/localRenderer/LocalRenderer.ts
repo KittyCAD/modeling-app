@@ -1569,10 +1569,11 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
-      this.loadedSceneGeneration = sceneGeneration
       this.rebuildSelectionTargets()
-      this.resetCameraIfPending()
-      this.onModelLoadSettled?.(true)
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      if (isCurrent()) {
+        this.onModelLoadSettled?.(framed)
+      }
       return
     }
     this.rebuildSelectionTargets()
@@ -1632,10 +1633,10 @@ export class LocalRenderer {
       const bounds = new Box3().setFromObject(gltf.scene)
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
-      this.resetCameraIfPending()
       this.invalidateBaseRender()
-      this.loadedSceneGeneration = sceneGeneration
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      if (!isCurrent()) return
       // Started before the annotations are awaited, so a newer execution that
       // keeps this model still gets it.
       const model = gltf.scene
@@ -1667,7 +1668,7 @@ export class LocalRenderer {
       }
       // A newer execution settles its own load.
       if (isCurrent()) {
-        this.onModelLoadSettled?.(true)
+        this.onModelLoadSettled?.(framed)
       }
     } catch (error) {
       if (isCurrent()) this.handleModelLoadError(error)
@@ -1685,13 +1686,32 @@ export class LocalRenderer {
     this.onModelLoadSettled?.()
   }
 
+  // Frames the camera and marks the scene as loaded. Returns whether the
+  // camera was framed, which the caller reports once the model is ready.
+  private async frameLoadedModel(
+    sceneGeneration: number | null,
+    isCurrent: () => boolean
+  ) {
+    let framed = true
+    try {
+      await this.resetCameraIfPending()
+    } catch (error) {
+      reportRejection(error)
+      framed = false
+    }
+    if (isCurrent()) {
+      this.loadedSceneGeneration = sceneGeneration
+    }
+    return framed
+  }
+
   /**
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
   resetCameraAfterModelLoad() {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera()
+      this.resetCamera().catch(reportRejection)
     } else {
       this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
     }
@@ -1705,15 +1725,15 @@ export class LocalRenderer {
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
     if (framing.reset === 'requested' || frameInitialModel) {
-      this.resetCamera()
+      return this.resetCamera()
     }
   }
 
   private resetCamera() {
-    resetCameraPosition({
+    return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
-    }).catch(reportRejection)
+    })
   }
 }
 

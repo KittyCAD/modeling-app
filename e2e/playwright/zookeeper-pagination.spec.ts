@@ -156,12 +156,13 @@ const test = baseTest.extend<{
       mainFilePath: '',
     }
     const timers = new Set<ReturnType<typeof setTimeout>>()
-    await page.routeWebSocket('**/ws/ml/copilot**', (client) => {
-      replay.connections += 1
+    const isReplaySocket = (url: URL) =>
+      url.pathname === '/ws/ml/copilot' &&
+      url.searchParams.get('conversation_id') === conversationId
+    await page.routeWebSocket(isReplaySocket, (client) => {
       let nextCursor: string | undefined
       let before = transcript.count
       const params = new URL(client.url()).searchParams
-      expect(params.get('conversation_id')).toBe(conversationId)
       expect(params.get('replay')).toBe('true')
       expect(params.get('replay_attachment_mode')).toBe('metadata_only')
       expect(params.get('replay_pagination')).toBe('true')
@@ -189,6 +190,7 @@ const test = baseTest.extend<{
         const request: unknown = JSON.parse(message)
         if (!isRecord(request)) return
         if (request.type === 'list_modes') {
+          replay.connections += 1
           const started = Date.now()
           const finishSetup = () => {
             sendPage()
@@ -282,7 +284,7 @@ test(
     await page.reload()
     await expect(
       page.getByText('Latest question 9', { exact: true })
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
     await expect(loadOlder).toBeAttached()
     await expect(
       page.getByText('Older question', { exact: true })

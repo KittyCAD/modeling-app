@@ -295,11 +295,14 @@ export class ZDSProject {
         providedEditor &&
         newEditor.engineCommandManager.connection?.connected
       ) {
-        await newEditor.executeCode(newEditor.code)
-        assertModelingCurrent()
-        await resetCameraAfterExecution({
-          sceneInfra: newEditor.sceneInfra,
-          settingsActor: this.app.settings.actor,
+        await newEditor.executeCode(newEditor.code, {
+          frameScene: async () => {
+            assertModelingCurrent()
+            await resetCameraAfterExecution({
+              sceneInfra: newEditor.sceneInfra,
+              settingsActor: this.app.settings.actor,
+            })
+          },
         })
       }
     }

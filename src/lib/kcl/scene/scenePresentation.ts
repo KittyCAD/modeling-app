@@ -89,7 +89,7 @@ function createLocalPresentation({
       sceneInfra,
       settingsActor: settings.actor,
       artifacts: () => model.state.peek().artifactGraph,
-      defaultView: () => model.state.peek().namedViews?.defaultView ?? {},
+      defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,
