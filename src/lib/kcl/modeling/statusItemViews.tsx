@@ -150,6 +150,7 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
               ? 'loading'
               : 'checkmark'
         }
+        // zds-performance-exception: activity-indicator -- Rotate the status icon only while model execution is active; initial feedback and completed models are not delayed.
         className={`h-4 w-4 ${executing ? 'animate-spin' : ''}`}
       />
       <Tooltip position="top-left">

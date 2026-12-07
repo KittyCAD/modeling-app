@@ -105,6 +105,7 @@ export function createCloudProjectsServices(
     // Retry only for observed cards and stop after a bounded wait.
     const schedule = (attempt: number) => {
       if (!stillWatching() || attempt >= 8) return
+      // zds-performance-exception: background-polling -- Poll pending thumbnail generation with bounded backoff only while its card is observed; available previews are displayed immediately.
       pending.timer = setTimeout(
         () => {
           if (!stillWatching()) return

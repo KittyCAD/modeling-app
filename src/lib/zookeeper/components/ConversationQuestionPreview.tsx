@@ -22,6 +22,7 @@ export function useConversationPreview<T>(onDismiss?: () => void) {
   }
   const close = () => {
     keep()
+    // zds-performance-exception: feedback-lifetime -- Keep the open preview reachable while the pointer crosses into its reply controls; explicit dismissal remains immediate.
     timer.current = setTimeout(dismiss, 150)
   }
   return { preview, setPreview, keep, close, dismiss }

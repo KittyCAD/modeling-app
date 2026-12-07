@@ -173,6 +173,7 @@ export function HomeProjectConversations({
         >
           <span
             aria-hidden="true"
+            // zds-performance-exception: activity-indicator -- Show that the next task preview is loading; its content is rendered as soon as the request completes.
             className="animate-shimmer h-5 w-full rounded-md bg-4/25 motion-reduce:animate-none"
           />
         </div>

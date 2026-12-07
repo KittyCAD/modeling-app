@@ -67,6 +67,7 @@ export function applyFaceDepthBias(
 export async function applyFaceDepthBiasDeferred(
   root: Object3D,
   isCurrent: () => boolean,
+  // zds-performance-exception: render-observation -- Yield after initial paint and between geometry-analysis slices so input stays responsive; abandon replaced models.
   yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
   planes?: ReadonlyMap<Mesh, Plane>
 ): Promise<boolean> {

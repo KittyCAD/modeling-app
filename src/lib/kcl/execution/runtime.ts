@@ -217,6 +217,7 @@ export async function createKclRuntime(
             executing.value = true
             const started = performance.now()
             executionElapsedMs.value = 0
+            // zds-performance-exception: activity-indicator -- Refresh visible elapsed execution time while native work runs; execution and its completion do not wait for this interval.
             elapsedTimer = setInterval(() => {
               executionElapsedMs.value = performance.now() - started
             }, 100)

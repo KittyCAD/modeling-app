@@ -515,7 +515,7 @@ const ActionGroup = (props: {
         <span aria-hidden="true" className="ml-auto">
           <CustomIcon
             name="caretDown"
-            className="h-4 w-4 shrink-0 opacity-60 transition-transform group-open/actions:rotate-180"
+            className="h-4 w-4 shrink-0 opacity-60 transition-transform duration-100 group-open/actions:rotate-180"
           />
         </span>
       </summary>
@@ -1152,6 +1152,7 @@ export const Thinking = (
 
   if (props.thoughts === undefined) {
     return (
+      // zds-performance-exception: activity-indicator -- Display immediate pending reasoning activity while waiting for streamed thoughts, without withholding received content.
       <div className="animate-shimmer p-2">
         <Generic content={'Thinking...'} />
       </div>
@@ -1314,6 +1315,7 @@ export const Thinking = (
   )
 
   const ViewImmediate = (
+    // zds-performance-exception: activity-indicator -- Keep the live reasoning placeholder visibly active while content streams; its content is rendered immediately.
     <div data-testid="thinking-immediate" className="animate-shimmer p-2 pb-4">
       {componentLastGenericThought}
     </div>
