@@ -276,6 +276,10 @@ describe('local GLB loading', () => {
     // The unit project keeps mock calls between tests, which run shuffled, so
     // clear the camera reset mock.
     vi.mocked(resetCameraPosition).mockClear()
+    // Also drop what a failed test queued on these but never used. They go
+    // back to passing through to the real functions.
+    vi.mocked(applyFaceDepthBiasDeferred).mockReset()
+    vi.mocked(buildDrawnFaces).mockReset()
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -630,7 +634,6 @@ describe('local GLB loading', () => {
 
   it('draws faces one by one until the depth bias is done, then merges them', async () => {
     let finishDepthBias = (_applied: boolean) => {}
-    vi.mocked(applyFaceDepthBiasDeferred).mockClear()
     vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
