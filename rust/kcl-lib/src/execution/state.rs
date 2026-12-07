@@ -1451,7 +1451,9 @@ impl ExecState {
                 .unwrap_or_default(),
             self.global.operations_by_module(),
             Default::default(),
-            self.global.artifacts.graph.clone(),
+            self.global
+                .gdt_transforms
+                .apply_to_graph(self.global.artifacts.graph.clone()),
             self.global.root_module_artifacts.scene_objects.clone(),
             self.global.root_module_artifacts.source_range_to_object.clone(),
             self.global.root_module_artifacts.var_solutions.clone(),
