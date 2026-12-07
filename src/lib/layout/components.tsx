@@ -383,6 +383,15 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
+  const [onlyPane] = layout.children
+  const RightToolbar =
+    layout.side === 'inline-end' &&
+    layout.children.length === 1 &&
+    !layout.actions?.length &&
+    onlyPane?.type === LayoutType.Simple &&
+    !shouldHide(onlyPane)
+      ? areaLibrary[onlyPane.areaType]?.RightToolbar
+      : undefined
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -390,6 +399,18 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       shouldExpand: checked,
     })
   }
+  const paneButtons = layout.children.map((pane, childIndex) =>
+    shouldHide(pane) ? null : (
+      <PaneButton
+        key={`pane-${pane.id}`}
+        pane={pane}
+        childIndex={childIndex}
+        parentActiveIndices={layout.activeIndices}
+        side={layout.side}
+        onChange={(checked) => onToggleItem(checked, pane.id)}
+      />
+    )
+  )
 
   // Remove any hidden-but-active panes from the layout on mount.
   // The File explorer is hidden in the browser but is a part of the default layout.
@@ -403,28 +424,16 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
     }
   }, [activePanes, layout, replaceLayoutNode])
 
-  return (
-    <div
-      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
-    >
+  const renderToolbar = () => {
+    if (RightToolbar) return <RightToolbar paneToggle={paneButtons[0]} />
+    return (
       <ul
         ref={paneBarRef}
         className={`flex border-solid b-4 ${sideToTailwindTabDirection(layout.side)}`}
         style={{ [barBorderWidthProp]: '1px' }}
         data-pane-toolbar
       >
-        {layout.children.map((pane, i) =>
-          shouldHide(pane) ? null : (
-            <PaneButton
-              key={`pane-${pane.id}`}
-              pane={pane}
-              childIndex={i}
-              parentActiveIndices={layout.activeIndices}
-              side={layout.side}
-              onChange={(checked) => onToggleItem(checked, pane.id)}
-            />
-          )
-        )}
+        {paneButtons}
         {layout.children.length && layout.actions?.length ? (
           <hr
             className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
@@ -440,6 +449,14 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
           />
         ) : null}
       </ul>
+    )
+  }
+
+  return (
+    <div
+      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
+    >
+      {renderToolbar()}
       {activePanes.length === 0 ? (
         <></>
       ) : (

@@ -77,6 +77,14 @@ export async function waitForProjectShellSettled(
 
 /** Install an Extension only while the default-off project-shell flag is granted. */
 export function withProjectShellFeature(item: Extension, id: string): Factory {
+  return withUserFeature(item, PROJECT_SHELL_FEATURE, id)
+}
+
+export function withUserFeature(
+  item: Extension,
+  feature: Feature,
+  id: string = feature
+): Factory {
   const content = slot([])
   const installed = new Facet(
     `${id}.installed`,
@@ -96,9 +104,11 @@ export function withProjectShellFeature(item: Extension, id: string): Factory {
             // Publication removes this marker before child cleanup runs. Do not
             // queue a revocation for a gate that is itself being unmounted.
             if (!mounted.value) return
-            const enabled = hasProjectShellFeature(
-              userFeaturesInputs.userFeaturesService.current.value
-            )
+            const enabled =
+              userFeaturesInputs.userFeaturesService.current.value?.has(
+                feature,
+                false
+              ) ?? false
             if (active === enabled) return
             active = enabled
             void replacements(() =>

@@ -13,7 +13,10 @@ import { subscribeToSet } from '@src/lib/utils'
 import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
-import { PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import {
+  PROJECT_IMAGE_NAME,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { computed, signal } from '@preact/signals-core'
 import { v4 } from 'uuid'
 import * as api from '@src/lib/cloudProjects/runtime/api'
@@ -737,6 +740,55 @@ export function createCloudProjectRuntime(
       )
     },
   }
+  const readProjectSettings = async (id: string): Promise<string> => {
+    const requestConfig = config()
+    const current = opened.get(id)
+    if (current) {
+      if (current.owner !== requestConfig.accountId)
+        return Promise.reject(
+          new Error('Cloud project belongs to a different account.')
+        )
+      return readFile(
+        paths.join(
+          pathFor(id),
+          current.remote.project_toml_path ?? PROJECT_SETTINGS_FILE_NAME
+        ),
+        'utf8'
+      )
+    }
+    const accountChanged = () =>
+      config().accountId !== requestConfig.accountId ||
+      config().baseUrl !== requestConfig.baseUrl
+    const remote = await api.getRemoteProject(requestConfig, id)
+    if (accountChanged())
+      return Promise.reject(
+        new Error('Cloud account changed while reading project settings.')
+      )
+    const manifestPath = remote.project_toml_path ?? PROJECT_SETTINGS_FILE_NAME
+    const manifest = remote.files?.find(
+      (file) => file.relative_path === manifestPath
+    )
+    if (!manifest)
+      return Promise.reject(
+        new Error('Cloud project settings file is missing.')
+      )
+    const files = await downloadArchive(
+      requestConfig,
+      id,
+      String(remote.revision ?? ''),
+      [manifest.id]
+    )
+    if (accountChanged())
+      return Promise.reject(
+        new Error('Cloud account changed while reading project settings.')
+      )
+    const settings = files.find((file) => file.relativePath === manifestPath)
+    if (!settings)
+      return Promise.reject(
+        new Error('Cloud project settings were not included in the download.')
+      )
+    return new TextDecoder().decode(settings.data)
+  }
   const openProject = (id: string): Promise<string> => {
     const existing = opened.get(id)
     if (existing)
@@ -879,6 +931,35 @@ export function createCloudProjectRuntime(
       if (requestConfig.accountId === config().accountId)
         return { access: project.access, libraryId: project.library_id }
     },
+    checkThumbnailPreview: async (project: RemoteProjectSummary) => {
+      const requestConfig = config()
+      const remote = await api.getRemoteProject(
+        requestConfig,
+        project.id,
+        AbortSignal.timeout(10_000)
+      )
+      if (requestConfig.accountId !== config().accountId) return false
+      const current = projects.peek().find((item) => item.id === project.id)
+      if (
+        !current ||
+        current.revision !== project.revision ||
+        remote.revision !== project.revision
+      )
+        return false
+      if (current.preview_status !== remote.preview_status) {
+        projectIndex.value = {
+          owner: requestConfig.accountId,
+          items: projects
+            .peek()
+            .map((item) =>
+              item.id === project.id
+                ? { ...item, preview_status: remote.preview_status }
+                : item
+            ),
+        }
+      }
+      return remote.preview_status === 'pending'
+    },
     thumbnail: (project: RemoteProjectSummary) =>
       api.getRemoteProjectThumbnailUrl(config(), project),
     pathFor,
@@ -956,6 +1037,7 @@ export function createCloudProjectRuntime(
     subscribe: (listener: (changes: readonly CloudFileChange[]) => void) =>
       subscribeToSet(listeners, listener),
     openProject,
+    readProjectSettings,
     checkForUpdates: (
       id: string,
       canApply: () => boolean
