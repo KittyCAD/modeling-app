@@ -913,7 +913,7 @@ class SessionController implements ZookeeperSessionController {
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
     try {
-      if (capturedCode === undefined) {
+      if (!zdsProject) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
