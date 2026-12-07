@@ -42,6 +42,11 @@ export const constraintToolMetadata = {
     title: 'Mirror',
     description: 'Mirror selected sketch elements across a selected axis line.',
   },
+  patternTool: {
+    title: 'Pattern',
+    description:
+      'Repeat selected sketch elements along a selected line, arc, or circle.',
+  },
   verticalConstraintTool: {
     title: 'Vertical',
     description: 'Constrain lines to be vertical.',
@@ -76,5 +81,13 @@ export const invisibleConstraintMetadata = {
   Mirror: {
     title: 'Mirror',
     description: 'Break the mirror to keep each surviving symmetric mate.',
+  },
+  Pattern: {
+    title: 'Pattern',
+    description: 'Break the pattern to keep each surviving guided mate.',
+  },
+  PatternMate: {
+    title: 'Pattern mate',
+    description: 'Keep a copy positioned along its guide.',
   },
 } satisfies Record<InvisibleConstraint['type'], ConstraintMetadata>

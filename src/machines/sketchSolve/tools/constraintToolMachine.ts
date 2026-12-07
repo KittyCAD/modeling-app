@@ -42,7 +42,13 @@ import {
 import type { BaseToolEvent } from '@src/machines/sketchSolve/tools/sharedToolTypes'
 import { Group, Vector2 } from 'three'
 import type { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
-import { assertEvent, assign, fromPromise, setup } from 'xstate'
+import {
+  type ActorRefFrom,
+  assertEvent,
+  assign,
+  fromPromise,
+  setup,
+} from 'xstate'
 
 type ConstraintToolContext = {
   sceneInfra: SceneInfra
@@ -56,6 +62,8 @@ type ConstraintToolContext = {
   hasInitializedSelectionFromInput: boolean
   modifierKeptSelectionIds: SketchSolveSelectionId[]
   modifierKeepSelectionActive: boolean
+  patternCount: string
+  shiftHeld: boolean
   removeModifierKeepSelectionListener?: () => void
   pendingApply?: ConstraintToolPreparedApply
 }
@@ -165,8 +173,14 @@ function getClosestSelectionTarget(
   return selectionCandidates[0] ?? null
 }
 
+function isSourceSelectionTool(toolName: ConstraintToolName) {
+  return toolName === 'patternTool' || toolName === 'mirrorConstraintTool'
+}
+
 type ConstraintToolEvent =
   | BaseToolEvent
+  | { type: 'set pattern count'; value: string }
+  | { type: 'set shift held'; held: boolean }
   | {
       type: 'normalize selection'
       selectionIds: SketchSolveSelectionId[]
@@ -378,11 +392,18 @@ function addConstraintToolListener({
             )?.selectionId ?? null)
 
       self.send({
+        type: 'set shift held',
+        held: mouseEvent.shiftKey,
+      })
+      self.send({
         type: 'click selection',
         currentSelectionIds: parentData.selectedIds,
         clickedSelectionId,
         objects: parentData.objects,
-        modifierKeepSelection: mouseEvent.metaKey || mouseEvent.ctrlKey,
+        modifierKeepSelection:
+          mouseEvent.metaKey ||
+          mouseEvent.ctrlKey ||
+          (isSourceSelectionTool(context.toolName) && mouseEvent.shiftKey),
       })
     },
     onMove: ({ intersectionPoint }) => {
@@ -525,7 +546,10 @@ function addConstraintToolListener({
         currentSelectionIds: parentData.selectedIds,
         candidateSelectionIds,
         objects: parentData.objects,
-        modifierKeepSelection: mouseEvent.metaKey || mouseEvent.ctrlKey,
+        modifierKeepSelection:
+          mouseEvent.metaKey ||
+          mouseEvent.ctrlKey ||
+          (isSourceSelectionTool(context.toolName) && mouseEvent.shiftKey),
       })
     },
   })
@@ -567,19 +591,24 @@ function getPreparedApplyFromClick({
   clickedSelectionId,
   objects,
   modifierKeepSelection,
+  patternCount,
+  shiftHeld,
 }: {
   toolName: ConstraintToolName
   currentSelectionIds: SketchSolveSelectionId[]
   clickedSelectionId: SketchSolveSelectionId | null
   objects: ApiObject[]
   modifierKeepSelection: boolean
+  patternCount: string
+  shiftHeld: boolean
 }) {
   return resolveConstraintToolClickAction(
     toolName,
     currentSelectionIds,
     clickedSelectionId,
     objects,
-    modifierKeepSelection
+    modifierKeepSelection || (isSourceSelectionTool(toolName) && shiftHeld),
+    Number(patternCount)
   )
 }
 
@@ -647,27 +676,47 @@ function addModifierKeepSelectionListener({
 }: {
   self: {
     send: (event: ConstraintToolEvent) => void
+    getSnapshot: () => { status: string }
   }
 }) {
+  const send = (event: ConstraintToolEvent) => {
+    if (self.getSnapshot().status !== 'active') {
+      removeListeners()
+      return
+    }
+    self.send(event)
+  }
   const clearModifierKeptSelection = () => {
-    self.send({ type: 'clear modifier-kept selection' })
+    send({ type: 'clear modifier-kept selection' })
   }
   const handleWindowBlur = () => {
+    send({ type: 'set shift held', held: false })
     clearModifierKeptSelection()
   }
+  const updateShift = (event: KeyboardEvent) =>
+    send({ type: 'set shift held', held: event.shiftKey })
+  const handleVisibilityChange = () => {
+    if (document.hidden) handleWindowBlur()
+  }
   const handleWindowKeyUp = (event: KeyboardEvent) => {
+    updateShift(event)
     if (!event.metaKey && !event.ctrlKey) {
       clearModifierKeptSelection()
     }
   }
 
   window.addEventListener('blur', handleWindowBlur)
+  window.addEventListener('keydown', updateShift)
   window.addEventListener('keyup', handleWindowKeyUp)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  return () => {
+  function removeListeners() {
     window.removeEventListener('blur', handleWindowBlur)
+    window.removeEventListener('keydown', updateShift)
     window.removeEventListener('keyup', handleWindowKeyUp)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
+  return removeListeners
 }
 
 function initializeSelectionFromInput({
@@ -730,6 +779,8 @@ export function createConstraintToolMachine({
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
             modifierKeepSelection: event.modifierKeepSelection,
+            patternCount: context.patternCount,
+            shiftHeld: context.shiftHeld,
             objects: event.objects,
           }).type === 'apply'
         )
@@ -773,6 +824,8 @@ export function createConstraintToolMachine({
           currentSelectionIds: event.currentSelectionIds,
           clickedSelectionId: event.clickedSelectionId,
           modifierKeepSelection: event.modifierKeepSelection,
+          patternCount: context.patternCount,
+          shiftHeld: context.shiftHeld,
           objects: event.objects,
         })
 
@@ -811,6 +864,8 @@ export function createConstraintToolMachine({
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
             modifierKeepSelection: event.modifierKeepSelection,
+            patternCount: context.patternCount,
+            shiftHeld: context.shiftHeld,
             objects: event.objects,
           })
 
@@ -911,7 +966,12 @@ export function createConstraintToolMachine({
         sendSelectionToParent(self, [])
       },
       'restore attempted selection in parent': ({ context, self }) => {
-        sendSelectionToParent(self, context.pendingApply?.selectionIds ?? [])
+        sendSelectionToParent(
+          self,
+          context.pendingApply?.pattern?.segments ??
+            context.pendingApply?.selectionIds ??
+            []
+        )
       },
       'toast sketch solve error': ({ event }) => {
         toastSketchSolveError(event)
@@ -929,6 +989,17 @@ export function createConstraintToolMachine({
           }
         }) => {
           const settings = jsAppSettings(input.rustContext.settingsActor)
+          if (input.pendingApply.pattern) {
+            return input.rustContext.patternSegments(
+              0,
+              input.sketchId,
+              input.pendingApply.pattern.segments,
+              input.pendingApply.pattern.guide,
+              input.pendingApply.pattern.count,
+              settings,
+              true
+            )
+          }
           if (input.pendingApply.mirror) {
             return input.rustContext.mirrorSegments(
               0,
@@ -977,10 +1048,15 @@ export function createConstraintToolMachine({
       hasInitializedSelectionFromInput: false,
       modifierKeptSelectionIds: [],
       modifierKeepSelectionActive: false,
+      patternCount: '3',
+      shiftHeld: Boolean(input.kclManager.isShiftDown),
     }),
     id: toolId,
     initial: 'active',
     on: {
+      'set shift held': {
+        actions: assign(({ event }) => ({ shiftHeld: event.held })),
+      },
       unequip: {
         target: `#${toolId}.unequipping`,
       },
@@ -1001,6 +1077,9 @@ export function createConstraintToolMachine({
           'remove modifier keep selection listener',
         ],
         on: {
+          'set pattern count': {
+            actions: assign(({ event }) => ({ patternCount: event.value })),
+          },
           'normalize selection': [
             {
               guard: 'normalized selection can apply',
@@ -1141,6 +1220,13 @@ export const mirrorConstraintTool = createConstraintToolMachine({
   toolId: 'Mirror constraint tool',
 })
 
+export const patternTool = createConstraintToolMachine({
+  toolName: 'patternTool',
+  toolId: 'Pattern tool',
+})
+
+export type ConstraintToolActor = ActorRefFrom<typeof patternTool>
+
 export const parallelConstraintTool = createConstraintToolMachine({
   toolName: 'parallelConstraintTool',
   toolId: 'Parallel constraint tool',
@@ -1177,6 +1263,7 @@ export const constraintToolMachines = Object.freeze({
   tangentConstraintTool,
   symmetricConstraintTool,
   mirrorConstraintTool,
+  patternTool,
   parallelConstraintTool,
   equalLengthConstraintTool,
   horizontalConstraintTool,

@@ -8,7 +8,9 @@ import {
   buildSymmetricConstraintInput,
   buildSymmetricConstraintInputWithExplicitAxis,
   buildTangentConstraintInput,
+  isArcLikeSegment,
   isLineSegment,
+  isPointSegment,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   ORIGIN_TARGET,
@@ -48,11 +50,19 @@ export type ConstraintToolPreparedApply = {
 } & (
   | {
       mirror: { segments: number[]; axis: number }
+      pattern?: never
       payloads: []
       payload: null
     }
   | {
       mirror?: never
+      pattern: { segments: number[]; guide: number; count: number }
+      payloads: []
+      payload: null
+    }
+  | {
+      mirror?: never
+      pattern?: never
       payloads: ConstraintToolPayload[]
       payload: ConstraintToolPayload
     }
@@ -202,6 +212,65 @@ function buildExplicitMirrorPreparedApply(
   }
 }
 
+export function isValidPatternCount(count: number): boolean {
+  return Number.isInteger(count) && count >= 2 && count <= 100
+}
+
+function isPatternGuide(object: ApiObject | undefined): boolean {
+  return (
+    (isLineSegment(object) && object.kind.segment.owner == null) ||
+    isArcLikeSegment(object)
+  )
+}
+
+function hasGuideOwnedPoint(
+  guide: number,
+  ids: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): boolean {
+  return ids.some((id) => {
+    const object = typeof id === 'number' ? objects[id] : undefined
+    return isPointSegment(object) && object.kind.segment.owner === guide
+  })
+}
+
+function buildExplicitPatternPreparedApply(
+  currentSelectionIds: readonly SketchSolveSelectionId[],
+  guideId: SketchSolveSelectionId,
+  objects: readonly ApiObject[],
+  count: number
+): ConstraintToolPreparedApply | null {
+  if (
+    !isValidPatternCount(count) ||
+    typeof guideId !== 'number' ||
+    !isPatternGuide(objects[guideId])
+  ) {
+    return null
+  }
+  const normalized = normalizeConstraintToolSelection(
+    'patternTool',
+    currentSelectionIds,
+    objects
+  )
+  const segments = getSelectionObjectIds(normalized.selectionIds)
+  if (
+    !segments.length ||
+    segments.includes(guideId) ||
+    !normalized.match ||
+    hasGuideOwnedPoint(guideId, segments, objects)
+  )
+    return null
+  return {
+    toolName: 'patternTool',
+    mode: normalized.match.mode,
+    selectionIds: [...segments, guideId],
+    resultingConstraintType: 'Pattern',
+    pattern: { segments, guide: guideId, count },
+    payloads: [],
+    payload: null,
+  }
+}
+
 function collectSelectionsForMode(
   match: ConstraintToolSelectionMatch,
   selectionIds: readonly SketchSolveSelectionId[],
@@ -271,6 +340,7 @@ function buildConstraintToolPayloads(
 
   switch (toolName) {
     case 'mirrorConstraintTool':
+    case 'patternTool':
       return null
     case 'coincidentConstraintTool':
       return [
@@ -444,7 +514,7 @@ export function normalizeConstraintToolSelection(
   selectionIds: readonly SketchSolveSelectionId[],
   objects: readonly ApiObject[]
 ): NormalizeConstraintToolSelectionResult {
-  if (toolName === 'mirrorConstraintTool') {
+  if (toolName === 'mirrorConstraintTool' || toolName === 'patternTool') {
     selectionIds = uniqueSelectionIds(selectionIds).filter((id) => {
       if (typeof id !== 'number') return false
       const object = objects[id]
@@ -492,6 +562,14 @@ export function normalizeConstraintToolSelection(
   }, initial)
 }
 
+export function getPatternSelectionCount(
+  selectionIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): number {
+  return normalizeConstraintToolSelection('patternTool', selectionIds, objects)
+    .selectionIds.length
+}
+
 export function getConstraintToolPreparedApply(
   toolName: ConstraintToolName,
   selectionIds: readonly SketchSolveSelectionId[],
@@ -532,8 +610,37 @@ export function resolveConstraintToolClickAction(
   currentSelectionIds: readonly SketchSolveSelectionId[],
   clickedSelectionId: SketchSolveSelectionId | null,
   objects: readonly ApiObject[],
-  modifierKeepSelection = false
+  modifierKeepSelection = false,
+  patternCount = 3
 ): ConstraintToolClickAction {
+  if (
+    toolName === 'patternTool' &&
+    !modifierKeepSelection &&
+    getPatternSelectionCount(currentSelectionIds, objects) > 0
+  ) {
+    const normalized = normalizeConstraintToolSelection(
+      toolName,
+      currentSelectionIds,
+      objects
+    )
+    const apply =
+      clickedSelectionId === null
+        ? null
+        : buildExplicitPatternPreparedApply(
+            currentSelectionIds,
+            clickedSelectionId,
+            objects,
+            patternCount
+          )
+    if (apply) return { type: 'apply', nextSelectionIds: [], apply }
+    return normalized.match
+      ? {
+          type: 'select',
+          nextSelectionIds: normalized.selectionIds,
+          match: normalized.match,
+        }
+      : { type: 'clear', nextSelectionIds: [] }
+  }
   if (clickedSelectionId === null) {
     return {
       type: 'clear',
@@ -603,7 +710,7 @@ export function resolveConstraintToolSelectionAction(
   const normalizedCombinedSelectionIds =
     normalizedCombinedSelection.selectionIds
   if (
-    toolName === 'mirrorConstraintTool' &&
+    (toolName === 'mirrorConstraintTool' || toolName === 'patternTool') &&
     normalizedCombinedSelectionIds.length > 0 &&
     normalizedCombinedSelection.match
   ) {

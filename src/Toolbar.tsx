@@ -4,6 +4,14 @@ import { ActionButton } from '@src/components/ActionButton'
 import { ActionButtonDropdown } from '@src/components/ActionButtonDropdown'
 import { ActionButtonRecentDropdown } from '@src/components/ActionButtonRecentDropdown'
 import { CustomIcon } from '@src/components/CustomIcon'
+import {
+  SketchToolPrompt,
+  SketchSelectionToolPrompt,
+} from '@src/components/Toolbar/SketchToolPrompt'
+import {
+  SelectedPatternCount,
+  SketchPatternCount,
+} from '@src/components/Toolbar/SketchPatternCount'
 import Tooltip, {
   RICH_TOOLTIP_SURFACE_CLASS_NAME,
 } from '@src/components/Tooltip'
@@ -50,9 +58,13 @@ import { isArray, type Platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   canBreakMirrorSelection,
+  canBreakPatternSelection,
+  getSelectedPattern,
   getSymmetricToolSelectionStep,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import { getPatternSelectionCount } from '@src/machines/sketchSolve/tools/constraintToolHelpers'
+import type { ConstraintToolActor } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -187,12 +199,6 @@ const Toolbar_ = memo(
           return null
         }
 
-        if (snapshot.context.sketchSolveToolName === 'mirrorConstraintTool') {
-          return snapshot.context.selectedIds.length
-            ? 'Select a mirror axis. Ctrl/Cmd-click to add more elements.'
-            : 'Select elements to mirror, then select an axis line.'
-        }
-
         if (
           snapshot.context.sketchSolveToolName !== 'symmetricConstraintTool'
         ) {
@@ -236,6 +242,65 @@ const Toolbar_ = memo(
           objects ?? []
         )
       }
+    )
+
+    const patternActor = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        snapshot.context.sketchSolveToolName === 'patternTool'
+          ? (snapshot.context.childTool as ConstraintToolActor | undefined)
+          : undefined
+    )
+    const mirrorActor = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        snapshot.context.sketchSolveToolName === 'mirrorConstraintTool'
+          ? (snapshot.context.childTool as ConstraintToolActor | undefined)
+          : undefined
+    )
+    const sourceSelectionCount = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot)
+          ? getPatternSelectionCount(
+              snapshot.context.selectedIds,
+              snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph
+                .objects ?? []
+            )
+          : 0
+    )
+    const canBreakPattern = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        canBreakPatternSelection(
+          snapshot.context.selectedIds,
+          snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph
+            .objects ?? []
+        )
+    )
+    const selectedPattern = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        (snapshot.matches('move and select') ||
+          snapshot.matches('setting pattern count'))
+          ? getSelectedPattern(
+              snapshot.context.selectedIds,
+              snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph
+                .objects ?? []
+            )
+          : undefined,
+      (previous, current) =>
+        previous?.id === current?.id && previous?.count === current?.count
+    )
+    const settingPatternCount = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        snapshot.matches('setting pattern count')
     )
 
     /** These are the props that will be passed to the callbacks in the toolbar config
@@ -826,9 +891,14 @@ const Toolbar_ = memo(
             </div>
           )}
           {symmetricToolPrompt && (
-            <div className="mt-2 py-1 px-2 bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 rounded shadow-lg">
-              <p className="text-xs">{symmetricToolPrompt}</p>
-            </div>
+            <SketchToolPrompt message={symmetricToolPrompt} />
+          )}
+          {mirrorActor && (
+            <SketchSelectionToolPrompt
+              actor={mirrorActor}
+              tool="mirror"
+              selectionCount={sourceSelectionCount}
+            />
           )}
           {canBreakMirror && (
             <button
@@ -838,6 +908,44 @@ const Toolbar_ = memo(
             >
               Break mirror
             </button>
+          )}
+          {canBreakPattern && (
+            <button
+              type="button"
+              disabled={
+                settingPatternCount ||
+                props.isExecuting ||
+                props.disableModelingForUnrenderedChanges
+              }
+              className="mt-2 py-1 px-2 bg-2 text-1 border b-4 rounded enabled:hover:bg-3"
+              onClick={() => props.send({ type: 'delete selected' })}
+            >
+              Break pattern
+            </button>
+          )}
+          {patternActor && (
+            <SketchPatternCount
+              actor={patternActor}
+              selectionCount={sourceSelectionCount}
+              onCancel={() => props.send({ type: 'unequip tool' })}
+            />
+          )}
+          {selectedPattern && (
+            <SelectedPatternCount
+              key={`${selectedPattern.id}:${selectedPattern.count}`}
+              count={selectedPattern.count}
+              disabled={
+                settingPatternCount ||
+                props.isExecuting ||
+                props.disableModelingForUnrenderedChanges
+              }
+              onCommit={(count) =>
+                props.state.children.sketchSolveMachine?.send({
+                  type: 'set pattern count',
+                  data: { patternId: selectedPattern.id, count },
+                })
+              }
+            />
           )}
         </div>
       </menu>

@@ -35,6 +35,7 @@ import {
 import { Group, OrthographicCamera, Vector2, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { createActor, createMachine } from 'xstate'
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void
@@ -290,6 +291,7 @@ function setUpMoveToolCallbacks({
   const sceneInfra = {
     setCallbacks: vi.fn((nextCallbacks) => {
       callbacks = nextCallbacks as Record<string, unknown>
+      if (nextCallbacks.onDrag) sceneInfra.onDragCallback = nextCallbacks.onDrag
     }),
     scene,
     camControls: { camera },
@@ -313,6 +315,8 @@ function setUpMoveToolCallbacks({
     : [createSketchApiObject({ id: sketchId }), ...apiObjects]
 
   const snapshot = {
+    status: 'active' as string,
+    matches: (state: string): boolean => state === 'move and select',
     context: {
       hoveredId,
       constraintHoverPopups,
@@ -348,6 +352,7 @@ function setUpMoveToolCallbacks({
         )
       }
       if (event.type === 'update sketch outcome') {
+        context.kclManager.code = event.data.sourceDelta.text
         snapshot.context.sketchExecOutcome = {
           sourceDelta: event.data.sourceDelta,
           sceneGraphDelta: event.data.sceneGraphDelta,
@@ -363,6 +368,7 @@ function setUpMoveToolCallbacks({
   settings.modeling.minorGridsPerMajor.user = 4
   settings.modeling.snapsPerMinor.user = 2
   const context = {
+    sketchId,
     sceneInfra,
     rustContext: {
       editSegments: vi.fn(),
@@ -379,6 +385,8 @@ function setUpMoveToolCallbacks({
       },
     },
     kclManager: {
+      code: 'baseline',
+      path: 'main.kcl',
       fileSettings: {
         defaultLengthUnit: 'mm' as UnitLength,
       },
@@ -459,6 +467,9 @@ function setUpMoveToolCallbacks({
     getObjectByName,
     rustContext: context.rustContext,
     send: self.send,
+    getSnapshot: self.getSnapshot,
+    snapshot,
+    kclManager: context.kclManager,
   }
 }
 
@@ -1987,7 +1998,7 @@ describe('createOnDragCallback', () => {
         draggedLine,
       ]),
     }
-    ;(rustContext.editSegments as any).mockResolvedValueOnce({
+    ;(rustContext.editSegments as any).mockResolvedValue({
       kclSource: { text: 'invalid preview' },
       sceneGraphDelta: invalidPreviewDelta,
       checkpointId: null,
@@ -2027,7 +2038,11 @@ describe('createOnDragCallback', () => {
     })
 
     expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(1)
+    expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+    for (const call of vi.mocked(rustContext.editSegments).mock.calls) {
+      expect(call[4]).toBe(false)
+      expect(call[6]).toBe(false)
+    }
     expect(rustContext.addConstraint).not.toHaveBeenCalled()
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -3149,6 +3164,91 @@ describe('createOnDragCallback', () => {
         y: { type: 'Var', value: 10, units: 'Mm' },
       },
     ])
+  })
+
+  it('uses one absolute joint target when the grabbed endpoint differs from its preselected coincident mate', async () => {
+    const firstStart = createPointApiObject({ id: 18, x: 12, y: 20, owner: 30 })
+    const firstEnd = createPointApiObject({ id: 19, x: 20, y: 20, owner: 30 })
+    const secondStart = createPointApiObject({
+      id: 21,
+      x: 20,
+      y: 20,
+      owner: 31,
+    })
+    const outside = createPointApiObject({ id: 22, x: 70, y: 40 })
+    const secondEnd = createPointApiObject({ id: 23, x: 20, y: 28, owner: 31 })
+    const joint: ApiObject = {
+      ...firstEnd,
+      id: 40,
+      kind: {
+        type: 'Constraint',
+        constraint: { type: 'Coincident', segments: [19, 21] },
+      },
+    }
+    const sceneGraphDelta = createSceneGraphDelta([
+      firstStart,
+      firstEnd,
+      secondStart,
+      outside,
+      secondEnd,
+      createLineApiObject({ id: 30, start: 18, end: 19 }),
+      createLineApiObject({ id: 31, start: 21, end: 23 }),
+      joint,
+    ])
+    const editSegments = vi.fn(
+      async (
+        _version: number,
+        _sketch: number,
+        _segments: ExistingSegmentCtor[],
+        _settings: unknown,
+        _anchors?: number[],
+        _bodyAnchors?: unknown[]
+      ) => ({ kclSource: { text: 'preview' }, sceneGraphDelta })
+    )
+    const callback = createOnDragCallback({
+      getIsSolveInProgress: () => false,
+      setIsSolveInProgress: vi.fn(),
+      getLastSuccessfulDragFromPoint: () => new Vector2(25, 23),
+      setLastSuccessfulDragFromPoint: vi.fn(),
+      getDraggedEntityId: () => 21,
+      getContextData: () => ({
+        selectedIds: [19, 22],
+        sketchId: 0,
+        sketchExecOutcome: { sceneGraphDelta },
+      }),
+      editSegments,
+      onNewSketchOutcome: vi.fn(),
+      getDefaultLengthUnit: () => 'mm',
+      getJsAppSettings: async () => ({}),
+      ...createDragSnappingDeps(),
+    })
+    await callback({
+      intersectionPoint: {
+        twoD: new Vector2(25, 23),
+        threeD: new Vector3(25, 23, 0),
+      },
+      mouseEvent: new MouseEvent('mousemove', { altKey: true }),
+      intersects: [],
+    })
+    expect(editSegments).toHaveBeenCalledOnce()
+    const request = editSegments.mock.calls[0]
+    expect(request?.[4]).toEqual([21, 22])
+    expect(request?.[5]).toEqual([])
+    for (const id of [19, 21])
+      expect(request?.[2].find((edit) => edit.id === id)?.ctor).toEqual({
+        type: 'Point',
+        position: {
+          x: { type: 'Var', value: 25, units: 'Mm' },
+          y: { type: 'Var', value: 23, units: 'Mm' },
+        },
+      })
+    expect(request?.[2].find((edit) => edit.id === 22)?.ctor).toEqual({
+      type: 'Point',
+      position: {
+        x: { type: 'Var', value: 70, units: 'Mm' },
+        y: { type: 'Var', value: 40, units: 'Mm' },
+      },
+    })
   })
 
   it('should anchor a dragged line body with a segment drag anchor instead of fixed endpoints', async () => {
@@ -4829,6 +4929,174 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
       expect(rustContext.addConstraint).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('move tool drag lifecycle ownership', () => {
+  const pointer = (x: number) => ({
+    intersectionPoint: {
+      twoD: new Vector2(x, 20),
+      threeD: new Vector3(x, 20, 0),
+    },
+    mouseEvent: createTestMouseEvent(),
+    intersects: [],
+  })
+
+  it.each([
+    'tool change',
+    'callback replacement',
+    'stopped actor',
+    'external code edit',
+  ] as const)(
+    'drops pending previews and finalization after %s',
+    async (cancellation) => {
+      const point = createPointApiObject({ id: 1, x: 20, y: 20 })
+      const fixture = setUpMoveToolCallbacks({
+        apiObjects: [point],
+        selectedIds: [1],
+      })
+      const lifecycle = createActor(
+        createMachine({
+          initial: 'move and select',
+          states: {
+            'move and select': { on: { equip: 'using tool' } },
+            'using tool': {},
+          },
+        })
+      ).start()
+      fixture.getSnapshot.mockImplementation(() => ({
+        ...fixture.snapshot,
+        status: lifecycle.getSnapshot().status,
+        matches: (state: string) => lifecycle.getSnapshot().value === state,
+      }))
+      const pending = createDeferred<{
+        kclSource: SourceDelta
+        sceneGraphDelta: SceneGraphDelta
+        checkpointId: null
+      }>()
+      fixture.rustContext.editSegments.mockReturnValueOnce(pending.promise)
+      try {
+        fixture.setPlaneIntersectPoint(new Vector2(20, 20))
+        expect(fixture.onMouseDownSelection()).toBe(true)
+        fixture.onDragStart(pointer(20))
+        const first = fixture.onDrag(pointer(21))
+        await vi.waitFor(() =>
+          expect(fixture.rustContext.editSegments).toHaveBeenCalledOnce()
+        )
+        const queued = fixture.onDrag(pointer(22))
+        if (cancellation === 'tool change') lifecycle.send({ type: 'equip' })
+        else if (cancellation === 'stopped actor') lifecycle.stop()
+        else if (cancellation === 'external code edit')
+          fixture.kclManager.code = 'user edit'
+        else fixture.sceneInfra.onDragCallback = vi.fn()
+        fixture.send.mockClear()
+        pending.resolve({
+          kclSource: { text: 'stale preview' },
+          sceneGraphDelta: createSceneGraphDelta([
+            createSketchApiObject({ id: 0 }),
+            point,
+          ]),
+          checkpointId: null,
+        })
+        await Promise.all([first, queued])
+        await fixture.onDragEnd(pointer(22))
+        expect(fixture.rustContext.editSegments).toHaveBeenCalledOnce()
+        expect(
+          fixture.send.mock.calls.some(
+            ([event]) => event.type === 'update sketch outcome'
+          )
+        ).toBe(false)
+      } finally {
+        lifecycle.stop()
+      }
+    }
+  )
+
+  it('keeps ordinary dragging active after its own preview changes editor text', async () => {
+    const point = createPointApiObject({ id: 1, x: 20, y: 20 })
+    const fixture = setUpMoveToolCallbacks({
+      apiObjects: [point],
+      selectedIds: [1],
+    })
+    const result = {
+      sceneGraphDelta: createSceneGraphDelta([
+        createSketchApiObject({ id: 0 }),
+        point,
+      ]),
+      checkpointId: null,
+    }
+    fixture.rustContext.editSegments
+      .mockResolvedValueOnce({
+        ...result,
+        kclSource: { text: 'first preview' },
+      })
+      .mockResolvedValueOnce({
+        ...result,
+        kclSource: { text: 'second preview' },
+      })
+    fixture.setPlaneIntersectPoint(new Vector2(20, 20))
+    expect(fixture.onMouseDownSelection()).toBe(true)
+    fixture.onDragStart(pointer(20))
+    await fixture.onDrag(pointer(21))
+    expect(fixture.kclManager.code).toBe('first preview')
+    await fixture.onDrag(pointer(22))
+    expect(fixture.rustContext.editSegments).toHaveBeenCalledTimes(2)
+    expect(fixture.kclManager.code).toBe('second preview')
+  })
+
+  it('does not publish an old commit or clear the target of a newer gesture', async () => {
+    const points = [
+      createPointApiObject({ id: 1, x: 20, y: 20 }),
+      createPointApiObject({ id: 2, x: 40, y: 20 }),
+    ]
+    const fixture = setUpMoveToolCallbacks({
+      apiObjects: points,
+      selectedIds: [1],
+    })
+    const result = {
+      kclSource: { text: 'preview' },
+      sceneGraphDelta: createSceneGraphDelta([
+        createSketchApiObject({ id: 0 }),
+        ...points,
+      ]),
+      checkpointId: null,
+    }
+    const commit = createDeferred<{
+      kclSource: SourceDelta
+      sceneGraphDelta: SceneGraphDelta
+      checkpointId: number
+    }>()
+    fixture.rustContext.editSegments
+      .mockResolvedValueOnce(result)
+      .mockReturnValueOnce(commit.promise)
+      .mockResolvedValue(result)
+    fixture.setPlaneIntersectPoint(new Vector2(20, 20))
+    expect(fixture.onMouseDownSelection()).toBe(true)
+    fixture.onDragStart(pointer(20))
+    await fixture.onDrag(pointer(21))
+    fixture.send.mockClear()
+    const oldEnd = fixture.onDragEnd(pointer(21))
+    await vi.waitFor(() =>
+      expect(fixture.rustContext.editSegments).toHaveBeenCalledTimes(2)
+    )
+    fixture.setPlaneIntersectPoint(new Vector2(40, 20))
+    expect(fixture.onMouseDownSelection()).toBe(true)
+    fixture.onDragStart(pointer(40))
+    commit.resolve({
+      ...result,
+      kclSource: { text: 'old commit' },
+      checkpointId: 90,
+    })
+    await oldEnd
+    expect(
+      fixture.send.mock.calls.some(
+        ([event]) => event.type === 'update sketch outcome'
+      )
+    ).toBe(false)
+    await fixture.onDrag(pointer(41))
+    expect(fixture.rustContext.editSegments.mock.lastCall?.[2]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 2 })])
+    )
+  })
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks constraint label dragging', () => {

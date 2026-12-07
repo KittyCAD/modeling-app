@@ -25,6 +25,7 @@ export const TOOLBAR_COMMAND_IDS = {
     equal: 'zds.toolbar.sketch.equal',
     symmetric: 'zds.toolbar.sketch.symmetric',
     mirror: 'zds.toolbar.sketch.mirror',
+    pattern: 'zds.toolbar.sketch.pattern',
     vertical: 'zds.toolbar.sketch.vertical',
     horizontal: 'zds.toolbar.sketch.horizontal',
     fixed: 'zds.toolbar.sketch.fixed',

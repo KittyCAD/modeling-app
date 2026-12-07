@@ -39,6 +39,40 @@ export function canBreakMirrorSelection(
   )
 }
 
+export function canBreakPatternSelection(
+  selectedIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): boolean {
+  return (
+    selectedIds.length > 0 &&
+    selectedIds.every((id) => {
+      const object = typeof id === 'number' ? objects[id] : undefined
+      return (
+        object?.kind.type === 'Constraint' &&
+        object.kind.constraint.type === 'Pattern'
+      )
+    })
+  )
+}
+
+export function getSelectedPattern(
+  selectedIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): { id: number; count: number } | undefined {
+  if (selectedIds.length !== 1) return
+  const id = selectedIds[0]
+  const object = typeof id === 'number' ? objects[id] : undefined
+  if (
+    object?.kind.type === 'Constraint' &&
+    object.kind.constraint.type === 'Pattern'
+  ) {
+    return {
+      id: object.id,
+      count: object.kind.constraint.input[0]?.length ?? 0,
+    }
+  }
+}
+
 export function isPointSegment(
   obj: ApiObject | undefined | null
 ): obj is PointSegment {

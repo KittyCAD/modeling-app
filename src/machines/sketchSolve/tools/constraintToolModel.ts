@@ -12,6 +12,7 @@ export const constraintToolNames = [
   'midpointConstraintTool',
   'symmetricConstraintTool',
   'mirrorConstraintTool',
+  'patternTool',
   'tangentConstraintTool',
   'parallelConstraintTool',
   'equalLengthConstraintTool',
@@ -26,6 +27,7 @@ export type ConstraintToolName =
   | 'midpointConstraintTool'
   | 'symmetricConstraintTool'
   | 'mirrorConstraintTool'
+  | 'patternTool'
   | 'tangentConstraintTool'
   | 'parallelConstraintTool'
   | 'equalLengthConstraintTool'
@@ -296,6 +298,19 @@ export const constraintToolConfigs = {
       {
         id: 'mirror-elements',
         resultingConstraintType: 'Mirror',
+        slots: [['point', 'line', 'arc', 'circle', 'spline']],
+        repeatableLastSlot: true,
+        areaSelectionPolicy: 'consume-all-compatible',
+      },
+    ],
+  },
+  patternTool: {
+    toolName: 'patternTool',
+    keepEquippedAfterApply: true,
+    modes: [
+      {
+        id: 'pattern-elements',
+        resultingConstraintType: 'Pattern',
         slots: [['point', 'line', 'arc', 'circle', 'spline']],
         repeatableLastSlot: true,
         areaSelectionPolicy: 'consume-all-compatible',
