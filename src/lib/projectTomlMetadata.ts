@@ -21,12 +21,13 @@ function getNonEmptyString(value: TomlValue | undefined) {
 }
 
 function isTomlTable(value: TomlValue | undefined): value is TomlTable {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype
-  )
+  if (typeof value !== 'object' || value === null || isArray(value)) {
+    return false
+  }
+  // smol-toml >= 1.9 returns null-prototype tables; keep accepting plain objects
+  // written back by this module.
+  const proto = Object.getPrototypeOf(value)
+  return proto === null || proto === Object.prototype
 }
 
 function isEmptyTomlTable(value: TomlTable) {
