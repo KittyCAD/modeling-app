@@ -1,22 +1,31 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
+  createArrayExpression,
   createCallExpressionStdLibKw,
   createLabeledArg,
+  createLiteral,
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
   insertVariableAndOffsetPathToNode,
+  pathsReferToSamePipe,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
   getVariableExprsFromSelection,
+  stringifyPathToNode,
   valueOrVariable,
 } from '@src/lang/queryAst'
+import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
 import type { ArtifactGraph, Expr, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
-import { err } from '@src/lib/trap'
+import {
+  getBodySelectionFromPrimitiveParentEntityId,
+  getEngineTopologyFallbackNormalized,
+} from '@src/lib/selections'
+import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
@@ -174,4 +183,94 @@ export function addJoinSurfaces({
     modifiedAst,
     pathToNode,
   }
+}
+
+export function addPlanarSurface({
+  ast,
+  artifactGraph,
+  curves,
+  wasmInstance,
+}: {
+  ast: Node<Program>
+  artifactGraph: ArtifactGraph
+  curves: Selections
+  wasmInstance: ModuleType
+}): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
+  const { graphSelections, otherSelections } = curves
+  if (otherSelections.length || graphSelections.length === 0) {
+    return new Error('Select body edges from the viewport.')
+  }
+
+  const modifiedAst = structuredClone(ast)
+  let pathIfPipe: PathToNode | undefined
+  const edges: Expr[] = []
+  for (const selection of graphSelections) {
+    const topology = getEngineTopologyFallbackNormalized(selection)
+    if (selection.entityRef?.type !== 'edge' || !topology) {
+      return new Error('Select body edges from the viewport.')
+    }
+    const bodySelection = getBodySelectionFromPrimitiveParentEntityId(
+      topology.parentId,
+      artifactGraph
+    )
+    if (!bodySelection?.artifact || !bodySelection.codeRef) {
+      return new Error('Could not resolve the selected edge body in code.')
+    }
+    const body = getVariableExprsFromSelection(
+      { graphSelections: [bodySelection], otherSelections: [] },
+      artifactGraph,
+      modifiedAst,
+      wasmInstance
+    )
+    if (isErr(body)) return body
+    const [bodyExpr] = body.exprs
+    if (!bodyExpr) {
+      return new Error('Could not resolve the selected edge body in code.')
+    }
+    if (body.pathIfPipe) {
+      if (
+        pathIfPipe &&
+        stringifyPathToNode(pathIfPipe) !==
+          stringifyPathToNode(body.pathIfPipe) &&
+        !pathsReferToSamePipe(pathIfPipe, body.pathIfPipe)
+      ) {
+        return new Error(
+          'Assign variables to the selected bodies before combining their edges.'
+        )
+      }
+      pathIfPipe = body.pathIfPipe
+    }
+    edges.push(
+      createCallExpressionStdLibKw('edgeId', bodyExpr, [
+        createLabeledArg(
+          'index',
+          createLiteral(topology.primitiveIndex, wasmInstance)
+        ),
+      ])
+    )
+  }
+
+  const call = createCallExpressionStdLibKw(
+    modelingStdLibCommandName('Planar Surface'),
+    createArrayExpression(edges),
+    []
+  )
+  const pipeIndex = pathIfPipe?.[1]?.[0]
+  if (
+    typeof pipeIndex === 'number' &&
+    getSafeInsertIndex(call, modifiedAst) > pipeIndex + 1
+  ) {
+    return new Error(
+      'Assign a variable to the anonymous body before using values defined later in the file.'
+    )
+  }
+  const pathToNode = setCallInAst({
+    ast: modifiedAst,
+    call,
+    pathIfNewPipe: pathIfPipe,
+    variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SURFACE,
+    wasmInstance,
+  })
+  if (isErr(pathToNode)) return pathToNode
+  return { modifiedAst, pathToNode }
 }

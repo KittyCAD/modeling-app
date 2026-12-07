@@ -9,6 +9,7 @@ import {
   KCL_DEFAULT_INSTANCES,
   KCL_DEFAULT_LENGTH,
 } from '@src/lib/constants'
+import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 async function clickEndCap(
@@ -3733,6 +3734,73 @@ hole001 = hole::hole(
           await toolbar.getFeatureTreeOperation('gear001', 0)
         ).not.toBeVisible()
       })
+    }
+  )
+})
+
+test.describe('Point-and-click tests (dialogs)', { tag: '@web' }, () => {
+  test.use({
+    userFeatures: [EXPERIMENTAL_POINT_AND_CLICK_FLAG],
+  })
+
+  test(
+    'Creates a planar surface from an open extrusion rim',
+    { tag: '@localRenderer' },
+    async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
+      const code = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [5mm, 0mm], center = [0mm, 0mm])
+}
+hide(sketch001)
+region001 = region(segments = [sketch001.circle1])
+body001 = extrude(region001, length = 5mm, bodyType = SURFACE)`
+
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await resetView(scene)
+      await toolbar.selectSurface('planar-surface')
+      await modelingDialog.selection('Edges').click()
+
+      // The circular rim is longer than the extrusion's seam.
+      let rimId: string | undefined
+      for (const { id } of await scene.getProjectedEntities({
+        kind: 'edge',
+        visible: true,
+      })) {
+        const response = await page.evaluate(
+          (edgeId) =>
+            window.engineCommandManager.sendSceneCommand({
+              type: 'modeling_cmd_req',
+              cmd_id: crypto.randomUUID(),
+              cmd: { type: 'edge_get_length', edge_id: edgeId },
+            }),
+          id
+        )
+        const result =
+          isModelingResponse(response) && response.resp.data.modeling_response
+        if (
+          result &&
+          result.type === 'edge_get_length' &&
+          result.data.length > 10
+        ) {
+          rimId = id
+          break
+        }
+      }
+      if (!rimId) throw new Error('No visible rim edge on the open extrusion')
+      const [clickRim] = await scene.findEntity('edge', rimId)
+      await clickRim()
+
+      await expect(modelingDialog.selection('Edges')).toContainText(/1 edge/i)
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+      await editor.expectEditor.toContain('surface001 = planarSurface([')
+      await editor.expectEditor.toContain('edgeId(body001, index =')
+      await expect(
+        await toolbar.getFeatureTreeOperation('surface001', 0)
+      ).toBeVisible()
     }
   )
 

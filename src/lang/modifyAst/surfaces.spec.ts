@@ -1,6 +1,11 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
-import { addFlipSurface, addJoinSurfaces } from '@src/lang/modifyAst/surfaces'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
+import {
+  addFlipSurface,
+  addJoinSurfaces,
+  addPlanarSurface,
+} from '@src/lang/modifyAst/surfaces'
 import { type Artifact, recast } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -358,5 +363,49 @@ blend005 = blend([
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
+  })
+})
+
+describe('addPlanarSurface', () => {
+  it('uses the selected edge index in an anonymous body pipe', async () => {
+    const code = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+region001 = region(segments = [sketch001.circle1])
+extrude(region001, length = 5mm, bodyType = SURFACE) |> translate(x = 25mm)`
+    const { ast, artifactGraph } = await getAstAndArtifactGraph(
+      code,
+      instanceInThisFile,
+      kclManagerInThisFile
+    )
+    const body = [...artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sweep'
+    )
+    if (!body) throw new Error('Missing body')
+    const result = addPlanarSurface({
+      ast,
+      artifactGraph,
+      curves: {
+        graphSelections: [
+          {
+            entityRef: { type: 'edge', side_faces: [] },
+            engineTopologyFallback: { parentId: body.id, primitiveIndex: 1 },
+          },
+        ],
+        otherSelections: [],
+      },
+      wasmInstance: instanceInThisFile,
+    })
+    if (err(result)) throw result
+    const newCode = recast(result.modifiedAst, instanceInThisFile)
+    expect(newCode).toContain('|> planarSurface([')
+    expect(newCode).toContain('edgeId(%, index = 1)')
+    expect(
+      await mockExecAstAndReportErrors(
+        result.modifiedAst,
+        rustContextInThisFile
+      )
+    ).toBeUndefined()
   })
 })
