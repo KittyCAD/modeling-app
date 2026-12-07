@@ -207,8 +207,8 @@ export function HomeProjectConversations({
           <div className={`${taskRowClass} b-4`}>
             <input
               ref={input}
-              aria-label={`Task for ${projectName}`}
-              placeholder="Task"
+              aria-label={`Prompt for ${projectName}`}
+              placeholder="Prompt"
               className="min-w-0 flex-1 self-stretch my-2 rounded border b-4 bg-1 px-2 text-xs"
               value={task}
               disabled={disabled || submitting}
