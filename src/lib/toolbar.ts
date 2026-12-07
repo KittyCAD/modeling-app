@@ -1415,9 +1415,12 @@ export function buildToolbarConfig(
           icon: 'construction',
           status: 'available',
           title: 'Construction',
-          description: 'Toggle construction geometry on selected segments.',
+          description:
+            'Toggle construction geometry on selected segments or equip the tool to click segments.',
           links: [],
-          isActive: (state) => false,
+          isActive: (state) =>
+            state.matches('sketchSolveMode') &&
+            state.context.sketchSolveToolName === 'constructionTool',
         },
       ],
     },

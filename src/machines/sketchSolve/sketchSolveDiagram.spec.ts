@@ -145,7 +145,7 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     updateCodeEditor: vi.fn(),
     wasmInstancePromise: Promise.resolve({ point_to_unit: pointToUnit }),
     systemDeps: {
-      settings: {},
+      settings: rustContext.settingsActor,
     },
   }
 
@@ -176,6 +176,25 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     scene,
     sceneInfra,
     kclManager,
+  }
+}
+
+function mouseEvent(
+  x: number,
+  y: number
+): OnClickCallbackArgs & {
+  intersectionPoint: NonNullable<OnClickCallbackArgs['intersectionPoint']>
+} {
+  const event = new MouseEvent('click', { button: 0 })
+  Object.defineProperty(event, 'which', { value: 1 })
+  return {
+    mouseEvent: event,
+    intersectionPoint: {
+      twoD: new Vector2(x, y),
+      threeD: new Vector3(x, y, 0),
+    },
+    intersects: [],
+    wasmInstance: {} as never,
   }
 }
 
@@ -375,25 +394,6 @@ describe('sketchSolveMachine dimension exit', () => {
     return { ...harness, callbacks, edit, remove, exit }
   }
 
-  function mouseEvent(
-    x: number,
-    y: number
-  ): OnClickCallbackArgs & {
-    intersectionPoint: NonNullable<OnClickCallbackArgs['intersectionPoint']>
-  } {
-    const event = new MouseEvent('click', { button: 0 })
-    Object.defineProperty(event, 'which', { value: 1 })
-    return {
-      mouseEvent: event,
-      intersectionPoint: {
-        twoD: new Vector2(x, y),
-        threeD: new Vector3(x, y, 0),
-      },
-      intersects: [],
-      wasmInstance: {} as never,
-    }
-  }
-
   it.each(['creation', 'edit', 'commit'] as const)(
     'waits for pending preview %s before exiting the sketch',
     async (operation) => {
@@ -433,7 +433,7 @@ describe('sketchSolveMachine dimension exit', () => {
         await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce())
       }
       actor.send({ type: 'exit' })
-      expect(actor.getSnapshot().matches('exiting dimension tool')).toBe(true)
+      expect(actor.getSnapshot().matches('exiting editing tool')).toBe(true)
       expect(exit).not.toHaveBeenCalled()
       expect(remove).not.toHaveBeenCalled()
       actor.send({ type: 'exit' })
@@ -592,6 +592,218 @@ describe('sketchSolveMachine dimension exit', () => {
       )
     }
   )
+})
+
+describe('sketchSolveMachine construction', () => {
+  function createConstructionHarness(
+    segment = createLineApiObject({ id: 10, start: 1, end: 2 })
+  ) {
+    const objects = [
+      createSketchApiObject({ id: 0, segments: [1, 2, 3, 10] }),
+      createPointApiObject({ id: 1, x: 0, y: 0 }),
+      createPointApiObject({ id: 2, x: 40, y: 0 }),
+      createPointApiObject({ id: 3, x: 0, y: 40 }),
+      segment,
+    ]
+    const harness = createSketchSolveHarness(objects)
+    let currentObjects = objects
+    const edit = vi.fn<typeof harness.rustContext.editSegments>(
+      async (...args) => {
+        currentObjects = currentObjects.map((object): ApiObject => {
+          const edit = args[2].find(({ id }) => id === object.id)
+          if (
+            !edit ||
+            edit.ctor.type === 'Point' ||
+            object.kind.type !== 'Segment' ||
+            object.kind.segment.type === 'Point'
+          )
+            return object
+          return {
+            ...object,
+            kind: {
+              type: 'Segment',
+              segment: {
+                ...object.kind.segment,
+                construction: edit.ctor.construction ?? false,
+              },
+            },
+          }
+        })
+        const sceneGraphDelta = createSceneGraphDelta(currentObjects)
+        sceneGraphDelta.invalidates_ids = true
+        return {
+          kclSource: { text: 'updated construction geometry' },
+          sceneGraphDelta,
+          checkpointId: 7,
+        }
+      }
+    )
+    const exit = vi.fn<typeof harness.rustContext.exitSketch>(async () =>
+      createSceneGraphDelta(currentObjects)
+    )
+    harness.rustContext.editSegments = edit
+    harness.rustContext.exitSketch = exit
+    return { ...harness, edit, exit }
+  }
+
+  function equipConstruction(
+    harness: ReturnType<typeof createConstructionHarness>
+  ) {
+    harness.actor.send({ type: 'construction' })
+    expect(harness.actor.getSnapshot().context.sketchSolveToolName).toBe(
+      'constructionTool'
+    )
+    const callbacks = harness.sceneInfra.setCallbacks.mock.calls.at(-1)?.[0]
+    if (!callbacks?.onClick)
+      throw new Error('Construction click not registered')
+    return callbacks.onClick
+  }
+
+  it.each([
+    {
+      name: 'line',
+      segment: createLineApiObject({ id: 10, start: 1, end: 2 }),
+      point: [20, 0],
+    },
+    {
+      name: 'arc',
+      segment: createArcApiObject({ id: 10, center: 1, start: 2, end: 3 }),
+      point: [40 * Math.SQRT1_2, 40 * Math.SQRT1_2],
+    },
+    {
+      name: 'circle',
+      segment: createCircleApiObject({ id: 10, center: 1, start: 2 }),
+      point: [0, -40],
+    },
+  ])(
+    'equips Construction before clicking a $name',
+    async ({ segment, point }) => {
+      const harness = createConstructionHarness(segment)
+      const onClick = equipConstruction(harness)
+      await onClick(mouseEvent(point[0], point[1]))
+      await vi.waitFor(() =>
+        expect(harness.kclManager.updateCodeEditor).toHaveBeenCalledWith(
+          'updated construction geometry',
+          expect.objectContaining({ shouldAddToHistory: true }),
+          expect.objectContaining({ sketchCheckpointId: 7 })
+        )
+      )
+      expect(harness.edit.mock.calls[0][2]).toMatchObject([
+        { id: 10, ctor: { construction: true } },
+      ])
+      expect(harness.actor.getSnapshot().context.sketchSolveToolName).toBe(
+        'constructionTool'
+      )
+      await onClick(mouseEvent(point[0], point[1]))
+      await vi.waitFor(() => expect(harness.edit).toHaveBeenCalledTimes(2))
+      expect(harness.edit.mock.calls[1][2]).toMatchObject([
+        { id: 10, ctor: { construction: false } },
+      ])
+    }
+  )
+
+  it.each([false, true])(
+    'preserves selected-first conversion (keep selection: %s)',
+    async (keepSelection) => {
+      const { actor, edit } = createConstructionHarness()
+      actor.send({ type: 'update selected ids', data: { selectedIds: [10] } })
+      actor.send({ type: 'construction', keepSelection })
+      await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce())
+      expect(edit.mock.calls[0][2]).toMatchObject([
+        { id: 10, ctor: { construction: true } },
+      ])
+      await vi.waitFor(() =>
+        expect(actor.getSnapshot().context.selectedIds).toEqual(
+          keepSelection ? [10] : []
+        )
+      )
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    }
+  )
+
+  it.each(['switch', 'button', 'escape', 'exit'] as const)(
+    'finishes a pending conversion before %s',
+    async (action) => {
+      const harness = createConstructionHarness()
+      const { actor, edit, exit } = harness
+      const apply = edit.getMockImplementation()
+      if (!apply) throw new Error('Construction mock not initialized')
+      let finish = () => {}
+      edit.mockImplementationOnce(async (...args) => {
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+        return apply(...args)
+      })
+      const onClick = equipConstruction(harness)
+      await onClick(mouseEvent(20, 0))
+      if (action === 'switch') {
+        actor.send({ type: 'equip tool', data: { tool: 'dimensionTool' } })
+      } else {
+        actor.send({ type: action === 'button' ? 'construction' : action })
+      }
+      expect(actor.getSnapshot().context.sketchSolveToolName).toBe(
+        'constructionTool'
+      )
+      expect(exit).not.toHaveBeenCalled()
+      await onClick(mouseEvent(20, 0))
+      expect(edit).toHaveBeenCalledOnce()
+      finish()
+      await vi.waitFor(() => {
+        if (action === 'exit') {
+          expect(actor.getSnapshot().status).toBe('done')
+          expect(exit).toHaveBeenCalledOnce()
+        } else {
+          expect(actor.getSnapshot().context.sketchSolveToolName).toBe(
+            action === 'switch' ? 'dimensionTool' : null
+          )
+        }
+      })
+      expect(harness.kclManager.updateCodeEditor).toHaveBeenCalledWith(
+        'updated construction geometry',
+        expect.objectContaining({ shouldAddToHistory: true }),
+        expect.objectContaining({ sketchCheckpointId: 7 })
+      )
+    }
+  )
+
+  it('abandons a pending conversion when a source edit replaces object IDs', async () => {
+    const harness = createConstructionHarness()
+    const { actor, edit, kclManager } = harness
+    const apply = edit.getMockImplementation()
+    if (!apply) throw new Error('Construction mock not initialized')
+    let finish = () => {}
+    edit.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      return apply(...args)
+    })
+    const onClick = equipConstruction(harness)
+    await onClick(mouseEvent(20, 0))
+    const replacement = createSceneGraphDelta([
+      createSketchApiObject({ id: 0, segments: [1] }),
+      createPointApiObject({ id: 1, x: 500, y: 500 }),
+    ])
+    replacement.invalidates_ids = true
+    actor.send({
+      type: 'update sketch outcome',
+      data: {
+        sourceDelta: { text: 'external source edit' },
+        sceneGraphDelta: replacement,
+        updateEditor: false,
+        writeToDisk: false,
+      },
+    })
+    finish()
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    )
+    expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+    expect(
+      actor.getSnapshot().context.sketchExecOutcome?.sceneGraphDelta
+    ).toEqual(replacement)
+  })
 })
 
 describe('sketchSolveMachine selection clearing', () => {

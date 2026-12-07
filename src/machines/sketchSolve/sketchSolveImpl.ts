@@ -1,8 +1,6 @@
 import type {
   ApiObject,
-  Expr,
   SceneGraphDelta,
-  SegmentCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
@@ -48,10 +46,8 @@ import { isNonNullable, isOverlap } from '@src/lib/utils'
 import type { InvisibleConstraintDisplayState } from '@src/machines/sketchSolve/constraints/InvisibleConstraintSpriteBuilder'
 import {
   CONSTRAINT_TYPE,
-  isCircleSegment,
   isConstraint,
   isConstruction as isConstructionSegment,
-  isControlPointSplineSegment,
   isPointSegment,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
@@ -64,6 +60,7 @@ import {
 import { updateOriginSprite } from '@src/machines/sketchSolve/originSprite'
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { deriveSegmentFreedom } from '@src/machines/sketchSolve/segmentsUtils'
+import { buildSegmentCtorFromObject } from '@src/machines/sketchSolve/segmentCtor'
 import {
   getSketchSolveBlockingIssues,
   getSketchSolveExecOutcomeIssues,
@@ -74,6 +71,7 @@ import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/center
 import { machine as circleTool } from '@src/machines/sketchSolve/tools/circleToolDiagram'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
+import { machine as constructionTool } from '@src/machines/sketchSolve/tools/constructionTool'
 import { machine as lineTool } from '@src/machines/sketchSolve/tools/lineToolDiagram'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
 import { machine as rectTool } from '@src/machines/sketchSolve/tools/rectTool'
@@ -91,6 +89,8 @@ import {
   assertEvent,
   fromPromise,
 } from 'xstate'
+
+export { buildSegmentCtorFromObject } from '@src/machines/sketchSolve/segmentCtor'
 
 export {
   getObjectSelectionIds,
@@ -179,7 +179,7 @@ export type SketchSolveMachineEvent =
 export type UpdateSketchOutcomeEvent = {
   type: 'update sketch outcome'
   data: {
-    origin?: 'dimensionTool'
+    origin?: 'dimensionTool' | 'constructionTool'
     sourceDelta: SourceDelta
     sceneGraphDelta: SceneGraphDelta
     /**
@@ -223,6 +223,7 @@ export const equipTools = Object.freeze({
   centerRectTool: rectTool,
   cornerRectTool: rectTool,
   dimensionTool,
+  constructionTool,
   pointTool,
   lineTool,
   splineTool,
@@ -296,121 +297,6 @@ export function sendToActorIfActive(
 
   actor.send(event)
   return true
-}
-
-/**
- * Helper function to build a segment ctor from a scene graph object.
- * Returns null if the object is not a segment or if required data is missing.
- */
-export function buildSegmentCtorFromObject(
-  obj: ApiObject,
-  objects: Array<ApiObject>
-): SegmentCtor | null {
-  if (isPointSegment(obj)) {
-    return {
-      type: 'Point',
-      position: {
-        x: {
-          type: 'Number',
-          value: obj.kind.segment.position.x.value,
-          units: obj.kind.segment.position.x.units,
-        },
-        y: {
-          type: 'Number',
-          value: obj.kind.segment.position.y.value,
-          units: obj.kind.segment.position.y.units,
-        },
-      },
-    }
-  } else if (
-    obj?.kind?.type === 'Segment' &&
-    obj.kind?.segment?.type === 'Line'
-  ) {
-    const startPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.start,
-    })
-    const endPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.end,
-    })
-    if (!startPoint || !endPoint) {
-      console.error('Failed to find linked points for Line segment', obj)
-      return null
-    }
-    return {
-      type: 'Line',
-      start: startPoint,
-      end: endPoint,
-    }
-  } else if (
-    obj?.kind?.type === 'Segment' &&
-    obj.kind?.segment?.type === 'Arc'
-  ) {
-    const centerPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.center,
-    })
-    const startPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.start,
-    })
-    const endPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.end,
-    })
-    if (!centerPoint || !startPoint || !endPoint) {
-      console.error('Failed to find linked points for Arc segment', obj)
-      return null
-    }
-    return {
-      type: 'Arc',
-      center: centerPoint,
-      start: startPoint,
-      end: endPoint,
-      direction: obj.kind.segment.direction,
-    }
-  } else if (isCircleSegment(obj)) {
-    const ctor = obj.kind.segment.ctor
-    if (ctor.type !== 'Circle') {
-      console.error('Failed to find circle ctor for Circle segment', obj)
-      return null
-    }
-    const centerPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.center,
-    })
-    const startPoint = getLinkedPoint({
-      objects,
-      pointId: obj.kind.segment.start,
-    })
-    if (!centerPoint || !startPoint) {
-      console.error('Failed to find linked points for Circle segment', obj)
-      return null
-    }
-    return {
-      type: 'Circle',
-      center: centerPoint,
-      start: startPoint,
-    }
-  } else if (isControlPointSplineSegment(obj)) {
-    const points = obj.kind.segment.controls
-      .map((pointId) => getLinkedPoint({ objects, pointId }))
-      .filter((point) => point !== null)
-    if (points.length !== obj.kind.segment.controls.length) {
-      console.error(
-        'Failed to find linked points for ControlPointSpline segment',
-        obj
-      )
-      return null
-    }
-    return {
-      type: 'ControlPointSpline',
-      points,
-      construction: obj.kind.segment.construction,
-    }
-  }
-  return null
 }
 
 /**
@@ -720,31 +606,6 @@ export function updateSceneGraphFromDelta({
       objects,
     })
   })
-}
-
-function getLinkedPoint({
-  pointId,
-  objects,
-}: {
-  pointId: number
-  objects: Array<ApiObject>
-}): { x: Expr; y: Expr } | null {
-  const point = objects[pointId]
-  if (!isPointSegment(point)) {
-    return null
-  }
-  return {
-    x: {
-      type: 'Var',
-      value: point.kind.segment.position.x.value,
-      units: point.kind.segment.position.x.units,
-    },
-    y: {
-      type: 'Var',
-      value: point.kind.segment.position.y.value,
-      units: point.kind.segment.position.y.units,
-    },
-  }
 }
 
 ////////////// --Actions-- //////////////////
