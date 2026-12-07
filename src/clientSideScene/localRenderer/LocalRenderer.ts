@@ -62,7 +62,6 @@ import {
   Color,
   DoubleSide,
   Group,
-  Line,
   Material,
   MathUtils,
   Mesh,
@@ -71,7 +70,6 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   type Plane,
-  Points,
   Scene,
   Texture,
   Vector2,
@@ -1381,17 +1379,13 @@ export class LocalRenderer {
     const { currentModel, drawnModel, gpu } = this
     if (!currentModel || !drawnModel || this.drawnFaces) return
     gpu?.scene.remove(currentModel)
+    // The faces are all the model draws: the engine exports only triangles.
+    // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
     currentModel.traverse((object) => {
-      // Regions are never drawn.
+      // Faces, but not regions, which are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
-      } else if (object instanceof Line || object instanceof Points) {
-        // Anything else in the model that draws, such as lines, isn't batched.
-        const copy = object.clone(false)
-        copy.matrixAutoUpdate = false
-        copy.matrix.copy(object.matrixWorld)
-        drawnModel.add(copy)
       }
     })
     this.drawnFaces = buildDrawnFaces(faces)
