@@ -1,6 +1,35 @@
 import { expect, it } from 'vitest'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { boundSceneCommands } from '@src/lib/kcl/modeling/viewCommands'
+import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
+
+it.each(['execution', 'running', 'failed', 'scene', 'close'])(
+  'invalidates captured physical analysis after %s changes',
+  (change) => {
+    const view = modelingTestContext()
+    try {
+      const host = viewSceneToolsHost(view.context)
+      expect(host.isCurrentExecution()).toBe(true)
+      view.editor.dispatch({
+        changes: { from: 0, insert: '// working text\n' },
+      })
+      expect(host.isCurrentExecution()).toBe(true)
+      if (change === 'execution') {
+        view.resource.selection.setModel({
+          sceneId: Symbol(),
+          executionId: Symbol(),
+        })
+      }
+      if (change === 'running') view.resource.runtime.executing.value = true
+      if (change === 'failed') view.resource.runtime.failed.value = true
+      if (change === 'scene') view.context.session.resource.value = undefined
+      if (change === 'close') view.dispose()
+      expect(host.isCurrentExecution()).toBe(false)
+    } finally {
+      view.dispose()
+    }
+  }
+)
 
 it('sends commands to the owning view even when another view exists', async () => {
   const first = modelingTestContext(),
