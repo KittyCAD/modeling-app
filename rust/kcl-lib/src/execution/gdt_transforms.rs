@@ -56,7 +56,7 @@ use crate::std::edge::UnresolvedEdgeSpecifier;
 use crate::std::fillet::EdgeReference;
 
 // The engine ignores rotation axes this short (Geometry::Constants::COARSE_EPSILON).
-const MIN_AXIS_LENGTH_SQUARED: f64 = 1e-4;
+const MIN_AXIS_LENGTH_SQUARED: f64 = 1e-7;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct GdtTransforms {
