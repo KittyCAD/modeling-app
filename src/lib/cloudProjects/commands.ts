@@ -210,6 +210,7 @@ export function createCloudLibraryDescriptionCommand({
         inputType: 'text',
         required: true,
         allowEmpty: true,
+        hideInputLabel: true,
         defaultValue: ({ argumentsToSubmit }) =>
           getLibrary(argumentsToSubmit.library)?.description ?? '',
       },
