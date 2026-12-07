@@ -1011,10 +1011,21 @@ async fn circular_dimension(symbol: MbdSymbol, exec_state: &mut ExecState, args:
     let display_units = exec_state.length_unit();
     let dimension = AnnotationBasicDimension::builder()
         .maybe_from_entity_id(entity_id)
-        .maybe_from_edge_reference(edge_reference)
+        .maybe_from_edge_reference(edge_reference.clone())
         .from_entity_leader_pos(AnnotationMbdLeaderPosition::NormalizedPos {
             pos: KPoint2d { x: 0.5, y: 0.5 },
         })
+        .maybe_to_entity_id((symbol == MbdSymbol::Diameter).then_some(entity_id).flatten())
+        .maybe_to_edge_reference(if symbol == MbdSymbol::Diameter {
+            edge_reference
+        } else {
+            None
+        })
+        .maybe_to_entity_leader_pos((symbol == MbdSymbol::Diameter).then_some(
+            AnnotationMbdLeaderPosition::NormalizedPos {
+                pos: KPoint2d { x: 0.0, y: 0.5 },
+            },
+        ))
         .dimension(
             AnnotationMbdBasicDimension::builder()
                 .symbol(symbol)
@@ -2061,6 +2072,12 @@ gdt::flatness(
         for (function, symbol, target) in [
             ("diameter", MbdSymbol::Diameter, "solid.sketch.tags.rim"),
             (
+                "diameter",
+                MbdSymbol::Diameter,
+                "{ sideFaces = [solid.sketch.tags.rim, solid.faces.top] }",
+            ),
+            ("radius", MbdSymbol::Radius, "solid.sketch.tags.rim"),
+            (
                 "radius",
                 MbdSymbol::Radius,
                 "{ sideFaces = [solid.sketch.tags.rim, solid.faces.top] }",
@@ -2087,8 +2104,15 @@ gdt::{function}(target = {target}, precision = 0, framePosition = [1in, -2in],
                 let dimension = &annotation.dimension;
                 assert_eq!(dimension.symbol, Some(symbol));
                 assert_eq!(dimension.dimension, None);
-                assert!(annotation.to_entity_id.is_none());
-                assert!(annotation.to_edge_reference.is_none());
+                if function == "diameter" {
+                    assert_eq!(annotation.to_entity_id, annotation.from_entity_id);
+                    assert_eq!(annotation.to_edge_reference, annotation.from_edge_reference);
+                    assert!(annotation.to_entity_leader_pos.is_some());
+                } else {
+                    assert!(annotation.to_entity_id.is_none());
+                    assert!(annotation.to_edge_reference.is_none());
+                    assert!(annotation.to_entity_leader_pos.is_none());
+                }
                 assert!(options.feature_control.is_none());
                 assert_eq!(
                     dimension.tolerance,
@@ -2098,7 +2122,7 @@ gdt::{function}(target = {target}, precision = 0, framePosition = [1in, -2in],
                 assert_close(annotation.offset.x, 25.4);
                 assert_close(annotation.offset.y, -50.8);
                 assert_eq!(annotation.arrow_scale, 2.0);
-                assert_eq!(annotation.from_edge_reference.is_some(), function == "radius");
+                assert_eq!(annotation.from_edge_reference.is_some(), target.starts_with('{'));
             }
         }
         Ok(())
