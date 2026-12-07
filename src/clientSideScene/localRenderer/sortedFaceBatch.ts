@@ -12,8 +12,10 @@ import {
  * three.js sorts meshes for that, but a batch of transparent faces is a single
  * mesh. So before each draw, the batch reorders its index buffer to draw its
  * faces in the order three.js would draw them as separate meshes: by the depth
- * of the center of each face's bounds. So it looks the same as drawing each face
- * as its own mesh, not just close to it.
+ * of the center of each face's bounds. Faces in different batches can't
+ * interleave, though: three.js sorts each batch as one mesh. So where faces
+ * with different materials overlap, they can blend slightly differently than
+ * if each face were drawn as its own mesh.
  *
  * @param faceStarts - The first vertex of each face in the batch.
  * @param faceCounts - The number of vertices of each face in the batch.
