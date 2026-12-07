@@ -41,15 +41,6 @@ type PublishDialogProps = {
 }
 
 const AQUARIUM_TERMS_URL = 'https://zoo.dev/aquarium-terms-of-use'
-// The active-only categories endpoint omits this retired category. Keep it
-// available when already assigned so users may retain or remove it while editing.
-const ARCHIVED_SPRING_MAKEATHON_CATEGORY: ProjectCategoryResponse = {
-  id: '3bd6fb75-c6f6-413e-83f6-e93b6076ae0c',
-  slug: 'makeathon',
-  display_name: 'Makeathon',
-  description: 'Entries from the April-May 2026 Makeathon event',
-  sort_order: 220,
-}
 
 type ProjectCategoryWithStatus = ProjectCategoryResponse & {
   is_active?: boolean
@@ -179,25 +170,6 @@ export function PublishDialog({
     () => categories.filter((category) => category.is_active !== false),
     [categories]
   )
-  const availableCategories = useMemo(() => {
-    const assignedCategoryIds = new Set(publicationDetails?.categoryIds ?? [])
-    const pickerCategories = categories.filter(
-      (category) =>
-        category.is_active !== false ||
-        (category.slug === 'makeathon' && assignedCategoryIds.has(category.id))
-    )
-
-    if (
-      assignedCategoryIds.has(ARCHIVED_SPRING_MAKEATHON_CATEGORY.id) &&
-      !pickerCategories.some(
-        (category) => category.id === ARCHIVED_SPRING_MAKEATHON_CATEGORY.id
-      )
-    ) {
-      pickerCategories.push(ARCHIVED_SPRING_MAKEATHON_CATEGORY)
-    }
-
-    return pickerCategories.sort((a, b) => a.sort_order - b.sort_order)
-  }, [categories, publicationDetails?.categoryIds])
   const activeCategoryIds = useMemo(
     () => new Set(activeCategories.map((category) => category.id)),
     [activeCategories]
@@ -408,13 +380,13 @@ export function PublishDialog({
                     </ActionButton>
                   </div>
                 </div>
-              ) : availableCategories.length === 0 ? (
+              ) : activeCategories.length === 0 ? (
                 <div className="px-2 py-6 text-xs leading-5 text-chalkboard-60 dark:text-chalkboard-40">
                   No Aquarium categories are currently available.
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
-                  {availableCategories.map((category) => {
+                  {activeCategories.map((category) => {
                     const isSelected = selectedCategoryIds.includes(category.id)
 
                     return (
