@@ -4,6 +4,7 @@ import { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperP
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -59,9 +60,8 @@ it.each([
   'toggles Zookeeper without expanding the drawer $state',
   async ({ libraryEntries }) => {
     registry.required.mockReturnValue({})
-    registry.observe.mockReturnValue(
-      signal([historyProject, ...libraryEntries])
-    )
+    const projects = signal([historyProject, ...libraryEntries])
+    registry.observe.mockReturnValue(projects)
     const open = signal(false)
     const setPaneOpen = vi.fn((nextOpen: boolean) => {
       open.value = nextOpen
@@ -112,8 +112,15 @@ it.each([
       screen.queryByRole('button', { name: 'New chat in History' })
     fireEvent.mouseEnter(thumbnail)
     expect(historyAction()).not.toBeInTheDocument()
-    fireEvent.focus(thumbnail)
+    act(() => thumbnail.focus())
     expect(historyAction()).not.toBeInTheDocument()
+
+    if (!libraryEntries.length) {
+      act(() => {
+        projects.value = [historyProject, entry]
+      })
+      expect(thumbnail).toHaveFocus()
+    }
 
     fireEvent.click(thumbnail)
     expect(open.value).toBe(true)

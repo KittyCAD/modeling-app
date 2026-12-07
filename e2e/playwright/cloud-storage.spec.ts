@@ -8,7 +8,11 @@ import {
   pauseAppClock,
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import {
+  DefaultLayoutPaneID,
+  defaultLayoutConfig,
+} from '@src/lib/layout/configs/default'
+import { setZookeeperConversationInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
   mockClientErrorReports,
@@ -16,12 +20,86 @@ import {
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
-import { cloudProjectResponse } from '@e2e/playwright/lib/cloudProjectTestUtils'
+import {
+  CLOUD_ENVIRONMENT,
+  cloudProjectResponse,
+  projectToml,
+} from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
 import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
+import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
+
+test(
+  'shows another cloud project’s chat when opening Modeling directly and after reload',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    const conversationId = '12902000-0000-4000-8000-000000000094'
+    const title = 'Gear rack'
+    const prompt = 'Add relief holes'
+    const settings = setZookeeperConversationInProjectTomlContents(
+      projectToml(title),
+      CLOUD_ENVIRONMENT,
+      conversationId
+    )
+    if (settings instanceof Error) throw settings
+    await mockClientErrorReports(context)
+    await mockCloudStorage(context, {
+      additionalProjects: [
+        {
+          id: '12902000-0000-4000-8000-000000000093',
+          title,
+          revision: '1',
+          files: {
+            'main.kcl': '@settings(kclVersion = 3.0)\n',
+            'project.toml': settings,
+          },
+        },
+      ],
+    })
+    await page.route('**/ml/conversations?**', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: conversationId,
+              first_prompt: prompt,
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+              user_id: '12902000-0000-4000-8000-000000000001',
+            },
+          ],
+        } satisfies ConversationResultsPage,
+      })
+    )
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, testInfo, [], { reload: false })
+
+    const drawer = page.getByRole('complementary', { name: 'Project drawer' })
+    const otherProject = drawer.getByRole('button', { name: 'Open Gear rack' })
+    const expectSavedChat = async () => {
+      await waitForAppLoad(page)
+      // The shared test layout places Zookeeper in the left toolbar.
+      await page.evaluate(
+        (layout) => window.app.layout.set(layout),
+        defaultLayoutConfig
+      )
+      await expect(otherProject).toBeVisible()
+      await otherProject.focus()
+      await expect(
+        drawer.getByRole('button', { name: /Gear rack: Add relief holes/ })
+      ).toBeVisible()
+    }
+
+    const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+    await page.goto(`/file/${file}`)
+    await expectSavedChat()
+    await page.reload()
+    await expectSavedChat()
+  }
+)
 
 test(
   'opens a read-only cloud project without initializing project metadata',
