@@ -240,7 +240,7 @@ export function ProjectConversationList({
   return (
     <div className="scrollbar-hide h-full overflow-x-hidden overflow-y-auto">
       {rows.map((row) => (
-        <ProjectRow key={row.project.id} row={row} {...rowProps} />
+        <ProjectRow key={row.path} row={row} {...rowProps} />
       ))}
     </div>
   )
