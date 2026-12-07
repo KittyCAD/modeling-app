@@ -529,6 +529,7 @@ fn substitute_sketch_var(
         KclValue::NamedView { .. } => Ok(value),
         KclValue::AssemblyDefinition { .. } => Ok(value),
         KclValue::Sheet { .. } => Ok(value),
+        KclValue::Projection { .. } => Ok(value),
         KclValue::AnchorOrientation { .. } => Ok(value),
         KclValue::Block { .. } => Ok(value),
         KclValue::Plane { .. } => Ok(value),

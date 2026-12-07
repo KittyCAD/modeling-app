@@ -1,3 +1,4 @@
+use super::find_doc_type;
 use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::ModData;
 
@@ -21,10 +22,10 @@ pub enum Cardinality {
 }
 
 impl<'i> KclType<'i> {
-    pub fn format(self, fmt_for_text: bool, kcl_std: &ModData) -> String {
+    pub fn format(self, fmt_for_text: bool, kcl_std: &ModData, module_name: &str) -> String {
         match self {
             KclType::Array { element, cardinality } => {
-                let t = element.format(fmt_for_text, kcl_std);
+                let t = element.format(fmt_for_text, kcl_std, module_name);
                 let size = match cardinality {
                     Cardinality::Exactly(n) => format!("; {n}"),
                     Cardinality::AtLeast(n) => format!("; {n}+"),
@@ -33,7 +34,10 @@ impl<'i> KclType<'i> {
                 format!("[{t}{size}]")
             }
             KclType::Union { variants } => {
-                let parts: Vec<_> = variants.into_iter().map(|v| v.format(fmt_for_text, kcl_std)).collect();
+                let parts: Vec<_> = variants
+                    .into_iter()
+                    .map(|v| v.format(fmt_for_text, kcl_std, module_name))
+                    .collect();
                 parts.join(if fmt_for_text { " or " } else { " | " })
             }
             KclType::Atom(ty) => {
@@ -47,7 +51,7 @@ impl<'i> KclType<'i> {
                     } else if ty.starts_with("fn") {
                         format!("[`{ty}`](/docs/kcl-std/types/std-types-fn)")
                     // Special case for `tag` because it exists as a type but is deprecated and mostly used as an arg name
-                    } else if let Some(doc @ DocData::Ty(_)) = kcl_std.find_by_name(ty)
+                    } else if let Some(doc @ DocData::Ty(_)) = find_doc_type(ty, kcl_std, module_name)
                         && ty != "tag"
                     {
                         // Ask the type where its own page is rather than assuming

@@ -137,6 +137,7 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         KclValue::Block { .. } => OpKclValue::Block {},
         KclValue::AssemblyDefinition { .. } => OpKclValue::KclNone {},
         KclValue::Sheet { .. } => OpKclValue::KclNone {},
+        KclValue::Projection { .. } => OpKclValue::KclNone {},
         KclValue::AnchorOrientation { .. } => OpKclValue::KclNone {},
         KclValue::ImportedGeometry(imported_geometry) => OpKclValue::ImportedGeometry {
             artifact_id: ArtifactId::new(imported_geometry.id),

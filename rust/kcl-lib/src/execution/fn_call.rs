@@ -617,6 +617,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::NamedView { .. } => false,
         KclValue::AssemblyDefinition { .. } => false,
         KclValue::Sheet { .. } => false,
+        KclValue::Projection { .. } => false,
         KclValue::AnchorOrientation { .. } => false,
         KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,

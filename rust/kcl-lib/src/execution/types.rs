@@ -670,6 +670,7 @@ pub enum PrimitiveType {
     CameraView,
     NamedView,
     Sheet,
+    Projection,
     AnchorOrientation,
     Block,
     AssemblyDefinition,
@@ -708,6 +709,7 @@ impl PrimitiveType {
             PrimitiveType::NamedView => "named views".to_owned(),
             PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
+            PrimitiveType::Projection => "drawing projections".to_owned(),
             PrimitiveType::AnchorOrientation => "anchor orientations".to_owned(),
             PrimitiveType::AssemblyDefinition => "assembly definitions".to_owned(),
             PrimitiveType::Part => "part".to_owned(),
@@ -763,6 +765,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::Part => write!(f, "Part"),
             PrimitiveType::PartInstance => write!(f, "PartInstance"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
+            PrimitiveType::Projection => write!(f, "Projection"),
             PrimitiveType::AnchorOrientation => write!(f, "AnchorOrientation"),
         }
     }
@@ -1658,6 +1661,10 @@ impl KclValue {
                 KclValue::AnchorOrientation { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::Projection => match self {
+                KclValue::Projection { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Segment => match self {
                 KclValue::Segment { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
@@ -2077,6 +2084,7 @@ impl KclValue {
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
             KclValue::Block { .. } => Some(RuntimeType::Primitive(PrimitiveType::Block)),
             KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
+            KclValue::Projection { .. } => Some(RuntimeType::Primitive(PrimitiveType::Projection)),
             KclValue::AnchorOrientation { .. } => Some(RuntimeType::Primitive(PrimitiveType::AnchorOrientation)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),

@@ -921,6 +921,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(FunctionBody, StdFnPr
             |e, a| Box::pin(crate::std::drawing::create_custom_sheet(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::drawing::customSheet"),
         ),
+        ("drawing", "project") => (
+            |e, a| Box::pin(crate::std::drawing::project(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::drawing::project"),
+        ),
         ("anchors", "edgeDirection") => (
             |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::anchors::edgeDirection"),
@@ -973,6 +977,10 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("view", "CameraView") => (PrimitiveType::CameraView, StdFnProps::default("std::view::CameraView")),
         ("view", "NamedView") => (PrimitiveType::NamedView, StdFnProps::default("std::view::NamedView")),
         ("drawing", "Sheet") => (PrimitiveType::Sheet, StdFnProps::default("std::drawing::Sheet")),
+        ("drawing", "Projection") => (
+            PrimitiveType::Projection,
+            StdFnProps::default("std::drawing::Projection"),
+        ),
         ("anchors", "AnchorOrientation") => (
             PrimitiveType::AnchorOrientation,
             StdFnProps::default("std::anchors::AnchorOrientation"),
