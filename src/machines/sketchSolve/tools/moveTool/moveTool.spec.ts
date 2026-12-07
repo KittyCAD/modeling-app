@@ -3166,90 +3166,128 @@ describe('createOnDragCallback', () => {
     ])
   })
 
-  it('uses one absolute joint target when the grabbed endpoint differs from its preselected coincident mate', async () => {
-    const firstStart = createPointApiObject({ id: 18, x: 12, y: 20, owner: 30 })
-    const firstEnd = createPointApiObject({ id: 19, x: 20, y: 20, owner: 30 })
-    const secondStart = createPointApiObject({
-      id: 21,
-      x: 20,
-      y: 20,
-      owner: 31,
-    })
-    const outside = createPointApiObject({ id: 22, x: 70, y: 40 })
-    const secondEnd = createPointApiObject({ id: 23, x: 20, y: 28, owner: 31 })
-    const joint: ApiObject = {
-      ...firstEnd,
-      id: 40,
-      kind: {
-        type: 'Constraint',
-        constraint: { type: 'Coincident', segments: [19, 21] },
-      },
-    }
-    const sceneGraphDelta = createSceneGraphDelta([
-      firstStart,
-      firstEnd,
-      secondStart,
-      outside,
-      secondEnd,
-      createLineApiObject({ id: 30, start: 18, end: 19 }),
-      createLineApiObject({ id: 31, start: 21, end: 23 }),
-      joint,
-    ])
-    const editSegments = vi.fn(
-      async (
-        _version: number,
-        _sketch: number,
-        _segments: ExistingSegmentCtor[],
-        _settings: unknown,
-        _anchors?: number[],
-        _bodyAnchors?: unknown[]
-      ) => ({ kclSource: { text: 'preview' }, sceneGraphDelta })
-    )
-    const callback = createOnDragCallback({
-      getIsSolveInProgress: () => false,
-      setIsSolveInProgress: vi.fn(),
-      getLastSuccessfulDragFromPoint: () => new Vector2(25, 23),
-      setLastSuccessfulDragFromPoint: vi.fn(),
-      getDraggedEntityId: () => 21,
-      getContextData: () => ({
-        selectedIds: [19, 22],
-        sketchId: 0,
-        sketchExecOutcome: { sceneGraphDelta },
-      }),
-      editSegments,
-      onNewSketchOutcome: vi.fn(),
-      getDefaultLengthUnit: () => 'mm',
-      getJsAppSettings: async () => ({}),
-      ...createDragSnappingDeps(),
-    })
-    await callback({
-      intersectionPoint: {
-        twoD: new Vector2(25, 23),
-        threeD: new Vector3(25, 23, 0),
-      },
-      mouseEvent: new MouseEvent('mousemove', { altKey: true }),
-      intersects: [],
-    })
-    expect(editSegments).toHaveBeenCalledOnce()
-    const request = editSegments.mock.calls[0]
-    expect(request?.[4]).toEqual([21, 22])
-    expect(request?.[5]).toEqual([])
-    for (const id of [19, 21])
-      expect(request?.[2].find((edit) => edit.id === id)?.ctor).toEqual({
+  it.each([false, true])(
+    'uses one absolute joint target for a preselected coincident mate (implied by Pattern: %s)',
+    async (implied) => {
+      const firstStart = createPointApiObject({
+        id: 18,
+        x: 12,
+        y: 20,
+        owner: 20,
+      })
+      const firstEnd = createPointApiObject({ id: 19, x: 20, y: 20, owner: 20 })
+      const secondStart = createPointApiObject({
+        id: 21,
+        x: 20,
+        y: 20,
+        owner: 23,
+      })
+      const outside = createPointApiObject({ id: 50, x: 70, y: 40 })
+      const secondEnd = createPointApiObject({
+        id: 22,
+        x: 20,
+        y: 28,
+        owner: 23,
+      })
+      const joint: ApiObject = {
+        ...firstEnd,
+        id: 17,
+        kind: {
+          type: 'Constraint',
+          constraint: {
+            type: 'Coincident',
+            segments: implied ? [12, 14] : [19, 21],
+          },
+        },
+      }
+      const pattern: ApiObject = {
+        ...joint,
+        id: 42,
+        kind: {
+          type: 'Constraint',
+          constraint: {
+            type: 'Pattern',
+            input: [
+              [13, 20],
+              [16, 23],
+            ],
+            guide: 100,
+          },
+        },
+      }
+      const sceneGraphDelta = createSceneGraphDelta([
+        createPointApiObject({ id: 11, x: 12, y: 20, owner: 13 }),
+        createPointApiObject({ id: 12, x: 20, y: 20, owner: 13 }),
+        createPointApiObject({ id: 14, x: 20, y: 20, owner: 16 }),
+        createPointApiObject({ id: 15, x: 20, y: 28, owner: 16 }),
+        createLineApiObject({ id: 13, start: 11, end: 12 }),
+        createLineApiObject({ id: 16, start: 14, end: 15 }),
+        firstStart,
+        firstEnd,
+        secondStart,
+        outside,
+        secondEnd,
+        createLineApiObject({ id: 20, start: 18, end: 19 }),
+        createLineApiObject({ id: 23, start: 21, end: 22 }),
+        joint,
+        ...(implied ? [pattern] : []),
+      ])
+      const editSegments = vi.fn(
+        async (
+          _version: number,
+          _sketch: number,
+          _segments: ExistingSegmentCtor[],
+          _settings: unknown,
+          _anchors?: number[],
+          _bodyAnchors?: unknown[]
+        ) => ({ kclSource: { text: 'preview' }, sceneGraphDelta })
+      )
+      const callback = createOnDragCallback({
+        getIsSolveInProgress: () => false,
+        setIsSolveInProgress: vi.fn(),
+        getLastSuccessfulDragFromPoint: () => new Vector2(25, 23),
+        setLastSuccessfulDragFromPoint: vi.fn(),
+        getDraggedEntityId: () => 21,
+        getContextData: () => ({
+          selectedIds: [19, 50],
+          sketchId: 0,
+          sketchExecOutcome: { sceneGraphDelta },
+        }),
+        editSegments,
+        onNewSketchOutcome: vi.fn(),
+        getDefaultLengthUnit: () => 'mm',
+        getJsAppSettings: async () => ({}),
+        ...createDragSnappingDeps(),
+      })
+      await callback({
+        intersectionPoint: {
+          twoD: new Vector2(25, 23),
+          threeD: new Vector3(25, 23, 0),
+        },
+        mouseEvent: new MouseEvent('mousemove', { altKey: true }),
+        intersects: [],
+      })
+      expect(editSegments).toHaveBeenCalledOnce()
+      const request = editSegments.mock.calls[0]
+      expect(request?.[4]).toEqual([21, 50])
+      expect(request?.[5]).toEqual([])
+      for (const id of [19, 21])
+        expect(request?.[2].find((edit) => edit.id === id)?.ctor).toEqual({
+          type: 'Point',
+          position: {
+            x: { type: 'Var', value: 25, units: 'Mm' },
+            y: { type: 'Var', value: 23, units: 'Mm' },
+          },
+        })
+      expect(request?.[2].find((edit) => edit.id === 50)?.ctor).toEqual({
         type: 'Point',
         position: {
-          x: { type: 'Var', value: 25, units: 'Mm' },
-          y: { type: 'Var', value: 23, units: 'Mm' },
+          x: { type: 'Var', value: 70, units: 'Mm' },
+          y: { type: 'Var', value: 40, units: 'Mm' },
         },
       })
-    expect(request?.[2].find((edit) => edit.id === 22)?.ctor).toEqual({
-      type: 'Point',
-      position: {
-        x: { type: 'Var', value: 70, units: 'Mm' },
-        y: { type: 'Var', value: 40, units: 'Mm' },
-      },
-    })
-  })
+    }
+  )
 
   it('should anchor a dragged line body with a segment drag anchor instead of fixed endpoints', async () => {
     const getIsSolveInProgress = vi.fn(() => false)
