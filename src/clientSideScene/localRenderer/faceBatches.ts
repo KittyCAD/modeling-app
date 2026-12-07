@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three'
 import { isArray } from '@src/lib/utils'
+import { sortFacesBeforeEachDraw } from '@src/clientSideScene/localRenderer/sortedFaceBatch'
 
 /** The vertex attribute of a batch that holds each vertex's faceIndex. */
 export const FACE_INDEX_ATTRIBUTE = 'faceIndex'
@@ -19,8 +20,9 @@ export const FACE_INDEX_ATTRIBUTE = 'faceIndex'
  * How the model's faces are drawn. The glTF loader makes a mesh for each face,
  * and drawing thousands of meshes costs far more than their triangles do:
  * three.js and WebGPU do work for every draw. So faces that share a material
- * are merged into one mesh, a batch. The face meshes aren't drawn, but picking,
- * highlighting and selection still use them.
+ * are merged into one mesh, a batch. A batch of transparent faces sorts them
+ * before each draw; see sortFacesBeforeEachDraw. The face meshes aren't drawn,
+ * but picking, highlighting and selection still use them.
  */
 export type DrawnFaces = {
   /** Every face. A face's index in this list is its faceIndex. */
@@ -71,11 +73,10 @@ export function disposeDrawnFaces(drawn: DrawnFaces) {
 }
 
 // A batch keeps only positions and normals, so faces with other attributes
-// are drawn on their own, and so are transparent faces: three.js sorts them by
-// distance in each frame, which it can't do for faces within one mesh.
+// are drawn on their own.
 function canBatch(face: Mesh) {
   const { geometry, material } = face
-  if (isArray(material) || material.transparent || !face.visible) return false
+  if (isArray(material) || !face.visible) return false
   const names = Object.keys(geometry.attributes)
   return (
     names.length === 2 &&
@@ -104,14 +105,18 @@ function createBatch(
   const faceIndices = new Uint32Array(vertexCount)
   const vertex = new Vector3()
   const normalMatrix = new Matrix3()
+  const faceStarts = new Uint32Array(indices.length)
+  const faceCounts = new Uint32Array(indices.length)
   let offset = 0
-  for (const faceIndex of indices) {
+  for (const [i, faceIndex] of indices.entries()) {
     const face = faces[faceIndex]
     const { geometry } = face
     const position = geometry.getAttribute('position')
     const normal = geometry.getAttribute('normal')
     const index = geometry.index
     const count = drawnVertexCount(geometry)
+    faceStarts[i] = offset
+    faceCounts[i] = count
     const transform = face.matrixWorld.equals(IDENTITY)
       ? null
       : face.matrixWorld
@@ -150,6 +155,9 @@ function createBatch(
   batch.name = 'face_batch'
   batch.renderOrder = faces[indices[0]].renderOrder
   batch.matrixAutoUpdate = false
+  if (material.transparent) {
+    sortFacesBeforeEachDraw(batch, faceStarts, faceCounts)
+  }
   return batch
 }
 

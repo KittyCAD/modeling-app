@@ -91,37 +91,51 @@ describe('buildDrawnFaces', () => {
     expect(values(batch, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
-  it('draws transparent faces and faces with other attributes on their own', () => {
-    const opaque = new MeshBasicMaterial()
-    const glass = new MeshBasicMaterial({ transparent: true, opacity: 0.4 })
-    const transparentFace = face(glass)
-    transparentFace.matrixWorld.makeTranslation(5, 0, 0)
-    const texturedFace = face(opaque)
+  it('draws faces with other attributes on their own', () => {
+    const material = new MeshBasicMaterial()
+    const texturedFace = face(material)
     texturedFace.geometry.setAttribute(
       'uv',
       new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)
     )
-    const plainFace = face(opaque)
+    texturedFace.matrixWorld.makeTranslation(5, 0, 0)
+    const plainFace = face(material)
 
-    const drawn = buildDrawnFaces([transparentFace, texturedFace, plainFace])
+    const drawn = buildDrawnFaces([texturedFace, plainFace])
 
-    expect(drawn.unbatched).toEqual([transparentFace, texturedFace])
+    expect(drawn.unbatched).toEqual([texturedFace])
     expect(drawn.batches).toHaveLength(1)
-    expect(values(drawn.batches[0], FACE_INDEX_ATTRIBUTE)).toEqual([2, 2, 2])
-    const copies = drawn.objects.slice(1)
-    expect(copies.map((copy) => copy.geometry)).toEqual([
-      transparentFace.geometry,
-      texturedFace.geometry,
-    ])
-    expect(copies[0].material).toBe(glass)
-    expect(copies[0].matrix.equals(transparentFace.matrixWorld)).toBe(true)
+    expect(values(drawn.batches[0], FACE_INDEX_ATTRIBUTE)).toEqual([1, 1, 1])
+    const [copy] = drawn.objects.slice(1)
+    expect(copy.geometry).toBe(texturedFace.geometry)
+    expect(copy.material).toBe(material)
+    expect(copy.matrix.equals(texturedFace.matrixWorld)).toBe(true)
+  })
+
+  it('batches transparent faces too, sorting them before each draw', () => {
+    const opaque = new MeshBasicMaterial()
+    const glass = new MeshBasicMaterial({ transparent: true, opacity: 0.4 })
+
+    const drawn = buildDrawnFaces([face(glass), face(opaque), face(glass)])
+
+    expect(drawn.unbatched).toEqual([])
+    const [glassBatch, opaqueBatch] = drawn.batches
+    expect(glassBatch.material).toBe(glass)
+    expect(values(glassBatch, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0, 2, 2, 2])
+    expect(glassBatch.geometry.index).not.toBeNull()
+    expect(glass.forceSinglePass).toBe(true)
+    expect(opaqueBatch.geometry.index).toBeNull()
+    expect(opaque.forceSinglePass).toBe(false)
   })
 
   it('disposes the batches, not the faces they share geometry with', () => {
     const material = new MeshBasicMaterial()
-    const glass = new MeshBasicMaterial({ transparent: true })
     const batched = face(material)
-    const unbatched = face(glass)
+    const unbatched = face(material)
+    unbatched.geometry.setAttribute(
+      'uv',
+      new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)
+    )
     const drawn = buildDrawnFaces([batched, unbatched])
     const disposeBatch = vi.spyOn(drawn.batches[0].geometry, 'dispose')
     const disposeFace = vi.spyOn(batched.geometry, 'dispose')
