@@ -1,5 +1,5 @@
 import { APP_NAME } from '@src/lib/constants'
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { appHeaderStartItemsFacet } from '@src/registry/contracts/appHeader'
 import appHeaderExtension from '@src/registry/extensions/appHeader'
@@ -39,7 +39,7 @@ it('can omit or replace the logo without removing header identity or account act
   ])
   render(
     <MemoryRouter>
-      <AppHeaderFrame context={{ type: 'home' }} />
+      <AppHeaderView context={{ type: 'home' }} />
     </MemoryRouter>
   )
   expect(

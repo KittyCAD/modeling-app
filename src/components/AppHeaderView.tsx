@@ -9,7 +9,7 @@ import {
 import type { CSSProperties } from 'react'
 
 /** Shared chrome owns native window spacing; extensions own the two action zones. */
-export function AppHeaderFrame({
+export function AppHeaderView({
   context,
   className = '',
   style,

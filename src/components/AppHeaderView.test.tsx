@@ -1,4 +1,4 @@
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import {
   type AppHeaderItemProps,
   appHeaderStartItemsFacet,
@@ -19,7 +19,7 @@ it('updates both header zones when extensions are installed and removed', async 
   registry = new Registry()
   const contributions = slot([])
   await registry.configure([contributions])
-  render(<AppHeaderFrame context={{ type: 'home' }} />)
+  render(<AppHeaderView context={{ type: 'home' }} />)
   const start = within(screen.getByTestId('app-header-start'))
   const end = within(screen.getByTestId('app-header-end'))
   const StartItem = ({ context }: AppHeaderItemProps) => (
