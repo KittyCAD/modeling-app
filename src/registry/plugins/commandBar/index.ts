@@ -1,26 +1,56 @@
 import { CommandBarOpenButton } from '@src/components/CommandBarOpenButton'
-import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  COMMAND_PALETTE_HOTKEY,
+  COMMAND_PALETTE_OPEN_COMMAND_ID,
+} from '@src/components/CommandBar/constants'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  findKeymapItemForCommand,
+  keymapScopesFacet,
+  keymapService,
+} from '@src/registry/contracts/keymap'
+import { observe, observeService } from '@src/registry/inputs'
 import { appHeaderEndItemsFacet } from '@src/registry/contracts/appHeader'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { contribute, type InputOf } from 'plankton'
+import { contribute, factory } from 'plankton'
 import { createElement } from 'react'
 
-function CommandBarHeaderItem({ app }: AppHeaderItemProps) {
-  return createElement(CommandBarOpenButton, {
-    app,
-  })
-}
-const commandBarHeaderItem = [
-  contribute(
-    appHeaderEndItemsFacet,
-    () =>
-      ({
-        id: 'command-bar.open',
-        order: 10,
-        Component: CommandBarHeaderItem,
-      }) satisfies InputOf<typeof appHeaderEndItemsFacet>
-  ),
-]
+const commandBarHeaderItem = factory({
+  dependencies: {
+    commands: observeService(commandSystemService),
+    keymap: observeService(keymapService),
+    scopes: observe(keymapScopesFacet),
+  },
+  create: ({ commands, keymap, scopes }) => {
+    function CommandBarHeaderItem() {
+      useSignals()
+      const service = commands.current.value
+      if (!service) return null
+      const shortcuts = keymap.current.value
+      return createElement(CommandBarOpenButton, {
+        open: () => service.send({ type: 'Open' }),
+        keystrokes: shortcuts
+          ? findKeymapItemForCommand(
+              shortcuts.keymap.value,
+              COMMAND_PALETTE_OPEN_COMMAND_ID,
+              shortcuts.getCurrentScopes(),
+              scopes.value
+            )?.keystrokes
+          : [COMMAND_PALETTE_HOTKEY],
+      })
+    }
+    return {
+      items: [
+        contribute(appHeaderEndItemsFacet, () => ({
+          id: 'command-bar.open',
+          order: 10,
+          Component: CommandBarHeaderItem,
+        })),
+      ],
+    }
+  },
+})
 const commandBar = createZdsPlugin({
   id: 'command-bar',
   title: 'Command bar',

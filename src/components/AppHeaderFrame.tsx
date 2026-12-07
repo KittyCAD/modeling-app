@@ -21,9 +21,9 @@ export function AppHeaderFrame({
   nativeFileMenuCreated?: boolean
 }) {
   useSignals()
-  const app = useApp()
-  const start = app.registry.observe(appHeaderStartItemsFacet).value
-  const end = app.registry.observe(appHeaderEndItemsFacet).value
+  const { registry } = useApp()
+  const start = registry.observe(appHeaderStartItemsFacet).value
+  const end = registry.observe(appHeaderEndItemsFacet).value
   const itemClassName =
     'relative inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-md border b-4 bg-2 px-1 text-default hover:bg-3 focus-visible:outline-appForeground active:border-primary disabled:cursor-default disabled:opacity-70'
   return (
@@ -39,12 +39,7 @@ export function AppHeaderFrame({
         className="flex min-w-0 items-stretch gap-2"
       >
         {start.map(({ id, Component }) => (
-          <Component
-            key={id}
-            app={app}
-            context={context}
-            className={itemClassName}
-          />
+          <Component key={id} context={context} className={itemClassName} />
         ))}
       </div>
       <div
@@ -52,12 +47,7 @@ export function AppHeaderFrame({
         className="ml-auto flex shrink-0 items-center gap-2 py-1.5 [-webkit-app-region:no-drag]"
       >
         {end.map(({ id, Component }) => (
-          <Component
-            key={id}
-            app={app}
-            context={context}
-            className={itemClassName}
-          />
+          <Component key={id} context={context} className={itemClassName} />
         ))}
       </div>
     </header>

@@ -1,6 +1,6 @@
 import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { appHeaderEndItemsFacet } from '@src/registry/contracts/appHeader'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { codeSurface } from '@src/lib/editors/testViews'
 import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
@@ -308,14 +308,16 @@ async function openCloudShell() {
   )
   const { editors, editor } = opened
   const code = codeSurface(editors, editor)
+  const status = registry
+    .get(appHeaderEndItemsFacet)
+    .find(({ id }) => id === 'cloud-projects.status')
+  if (!status) throw new Error('Cloud status contribution is missing')
+  const session = registry.required(projectSessionService).currentSession.peek()
+  if (!session) throw new Error('Cloud project session is missing')
+  const Status = status.Component
   render(
     <>
-      <CloudProjectStatus
-        app={{
-          registry,
-        }}
-        className=""
-      />
+      <Status context={{ type: 'project', session }} className="" />
       <EditorsPane
         editors={editors}
         indicators={registry.observe(editorTabIndicatorsFacet)}

@@ -1,12 +1,12 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
 import { FileSaveStatus } from '@src/components/FileSaveStatus'
-import type { App } from '@src/lib/app'
+import type { Registry } from 'plankton'
 import { projectSession } from '@src/registry/contracts/projectSession'
 
-export function SaveStatusHeaderItem({ app }: { app: Pick<App, 'registry'> }) {
+export function SaveStatusHeaderItem({ registry }: { registry: Registry }) {
   useSignals()
-  const session = app.registry.optional(projectSession)
+  const session = registry.optional(projectSession)
   if (!session) return null
   const path = session.project.value?.path
   return (
@@ -16,10 +16,7 @@ export function SaveStatusHeaderItem({ app }: { app: Pick<App, 'registry'> }) {
       retrySave={session.retrySave}
       readOnlyAction={
         path && (
-          <CreateEditableCopyButton
-            registry={app.registry}
-            projectPath={path}
-          />
+          <CreateEditableCopyButton registry={registry} projectPath={path} />
         )
       }
     />

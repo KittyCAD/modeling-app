@@ -41,8 +41,8 @@ function ProjectHeader({
   session: OpenProjectSession
 }) {
   useSignals()
-  const app = useApp()
-  const items = app.registry.get(appHeaderEndItemsFacet)
+  const { registry } = useApp()
+  const items = registry.get(appHeaderEndItemsFacet)
   return (
     <header
       className={`flex shrink-0 select-none items-center gap-3 border-b b-4 py-2 [-webkit-app-region:drag] ${window.electron?.os.isMac ? 'pl-24 pr-3' : 'px-3'}`}
@@ -55,7 +55,6 @@ function ProjectHeader({
         {items.map(({ id, Component }) => (
           <Component
             key={id}
-            app={app}
             context={{ type: 'project', session }}
             className="inline-flex h-6 items-center gap-1.5 rounded border b-4 bg-2 px-2 text-xs text-default"
           />

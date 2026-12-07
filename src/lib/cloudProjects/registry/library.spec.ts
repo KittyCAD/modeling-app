@@ -353,9 +353,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       'cloneProjectFrom'
     )?.canCloneProject?.({ library: dataset, project: entries[0] })
   ).toBe(true)
-  const view = render(
-    createElement(SaveStatusHeaderItem, { app: { registry } })
-  )
+  const view = render(createElement(SaveStatusHeaderItem, { registry }))
   fireEvent.click(
     screen.getByRole('button', { name: 'Create an editable copy' })
   )

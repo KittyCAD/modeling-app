@@ -5,17 +5,18 @@ import { appHeaderStartItemsFacet } from '@src/registry/contracts/appHeader'
 import appHeaderExtension from '@src/registry/extensions/appHeader'
 import appLogoExtension from '@src/registry/extensions/appLogo'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { contribute, Registry, slot } from 'plankton'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/registry/contracts/auth'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { contribute, provide, Registry, slot } from 'plankton'
 import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({
-    registry,
-    auth: { useUser: () => undefined, send: vi.fn() },
-    fileOperations: testFileOperations,
-  }),
+  useApp: () => ({ registry }),
 }))
 afterEach(async () => {
   cleanup()
@@ -25,7 +26,17 @@ afterEach(async () => {
 it('can omit or replace the logo without removing header identity or account actions', async () => {
   registry = new Registry()
   const branding = slot([])
-  await registry.configure([appHeaderExtension, branding])
+  await registry.configure([
+    appHeaderExtension,
+    branding,
+    [
+      provide(authService, {
+        useUser: () => undefined,
+        send: vi.fn(),
+      } as unknown as AuthRegistryService),
+      provide(fileOperationsService, testFileOperations),
+    ],
+  ])
   render(
     <MemoryRouter>
       <AppHeaderFrame context={{ type: 'home' }} />

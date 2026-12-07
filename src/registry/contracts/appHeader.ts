@@ -1,4 +1,3 @@
-import type { App } from '@src/lib/app'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { contract, Facet } from 'plankton'
@@ -24,7 +23,6 @@ export type AppHeaderContext =
 
 export interface AppHeaderItemProps {
   className: string
-  app: App
   context: AppHeaderContext
 }
 
