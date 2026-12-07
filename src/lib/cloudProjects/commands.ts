@@ -207,6 +207,7 @@ export function createCloudLibraryDescriptionCommand({
       library,
       description: {
         displayName: 'Library description',
+        description: 'Supports Markdown.',
         inputType: 'text',
         required: true,
         allowEmpty: true,

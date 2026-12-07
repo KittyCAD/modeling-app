@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -26,6 +26,7 @@ function CommandBarTextareaInput({
       : arg.defaultValue)
   const formRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const descriptionId = useId()
   useTextareaAutoGrow(inputRef)
 
   useEffect(() => {
@@ -66,6 +67,7 @@ function CommandBarTextareaInput({
           name={arg.inputType}
           ref={inputRef}
           required={!arg.allowEmpty}
+          aria-describedby={arg.description ? descriptionId : undefined}
           className="flex-grow mx-2 my-1 !bg-transparent focus:outline-none min-h-12"
           placeholder="Enter a value"
           defaultValue={
@@ -102,6 +104,11 @@ function CommandBarTextareaInput({
           autoFocus
         />
       </label>
+      {arg.description && (
+        <p id={descriptionId} className="text-xs text-2">
+          {arg.description}
+        </p>
+      )}
     </form>
   )
 }
