@@ -83,8 +83,8 @@ impl Context {
             response_context.clone(),
         ));
         let fs = kcl_lib::new_file_system_handle(FileManager::new(fs_manager));
-        let mut executor = kcl_lib::ExecutorContext::new_with_engine_and_fs(engine, fs.clone(), Default::default())
-            .with_cache(cache.clone());
+        let mut executor =
+            kcl_lib::ExecutorContext::new(engine, fs.clone(), Default::default()).with_cache(cache.clone());
         executor.execution_callbacks =
             execution_callbacks.map(|callbacks| Arc::new(callbacks) as Arc<dyn ExecutionCallbacks>);
         let mut mock_executor = kcl_lib::ExecutorContext::new_mock(
