@@ -1805,13 +1805,13 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
   }
 }
 
-/** Attach B-rep face IDs to the corresponding glTF primitive meshes. */
 // Label rectangles carry their annotation's ID.
 function annotationIdOf(target: Mesh | null) {
   const id = target?.userData.annotationId
   return typeof id === 'string' ? id : undefined
 }
 
+/** Attach B-rep face IDs to the corresponding glTF primitive meshes. */
 export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
   const planes = new Map<Mesh, Plane>()
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
