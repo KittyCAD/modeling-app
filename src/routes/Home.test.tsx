@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { HomeProjectActionsService } from '@src/registry/contracts/homeProjects'
@@ -188,6 +189,25 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
+  it.each([
+    { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
+    { owner: 'personal', organizationId: undefined, icon: 'cloud' },
+  ])('uses the $icon icon for a $owner library', ({ organizationId, icon }) => {
+    const [library] = apiProjectLibraries([
+      {
+        id: 'designs',
+        name: 'Designs',
+        source: 'zds',
+        org_id: organizationId,
+      },
+    ])
+    renderProjectLibraryPreviewRow(library)
+
+    expect(
+      screen.getByTestId('project-library-link').querySelector('svg')
+    ).toHaveAttribute('aria-label', icon)
+  })
+
   it('shows only descriptive text in the cloud library summary and tooltip', () => {
     renderProjectLibraryPreviewRow(cloudLibrary)
 
@@ -196,6 +216,10 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
+    expect(libraryLink.querySelector('svg')).toHaveAttribute(
+      'aria-label',
+      'cloud'
+    )
     expect(summaryDescription.textContent).toBe(
       cloudLibrary.presentation.summaryDescription
     )

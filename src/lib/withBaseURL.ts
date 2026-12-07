@@ -14,7 +14,7 @@ export function withKittycadWebSocketURL(qs: string): string {
 
 export function withZookeeperWebSocketURL(
   conversationId?: string,
-  { useLegacyReplay = false } = {}
+  { useLegacyReplay = false, includeAttachmentIds = false } = {}
 ): string {
   const url = env().VITE_ZOOKEEPER_WEBSOCKET_URL
   if (!conversationId) return url ?? ''
@@ -23,7 +23,10 @@ export function withZookeeperWebSocketURL(
     replay: 'true',
     replay_attachment_mode: 'metadata_only',
   })
-  if (!useLegacyReplay) params.set('replay_pagination', 'true')
+  if (!useLegacyReplay) {
+    params.set('replay_pagination', 'true')
+    if (includeAttachmentIds) params.set('replay_attachment_ids', 'true')
+  }
   return mergeQueryString(url, `?${params}`)
 }
 
