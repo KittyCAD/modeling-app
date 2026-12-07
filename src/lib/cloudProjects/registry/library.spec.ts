@@ -37,8 +37,10 @@ import {
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
 import {
+  BASE_COMMAND_SCOPE,
   commandSystemService,
   commandsFacet,
+  isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { DELETE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/libraryDeletion'
@@ -47,7 +49,12 @@ import {
   type RouterRegistryService,
 } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createActor } from 'xstate'
 
 vi.mock('@src/lib/fs-zds', async () => ({
   default: (await import('@chainner/node-path')).posix,
@@ -61,13 +68,32 @@ afterEach(async () => {
 })
 
 it.each(['success', 'failure'] as const)(
-  'requires a loaded project list after %s and retains libraries on delete conflicts',
+  'renames populated libraries and guards deletion after project list %s',
   async (initialListing) => {
     let deleted = false
     let conflict = true
+    const remoteLibrary = {
+      id: 'empty',
+      name: 'Designs',
+      source: 'zds',
+      can_manage: true,
+      revision: 'library-revision',
+    }
+    const renamedTitle = 'Renamed designs'
     vi.stubGlobal(
       'fetch',
-      vi.fn<typeof fetch>(async (_input, init) => {
+      vi.fn<typeof fetch>(async (input, init) => {
+        if (init?.method === 'PATCH') {
+          const { name, expected_revision } = JSON.parse(String(init.body))
+          if (
+            String(input) !== 'https://api.test/user/project-libraries/empty' ||
+            expected_revision !== remoteLibrary.revision
+          )
+            return Response.json({}, { status: 409 })
+          remoteLibrary.name = name
+          remoteLibrary.revision = 'next-revision'
+          return Response.json(remoteLibrary)
+        }
         if (init?.method === 'DELETE') {
           if (conflict)
             return Response.json(
@@ -78,17 +104,7 @@ it.each(['success', 'failure'] as const)(
           return new Response(null, { status: 204 })
         }
         return Response.json({
-          items: deleted
-            ? []
-            : [
-                {
-                  id: 'empty',
-                  name: 'Designs',
-                  source: 'zds',
-                  can_manage: true,
-                  revision: 'library-revision',
-                },
-              ],
+          items: deleted ? [] : [remoteLibrary],
           next_page: null,
         })
       })
@@ -106,9 +122,20 @@ it.each(['success', 'failure'] as const)(
       })
       .mockResolvedValue([])
     const navigate = vi.fn()
+    const commandBar = createActor(commandBarMachine, {
+      input: {
+        commands: [],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    })
     registry = new Registry()
     await registry.configure([
       cloudProjects,
+      provide(
+        commandSystemService,
+        commandBar as unknown as CommandSystemService
+      ),
       provide(authService, {
         user: signal({ id: 'user' }),
         token: signal('token'),
@@ -139,20 +166,27 @@ it.each(['success', 'failure'] as const)(
     const libraryTypes = registry.observe(projectLibraryTypesFacet)
     const libraries = () => libraryTypes.value.get('cloud')?.libraries ?? []
     await vi.waitFor(() => expect(libraries()).toHaveLength(2))
+    const personalCloud = libraries().find(
+      ({ id }) => id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+    )!
     const library = libraries().find(
       (library) => library.id === 'cloud-library-empty'
     )!
     const Menu = registry.get(projectLibraryTypesFacet).get('cloud')!
       .homeContextMenu!
     const menuTargetElement = createRef<HTMLDivElement>()
-    const view = render(
+    const libraryMenu = (library: typeof personalCloud) =>
       createElement(
         Fragment,
         null,
-        createElement('div', { ref: menuTargetElement }, 'Designs'),
+        createElement('div', { ref: menuTargetElement }, library.title),
         createElement(Menu, { library, projects: [], menuTargetElement })
       )
-    )
+    const view = render(libraryMenu(personalCloud))
+    fireEvent.contextMenu(screen.getByText(personalCloud.title))
+    expect(screen.queryByRole('button', { name: /Rename library/ })).toBeNull()
+
+    view.rerender(libraryMenu(library))
     fireEvent.contextMenu(screen.getByText('Designs'))
     expect(screen.queryByRole('button', { name: /Delete library/ })).toBeNull()
     await act(async () => {
@@ -176,8 +210,6 @@ it.each(['success', 'failure'] as const)(
       })
     }
     await vi.waitFor(() => expect(command().disabled).toBe(false))
-    expect(screen.queryByRole('button', { name: /Delete library/ })).toBeNull()
-    fireEvent.contextMenu(screen.getByText('Designs'))
     expect(screen.getByRole('button', { name: /Delete library/ })).toBeTruthy()
     act(() => {
       projects.value = [{ id: 'project', library_id: 'empty' }]
@@ -187,6 +219,52 @@ it.each(['success', 'failure'] as const)(
         screen.queryByRole('button', { name: /Delete library/ })
       ).toBeNull()
     )
+    commandBar.start()
+    try {
+      commandBar.send({
+        type: 'Add commands',
+        data: { commands: [...registry.get(commandsFacet)] },
+      })
+      const expectPrefilledName = () => {
+        const { context } = commandBar.getSnapshot()
+        const name = context.currentArgument
+        expect(name?.name).toBe('name')
+        expect(
+          name?.inputType === 'string' &&
+            typeof name.defaultValue === 'function' &&
+            name.defaultValue(context)
+        ).toBe('Designs')
+      }
+      fireEvent.click(screen.getByRole('button', { name: /Rename library/ }))
+      expectPrefilledName()
+
+      const renameCommand = commandBar.getSnapshot().context.selectedCommand!
+      expect(
+        isCommandSearchable(renameCommand, new Set([BASE_COMMAND_SCOPE]))
+      ).toBe(true)
+      commandBar.send({ type: 'Close' })
+      commandBar.send({ type: 'Open' })
+      commandBar.send({
+        type: 'Select command',
+        data: { command: renameCommand },
+      })
+      const libraryArg = commandBar.getSnapshot().context.currentArgument
+      expect(libraryArg?.name).toBe('library')
+      expect(
+        libraryArg?.inputType === 'options' && libraryArg.options
+      ).toMatchObject([{ name: 'Designs (Personal)', value: 'empty' }])
+      commandBar.send({ type: 'Submit argument', data: { library: 'empty' } })
+      await vi.waitFor(expectPrefilledName)
+
+      commandBar.send({ type: 'Submit argument', data: { name: renamedTitle } })
+      await vi.waitFor(() =>
+        expect(libraries()).toContainEqual(
+          expect.objectContaining({ id: library.id, title: renamedTitle })
+        )
+      )
+    } finally {
+      commandBar.stop()
+    }
     act(() => {
       projects.value = []
     })

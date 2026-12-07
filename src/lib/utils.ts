@@ -651,7 +651,7 @@ export async function engineStreamZoomToFit({
   engineCommandManager,
   padding,
 }: {
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   padding: number
 }) {
   // It makes sense to also call zoom to fit here, when a new file is

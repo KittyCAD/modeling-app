@@ -490,7 +490,7 @@ jobs:
 
       - name: Install Rust for Wasm recovery
         if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           cache: false
           rustflags: ''

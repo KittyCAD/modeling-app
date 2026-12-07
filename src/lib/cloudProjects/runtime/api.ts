@@ -115,6 +115,21 @@ export function createRemoteProjectLibrary(
   )
 }
 
+export function renameRemoteProjectLibrary(
+  config: CloudApiConfig,
+  id: string,
+  name: string,
+  expectedRevision: string
+) {
+  return cloudCall(config, (client) =>
+    projects.rename_project_library({
+      client,
+      id,
+      body: { name, expected_revision: expectedRevision },
+    })
+  )
+}
+
 export function deleteRemoteProjectLibrary(
   config: CloudApiConfig,
   id: string,
@@ -183,6 +198,7 @@ export async function getRemoteProjectVersion(
   return {
     ...project,
     revision: version.id,
+    preview_status: version.preview_status,
     title: version.title,
     description: version.description,
     files: version.files,
@@ -304,6 +320,7 @@ export async function updateRemoteProject({
     expectedRevision,
     fallbackTitle: project.title,
     entrypointPath,
+    projectTomlPath: project.project_toml_path,
     publicationMetadata,
     deletedPaths,
   })
@@ -317,6 +334,7 @@ type BuildProjectFormDataOptions = {
   libraryId?: string
   expectedRevision?: Revision
   entrypointPath?: string
+  projectTomlPath?: string
   publicationMetadata?: ProjectUploadPublicationMetadata
   deletedPaths?: string[]
 }
