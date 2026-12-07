@@ -140,6 +140,7 @@ export async function readConversationReplay(
   const signal = AbortSignal.any([
     canceled,
     lifetime.signal,
+    // zds-performance-exception: network-deadline -- Abort a stalled replay socket request so its resources can be released; successful replay data is accepted immediately.
     AbortSignal.timeout(10_000),
   ])
   const socket = await Socket(

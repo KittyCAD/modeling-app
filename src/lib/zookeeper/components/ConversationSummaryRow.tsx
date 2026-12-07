@@ -89,6 +89,7 @@ export function ConversationSummaryRow({
           {summaryLoading ? (
             <span
               aria-hidden="true"
+              // zds-performance-exception: activity-indicator -- Show a pending conversation summary while it loads; the returned summary replaces this placeholder immediately.
               className="animate-shimmer h-3 w-full rounded-md bg-4/25 motion-reduce:animate-none"
             />
           ) : (

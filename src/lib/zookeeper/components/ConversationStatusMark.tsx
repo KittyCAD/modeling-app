@@ -14,7 +14,10 @@ export function ConversationStatusMark({
   if (status === 'working') {
     return (
       <span className="relative grid size-4 place-items-center">
-        <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+        <span
+          // zds-performance-exception: activity-indicator -- Indicate a working conversation while its response is pending; messages and completion appear immediately.
+          className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none"
+        />
         {queuedPromptCount > 0 && (
           <span
             role="status"
