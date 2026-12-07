@@ -319,3 +319,80 @@ async fn an_owned_endpoint_used_as_a_point_source_drives_copies_without_moving_t
     assert_full_span(&frontend);
     ctx.close().await;
 }
+
+#[tokio::test]
+async fn serialized_predeclared_pattern_joint_previews_preserve_nonempty_source() {
+    let (mut frontend, ctx, sketch) = seeded(
+        "circle(start = [18mm, 0mm], center = [0mm, 0mm], construction = true)",
+        r#"
+  // Keep this predeclared pattern and its shared joints through a drag.
+  lineGuide = line(start = [-20mm, -55mm], end = [20mm, -55mm], construction = true)
+  axis = line(start = [60mm, -35mm], end = [60mm, 35mm], construction = true)
+  first = line(start = [var 32mm, var 6mm], end = [var 40mm, var 6mm])
+  second = line(start = [var 40mm, var 6mm], end = [var 40mm, var 14mm])
+  coincident([first.end, second.start])
+  instances = pattern([first, second], guide = guide, count = 5)
+"#,
+    )
+    .await;
+    frontend.program = serde_json::from_value::<Program>(serde_json::to_value(&frontend.program).unwrap())
+        .unwrap()
+        .fill_node_paths();
+    assert!(frontend.program.original_file_contents.is_empty());
+    let baseline_source = source_from_ast(&frontend.program.ast);
+    let baseline = frontend.scene_graph.clone();
+    let (group_id, pattern) = group(&frontend);
+    let Segment::Line(first) = frontend.mirror_segment(pattern.input[0][1]).unwrap() else {
+        panic!("Expected line")
+    };
+    let first_end = first.end;
+    let Segment::Line(second) = frontend.mirror_segment(pattern.input[1][1]).unwrap() else {
+        panic!("Expected line")
+    };
+    let second_start = second.start;
+    let edits = vec![
+        point_edit(second_start, [9.06, 37.47]),
+        point_edit(first_end, [6.65, 39.9]),
+    ];
+    let anchors = vec![second_start, first_end];
+    let (source, preview) = frontend
+        .edit_segments_with_options(&ctx, Version(0), sketch, edits.clone(), options(anchors.clone(), false))
+        .await
+        .unwrap_or_else(fail_exec);
+    assert_clean(&preview);
+    assert!(!source.text.is_empty());
+    assert_eq!(source.text, baseline_source);
+    assert!(source.text.contains("// Keep this predeclared pattern"));
+    assert_eq!(frontend.scene_graph, baseline);
+    assert!(frontend.program.original_file_contents.is_empty());
+    for object in &preview.new_graph.objects {
+        assert_eq!(object.source, baseline.objects[object.id.0].source);
+    }
+    let mut displayed = frontend.clone();
+    displayed.scene_graph = preview.new_graph;
+    assert_eq!(group(&displayed).0, group_id);
+    assert_full_span(&displayed);
+    for index in 0..5 {
+        let a = mirror_point_ids(
+            pattern.input[0][index],
+            displayed.mirror_segment(pattern.input[0][index]).unwrap(),
+        )[1];
+        let b = mirror_point_ids(
+            pattern.input[1][index],
+            displayed.mirror_segment(pattern.input[1][index]).unwrap(),
+        )[0];
+        assert_point(
+            displayed.mirror_point_position(a).unwrap(),
+            displayed.mirror_point_position(b).unwrap(),
+        );
+    }
+    let (source, committed) = frontend
+        .edit_segments_with_options(&ctx, Version(0), sketch, edits, options(anchors, true))
+        .await
+        .unwrap_or_else(fail_exec);
+    assert_clean(&committed);
+    assert!(source.text.contains(" = pattern("));
+    assert!(!source.text.is_empty());
+    assert_full_span(&frontend);
+    ctx.close().await;
+}

@@ -141,7 +141,11 @@ impl FrontendState {
         if commit {
             *self = next;
         } else {
-            source.text = self.program.original_file_contents.clone();
+            source.text = if self.program.original_file_contents.is_empty() {
+                source_from_ast(&self.program.ast)
+            } else {
+                self.program.original_file_contents.clone()
+            };
             for object in &mut scene.new_graph.objects {
                 let previous = self.scene_graph.objects.get(object.id.0).ok_or_else(|| {
                     KclErrorWithOutputs::no_outputs(KclError::refactor(
