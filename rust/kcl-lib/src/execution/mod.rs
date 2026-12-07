@@ -7484,6 +7484,45 @@ face = disc()
         run_versioned_modules_mock(main, &[]).await.unwrap();
     }
 
+    #[tokio::test]
+    async fn assembly_prelude_export_requires_kcl_four() {
+        let kcl_three = "@settings(kclVersion = 3.0)";
+        let kcl_four = "@settings(kclVersion = \"4.0-preview\")";
+        let lookup = "value = assembly::missing";
+
+        run_versioned_modules(&format!("{kcl_three}\nvalue = 2mm"), &[])
+            .await
+            .unwrap();
+        let error = run_versioned_modules(&format!("{kcl_three}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.message(),
+            "`assembly` is not defined; it was added in KCL 4.0, but this program uses KCL 3.0"
+        );
+
+        let error = run_versioned_modules(&format!("{kcl_four}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(error.message(), "`missing` is not defined");
+    }
+
+    #[tokio::test]
+    async fn explicit_assembly_import_requires_kcl_four() {
+        let source = |version: &str| {
+            format!(
+                "@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\nimport \"std::assembly\""
+            )
+        };
+
+        let error = run_versioned_modules(&source("3.0"), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+        run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
     /// When execution was started without a file path, the message still
     /// describes the entry point, just without a path.
     #[tokio::test(flavor = "multi_thread")]
