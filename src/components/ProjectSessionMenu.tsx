@@ -8,33 +8,31 @@ import {
   projectMenuLabelClassName,
   projectMenuTriggerClassName,
 } from '@src/components/HeaderMenu'
-import type { App } from '@src/lib/app'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import type { ProjectMenuItem } from '@src/lib/projectSession/next/projectMenu'
 
 /** Project actions stay bound to the captured project session, independent of legacy modeling. */
 export function ProjectSessionMenu({
-  app,
+  items,
   session,
 }: {
-  app: App
+  items: readonly ProjectMenuItem[]
   session: OpenProjectSession
 }) {
   useSignals()
-  const items = app.registry
-    .observe(projectMenuItemsFacet)
-    .value.filter((item) => !item.isVisible || item.isVisible(session))
+  const visible = items.filter(
+    (item) => !item.isVisible || item.isVisible(session)
+  )
   const project = session.project.value
   return (
     <div className="flex min-w-0 items-stretch gap-2">
       <ProjectMenuView
-        items={items.map(({ id, group, Component }) => ({
+        items={visible.map(({ id, group, Component }) => ({
           id,
           group,
           kind: 'custom',
           render: (close) => (
             <Component
-              app={app}
               session={session}
               className={headerMenuItemClassName}
               close={close}

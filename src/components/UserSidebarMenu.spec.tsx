@@ -38,7 +38,6 @@ describe('UserSidebarMenu tests', () => {
       deletion_scheduled: false,
     }
 
-    Object.freeze(userWellFormed)
     render(
       <TestWrap>
         <UserSidebarMenu {...actions} user={userWellFormed} />

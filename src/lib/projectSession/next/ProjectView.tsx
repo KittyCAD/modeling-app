@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { useApp } from '@src/lib/boot'
@@ -71,9 +71,7 @@ export function ProjectView({
   )
   return (
     <div className="flex h-screen flex-col bg-default text-default">
-      <AppHeaderFrame
-        context={{ type: 'project', session, settingsBasePath }}
-      />
+      <AppHeaderView context={{ type: 'project', session, settingsBasePath }} />
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode
           layout={layout}

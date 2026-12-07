@@ -32,7 +32,7 @@ it('follows a replacement session provider and hides when it is removed', async 
       }),
     })
   await registry.configure([providers])
-  const view = render(<SaveStatusHeaderItem app={{ registry }} />)
+  const view = render(<SaveStatusHeaderItem registry={registry} />)
   try {
     expect(view.container).toBeEmptyDOMElement()
     await act(async () => {

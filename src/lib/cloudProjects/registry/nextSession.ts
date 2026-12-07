@@ -13,7 +13,12 @@ import {
   editorSaveService,
   editorAutosavePoliciesFacet,
 } from '@src/lib/save/registry/contract'
-import { appHeaderEndItemsFacet } from '@src/registry/contracts/appHeader'
+import { useSignals } from '@preact/signals-react/runtime'
+import { createElement } from 'react'
+import {
+  appHeaderEndItemsFacet,
+  type AppHeaderItemProps,
+} from '@src/registry/contracts/appHeader'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { routerService } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
@@ -48,6 +53,21 @@ const extension = factory({
     // TODO: relax this restriction for cloud documents when a CRDT extension
     // provides offline editing and reconciliation on reconnect.
     const readOnly = computed(() => cloudProject.value && offline.value)
+    function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
+      useSignals()
+      if (!cloudProject.value) return null
+      const id =
+        observed.projects.current.value?.currentProject.value?.storage
+          ?.projectId
+      const cloud = observed.cloud.current.value
+      if (!id || !cloud) return null
+      return createElement(CloudProjectStatus, {
+        cloud,
+        id,
+        offline: offline.value,
+        className,
+      })
+    }
     return {
       start: () => {
         window.addEventListener('online', updateNetwork)
@@ -81,7 +101,7 @@ const extension = factory({
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
           order: 20,
-          Component: CloudProjectStatus,
+          Component: CloudStatusHeaderItem,
         })),
         contribute(editorAutosavePoliciesFacet, () => ({
           id: 'cloud.autosave',

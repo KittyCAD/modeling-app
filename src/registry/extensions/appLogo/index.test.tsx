@@ -1,22 +1,23 @@
 import { signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { appHeaderStartItemsFacet } from '@src/registry/contracts/appHeader'
 import appHeaderExtension from '@src/registry/extensions/appHeader'
 import appLogoExtension from '@src/registry/extensions/appLogo'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { contribute, Registry, slot } from 'plankton'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/registry/contracts/auth'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { contribute, provide, Registry, slot } from 'plankton'
 import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({
-    registry,
-    auth: { useUser: () => undefined, send: vi.fn() },
-    fileOperations: testFileOperations,
-  }),
+  useApp: () => ({ registry }),
 }))
 afterEach(async () => {
   cleanup()
@@ -26,7 +27,17 @@ afterEach(async () => {
 it('can omit or replace the logo without removing the project and account menus', async () => {
   registry = new Registry()
   const branding = slot([])
-  await registry.configure([appHeaderExtension, branding])
+  await registry.configure([
+    appHeaderExtension,
+    branding,
+    [
+      provide(authService, {
+        useUser: () => undefined,
+        send: vi.fn(),
+      } as unknown as AuthRegistryService),
+      provide(fileOperationsService, testFileOperations),
+    ],
+  ])
   const session: OpenProjectSession = {
     signal: new AbortController().signal,
     project: signal({
@@ -37,7 +48,7 @@ it('can omit or replace the logo without removing the project and account menus'
   }
   render(
     <MemoryRouter>
-      <AppHeaderFrame
+      <AppHeaderView
         context={{
           type: 'project',
           session,
@@ -50,7 +61,7 @@ it('can omit or replace the logo without removing the project and account menus'
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Bracket' })).toBeVisible()
-  expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
+  expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 
   await act(async () => {
     await registry.replace(branding, [appLogoExtension])
@@ -74,5 +85,5 @@ it('can omit or replace the logo without removing the project and account menus'
   ).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Customer workspace' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Bracket' })).toBeVisible()
-  expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
+  expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 })

@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { PATHS } from '@src/lib/paths'
@@ -37,7 +37,7 @@ export const AppHeader = ({
     ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
     : undefined
   return (
-    <AppHeaderFrame
+    <AppHeaderView
       context={
         enableMenu
           ? {

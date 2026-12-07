@@ -1,14 +1,15 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { PublishButton } from '@src/components/PublishButton'
-import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
+import { AppContext } from '@src/lib/appContext'
 import { appHeaderEndItemsFacet } from '@src/registry/contracts/appHeader'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, type InputOf } from 'plankton'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
 
-function PublishHeaderItem({ app }: AppHeaderItemProps) {
+function PublishHeaderItem() {
+  const app = useContext(AppContext)
   useSignals()
-  if (!app.projectSignal.value) {
+  if (!app?.projectSignal.value) {
     return null
   }
   return createElement(PublishButton, {

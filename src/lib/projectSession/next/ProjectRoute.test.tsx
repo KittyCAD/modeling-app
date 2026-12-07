@@ -15,13 +15,17 @@ import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import appHeaderExtension from '@src/registry/extensions/appHeader'
 import appLogoExtension from '@src/registry/extensions/appLogo'
 import { signal } from '@preact/signals-core'
-import { factory, Registry, provide } from 'plankton'
+import { contribute, factory, Registry, provide, slot } from 'plankton'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/registry/contracts/auth'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
@@ -66,7 +70,6 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
     commands,
-    auth: { useUser: () => undefined },
   }),
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
@@ -118,6 +121,7 @@ function createSession(
 }
 describe('project screen', () => {
   let services: Registry
+  let menuEntries: ReturnType<typeof slot>
   const readFile = vi.fn(async (_src: string) =>
     new TextEncoder().encode('loaded contents')
   )
@@ -130,12 +134,18 @@ describe('project screen', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     services = new Registry()
+    menuEntries = slot([])
     await services.configure([
+      menuEntries,
       editorsExtension,
       appHeaderExtension,
       appLogoExtension,
       markdownExtension,
       provide(routerService, createRouterRegistryService()),
+      provide(authService, {
+        useUser: () => undefined,
+        send: vi.fn(),
+      } as unknown as AuthRegistryService),
       provide(
         projectOperationsService,
         createProjectOperations({
@@ -196,7 +206,7 @@ describe('project screen', () => {
         { initialEntries: [path] }
       )
       render(<RouterProvider router={router} />)
-      await screen.findByRole('button', { name: 'User menu' })
+      await screen.findByTestId('user-sidebar-toggle')
       const opening = projects.currentSession.value
       const editors = services.required(editorsService)
       const editor = requireSuccess(editors.openEditor(undefined, 'original'))
@@ -205,7 +215,7 @@ describe('project screen', () => {
       const destroy = vi.spyOn(view, 'destroy')
       try {
         for (const item of ['User settings', 'Keyboard shortcuts']) {
-          fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
+          fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
           fireEvent.click(
             screen.getByRole('button', { name: new RegExp(item) })
           )
@@ -271,26 +281,25 @@ describe('project screen', () => {
       ).not.toBeInTheDocument()
     }
   )
-  it('omits hidden contributions before deciding which menu groups need separators', () => {
+  it('omits hidden contributions before deciding which menu groups need separators', async () => {
     const visible = signal(false)
-    const items = signal<ProjectMenuItem[]>([
-      ...services.get(projectMenuItemsFacet),
-      {
-        id: 'project.restricted',
-        group: 'project',
-        isVisible: () => visible.value,
-        Component: ({ className, close }) => (
-          <li>
-            <button className={className} onClick={close}>
-              Restricted action
-            </button>
-          </li>
-        ),
-      },
+    await services.replace(menuEntries, [
+      contribute(
+        projectMenuItemsFacet,
+        (): ProjectMenuItem => ({
+          id: 'project.restricted',
+          group: 'project',
+          isVisible: () => visible.value,
+          Component: ({ className, close }) => (
+            <li>
+              <button className={className} onClick={close}>
+                Restricted action
+              </button>
+            </li>
+          ),
+        })
+      ),
     ])
-    registry.observe.mockImplementation((facet) =>
-      Object.is(facet, projectMenuItemsFacet) ? items : services.observe(facet)
-    )
     render(
       <MemoryRouter>
         <ProjectView
@@ -336,7 +345,7 @@ describe('project screen', () => {
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
+    fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
     expect(
       screen.getByRole('button', { name: /User settings/ })
     ).toBeInTheDocument()

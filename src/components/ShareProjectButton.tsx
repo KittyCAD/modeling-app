@@ -13,13 +13,14 @@ import {
 } from '@src/lib/projectLibraries'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
-import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
+import { AppContext } from '@src/lib/appContext'
+import { projectSession } from '@src/registry/contracts/projectSession'
 import { authService } from '@src/registry/contracts/auth'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { routerService } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'
 import type { Registry } from 'plankton'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
 type ProjectSharing = {
@@ -28,9 +29,10 @@ type ProjectSharing = {
   cloud: CloudStorageService
 }
 
-export function ShareProjectButton({ app }: AppHeaderItemProps) {
+export function ShareProjectButton() {
   useSignals()
-  const { registry } = app
+  const registry = useContext(AppContext)?.registry
+  if (!registry) return null
   const pathname = registry.optional(routerService)?.location.value.pathname
   const onProjectRoute = pathname?.startsWith(`${PATHS.PROJECT}/`)
   const onFileRoute = pathname?.startsWith(`${PATHS.FILE}/`)
@@ -45,7 +47,8 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
 
   const nextProject = registry.optional(projectSessionService)?.currentProject
     .value
-  const project = app.projectSignal.value?.projectIORefSignal.value
+  const project =
+    registry.optional(projectSession)?.project.value?.projectIORefSignal.value
   let projectId: string | undefined
   let localProjectPath: string | undefined
   if (onProjectRoute && nextProject?.storage?.type === 'cloud') {

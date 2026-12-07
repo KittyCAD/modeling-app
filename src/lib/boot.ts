@@ -1,4 +1,5 @@
 import { App } from '@src/lib/app'
+import { AppContext } from '@src/lib/appContext'
 import {
   StorageName,
   moduleFsViaModuleImport,
@@ -41,7 +42,7 @@ if (typeof window !== 'undefined' && isPlaywright()) {
  * created anew.
  */
 export const app = App.fromDefaults()
-export const AppContext = React.createContext(app)
+export { AppContext }
 window.app = app
 
 /**
@@ -50,9 +51,9 @@ window.app = app
  * Alternatively, can use `useApp` and peel needed singletons off.
  * `useSingletons` will eventually be deprecated.
  */
-export const useSingletons = () => React.useContext(AppContext).singletons
+export const useSingletons = () => useApp().singletons
 
 /**
  * Hook to get access to the app instance.
  */
-export const useApp = () => React.useContext(AppContext)
+export const useApp = () => React.useContext(AppContext) ?? app

@@ -11,45 +11,29 @@ import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectM
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
-import {
-  findKeymapItemForCommand,
-  keymapKeystrokesDisplay,
-  keymapScopesFacet,
-  keymapService,
-} from '@src/registry/contracts/keymap'
-import { routerService } from '@src/registry/contracts/router'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
 import {
   GetDesktopAppLink,
   OpenInDesktopAppLink,
 } from '@src/registry/extensions/getDesktopApp/GetDesktopApp'
 
-function Shortcut({
-  app,
-  command,
-}: Pick<ProjectMenuItemProps, 'app'> & { command: string }) {
-  useSignals()
-  const platform = usePlatform()
-  const keymap = app.registry.optional(keymapService)
-  const hint =
-    keymap &&
-    keymapKeystrokesDisplay(
-      findKeymapItemForCommand(
-        keymap.keymap.value,
-        command,
-        keymap.getCurrentScopes(),
-        app.registry.observe(keymapScopesFacet).value
-      )?.keystrokes,
-      platform
-    )
+function Shortcut({ keystrokes }: { keystrokes?: readonly string[] }) {
+  const hint = keymapKeystrokesDisplay(keystrokes, usePlatform())
   return hint ? <kbd className="hotkey ml-auto shrink-0">{hint}</kbd> : null
 }
 
 export function ProjectSettingsMenuItem({
-  app,
+  router,
+  keystrokes,
   session,
   className,
   close,
-}: ProjectMenuItemProps) {
+}: ProjectMenuItemProps & {
+  router: () => RouterRegistryService
+  keystrokes?: readonly string[]
+}) {
   return (
     <li className="contents">
       <ActionButton
@@ -57,33 +41,39 @@ export function ProjectSettingsMenuItem({
         className={className}
         onClick={() => {
           if (session.signal.aborted) return
-          const router = app.registry.required(routerService)
-          const location = router.location.peek()
+          const navigation = router()
+          const location = navigation.location.peek()
           const base = getProjectShellBasePath(location.pathname)
           if (!base) return
-          void router.navigate(
+          void navigation.navigate(
             buildDialogUrl(base, PATHS.SETTINGS, location.search, 'project')
           )
           close()
         }}
       >
         Project settings
-        <Shortcut app={app} command="zds.settings.open" />
+        <Shortcut keystrokes={keystrokes} />
       </ActionButton>
     </li>
   )
 }
 
 /** Menu clicks and keyboard dispatch select the same registered session-bound commands. */
+type CommandMenuProps = ProjectMenuItemProps & {
+  commands: () => CommandSystemService
+  keystrokes?: readonly string[]
+}
+
 function SessionCommandMenuItem({
-  app,
+  commands,
+  keystrokes,
   session,
   className,
   close,
   command,
   label,
   disabled = false,
-}: ProjectMenuItemProps & {
+}: CommandMenuProps & {
   command: typeof PROJECT_IMPORT_COMMAND | typeof PROJECT_ARCHIVE_COMMAND
   label: string
   disabled?: boolean
@@ -96,17 +86,17 @@ function SessionCommandMenuItem({
         disabled={disabled}
         onClick={() => {
           if (session.signal.aborted) return
-          selectCommand(app.commands, command)
+          selectCommand(commands(), command)
           close()
         }}
       >
         {label}
-        <Shortcut app={app} command={command.id} />
+        <Shortcut keystrokes={keystrokes} />
       </ActionButton>
     </li>
   )
 }
-export function ImportProjectMenuItem(props: ProjectMenuItemProps) {
+export function ImportProjectMenuItem(props: CommandMenuProps) {
   useSignals()
   return (
     <SessionCommandMenuItem
@@ -117,7 +107,7 @@ export function ImportProjectMenuItem(props: ProjectMenuItemProps) {
     />
   )
 }
-export function ExportProjectMenuItem(props: ProjectMenuItemProps) {
+export function ExportProjectMenuItem(props: CommandMenuProps) {
   return (
     <SessionCommandMenuItem
       {...props}

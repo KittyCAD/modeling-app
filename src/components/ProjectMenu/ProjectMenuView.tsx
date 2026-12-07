@@ -12,7 +12,7 @@ import type { ReactNode } from 'react'
 
 export type ProjectMenuViewItem = HeaderMenuItem & { group: ProjectMenuGroup }
 
-/** Both project shells supply their own trigger and actions to the same menu presentation. */
+/** Render the project session’s grouped actions and trigger. */
 export function ProjectMenuView({
   trigger,
   items,

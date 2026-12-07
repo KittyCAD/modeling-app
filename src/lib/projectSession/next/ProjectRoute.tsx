@@ -1,7 +1,7 @@
 // eslint-disable-next-line zds/no-react-router-hooks -- This route boundary supplies its matched root to header navigation.
 import { useResolvedPath } from 'react-router-dom'
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeaderFrame } from '@src/components/AppHeaderFrame'
+import { AppHeaderView } from '@src/components/AppHeaderView'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -21,7 +21,7 @@ export function ProjectRoute() {
   // Keep chrome visible during that gap without rendering disposed project views.
   return (
     <div className="flex h-screen flex-col bg-default text-default">
-      <AppHeaderFrame context={{ type: 'home' }} />
+      <AppHeaderView context={{ type: 'home' }} />
       <div
         role="status"
         className="flex flex-1 items-center justify-center gap-2"

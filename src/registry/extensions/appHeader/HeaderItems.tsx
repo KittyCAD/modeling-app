@@ -1,20 +1,19 @@
 import ProjectSidebarMenu from '@src/components/ProjectSidebarMenu'
-import { ProjectSessionMenu } from '@src/components/ProjectSessionMenu'
 import UserSidebarMenu from '@src/components/UserSidebarMenu'
+import { AppContext } from '@src/lib/appContext'
+import { useContext } from 'react'
 import { APP_NAME } from '@src/lib/constants'
-import { PATHS } from '@src/lib/paths'
-import { type AppHeaderItemProps } from '@src/registry/contracts/appHeader'
+import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
+import type { AuthRegistryService } from '@src/registry/contracts/auth'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
-export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
+export function ProjectHeaderItem({ context }: AppHeaderItemProps) {
   switch (context.type) {
     case 'project':
-      return <ProjectSessionMenu app={app} session={context.session} />
+      return null
     case 'legacy-project':
-      return (
-        <ProjectSidebarMenu app={app} enableMenu {...context}>
-          {context.projectMenuChildren}
-        </ProjectSidebarMenu>
-      )
+      return <LegacyProjectMenu context={context} />
     case 'home':
       return (
         <span className="hidden self-center px-2 text-sm lg:block">
@@ -24,20 +23,51 @@ export function ProjectHeaderItem({ app, context }: AppHeaderItemProps) {
   }
 }
 
-export function AccountHeaderItem({ app, context }: AppHeaderItemProps) {
-  const user = app.auth.useUser()
+function LegacyProjectMenu({
+  context,
+}: {
+  context: Extract<AppHeaderItemProps['context'], { type: 'legacy-project' }>
+}) {
+  const app = useContext(AppContext)
+  if (!app) return null
+  return (
+    <ProjectSidebarMenu app={app} enableMenu {...context}>
+      {context.projectMenuChildren}
+    </ProjectSidebarMenu>
+  )
+}
+
+export function AccountMenu({
+  auth,
+  fileOperations,
+  context,
+}: {
+  auth: AuthRegistryService
+  fileOperations: FileOperationsRegistryService
+  context: AppHeaderItemProps['context']
+}) {
+  const user = auth.useUser()
   return (
     <UserSidebarMenu
       user={user}
-      fileOperations={app.fileOperations}
-      onSignOut={() => app.auth.send({ type: 'Log out' })}
-      onSignOutAll={() => app.auth.send({ type: 'Log out all' })}
+      fileOperations={fileOperations}
+      onSignOut={() => auth.send({ type: 'Log out' })}
+      onSignOutAll={() => auth.send({ type: 'Log out all' })}
       settingsBasePath={
         context.type === 'legacy-project'
           ? (context.absoluteFilePath ?? PATHS.HOME)
-          : context.type === 'project'
-            ? context.settingsBasePath
-            : PATHS.HOME
+          : PATHS.HOME
+      }
+      settingsRoute={
+        context.type === 'project'
+          ? (section, search) =>
+              buildDialogUrl(
+                context.settingsBasePath,
+                PATHS.SETTINGS,
+                search,
+                section
+              )
+          : undefined
       }
     />
   )
