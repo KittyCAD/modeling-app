@@ -1,4 +1,5 @@
 import type {
+  ArtifactPlaneInfo,
   GdtAnnotationDefinition,
   GdtCharacteristic,
   GdtControlFrame,
@@ -262,6 +263,11 @@ export function layoutDimension(
   }
   const lengthAxis2D = new Vector2(to[0], to[1]).divideScalar(length2D)
   const lengthAxis = end.clone().divideScalar(length)
+  // The engine steps along the dimension by world millimeters, and the renderer
+  // scales layouts by the frame plane's axes, so a step is divided by the scale.
+  const lengthStep = lengthAxis
+    .clone()
+    .divideScalar(layoutScaleAlong(definition.plane, lengthAxis))
   const setbackAxis2D = new Vector2(-lengthAxis2D.y, lengthAxis2D.x)
   if (setbackAxis2D.y < 0) {
     setbackAxis2D.negate()
@@ -277,7 +283,7 @@ export function layoutDimension(
     .clone()
     .add(lineEnd)
     .multiplyScalar(0.5)
-    .addScaledVector(lengthAxis, -offsetX)
+    .addScaledVector(lengthStep, -offsetX)
 
   const { textPadding, pixelSize } = textMetrics(fontScale)
   const linePadding = 10 * fontScale
@@ -299,28 +305,28 @@ export function layoutDimension(
   if (offLeft || offRight) {
     // Past the end it overflows, with arrows pointing in from outside.
     const fullWidth = textWidth / 2 + linePadding + arrowSize * 2
-    const startShift = lengthAxis.clone().multiplyScalar(offLeft ? leftEdge : 0)
-    const endShift = lengthAxis
+    const startShift = lengthStep.clone().multiplyScalar(offLeft ? leftEdge : 0)
+    const endShift = lengthStep
       .clone()
       .multiplyScalar(offLeft ? 0 : rightEdge - length2D)
     textPosition = offLeft
       ? lineStart
           .clone()
-          .addScaledVector(lengthAxis, -fullWidth)
+          .addScaledVector(lengthStep, -fullWidth)
           .add(startShift)
-      : lineEnd.clone().addScaledVector(lengthAxis, fullWidth).add(endShift)
+      : lineEnd.clone().addScaledVector(lengthStep, fullWidth).add(endShift)
     lines.push(
       segment(
         lineStart
           .clone()
-          .addScaledVector(lengthAxis, -4 * arrowSize)
+          .addScaledVector(lengthStep, -4 * arrowSize)
           .add(startShift),
         lineStart
       ),
       segment(
         lineEnd
           .clone()
-          .addScaledVector(lengthAxis, 4 * arrowSize)
+          .addScaledVector(lengthStep, 4 * arrowSize)
           .add(endShift),
         lineEnd
       )
@@ -333,8 +339,8 @@ export function layoutDimension(
     // Between the arrows, which point outward.
     const gap = textWidth / 2 + textPadding
     lines.push(
-      segment(lineStart, lineCenter.clone().addScaledVector(lengthAxis, -gap)),
-      segment(lineCenter.clone().addScaledVector(lengthAxis, gap), lineEnd)
+      segment(lineStart, lineCenter.clone().addScaledVector(lengthStep, -gap)),
+      segment(lineCenter.clone().addScaledVector(lengthStep, gap), lineEnd)
     )
     triangles = [
       arrowhead(lineStart, lengthAxis, arrowSize),
@@ -380,6 +386,15 @@ function segment(start: Vector3, end: Vector3): MbdLine {
     widthPx: LINE_WIDTH_PX,
     depthBias: 0,
   }
+}
+
+// How far a unit step in a layout direction goes in world millimeters. The
+// renderer scales layouts by the frame plane's axes, which a scale transform
+// lengthens.
+function layoutScaleAlong(plane: ArtifactPlaneInfo, direction: Vector3) {
+  const xScale = Math.hypot(plane.xAxis.x, plane.xAxis.y, plane.xAxis.z)
+  const yScale = Math.hypot(plane.yAxis.x, plane.yAxis.y, plane.yAxis.z)
+  return Math.hypot(direction.x * xScale, direction.y * yScale, direction.z)
 }
 
 // An arrowhead with its tip at the given point and its base back along the
