@@ -33,7 +33,15 @@ export async function resolveDimensionSelections(
   const graphSelections = [...selections.graphSelections]
   for (const [index, selection] of graphSelections.entries()) {
     const reference = selection.entityRef
-    let edgeId = selection.engineEntityId ?? selection.artifact?.id
+    // An edge reference can carry a wall/cap artifact for its source code.
+    // Resolve its topology instead of querying that face as a curve.
+    let edgeId =
+      selection.engineEntityId ??
+      (reference?.type !== 'edge' ||
+      selection.artifact?.type === 'sweepEdge' ||
+      selection.artifact?.type === 'edgeCutEdge'
+        ? selection.artifact?.id
+        : undefined)
     if (
       selection.artifact?.type === 'edgeCutEdge' &&
       reference?.type !== 'edge'

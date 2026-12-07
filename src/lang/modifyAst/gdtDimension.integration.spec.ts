@@ -3,6 +3,7 @@ import { addDistanceGdt } from '@src/lang/modifyAst/gdt'
 import { getSketchSegmentName } from '@src/lang/queryAst'
 import { assertParse, isPathToNode, recast } from '@src/lang/wasm'
 import holePlateCode from '@src/lang/modifyAst/fixtures/dimension-hole-plate.kcl?raw'
+import previewCode from '@src/lang/modifyAst/fixtures/dimension-preview-regression.kcl?raw'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
@@ -195,71 +196,139 @@ solid = extrude(profileRegion, length = 5mm)`,
       await enginelessExecutor(edited.modifiedAst, rustContext)
     }
   )
-  it('dimensions the hole rim from issue #13146 with adjacent-face references', async () => {
-    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
-    const ast = assertParse(holePlateCode, instance)
-    const { artifactGraph } = await enginelessExecutor(ast, rustContext)
-    const sweep = [...artifactGraph.values()].find((a) => a.type === 'sweep')
-    if (sweep?.type !== 'sweep' || !sweep.pathId)
-      throw new Error('Missing plate')
-    const path = artifactGraph.get(sweep.pathId)
-    if (path?.type !== 'path') throw new Error('Missing plate region')
-    const source = [...artifactGraph.values()].find(
-      (a) =>
-        a.type === 'segment' &&
-        getSketchSegmentName(ast, a.id, artifactGraph, instance) === 'circle4'
-    )
-    if (source?.type !== 'segment') throw new Error('Missing hole')
-    artifactGraph.set('hole-segment', {
-      ...source,
-      id: 'hole-segment',
-      originalSegId: source.id,
-      pathId: path.id,
-      codeRef: path.codeRef,
-    })
-    artifactGraph.set('hole-wall', {
-      type: 'wall',
-      id: 'hole-wall',
-      segId: 'hole-segment',
-      sweepId: sweep.id,
-      pathIds: [path.id],
-      edgeCutEdgeIds: [],
-      faceCodeRef: sweep.codeRef,
-      cmdId: sweep.id,
-    })
-    artifactGraph.set('plate-top', {
-      type: 'cap',
-      id: 'plate-top',
-      subType: 'end',
-      sweepId: sweep.id,
-      pathIds: [path.id],
-      edgeCutEdgeIds: [],
-      faceCodeRef: sweep.codeRef,
-      cmdId: sweep.id,
-    })
-    const result = addDistanceGdt({
-      ast,
-      artifactGraph,
-      wasmInstance: instance,
-      dimensionFunction: 'diameter',
-      framePlane: 'XY',
-      objects: {
-        graphSelections: [
-          {
-            entityRef: { type: 'edge', side_faces: ['hole-wall', 'plate-top'] },
+  it.each([
+    { model: holePlateCode, segment: 'circle4', kind: 'diameter', plane: 'XY' },
+    { model: previewCode, segment: 'circle1', kind: 'diameter', plane: 'YZ' },
+    { model: previewCode, segment: 'circle4', kind: 'radius', plane: 'YZ' },
+  ])(
+    'dimensions $segment as $kind in $plane using the picked edge',
+    async ({ model, segment, kind, plane }) => {
+      const { instance, rustContext, kclManager, engineCommandManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const ast = assertParse(model, instance)
+      const { artifactGraph } = await enginelessExecutor(ast, rustContext)
+      const sweep = [...artifactGraph.values()].find((a) => a.type === 'sweep')
+      if (sweep?.type !== 'sweep' || !sweep.pathId)
+        throw new Error('Missing plate')
+      const path = artifactGraph.get(sweep.pathId)
+      if (path?.type !== 'path') throw new Error('Missing plate region')
+      const source = [...artifactGraph.values()].find(
+        (a) =>
+          a.type === 'segment' &&
+          getSketchSegmentName(ast, a.id, artifactGraph, instance) === segment
+      )
+      if (source?.type !== 'segment') throw new Error('Missing hole')
+      artifactGraph.set('hole-segment', {
+        ...source,
+        id: 'hole-segment',
+        originalSegId: source.id,
+        pathId: path.id,
+        codeRef: path.codeRef,
+      })
+      const wall = {
+        type: 'wall' as const,
+        id: 'hole-wall',
+        segId: 'hole-segment',
+        sweepId: sweep.id,
+        pathIds: [path.id],
+        edgeCutEdgeIds: [],
+        faceCodeRef: sweep.codeRef,
+        cmdId: sweep.id,
+      }
+      artifactGraph.set(wall.id, wall)
+      artifactGraph.set('plate-top', {
+        type: 'cap',
+        id: 'plate-top',
+        subType: 'end',
+        sweepId: sweep.id,
+        pathIds: [path.id],
+        edgeCutEdgeIds: [],
+        faceCodeRef: sweep.codeRef,
+        cmdId: sweep.id,
+      })
+      kclManager.artifactGraph = artifactGraph
+      const points = [
+        [5, 0],
+        [5, 5],
+        [0, 5],
+        [-5, 5],
+        [-5, 0],
+        ...(kind === 'diameter'
+          ? [
+              [-5, -5],
+              [0, -5],
+              [5, -5],
+              [5, 0],
+            ]
+          : []),
+      ].map(([x, y]) =>
+        plane === 'YZ' ? { x: 5, y: x, z: y } : { x, y, z: 5 }
+      )
+      const mock = vi
+        .spyOn(engineCommandManager, 'sendSceneCommand')
+        .mockImplementation(async (command) => {
+          if (command.type !== 'modeling_cmd_req')
+            throw new Error('Unexpected command')
+          const cmd = command.cmd
+          // A circular sketch may produce an open BRep arc after region trimming.
+          // Only the resolved edge, never its wall artifact, has curve geometry.
+          if ('curve_id' in cmd && cmd.curve_id !== 'picked-edge')
+            throw new Error('Not a curve')
+          const responses = {
+            entity_get_parent_id: { entity_id: sweep.id },
+            solid3d_get_common_edge: { edge: 'picked-edge' },
+            curve_get_type: { curve_type: 'nurbs' },
+            curve_get_control_points: { control_points: points },
+            curve_get_end_points: { start: points[0], end: points.at(-1) },
+          }
+          return {
+            success: true,
+            resp: {
+              type: 'modeling',
+              data: {
+                modeling_response: {
+                  type: cmd.type,
+                  data: responses[cmd.type as keyof typeof responses],
+                },
+              },
+            },
+          } as Awaited<ReturnType<typeof engineCommandManager.sendSceneCommand>>
+        })
+      let result
+      try {
+        result = await modelingCommandCodemods['GDT Distance'].run({
+          ast,
+          kclManager,
+          wasmInstance: instance,
+          args: {
+            objects: {
+              graphSelections: [
+                {
+                  artifact: wall,
+                  codeRef: path.codeRef,
+                  entityRef: {
+                    type: 'edge',
+                    side_faces: [wall.id, 'plate-top'],
+                  },
+                },
+              ],
+              otherSelections: [],
+            },
           },
-        ],
-        otherSelections: [],
-      },
-    })
-    if (result instanceof Error) throw result
-    const code = recast(result.modifiedAst, instance)
-    if (code instanceof Error) throw code
-    expect(code).toContain('gdt::diameter(')
-    expect(code.replace(/\s+/g, '')).toContain(
-      'target={sideFaces=[region001.tags.circle4,extrude001.faces.capEnd001]}'
-    )
-    expect(code).not.toContain('edgeId(')
-    await enginelessExecutor(result.modifiedAst, rustContext)
-  })
+        })
+      } finally {
+        mock.mockRestore()
+      }
+      if (result instanceof Error) throw result
+      const code = recast(result.modifiedAst, instance)
+      if (code instanceof Error) throw code
+      expect(code).toContain(`gdt::${kind}(`)
+      expect(code).toContain(`framePlane = ${plane}`)
+      expect(code.replace(/\s+/g, '')).toContain(
+        `target={sideFaces=[region001.tags.${segment},extrude001.faces.capEnd001]}`
+      )
+      expect(code).not.toContain('edgeId(')
+      await enginelessExecutor(result.modifiedAst, rustContext)
+    }
+  )
 })

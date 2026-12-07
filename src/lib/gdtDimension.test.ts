@@ -16,6 +16,30 @@ async function getDimensionFunction(
 }
 
 describe('circular dimension topology', () => {
+  it('retains a live sweep edge even when its reference needs disambiguation', async () => {
+    const selections: Selections = {
+      graphSelections: [
+        {
+          artifact: {
+            type: 'sweepEdge',
+            id: 'picked',
+            subType: 'opposite',
+            segId: 'segment',
+            sweepId: 'body',
+            cmdId: 'cmd',
+            commonSurfaceIds: ['side', 'cap'],
+          },
+          entityRef: { type: 'edge', side_faces: ['side', 'cap'], index: 0 },
+        },
+      ],
+      otherSelections: [],
+    }
+    const sendSceneCommand = vi.fn()
+    expect(
+      await resolveDimensionSelections(selections, { sendSceneCommand })
+    ).toEqual(selections)
+    expect(sendSceneCommand).not.toHaveBeenCalled()
+  })
   it('recovers an indexed edge by primitive index without dropping its face disambiguators', async () => {
     const selection = {
       entityRef: {

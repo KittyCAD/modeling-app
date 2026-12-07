@@ -1,0 +1,28 @@
+@settings(kclVersion = 3.0)
+
+sketch001 = sketch(on = YZ) {
+  line1 = line(start = [var -14.06mm, var 10.11mm], end = [var 12.11mm, var 10.11mm])
+  line2 = line(start = [var 12.11mm, var 10.11mm], end = [var 12.11mm, var -9.74mm])
+  line3 = line(start = [var 12.11mm, var -9.74mm], end = [var -14.06mm, var -9.74mm])
+  line4 = line(start = [var -14.06mm, var -9.74mm], end = [var -14.06mm, var 10.11mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+  parallel([line2, line4])
+  parallel([line3, line1])
+  perpendicular([line1, line2])
+  horizontal(line3)
+  circle1 = circle(start = [var -7.44mm, var 3.17mm], center = [var -8.31mm, var 5.23mm])
+  circle2 = circle(start = [var 8.41mm, var 1.67mm], center = [var 7.09mm, var 4.81mm])
+  circle3 = circle(start = [var 12.52mm, var -11.43mm], center = [var 9.1mm, var -7.19mm])
+  circle4 = circle(start = [var 4.53mm, var -5.55mm], center = [var 1.28mm, var -2.94mm])
+}
+hidden001 = hide(sketch001)
+region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
+extrude001 = extrude(
+  region001,
+  length = 5,
+  tagEnd = $capEnd001,
+  tagStart = $capStart001,
+)
