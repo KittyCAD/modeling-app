@@ -127,7 +127,7 @@ function ProjectRow({
           + New
         </button>
       )}
-      <div className="relative col-start-2 row-start-2 aspect-square self-start">
+      <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
         <button
           type="button"
           aria-label={`Open ${title}`}

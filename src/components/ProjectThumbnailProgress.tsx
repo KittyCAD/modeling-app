@@ -8,13 +8,13 @@ export function ProjectThumbnailProgress({ path }: { path?: string }) {
   return (
     <span
       role="status"
-      className="pointer-events-none absolute inset-x-1 bottom-1 z-10 mx-auto flex w-fit max-w-[calc(100%_-_0.5rem)] items-center gap-1.5 rounded-sm border b-4 bg-1 px-1.5 py-1 text-left text-[11px] font-medium leading-tight text-1 shadow-sm"
+      aria-label="Updating thumbnail"
+      className="pointer-events-none absolute inset-0 z-[1] grid place-items-center rounded-[inherit] bg-2/60 text-default backdrop-grayscale"
     >
       <Spinner
         aria-hidden="true"
-        className="size-3 shrink-0 motion-reduce:[&>circle]:animate-none"
+        className="size-6 motion-reduce:[&>circle]:animate-none"
       />
-      Updating thumbnail
     </span>
   )
 }
