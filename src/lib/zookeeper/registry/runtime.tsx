@@ -7,7 +7,10 @@ import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
 import { getFileRoute } from '@src/lib/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
-import { layoutAreaLibraryFacet } from '@src/registry/contracts/layout'
+import {
+  layoutAreaLibraryFacet,
+  layoutPaneToolbarsFacet,
+} from '@src/registry/contracts/layout'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { createConversationSelection } from '@src/lib/zookeeper/registry/conversationSelection'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
@@ -40,7 +43,7 @@ import {
   createProjectConversationOverviews,
   listProjectConversations,
 } from '@src/lib/zookeeper/registry/projectConversations'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { BillingRegistryService } from '@src/lib/billing'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
@@ -79,6 +82,7 @@ import {
   type Factory,
 } from 'plankton'
 import {
+  ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
   zookeeperQuickPromptService,
   conversationKey,
@@ -86,7 +90,7 @@ import {
   type ConversationAction,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { lazy, type ReactNode, Suspense } from 'react'
+import { lazy, type PropsWithChildren, Suspense } from 'react'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 const ZookeeperConversationPaneWrapper = lazy(async () => {
   const { ZookeeperConversationPaneWrapper } = await import(
@@ -120,13 +124,13 @@ type ZookeeperSessionControllerModule = {
 type ZookeeperActivation = {
   apiToken: string
   controller?: ZookeeperSessionController
-  kclManager: KclManager
+  kclManager: ZookeeperSessionEditor
   projectId: string | undefined
   projectName: string
   projectPath: string
   projectSettingsPath?: string
   ready?: Promise<void>
-  rebindTarget?: KclManager
+  rebindTarget?: ZookeeperSessionEditor
   writeLease: ProjectWriteLease
 }
 export type ZookeeperSessionEntry = {
@@ -138,11 +142,14 @@ const loadZookeeperSessionController = () =>
   import('@src/lib/zookeeper/registry/controller')
 const CONTROLLER_LOAD_RETRY_DELAY_MS = 1_000
 const pendingSessionDisposals = new Map<string, Promise<void>>()
-const pendingEditorDisposals = new WeakMap<KclManager, Promise<void>>()
+const pendingEditorDisposals = new WeakMap<
+  ZookeeperSessionEditor,
+  Promise<void>
+>()
 const projectWriteLocks = new ProjectWriteLocks()
 function trackSessionDisposal(
   projectPath: string,
-  kclManager: KclManager,
+  kclManager: ZookeeperSessionEditor,
   disposal: Promise<void>
 ) {
   pendingSessionDisposals.set(projectPath, disposal)
@@ -239,7 +246,7 @@ export function createZookeeperRuntime(
   const disposeController = (
     controller: ZookeeperSessionController,
     projectPath: string,
-    kclManager: KclManager,
+    kclManager: ZookeeperSessionEditor,
     writeLease: ProjectWriteLease
   ) => {
     const disposal = controller.dispose().finally(() => writeLease.release())
@@ -293,7 +300,10 @@ export function createZookeeperRuntime(
       deactivate(entry)
     }
   }
-  const rebind = (entry: ZookeeperActivation, kclManager: KclManager) => {
+  const rebind = (
+    entry: ZookeeperActivation,
+    kclManager: ZookeeperSessionEditor
+  ) => {
     active.value = entry
     if (!entry.controller || entry.rebindTarget === kclManager) {
       return
@@ -318,7 +328,7 @@ export function createZookeeperRuntime(
   }
   const waitForSessionDisposal = (
     projectPath: string,
-    kclManager: KclManager | null | undefined
+    kclManager: ZookeeperSessionEditor | null | undefined
   ) => {
     const disposal =
       pendingSessionDisposals.get(projectPath) ??
@@ -549,7 +559,7 @@ export function createZookeeperRuntime(
   async function runConversationAction(
     entry: HomeProjectEntry,
     conversationId: string,
-    kclManager: KclManager,
+    kclManager: ZookeeperSessionEditor,
     action: ConversationAction,
     projectActions: Pick<HomeProjectActionsService, 'open'> | undefined
   ): Promise<Error | undefined> {
@@ -901,10 +911,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
-    const ProjectDrawer = ({ paneToggle }: { paneToggle: ReactNode }) => (
-      <Suspense fallback={paneToggle}>
+    const ProjectDrawer = ({ children }: PropsWithChildren) => (
+      <Suspense fallback={children}>
         <ZookeeperProjectDrawer
-          paneToggle={paneToggle}
+          paneToggle={children}
           session={runtime.sessionEntry}
           currentProject={runtime.currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
@@ -934,7 +944,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               ? ('loading' as const)
               : undefined,
           Component: PaneOutlet,
-          RightToolbar: ProjectDrawer,
         },
       }
     })
@@ -1025,6 +1034,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       items: [
         provide(zookeeperHomeService, home),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
+        contribute(layoutPaneToolbarsFacet, () => ({
+          id: ZOOKEEPER_PROJECT_DRAWER,
+          Component: ProjectDrawer,
+        })),
         provide(zookeeperQuickPromptService, {
           async openWithPrompt(file, prompt) {
             const router = routerInputs.routerService.required()
