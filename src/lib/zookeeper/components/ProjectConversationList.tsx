@@ -11,6 +11,8 @@ import { ConversationStatusMark } from '@src/lib/zookeeper/components/Conversati
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useLayoutEffect, useRef, useState } from 'react'
+
+const newChatColors = 'bg-ml-green text-black hover:bg-ml-green/90'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
 export interface RailConversation extends ProjectConversationSummary {
@@ -75,11 +77,13 @@ function ProjectRow({
   useSignals()
   const { project, path, pendingQuestion } = row
   const title = getHomeProjectDisplayName(project)
+  const hasConversations = row.conversations.length > 0
+  const newChatLabel = `New chat in ${title}`
   const thumbnail = useProjectThumbnailUrl(
-    project.thumbnail,
-    path,
+    hasConversations ? project.thumbnail : undefined,
+    hasConversations ? path : undefined,
     fileOperations,
-    project.source === 'remote' && project.remoteProjectId
+    hasConversations && project.source === 'remote' && project.remoteProjectId
       ? { id: project.remoteProjectId, watch: watchRemoteThumbnail }
       : undefined
   )
@@ -117,20 +121,20 @@ function ProjectRow({
       >
         {title}
       </h3>
-      {!compact && (
+      {!compact && hasConversations && (
         <button
           type="button"
-          aria-label={`New conversation in ${title}`}
+          aria-label={newChatLabel}
           onClick={() => onNewConversation(row)}
-          className="col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
+          className={`col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 px-1.5 py-0 text-[11px] font-medium leading-4 focus-visible:outline focus-visible:outline-primary ${newChatColors}`}
         >
-          + New
+          New chat
         </button>
       )}
       <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
         <button
           type="button"
-          aria-label={`Open ${title}`}
+          aria-label={hasConversations ? `Open ${title}` : newChatLabel}
           aria-current={row.active ? true : undefined}
           aria-pressed={row.active ? paneOpen : undefined}
           onMouseEnter={(event) => {
@@ -142,9 +146,18 @@ function ProjectRow({
             if (pendingQuestion) onQuestionLeave()
           }}
           onClick={() => onOpenProject(row)}
-          className="relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent bg-3 p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary"
+          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${hasConversations ? 'bg-3' : newChatColors}`}
         >
-          {thumbnail ? (
+          {!hasConversations ? (
+            <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs font-medium">
+              <CustomIcon
+                name="sparkles"
+                aria-hidden="true"
+                className="size-6"
+              />
+              New chat
+            </span>
+          ) : thumbnail ? (
             <img
               src={thumbnail}
               alt={title}
@@ -170,7 +183,7 @@ function ProjectRow({
             </span>
           )}
         </button>
-        <ProjectThumbnailProgress path={path} />
+        {hasConversations && <ProjectThumbnailProgress path={path} />}
       </div>
       <div
         ref={conversationList}
