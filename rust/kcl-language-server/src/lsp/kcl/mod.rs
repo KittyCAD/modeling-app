@@ -2471,6 +2471,7 @@ return 42"#;
         let source = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 import "std::sketch"
 import sketch as draw from "std::sketch"
+import * from "dimensions.kcl"
 sketch(on = XY) {
   bare = 1
   wrapper() { wrapped = 2 }
@@ -2479,6 +2480,7 @@ sketch::sketch(on = XY) { qualified = 3 }
 draw(on = XY) { aliased = 4 }
 fn useSketch(sketch) { return sketch() { parameter = 5 } }
 fn sketch(code: Block) { return code }
+import * from "materials.kcl"
 sketch() { shadowed = 6 }
 "#;
         let program = Program::parse_no_errs(source).unwrap();

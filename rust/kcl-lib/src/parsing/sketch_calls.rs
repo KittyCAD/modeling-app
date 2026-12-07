@@ -100,8 +100,11 @@ impl Visitor for SketchCalls {
                         Some("prelude") => self.scope.prelude_module = std_module == Some("prelude") && alias.is_none(),
                         _ => {}
                     },
-                    ImportSelector::Glob(_) if builtin || std_module.is_none() => self.scope.sketch_function = builtin,
-                    _ => {}
+                    ImportSelector::Glob(_) if builtin => self.scope.sketch_function = true,
+                    // TODO: Check whether a user module exports `sketch`. Until
+                    // its exports are available here, assume a glob import
+                    // preserves the current binding.
+                    ImportSelector::Glob(_) => {}
                 }
             }
             _ => {}
