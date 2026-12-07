@@ -46,7 +46,7 @@ it('can omit or replace the logo without removing header identity or account act
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
   expect(screen.getByText(APP_NAME)).toBeVisible()
-  expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
+  expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 
   await act(async () => {
     await registry.replace(branding, [appLogoExtension])
@@ -70,5 +70,5 @@ it('can omit or replace the logo without removing header identity or account act
   ).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Customer workspace' })).toBeVisible()
   expect(screen.getByText(APP_NAME)).toBeVisible()
-  expect(screen.getByRole('button', { name: 'User menu' })).toBeVisible()
+  expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 })

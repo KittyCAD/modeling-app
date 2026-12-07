@@ -1,5 +1,6 @@
 import { AppHeader } from '@src/components/AppHeader'
 import { App } from '@src/lib/app'
+import { AppContext } from '@src/lib/appContext'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
@@ -66,7 +67,11 @@ it('opens the legacy header with the installed services and navigates Home witho
       ],
       { initialEntries: ['/file/project'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <AppContext.Provider value={app}>
+        <RouterProvider router={router} />
+      </AppContext.Provider>
+    )
     expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
     fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
     expect(await screen.findByText('Project settings')).toBeVisible()
