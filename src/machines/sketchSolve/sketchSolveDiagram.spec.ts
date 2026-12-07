@@ -1,4 +1,8 @@
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
+import type {
+  OnClickCallbackArgs,
+  SceneInfra,
+} from '@src/clientSideScene/sceneInfra'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { Themes } from '@src/lib/theme'
@@ -13,7 +17,7 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import { Group, OrthographicCamera } from 'three'
+import { Group, OrthographicCamera, Vector2, Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 
@@ -103,7 +107,7 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     renderer: {
       domElement: { clientWidth: 800, clientHeight: 600 },
     },
-    setCallbacks: vi.fn(),
+    setCallbacks: vi.fn<SceneInfra['setCallbacks']>(),
     setOnBeforeRender: vi.fn(),
     getClientSceneScaleFactor: vi.fn(() => 1),
     getPlaneIntersectPoint,
@@ -111,8 +115,8 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     theme: Themes.Light,
   }
   const rustContext = createMockRustContext()
-  const addConstraintMock = vi.fn(
-    async (..._args: Parameters<typeof rustContext.addConstraint>) => {
+  const addConstraintMock = vi.fn<typeof rustContext.addConstraint>(
+    async () => {
       throw new Error('Unexpected add constraint call')
     }
   )
@@ -170,6 +174,7 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     pointToUnit,
     rustContext,
     scene,
+    sceneInfra,
     kclManager,
   }
 }
@@ -308,6 +313,285 @@ describe('deleted active sketch', () => {
     expect(actor.getSnapshot().status).toBe('active')
     expect(actor.getSnapshot().matches('move and select')).toBe(true)
   })
+})
+
+describe('sketchSolveMachine dimension exit', () => {
+  function createDimensionExitHarness(extraObjects: ApiObject[] = []) {
+    const objects = [
+      createSketchApiObject({ id: 0, segments: [1, 2, 10] }),
+      createPointApiObject({ id: 1, x: 0, y: 0 }),
+      createPointApiObject({ id: 2, x: 40, y: 30 }),
+      createLineApiObject({ id: 10, start: 1, end: 2 }),
+      ...extraObjects,
+    ]
+    const harness = createSketchSolveHarness(objects)
+    const { actor, rustContext, addConstraintMock, sceneInfra, kclManager } =
+      harness
+    let currentObjects = [...objects]
+    const result = () => ({
+      kclSource: { text: kclManager.code },
+      sceneGraphDelta: createSceneGraphDelta(currentObjects),
+      checkpointId: null,
+    })
+    addConstraintMock.mockImplementation(async (...args) => {
+      currentObjects = [
+        ...currentObjects,
+        createConstraintApiObject({ id: 30, constraint: args[2] }),
+      ]
+      return {
+        ...result(),
+        sceneGraphDelta: createSceneGraphDelta(currentObjects, [30]),
+      }
+    })
+    const edit = vi.fn<typeof rustContext.editDistanceConstraint>(
+      async (...args) => {
+        currentObjects = currentObjects.map((object) =>
+          object.id === args[2]
+            ? createConstraintApiObject({ id: object.id, constraint: args[3] })
+            : object
+        )
+        return result()
+      }
+    )
+    rustContext.editDistanceConstraint = edit
+    const remove = vi.fn<typeof rustContext.deleteObjects>(async (...args) => {
+      currentObjects = currentObjects.filter(
+        (object) => !args[2].includes(object.id)
+      )
+      const deletion = result()
+      deletion.sceneGraphDelta.invalidates_ids = true
+      return deletion
+    })
+    rustContext.deleteObjects = remove
+    const exit = vi.fn<typeof rustContext.exitSketch>(
+      async () => result().sceneGraphDelta
+    )
+    rustContext.exitSketch = exit
+    actor.send({ type: 'equip tool', data: { tool: 'dimensionTool' } })
+    const callbacks = sceneInfra.setCallbacks.mock.calls.at(-1)?.[0]
+    if (!callbacks?.onClick || !callbacks.onMove) {
+      throw new Error('Dimension callbacks were not registered')
+    }
+    return { ...harness, callbacks, edit, remove, exit }
+  }
+
+  function mouseEvent(
+    x: number,
+    y: number
+  ): OnClickCallbackArgs & {
+    intersectionPoint: NonNullable<OnClickCallbackArgs['intersectionPoint']>
+  } {
+    const event = new MouseEvent('click', { button: 0 })
+    Object.defineProperty(event, 'which', { value: 1 })
+    return {
+      mouseEvent: event,
+      intersectionPoint: {
+        twoD: new Vector2(x, y),
+        threeD: new Vector3(x, y, 0),
+      },
+      intersects: [],
+      wasmInstance: {} as never,
+    }
+  }
+
+  it.each(['creation', 'edit', 'commit'] as const)(
+    'waits for pending preview %s before exiting the sketch',
+    async (operation) => {
+      const { actor, callbacks, addConstraintMock, edit, remove, exit } =
+        createDimensionExitHarness()
+      let finishOperation = () => {}
+      if (operation === 'creation') {
+        const add = addConstraintMock.getMockImplementation()
+        if (!add) throw new Error('Add constraint mock was not initialized')
+        addConstraintMock.mockImplementationOnce(async (...args) => {
+          await new Promise<void>((resolve) => {
+            finishOperation = resolve
+          })
+          return add(...args)
+        })
+      }
+      const firstClick = mouseEvent(20, 15)
+      await callbacks.onClick?.(firstClick)
+      if (operation !== 'creation') {
+        await vi.waitFor(() =>
+          expect(
+            actor.getSnapshot().context.draftEntities?.constraintIds
+          ).toEqual([30])
+        )
+        const editConstraint = edit.getMockImplementation()
+        if (!editConstraint)
+          throw new Error('Edit constraint mock was not initialized')
+        edit.mockImplementationOnce(async (...args) => {
+          await new Promise<void>((resolve) => {
+            finishOperation = resolve
+          })
+          return editConstraint(...args)
+        })
+        const nextEvent = mouseEvent(20, 50)
+        if (operation === 'edit') await callbacks.onMove?.(nextEvent)
+        else await callbacks.onClick?.(nextEvent)
+        await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce())
+      }
+      actor.send({ type: 'exit' })
+      expect(actor.getSnapshot().matches('exiting dimension tool')).toBe(true)
+      expect(exit).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+      actor.send({ type: 'exit' })
+      finishOperation()
+      await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
+      expect(exit).toHaveBeenCalledOnce()
+      expect(remove).toHaveBeenCalledTimes(operation === 'commit' ? 0 : 1)
+      if (operation !== 'commit') {
+        expect(remove.mock.calls[0][2]).toEqual([30])
+        expect(remove.mock.invocationCallOrder[0]).toBeLessThan(
+          exit.mock.invocationCallOrder[0]
+        )
+      }
+    }
+  )
+
+  it('retains parent cleanup as fallback when dimension cleanup fails', async () => {
+    const { actor, callbacks, remove, exit } = createDimensionExitHarness()
+    const click = mouseEvent(20, 15)
+    await callbacks.onClick?.(click)
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.draftEntities?.constraintIds).toEqual([
+        30,
+      ])
+    )
+    remove.mockRejectedValueOnce(new Error('First cleanup failed'))
+    remove.mockRejectedValueOnce(new Error('Retry cleanup failed'))
+    actor.send({ type: 'exit' })
+    await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
+    expect(remove).toHaveBeenCalledTimes(3)
+    expect(remove.mock.calls.every((call) => call[2][0] === 30)).toBe(true)
+    expect(exit).toHaveBeenCalledOnce()
+    expect(remove.mock.invocationCallOrder[1]).toBeLessThan(
+      exit.mock.invocationCallOrder[0]
+    )
+    expect(exit.mock.invocationCallOrder[0]).toBeLessThan(
+      remove.mock.invocationCallOrder[2]
+    )
+  })
+
+  it('exits with no draft without deleting anything', async () => {
+    const { actor, remove, exit } = createDimensionExitHarness()
+    actor.send({ type: 'exit' })
+    await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
+    expect(exit).toHaveBeenCalledOnce()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('keeps dimension placement active after deleting its own preview', async () => {
+    const existing = createConstraintApiObject({
+      id: 20,
+      constraint: {
+        type: 'HorizontalDistance',
+        segments: [1, 2],
+        distance: { value: 40, units: 'Mm' },
+        source: { expr: '40', is_literal: true },
+      },
+    })
+    const { actor, callbacks, addConstraintMock, remove } =
+      createDimensionExitHarness([existing])
+    await callbacks.onClick?.(mouseEvent(20, 15))
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.draftEntities?.constraintIds).toEqual([
+        30,
+      ])
+    )
+    await callbacks.onMove?.(mouseEvent(20, 50))
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.hoveredId).toBe(20)
+    )
+    expect(remove).toHaveBeenCalledOnce()
+    expect(actor.getSnapshot().matches('using tool')).toBe(true)
+    expect(actor.getSnapshot().context.sketchSolveToolName).toBe(
+      'dimensionTool'
+    )
+    await callbacks.onMove?.(mouseEvent(60, 15))
+    await vi.waitFor(() => expect(addConstraintMock).toHaveBeenCalledTimes(2))
+    expect(addConstraintMock.mock.calls[1][2].type).toBe('VerticalDistance')
+    expect(actor.getSnapshot().matches('using tool')).toBe(true)
+  })
+
+  it.each(['published', 'pending'] as const)(
+    'abandons a %s draft when a source edit reuses its constraint ID',
+    async (draftState) => {
+      const { actor, callbacks, addConstraintMock, edit, remove, kclManager } =
+        createDimensionExitHarness()
+      let finishAdd = () => {}
+      if (draftState === 'pending') {
+        const add = addConstraintMock.getMockImplementation()
+        if (!add) throw new Error('Add constraint mock was not initialized')
+        addConstraintMock.mockImplementationOnce(async (...args) => {
+          await new Promise<void>((resolve) => {
+            finishAdd = resolve
+          })
+          return add(...args)
+        })
+      }
+      await callbacks.onClick?.(mouseEvent(20, 15))
+      if (draftState === 'published') {
+        await vi.waitFor(() =>
+          expect(
+            actor.getSnapshot().context.draftEntities?.constraintIds
+          ).toEqual([30])
+        )
+      }
+      kclManager.updateCodeEditor.mockClear()
+      const reusedConstraint = createConstraintApiObject({
+        id: 30,
+        constraint: {
+          type: 'Distance',
+          segments: [3, 4],
+          distance: { value: 50, units: 'Mm' },
+          source: { expr: '50', is_literal: true },
+        },
+      })
+      const originalObjects =
+        actor
+          .getSnapshot()
+          .context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects.filter(
+            Boolean
+          ) ?? []
+      const replacement = createSceneGraphDelta([
+        ...originalObjects.filter((object) => object.id !== 30),
+        createPointApiObject({ id: 3, x: 80, y: 0 }),
+        createPointApiObject({ id: 4, x: 120, y: 30 }),
+        createLineApiObject({ id: 11, start: 3, end: 4 }),
+        reusedConstraint,
+      ])
+      replacement.invalidates_ids = true
+      actor.send({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: { text: 'source edit with an existing dimension' },
+          sceneGraphDelta: replacement,
+          updateEditor: false,
+          writeToDisk: false,
+        },
+      })
+      await callbacks.onMove?.(mouseEvent(20, 50))
+      finishAdd()
+      await vi.waitFor(() =>
+        expect(actor.getSnapshot().matches('move and select')).toBe(true)
+      )
+      expect(edit).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+      expect(actor.getSnapshot().context.draftEntities).toBeUndefined()
+      expect(
+        actor.getSnapshot().context.sketchExecOutcome?.sceneGraphDelta.new_graph
+          .objects[30]
+      ).toEqual(reusedConstraint)
+      expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+      expect(kclManager.syncSketchSolveOutcome).toHaveBeenLastCalledWith(
+        'source edit with an existing dimension',
+        replacement,
+        { refreshLintDiagnostics: true }
+      )
+    }
+  )
 })
 
 describe('sketchSolveMachine selection clearing', () => {

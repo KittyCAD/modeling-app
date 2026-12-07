@@ -658,7 +658,7 @@ describe('dimensionTool', () => {
       toolbarToastsSignal.value.some(
         (toast) => toast.message === 'That dimension already exists.'
       )
-    ).toBe(true)
+    ).toBe(false)
 
     await callbacks.onMove(undefined as never)
     await callbacks.onMove(createMouseEvent([4, 3]))
@@ -666,6 +666,11 @@ describe('dimensionTool', () => {
 
     await callbacks.onClick(createMouseEvent([4, 3]))
     await waitFor(actor, () => matchingHoverEvents().length === 3)
+    expect(
+      toolbarToastsSignal.value.some(
+        (toast) => toast.message === 'That dimension already exists.'
+      )
+    ).toBe(true)
 
     expect(addConstraintMock).not.toHaveBeenCalled()
   })
@@ -710,6 +715,68 @@ describe('dimensionTool', () => {
     expect(
       events.filter((event) => event.type === 'update hovered id').at(-1)?.data
     ).toEqual({ hoveredId: null })
+  })
+
+  it('keeps duplicate hover quiet while switching between valid distance types', async () => {
+    const sketch = createSketchApiObject({ id: 0 })
+    const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+    const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+    const existing = createConstraintApiObject({
+      id: 20,
+      constraint: {
+        type: 'Distance',
+        segments: [1, 2],
+        distance: { value: 5, units: 'Mm' },
+        source: { expr: '5', is_literal: true },
+      },
+    })
+    const {
+      sceneInfra,
+      addConstraintMock,
+      deleteObjectsMock,
+      events,
+      toolDone,
+    } = createParentHarness([sketch, point0, point1, existing], {
+      initialSelectionIds: [1, 2],
+    })
+    const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+    if (!callbacks?.onMove || !callbacks.onClick) {
+      throw new Error('Dimension tool callbacks were not registered')
+    }
+
+    const positions: Coords2d[] = [
+      [2, 5],
+      [6, 1.5],
+    ]
+    for (const [index, point] of positions.entries()) {
+      await callbacks.onMove(createMouseEvent(point))
+      await vi.waitFor(() =>
+        expect(addConstraintMock).toHaveBeenCalledTimes(index + 1)
+      )
+      await callbacks.onMove(createMouseEvent([2, 1.5]))
+      await vi.waitFor(() =>
+        expect(deleteObjectsMock).toHaveBeenCalledTimes(index + 1)
+      )
+      await vi.waitFor(() =>
+        expect(events.at(-1)?.data).toEqual({ hoveredId: 20 })
+      )
+      expect(
+        toolbarToastsSignal.value.some(
+          (toast) => toast.message === 'That dimension already exists.'
+        )
+      ).toBe(false)
+    }
+    expect(addConstraintMock.mock.calls.map((call) => call[2].type)).toEqual([
+      'HorizontalDistance',
+      'VerticalDistance',
+    ])
+
+    await callbacks.onClick(createMouseEvent([2, 1.5]))
+    await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+    expect(addConstraintMock).toHaveBeenCalledTimes(2)
+    expect(toolbarToastsSignal.value).toEqual([
+      expect.objectContaining({ message: 'That dimension already exists.' }),
+    ])
   })
 
   it('removes a draft when its dimension type changes to a duplicate', async () => {
@@ -1207,6 +1274,92 @@ describe('dimensionTool', () => {
         ).toBe(false)
       }
       expect(addConstraintMock).toHaveBeenCalledOnce()
+    }
+  )
+
+  it.each([
+    'preview create',
+    'preview edit',
+    'distance commit',
+    'circle commit',
+  ] as const)(
+    'discards stale results and IDs when source invalidates a pending %s',
+    async (operation) => {
+      const sketch = createSketchApiObject({ id: 0 })
+      const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
+      const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
+      const circle = createCircleApiObject({ id: 10, center: 1, start: 2 })
+      const {
+        actor,
+        sceneInfra,
+        addConstraintMock,
+        editDistanceConstraintMock,
+        deleteObjectsMock,
+        events,
+        toolDone,
+      } = createParentHarness([sketch, point0, point1, circle], {
+        initialSelectionIds: operation === 'circle commit' ? [] : [1, 2],
+      })
+      const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+      if (!callbacks?.onMove || !callbacks.onClick) {
+        throw new Error('Dimension tool callbacks were not registered')
+      }
+      const pending = Promise.withResolvers<undefined>()
+      if (operation === 'preview create' || operation === 'circle commit') {
+        const addConstraint = addConstraintMock.getMockImplementation()
+        if (!addConstraint) throw new Error('Missing add implementation')
+        addConstraintMock.mockImplementationOnce(async (...args) => {
+          await pending.promise
+          return addConstraint(...args)
+        })
+        if (operation === 'circle commit') {
+          await callbacks.onClick(createMouseEvent([0, 5]))
+        } else {
+          await callbacks.onMove(createMouseEvent([2, 1.5]))
+        }
+        await vi.waitFor(() => expect(addConstraintMock).toHaveBeenCalledOnce())
+      } else {
+        await callbacks.onMove(createMouseEvent([2, 1.5]))
+        await vi.waitFor(() =>
+          expect(
+            events.some((event) => event.type === 'set draft entities')
+          ).toBe(true)
+        )
+        const editConstraint =
+          editDistanceConstraintMock.getMockImplementation()
+        if (!editConstraint) throw new Error('Missing edit implementation')
+        editDistanceConstraintMock.mockImplementationOnce(async (...args) => {
+          await pending.promise
+          return editConstraint(...args)
+        })
+        if (operation === 'distance commit') {
+          await callbacks.onClick(createMouseEvent([2, 5]))
+        } else {
+          await callbacks.onMove(createMouseEvent([2, 5]))
+        }
+        await vi.waitFor(() =>
+          expect(editDistanceConstraintMock).toHaveBeenCalledOnce()
+        )
+      }
+
+      const eventCount = events.length
+      actor.getSnapshot().children.childTool?.send({ type: 'invalidate' })
+      expect(toolDone).not.toHaveBeenCalled()
+      pending.resolve(undefined)
+      await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+      await callbacks.onMove(createMouseEvent([6, 1]))
+      await callbacks.onClick(createMouseEvent([6, 1]))
+
+      expect(deleteObjectsMock).not.toHaveBeenCalled()
+      expect(events.slice(eventCount).map((event) => event.type)).toEqual([
+        'clear draft entities',
+        'update selected ids',
+        'update hovered id',
+      ])
+      expect(addConstraintMock).toHaveBeenCalledOnce()
+      expect(editDistanceConstraintMock).toHaveBeenCalledTimes(
+        operation === 'preview edit' || operation === 'distance commit' ? 1 : 0
+      )
     }
   )
 

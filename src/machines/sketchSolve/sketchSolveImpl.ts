@@ -179,6 +179,7 @@ export type SketchSolveMachineEvent =
 export type UpdateSketchOutcomeEvent = {
   type: 'update sketch outcome'
   data: {
+    origin?: 'dimensionTool'
     sourceDelta: SourceDelta
     sceneGraphDelta: SceneGraphDelta
     /**

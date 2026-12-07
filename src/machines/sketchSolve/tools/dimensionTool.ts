@@ -77,6 +77,7 @@ type DimensionToolInput = {
 
 type DimensionToolEvent =
   | BaseToolEvent
+  | { type: 'invalidate' }
   | {
       type: 'done'
     }
@@ -184,6 +185,7 @@ type DraftRuntime = {
   // Used by async api calls in case tool got deactivated since
   active: boolean
   cancelled: boolean
+  invalidated: boolean
 }
 
 type ApiAngleConstraint = Extract<ApiConstraint, { type: 'Angle' }>
@@ -224,6 +226,7 @@ function createRuntime(): DraftRuntime {
     pointerOnPlane: false,
     active: true,
     cancelled: false,
+    invalidated: false,
   }
 }
 
@@ -715,9 +718,13 @@ function sendCommittedDimensionResult(
   result: Awaited<ReturnType<RustContext['addConstraint']>>,
   constraintId: number | null
 ) {
+  if (context.runtime.invalidated) {
+    return
+  }
   sendParent(self, {
     type: 'update sketch outcome',
     data: {
+      origin: 'dimensionTool',
       sourceDelta: result.kclSource,
       sceneGraphDelta: result.sceneGraphDelta,
       checkpointId: result.checkpointId ?? null,
@@ -740,15 +747,18 @@ function sendCommittedDimensionResult(
 
 function showMatchingDimension(
   self: ParentSketchSolveSender,
-  constraintId: number
+  constraintId: number,
+  { notify = false }: { notify?: boolean } = {}
 ) {
   sendParent(self, {
     type: 'update hovered id',
     data: { hoveredId: constraintId },
   })
-  toastToolbar('That dimension already exists.', {
-    id: DIMENSION_ALREADY_EXISTS_TOAST_ID,
-  })
+  if (notify) {
+    toastToolbar('That dimension already exists.', {
+      id: DIMENSION_ALREADY_EXISTS_TOAST_ID,
+    })
+  }
 }
 
 async function commitCircularDimension(
@@ -777,7 +787,7 @@ async function commitCircularDimension(
   )
   if (matchingConstraint) {
     deactivateRuntime(runtime)
-    showMatchingDimension(self, matchingConstraint.id)
+    showMatchingDimension(self, matchingConstraint.id, { notify: true })
     self.send({ type: 'done' })
     return
   }
@@ -802,7 +812,9 @@ async function commitCircularDimension(
       runtime.active = true
     }
     runtime.firstSelection = null
-    toastSketchSolveError(error)
+    if (!runtime.invalidated) {
+      toastSketchSolveError(error)
+    }
   }
 }
 
@@ -828,27 +840,13 @@ function getDraftKey(constraint: ApiDimensionConstraint) {
   ].join(':')
 }
 
-async function deleteInactivePreviewConstraint(
-  context: DimensionToolContext,
-  constraintId: number
-) {
-  await context.rustContext.deleteObjects(
-    SKETCH_FILE_VERSION,
-    context.sketchId,
-    [constraintId],
-    [],
-    jsAppSettings(context.rustContext.settingsActor),
-    false
-  )
-}
-
 async function deleteVisiblePreviewConstraint(
   runtime: DraftRuntime,
   context: DimensionToolContext,
   self: ParentSketchSolveSender
 ) {
   const constraintId = runtime.draftConstraintId
-  if (constraintId === null) {
+  if (constraintId === null || runtime.invalidated) {
     return
   }
 
@@ -860,6 +858,9 @@ async function deleteVisiblePreviewConstraint(
     jsAppSettings(context.rustContext.settingsActor),
     false
   )
+  if (runtime.invalidated) {
+    return
+  }
   runtime.draftConstraintId = null
   runtime.lastDraftKey = null
   sendPreviewResultToParent(self, result)
@@ -877,6 +878,7 @@ function sendPreviewResultToParent(
   sendParent(self, {
     type: 'update sketch outcome',
     data: {
+      origin: 'dimensionTool',
       sourceDelta: result.kclSource,
       sceneGraphDelta: result.sceneGraphDelta,
       checkpointId: result.checkpointId ?? null,
@@ -948,6 +950,7 @@ async function updateDraftConstraint(
     runtime.matchingConstraintId = matchingConstraint.id
     return
   }
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
   if (runtime.matchingConstraintId !== null) {
     sendParent(self, {
       type: 'update hovered id',
@@ -982,18 +985,14 @@ async function updateDraftConstraint(
 
   const constraintId =
     existingConstraintId ?? getConstraintIdFromResult(result, constraint.type)
-  if (constraintId === null) {
+  if (constraintId === null || runtime.invalidated) {
     return
   }
-  // A commit waits for this preview and reuses it; only cancellation discards it.
+  runtime.draftConstraintId = constraintId
   if (runtime.cancelled) {
-    if (existingConstraintId === null) {
-      await deleteInactivePreviewConstraint(context, constraintId)
-    }
     return
   }
 
-  runtime.draftConstraintId = constraintId
   runtime.lastDraftKey = draftKey
 
   sendPreviewResultToParent(self, result)
@@ -1031,7 +1030,9 @@ function requestDraftPreview(
         await updateDraftConstraint(runtime, context, self, nextMousePoint)
       }
     } catch (error) {
-      toastSketchSolveError(error)
+      if (!runtime.invalidated) {
+        toastSketchSolveError(error)
+      }
     } finally {
       runtime.previewWork = null
     }
@@ -1073,7 +1074,7 @@ async function commitDraftConstraint(
       if (runtime.cancelled) {
         return
       }
-      showMatchingDimension(self, matchingConstraint.id)
+      showMatchingDimension(self, matchingConstraint.id, { notify: true })
       self.send({ type: 'done' })
       return
     }
@@ -1108,7 +1109,9 @@ async function commitDraftConstraint(
     if (!runtime.cancelled) {
       runtime.active = true
     }
-    toastSketchSolveError(error)
+    if (!runtime.invalidated) {
+      toastSketchSolveError(error)
+    }
   }
 }
 
@@ -1268,6 +1271,7 @@ function addDimensionListener({
   const runtime = context.runtime
   runtime.active = true
   runtime.cancelled = false
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
   const initialObjects = context.initialObjects
   const initialSelections =
     getInitialAngleLineSelections(
@@ -1392,6 +1396,7 @@ function addDimensionListener({
       const twoD = args?.intersectionPoint?.twoD
       runtime.pointerOnPlane = !!twoD
       if (!twoD) {
+        toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
         runtime.matchingConstraintId = null
         sendParent(self, {
           type: 'update hovered id',
@@ -1429,6 +1434,36 @@ function removeDimensionListener({
   })
 }
 
+function invalidateDimensionRuntime({
+  context,
+  self,
+}: {
+  context: DimensionToolContext
+  self: ParentSketchSolveSender
+}) {
+  const runtime = context.runtime
+  deactivateRuntime(runtime)
+  runtime.cancelled = true
+  runtime.invalidated = true
+  runtime.firstSelection = null
+  runtime.draftContext = null
+  runtime.draftConstraintId = null
+  runtime.lastDraftKey = null
+  runtime.matchingConstraintId = null
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+  sendParent(self, { type: 'clear draft entities' })
+  sendParent(self, {
+    type: 'update selected ids',
+    data: {
+      selectedIds: [],
+      duringAreaSelectIds: [],
+      replaceExistingSelection: true,
+      selectionCoordinates: {},
+    },
+  })
+  sendParent(self, { type: 'update hovered id', data: { hoveredId: null } })
+}
+
 async function deleteDraftEntitiesAfterPendingWork({
   context,
   self,
@@ -1454,6 +1489,7 @@ export const machine = setup({
   actions: {
     'add dimension listener': addDimensionListener,
     'remove dimension listener': removeDimensionListener,
+    'invalidate dimension runtime': invalidateDimensionRuntime,
     'toast sketch solve error': ({ event }) => {
       toastSketchSolveError(event)
     },
@@ -1484,6 +1520,10 @@ export const machine = setup({
   id: 'Dimension tool',
   initial: 'selecting entities',
   on: {
+    invalidate: {
+      target: '#Dimension tool.cleaning up',
+      actions: 'invalidate dimension runtime',
+    },
     unequip: {
       target: '#Dimension tool.cleaning up',
     },
@@ -1503,7 +1543,11 @@ export const machine = setup({
       exit: 'remove dimension listener',
     },
     'cleaning up': {
-      on: { unequip: {}, escape: {} },
+      on: {
+        unequip: {},
+        escape: {},
+        invalidate: { actions: 'invalidate dimension runtime' },
+      },
       invoke: {
         src: 'delete draft entities',
         input: ({ context, self }) => ({ context, self }),

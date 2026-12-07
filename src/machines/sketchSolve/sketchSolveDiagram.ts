@@ -310,6 +310,17 @@ export const sketchSolveMachine = setup({
     'send unequip to tool': ({ context }) => {
       sendToActorIfActive(context.childTool, { type: 'unequip' })
     },
+    'invalidate dimension tool': ({ context, event }) => {
+      if (
+        context.sketchSolveToolName === 'dimensionTool' &&
+        (event.type === 'sketch source changed' ||
+          (event.type === 'update sketch outcome' &&
+            event.data.sceneGraphDelta.invalidates_ids &&
+            event.data.origin !== 'dimensionTool'))
+      ) {
+        sendToActorIfActive(context.childTool, { type: 'invalidate' })
+      }
+    },
     'send escape to tool': ({ context }) => {
       sendToActorIfActive(context.childTool, { type: 'escape' })
     },
@@ -493,16 +504,29 @@ export const sketchSolveMachine = setup({
   id: 'Sketch Solve Mode',
   initial: 'move and select',
   on: {
-    exit: {
-      target: '#Sketch Solve Mode.exiting with cleanup',
-      actions: [
-        'clear sketch solve scale refresh',
-        'send unequip to tool',
-        'send tool unequipped to parent',
-      ],
-      description:
-        'the outside world can request that sketch mode exit, but it needs to handle its own teardown first.',
-    },
+    exit: [
+      {
+        guard: ({ context }) =>
+          context.sketchSolveToolName === 'dimensionTool' &&
+          context.childTool?.getSnapshot().status === 'active',
+        target: '#Sketch Solve Mode.exiting dimension tool',
+        actions: [
+          'clear sketch solve scale refresh',
+          'send unequip to tool',
+          'send tool unequipped to parent',
+        ],
+      },
+      {
+        target: '#Sketch Solve Mode.exiting with cleanup',
+        actions: [
+          'clear sketch solve scale refresh',
+          'send unequip to tool',
+          'send tool unequipped to parent',
+        ],
+        description:
+          'the outside world can request that sketch mode exit, but it needs to handle its own teardown first.',
+      },
+    ],
     'sketch source changed': {
       guard: ({ context, event }) => {
         const sketch =
@@ -517,6 +541,7 @@ export const sketchSolveMachine = setup({
       },
       target: '#Sketch Solve Mode.exiting',
       actions: [
+        'invalidate dimension tool',
         'clear hover callbacks',
         'clear draft entities',
         'send tool unequipped to parent',
@@ -541,6 +566,7 @@ export const sketchSolveMachine = setup({
         // Rust already replaced the file. Its old draft IDs must never be used
         // to delete objects or recast source into the refreshed document.
         actions: [
+          'invalidate dimension tool',
           ({ context, event }) =>
             context.kclManager.syncSketchSolveOutcome(
               event.data.sourceDelta.text,
@@ -552,7 +578,7 @@ export const sketchSolveMachine = setup({
         ],
       },
       {
-        actions: 'update sketch outcome',
+        actions: ['invalidate dimension tool', 'update sketch outcome'],
         description: 'Refreshes the active sketch while it still exists.',
       },
     ],
@@ -1134,6 +1160,16 @@ export const sketchSolveMachine = setup({
 
       description:
         'Intermediate state while the current tool is cleaning up before spawning a new tool.',
+    },
+
+    'exiting dimension tool': {
+      on: {
+        exit: {},
+        [CHILD_TOOL_DONE_EVENT]: {
+          target: 'exiting with cleanup',
+          actions: 'clear child tool',
+        },
+      },
     },
 
     'exiting with cleanup': {
