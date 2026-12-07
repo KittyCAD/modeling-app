@@ -49,7 +49,11 @@ permissions and uses the project's metadata revision to change the library.
 Moving a personal project to a library in the active organization transfers
 ownership first, then assigns the library using the revision from the transfer.
 If assignment fails, the project appears in **Unassigned projects** so its
-library can be selected again. A move preserves the project ID and history.
+library can be selected again. Moving a project you created out of the active
+organization returns it to **Personal Cloud**. For a named personal library,
+the app then reads the new metadata revision and assigns that library. If
+assignment fails, retry from **Personal Cloud**. A move preserves the project ID
+and history.
 
 ## Autosave and concurrent writes
 

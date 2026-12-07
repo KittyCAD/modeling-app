@@ -460,6 +460,22 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     }
     return serverProject
   })
+  const transferProjectToPersonal = vi.fn<
+    CloudStorageService['transferProjectToPersonal']
+  >(async (_id, needsRevision) => {
+    serverProject = {
+      ...serverProject,
+      library_id: undefined,
+      metadata_revision: 'personal-revision',
+      access: {
+        scope: 'personal',
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: true,
+      },
+    }
+    return needsRevision ? serverProject : undefined
+  })
   const changeProjectLibrary = vi.fn<
     CloudStorageService['changeProjectLibrary']
   >(async (_id, libraryId) => {
@@ -510,6 +526,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       isReadOnlyProject: () => true,
       saves: signal(new Map()),
       transferProjectToOrganization,
+      transferProjectToPersonal,
       changeProjectLibrary,
       listProjects,
     } as unknown as CloudStorageService),
@@ -677,6 +694,35 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     expect.objectContaining({
       remoteProjectId: 'personal-model',
       libraryIds: ['cloud-library-team'],
+    })
+  )
+  const reverseMove = moveCommand()
+  const reverseDestination = reverseMove.args?.destination
+  if (
+    reverseDestination?.inputType !== 'options' ||
+    typeof reverseDestination.options !== 'function'
+  )
+    throw new Error('Expected destination options')
+  expect(
+    reverseDestination.options({ argumentsToSubmit: selection })
+  ).toContainEqual(
+    expect.objectContaining({ value: PERSONAL_CLOUD_PROJECT_LIBRARY_ID })
+  )
+  const moveToWorkshop = { ...selection, destination: 'workshop' }
+  await expect(reverseMove.onSubmit(moveToWorkshop)).resolves.toBeUndefined()
+  expect(transferProjectToPersonal).toHaveBeenCalledExactlyOnceWith(
+    'personal-model',
+    true
+  )
+  expect(changeProjectLibrary).toHaveBeenLastCalledWith(
+    'personal-model',
+    'workshop',
+    'personal-revision'
+  )
+  expect(registry.get(homeProjectEntriesFacet)).toContainEqual(
+    expect.objectContaining({
+      remoteProjectId: 'personal-model',
+      libraryIds: ['cloud-library-workshop'],
     })
   )
   organization.value = undefined

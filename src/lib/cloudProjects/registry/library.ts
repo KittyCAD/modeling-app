@@ -33,6 +33,7 @@ import {
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import {
   MOVE_PROJECT_COMMAND,
+  type ProjectOwnershipTransfer,
   canMoveCloudProject,
   createCloudProjectLibraryChangeCommand,
   getCloudProjectMoveDestinations,
@@ -63,6 +64,7 @@ import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   getDefaultCloudProjectLibrarySetting,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
@@ -191,34 +193,48 @@ export default defineFactory({
       id: string,
       libraryId: string | undefined,
       revision: string,
-      transferOrganizationId?: string
+      transfer?: ProjectOwnershipTransfer
     ) => {
       const storage = cloud()
-      if (!transferOrganizationId) {
+      if (!transfer) {
         await storage.changeProjectLibrary(id, libraryId, revision)
         await storage.listProjects().catch(reportRejection)
         return
       }
 
-      if (!libraryId || organization.peek()?.id !== transferOrganizationId)
+      const toPersonal = transfer.scope === 'personal'
+      const organizationId = transfer.organizationId
+      if (!organizationId || organization.peek()?.id !== organizationId)
         return Promise.reject(
           new Error(
-            'Switch to the destination organization before moving this project.'
+            toPersonal
+              ? 'Switch to the owning organization before moving this project.'
+              : 'Switch to the destination organization before moving this project.'
           )
         )
       const accountId = auth.peek()?.user.peek()?.id
-      let transferred: RemoteProject | undefined
+      let transferred = false
+      let remote: RemoteProject | undefined
       try {
-        transferred = await storage.transferProjectToOrganization(id)
-        const sameOrganization =
+        remote = toPersonal
+          ? await storage.transferProjectToPersonal(id, libraryId !== undefined)
+          : await storage.transferProjectToOrganization(id)
+        transferred = true
+        if (toPersonal && !libraryId) return
+        const currentOwner = toPersonal
+          ? remote?.access?.scope === 'personal'
+          : remote?.access?.organization_id === organizationId
+        const sameContext =
           auth.peek()?.user.peek()?.id === accountId &&
-          organization.peek()?.id === transferOrganizationId &&
-          transferred.access?.organization_id === transferOrganizationId
-        await (sameOrganization && transferred.metadata_revision
+          organization.peek()?.id === organizationId
+        await (currentOwner &&
+        sameContext &&
+        libraryId &&
+        remote?.metadata_revision
           ? storage.changeProjectLibrary(
               id,
               libraryId,
-              transferred.metadata_revision
+              remote.metadata_revision
             )
           : Promise.reject(
               new Error(
@@ -227,9 +243,11 @@ export default defineFactory({
             ))
       } catch (cause) {
         if (!transferred) return Promise.reject(cause)
-        const location = transferred.library_id
+        const location = remote?.library_id
           ? 'its current library'
-          : UNASSIGNED_ORG_LIBRARY_TITLE
+          : toPersonal
+            ? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE
+            : UNASSIGNED_ORG_LIBRARY_TITLE
         const detail = cause instanceof Error ? ` ${cause.message}` : ''
         return Promise.reject(
           new Error(

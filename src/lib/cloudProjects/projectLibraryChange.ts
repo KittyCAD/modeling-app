@@ -14,6 +14,11 @@ export const MOVE_PROJECT_COMMAND = 'Move project'
 export const UNASSIGNED_ORG_LIBRARY_ID = 'cloud-org-unassigned'
 export const UNASSIGNED_ORG_LIBRARY_TITLE = 'Unassigned projects'
 
+export type ProjectOwnershipTransfer = {
+  scope: 'personal' | 'organization'
+  organizationId?: string
+}
+
 type MoveDestination = CommandArgumentOption<string> & {
   organizationId?: string
 }
@@ -47,12 +52,9 @@ export function canMoveCloudProject(
 ): project is RemoteProjectSummary & { metadata_revision: string } {
   if (!project.access?.can_edit || !project.metadata_revision) return false
 
-  const personal = project.access.scope === 'personal'
-  if (!project.library_id) return destinations.length > 0
-  return (
-    destinations.some(({ value }) => value === project.library_id) &&
-    (personal || destinations.length > 1)
-  )
+  return project.library_id
+    ? destinations.some(({ value }) => value === project.library_id)
+    : project.access.scope === 'organization' || destinations.length > 0
 }
 
 export function createCloudProjectLibraryChangeCommand({
@@ -66,7 +68,7 @@ export function createCloudProjectLibraryChangeCommand({
     projectId: string,
     libraryId: string | undefined,
     expectedRevision: string,
-    transferOrganizationId?: string
+    transfer?: ProjectOwnershipTransfer
   ) => Promise<void>
 }): Command<
   AnyStateMachine,
@@ -83,13 +85,20 @@ export function createCloudProjectLibraryChangeCommand({
     id === personalCloud.value
       ? personalCloud
       : destinations.find(({ value }) => value === id)
-  const transferOrganization = (
+  const getOwnershipTransfer = (
     project: RemoteProjectSummary | undefined,
     destination: unknown
-  ) =>
-    project?.access?.scope === 'personal'
-      ? findDestination(destination)?.organizationId
-      : undefined
+  ): ProjectOwnershipTransfer | undefined => {
+    const target = findDestination(destination)
+    if (!target || !project?.access) return
+    if (project.access.scope === 'personal' && target.organizationId)
+      return { scope: 'organization', organizationId: target.organizationId }
+    if (project.access.scope === 'organization' && !target.organizationId)
+      return {
+        scope: 'personal',
+        organizationId: project.access.organization_id,
+      }
+  }
 
   return {
     name: MOVE_PROJECT_COMMAND,
@@ -99,13 +108,16 @@ export function createCloudProjectLibraryChangeCommand({
     icon: 'cloud',
     disabled: movable.length === 0,
     needsReview: true,
-    reviewMessage: ({ argumentsToSubmit }) =>
-      transferOrganization(
+    reviewMessage: ({ argumentsToSubmit }) => {
+      const transfer = getOwnershipTransfer(
         findProject(argumentsToSubmit.project),
         argumentsToSubmit.destination
       )
-        ? 'Moving this project will transfer ownership to the destination organization.'
-        : undefined,
+      if (transfer?.scope === 'personal')
+        return 'Moving this project to personal ownership will remove access for the organization.'
+      if (transfer?.scope === 'organization')
+        return 'Moving this project will transfer ownership to the destination organization.'
+    },
     args: {
       project: {
         inputType: 'options',
@@ -132,7 +144,7 @@ export function createCloudProjectLibraryChangeCommand({
           const otherLibraries = destinations.filter(
             ({ value }) => value !== project.library_id
           )
-          return project.library_id && project.access?.scope === 'personal'
+          return project.library_id || project.access?.scope === 'organization'
             ? [personalCloud, ...otherLibraries]
             : otherLibraries
         },
@@ -144,16 +156,13 @@ export function createCloudProjectLibraryChangeCommand({
         return new Error('Select a project and destination library.')
       const { destination } = data
       const libraryId =
-        destination === personalCloud.value &&
-        project.access?.scope === 'personal'
-          ? undefined
-          : destination
+        destination === personalCloud.value ? undefined : destination
       try {
         await changeLibrary(
           project.id,
           libraryId,
           project.metadata_revision,
-          transferOrganization(project, destination)
+          getOwnershipTransfer(project, destination)
         )
       } catch (error) {
         if (error instanceof Error) return error

@@ -1,4 +1,4 @@
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import {
   downloadDeletedCloudEntries,
   isDeletedCloudPath,
@@ -864,6 +864,20 @@ export function createCloudProjectRuntime(
     updateOpenedMembership(id, remote, requestConfig)
     return remote
   }
+  const transferProjectToPersonal = async (
+    id: string,
+    needsRevision: boolean
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    await api.transferRemoteProjectToPersonal(requestConfig, id)
+    if (!needsRevision && !opened.has(id)) return
+    const remote = await api
+      .getRemoteProject(requestConfig, id)
+      .catch(reportRejection)
+    if (remote) updateOpenedMembership(id, remote, requestConfig)
+    return remote
+  }
   const deleteProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = config()
@@ -1218,6 +1232,7 @@ export function createCloudProjectRuntime(
     deleteProject,
     changeProjectLibrary,
     transferProjectToOrganization,
+    transferProjectToPersonal,
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],

@@ -19,6 +19,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   updateRemoteProject: vi.fn(),
   updateRemoteProjectLibrary: vi.fn(),
   transferRemoteProjectToOrganization: vi.fn(),
+  transferRemoteProjectToPersonal: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1295,6 +1296,30 @@ describe.each([
       expect(remote.library_id).toBe('target')
     })
     expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the new revision only when a personal library still needs assigning', async () => {
+    const { fs } = setup()
+    const personal = { ...remote, metadata_revision: 'personal-revision' }
+    vi.mocked(api.getRemoteProject).mockResolvedValue(personal)
+
+    await expect(
+      fs.transferProjectToPersonal('one', false)
+    ).resolves.toBeUndefined()
+    expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+    await expect(fs.transferProjectToPersonal('two', true)).resolves.toBe(
+      personal
+    )
+    expect(api.transferRemoteProjectToPersonal).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      'two'
+    )
+    expect(api.getRemoteProject).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'two'
+    )
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

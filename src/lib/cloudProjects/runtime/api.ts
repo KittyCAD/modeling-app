@@ -273,6 +273,15 @@ export function transferRemoteProjectToOrganization(
   )
 }
 
+export function transferRemoteProjectToPersonal(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<void> {
+  return cloudCall(config, (client) =>
+    projects.delete_project_organization({ client, id: projectId })
+  )
+}
+
 export async function downloadRemoteProjectArchive(
   config: CloudApiConfig,
   projectId: string,
