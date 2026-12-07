@@ -299,6 +299,7 @@ pub struct FrontendState {
     /// initial guesses back into KCL. Drag previews keep this off so only the
     /// explicit drag edit feeds the next solve.
     next_edit_commits_solver_solutions: Option<bool>,
+    pattern_drag_routed: bool,
     sketch_checkpoints: VecDeque<SketchCheckpoint>,
     sketch_checkpoint_id_gen: IncIdGenerator<u64>,
 }
@@ -327,6 +328,7 @@ impl FrontendState {
             next_segment_drag_anchors: None,
             next_constraint_label_edits: None,
             next_edit_commits_solver_solutions: None,
+            pattern_drag_routed: false,
             sketch_checkpoints: VecDeque::new(),
             sketch_checkpoint_id_gen: IncIdGenerator::new(1),
         }
@@ -2829,7 +2831,9 @@ impl FrontendState {
         ctor: PointCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_at_ast = to_ast_point2d(&ctor.position).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_at_ast = self
+            .pattern_drag_point_ast(&ctor.position)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -2975,8 +2979,12 @@ impl FrontendState {
         ctor: LineCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_end_ast = to_ast_point2d(&ctor.end).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_start_ast = self
+            .pattern_drag_point_ast(&ctor.start)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_end_ast = self
+            .pattern_drag_point_ast(&ctor.end)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3028,9 +3036,15 @@ impl FrontendState {
         ctor: ArcCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_end_ast = to_ast_point2d(&ctor.end).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_center_ast = to_ast_point2d(&ctor.center).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_start_ast = self
+            .pattern_drag_point_ast(&ctor.start)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_end_ast = self
+            .pattern_drag_point_ast(&ctor.end)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_center_ast = self
+            .pattern_drag_point_ast(&ctor.center)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3081,8 +3095,12 @@ impl FrontendState {
         ctor: CircleCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_center_ast = to_ast_point2d(&ctor.center).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_start_ast = self
+            .pattern_drag_point_ast(&ctor.start)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_center_ast = self
+            .pattern_drag_point_ast(&ctor.center)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3132,7 +3150,13 @@ impl FrontendState {
         spline: ObjectId,
         ctor: ControlPointSplineCtor,
     ) -> Result<(), KclError> {
-        let points_ast = to_ast_point2d_array(&ctor.points).map_err(|err| KclError::refactor(err.to_string()))?;
+        let points_ast = mirror::mirror_array(
+            ctor.points
+                .iter()
+                .map(|point| self.pattern_drag_point_ast(point))
+                .collect::<anyhow::Result<Vec<_>>>()
+                .map_err(|err| KclError::refactor(err.to_string()))?,
+        );
 
         let sketch_object = self
             .scene_graph

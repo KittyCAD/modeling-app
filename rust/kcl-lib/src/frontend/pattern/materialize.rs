@@ -248,6 +248,9 @@ impl FrontendState {
         sketch: ObjectId,
         segments: &[ExistingSegmentCtor],
     ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
+        if let Some(result) = self.edit_linked_pattern_members(ctx, version, sketch, segments).await? {
+            return Ok(Some(result));
+        }
         let mut targets = AhashIndexSet::default();
         let mut released = AhashIndexSet::default();
         for edit in segments {

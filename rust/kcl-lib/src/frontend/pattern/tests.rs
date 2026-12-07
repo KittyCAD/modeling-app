@@ -1,5 +1,7 @@
 use super::*;
 
+mod drag_tests;
+
 const MIXED: &str = r#"
   original = line(start = [var 0mm, var 0mm], end = [var 3mm, var 0mm])
   curved = arc(start = [var 3mm, var 0mm], end = [var 5mm, var 2mm], center = [var 3mm, var 2mm])
@@ -907,7 +909,7 @@ fn graph_point(graph: &SceneGraph, id: ObjectId) -> [f64; 2] {
 }
 
 #[tokio::test]
-async fn two_group_drag_previews_keep_baseline_ids_until_one_materializing_commit() {
+async fn two_group_drag_previews_and_commit_keep_compact_patterns_and_baseline_ids() {
     let (mut frontend, ctx, sketch) = seeded(
         "line(start = [0mm, 0mm], end = [0mm, 20mm], construction = true)",
         r#"
@@ -1098,7 +1100,12 @@ async fn two_group_drag_previews_keep_baseline_ids_until_one_materializing_commi
                     constraint: Constraint::Pattern(_)
                 }
             ) {
-                assert!(matches!(scene.new_graph.objects[object.id.0].kind, ObjectKind::Nil));
+                assert!(matches!(
+                    scene.new_graph.objects[object.id.0].kind,
+                    ObjectKind::Constraint {
+                        constraint: Constraint::Pattern(_)
+                    }
+                ));
             }
         }
         displayed = scene.new_graph;
@@ -1136,8 +1143,8 @@ async fn two_group_drag_previews_keep_baseline_ids_until_one_materializing_commi
         )
         .await
         .unwrap_or_else(fail_exec);
-    assert!(scene.invalidates_ids);
-    assert!(!source.text.contains(" = pattern("));
+    assert!(!scene.invalidates_ids);
+    assert_eq!(source.text.matches(" = pattern(").count(), 2);
     for (index, name) in names.iter().enumerate() {
         let points = endpoints(&frontend, name);
         let ObjectKind::Segment {

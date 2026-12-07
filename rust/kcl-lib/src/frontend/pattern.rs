@@ -5,6 +5,7 @@ use super::mirror::mirror_call;
 use super::mirror::mirror_point_ids;
 use super::*;
 
+mod drag;
 mod generator;
 mod materialize;
 mod preview;
