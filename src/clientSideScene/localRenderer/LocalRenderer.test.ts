@@ -1,4 +1,5 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
 import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
 import { applyFaceDepthBiasDeferred } from '@src/clientSideScene/localRenderer/faceDepthBias'
 import {
@@ -48,6 +49,13 @@ vi.mock(
       ...actual,
       applyFaceDepthBiasDeferred: vi.fn(actual.applyFaceDepthBiasDeferred),
     }
+  }
+)
+vi.mock(
+  '@src/clientSideScene/localRenderer/faceBatches',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof FaceBatches>()
+    return { ...actual, buildDrawnFaces: vi.fn(actual.buildDrawnFaces) }
   }
 )
 vi.mock('@src/lib/clientErrors', () => ({
@@ -666,6 +674,20 @@ describe('local GLB loading', () => {
     await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
     expect(f.gpu.scene.children).not.toContain(f.state.currentModel)
     expect(reportRejection).toHaveBeenCalledWith(new Error('Depth bias failed'))
+    f.renderer.dispose()
+  })
+
+  it('keeps drawing the faces one by one when merging them fails', async () => {
+    vi.mocked(buildDrawnFaces).mockImplementationOnce(() => {
+      throw new Error('Out of memory')
+    })
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() =>
+      expect(reportRejection).toHaveBeenCalledWith(new Error('Out of memory'))
+    )
+    expect(f.gpu.scene.children).toContain(f.state.currentModel)
+    expect(f.state.drawnFaces).toBeNull()
     f.renderer.dispose()
   })
 

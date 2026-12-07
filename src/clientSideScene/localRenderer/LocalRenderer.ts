@@ -1378,7 +1378,6 @@ export class LocalRenderer {
   private mergeFaces() {
     const { currentModel, drawnModel, gpu } = this
     if (!currentModel || !drawnModel || this.drawnFaces) return
-    gpu?.scene.remove(currentModel)
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
@@ -1388,9 +1387,19 @@ export class LocalRenderer {
         faces.push(object)
       }
     })
-    this.drawnFaces = buildDrawnFaces(faces)
-    for (const object of this.drawnFaces.objects) drawnModel.add(object)
-    freeIndividualFaceResources(this.drawnFaces)
+    let drawnFaces: DrawnFaces
+    try {
+      drawnFaces = buildDrawnFaces(faces)
+    } catch (error) {
+      // Such as running out of memory on a huge model. Nothing changes: the
+      // faces are still drawn one by one, but can't be picked.
+      reportRejection(error)
+      return
+    }
+    gpu?.scene.remove(currentModel)
+    this.drawnFaces = drawnFaces
+    for (const object of drawnFaces.objects) drawnModel.add(object)
+    freeIndividualFaceResources(drawnFaces)
     if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
     this.rebuildSelectionTargets()
     this.invalidateBaseRender()
