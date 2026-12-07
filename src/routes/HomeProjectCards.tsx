@@ -175,6 +175,7 @@ export function ProjectLibraryPreviewRow({
         <MarkdownText
           as="div"
           text={descriptionMarkdown}
+          allowImages={false}
           className="overflow-x-auto break-words text-xs text-2 [&_p+p]:mt-2"
         />
       )}

@@ -208,6 +208,7 @@ export function HomeHeader({
             <MarkdownText
               as="div"
               text={descriptionMarkdown}
+              allowImages={false}
               className="mt-2 overflow-x-auto break-words text-sm text-2 [&_p+p]:mt-2"
             />
           )}

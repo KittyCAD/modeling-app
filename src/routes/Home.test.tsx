@@ -27,7 +27,7 @@ const libraryWithDescription = {
   ...cloudLibrary,
   presentation: describeCloudLibrary(
     {},
-    '**Library notes**\n\n[Team handbook](https://zoo.dev)'
+    '**Library notes**\n\n[Team handbook](https://zoo.dev)\n\n![Diagram <preview>](https://example.invalid/diagram.png)'
   ),
 }
 
@@ -157,6 +157,8 @@ describe('HomeHeader', () => {
     expect(subtitle.nextElementSibling).toContainElement(
       screen.getByRole('strong')
     )
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 
   it('keeps non-directory locations out of the Settings link', () => {
@@ -243,5 +245,7 @@ describe('ProjectLibraryPreviewRow', () => {
     const descriptionLink = screen.getByRole('link', { name: 'Team handbook' })
     expect(descriptionLink).toHaveAttribute('href', 'https://zoo.dev')
     expect(libraryLink).not.toContainElement(descriptionLink)
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 })
