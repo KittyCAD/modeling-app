@@ -172,7 +172,7 @@ pub(crate) mod exec_ast;
 pub mod fn_call;
 #[cfg(test)]
 mod freedom_analysis_tests;
-mod gdt_transforms;
+pub(crate) mod gdt_transforms;
 mod geometry;
 #[cfg(test)]
 mod hide_id_contract_kcl_test_pins;

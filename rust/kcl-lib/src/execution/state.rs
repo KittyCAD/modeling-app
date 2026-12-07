@@ -12,7 +12,6 @@ use kcl_api::ObjectKind;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
 pub use kittycad_modeling_cmds::KclVersion;
-use kittycad_modeling_cmds::ModelingCmd;
 use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
@@ -47,6 +46,7 @@ use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::cad_op::Operation;
+use crate::execution::gdt_transforms::GdtEdgeOwners;
 use crate::execution::gdt_transforms::GdtTransforms;
 use crate::execution::id_generator::IdGenerator;
 #[cfg(test)]
@@ -345,7 +345,7 @@ pub struct ModuleArtifactState {
     /// The solid each extruded sketch edge became part of, for GD&T annotations
     /// on an edge tag saved before extrusion.
     #[serde(skip)]
-    pub(crate) gdt_edge_owners: IndexMap<Uuid, Uuid>,
+    pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
 #[derive(Debug, Clone)]
@@ -1210,34 +1210,8 @@ impl ExecState {
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
-        if let ModelingCmd::SetObjectTransform(transform) = &command.command {
-            self.global.gdt_transforms.apply(transform);
-        }
+        self.global.gdt_transforms.record_command(&command.command);
         self.mod_local.artifacts.unprocessed_commands.push(command);
-    }
-
-    /// The engine moves a GD&T annotation with the object that owns its target.
-    pub(crate) fn add_gdt_annotation_owner(&mut self, annotation_id: Uuid, owner_id: Uuid) {
-        self.global.gdt_transforms.add_annotation(annotation_id, owner_id);
-    }
-
-    /// Records the solid an extruded sketch edge became part of.
-    pub(crate) fn add_gdt_edge_owner(&mut self, edge_id: Uuid, owner_id: Uuid) {
-        self.mod_local.artifacts.gdt_edge_owners.insert(edge_id, owner_id);
-    }
-
-    /// The solid an extruded sketch edge became part of. Edges from the main
-    /// module's earlier runs are in the root state when only new statements run,
-    /// and edges extruded in imported modules are in their cached outcomes.
-    pub(crate) fn gdt_edge_owner(&self, edge_id: Uuid) -> Option<Uuid> {
-        let imported = self.global.module_infos.values().filter_map(|info| match &info.repr {
-            ModuleRepr::Kcl(_, Some(outcome)) => Some(&outcome.artifacts),
-            _ => None,
-        });
-        [&self.mod_local.artifacts, &self.global.root_module_artifacts]
-            .into_iter()
-            .chain(imported)
-            .find_map(|artifacts| artifacts.gdt_edge_owners.get(&edge_id).copied())
     }
 
     pub(super) fn next_module_id(&self) -> ModuleId {

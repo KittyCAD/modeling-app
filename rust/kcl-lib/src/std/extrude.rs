@@ -55,6 +55,7 @@ use crate::execution::SolidCreator;
 use crate::execution::TagEngineInfo;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
+use crate::execution::gdt_transforms;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -1437,11 +1438,7 @@ pub(crate) async fn do_post_extrude<'a>(
         pending_edge_cut_ids: vec![],
     };
 
-    // An edge tag saved before extrusion still describes its sketch, so GD&T
-    // annotations on it find their solid by the edge's ID.
-    for surface in &solid.value {
-        exec_state.add_gdt_edge_owner(surface.get_id(), solid.id);
-    }
+    gdt_transforms::record_extruded_edges(exec_state, &solid);
 
     if matches!(being_extruded, BeingExtruded::SketchSegments) {
         let geometry = Geometry::Solid(solid.clone());

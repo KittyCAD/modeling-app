@@ -26,19 +26,34 @@
 //!   local renderer measures them from the B-rep.
 //! - Copies made by `clone` or by patterns don't follow their transforms.
 //! - Absolute transforms (`set`) are ignored. KCL only sends relative ones.
+//!
+//! This is only needed until the local renderer draws annotations from the
+//! engine's MBD export. To remove it, delete this file and the lines that name
+//! `gdt_transforms`, `GdtTransforms` or `GdtEdgeOwners`, then the `owner`
+//! fields in `std/gdt.rs` the compiler reports as unused.
 
 use indexmap::IndexMap;
 use kcl_api::artifact::ArtifactPlaneInfo;
 use kcl_api::artifact::ArtifactPoint3d;
 use kittycad_modeling_cmds as kcmc;
+use kittycad_modeling_cmds::ModelingCmd;
 use kittycad_modeling_cmds::shared::OriginType;
 use kittycad_modeling_cmds::shared::TransformBy;
 use nalgebra_glm as glm;
 use uuid::Uuid;
 
+use crate::ExecState;
 use crate::execution::Artifact;
 use crate::execution::ArtifactGraph;
 use crate::execution::ArtifactId;
+use crate::execution::Geometry;
+use crate::execution::Solid;
+use crate::execution::TagIdentifier;
+use crate::modules::ModuleRepr;
+use crate::std::Args;
+use crate::std::edge::TagOrUuid;
+use crate::std::edge::UnresolvedEdgeSpecifier;
+use crate::std::fillet::EdgeReference;
 
 // The engine ignores rotation axes this short (Geometry::Constants::COARSE_EPSILON).
 const MIN_AXIS_LENGTH_SQUARED: f64 = 1e-4;
@@ -54,14 +69,128 @@ pub(crate) struct GdtTransforms {
     annotations: IndexMap<Uuid, glm::DMat4>,
 }
 
+// The solid each extruded sketch edge became part of, kept with each module's
+// artifacts.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct GdtEdgeOwners(IndexMap<Uuid, Uuid>);
+
+impl GdtEdgeOwners {
+    pub(crate) fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+}
+
+// The engine moves an annotation with the object that owns its target.
+pub(crate) fn add_annotation_owner(exec_state: &mut ExecState, annotation_id: Uuid, owner_id: Uuid) {
+    exec_state.global.gdt_transforms.owners.insert(annotation_id, owner_id);
+}
+
+// The engine moves an annotation with the solid that owns its face. Uses the
+// lookup that resolved the face: a tag saved before extrusion still has its
+// sketch's info.
+pub(crate) fn follow_face(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier, annotation_id: Uuid) {
+    if let Some(owner) = face_owner(exec_state, args, face) {
+        add_annotation_owner(exec_state, annotation_id, owner);
+    }
+}
+
+// The engine moves a distance's frame plane with its solid only when both ends
+// are on it. With ends on two solids, only the moved end follows, which the
+// B-rep the local renderer measures already shows.
+pub(crate) fn follow_distance(
+    exec_state: &mut ExecState,
+    annotation_id: Uuid,
+    from_owner: Option<Uuid>,
+    to_owner: Option<Uuid>,
+) {
+    if let (Some(from_owner), Some(to_owner)) = (from_owner, to_owner)
+        && from_owner == to_owner
+    {
+        add_annotation_owner(exec_state, annotation_id, from_owner);
+    }
+}
+
+// The solid whose transforms move annotations on this face.
+pub(crate) fn face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIdentifier) -> Option<Uuid> {
+    let info = args.get_tag_engine_info_check_surface(exec_state, face).ok()?;
+    match info.geometry {
+        Geometry::Solid(solid) => Some(solid.id),
+        _ => None,
+    }
+}
+
+// An edge given by ID alone can't be traced to its solid, so annotations on it
+// keep the frame plane they were made with. A tag saved before extrusion still
+// describes its sketch, so its solid is found by the edge's ID.
+pub(crate) fn edge_owner(exec_state: &mut ExecState, args: &Args, edge: &EdgeReference) -> Option<Uuid> {
+    let EdgeReference::Tag(tag) = edge else {
+        return None;
+    };
+    let info = args.get_tag_engine_info(exec_state, tag).ok()?;
+    match info.geometry {
+        Geometry::Solid(solid) => Some(solid.id),
+        Geometry::Sketch(_) => extruded_edge_owner(exec_state, info.id),
+    }
+}
+
+// The solid of the first side face given by tag. Found before the specifier is
+// resolved to face IDs.
+pub(crate) fn specifier_owner(
+    exec_state: &mut ExecState,
+    args: &Args,
+    specifier: &UnresolvedEdgeSpecifier,
+) -> Option<Uuid> {
+    specifier.side_faces.iter().find_map(|face| match face {
+        TagOrUuid::Tag(tag) => face_owner(exec_state, args, tag),
+        TagOrUuid::Uuid(_) => None,
+    })
+}
+
+// An edge tag saved before extrusion still describes its sketch, so
+// annotations on it find their solid by the edge's ID.
+pub(crate) fn record_extruded_edges(exec_state: &mut ExecState, solid: &Solid) {
+    for surface in &solid.value {
+        exec_state
+            .mod_local
+            .artifacts
+            .gdt_edge_owners
+            .0
+            .insert(surface.get_id(), solid.id);
+    }
+}
+
+// The solid an extruded sketch edge became part of. Edges from the main
+// module's earlier runs are in the root state when only new statements run,
+// and edges extruded in imported modules are in their cached outcomes.
+fn extruded_edge_owner(exec_state: &ExecState, edge_id: Uuid) -> Option<Uuid> {
+    let imported = exec_state
+        .global
+        .module_infos
+        .values()
+        .filter_map(|info| match &info.repr {
+            ModuleRepr::Kcl(_, Some(outcome)) => Some(&outcome.artifacts),
+            _ => None,
+        });
+    [
+        &exec_state.mod_local.artifacts,
+        &exec_state.global.root_module_artifacts,
+    ]
+    .into_iter()
+    .chain(imported)
+    .find_map(|artifacts| artifacts.gdt_edge_owners.0.get(&edge_id).copied())
+}
+
 impl GdtTransforms {
-    pub(crate) fn add_annotation(&mut self, annotation_id: Uuid, owner_id: Uuid) {
-        self.owners.insert(annotation_id, owner_id);
+    // Follows the transforms KCL sends to the engine.
+    pub(crate) fn record_command(&mut self, command: &ModelingCmd) {
+        if let ModelingCmd::SetObjectTransform(transform) = command {
+            self.apply(transform);
+        }
     }
 
     // The engine applies a transform's parts in this order, each to the object's
     // transform so far.
-    pub(crate) fn apply(&mut self, command: &kcmc::SetObjectTransform) {
+    fn apply(&mut self, command: &kcmc::SetObjectTransform) {
         for component in &command.transforms {
             if let Some(translate) = &component.translate {
                 let offset = glm::vec3(translate.property.x.0, translate.property.y.0, translate.property.z.0);
