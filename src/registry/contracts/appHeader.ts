@@ -4,7 +4,7 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { contract, Facet } from 'plankton'
 import type { ComponentType, ReactNode } from 'react'
 
-/** Header contributions receive the project opening rendered by their host. */
+/** The project shell passes its project session to header contributions. */
 export type AppHeaderContext =
   | { type: 'home' }
   | {
