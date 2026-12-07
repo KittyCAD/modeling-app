@@ -29,6 +29,7 @@ import {
 } from '@src/registry/contracts/homeProjects'
 import { routerService } from '@src/registry/contracts/router'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import styles from './ZookeeperProjectDrawer.module.css'
 
 export function ZookeeperProjectDrawer({
   paneToggle,
@@ -53,6 +54,7 @@ export function ZookeeperProjectDrawer({
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
+  const paneToggleRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
@@ -181,7 +183,11 @@ export function ZookeeperProjectDrawer({
             leaveDrawer()
           }}
           onFocusCapture={(event) => {
-            if (event.currentTarget.contains(event.target)) setExpanded(true)
+            if (
+              event.currentTarget.contains(event.target) &&
+              !paneToggleRef.current?.contains(event.target)
+            )
+              setExpanded(true)
           }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget))
@@ -189,7 +195,9 @@ export function ZookeeperProjectDrawer({
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div hidden>{paneToggle}</div>
+            <div className={styles.paneToggle} ref={paneToggleRef}>
+              {paneToggle}
+            </div>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}
