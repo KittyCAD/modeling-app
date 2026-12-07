@@ -937,6 +937,7 @@ export function createCloudProjectRuntime(
       const remote = await api.getRemoteProject(
         requestConfig,
         project.id,
+        // zds-performance-exception: network-deadline -- Abort a stalled thumbnail-status request without delaying its start or successful response.
         AbortSignal.timeout(10_000)
       )
       if (requestConfig.accountId !== config().accountId) return false

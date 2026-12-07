@@ -24,6 +24,7 @@ export async function renderProjectThumbnail({
   wasm: Promise<ModuleType>
   signal: AbortSignal
 }): Promise<Uint8Array | undefined> {
+  // zds-performance-exception: network-deadline -- Bound the detached engine session used to render a thumbnail; a completed thumbnail returns immediately.
   const signal = AbortSignal.any([canceled, AbortSignal.timeout(60_000)])
   const project = await getProjectInfo(
     fileOperations,

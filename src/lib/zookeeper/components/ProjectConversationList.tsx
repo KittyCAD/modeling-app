@@ -158,6 +158,7 @@ function ProjectRow({
           {isWorking && (
             <span
               aria-label="In progress"
+              // zds-performance-exception: activity-indicator -- Mark a project with active conversation work; opening the project and showing completed work do not wait for the pulse.
               className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary animate-pulse motion-reduce:animate-none"
             />
           )}

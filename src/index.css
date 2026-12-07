@@ -582,6 +582,7 @@ code,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
+  /* zds-performance-exception: activity-indicator -- Mark an active Zookeeper response while work runs; streamed content and completed results do not wait for this border. */
   animation: zk-activity-border-chase 3s linear infinite;
 }
 

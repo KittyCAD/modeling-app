@@ -515,7 +515,7 @@ const ActionGroup = (props: {
         <span aria-hidden="true" className="ml-auto">
           <CustomIcon
             name="caretDown"
-            className="h-4 w-4 shrink-0 opacity-60 transition-transform group-open/actions:rotate-180"
+            className="h-4 w-4 shrink-0 opacity-60 transition-transform duration-100 group-open/actions:rotate-180"
           />
         </span>
       </summary>

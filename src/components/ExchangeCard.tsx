@@ -617,6 +617,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                   )}
                   <span
                     aria-hidden="true"
+                    // zds-performance-exception: activity-indicator -- Indicate an active Zookeeper response while content streams; received content and completion are displayed immediately.
                     className="mt-2 block h-1 w-full animate-shimmer rounded-full bg-chalkboard-40 dark:bg-chalkboard-30"
                   />
                 </>
