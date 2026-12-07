@@ -140,8 +140,9 @@ function ProjectRow({
           onMouseEnter={(event) => {
             if (pendingQuestion)
               onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
-            else onThumbnailEnter()
+            else if (hasConversations) onThumbnailEnter()
           }}
+          onFocus={hasConversations ? onThumbnailEnter : undefined}
           onMouseLeave={() => {
             if (pendingQuestion) onQuestionLeave()
           }}

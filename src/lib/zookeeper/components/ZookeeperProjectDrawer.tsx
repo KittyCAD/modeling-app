@@ -57,7 +57,6 @@ export function ZookeeperProjectDrawer({
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
-  const paneToggleRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
@@ -198,22 +197,13 @@ export function ZookeeperProjectDrawer({
             railHovered.current = false
             leaveDrawer()
           }}
-          onFocusCapture={(event) => {
-            if (
-              event.currentTarget.contains(event.target) &&
-              !paneToggleRef.current?.contains(event.target)
-            )
-              setExpanded(true)
-          }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget))
               leaveDrawer()
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div className={styles.paneToggle} ref={paneToggleRef}>
-              {paneToggle}
-            </div>
+            <div className={styles.paneToggle}>{paneToggle}</div>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}

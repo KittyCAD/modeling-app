@@ -44,14 +44,24 @@ const entry: HomeProjectEntry = {
   thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
 }
 
+const historyProject: HomeProjectEntry = {
+  ...entry,
+  id: 'history',
+  name: 'History',
+  title: 'History',
+  localProjectPath: '/projects/history',
+}
+
 it.each([
   { libraryEntries: [entry], state: 'after the library lists it' },
   { libraryEntries: [], state: 'before the library lists it' },
 ])(
-  'toggles Zookeeper from a new project $state',
+  'toggles Zookeeper without expanding the drawer $state',
   async ({ libraryEntries }) => {
     registry.required.mockReturnValue({})
-    registry.observe.mockReturnValue(signal(libraryEntries))
+    registry.observe.mockReturnValue(
+      signal([historyProject, ...libraryEntries])
+    )
     const open = signal(false)
     const setPaneOpen = vi.fn((nextOpen: boolean) => {
       open.value = nextOpen
@@ -59,7 +69,20 @@ it.each([
     const selectConversation = vi.fn()
     const home: ZookeeperHomeService = {
       watchProject: vi.fn(),
-      conversationsFor: () => [],
+      conversationsFor: (project) =>
+        project.id === historyProject.id
+          ? [
+              {
+                id: 'previous-chat',
+                label: 'Previous chat',
+                status: 'complete',
+                summaryLoading: false,
+                preparing: false,
+                queuedPromptCount: 0,
+                updatedAt: 1,
+              },
+            ]
+          : [],
       isPreviewLoading: () => false,
       cancelConversation: vi.fn(),
       runConversationAction: vi.fn(),
@@ -85,11 +108,19 @@ it.each([
     expect(within(thumbnail).getByText('New chat')).toBeVisible()
     expect(within(thumbnail).queryByRole('img')).not.toBeInTheDocument()
 
+    const historyAction = () =>
+      screen.queryByRole('button', { name: 'New chat in History' })
+    fireEvent.mouseEnter(thumbnail)
+    expect(historyAction()).not.toBeInTheDocument()
+    fireEvent.focus(thumbnail)
+    expect(historyAction()).not.toBeInTheDocument()
+
     fireEvent.click(thumbnail)
     expect(open.value).toBe(true)
     await waitFor(() =>
       expect(thumbnail).toHaveAttribute('aria-pressed', 'true')
     )
+    expect(historyAction()).not.toBeInTheDocument()
 
     fireEvent.click(thumbnail)
     expect(open.value).toBe(false)
@@ -97,5 +128,8 @@ it.each([
       expect(thumbnail).toHaveAttribute('aria-pressed', 'false')
     )
     expect(selectConversation).not.toHaveBeenCalled()
+
+    fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
+    expect(historyAction()).toBeVisible()
   }
 )
