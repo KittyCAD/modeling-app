@@ -172,12 +172,14 @@ function renderProjectCard({
   projectActions = createProjectActions(),
   projectStatus,
   showCloudSyncUi,
+  showSourceStatusBadges,
 }: {
   density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
   showCloudSyncUi?: boolean
+  showSourceStatusBadges?: boolean
 } = {}) {
   render(
     <BrowserRouter>
@@ -189,6 +191,7 @@ function renderProjectCard({
         fileOperations={fileOperations}
         projectStatus={projectStatus}
         showCloudSyncUi={showCloudSyncUi}
+        showSourceStatusBadges={showSourceStatusBadges}
       />
     </BrowserRouter>
   )
@@ -707,6 +710,18 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
       'Cloud-only'
+    )
+  })
+
+  test('shows read-only access on compact cloud cards with source badges hidden', () => {
+    renderProjectCard({
+      density: 'compact',
+      project: { ...cardProject('cloud'), readWriteAccess: false },
+      showSourceStatusBadges: false,
+    })
+
+    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
+      'Read-only'
     )
   })
 

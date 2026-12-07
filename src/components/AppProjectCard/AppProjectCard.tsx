@@ -268,9 +268,11 @@ function AppProjectCard({
       ? getFileRoute(project.defaultFile)
       : ''
   const statusBadgeLabel =
-    !showCloudSyncUi || !showSourceStatusBadges
-      ? undefined
-      : homeProjectStatusBadgeLabels[project.status]
+    project.source === 'remote' && !project.readWriteAccess
+      ? 'Read-only'
+      : showCloudSyncUi && showSourceStatusBadges
+        ? homeProjectStatusBadgeLabels[project.status]
+        : undefined
 
   const badges = (statusBadgeLabel ||
     hasCloudConflict ||
