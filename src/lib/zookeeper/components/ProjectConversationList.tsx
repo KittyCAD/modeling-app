@@ -11,8 +11,6 @@ import { ConversationStatusMark } from '@src/lib/zookeeper/components/Conversati
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useLayoutEffect, useRef, useState } from 'react'
-
-const newChatColors = 'bg-ml-green text-black hover:bg-ml-green/90'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
 export interface RailConversation extends ProjectConversationSummary {
@@ -126,7 +124,7 @@ function ProjectRow({
           type="button"
           aria-label={newChatLabel}
           onClick={() => onNewConversation(row)}
-          className={`col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 px-1.5 py-0 text-[11px] font-medium leading-4 focus-visible:outline focus-visible:outline-primary ${newChatColors}`}
+          className="col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
         >
           New chat
         </button>
@@ -147,7 +145,7 @@ function ProjectRow({
             if (pendingQuestion) onQuestionLeave()
           }}
           onClick={() => onOpenProject(row)}
-          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${hasConversations ? 'bg-3' : newChatColors}`}
+          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${hasConversations ? 'bg-3' : 'bg-ml-green text-black hover:bg-ml-green/90'}`}
         >
           {!hasConversations ? (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs font-medium">
