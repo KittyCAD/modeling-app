@@ -1,6 +1,7 @@
 import { ChatBubble } from '@src/components/ExchangeCard'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import {
   useCallback,
   useEffect,
@@ -213,20 +214,15 @@ export function ConversationQuestionPreview({
             <textarea
               ref={replyInput}
               aria-label="Reply to Zookeeper"
+              enterKeyHint="send"
               readOnly={sending}
               value={reply}
               onChange={(event) => setReply(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.metaKey &&
-                  !event.ctrlKey
-                ) {
-                  event.preventDefault()
-                  void sendReply(reply)
-                }
-              }}
+              onKeyDown={(event) =>
+                submitPromptOnEnter(event, () =>
+                  event.currentTarget.form?.requestSubmit()
+                )
+              }
               className="min-w-0 flex-1 resize-none overflow-auto border-none bg-transparent text-sm leading-5 outline-none"
               rows={2}
               placeholder={pendingQuestion ? 'Other' : 'Message Zookeeper'}

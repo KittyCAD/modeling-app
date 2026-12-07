@@ -20,6 +20,7 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -631,6 +632,7 @@ export const ZookeeperConversationInput = (
         <textarea
           {...noAutofillInputProps}
           data-testid="ml-ephant-conversation-input"
+          enterKeyHint="send"
           onChange={(e) => setValue(e.target.value)}
           value={value}
           ref={refDiv}
@@ -641,14 +643,7 @@ export const ZookeeperConversationInput = (
                 ? ''
                 : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
           }
-          onKeyDown={(e) => {
-            const isOnlyEnter =
-              e.key === 'Enter' && !(e.shiftKey || e.metaKey || e.ctrlKey)
-            if (isOnlyEnter) {
-              e.preventDefault()
-              onClick()
-            }
-          }}
+          onKeyDown={(event) => submitPromptOnEnter(event, onClick)}
           onPaste={handlePaste}
           className="bg-transparent outline-none w-full text-sm overflow-auto"
           style={{ height: '3lh' }}
