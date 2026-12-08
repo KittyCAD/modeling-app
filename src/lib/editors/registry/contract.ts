@@ -6,6 +6,7 @@ import type {
   Transaction,
   TransactionSpec,
 } from '@codemirror/state'
+import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { EditorView } from '@codemirror/view'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
@@ -52,6 +53,7 @@ export interface Editor {
   readonly signal: AbortSignal
   dispatch: (...specs: TransactionSpec[]) => void
   subscribe: (listener: (update: EditorUpdate) => void) => () => void
+  readonly projectHistory?: Pick<ProjectHistory, 'run'>
   undo: () => boolean
   redo: () => boolean
 }
