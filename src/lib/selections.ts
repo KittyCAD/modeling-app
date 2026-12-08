@@ -2474,15 +2474,21 @@ export function updateExtraSegments(
   }
 }
 
+function canApplySceneSelection(manager: ConnectionManager): boolean {
+  // A geometry-only scene can apply selection in the local renderer, including
+  // after the modeling socket has been intentionally released.
+  return (
+    manager.geometryOnly || manager.connection?.pingIntervalId !== undefined
+  )
+}
+
 function addEngineEntitySelectionCmds(
   selections: SelectionToEngine[],
   systemDeps: {
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!canApplySceneSelection(systemDeps.engineCommandManager)) {
     return []
   }
   return [
@@ -2503,9 +2509,7 @@ function resetAndSetEngineEntitySelectionCmds(
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!canApplySceneSelection(systemDeps.engineCommandManager)) {
     return []
   }
   return [
@@ -2533,9 +2537,7 @@ function setEngineEntitySelectionV2(
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!canApplySceneSelection(systemDeps.engineCommandManager)) {
     return []
   }
   return [
@@ -3052,14 +3054,14 @@ export function codeToIdSelections(
 
 export async function sendQueryEntityTypeWithPoint(
   e: React.MouseEvent<HTMLDivElement, MouseEvent>,
-  videoRef: HTMLVideoElement,
+  pickSurface: Pick<HTMLElement, 'getBoundingClientRect'>,
   systemDeps: {
     engineCommandManager: ConnectionManager
   }
 ) {
   return sendQueryEntityTypeWithPointFromSceneClick(
     e,
-    videoRef,
+    pickSurface,
     systemDeps.engineCommandManager
   )
 }

@@ -612,6 +612,7 @@ describe('local GLB loading', () => {
           presentation: 'compact',
           tessellation: { mode: 'visual' },
           extras: ['geometry_uuids', 'sketches', 'regions'],
+          studio_viewport: true,
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
@@ -630,6 +631,25 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('keeps the newer model when an overlapping visibility refresh settles first', async () => {
+    const f = fixture()
+    const oldExport = Promise.withResolvers<ReturnType<typeof triangleGlb>[]>()
+    f.manager.rustContext.export.mockReturnValueOnce(oldExport.promise)
+    try {
+      const oldLoad = f.renderer.refreshVisibleObjects()
+      await f.renderer.refreshVisibleObjects()
+      const model = f.state.currentModel
+      expect(model).not.toBeNull()
+
+      oldExport.resolve([triangleGlb()])
+      await oldLoad
+      expect(f.state.currentModel).toBe(model)
+      expect(f.onModelLoadSettled).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
 
   it('reports the new model only after camera framing finishes', async () => {
     const f = fixture()

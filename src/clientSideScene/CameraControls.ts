@@ -111,6 +111,8 @@ interface LocalCameraScene {
   getFitBounds(): Box3 | undefined
   /** What center view on selection centers on. */
   getSelectionBounds(): Box3 | undefined
+  getFaceCenter?(faceId: string): Vector3 | undefined
+  getSketchFrame?(faceId: string): unknown
 }
 
 class CameraFrame {
@@ -151,6 +153,7 @@ export class CameraControls {
     this._syncDirection = value
   }
   localCameraMode = false
+  private engineSketchModeEnabled = false
   private pendingSketchCamera: { faceId?: string } | undefined
   camera: PerspectiveCamera | OrthographicCamera
   target: Vector3
@@ -1639,8 +1642,18 @@ export class CameraControls {
     if (!request) return
     if (signal?.aborted) return Promise.reject(signal.reason)
 
-    let faceCenter: Vector3 | undefined
-    if (request.faceId) {
+    let faceCenter = request.faceId
+      ? this.getLocalScene()?.getFaceCenter?.(request.faceId)
+      : undefined
+    if (faceCenter) {
+      const normal = new Vector3(0, 0, 1).applyQuaternion(
+        sketch.getWorldQuaternion(new Quaternion())
+      )
+      const offset = faceCenter
+        .clone()
+        .sub(sketch.getWorldPosition(new Vector3()))
+      faceCenter.addScaledVector(normal, -normal.dot(offset))
+    } else if (request.faceId) {
       const response = await this.engineCommandManager.sendSceneCommand({
         type: 'modeling_cmd_req',
         cmd_id: uuidv4(),
@@ -1727,12 +1740,30 @@ export class CameraControls {
     })
   }
 
-  disableSketchMode() {
-    return sendCameraCommand(this.engineCommandManager, {
+  async enableEngineSketchMode(entityId: string) {
+    if (this.getLocalScene()?.getSketchFrame?.(entityId)) return
+    await sendCameraCommand(this.engineCommandManager, {
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: {
+        type: 'enable_sketch_mode',
+        adjust_camera: false,
+        animated: false,
+        ortho: true,
+        entity_id: entityId,
+      },
+    })
+    this.engineSketchModeEnabled = true
+  }
+
+  async disableSketchMode() {
+    if (this.localCameraMode && !this.engineSketchModeEnabled) return
+    await sendCameraCommand(this.engineCommandManager, {
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'sketch_mode_disable' },
     })
+    this.engineSketchModeEnabled = false
   }
 
   snapToPerspectiveBeforeHandingBackControlToEngine = async () => {
@@ -2169,21 +2200,11 @@ export async function enterSketchModeAndSyncCamera(
   cameraControls?: CameraControls,
   onFace = false
 ) {
-  if (engineCommandManager.geometryOnly) {
+  if (cameraControls?.localCameraMode || engineCommandManager.geometryOnly) {
     if (!cameraControls)
       return Promise.reject(new Error('Missing local sketch camera'))
     cameraControls.requestSketchCameraTransition(onFace ? entityId : undefined)
-    await sendCameraCommand(engineCommandManager, {
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd: {
-        type: 'enable_sketch_mode',
-        adjust_camera: false,
-        animated: false,
-        ortho: true,
-        entity_id: entityId,
-      },
-    })
+    if (onFace) await cameraControls.enableEngineSketchMode(entityId)
     return
   }
   const requests: ModelingCmdReq[] = [
