@@ -8,7 +8,7 @@ import {
 import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
 import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
-import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
+import { Link } from 'react-router-dom'
 import {
   InstallPluginFromFile,
   type PluginProjectFiles,
@@ -108,6 +108,7 @@ export function InstalledPlugins({
       {manager.entries.value.map((entry) => {
         const installation = entry.installation
         const review = entry.review.value
+        const page = installation.enabled ? entry.settingsPage.value : undefined
         return (
           <article
             key={installation.id}
@@ -261,7 +262,14 @@ export function InstalledPlugins({
                   )}
                 </div>
               </div>
-              <PluginSettings entry={entry} manager={manager} busy={busy} />
+              {page && (
+                <Link
+                  className={`${pluginButton} self-start`}
+                  to={`?tab=user#${encodeURIComponent(page.id)}`}
+                >
+                  Open settings
+                </Link>
+              )}
               {entry.status.value === 'Running' &&
                 !entry.settingsPage.value && (
                   <p className="border-t b-4 pt-3 text-xs leading-5 text-2">

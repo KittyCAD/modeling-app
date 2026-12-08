@@ -12,6 +12,9 @@ export interface SettingsPage {
   fields: Readonly<Record<string, SettingDefinition>>
 }
 
+export const settingsPageFieldId = (pageId: string, field: string) =>
+  `${pageId}.${field}`
+
 /** Live schemas follow contribution lifetimes; stored user values can outlive their pages. */
 export const settingsPagesFacet = new Facet<
   SettingsPage,

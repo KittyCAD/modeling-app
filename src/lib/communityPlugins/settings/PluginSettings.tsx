@@ -14,8 +14,9 @@ import {
   pluginQuietButton,
 } from '@src/lib/communityPlugins/presentation'
 import { reportRejection } from '@src/lib/trap'
+import { SettingsSection } from '@src/components/Settings/SettingsSection'
+import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'
 
-/** The existing Plugins panel hosts these controls until the settings page editor consumes the same metadata. */
 export function PluginSettings({
   entry,
   manager,
@@ -31,18 +32,20 @@ export function PluginSettings({
   if (!page || !entry.installation.enabled) return null
   const values = entry.settingsValues.value
   return (
-    <fieldset
-      className="mt-1 flex min-w-0 flex-col gap-4 border-t b-4 pt-4"
+    <section
+      id={page.id}
+      className="mt-4 flex min-w-0 flex-col gap-3"
       aria-label={`${page.title} settings`}
     >
-      <legend className="pr-2 text-sm font-semibold">User settings</legend>
+      <h3 className="text-lg font-semibold">{page.title}</h3>
       {Object.entries(page.fields).map(([key, field]) => {
         const value = settingValue(field, key, values)
         const overridden = Object.hasOwn(values, key)
         return (
           <SettingField
             key={`${page.id}.${key}:${JSON.stringify(field)}:${JSON.stringify(value)}`}
-            id={`${formId}-${page.id}.${key}`}
+            id={`${formId}-${key}`}
+            sectionId={settingsPageFieldId(page.id, key)}
             field={field}
             value={value}
             overridden={overridden}
@@ -69,12 +72,13 @@ export function PluginSettings({
       >
         Reset plugin settings
       </button>
-    </fieldset>
+    </section>
   )
 }
 
 function SettingField({
   id,
+  sectionId,
   field,
   value,
   overridden,
@@ -84,6 +88,7 @@ function SettingField({
   reset,
 }: {
   id: string
+  sectionId: string
   field: SettingDefinition
   value: SettingValue
   overridden: boolean
@@ -110,71 +115,81 @@ function SettingField({
     setError(await save(parsed))
   }
   return (
-    <form
-      className="flex flex-col gap-2"
-      aria-label={`${field.title} setting`}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void commit().catch(reportRejection)
-      }}
+    <SettingsSection
+      id={sectionId}
+      title={field.title}
+      description={field.description}
     >
-      <label htmlFor={id} className="text-sm font-medium">
-        {field.title}
-      </label>
-      {field.description && (
-        <p id={`${id}.description`} className="text-2 text-sm">
-          {field.description}
-        </p>
-      )}
-      {field.type === 'boolean' ? (
-        <input
-          id={id}
-          type="checkbox"
-          checked={draft === true}
-          disabled={busy}
-          aria-describedby={field.description ? `${id}.description` : undefined}
-          onChange={(event) => setDraft(event.target.checked)}
-        />
-      ) : (
-        <input
-          id={id}
-          type={field.type === 'number' ? 'number' : 'text'}
-          step={field.type === 'number' ? 'any' : undefined}
-          min={field.type === 'number' ? field.min : undefined}
-          max={field.type === 'number' ? field.max : undefined}
-          maxLength={
-            field.type === 'string' ? (field.maxLength ?? 4000) : undefined
-          }
-          value={typeof draft === 'string' ? draft : ''}
-          disabled={busy}
-          aria-describedby={field.description ? `${id}.description` : undefined}
-          className="min-h-9 w-full rounded-md border b-4 bg-default px-3 py-2 text-sm text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      )}
-      {incompatible && (
-        <p role="status">
-          The saved value is incompatible with this definition. The default is
-          shown; the saved value is retained until reset or replaced.
-        </p>
-      )}
-      {error && <p role="alert">{error.message}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button className={pluginButton} type="submit" disabled={busy}>
-          Save {field.title}
-        </button>
-        <button
-          className={pluginQuietButton}
-          type="button"
-          disabled={busy || !overridden}
-          onClick={() => {
-            void reset().then(setError).catch(reportRejection)
-          }}
-        >
-          Reset {field.title}
-        </button>
-      </div>
-    </form>
+      <form
+        className="flex flex-col gap-2"
+        aria-label={`${field.title} setting`}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void commit().catch(reportRejection)
+        }}
+      >
+        <label htmlFor={id} className="sr-only">
+          {field.title}
+        </label>
+        {field.description && (
+          <span id={`${id}.description`} className="sr-only">
+            {field.description}
+          </span>
+        )}
+        {field.type === 'boolean' ? (
+          <input
+            id={id}
+            type="checkbox"
+            checked={draft === true}
+            disabled={busy}
+            aria-describedby={
+              field.description ? `${id}.description` : undefined
+            }
+            onChange={(event) => setDraft(event.target.checked)}
+          />
+        ) : (
+          <input
+            id={id}
+            type={field.type === 'number' ? 'number' : 'text'}
+            step={field.type === 'number' ? 'any' : undefined}
+            min={field.type === 'number' ? field.min : undefined}
+            max={field.type === 'number' ? field.max : undefined}
+            maxLength={
+              field.type === 'string' ? (field.maxLength ?? 4000) : undefined
+            }
+            value={typeof draft === 'string' ? draft : ''}
+            disabled={busy}
+            aria-describedby={
+              field.description ? `${id}.description` : undefined
+            }
+            className="min-h-9 w-full rounded-md border b-4 bg-default px-3 py-2 text-sm text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        )}
+        {incompatible && (
+          <p role="status">
+            The saved value is incompatible with this definition. The default is
+            shown; the saved value is retained until reset or replaced.
+          </p>
+        )}
+        {error && <p role="alert">{error.message}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button className={pluginButton} type="submit" disabled={busy}>
+            Save {field.title}
+          </button>
+          <button
+            className={pluginQuietButton}
+            type="button"
+            disabled={busy || !overridden}
+            onClick={() => {
+              void reset().then(setError).catch(reportRejection)
+            }}
+          >
+            Reset {field.title}
+          </button>
+        </div>
+      </form>
+    </SettingsSection>
   )
 }

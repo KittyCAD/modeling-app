@@ -6,7 +6,7 @@ import { Registry } from 'plankton'
 import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
 import { createCommunityPluginsExtension } from '@src/lib/communityPlugins/registry'
 import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
-import { InstalledPluginsSection } from '@src/lib/communityPlugins/InstalledPlugins'
+import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
 import {
   pluginStorageFixture,
   helloPlugin,
@@ -137,7 +137,13 @@ describe('community plugin settings', () => {
   it('renders a host-owned greeting editor with explicit save and reset', async () => {
     const h = await open()
     const id = await install(h)
-    render(<InstalledPluginsSection registry={h.registry} />)
+    render(
+      <PluginSettings
+        entry={h.manager.entries.value[0]}
+        manager={h.manager}
+        busy={false}
+      />
+    )
     expect(screen.getByLabelText('Greeting')).toHaveValue(
       'Hello from a local plugin!'
     )
@@ -245,7 +251,13 @@ describe('community plugin settings', () => {
       "fields: { enabled: { type: 'boolean', title: 'Enabled flag', default: true }, count: { type: 'number', title: 'Count', default: 2, min: 0, max: 5 },"
     )
     await install(h, source)
-    render(<InstalledPluginsSection registry={h.registry} />)
+    render(
+      <PluginSettings
+        entry={h.manager.entries.value[0]}
+        manager={h.manager}
+        busy={false}
+      />
+    )
     fireEvent.click(screen.getByLabelText('Enabled flag'))
     fireEvent.click(screen.getByRole('button', { name: 'Save Enabled flag' }))
     await vi.waitFor(() =>

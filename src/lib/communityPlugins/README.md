@@ -10,8 +10,9 @@ files in an open cloud project. ZDS saves and enables the reviewed
 contents. Later edits to the file take effect when you install a new snapshot.
 
 Run **Hello plugin: Say hello** from the command palette. To change the message,
-edit **Greeting** in the installed plugin's settings and choose **Save Greeting**.
-Settings also lets you disable a plugin, revoke its grants, or uninstall it.
+choose **Open settings** on the installed plugin's card or search Settings for
+**Greeting**. Edit the field under **User > Community plugins** and choose
+**Save Greeting**. The Plugins tab manages activation, grants, and uninstall.
 
 ## Source and SDK
 
@@ -82,10 +83,9 @@ through host controls. Guest writes and change subscriptions are not implemented
 `settingsPagesFacet` describes live pages with stable page/field IDs, a title, and
 explicit extension or community-installation ownership. Community adapters assign
 ownership from the host installation identity; plugins cannot choose a namespace
-or core page owner. These descriptors can feed the redesigned settings editor
-without tying page identity to storage categories. This slice displays fields in
-the existing Plugins panel; it does not implement the sidebar/page migration or
-new settings URL routes.
+or core page owner. User Settings uses these descriptors for sections, sidebar
+links, and search results. Page and field links resolve by ID even if the
+plugin or field is renamed.
 
 Page definitions follow the published Plankton graph, independently of the native
 settings actor's startup definitions. Successful hot reload replaces the schema
