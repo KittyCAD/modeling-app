@@ -82,7 +82,7 @@ import {
   ProjectCardList,
   type ProjectLibraryDragController,
   type ProjectLibraryDropTargetProps,
-  ProjectLibraryHomeContextMenuSlot,
+  ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
 import {
@@ -345,7 +345,7 @@ const Home = () => {
     const libraryType = projectLibraryTypes.get(library.type)
     return {
       ...library,
-      icon: libraryType?.icon ?? library.icon,
+      icon: library.icon ?? libraryType?.icon,
       presentation:
         libraryType?.describeLibrary?.(library) ?? library.presentation,
     }
@@ -777,17 +777,13 @@ const Home = () => {
           library={selectedProjectLibrary}
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          libraryContextMenu={
-            selectedProjectLibrary
-              ? (menuTargetElement) => (
-                  <ProjectLibraryHomeContextMenuSlot
-                    library={selectedProjectLibrary}
-                    projects={scopedHomeProjectEntries}
-                    projectLibraryTypes={projectLibraryTypes}
-                    menuTargetElement={menuTargetElement}
-                  />
-                )
-              : undefined
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
           }
           setQuery={setQuery}
           sort={sort}
@@ -816,8 +812,6 @@ const Home = () => {
               projectStatuses={projectStatuses}
               projectActions={homeProjectActions}
               fileOperations={app.fileOperations}
-              showCloudSyncUi
-              showSourceStatusBadges={false}
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryEmptyTestId="project-library-empty"
             />
@@ -833,7 +827,6 @@ const Home = () => {
               projectStatuses={projectStatuses}
               projectActions={homeProjectActions}
               fileOperations={app.fileOperations}
-              showCloudSyncUi
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
@@ -891,7 +884,6 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
@@ -912,7 +904,6 @@ function ProjectLibraryOverview({
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
@@ -951,7 +942,6 @@ function ProjectLibraryOverview({
       projectStatuses={projectStatuses}
       projectActions={projectActions}
       fileOperations={fileOperations}
-      showCloudSyncUi={showCloudSyncUi}
       onDuplicateToLibrary={onDuplicateToLibrary}
       projectLibraryDrag={projectLibraryDrag}
       projectLibraryTypes={projectLibraryTypes}
@@ -1039,9 +1029,7 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  showSourceStatusBadges?: boolean
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
@@ -1054,9 +1042,7 @@ function ProjectGrid({
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
   onDuplicateToLibrary,
-  showSourceStatusBadges = true,
   projectLibraryEmptyTestId,
   ...rest
 }: ProjectGridProps) {
@@ -1079,9 +1065,7 @@ function ProjectGrid({
               projectStatuses={projectStatuses}
               projectActions={projectActions}
               fileOperations={fileOperations}
-              showCloudSyncUi={showCloudSyncUi}
               onDuplicateToLibrary={onDuplicateToLibrary}
-              showSourceStatusBadges={showSourceStatusBadges}
             />
           ) : (
             <p

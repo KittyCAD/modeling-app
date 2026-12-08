@@ -141,6 +141,35 @@ describe('ZookeeperConversation', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  test('submits the chat prompt with Enter after text composition finishes', () => {
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{ exchanges: [] }}
+        contexts={[]}
+        onProcess={onProcess}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+
+    const prompt = screen.getByTestId('ml-ephant-conversation-input')
+    fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+    fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
+    expect(onProcess).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
+  })
+
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
     const latest: Conversation['exchanges'][number] = {
       request: { type: 'user', content: 'Latest question' },
@@ -155,7 +184,6 @@ describe('ZookeeperConversation', () => {
       contexts: [],
       onProcess: vi.fn(),
       onCancel: vi.fn(),
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       needsReconnect: false,
       hasPromptCompleted: true,
@@ -265,7 +293,6 @@ describe('ZookeeperConversation', () => {
         olderMessagesError="Loading older messages timed out. Please reconnect."
         onProcess={vi.fn()}
         onCancel={vi.fn()}
-        onClickClearChat={vi.fn()}
         onReconnect={onReconnect}
         needsReconnect={false}
         hasPromptCompleted
@@ -311,7 +338,6 @@ describe('ZookeeperConversation', () => {
           }
           onProcess={vi.fn()}
           onCancel={vi.fn()}
-          onClickClearChat={vi.fn()}
           onReconnect={connect}
           needsReconnect={context.abruptlyClosed}
           hasPromptCompleted={!context.awaitingResponse}
@@ -513,7 +539,6 @@ describe('ZookeeperConversation', () => {
           contexts={[]}
           onProcess={vi.fn()}
           onCancel={vi.fn()}
-          onClickClearChat={vi.fn()}
           onReconnect={vi.fn()}
           needsReconnect={snapshot.context.abruptlyClosed}
           disabled={snapshot.context.abruptlyClosed || interrupted}
@@ -611,7 +636,6 @@ describe('ZookeeperConversation', () => {
 
   test('shows recovery actions after conversation loading gives up', () => {
     const onReconnect = vi.fn()
-    const onClickClearChat = vi.fn()
     const recoveryProps = {
       isLoading: true,
       connectionError:
@@ -619,7 +643,6 @@ describe('ZookeeperConversation', () => {
       connectionFailed: true,
       canClearChat: true,
       onProcess: () => {},
-      onClickClearChat,
       onReconnect,
       onCancel: () => {},
       needsReconnect: true,
@@ -636,35 +659,20 @@ describe('ZookeeperConversation', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       "Zookeeper couldn't load this conversation after 3 attempts."
     )
-    expect(screen.getByRole('alert')).toHaveTextContent('a last resort')
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Previous conversation data will no longer be visible in this pane.'
-    )
     expect(screen.queryByTestId('loading')).not.toBeInTheDocument()
 
     const reconnectButton = screen.getByRole('button', { name: 'Reconnect' })
-    const clearChatButton = screen.getByRole('button', { name: 'Clear chat' })
-
-    expect(clearChatButton).toHaveClass('!bg-chalkboard-10')
     expect(
-      clearChatButton.querySelector('svg[aria-label="trash"]')?.parentElement
-    ).toHaveClass(
-      'bg-chalkboard-20',
-      'dark:bg-chalkboard-80',
-      '!bg-transparent',
-      'ml-1'
-    )
+      screen.queryByRole('button', { name: 'Clear chat' })
+    ).not.toBeInTheDocument()
 
     fireEvent.click(reconnectButton)
-    fireEvent.click(clearChatButton)
 
     expect(onReconnect).toHaveBeenCalledTimes(1)
-    expect(onClickClearChat).toHaveBeenCalledTimes(1)
 
     rerender(<ZookeeperConversation {...recoveryProps} isClearingChat={true} />)
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Clearing...' })).toBeDisabled()
 
     rerender(
       <ZookeeperConversation
@@ -708,7 +716,6 @@ describe('ZookeeperConversation', () => {
       interruptedTurnAwaitingResume: true,
       onResumeInterruptedTurn,
       onProcess: () => {},
-      onClickClearChat: () => {},
       onReconnect: () => {},
       onCancel: () => {},
       needsReconnect: false,
@@ -765,7 +772,6 @@ describe('ZookeeperConversation', () => {
         connectionFailed={true}
         canClearChat={true}
         onProcess={() => {}}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
         onOpenBilling={onOpenBilling}
@@ -841,7 +847,6 @@ describe('ZookeeperConversation', () => {
         accessDeniedCode={code}
         connectionFailed={true}
         onProcess={() => {}}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={true}
@@ -866,7 +871,6 @@ describe('ZookeeperConversation', () => {
         conversation={undefined}
         loadingMessage="Connecting to Zookeeper (attempt 2 of 3)..."
         onProcess={() => {}}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -917,7 +921,6 @@ describe('ZookeeperConversation', () => {
           isLoading={false}
           conversation={conversation}
           onProcess={handleProcess}
-          onClickClearChat={() => {}}
           onReconnect={() => {}}
           onCancel={() => {}}
           needsReconnect={false}
@@ -1032,7 +1035,6 @@ describe('ZookeeperConversation', () => {
           ],
         }}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1058,7 +1060,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={handleProcess}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1092,7 +1093,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={handleProcess}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1144,7 +1144,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={handleProcess}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1192,7 +1191,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={handleProcess}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1249,7 +1247,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={conversation}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1309,7 +1306,6 @@ describe('ZookeeperConversation', () => {
           isLoading={false}
           conversation={conversation}
           onProcess={vi.fn()}
-          onClickClearChat={() => {}}
           onReconnect={() => {}}
           onCancel={() => {}}
           needsReconnect={false}
@@ -1361,7 +1357,6 @@ describe('ZookeeperConversation', () => {
           deltasAggregated=""
           startedAt={new Date('2026-07-15T12:00:00.000Z')}
           isLastResponse={true}
-          onClickClearChat={() => {}}
         />
       )
 
@@ -1492,7 +1487,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={conversation}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1543,7 +1537,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={conversation}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1610,7 +1603,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={conversation}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1656,7 +1648,6 @@ describe('ZookeeperConversation', () => {
           <div data-testid="custom-welcome-message">Welcome content</div>
         }
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1702,7 +1693,6 @@ describe('ZookeeperConversation', () => {
           <div data-testid="custom-welcome-message">Welcome content</div>
         }
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1734,7 +1724,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1767,7 +1756,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1793,7 +1781,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1833,7 +1820,6 @@ describe('ZookeeperConversation', () => {
         isLoading={false}
         conversation={{ exchanges: [] }}
         onProcess={vi.fn()}
-        onClickClearChat={() => {}}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1870,7 +1856,6 @@ describe('ZookeeperConversation', () => {
             isLoading={false}
             conversation={{ exchanges: [] }}
             onProcess={handleProcess}
-            onClickClearChat={() => {}}
             onReconnect={() => {}}
             onCancel={() => {}}
             needsReconnect={false}

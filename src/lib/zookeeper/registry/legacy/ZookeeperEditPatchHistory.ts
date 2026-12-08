@@ -1,6 +1,6 @@
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { EditorState } from '@codemirror/state'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
@@ -53,6 +53,10 @@ type CompleteZookeeperHistoryWriteProps = {
 }
 
 type ZookeeperManagerSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
+const recordingHistories = new WeakMap<
+  ZookeeperHistoryEditor,
+  Set<ZookeeperEditPatchHistory>
+>()
 
 export class ZookeeperEditPatchHistory {
   private readonly pendingByExchange = new Map<
@@ -63,11 +67,12 @@ export class ZookeeperEditPatchHistory {
   private disposed = false
 
   constructor(
-    private readonly kclManager: KclManager,
+    private readonly kclManager: ZookeeperHistoryEditor,
     private readonly fileOperations: Pick<
       FileOperationsRegistryService,
       'readFile'
-    >
+    >,
+    private readonly isProjectCurrent: (path: string) => boolean = () => true
   ) {}
 
   reserve({
@@ -85,7 +90,7 @@ export class ZookeeperEditPatchHistory {
     pending.projectPath ??= projectPath
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
-    this.kclManager.zookeeperHistoryRecordingInProgress = true
+    this.markRecording()
   }
 
   async begin({
@@ -110,7 +115,7 @@ export class ZookeeperEditPatchHistory {
     pending.projectPath ??= projectPath
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
-    this.kclManager.zookeeperHistoryRecordingInProgress = true
+    this.markRecording()
     if (!pending.snapshotCaptureFailed) {
       pending.snapshotFilesBeforeCurrentWrite = cloneZookeeperSnapshotFiles(
         pending.snapshotFilesByRelativePath
@@ -281,7 +286,7 @@ export class ZookeeperEditPatchHistory {
 
     this.pendingByExchange.clear()
     this.lastMessageId = undefined
-    this.kclManager.zookeeperHistoryRecordingInProgress = false
+    this.clearRecordingFlagIfIdle()
   }
 
   dispose() {
@@ -291,7 +296,7 @@ export class ZookeeperEditPatchHistory {
 
     this.disposed = true
     this.pendingByExchange.clear()
-    this.kclManager.zookeeperHistoryRecordingInProgress = false
+    this.clearRecordingFlagIfIdle()
   }
 
   private captureActiveEditorState(
@@ -307,8 +312,19 @@ export class ZookeeperEditPatchHistory {
     }
   }
 
+  private markRecording() {
+    const owners = recordingHistories.get(this.kclManager) ?? new Set()
+    owners.add(this)
+    recordingHistories.set(this.kclManager, owners)
+    this.kclManager.zookeeperHistoryRecordingInProgress = true
+  }
+
   private clearRecordingFlagIfIdle() {
-    if (this.pendingByExchange.size === 0) {
+    if (this.pendingByExchange.size !== 0) return
+    const owners = recordingHistories.get(this.kclManager)
+    owners?.delete(this)
+    if (!owners?.size) {
+      recordingHistories.delete(this.kclManager)
       this.kclManager.zookeeperHistoryRecordingInProgress = false
     }
   }
@@ -335,6 +351,7 @@ export class ZookeeperEditPatchHistory {
 
     this.pendingByExchange.delete(exchangeId)
     try {
+      if (!this.isProjectCurrent(pending.projectPath)) return
       this.record({
         activeFileDeleted: pending.activeFileDeleted,
         activeFilePath: pending.activeFilePath,
@@ -520,7 +537,7 @@ async function captureZookeeperSnapshotPreviousContents({
   projectPath,
 }: {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
-  kclManager: KclManager
+  kclManager: ZookeeperHistoryEditor
   patch: ZookeeperEditPatch
   pending: PendingZookeeperHistory
   projectPath: string

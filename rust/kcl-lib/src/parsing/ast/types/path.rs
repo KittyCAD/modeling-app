@@ -10,6 +10,19 @@ use crate::execution::ProgramLookup;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 
+/// Both formats use indexed `CallKwArg` steps for labeled argument values in
+/// ordinary calls. For sketch argument values, the current format uses
+/// `CallKwArg` and the legacy format uses the unindexed `SketchBlockArgs`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NodePathFormat {
+    #[default]
+    Current,
+    /// Match the path targets and wire tags of the [0.2.199 sketch AST].
+    ///
+    /// [0.2.199 sketch AST]: https://github.com/KittyCAD/modeling-app/blob/8002797e38dfb30f8f96f03b9e6503525b2bbf74/rust/kcl-lib/src/parsing/ast/types/path.rs#L318-L335
+    LegacySketch,
+}
+
 pub trait NodePathExt: Sized {
     fn placeholder() -> Self;
     fn fill_placeholder(&mut self, programs: &ProgramLookup, cached_body_items: usize, range: SourceRange);
@@ -47,10 +60,35 @@ impl NodePathExt for NodePath {
         range: SourceRange,
     ) -> Option<Self> {
         let program = programs.program_for_module(range.module_id())?;
-        Self::from_body(&program.body, cached_body_items, range, NodePath::default())
+        programs
+            .node_path_format
+            .lookup_body(&program.body, cached_body_items, range, NodePath::default())
     }
 
-    fn from_body(
+    fn from_body(body: &[BodyItem], cached_body_items: usize, range: SourceRange, path: NodePath) -> Option<NodePath> {
+        NodePathFormat::Current.lookup_body(body, cached_body_items, range, path)
+    }
+
+    fn from_body_item(body_item: &BodyItem, range: SourceRange, path: NodePath) -> Option<NodePath> {
+        NodePathFormat::Current.lookup_body_item(body_item, range, path)
+    }
+
+    fn from_expr(expr: &Expr, range: SourceRange, path: NodePath) -> Option<NodePath> {
+        NodePathFormat::Current.lookup_expr(expr, range, path)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
+    fn push(&mut self, step: Step) {
+        self.steps.push(step);
+    }
+}
+
+impl NodePathFormat {
+    fn lookup_body(
+        self,
         body: &[BodyItem],
         cached_body_items: usize,
         range: SourceRange,
@@ -61,14 +99,14 @@ impl NodePathExt for NodePath {
                 path.push(Step::ProgramBodyItem {
                     index: cached_body_items + i,
                 });
-                return Self::from_body_item(item, range, path);
+                return self.lookup_body_item(item, range, path);
             }
         }
 
         None
     }
 
-    fn from_body_item(body_item: &BodyItem, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
+    fn lookup_body_item(self, body_item: &BodyItem, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
         match body_item {
             BodyItem::ImportStatement(node) => match &node.selector {
                 super::ImportSelector::List { items } => {
@@ -98,14 +136,14 @@ impl NodePathExt for NodePath {
             },
             BodyItem::ExpressionStatement(node) => {
                 path.push(Step::ExpressionStatementExpr);
-                return Self::from_expr(&node.expression, range, path);
+                return self.lookup_expr(&node.expression, range, path);
             }
             BodyItem::VariableDeclaration(node) => {
                 if node.declaration.contains_range(&range) {
                     path.push(Step::VariableDeclarationDeclaration);
                     if node.declaration.init.contains_range(&range) {
                         path.push(Step::VariableDeclarationInit);
-                        return Self::from_expr(&node.declaration.init, range, path);
+                        return self.lookup_expr(&node.declaration.init, range, path);
                     }
                 }
             }
@@ -119,7 +157,7 @@ impl NodePathExt for NodePath {
             BodyItem::ReturnStatement(node) => {
                 if node.argument.contains_range(&range) {
                     path.push(Step::ReturnStatementArg);
-                    return Self::from_expr(&node.argument, range, path);
+                    return self.lookup_expr(&node.argument, range, path);
                 }
             }
         }
@@ -127,7 +165,7 @@ impl NodePathExt for NodePath {
         Some(path)
     }
 
-    fn from_expr(expr: &Expr, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
+    fn lookup_expr(self, expr: &Expr, range: SourceRange, mut path: NodePath) -> Option<NodePath> {
         match expr {
             Expr::Literal(node) => {
                 if node.contains_range(&range) {
@@ -148,12 +186,12 @@ impl NodePathExt for NodePath {
                 let left = Expr::from(&node.left);
                 if left.contains_range(&range) {
                     path.push(Step::BinaryLeft);
-                    return Self::from_expr(&left, range, path);
+                    return self.lookup_expr(&left, range, path);
                 }
                 let right = Expr::from(&node.right);
                 if right.contains_range(&range) {
                     path.push(Step::BinaryRight);
-                    return Self::from_expr(&right, range, path);
+                    return self.lookup_expr(&right, range, path);
                 }
             }
             Expr::FunctionExpression(node) => {
@@ -175,12 +213,34 @@ impl NodePathExt for NodePath {
                     for (i, item) in node.body.body.iter().enumerate() {
                         if item.contains_range(&range) {
                             path.push(Step::FunctionExpressionBodyItem { index: i });
-                            return Self::from_body_item(item, range, path);
+                            return self.lookup_body_item(item, range, path);
                         }
                     }
                 }
             }
             Expr::CallExpressionKw(node) => {
+                if self == Self::LegacySketch
+                    && let Some(block) = node.sketch_block()
+                {
+                    // The old AST treated the `sketch` keyword as part of the
+                    // sketch node, so its range resolves to the sketch's path.
+                    // Looking up a range within an argument label or value ends
+                    // at `SketchBlockArgs`, even inside a nested call.
+                    if node.iter_arguments().any(|(label, arg)| {
+                        label.is_some_and(|label| label.contains_range(&range)) || arg.contains_range(&range)
+                    }) {
+                        path.push(Step::SketchBlockArgs);
+                    } else if block.contains_range(&range) {
+                        path.push(Step::SketchBlockBody);
+                        for (index, item) in block.items.iter().enumerate() {
+                            if item.contains_range(&range) {
+                                path.push(Step::SketchBlockBodyItem { index });
+                                return self.lookup_body_item(item, range, path);
+                            }
+                        }
+                    }
+                    return Some(path);
+                }
                 if node.callee.contains_range(&range) {
                     path.push(Step::CallKwCallee);
                     return Some(path);
@@ -189,12 +249,18 @@ impl NodePathExt for NodePath {
                     && unlabeled.contains_range(&range)
                 {
                     path.push(Step::CallKwUnlabeledArg);
-                    return Self::from_expr(unlabeled, range, path);
+                    return self.lookup_expr(unlabeled, range, path);
                 }
                 for (i, arg) in node.arguments.iter().enumerate() {
                     if arg.arg.contains_range(&range) {
                         path.push(Step::CallKwArg { index: i });
-                        return Self::from_expr(&arg.arg, range, path);
+                        return self.lookup_expr(&arg.arg, range, path);
+                    }
+                    if node.sketch_block().is_some()
+                        && arg.label.as_ref().is_some_and(|label| label.contains_range(&range))
+                    {
+                        path.push(Step::CallKwArgs);
+                        return Some(path);
                     }
                 }
                 if let Some(block) = &node.block
@@ -204,7 +270,7 @@ impl NodePathExt for NodePath {
                     for (i, item) in block.items.iter().enumerate() {
                         if item.contains_range(&range) {
                             path.push(Step::BlockItem { index: i });
-                            return Self::from_body_item(item, range, path);
+                            return self.lookup_body_item(item, range, path);
                         }
                     }
                     return Some(path);
@@ -214,7 +280,7 @@ impl NodePathExt for NodePath {
                 for (i, expr) in node.body.iter().enumerate() {
                     if expr.contains_range(&range) {
                         path.push(Step::PipeBodyItem { index: i });
-                        return Self::from_expr(expr, range, path);
+                        return self.lookup_expr(expr, range, path);
                     }
                 }
             }
@@ -223,18 +289,18 @@ impl NodePathExt for NodePath {
                 for (i, element) in node.elements.iter().enumerate() {
                     if element.contains_range(&range) {
                         path.push(Step::ArrayElement { index: i });
-                        return Self::from_expr(element, range, path);
+                        return self.lookup_expr(element, range, path);
                     }
                 }
             }
             Expr::ArrayRangeExpression(node) => {
                 if node.start_element.contains_range(&range) {
                     path.push(Step::ArrayRangeStart);
-                    return Self::from_expr(&node.start_element, range, path);
+                    return self.lookup_expr(&node.start_element, range, path);
                 }
                 if node.end_element.contains_range(&range) {
                     path.push(Step::ArrayRangeEnd);
-                    return Self::from_expr(&node.end_element, range, path);
+                    return self.lookup_expr(&node.end_element, range, path);
                 }
             }
             Expr::ObjectExpression(node) => {
@@ -247,7 +313,7 @@ impl NodePathExt for NodePath {
                         }
                         if property.value.contains_range(&range) {
                             path.push(Step::ObjectPropertyValue);
-                            return Self::from_expr(&property.value, range, path);
+                            return self.lookup_expr(&property.value, range, path);
                         }
                         return Some(path);
                     }
@@ -256,52 +322,52 @@ impl NodePathExt for NodePath {
             Expr::MemberExpression(node) => {
                 if node.object.contains_range(&range) {
                     path.push(Step::MemberExpressionObject);
-                    return NodePath::from_expr(&node.object, range, path);
+                    return self.lookup_expr(&node.object, range, path);
                 }
                 if node.property.contains_range(&range) {
                     path.push(Step::MemberExpressionProperty);
-                    return NodePath::from_expr(&node.property, range, path);
+                    return self.lookup_expr(&node.property, range, path);
                 }
             }
             Expr::UnaryExpression(node) => {
                 let arg = Expr::from(&node.argument);
                 if arg.contains_range(&range) {
                     path.push(Step::UnaryArg);
-                    return Self::from_expr(&arg, range, path);
+                    return self.lookup_expr(&arg, range, path);
                 }
             }
             Expr::IfExpression(node) => {
                 if node.cond.contains_range(&range) {
                     path.push(Step::IfExpressionCondition);
-                    return Self::from_expr(&node.cond, range, path);
+                    return self.lookup_expr(&node.cond, range, path);
                 }
                 if node.then_val.contains_range(&range) {
                     path.push(Step::IfExpressionThen);
-                    return Self::from_body(&node.then_val.body, 0, range, path);
+                    return self.lookup_body(&node.then_val.body, 0, range, path);
                 }
                 for (i, else_if) in node.else_ifs.iter().enumerate() {
                     if else_if.contains_range(&range) {
                         path.push(Step::IfExpressionElseIf { index: i });
                         if else_if.cond.contains_range(&range) {
                             path.push(Step::IfExpressionElseIfCond);
-                            return Self::from_expr(&else_if.cond, range, path);
+                            return self.lookup_expr(&else_if.cond, range, path);
                         }
                         if else_if.then_val.contains_range(&range) {
                             path.push(Step::IfExpressionElseIfBody);
-                            return Self::from_body(&else_if.then_val.body, 0, range, path);
+                            return self.lookup_body(&else_if.then_val.body, 0, range, path);
                         }
                         return Some(path);
                     }
                 }
                 if node.final_else.contains_range(&range) {
                     path.push(Step::IfExpressionElse);
-                    return Self::from_body(&node.final_else.body, 0, range, path);
+                    return self.lookup_body(&node.final_else.body, 0, range, path);
                 }
             }
             Expr::LabelledExpression(node) => {
                 if node.expr.contains_range(&range) {
                     path.push(Step::LabeledExpressionExpr);
-                    return Self::from_expr(&node.expr, range, path);
+                    return self.lookup_expr(&node.expr, range, path);
                 }
                 if node.label.contains_range(&range) {
                     path.push(Step::LabeledExpressionLabel);
@@ -311,28 +377,9 @@ impl NodePathExt for NodePath {
             Expr::AscribedExpression(node) => {
                 if node.expr.contains_range(&range) {
                     path.push(Step::AscribedExpressionExpr);
-                    return Self::from_expr(&node.expr, range, path);
+                    return self.lookup_expr(&node.expr, range, path);
                 }
                 // TODO: Check the type annotation.
-            }
-            Expr::SketchBlock(node) => {
-                if node.iter_arguments().any(|(label, arg)| {
-                    label.map(|label| label.contains_range(&range)).unwrap_or(false) || arg.contains_range(&range)
-                }) {
-                    path.push(Step::SketchBlockArgs);
-                    // TODO: Should we dig deeper into the arguments?
-                    return Some(path);
-                }
-                if node.body.contains_range(&range) {
-                    path.push(Step::SketchBlockBody);
-                    for (i, item) in node.body.items.iter().enumerate() {
-                        if item.contains_range(&range) {
-                            path.push(Step::SketchBlockBodyItem { index: i });
-                            return Self::from_body_item(item, range, path);
-                        }
-                    }
-                    return Some(path);
-                }
             }
             Expr::SketchVar(node) => {
                 if node.contains_range(&range) {
@@ -345,27 +392,18 @@ impl NodePathExt for NodePath {
 
         Some(path)
     }
-
-    fn is_empty(&self) -> bool {
-        self.steps.is_empty()
-    }
-
-    fn push(&mut self, step: Step) {
-        self.steps.push(step);
-    }
 }
 
-/// Given a program and a [`SourceRange`], return the path to the node that
-/// contains the range.
+/// Store node paths on the program's AST using the current format.
 pub(crate) fn fill_node_paths(program: &mut Node<Program>) {
-    for (i, item) in program.body.iter_mut().enumerate() {
-        let mut path = NodePath::default();
-        path.push(Step::ProgramBodyItem { index: i });
-        fill_node_paths_body_item(item, path);
-    }
+    fill_node_paths_in_format(program, NodePathFormat::Current);
 }
 
-fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath) {
+pub(crate) fn fill_node_paths_in_format(program: &mut Node<Program>, format: NodePathFormat) {
+    fill_node_paths_body(&mut program.body, NodePath::default(), format);
+}
+
+fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath, format: NodePathFormat) {
     match item {
         BodyItem::ImportStatement(node) => {
             node.node_path = Some(path);
@@ -374,14 +412,14 @@ fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath) {
         BodyItem::ExpressionStatement(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::ExpressionStatementExpr);
-            fill_node_paths_expr(&mut node.expression, path);
+            fill_node_paths_expr(&mut node.expression, path, format);
         }
         BodyItem::VariableDeclaration(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::VariableDeclarationDeclaration);
             node.declaration.node_path = Some(path.clone());
             path.push(Step::VariableDeclarationInit);
-            fill_node_paths_expr(&mut node.declaration.init, path);
+            fill_node_paths_expr(&mut node.declaration.init, path, format);
         }
         BodyItem::TypeDeclaration(node) => {
             node.node_path = Some(path);
@@ -389,12 +427,12 @@ fn fill_node_paths_body_item(item: &mut BodyItem, mut path: NodePath) {
         BodyItem::ReturnStatement(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::ReturnStatementArg);
-            fill_node_paths_expr(&mut node.argument, path);
+            fill_node_paths_expr(&mut node.argument, path, format);
         }
     }
 }
 
-fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
+fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath, format: NodePathFormat) {
     match expr {
         Expr::Literal(node) => {
             node.node_path = Some(path);
@@ -409,9 +447,9 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
             node.node_path = Some(path.clone());
             let mut left_path = path.clone();
             left_path.push(Step::BinaryLeft);
-            fill_node_paths_binary_part(&mut node.left, left_path);
+            fill_node_paths_binary_part(&mut node.left, left_path, format);
             path.push(Step::BinaryRight);
-            fill_node_paths_binary_part(&mut node.right, path);
+            fill_node_paths_binary_part(&mut node.right, path, format);
         }
         Expr::FunctionExpression(node) => {
             node.node_path = Some(path.clone());
@@ -430,16 +468,16 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
             for (i, item) in node.body.body.iter_mut().enumerate() {
                 let mut item_path = path.clone();
                 item_path.push(Step::FunctionExpressionBodyItem { index: i });
-                fill_node_paths_body_item(item, item_path);
+                fill_node_paths_body_item(item, item_path, format);
             }
         }
-        Expr::CallExpressionKw(node) => fill_node_paths_call(node, path),
+        Expr::CallExpressionKw(node) => fill_node_paths_call(node, path, format),
         Expr::PipeExpression(node) => {
             node.node_path = Some(path.clone());
             for (i, item) in node.body.iter_mut().enumerate() {
                 let mut item_path = path.clone();
                 item_path.push(Step::PipeBodyItem { index: i });
-                fill_node_paths_expr(item, item_path);
+                fill_node_paths_expr(item, item_path, format);
             }
         }
         Expr::PipeSubstitution(node) => {
@@ -450,16 +488,16 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
             for (i, element) in node.elements.iter_mut().enumerate() {
                 let mut elem_path = path.clone();
                 elem_path.push(Step::ArrayElement { index: i });
-                fill_node_paths_expr(element, elem_path);
+                fill_node_paths_expr(element, elem_path, format);
             }
         }
         Expr::ArrayRangeExpression(node) => {
             node.node_path = Some(path.clone());
             let mut start_path = path.clone();
             start_path.push(Step::ArrayRangeStart);
-            fill_node_paths_expr(&mut node.start_element, start_path);
+            fill_node_paths_expr(&mut node.start_element, start_path, format);
             path.push(Step::ArrayRangeEnd);
-            fill_node_paths_expr(&mut node.end_element, path);
+            fill_node_paths_expr(&mut node.end_element, path, format);
         }
         Expr::ObjectExpression(node) => {
             node.node_path = Some(path.clone());
@@ -471,76 +509,58 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
                 key_path.push(Step::ObjectPropertyKey);
                 property.key.node_path = Some(key_path);
                 prop_path.push(Step::ObjectPropertyValue);
-                fill_node_paths_expr(&mut property.value, prop_path);
+                fill_node_paths_expr(&mut property.value, prop_path, format);
             }
         }
         Expr::MemberExpression(node) => {
             node.node_path = Some(path.clone());
             let mut obj_path = path.clone();
             obj_path.push(Step::MemberExpressionObject);
-            fill_node_paths_expr(&mut node.object, obj_path);
+            fill_node_paths_expr(&mut node.object, obj_path, format);
             path.push(Step::MemberExpressionProperty);
-            fill_node_paths_expr(&mut node.property, path);
+            fill_node_paths_expr(&mut node.property, path, format);
         }
         Expr::UnaryExpression(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::UnaryArg);
-            fill_node_paths_binary_part(&mut node.argument, path);
+            fill_node_paths_binary_part(&mut node.argument, path, format);
         }
         Expr::IfExpression(node) => {
             node.node_path = Some(path.clone());
             let mut cond_path = path.clone();
             cond_path.push(Step::IfExpressionCondition);
-            fill_node_paths_expr(&mut node.cond, cond_path);
+            fill_node_paths_expr(&mut node.cond, cond_path, format);
             let mut then_path = path.clone();
             then_path.push(Step::IfExpressionThen);
             node.then_val.node_path = Some(then_path.clone());
-            fill_node_paths_body(&mut node.then_val.body, then_path);
+            fill_node_paths_body(&mut node.then_val.body, then_path, format);
             for (i, else_if) in node.else_ifs.iter_mut().enumerate() {
                 let mut else_if_path = path.clone();
                 else_if_path.push(Step::IfExpressionElseIf { index: i });
                 else_if.node_path = Some(else_if_path.clone());
                 let mut cond_path = else_if_path.clone();
                 cond_path.push(Step::IfExpressionElseIfCond);
-                fill_node_paths_expr(&mut else_if.cond, cond_path);
+                fill_node_paths_expr(&mut else_if.cond, cond_path, format);
                 else_if_path.push(Step::IfExpressionElseIfBody);
                 else_if.then_val.node_path = Some(else_if_path.clone());
-                fill_node_paths_body(&mut else_if.then_val.body, else_if_path);
+                fill_node_paths_body(&mut else_if.then_val.body, else_if_path, format);
             }
             path.push(Step::IfExpressionElse);
             node.final_else.node_path = Some(path.clone());
-            fill_node_paths_body(&mut node.final_else.body, path);
+            fill_node_paths_body(&mut node.final_else.body, path, format);
         }
         Expr::LabelledExpression(node) => {
             node.node_path = Some(path.clone());
             let mut expr_path = path.clone();
             expr_path.push(Step::LabeledExpressionExpr);
-            fill_node_paths_expr(&mut node.expr, expr_path);
+            fill_node_paths_expr(&mut node.expr, expr_path, format);
             path.push(Step::LabeledExpressionLabel);
             node.label.node_path = Some(path);
         }
         Expr::AscribedExpression(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::AscribedExpressionExpr);
-            fill_node_paths_expr(&mut node.expr, path);
-        }
-        Expr::SketchBlock(node) => {
-            node.node_path = Some(path.clone());
-            for (label, arg) in node.iter_arguments_mut() {
-                let mut path = path.clone();
-                path.push(Step::SketchBlockArgs);
-                if let Some(label) = label {
-                    label.node_path = Some(path.clone());
-                }
-                fill_node_paths_expr(arg, path);
-            }
-            path.push(Step::SketchBlockBody);
-            node.body.node_path = Some(path.clone());
-            for (i, item) in node.body.items.iter_mut().enumerate() {
-                let mut item_path = path.clone();
-                item_path.push(Step::SketchBlockBodyItem { index: i });
-                fill_node_paths_body_item(item, item_path);
-            }
+            fill_node_paths_expr(&mut node.expr, path, format);
         }
         Expr::SketchVar(node) => {
             path.push(Step::SketchVar);
@@ -552,30 +572,60 @@ fn fill_node_paths_expr(expr: &mut Expr, mut path: NodePath) {
     }
 }
 
-fn fill_node_paths_body(body: &mut [BodyItem], path: NodePath) {
+fn fill_node_paths_body(body: &mut [BodyItem], path: NodePath, format: NodePathFormat) {
     for (i, item) in body.iter_mut().enumerate() {
         let mut item_path = path.clone();
         item_path.push(Step::ProgramBodyItem { index: i });
-        fill_node_paths_body_item(item, item_path);
+        fill_node_paths_body_item(item, item_path, format);
     }
 }
 
-// Keep these steps in sync with NodePath::from_expr so a visitor and a source
-// selection identify the same node, including inside a call used as a binary operand.
-fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath) {
+fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath, format: NodePathFormat) {
     node.node_path = Some(path.clone());
+    if format == NodePathFormat::LegacySketch && node.sketch_block().is_some() {
+        node.callee.node_path = Some(path.clone());
+        // The old parser added `SketchBlockArgs` for every sketch argument,
+        // then descended into its value. Scene objects inherit those deeper
+        // paths. Source-range lookup stops at `SketchBlockArgs`.
+        for (label, arg) in node.iter_arguments_mut() {
+            let mut arg_path = path.clone();
+            arg_path.push(Step::SketchBlockArgs);
+            if let Some(label) = label {
+                label.node_path = Some(arg_path.clone());
+            }
+            fill_node_paths_expr(arg, arg_path, format);
+        }
+        if let Some(block) = &mut node.block {
+            path.push(Step::SketchBlockBody);
+            block.node_path = Some(path.clone());
+            for (index, item) in block.items.iter_mut().enumerate() {
+                let mut item_path = path.clone();
+                item_path.push(Step::SketchBlockBodyItem { index });
+                fill_node_paths_body_item(item, item_path, format);
+            }
+        }
+        return;
+    }
+    // Match the current-format steps in `lookup_expr`, including for calls used
+    // as binary operands.
     let mut callee_path = path.clone();
     callee_path.push(Step::CallKwCallee);
     node.callee.node_path = Some(callee_path);
     if let Some(unlabeled) = &mut node.unlabeled {
         let mut unlabeled_path = path.clone();
         unlabeled_path.push(Step::CallKwUnlabeledArg);
-        fill_node_paths_expr(unlabeled, unlabeled_path);
+        fill_node_paths_expr(unlabeled, unlabeled_path, format);
     }
+    let is_sketch = node.sketch_block().is_some();
     for (i, arg) in node.arguments.iter_mut().enumerate() {
+        if is_sketch && let Some(label) = &mut arg.label {
+            let mut label_path = path.clone();
+            label_path.push(Step::CallKwArgs);
+            label.node_path = Some(label_path);
+        }
         let mut arg_path = path.clone();
         arg_path.push(Step::CallKwArg { index: i });
-        fill_node_paths_expr(&mut arg.arg, arg_path);
+        fill_node_paths_expr(&mut arg.arg, arg_path, format);
     }
     if let Some(block) = &mut node.block {
         path.push(Step::CallKwBlock);
@@ -583,12 +633,12 @@ fn fill_node_paths_call(node: &mut Node<CallExpressionKw>, mut path: NodePath) {
         for (i, item) in block.items.iter_mut().enumerate() {
             let mut item_path = path.clone();
             item_path.push(Step::BlockItem { index: i });
-            fill_node_paths_body_item(item, item_path);
+            fill_node_paths_body_item(item, item_path, format);
         }
     }
 }
 
-fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
+fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath, format: NodePathFormat) {
     match part {
         BinaryPart::Literal(node) => {
             node.node_path = Some(path);
@@ -600,39 +650,39 @@ fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
             node.node_path = Some(path.clone());
             let mut left_path = path.clone();
             left_path.push(Step::BinaryLeft);
-            fill_node_paths_binary_part(&mut node.left, left_path);
+            fill_node_paths_binary_part(&mut node.left, left_path, format);
             path.push(Step::BinaryRight);
-            fill_node_paths_binary_part(&mut node.right, path);
+            fill_node_paths_binary_part(&mut node.right, path, format);
         }
-        BinaryPart::CallExpressionKw(node) => fill_node_paths_call(node, path),
+        BinaryPart::CallExpressionKw(node) => fill_node_paths_call(node, path, format),
         BinaryPart::UnaryExpression(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::UnaryArg);
-            fill_node_paths_binary_part(&mut node.argument, path);
+            fill_node_paths_binary_part(&mut node.argument, path, format);
         }
         BinaryPart::MemberExpression(node) => {
             node.node_path = Some(path.clone());
             let mut obj_path = path.clone();
             obj_path.push(Step::MemberExpressionObject);
-            fill_node_paths_expr(&mut node.object, obj_path);
+            fill_node_paths_expr(&mut node.object, obj_path, format);
             path.push(Step::MemberExpressionProperty);
-            fill_node_paths_expr(&mut node.property, path);
+            fill_node_paths_expr(&mut node.property, path, format);
         }
         BinaryPart::ArrayExpression(node) => {
             node.node_path = Some(path.clone());
             for (i, element) in node.elements.iter_mut().enumerate() {
                 let mut elem_path = path.clone();
                 elem_path.push(Step::ArrayElement { index: i });
-                fill_node_paths_expr(element, elem_path);
+                fill_node_paths_expr(element, elem_path, format);
             }
         }
         BinaryPart::ArrayRangeExpression(node) => {
             node.node_path = Some(path.clone());
             let mut start_path = path.clone();
             start_path.push(Step::ArrayRangeStart);
-            fill_node_paths_expr(&mut node.start_element, start_path);
+            fill_node_paths_expr(&mut node.start_element, start_path, format);
             path.push(Step::ArrayRangeEnd);
-            fill_node_paths_expr(&mut node.end_element, path);
+            fill_node_paths_expr(&mut node.end_element, path, format);
         }
         BinaryPart::ObjectExpression(node) => {
             node.node_path = Some(path.clone());
@@ -644,37 +694,37 @@ fn fill_node_paths_binary_part(part: &mut BinaryPart, mut path: NodePath) {
                 key_path.push(Step::ObjectPropertyKey);
                 property.key.node_path = Some(key_path);
                 prop_path.push(Step::ObjectPropertyValue);
-                fill_node_paths_expr(&mut property.value, prop_path);
+                fill_node_paths_expr(&mut property.value, prop_path, format);
             }
         }
         BinaryPart::IfExpression(node) => {
             node.node_path = Some(path.clone());
             let mut cond_path = path.clone();
             cond_path.push(Step::IfExpressionCondition);
-            fill_node_paths_expr(&mut node.cond, cond_path);
+            fill_node_paths_expr(&mut node.cond, cond_path, format);
             let mut then_path = path.clone();
             then_path.push(Step::IfExpressionThen);
             node.then_val.node_path = Some(then_path.clone());
-            fill_node_paths_body(&mut node.then_val.body, then_path);
+            fill_node_paths_body(&mut node.then_val.body, then_path, format);
             for (i, else_if) in node.else_ifs.iter_mut().enumerate() {
                 let mut else_if_path = path.clone();
                 else_if_path.push(Step::IfExpressionElseIf { index: i });
                 else_if.node_path = Some(else_if_path.clone());
                 let mut cond_path = else_if_path.clone();
                 cond_path.push(Step::IfExpressionElseIfCond);
-                fill_node_paths_expr(&mut else_if.cond, cond_path);
+                fill_node_paths_expr(&mut else_if.cond, cond_path, format);
                 else_if_path.push(Step::IfExpressionElseIfBody);
                 else_if.then_val.node_path = Some(else_if_path.clone());
-                fill_node_paths_body(&mut else_if.then_val.body, else_if_path);
+                fill_node_paths_body(&mut else_if.then_val.body, else_if_path, format);
             }
             path.push(Step::IfExpressionElse);
             node.final_else.node_path = Some(path.clone());
-            fill_node_paths_body(&mut node.final_else.body, path);
+            fill_node_paths_body(&mut node.final_else.body, path, format);
         }
         BinaryPart::AscribedExpression(node) => {
             node.node_path = Some(path.clone());
             path.push(Step::AscribedExpressionExpr);
-            fill_node_paths_expr(&mut node.expr, path);
+            fill_node_paths_expr(&mut node.expr, path, format);
         }
         BinaryPart::SketchVar(node) => {
             path.push(Step::SketchVar);
@@ -690,6 +740,63 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange::new(start, end, ModuleId::default())
+    }
+
+    #[test]
+    fn sketch_argument_label_resolves_to_the_argument_list() {
+        let code = "@settings(kclVersion = \"3.0\")\nsketch(on = XY) {}";
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let start = code.find("on = XY").unwrap();
+        let resolved = program
+            .node_path_from_range(0, range(start, start + "on".len()))
+            .unwrap();
+        assert_eq!(
+            resolved.steps,
+            [
+                Step::ProgramBodyItem { index: 0 },
+                Step::ExpressionStatementExpr,
+                Step::CallKwArgs
+            ]
+        );
+        let BodyItem::ExpressionStatement(stmt) = &program.ast.body[0] else {
+            panic!("expected a sketch expression statement")
+        };
+        let Expr::CallExpressionKw(call) = &stmt.expression else {
+            panic!("expected a sketch call")
+        };
+        assert_eq!(call.arguments[0].label.as_ref().unwrap().node_path, Some(resolved));
+    }
+
+    #[test]
+    fn historical_sketch_lookup_selects_the_sketch_or_its_argument_list() {
+        let code = "@settings(kclVersion = 3.0)\nsketch(on = XY) {}";
+        let mut ast = crate::Program::parse_no_errs(code).unwrap().ast;
+        let format = NodePathFormat::LegacySketch;
+        fill_node_paths_in_format(&mut ast, format);
+        let BodyItem::ExpressionStatement(stmt) = &ast.body[0] else {
+            panic!("expected a sketch")
+        };
+        let Expr::CallExpressionKw(call) = &stmt.expression else {
+            panic!("expected a sketch call")
+        };
+        let sketch = vec![Step::ProgramBodyItem { index: 0 }, Step::ExpressionStatementExpr];
+        let mut args = sketch.clone();
+        args.push(Step::SketchBlockArgs);
+        for (token, stored, expected) in [
+            ("sketch", &call.callee.node_path, &sketch),
+            ("on", &call.arguments[0].label.as_ref().unwrap().node_path, &args),
+        ] {
+            let start = code.rfind(token).unwrap();
+            let range = range(start, start + token.len());
+            assert_eq!(
+                &format
+                    .lookup_body(&ast.body, 0, range, Default::default())
+                    .unwrap()
+                    .steps,
+                expected
+            );
+            assert_eq!(&stored.as_ref().unwrap().steps, expected);
+        }
     }
 
     // Simulation tests cannot call these Rust lookup and traversal functions.

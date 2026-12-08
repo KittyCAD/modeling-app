@@ -2,7 +2,9 @@ import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { factory, Registry } from 'plankton'
 import type { Location } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import settingsRegistryItem, { createSettingsExtension } from '.'
+import settingsRegistryItem, {
+  createSettingsExtension,
+} from '@src/lib/settings/registry'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import {
   type CommandSystemService,
