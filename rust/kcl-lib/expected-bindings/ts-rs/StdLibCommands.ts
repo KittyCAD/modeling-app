@@ -8802,7 +8802,7 @@ export default {
     "moduleName": "sketch",
     "returnType": "any",
     "addedIn": "4.0",
-    "summary": "Create a sketch on a plane or face by solving the segments and constraints in a block.",
+    "summary": "Create a sketch on a plane or face by solving segments and constraints.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
@@ -8811,7 +8811,7 @@ export default {
       {
         "name": "on",
         "ty": "Sketch | Plane | Face",
-        "docs": null,
+        "docs": "The surface to sketch on.",
         "required": true,
         "special": false,
         "experimental": false,
@@ -8823,7 +8823,7 @@ export default {
       {
         "name": "block",
         "ty": "Block",
-        "docs": null,
+        "docs": "The block specifying the sketch segments and sketch constraints. Use trailing block syntax as in `sketch(on = XY) { }`. The contents of the curly braces are used for this argument. The [`solver` module](/docs/kcl-std/modules/std-solver) will be available within the block.",
         "required": true,
         "special": false,
         "experimental": false,

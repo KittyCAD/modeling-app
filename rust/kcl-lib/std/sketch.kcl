@@ -9,17 +9,30 @@
 
 import * from "std::types"
 
-/// Create a sketch on a plane or face by solving the segments and constraints in a block.
+/// Create a sketch on a plane or face by solving segments and constraints.
+///
+/// For more info on how to use sketch-solve, see the [KCL
+/// book](https://zoo.dev/docs/kcl-book/sketch2d_constraints.html).
 ///
 /// ```kcl,no3d,sketchSolve
 /// @settings(kclVersion = "4.0-preview")
+///
 /// profile = sketch(on = XY) {
 ///   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
 /// }
 /// disk = extrude(region(segments = [profile.rim]), length = 3mm)
 /// ```
 @(impl = std_rust, added_in = "4.0", feature_tree = false)
-export fn sketch(on: Sketch | Plane | Face, block: Block): any {}
+export fn sketch(
+  /// The surface to sketch on.
+  on: Sketch | Plane | Face,
+  /// The block specifying the sketch segments and sketch constraints. Use
+  /// trailing block syntax as in `sketch(on = XY) { }`. The contents of the
+  /// curly braces are used for this argument. The [`solver`
+  /// module](/docs/kcl-std/modules/std-solver) will be available within the
+  /// block.
+  block: Block,
+): any {}
 
 /// Start a new 2-dimensional sketch on a specific plane or face.
 ///
