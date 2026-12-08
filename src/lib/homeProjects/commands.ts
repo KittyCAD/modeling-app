@@ -18,6 +18,7 @@ import {
 } from '@src/lib/homeProjects'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/paths'
+import type { Project } from '@src/lib/project'
 import {
   getProjectDirectoryOptions,
   getProjectDisplayName,
@@ -39,7 +40,8 @@ import type {
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type {
   ProjectLibrariesService,
-  ProjectLibraryCreateProjectOperation,
+  ProjectLibraryCreateProjectInput,
+  ProjectLibraryOperation,
 } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
 import type { ContextFrom } from 'xstate'
@@ -63,7 +65,10 @@ export type ProjectsCommandSchema = {
 
 export interface CreateProjectLibraryTarget {
   library: ProjectLibrary
-  createProject: ProjectLibraryCreateProjectOperation
+  createProject: ProjectLibraryOperation<
+    ProjectLibraryCreateProjectInput,
+    Project | undefined
+  >
 }
 
 function getLibraryDestinationLabel(library: ProjectLibrary) {

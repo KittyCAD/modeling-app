@@ -1,15 +1,8 @@
 import { posix } from '@chainner/node-path'
-import {
-  IMPORT_PROJECT_COMMAND,
-  readProjectImport,
-} from '@src/lib/homeProjects/importProject'
+import { readProjectImport } from '@src/lib/homeProjects/importProject'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
-import type { MachineManager } from '@src/lib/MachineManager'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
 import JSZip from 'jszip'
 import { expect, test, vi } from 'vitest'
-import { createActor } from 'xstate'
 
 function folderFile(path: string, bytes: string | Uint8Array<ArrayBuffer>) {
   const file = new File([bytes], posix.basename(path))
@@ -125,79 +118,29 @@ test('strips the enclosing folder from a project ZIP', async () => {
   })
 })
 
-test('keeps the reviewed directory library when the app reconnects', async () => {
-  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-  const local = {
+test('imports to a library using its create project operation', async () => {
+  const library = {
     id: 'local',
     type: 'directory',
     title: 'Local Projects',
     path: '/local',
   }
-  const cloud = {
-    id: 'personal',
-    type: 'cloud',
-    title: 'Personal Cloud',
-    path: '/personal',
-  }
   const createProject = vi.fn(async () => undefined)
   const command = createImportProjectCommand({
-    cloudAccount: () => 'account',
-    getTargets: () => [
-      {
-        library: { ...local, id: 'create-only' },
-        createProject: { run: createProject },
-      },
-      {
-        library: cloud,
-        createProject: {
-          run: createProject,
-          canImportProject: ({ offline }) => !offline,
-        },
-      },
-      {
-        library: local,
-        createProject: { run: createProject, canImportProject: () => true },
-      },
-    ],
+    cloudAccount: () => undefined,
+    getTargets: () => [{ library, createProject: { run: createProject } }],
   })
-  const actor = createActor(commandBarMachine, {
-    input: {
-      commands: [command],
-      wasmInstancePromise: Promise.resolve({} as ModuleType),
-      machineManager: {} as MachineManager,
+
+  await command.onSubmit({
+    libraryId: library.id,
+    source: {
+      kind: 'folder',
+      name: 'Bracket',
+      files: [folderFile('main.kcl', 'x = 1\n')],
     },
-  }).start()
-  try {
-    actor.send({
-      type: 'Find and select command',
-      data: {
-        ...IMPORT_PROJECT_COMMAND,
-        argDefaultValues: {
-          source: {
-            kind: 'folder',
-            name: 'Bracket',
-            files: [folderFile('project.toml', ''), folderFile('main.kcl', '')],
-          },
-        },
-      },
-    })
-    await vi.waitFor(() =>
-      expect(actor.getSnapshot().matches('Review')).toBe(true)
-    )
-    const context = actor.getSnapshot().context
-    expect(context.argumentsToSubmit.libraryId).toBe(local.id)
-    online.mockReturnValue(true)
-    actor.send({
-      type: 'Submit command',
-      output: { argumentsToSubmit: context.argumentsToSubmit },
-    })
-    await vi.waitFor(() =>
-      expect(createProject).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ library: local })
-      )
-    )
-  } finally {
-    actor.stop()
-    online.mockRestore()
-  }
+  })
+
+  expect(createProject).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ library })
+  )
 })

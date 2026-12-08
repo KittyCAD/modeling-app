@@ -7,7 +7,6 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { isDesktop } from '@src/lib/isDesktop'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -638,7 +637,6 @@ const directoryProjectLibraryType: Factory = defineFactory({
         },
       },
       createProject: {
-        canImportProject: isDesktop,
         run: async ({
           library,
           requestedProjectName,

@@ -222,8 +222,7 @@ export default defineFactory({
         isDesktop ? undefined : [getDefaultCloudProjectLibrarySetting()],
     } satisfies InputOf<typeof projectLibrarySettingDefaultPoliciesFacet>
     const isSignedIn = () => auth.value?.isLoggedIn.value === true
-    const libraryCommandsEnabled = (offline = isOffline()) =>
-      isSignedIn() && !offline
+    const libraryCommandsEnabled = () => isSignedIn() && !isOffline()
     const _projectLibraryTypesContribution: InputOf<
       typeof projectLibraryTypesFacet
     > = {
@@ -261,8 +260,6 @@ export default defineFactory({
         },
         createProject: {
           isAvailable: ({ library }) => !library.hiddenByDefault,
-          canImportProject: ({ offline }) =>
-            libraryCommandsEnabled(offline) && Boolean(auth.value?.token.value),
           run: async ({
             library,
             requestedProjectTitle,

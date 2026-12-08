@@ -11,7 +11,6 @@ import {
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
-import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
   type ProjectStatus,
@@ -67,7 +66,6 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import {
-  canImportProjectToLibrary,
   getHomeProjectEntriesForLibrary,
   getProjectLibraryCreateProjectOperation,
   getProjectLibraryOperation,
@@ -349,7 +347,6 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const offline = useIsOffline()
   const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
@@ -496,17 +493,13 @@ const Home = () => {
     },
     [commands, homeProjectActions]
   )
-  const canImportToLibrary = useCallback(
+  const canCreateInLibrary = useCallback(
     (library: ProjectLibrary) =>
-      canImportProjectToLibrary(
-        library,
-        getProjectLibraryCreateProjectOperation(
-          projectLibraryTypes.get(library.type),
-          library
-        ),
-        offline
-      ),
-    [offline, projectLibraryTypes]
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(library.type),
+        library
+      ) !== undefined,
+    [projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
     (transfer: DataTransfer, libraryId: string) => {
@@ -523,7 +516,7 @@ const Home = () => {
     projects: homeProjectEntries,
     projectActions: homeProjectActions,
     onDuplicateToLibrary: duplicateProjectToLibrary,
-    canImportToLibrary,
+    canImportToLibrary: canCreateInLibrary,
     onImportToLibrary: importDroppedProject,
   })
 
@@ -666,11 +659,7 @@ const Home = () => {
       groupId: 'projects',
       name: 'Create project',
       argDefaultValues:
-        selectedProjectLibrary &&
-        getProjectLibraryCreateProjectOperation(
-          projectLibraryTypes.get(selectedProjectLibrary.type),
-          selectedProjectLibrary
-        )
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
           ? { libraryId: selectedProjectLibrary.id }
           : undefined,
     })
@@ -678,7 +667,7 @@ const Home = () => {
     selectCommand(commands, {
       ...IMPORT_PROJECT_COMMAND,
       argDefaultValues:
-        selectedProjectLibrary && canImportToLibrary(selectedProjectLibrary)
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
           ? { libraryId: selectedProjectLibrary.id }
           : undefined,
     })
@@ -750,7 +739,7 @@ const Home = () => {
                 Create project
               </ActionButton>
             </li>
-            {projectLibraries.some(canImportToLibrary) && (
+            {projectLibraries.some(canCreateInLibrary) && (
               <li className="contents">
                 <ActionButton
                   Element="button"
