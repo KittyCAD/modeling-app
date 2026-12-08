@@ -2389,7 +2389,9 @@ export function updateExtraSegments(
 function canApplySceneSelection(manager: ConnectionManager): boolean {
   // A geometry-only scene can apply selection in the local renderer, including
   // after the modeling socket has been intentionally released.
-  return manager.geometryOnly || manager.connection?.pingIntervalId !== undefined
+  return (
+    manager.geometryOnly || manager.connection?.pingIntervalId !== undefined
+  )
 }
 
 function addEngineEntitySelectionCmds(
