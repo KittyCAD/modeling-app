@@ -299,9 +299,14 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             communityContributionAdaptersFacet,
             () => settingsContributionAdapter
           ),
-          contribute(executorCapabilityFacet, () => pluginCompiler),
-          contribute(editorCapabilityFacet, () => capability),
-          contribute(editorViewsFacet, () => builder),
+          withProjectShellFeature(
+            [
+              contribute(executorCapabilityFacet, () => pluginCompiler),
+              contribute(editorCapabilityFacet, () => capability),
+              contribute(editorViewsFacet, () => builder),
+            ],
+            'communityPlugins.builder'
+          ),
         ],
         dispose: async () => {
           disposed = true
@@ -316,7 +321,4 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
     },
   })
 
-export default withProjectShellFeature(
-  createCommunityPluginsExtension(),
-  'communityPlugins'
-)
+export default createCommunityPluginsExtension()

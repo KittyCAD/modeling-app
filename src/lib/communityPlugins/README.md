@@ -1,10 +1,14 @@
 # Local community plugin prototype
 
-This subsystem is available behind `zds_project_shell_refactor`. It demonstrates
-explicit activation, persistent local installations, compilation, isolated command
-execution, and buffer-driven reloads. It is a development prototype, not a published plugin platform.
+Both shells support snapshot installation from Settings. Plugin Builder and
+buffer-driven reloads require `zds_project_shell_refactor`.
 
-## Try it
+In **Settings > Plugins**, choose **Install from file…** and select a
+`.zds.ts` or `.zds.js` file. Review its name and requested permissions,
+then confirm the snapshot installation. ZDS saves and enables the reviewed
+contents. Later edits to the file take effect when you install a new snapshot.
+
+## Try Plugin Builder
 
 1. Use the project shell and copy
    `examples/community-plugins/hello.zds.ts` into a disposable project.

@@ -9,6 +9,7 @@ import { communityPluginsService } from '@src/lib/communityPlugins/registry/cont
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
 import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
 import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
+import { InstallPluginFromFile } from '@src/lib/communityPlugins/InstallPluginFromFile'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
@@ -59,6 +60,7 @@ export function InstalledPlugins({
           Reload installed plugins
         </button>
       </div>
+      <InstallPluginFromFile manager={manager} />
       {busy && (
         <p role="status" className="text-xs text-2">
           Updating installed plugins...
@@ -87,8 +89,7 @@ export function InstalledPlugins({
           <div>
             <p className="text-sm font-medium">No plugins installed yet</p>
             <p className="mt-1 text-xs leading-5 text-2">
-              Open a .zds.ts or .zds.js file in Plugin Builder to install a
-              copy.
+              Choose Install from file to add a .zds.ts or .zds.js snapshot.
             </p>
           </div>
         </div>
