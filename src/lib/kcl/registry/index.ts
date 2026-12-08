@@ -18,7 +18,10 @@ import { createMeasurementToolService } from '@src/registry/extensions/engineSce
 import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
 import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
-import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
+import {
+  acquireKclExecutionPolicy,
+  requestKclRender,
+} from '@src/lib/kcl/modeling/executionPolicy'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import {
   kclExecutionSettingsExtension,
@@ -64,7 +67,10 @@ import {
 } from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
-import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
+import {
+  SceneDisconnected,
+  SceneExecutionDeferredOffline,
+} from '@src/lib/kcl/scene/recovery'
 import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
@@ -172,6 +178,7 @@ export const kclEditorsExtension = factory({
       )
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
+      let interactions: ModelingViewRuntime['interactions'] | undefined
       const session = createKclSession(
         async (size, signal, onDisconnect) => {
           const wasm = getWasm()
@@ -189,6 +196,7 @@ export const kclEditorsExtension = factory({
             nativeSettings,
             preferences,
             token: auth.authService.current.value?.token.peek(),
+            getToken: () => auth.authService.current.peek()?.token.peek(),
             presentation: renderer,
             kclVersion: isErr(version) ? undefined : version,
             size,
@@ -219,12 +227,29 @@ export const kclEditorsExtension = factory({
             },
           })
         },
-        () =>
-          viewExecution?.refresh(
-            getAutomaticallyRenderEnabledFromSettings(settings.current.peek())
-          ),
-        () =>
-          viewExecution?.state.peek().running ?? executor.output.peek().running
+        () => {
+          if (
+            viewExecution &&
+            !(
+              viewExecution.state.peek().error instanceof
+              SceneExecutionDeferredOffline
+            )
+          )
+            viewExecution.refresh(
+              getAutomaticallyRenderEnabledFromSettings(settings.current.peek())
+            )
+        },
+        () => {
+          const running =
+            viewExecution?.state.peek().running ??
+            executor.output.peek().running
+          if (running || presentation.peek() !== 'local') return running
+          const interaction = interactions?.active.peek()
+          return (
+            interactions?.busy.peek() === true ||
+            (interaction !== undefined && interaction.id !== 'kcl.modeling')
+          )
+        }
       )
       onDispose(session.dispose)
       viewExecution = createKclViewExecution(
@@ -268,7 +293,8 @@ export const kclEditorsExtension = factory({
         measurement.close()
         physicalAnalysis.close()
       })
-      const requestRender = () => executor.run(execution.capability)
+      const requestRender = () =>
+        requestKclRender(executor, execution.capability)
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
@@ -297,6 +323,7 @@ export const kclEditorsExtension = factory({
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
       }
+      interactions = context.interactions
       behavior = createModelingBehavior(
         {
           editor,
@@ -307,6 +334,9 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          hasPendingOnlineExecution: () =>
+            viewExecution?.state.value.error instanceof
+            SceneExecutionDeferredOffline,
           interactions: context.interactions,
         },
         behaviorProvider

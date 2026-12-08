@@ -12,6 +12,8 @@ export interface SceneToolsHost {
   executing: boolean
   unit: UnitLength
   executionKey: string
+  localMeasurements?: boolean
+  visibilityRevision?: number
   sendModelingCommand: (command: ModelingCmd) => Promise<unknown>
   container: HTMLElement | null
   measurement: ReturnType<typeof createMeasurementToolService>

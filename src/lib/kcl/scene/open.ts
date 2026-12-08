@@ -4,7 +4,11 @@ import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed, effect } from '@preact/signals-core'
+import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  getLocalSceneMeasurementState,
+  type LocalSceneMeasurementState,
+} from '@src/registry/extensions/engineScene/localSceneMeasurements'
 import type { CameraViewState } from '@kittycad/lib'
 import {
   captureViewportScreenshot,
@@ -35,7 +39,7 @@ import {
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import { isRecord } from '@src/lib/utils'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -49,6 +53,12 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
  */
 export interface KclSceneResource {
   readonly sceneInfra?: SceneInfra
+  readonly localTransport?: {
+    readonly disconnected: ReadonlySignal<boolean>
+    disconnectIfReady: () => void
+    wake: () => Promise<boolean>
+    onModelRestored: (callback: () => Promise<void>) => () => void
+  }
   readonly machineInput?: {
     manager: ConnectionManager
     handoffPicking: ReturnType<typeof createKclSceneSelection>['handoff']
@@ -58,6 +68,9 @@ export interface KclSceneResource {
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
   readonly localHost: LocalRendererHost | undefined
+  readonly localMeasurement?: ReadonlySignal<
+    LocalSceneMeasurementState | undefined
+  >
   readonly viewControls?: KclViewControlHost
   readonly selection: SceneSelectionController
   readonly commands: Pick<
@@ -87,6 +100,7 @@ export async function openKclScene({
   preferences,
   nativeSettings,
   token,
+  getToken = () => token,
   size,
   presentation,
   signal,
@@ -99,6 +113,7 @@ export async function openKclScene({
   nativeSettings: SceneExecutionSettings
   kclVersion?: KclVersion
   token: string | undefined
+  getToken?: () => string | undefined
   size: { width: number; height: number }
   presentation: ScenePresentation
   signal: AbortSignal
@@ -106,6 +121,8 @@ export async function openKclScene({
 }): Promise<KclSceneResource | Error> {
   const manager = new ConnectionManager({ settingsActor: settings.actor })
   let connection: SceneConnection | undefined
+  let dimensions = getDimensions(size.width, size.height)
+  let removeLocalReconnect: (() => void) | undefined
   let runtime: KclRuntime | undefined
   let infra: SceneInfra | undefined
   let viewport: SceneViewport | undefined
@@ -121,6 +138,7 @@ export async function openKclScene({
     if (disposing) return disposing
     disposed = true
     connectionWatch?.dispose()
+    removeLocalReconnect?.()
     stopUnits?.()
     disposing = (async () => {
       try {
@@ -143,16 +161,34 @@ export async function openKclScene({
     return disposing
   }
 
-  try {
-    const connected = await connectScene({
+  const openTransport = async () => {
+    const opened = await connectScene({
       manager,
-      token: token ?? '',
-      size: getDimensions(size.width, size.height),
+      token: getToken() ?? '',
+      size: dimensions,
       presentation,
       signal,
       kclVersion,
       timeoutMs: 30_000,
     })
+    if (isErr(opened)) return opened
+    if (disposed || signal.aborted) {
+      opened.dispose()
+      return new Error('The KCL scene closed')
+    }
+    connection = opened
+    connectionWatch = watchConnection(
+      manager,
+      () => disposed || signal.aborted,
+      (error) => {
+        if (!manager.localSceneDisconnected.peek()) onDisconnect(error)
+      }
+    )
+    return opened
+  }
+
+  try {
+    const connected = await openTransport()
     if (isErr(connected)) {
       await dispose()
       return new SceneDisconnected(
@@ -160,12 +196,6 @@ export async function openKclScene({
         !manager.lastConnectionError?.terminal
       )
     }
-    connection = connected
-    connectionWatch = watchConnection(
-      manager,
-      () => disposed || signal.aborted,
-      onDisconnect
-    )
     runtime = await createKclRuntime(wasm, manager, () =>
       nativeSettings.configuration.peek()
     )
@@ -186,7 +216,7 @@ export async function openKclScene({
     const view = createSceneViewport(
       {
         element,
-        connection: connected,
+        connection: presentation === 'streamed' ? connected : undefined,
         manager,
         sceneInfra,
         model,
@@ -202,6 +232,32 @@ export async function openKclScene({
       return view
     }
     viewport = view
+    const localMeasurement = view.localHost
+      ? getLocalSceneMeasurementState(model.events)
+      : undefined
+    let restoredModel: (() => Promise<void>) | undefined
+    if (presentation === 'local') {
+      removeLocalReconnect = manager.setLocalSceneReconnect(
+        async (forExecution) => {
+          const opened = await openTransport()
+          if (isErr(opened)) return false
+          try {
+            if (!forExecution) {
+              await model.restoreEngineModel()
+              if (!disposed) await restoredModel?.()
+            }
+            if (connectionWatch?.isConnected()) return true
+          } catch (error) {
+            reportRejection(error)
+          }
+          connectionWatch?.dispose()
+          connectionWatch = undefined
+          opened.dispose()
+          if (connection === opened) connection = undefined
+          return false
+        }
+      )
+    }
     sceneInfra.animate()
     return {
       element,
@@ -210,9 +266,46 @@ export async function openKclScene({
       runtime,
       presentation,
       localHost: view.localHost,
+      localMeasurement,
+      localTransport:
+        presentation === 'local'
+          ? {
+              disconnected: manager.localSceneDisconnected,
+              disconnectIfReady: () => {
+                const measurements = localMeasurement?.peek()
+                if (
+                  disposed ||
+                  manager.localSceneDisconnected.peek() ||
+                  model.executing.peek() ||
+                  model.failed.peek() ||
+                  !sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
+                  measurements?.status !== 'ready' ||
+                  measurements.generation !==
+                    model.state.peek().engineSceneGeneration
+                )
+                  return
+                manager.disconnectLocalSceneIfIdle()
+                if (!manager.localSceneDisconnected.peek()) return
+                connectionWatch?.dispose()
+                connectionWatch = undefined
+                connection?.dispose()
+                connection = undefined
+              },
+              wake: () => manager.ensureEngineModel(true),
+              onModelRestored: (callback) => {
+                restoredModel = callback
+                return () => {
+                  if (restoredModel === callback) restoredModel = undefined
+                }
+              },
+            }
+          : undefined,
       selection: selectionBinding.selection,
       commands: {
-        sendSceneCommand: connected.send,
+        sendSceneCommand:
+          presentation === 'local'
+            ? manager.sendSceneCommand.bind(manager)
+            : connected.send,
         get pendingCommands() {
           return manager.pendingCommands
         },
@@ -254,10 +347,14 @@ export async function openKclScene({
         view.localHost?.claimInitialCameraFrame?.()
         return sceneInfra.camControls.setCameraView(cameraView)
       },
-      resize: view.resize,
+      resize: (nextSize) => {
+        if (nextSize.width >= 4 && nextSize.height >= 4)
+          dimensions = getDimensions(nextSize.width, nextSize.height)
+        return view.resize(nextSize)
+      },
       applySettings: view.applySettings,
       frameModel: view.frameModel,
-      isConnected: connectionWatch.isConnected,
+      isConnected: () => connectionWatch?.isConnected() === true,
       resume: view.resume,
       dispose,
     }

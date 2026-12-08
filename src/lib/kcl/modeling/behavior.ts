@@ -15,6 +15,7 @@ export interface ModelingBehaviorContext {
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   render: () => Promise<void>
+  hasPendingOnlineExecution?: () => boolean
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'

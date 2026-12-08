@@ -688,8 +688,11 @@ export class SceneFixture {
 
   connectionEstablished = async () => {
     const timeout = 30_000
+    const ready = this.networkToggleConnected.or(
+      this.page.getByTestId('network-toggle-idle')
+    )
     await Promise.all([
-      expect(this.networkToggleConnected).toBeVisible({ timeout }),
+      expect(ready).toBeVisible({ timeout }),
       expect(this.engineConnectionsSpinner).not.toBeVisible({ timeout }),
     ])
   }

@@ -45,10 +45,13 @@ async function runtime(
       Parameters<typeof createKclRuntime>[1],
       'trackExecution' | 'waitForAllModelingCommands'
     >
-  > = {}
+  > = {},
+  getEngineSessionId: () => string | undefined = () => undefined
 ) {
   const engine = {
-    engineSessionId: undefined,
+    get engineSessionId() {
+      return getEngineSessionId()
+    },
     geometryOnly: false,
     startNewSession: vi.fn(async () => {}),
     trackExecution: () => () => {},
@@ -651,12 +654,17 @@ it('uses a retained configuration when deciding whether an editing owner can reu
   await model.execute(source, millimeters)
   expect(invalidated).not.toHaveBeenCalled()
   expect(configurations).toHaveLength(1)
+  expect((await model.restoreEngineModel()).variables.answer).toMatchObject({
+    value: 42,
+  })
+  expect(invalidated).not.toHaveBeenCalled()
   const inches = createTestKclExecutionSettings(
     () => settings
   ).configuration.peek()
   await model.execute(source, inches)
   expect(invalidated).toHaveBeenCalledOnce()
   expect(configurations).toMatchObject([
+    { settings: { modeling: { base_unit: 'mm' } } },
     { settings: { modeling: { base_unit: 'mm' } } },
     { settings: { modeling: { base_unit: 'in' } } },
   ])
@@ -691,4 +699,26 @@ it('releases a borrowed native context once when disposal is requested concurren
   pending.resolve(undefined)
   await Promise.all([first, second])
   expect(freed).toHaveBeenCalledOnce()
+})
+
+it('executes unchanged source when the borrowed model belongs to a closed Engine session', async () => {
+  let sessionId = 'first'
+  const model = await runtime(wasm, createSettings(), [], {}, () => sessionId)
+  const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  await model.execute(source)
+  let release = () => {}
+  const invalidated = vi.fn(async () => release())
+  const lease = model.borrowModel(invalidated)
+  if (lease instanceof Error) throw lease
+  release = lease.release
+
+  await model.execute(source)
+  expect(invalidated).not.toHaveBeenCalled()
+  expect(model.executionRevision.peek()).toBe(1)
+  sessionId = 'second'
+  expect((await model.execute(source)).variables.answer).toMatchObject({
+    value: 42,
+  })
+  expect(invalidated).toHaveBeenCalledOnce()
+  expect(model.executionRevision.peek()).toBe(2)
 })

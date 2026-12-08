@@ -12,6 +12,10 @@ test.describe('Test network related behaviors', { tag: '@desktop' }, () => {
         'Network health (Strong)'
       )
       const networkToggleWeakText = page.getByText('Network health (Ok)')
+      const networkToggleIdleText = page.getByText('Network health (Idle)')
+      const networkToggleOnline = networkToggleConnectedText
+        .or(networkToggleWeakText)
+        .or(networkToggleIdleText)
 
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
@@ -33,9 +37,7 @@ test.describe('Test network related behaviors', { tag: '@desktop' }, () => {
       await expect(networkPopover).not.toBeVisible()
 
       // (First check) Expect the network to be up
-      await expect(
-        networkToggleConnectedText.or(networkToggleWeakText)
-      ).toBeVisible()
+      await expect(networkToggleOnline).toBeVisible()
 
       // Click the network widget
       await networkToggle.click()
@@ -84,10 +86,7 @@ test.describe('Test network related behaviors', { tag: '@desktop' }, () => {
       })
 
       // (Second check) expect the network to be up
-      await expect(
-        networkToggleConnectedText.or(networkToggleWeakText)
-      ).toBeVisible()
-      await expect(scene.networkToggleConnected).toBeVisible()
+      await expect(networkToggleOnline).toBeVisible()
     }
   )
 

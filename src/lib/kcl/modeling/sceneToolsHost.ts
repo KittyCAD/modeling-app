@@ -34,7 +34,11 @@ export function viewSceneToolsHost(
       item.kind === 'engine-primitive' ? [item.selection] : []
     ),
   }
-  const sendModelingCommand = boundSceneCommands(context, scene, model)
+  const localState = scene?.localMeasurement?.value
+  const generation = scene?.runtime.state.value.engineSceneGeneration
+  const local = localState?.generation === generation ? localState : undefined
+  const sendModelingCommand =
+    local?.sendModelingCommand ?? boundSceneCommands(context, scene, model)
   const executing = scene?.runtime.executing.value ?? false
   const idle =
     !!model &&
@@ -53,6 +57,8 @@ export function viewSceneToolsHost(
     executing,
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
+    localMeasurements: !!local,
+    visibilityRevision: local?.visibilityRevision,
     sendModelingCommand,
     container: scene?.element ?? null,
     measurement: context.measurement,

@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import type { ModelingCmd } from '@kittycad/lib'
 import type { SceneToolsHost } from './sceneToolsHost'
 import { measurementToolService } from './measurementToolService'
+import { getLocalSceneMeasurementState } from './localSceneMeasurements'
 import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -19,6 +20,9 @@ export function useLegacySceneToolsHost(): SceneToolsHost {
   const { engineCommandManager, kclManager, store } = state.context
   const executing = kclManager.isExecutingSignal?.value ?? false
   const graph = kclManager.artifactGraph ?? emptyGraph
+  const localState = getLocalSceneMeasurementState(kclManager).value
+  const generation = localState && kclManager.engineSceneGenerationSignal.value
+  const local = localState?.generation === generation ? localState : undefined
   const sendModelingCommand = useCallback(
     (cmd: ModelingCmd) =>
       engineCommandManager.sendSceneCommand({
@@ -37,8 +41,10 @@ export function useLegacySceneToolsHost(): SceneToolsHost {
       kclManager.fileSettings.defaultLengthUnit ??
       store.defaultUnit?.current ??
       DEFAULT_DEFAULT_LENGTH_UNIT,
-    executionKey: 'legacy',
-    sendModelingCommand,
+    executionKey: String(generation ?? 'legacy'),
+    localMeasurements: !!local,
+    visibilityRevision: local?.visibilityRevision,
+    sendModelingCommand: local?.sendModelingCommand ?? sendModelingCommand,
     // Resolve when a panel opens; the stream can mount or be replaced after the adapter renders.
     get container() {
       return document.getElementById('stream')

@@ -26,27 +26,38 @@ const executionIndicator = defineFactory({
           if (!service) return null
 
           const isExecuting = service.isExecuting.value
-          return isExecuting || service.executionElapsedMs.value !== null
+          const offlinePending =
+            service.hasPendingOnlineExecution?.value === true
+          const offlineLabel =
+            'Model is out of date. It’ll update when you’re back online.'
+          return isExecuting ||
+            offlinePending ||
+            service.executionElapsedMs.value !== null
             ? {
                 id: EXECUTION_INDICATOR_STATUS_BAR_ITEM_ID,
                 'data-testid': 'engine-executing-status',
                 element: 'text' as const,
-                icon: isExecuting
-                  ? ('loading' as const)
-                  : ('checkmark' as const),
-                label: isExecuting
-                  ? 'Engine executing'
-                  : 'Engine execution finished',
-                hideLabel: true,
+                icon:
+                  isExecuting || offlinePending
+                    ? ('loading' as const)
+                    : ('checkmark' as const),
+                label: offlinePending
+                  ? offlineLabel
+                  : isExecuting
+                    ? 'Engine executing'
+                    : 'Engine execution finished',
+                hideLabel: !offlinePending,
                 order: 0,
                 scopes: ['file'],
                 toolTip: {
-                  children: createElement(EngineExecutionStatusTooltip, {
-                    isExecuting,
-                    executionElapsedMs: service.executionElapsedMs,
-                    getPendingCommandCount: () =>
-                      executionService.value?.getPendingCommandCount() ?? 0,
-                  }),
+                  children: offlinePending
+                    ? offlineLabel
+                    : createElement(EngineExecutionStatusTooltip, {
+                        isExecuting,
+                        executionElapsedMs: service.executionElapsedMs,
+                        getPendingCommandCount: () =>
+                          executionService.value?.getPendingCommandCount() ?? 0,
+                      }),
                 },
               }
             : null

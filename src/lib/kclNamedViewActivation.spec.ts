@@ -36,6 +36,7 @@ import {
   canManageNamedView,
   viewRows,
 } from '@src/components/layout/areas/KclNamedViewsPane'
+import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { KclManager } from '@src/lang/KclManager'
 import { filterArtifacts } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
@@ -191,7 +192,19 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-function fakes({ isReady = true }: { isReady?: boolean } = {}) {
+function fakes({
+  isReady = true,
+  localRenderer,
+}: {
+  isReady?: boolean
+  localRenderer?: Pick<
+    LocalRenderer,
+    'getMissingVisibleObjects' | 'refreshVisibleObjects' | 'setObjectsHidden'
+  >
+} = {}) {
+  const ensureEngineModel = vi.fn().mockResolvedValue(isReady)
+  const finishActivity = vi.fn()
+  const trackExecution = vi.fn(() => finishActivity)
   const setObjectsHidden = vi.fn().mockResolvedValue(null)
   const setCameraToAxis = vi.fn().mockResolvedValue(undefined)
   const zoomToFit = vi.fn().mockResolvedValue(undefined)
@@ -229,8 +242,10 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
     },
     modelingStateSignal,
     engineSceneGenerationSignal,
-    engineCommandManager: { setObjectsHidden, isReady },
+    ensureEngineModel,
+    engineCommandManager: { setObjectsHidden, isReady, trackExecution },
     sceneInfra: {
+      localRenderer,
       camControls: {
         setCameraToAxis,
         setCameraProjection,
@@ -246,6 +261,9 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
   return {
     raw,
     kclManager: raw as unknown as KclManager,
+    ensureEngineModel,
+    finishActivity,
+    trackExecution,
     setObjectsHidden,
     setCameraToAxis,
     zoomToFit,
@@ -395,6 +413,179 @@ describe('activateNamedView', () => {
       distance: undefined,
     })
     expect(activeViewSignal.value).toEqual({ name: 'Front', moduleKey: 'Main' })
+  })
+
+  it('wakes the idle Engine to show an unloaded sketch using its restored ID', async () => {
+    const refreshStarted = Promise.withResolvers<void>()
+    const refreshFinished = Promise.withResolvers<void>()
+    let sketchLoaded = false
+    const localRenderer = {
+      getMissingVisibleObjects: (hidden: ReadonlyMap<string, boolean>) =>
+        new Map(
+          [...hidden].filter(
+            ([id, isHidden]) =>
+              id.startsWith('sketch-') && !isHidden && !sketchLoaded
+          )
+        ),
+      refreshVisibleObjects: vi.fn(() => {
+        refreshStarted.resolve()
+        return refreshFinished.promise
+      }),
+      setObjectsHidden: vi.fn(),
+    }
+    const f = fakes({ localRenderer })
+    const oldView = resolvedView('Front', { 'body-1': false })
+    const requestedView = resolvedView('Reveal sketch', { 'sketch-old': false })
+    f.raw.execState = execStateWith({
+      namedViews: {
+        defaultView: { 'body-1': false, 'sketch-old': true },
+        namedViews: [oldView, requestedView],
+        failures: [],
+      },
+    })
+    await activateFront(f)
+    localRenderer.setObjectsHidden.mockClear()
+    f.raw.engineCommandManager.isReady = false
+    f.ensureEngineModel.mockImplementationOnce(async () => {
+      f.raw.engineCommandManager.isReady = true
+      f.raw.execState = execStateWith({
+        namedViews: {
+          defaultView: { 'body-1': false, 'sketch-restored': true },
+          namedViews: [
+            oldView,
+            resolvedView('Reveal sketch', { 'sketch-restored': false }),
+          ],
+          failures: [],
+        },
+      })
+      f.engineSceneGenerationSignal.value += 1
+      return true
+    })
+
+    const activation = activateNamedView({
+      target: { kind: 'declared', view: requestedView },
+      kclManager: f.kclManager,
+    })
+    await refreshStarted.promise
+    expect(f.ensureEngineModel).toHaveBeenCalledOnce()
+    expect(f.trackExecution).toHaveBeenCalledOnce()
+    expect(f.finishActivity).not.toHaveBeenCalled()
+    expect(f.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map([['sketch-restored', false]])
+    )
+    expect(localRenderer.setObjectsHidden).not.toHaveBeenCalled()
+    expect(f.setCameraToAxis).not.toHaveBeenCalled()
+
+    sketchLoaded = true
+    refreshFinished.resolve()
+    await activation
+    expect(f.finishActivity).toHaveBeenCalledOnce()
+    expect(localRenderer.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map([['sketch-restored', false]])
+    )
+    expect(f.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(activeViewSignal.value).toEqual({
+      name: 'Reveal sketch',
+      moduleKey: 'Main',
+    })
+  })
+
+  it('activates a named view after loading its sketch when the GLB omits helixes and annotations', async () => {
+    const loaded = new Set(['body-1'])
+    const localRenderer = {
+      getMissingVisibleObjects: (hidden: ReadonlyMap<string, boolean>) =>
+        new Map(
+          [...hidden].filter(([id, isHidden]) => !isHidden && !loaded.has(id))
+        ),
+      refreshVisibleObjects: vi.fn(async () => {
+        loaded.add('sketch-1')
+      }),
+      setObjectsHidden: vi.fn(),
+    }
+    const f = fakes({ localRenderer })
+    const view = resolvedView('Inspection', {
+      'body-1': true,
+      'sketch-1': false,
+      'helix-1': false,
+      'annotation-1': false,
+    })
+    const execState = execStateWith({
+      namedViews: {
+        defaultView: { 'body-1': false, 'sketch-1': true },
+        namedViews: [view],
+        failures: [],
+      },
+    })
+    execState.artifactGraph.set('helix-1', {
+      type: 'helix',
+      id: 'helix-1',
+      axisId: null,
+      trajectorySweepId: null,
+      consumed: false,
+      codeRef: CODE_REF,
+    })
+    execState.artifactGraph.set('annotation-1', {
+      type: 'gdtAnnotation',
+      id: 'annotation-1',
+      consumed: false,
+      codeRef: CODE_REF,
+    })
+    f.raw.execState = execState
+
+    await activateNamedView({
+      target: { kind: 'declared', view },
+      kclManager: f.kclManager,
+    })
+
+    expect(f.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map([['sketch-1', false]])
+    )
+    expect(localRenderer.refreshVisibleObjects).toHaveBeenCalledOnce()
+    expect(localRenderer.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map(Object.entries(view.visibility))
+    )
+    expect(f.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(activeViewSignal.value).toEqual({
+      name: 'Inspection',
+      moduleKey: 'Main',
+    })
+  })
+
+  it('keeps the previous view and camera when a refreshed sketch is still missing', async () => {
+    const localRenderer = {
+      getMissingVisibleObjects: (hidden: ReadonlyMap<string, boolean>) =>
+        new Map(
+          [...hidden].filter(([id, isHidden]) => id === 'sketch-1' && !isHidden)
+        ),
+      refreshVisibleObjects: vi.fn().mockResolvedValue(undefined),
+      setObjectsHidden: vi.fn(),
+    }
+    const f = fakes({ localRenderer })
+    const oldView = resolvedView('Front', { 'body-1': false, 'sketch-1': true })
+    const requestedView = resolvedView('Reveal sketch', { 'sketch-1': false })
+    f.raw.execState = execStateWith({
+      namedViews: {
+        defaultView: oldView.visibility,
+        namedViews: [oldView, requestedView],
+        failures: [],
+      },
+    })
+    await activateFront(f)
+
+    await expect(
+      activateNamedView({
+        target: { kind: 'declared', view: requestedView },
+        kclManager: f.kclManager,
+      })
+    ).rejects.toThrow('Could not load geometry for this named view')
+
+    expect(localRenderer.refreshVisibleObjects).toHaveBeenCalledOnce()
+    expect(localRenderer.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map(Object.entries(oldView.visibility))
+    )
+    expect(f.setCameraToAxis).not.toHaveBeenCalled()
+    expect(activeViewSignal.value).toEqual({ name: 'Front', moduleKey: 'Main' })
+    expect(f.finishActivity).toHaveBeenCalledOnce()
   })
 
   it('sends every visibility entry from Rust even when the graph omits the objects', async () => {

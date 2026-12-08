@@ -218,6 +218,7 @@ interface DeferredEditorExecution extends EditorExecutionRequest {
 }
 
 interface ExecuteArgs {
+  connectionSetup?: boolean
   ast?: Node<Program>
   executionId?: number
   updateThumbnail?: boolean
@@ -339,6 +340,8 @@ export interface KclManagerViewHost {
   document: ModelingDocumentAdapter
   sceneInfra: SceneInfra
   publishState: (state: ExecState) => void
+  requestRender: () => Promise<void>
+  hasPendingOnlineExecution?: () => boolean
 }
 
 export class KclManager extends File {
@@ -408,6 +411,12 @@ export class KclManager extends File {
    */
   private _code = signal(bracket)
   private _hasEditsSinceLastExecution = signal(false)
+  private pendingOnlineExecution = signal<DeferredEditorExecution | undefined>(
+    undefined
+  )
+  private hasPendingOnlineExecutionSignal = computed(
+    () => this.hasPendingOnlineExecution
+  )
   private _documentVersion = 0
   private _userDocumentVersion = 0
   private lastCommittedCode = ''
@@ -467,6 +476,7 @@ export class KclManager extends File {
     return {
       code: this._code,
       hasEditsSinceLastExecution: this._hasEditsSinceLastExecution,
+      hasPendingOnlineExecution: this.hasPendingOnlineExecutionSignal,
       isExecuting: this._isExecuting,
       executionElapsedMs: this._executionElapsedMs,
       selectionStatusLabel: this._selectionStatusLabel,
@@ -480,8 +490,12 @@ export class KclManager extends File {
   }
   private markCodeAsExecuted(code: string) {
     this.lastExecutedCode = code
-    if (isCodeTheSame(this.code, code)) this.sketchSourceNeedsRefresh = false
-    this._hasEditsSinceLastExecution.value = !isCodeTheSame(this.code, code)
+    const isCurrent = isCodeTheSame(this.code, code)
+    if (isCurrent) {
+      this.sketchSourceNeedsRefresh = false
+      this.pendingOnlineExecution.value = undefined
+    }
+    this._hasEditsSinceLastExecution.value = !isCurrent
   }
 
   // Derived state
@@ -809,6 +823,7 @@ export class KclManager extends File {
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
     this._hasEditsSinceLastExecution.value = false
+    this.pendingOnlineExecution.value = undefined
     this.lastSuccessfulVariables = emptyState.variables
 
     // Without this, when leaving a project which has errors and opening another project which doesn't,
@@ -1344,7 +1359,10 @@ export class KclManager extends File {
 
   private executeKclEffect = EditorView.updateListener.of((update) => {
     const notIgnoredUpdate =
-      this.engineCommandManager.connection?.connected && update.docChanged
+      update.docChanged &&
+      (this.engineCommandManager.connection?.connected ||
+        this.engineCommandManager.localSceneDisconnected.peek() ||
+        !navigator.onLine)
 
     const shouldResetCamera = update.transactions.some((tr) =>
       tr.effects.some((e) => e.is(requestCameraReset) && e.value)
@@ -1394,8 +1412,12 @@ export class KclManager extends File {
   private scenePreferencesChangedDuringExecution = false
   private scheduleEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
+    const pending = this.pendingOnlineExecution.peek()
+    const forceExecution =
+      request.forceExecution ||
+      (pending?.forceExecution && this.ownsEditorExecution(pending))
     if (
-      (this._automaticallyRenderEnabled || request.forceExecution) &&
+      (this._automaticallyRenderEnabled || forceExecution) &&
       this.isExecuting &&
       !this.engineCommandManager.isReconnectPending
     ) {
@@ -1411,6 +1433,7 @@ export class KclManager extends File {
     // Capture ownership before the delay, not when the callback starts.
     this.deferredExecution({
       ...request,
+      forceExecution,
       requestedOwnershipVersion: this.editorOwnershipVersion,
       requestedPath: this.path,
       requestedProjectPath: this.systemDeps.projectPath.peek(),
@@ -1422,30 +1445,28 @@ export class KclManager extends File {
     1000
   )
 
-  private async runEditorExecution({
-    newCode,
-    shouldResetCamera,
-    requestedUserDocumentVersion,
-    forceExecution = false,
-    executionOptions = {},
-    requestedPath,
-    requestedProjectPath,
-    requestedOwnershipVersion,
-  }: DeferredEditorExecution) {
+  private async runEditorExecution(request: DeferredEditorExecution) {
+    const {
+      newCode,
+      shouldResetCamera,
+      requestedUserDocumentVersion,
+      forceExecution = false,
+      executionOptions = {},
+    } = request
     if (this.isExecuting || this.executeIsStale) {
       await this.waitForExecutionQueueToIdle()
     }
     const isCurrent = () =>
-      !this.closed &&
-      this.editorOwnershipVersion === requestedOwnershipVersion &&
-      this.path === requestedPath &&
-      this.systemDeps.projectPath.peek() === requestedProjectPath &&
+      this.ownsEditorExecution(request) &&
       requestedUserDocumentVersion === this._userDocumentVersion &&
       this.code === newCode
-    if (
-      !isCurrent() ||
-      (!forceExecution && !this._automaticallyRenderEnabled)
-    ) {
+    if (!isCurrent()) return
+    if (!forceExecution && !this._automaticallyRenderEnabled) {
+      this.pendingOnlineExecution.value = undefined
+      return
+    }
+    if (!navigator.onLine) {
+      this.pendingOnlineExecution.value = request
       return
     }
 
@@ -1584,6 +1605,60 @@ export class KclManager extends File {
     })
   }
 
+  private ownsEditorExecution(request: DeferredEditorExecution) {
+    return (
+      !this.closed &&
+      this.editorOwnershipVersion === request.requestedOwnershipVersion &&
+      this.path === request.requestedPath &&
+      this.systemDeps.projectPath.peek() === request.requestedProjectPath
+    )
+  }
+
+  get hasPendingOnlineExecution() {
+    if (this.viewHost?.hasPendingOnlineExecution?.()) return true
+    const pending = this.pendingOnlineExecution.value
+    return !!pending && this.ownsEditorExecution(pending)
+  }
+
+  queueCurrentCodeForOnlineExecution() {
+    if (this.closed) return
+    if (this.viewHost) {
+      void this.viewHost.requestRender().catch(reportRejection)
+      return
+    }
+    this.pendingOnlineExecution.value = {
+      newCode: this.code,
+      shouldResetCamera: false,
+      requestedUserDocumentVersion: this._userDocumentVersion,
+      requestedOwnershipVersion: this.editorOwnershipVersion,
+      requestedPath: this.path,
+      requestedProjectPath: this.systemDeps.projectPath.peek(),
+      forceExecution: true,
+    }
+    if (navigator.onLine) this.resumePendingOnlineExecution()
+  }
+
+  resumePendingOnlineExecution() {
+    const pending = this.pendingOnlineExecution.peek()
+    if (!pending) return
+    if (
+      !this.ownsEditorExecution(pending) ||
+      (!pending.forceExecution &&
+        (!this._automaticallyRenderEnabled ||
+          !this._hasEditsSinceLastExecution.peek()))
+    ) {
+      this.pendingOnlineExecution.value = undefined
+      return
+    }
+    // Resume the requested render with the latest source, including edits that
+    // landed after the last debounce or an explicit offline render request.
+    this.scheduleEditorExecution({
+      ...pending,
+      newCode: this.code,
+      requestedUserDocumentVersion: this._userDocumentVersion,
+    })
+  }
+
   /**
    * Finish the latest direct editor execution before a workflow consumes the
    * current AST or Rust scene graph.
@@ -1692,7 +1767,10 @@ export class KclManager extends File {
     }
     this.syncCurrentFileToRust(code).catch(reportRejection)
 
-    if (!this.engineCommandManager.connection?.connected) {
+    if (
+      !this.engineCommandManager.connection?.connected &&
+      !this.engineCommandManager.localSceneDisconnected.peek()
+    ) {
       return
     }
 
@@ -2196,6 +2274,7 @@ export class KclManager extends File {
   public close() {
     if (this.closed) return
     this.closed = true
+    this.pendingOnlineExecution.value = undefined
     this.editorOwnershipVersion += 1
     this.cancelThumbnailCapture?.()
     this.cancelThumbnailCapture = undefined
@@ -2415,6 +2494,20 @@ export class KclManager extends File {
   // this function, too many other things that don't want it exist. For that,
   // use updateModelingState().
   async executeAst(args: ExecuteArgs = {}): Promise<void> {
+    if (
+      !args.connectionSetup &&
+      this.engineCommandManager.localSceneDisconnected.peek()
+    ) {
+      const path = this.path
+      const version = this._userDocumentVersion
+      if (
+        !(await this.ensureEngineModel(true)) ||
+        this.closed ||
+        this.path !== path ||
+        this._userDocumentVersion !== version
+      )
+        return
+    }
     if (!this.engineCommandManager.started) {
       console.warn('`executeAst` called before engine connection started')
       return
@@ -2798,9 +2891,18 @@ export class KclManager extends File {
       this._cancelTokens.set(key, true)
     })
   }
+  ensureEngineModel(forExecution = false) {
+    return this.engineCommandManager.ensureEngineModel(
+      this.hasDocumentHost && forExecution
+    )
+  }
+
   async executeCode(
     newCode = this.codeSignal.value,
-    options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
+    options: Pick<
+      ExecuteArgs,
+      'updateThumbnail' | 'frameScene' | 'connectionSetup'
+    > = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
     const path = this.path
@@ -2810,6 +2912,22 @@ export class KclManager extends File {
       this._userDocumentVersion === version
     await this.systemDeps.modelingReady?.()
     if (!isCurrent()) return
+    if (
+      !options.connectionSetup &&
+      this.engineCommandManager.localSceneDisconnected.peek()
+    ) {
+      const generation = this.executionGeneration
+      if (!(await this.ensureEngineModel(true)) || !isCurrent()) return
+      // Connection setup usually executes the requested document. Run it here
+      // if an intervening edit prevented that execution from starting.
+      if (
+        this.executionGeneration !== generation &&
+        newCode === this.lastExecutedCode
+      ) {
+        await options.frameScene?.()
+        return
+      }
+    }
     if (!this.engineCommandManager.started) {
       console.warn('`executeCode` called before engine connection started')
       return
@@ -2952,6 +3070,14 @@ export class KclManager extends File {
   }
 
   private setPlanesHidden(hidden: boolean, all: boolean) {
+    if (this.sceneInfra.localRenderer) {
+      this.sceneInfra.localRenderer.setDefaultPlaneVisibility({
+        xy: !hidden,
+        xz: !hidden,
+        yz: !hidden,
+      })
+      return Promise.resolve()
+    }
     const planes = this.defaultPlanes
     if (!planes) return Promise.resolve()
     const ids = [planes.xy, planes.yz, planes.xz]
@@ -2968,6 +3094,12 @@ export class KclManager extends File {
     planeKey: keyof PlaneVisibilityMap,
     visible: boolean
   ) {
+    if (this.sceneInfra.localRenderer) {
+      this.sceneInfra.localRenderer.setDefaultPlaneVisibility({
+        [planeKey]: visible,
+      })
+      return Promise.resolve()
+    }
     const planeId = this.defaultPlanes?.[planeKey]
     if (!planeId) {
       console.warn(`Plane ${planeKey} not found`)

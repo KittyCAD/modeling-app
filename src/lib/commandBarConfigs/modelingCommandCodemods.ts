@@ -285,6 +285,7 @@ const withGdtDefaults = <
       const data = await withDefaultGdtFrameDefaults({
         data: args as GdtCommandData,
         engineCommandManager: kclManager.engineCommandManager,
+        localRenderer: kclManager.sceneInfra.localRenderer,
         ast,
         sourceCode: kclManager.code,
         outputUnit: kclManager.fileSettings.defaultLengthUnit,

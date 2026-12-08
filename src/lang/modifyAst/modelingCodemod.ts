@@ -17,7 +17,14 @@ import {
   mockExecAstAndReportErrors,
   updateModelingState,
 } from '@src/lang/modelingWorkflows'
-import { recast, type PathToNode, type Program } from '@src/lang/wasm'
+import {
+  parse,
+  recast,
+  resultIsOk,
+  type PathToNode,
+  type Program,
+} from '@src/lang/wasm'
+import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { CommandReviewValidationError } from '@src/lib/commandTypes'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
@@ -25,17 +32,10 @@ import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { isolateHistory } from '@codemirror/commands'
+import toast from 'react-hot-toast'
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
-
-const hasEngineConnection = (
-  engineCommandManager: ConnectionManager
-): true | Error => {
-  return (
-    engineCommandManager.connection?.connected ||
-    new Error('No engine connection to send command')
-  )
-}
 
 const normalizeFocusPath = <CommandArgs>(
   codemod: ModelingCodemod<CommandArgs>,
@@ -115,9 +115,11 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
 
     const { engineCommandManager, kclManager, rustContext } =
       modelingActor.getSnapshot().context
-    const hasConnectionRes = hasEngineConnection(engineCommandManager)
-    if (err(hasConnectionRes)) {
-      return hasConnectionRes
+    if (
+      !engineCommandManager.connection?.connected &&
+      !engineCommandManager.localSceneDisconnected.peek()
+    ) {
+      return new Error('No engine connection to send command')
     }
 
     const wasmInstance = await context.wasmInstancePromise
@@ -158,7 +160,8 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
 }
 
 export function createModelingCodemodActor<CommandArgs>(
-  codemod: ModelingCodemod<CommandArgs>
+  codemod: ModelingCodemod<CommandArgs>,
+  canSubmitOffline?: (args: CommandArgs) => boolean
 ) {
   return async ({
     input,
@@ -176,20 +179,107 @@ export function createModelingCodemodActor<CommandArgs>(
       return Promise.reject(new Error(NO_INPUT_PROVIDED_MESSAGE))
     }
 
+    const { kclManager } = input
+    const { code, path } = kclManager
+    if (kclManager.hasPendingOnlineExecution) {
+      return Promise.reject(
+        new Error(
+          'Render the pending KCL changes before applying a modeling command.'
+        )
+      )
+    }
+    const localSceneDisconnected =
+      kclManager.engineCommandManager.localSceneDisconnected.peek()
+    const supportsOfflineSubmit = canSubmitOffline?.(input.data) ?? false
+    const staleSelection = new Error(
+      'Render the current KCL and select the edges again.'
+    )
+    if (
+      supportsOfflineSubmit &&
+      !isCodeTheSame(kclManager.lastSuccessfulCode, code)
+    ) {
+      return Promise.reject(staleSelection)
+    }
+    const doc = supportsOfflineSubmit ? kclManager.editorState.doc : undefined
+    const { artifactGraph } = kclManager
     const codemodResult = await runModelingCodemod({
       codemod,
       commandArgs: input.data,
-      kclManager: input.kclManager,
+      kclManager,
       wasmInstance: input.wasmInstance,
+      sourceSnapshot: supportsOfflineSubmit
+        ? { ast: kclManager.ast, code }
+        : undefined,
     })
-    if (err(codemodResult)) {
-      return Promise.reject(codemodResult)
+    if (err(codemodResult)) return Promise.reject(codemodResult)
+
+    if (!navigator.onLine && localSceneDisconnected && supportsOfflineSubmit) {
+      const selectionIsCurrent = () =>
+        kclManager.path === path &&
+        kclManager.editorState.doc === doc &&
+        kclManager.artifactGraph === artifactGraph &&
+        !kclManager.hasPendingOnlineExecution
+
+      const wasmInstance =
+        input.wasmInstance ?? (await kclManager.wasmInstancePromise)
+      if (!selectionIsCurrent()) return Promise.reject(staleSelection)
+      const proposedCode = recast(codemodResult.modifiedAst, wasmInstance)
+      if (err(proposedCode)) return Promise.reject(proposedCode)
+      const parsed = parse(proposedCode, wasmInstance)
+      if (err(parsed)) return Promise.reject(parsed)
+      if (!resultIsOk(parsed))
+        return Promise.reject(
+          new Error('Could not parse the proposed KCL change.')
+        )
+      const validation = await mockExecAstAndReportErrors(
+        parsed.program,
+        input.rustContext
+      )
+      if (isErr(validation)) return Promise.reject(validation)
+      if (!selectionIsCurrent()) return Promise.reject(staleSelection)
+      if (proposedCode === code) return
+
+      // Keep the rendered artifact graph paired with the old preview until Engine runs.
+      kclManager.updateCodeEditor(
+        proposedCode,
+        { shouldWriteToDisk: true },
+        {
+          annotations: [isolateHistory.of('full')],
+        }
+      )
+      if (kclManager.code !== proposedCode) {
+        return Promise.reject(
+          new Error('Could not apply the change to the KCL editor.')
+        )
+      }
+      kclManager.queueCurrentCodeForOnlineExecution()
+      toast('KCL updated. Preview will render when Engine reconnects.')
+      return
+    }
+
+    // Draft against the displayed topology before replacing the Engine model.
+    if (
+      kclManager.engineCommandManager.localSceneDisconnected.peek() &&
+      !(await kclManager.ensureEngineModel(true))
+    ) {
+      return Promise.reject(
+        new Error('Could not connect to Engine to apply the command.')
+      )
+    }
+    if (
+      kclManager.path !== path ||
+      kclManager.code !== code ||
+      (supportsOfflineSubmit && kclManager.editorState.doc !== doc)
+    ) {
+      return Promise.reject(
+        new Error('The source changed. Try the command again.')
+      )
     }
 
     await updateModelingState(
       codemodResult.modifiedAst,
       EXECUTION_TYPE_REAL,
-      input.kclManager,
+      kclManager,
       {
         focusPath: normalizeFocusPath(codemod, codemodResult, input.data),
       }

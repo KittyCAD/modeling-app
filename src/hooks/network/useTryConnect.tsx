@@ -105,7 +105,11 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   kclManager: KclManager
 }) => {
   const connection = engineCommandManager.connection
-  stopTrackingActiveViewCamera()
+  // A geometry-only wake leaves the local camera in place, including its
+  // listener for exiting a named view when the user moves the camera.
+  if (!engineCommandManager.geometryOnly) {
+    stopTrackingActiveViewCamera()
+  }
   const reconnectCameraState = sceneInfra.camControls.reconnectCameraState
   sceneInfra.camControls.reconnectCameraState = undefined
   if (!reconnectCameraState && sceneInfra.camControls.oldCameraState) {
@@ -134,6 +138,9 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   // Rebuild from current source instead of replaying a queued execution from previous connection.
   kclManager.executeIsStale = null
   await kclManager.executeCode(undefined, {
+    ...(engineCommandManager.localSceneDisconnected?.peek()
+      ? { connectionSetup: true }
+      : {}),
     frameScene: async () => {
       if (engineCommandManager.connection !== connection) return
       if (engineCommandManager.geometryOnly) {
@@ -215,12 +222,26 @@ export async function tryConnecting({
 
       isConnecting.current = true
 
+      const deferUntilOnline = () => {
+        // The browser can still complete a handshake on an existing transport
+        // after going offline. Let the window's online event start the next
+        // attempt instead of replaying a model during the outage.
+        isConnecting.current = false
+        numberOfConnectionAttempts.current = 0
+        setShowManualConnect(
+          !engineCommandManager.localSceneDisconnected.peek()
+        )
+        resolve('offline')
+      }
+
       async function attempt() {
+        if (!navigator.onLine) return deferUntilOnline()
         numberOfConnectionAttempts.current =
           numberOfConnectionAttempts.current + 1
 
         try {
           const instance = await rustContext.wasmInstancePromise
+          if (!navigator.onLine) return deferUntilOnline()
           const kclVersion = getKclLanguageVersion(kclManager.code, instance)
           // Has a time to connect window, if it does not connect, it will go to the next attempt
           await attemptToConnectToEngine({
@@ -238,6 +259,14 @@ export async function tryConnecting({
             prepareForReconnect: (signal) =>
               sceneInfra.camControls.captureCameraForReconnect(signal),
           })
+
+          if (!navigator.onLine) {
+            engineCommandManager.tearDown({
+              route: 'window-offline',
+              initiatedBy: 'client',
+            })
+            return deferUntilOnline()
+          }
 
           // Do not count the 30 second timer to connect within the kcl execution and scene setup
           await setupSceneAndExecuteCodeAfterOpenedEngineConnection({

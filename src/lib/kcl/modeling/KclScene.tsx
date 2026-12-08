@@ -4,6 +4,7 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
+import { SceneExecutionDeferredOffline } from '@src/lib/kcl/scene/recovery'
 import { useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
@@ -26,7 +27,11 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const selection = resource?.selection
   const output = viewExecution.state.value
   const error =
-    context.behavior.error.value ?? selection?.error.value ?? output.error
+    context.behavior.error.value ??
+    selection?.error.value ??
+    (output.error instanceof SceneExecutionDeferredOffline
+      ? undefined
+      : output.error)
   useEffect(() => {
     if (container.current) return session.attach(container.current)
   }, [session])

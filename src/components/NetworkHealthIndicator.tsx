@@ -5,13 +5,16 @@ import { useNetworkContext, useNetworkPing } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { reportRejection } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import type { ConnectingTypeGroup } from '@src/lib/engineConnection/utils'
+import {
+  ConnectingTypeGroup,
+  EngineConnectionStateType,
+} from '@src/lib/engineConnection/utils'
 
 export const NETWORK_HEALTH_TEXT: Record<NetworkHealthState, string> = {
   [NetworkHealthState.Ok]: 'Strong',
   [NetworkHealthState.Weak]: 'Ok',
   [NetworkHealthState.Issue]: 'Problem',
-  [NetworkHealthState.Disconnected]: 'Offline',
+  [NetworkHealthState.Disconnected]: 'Disconnected',
 }
 
 type IconColorConfig = {
@@ -72,18 +75,34 @@ const overallConnectionStateIcon = {
 } as const
 
 export const useNetworkHealthStatus = (): StatusBarItemType => {
-  const { overallState } = useNetworkContext()
+  const { browserOnline, engineIdle, overallState } = useNetworkContext()
+  const state = browserOnline ? overallState : NetworkHealthState.Disconnected
+  const text = !browserOnline
+    ? 'Offline'
+    : engineIdle
+      ? 'Idle'
+      : NETWORK_HEALTH_TEXT[state]
 
   return {
     id: 'network-health',
     'data-testid': `network-toggle-${
-      overallState === NetworkHealthState.Ok ? 'ok' : 'other'
+      browserOnline && engineIdle
+        ? 'idle'
+        : state === NetworkHealthState.Ok
+          ? 'ok'
+          : 'other'
     }`,
-    label: `Network health (${NETWORK_HEALTH_TEXT[overallState]})`,
+    label: `Network health (${text})`,
     hideLabel: true,
     element: 'popover',
-    className: overallConnectionStateColor[overallState].icon,
-    icon: overallConnectionStateIcon[overallState],
+    className:
+      browserOnline && engineIdle
+        ? 'text-chalkboard-80 dark:text-chalkboard-30'
+        : overallConnectionStateColor[state].icon,
+    icon:
+      browserOnline && engineIdle
+        ? 'network'
+        : overallConnectionStateIcon[state],
     popoverContent: <NetworkHealthPopoverContent />,
   }
 }
@@ -91,14 +110,35 @@ export const useNetworkHealthStatus = (): StatusBarItemType => {
 function NetworkHealthPopoverContent() {
   const {
     overallState,
-    internetConnected,
-    steps,
+    immediateState,
+    engineOnline,
+    browserOnline,
+    engineIdle,
+    webrtcEnabled,
     issues,
     error,
     setHasCopied,
     hasCopied,
   } = useNetworkContext()
   const ping = useNetworkPing()
+  const state = browserOnline ? overallState : NetworkHealthState.Disconnected
+  const idleOnline = browserOnline && engineIdle
+  const color = idleOnline
+    ? hasIssueToIconColors.undefined
+    : overallConnectionStateColor[state]
+  const engineStatus = engineIdle
+    ? 'Idle'
+    : !browserOnline || !engineOnline
+      ? 'Disconnected'
+      : immediateState.type === EngineConnectionStateType.ConnectionEstablished
+        ? 'Connected'
+        : immediateState.type === EngineConnectionStateType.Connecting
+          ? 'Connecting'
+          : 'Disconnected'
+  const transports =
+    webrtcEnabled && !engineIdle
+      ? Object.values(ConnectingTypeGroup)
+      : [ConnectingTypeGroup.WebSocket]
 
   return (
     <div
@@ -106,82 +146,82 @@ function NetworkHealthPopoverContent() {
       data-testid="network-popover"
     >
       <div
-        className={`flex items-center justify-between p-2 rounded-t-sm ${overallConnectionStateColor[overallState].bg} ${overallConnectionStateColor[overallState].icon}`}
+        className={`flex items-center justify-between p-2 rounded-t-sm ${color.bg} ${color.icon}`}
       >
         <h2 className="text-sm font-sans font-normal">Network health</h2>
         <p
           data-testid="network"
           className="font-bold text-xs uppercase px-2 py-1 rounded-sm"
         >
-          {NETWORK_HEALTH_TEXT[overallState]}
+          {!browserOnline
+            ? 'Offline'
+            : engineIdle
+              ? 'Idle'
+              : NETWORK_HEALTH_TEXT[state]}
         </p>
       </div>
+      <dl className="grid grid-cols-2 gap-2 px-2 py-1 text-xs">
+        <dt>Browser network</dt>
+        <dd className="text-right">{browserOnline ? 'Online' : 'Offline'}</dd>
+        <dt>Engine session</dt>
+        <dd className="text-right">{engineStatus}</dd>
+      </dl>
       <div className="flex items-center justify-between p-2 rounded-t-sm">
-        <h2
-          className={`text-xs font-sans font-normal ${overallConnectionStateColor[overallState].icon}`}
-        >
-          Ping
-        </h2>
+        <h2 className={`text-xs font-sans font-normal ${color.icon}`}>Ping</h2>
         <p
           data-testid="network"
-          className={`font-bold text-xs uppercase px-2 py-1 rounded-sm ${overallConnectionStateColor[overallState].icon}`}
+          className={`font-bold text-xs uppercase px-2 py-1 rounded-sm ${color.icon}`}
         >
           {ping ?? 'N/A'}
         </p>
       </div>
       <ul className="divide-y divide-chalkboard-20 dark:divide-chalkboard-80">
-        {Object.keys(steps).map((name) => (
-          <li key={name} className={'flex flex-col px-2 py-4 gap-1 last:mb-0 '}>
-            <div className="flex items-center text-left gap-1">
-              <p className="flex-1">{name}</p>
-              {internetConnected ? (
+        {transports.map((name) => {
+          const issue = engineIdle
+            ? undefined
+            : browserOnline && engineOnline
+              ? issues[name]
+              : true
+          const transportColor = hasIssueToIconColors[String(issue)]
+          return (
+            <li
+              key={name}
+              className={'flex flex-col px-2 py-4 gap-1 last:mb-0 '}
+            >
+              <div className="flex items-center text-left gap-1">
+                <p className="flex-1">{name}</p>
+                {engineIdle && <span className="sr-only">Disconnected</span>}
                 <ActionIcon
                   size="lg"
-                  icon={
-                    hasIssueToIcon[String(issues[name as ConnectingTypeGroup])]
-                  }
-                  iconClassName={
-                    hasIssueToIconColors[
-                      String(issues[name as ConnectingTypeGroup])
-                    ].icon
-                  }
-                  bgClassName={`rounded-sm ${
-                    hasIssueToIconColors[
-                      String(issues[name as ConnectingTypeGroup])
-                    ].bg
-                  }`}
+                  icon={hasIssueToIcon[String(issue)]}
+                  iconClassName={transportColor.icon}
+                  bgClassName={`rounded-sm ${transportColor.bg}`}
                 />
-              ) : (
-                <ActionIcon
-                  icon={hasIssueToIcon.true}
-                  bgClassName={hasIssueToIconColors.true.bg}
-                  iconClassName={hasIssueToIconColors.true.icon}
-                />
+              </div>
+              {!engineIdle && issues[name] && (
+                <button
+                  type="button"
+                  onClick={toSync(async () => {
+                    await navigator.clipboard.writeText(
+                      JSON.stringify(error, null, 2) || ''
+                    )
+                    setHasCopied(true)
+                    setTimeout(() => setHasCopied(false), 5000)
+                  }, reportRejection)}
+                  className="flex w-fit gap-2 items-center bg-transparent text-sm p-1 py-0 my-0 -mx-1 text-destroy-80 dark:text-destroy-10 hover:bg-transparent border-transparent dark:border-transparent hover:border-destroy-80 dark:hover:border-destroy-80 dark:hover:bg-destroy-80"
+                >
+                  {hasCopied ? 'Copied' : 'Copy Error'}
+                  <ActionIcon
+                    size="lg"
+                    icon={hasCopied ? 'clipboardCheckmark' : 'clipboardPlus'}
+                    iconClassName="text-inherit dark:text-inherit"
+                    bgClassName="!bg-transparent"
+                  />
+                </button>
               )}
-            </div>
-            {issues[name as ConnectingTypeGroup] && (
-              <button
-                type="button"
-                onClick={toSync(async () => {
-                  await navigator.clipboard.writeText(
-                    JSON.stringify(error, null, 2) || ''
-                  )
-                  setHasCopied(true)
-                  setTimeout(() => setHasCopied(false), 5000)
-                }, reportRejection)}
-                className="flex w-fit gap-2 items-center bg-transparent text-sm p-1 py-0 my-0 -mx-1 text-destroy-80 dark:text-destroy-10 hover:bg-transparent border-transparent dark:border-transparent hover:border-destroy-80 dark:hover:border-destroy-80 dark:hover:bg-destroy-80"
-              >
-                {hasCopied ? 'Copied' : 'Copy Error'}
-                <ActionIcon
-                  size="lg"
-                  icon={hasCopied ? 'clipboardCheckmark' : 'clipboardPlus'}
-                  iconClassName="text-inherit dark:text-inherit"
-                  bgClassName="!bg-transparent"
-                />
-              </button>
-            )}
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

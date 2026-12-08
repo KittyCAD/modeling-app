@@ -82,6 +82,7 @@ const Toolbar_ = memo(
     oldP.state.value === newP.state.value &&
     oldP.overallState === newP.overallState &&
     oldP.immediateState?.type === newP.immediateState?.type &&
+    oldP.localSceneDisconnected === newP.localSceneDisconnected &&
     oldP.isStreamReady === newP.isStreamReady &&
     oldP.isStreamAcceptingInput === newP.isStreamAcceptingInput &&
     oldP.disableModelingForUnrenderedChanges ===
@@ -113,6 +114,9 @@ export function Toolbar() {
       context={context}
       overallState={overallState}
       immediateState={immediateState}
+      localSceneDisconnected={
+        kclManager.engineCommandManager.localSceneDisconnected.value
+      }
       isStreamReady={isStreamReady}
       actor={actor}
       isStreamAcceptingInput={isStreamAcceptingInput}

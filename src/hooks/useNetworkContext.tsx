@@ -18,7 +18,10 @@ export const NetworkContext = createContext<NetworkStatus>({
   },
   hasIssues: undefined,
   overallState: NetworkHealthState.Disconnected,
-  internetConnected: true,
+  engineOnline: true,
+  browserOnline: true,
+  engineIdle: false,
+  webrtcEnabled: true,
   steps: structuredClone(initialConnectingTypeGroupState),
   issues: {
     [ConnectingTypeGroup.WebSocket]: undefined,

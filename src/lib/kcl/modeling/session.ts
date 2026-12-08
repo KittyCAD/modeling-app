@@ -1,6 +1,9 @@
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
-import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
+import {
+  SceneDisconnected,
+  SceneExecutionDeferredOffline,
+} from '@src/lib/kcl/scene/recovery'
 import { effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import type {
@@ -273,7 +276,13 @@ export function createKclSession<
       !failed.error.retryable
     )
       return
-    const stale = resource.peek()?.isConnected?.() === false
+    const active = resource.peek()
+    if (
+      active?.presentation === 'local' &&
+      active.localTransport?.disconnected.peek()
+    )
+      return
+    const stale = active?.isConnected?.() === false
     if (failed.type !== 'error' && failed.type !== 'idle' && !stale) return
     if (stale) fail(new Error('The scene connection expired'))
     replaceScene()
@@ -312,6 +321,11 @@ export function createKclSession<
   }
   const idle = setInterval(() => {
     const active = resource.peek()
+    if (active?.presentation === 'local') {
+      if (state.peek().type === 'ready' && !isBusy())
+        active.localTransport?.disconnectIfReady()
+      return
+    }
     if (active?.presentation !== 'streamed') return
     const timeout = active.preferences.idleTimeout.peek()
     if (!timeout || state.peek().type !== 'ready') return
@@ -383,8 +397,19 @@ export function createKclSession<
         recover(container)
       }
       const offline = () => {
-        if (state.peek().type === 'ready')
-          fail(new SceneDisconnected('The network is offline.'))
+        const scene = resource.peek()
+        if (
+          state.peek().type === 'ready' &&
+          !(
+            scene?.presentation === 'local' &&
+            scene.localTransport?.disconnected.peek()
+          )
+        )
+          fail(
+            new SceneDisconnected('The network is offline.', true, {
+              offline: true,
+            })
+          )
       }
       const input = () => {
         lastInput = Date.now()
@@ -428,10 +453,19 @@ export function createKclSession<
       signal: AbortSignal,
       configuration?: object
     ): Promise<{ result: ExecState } | Error> => {
+      if (!navigator.onLine)
+        return Promise.resolve(new SceneExecutionDeferredOffline())
       // A Render command can arrive from Code while this viewport is idle.
       // This call supplies its requested model, so waking must not also replay
       // the previous model through `onSceneReplaced`.
-      if (!signal.aborted && state.peek().type === 'idle')
+      const status = state.peek()
+      if (
+        !signal.aborted &&
+        (status.type === 'idle' ||
+          (status.type === 'error' &&
+            status.error instanceof SceneDisconnected &&
+            status.error.details.offline === true))
+      )
         replaceScene('settings', false)
       if (!disposed && !signal.aborted && !started && sizeWithoutViewport)
         beginOpeningAttempt(sizeWithoutViewport)
@@ -439,7 +473,15 @@ export function createKclSession<
       lastInput = Date.now()
       return enqueue(async () => {
         const scene = await owner.ready.promise
-        if (scene instanceof Error) return scene
+        const offlineFailure = (error: Error) =>
+          !signal.aborted &&
+          (!navigator.onLine ||
+            (error instanceof SceneDisconnected &&
+              error.details.offline === true))
+        if (scene instanceof Error)
+          return offlineFailure(scene)
+            ? new SceneExecutionDeferredOffline()
+            : scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
         const timer = setTimeout(
@@ -454,6 +496,18 @@ export function createKclSession<
         )
         try {
           const work = async () => {
+            if (
+              scene.presentation === 'local' &&
+              scene.localTransport?.disconnected.peek()
+            ) {
+              if (!navigator.onLine) return new SceneExecutionDeferredOffline()
+              if (!(await scene.localTransport.wake()))
+                return navigator.onLine
+                  ? new Error('Could not connect to Engine to execute KCL.')
+                  : new SceneExecutionDeferredOffline()
+            }
+            if (!current(owner) || signal.aborted)
+              return new Error('KCL execution was cancelled')
             const result = await scene.runtime.execute(sources, configuration)
             if (!current(owner) || signal.aborted)
               return new Error('KCL execution was cancelled')
@@ -475,11 +529,17 @@ export function createKclSession<
           }
           // Report a closed connection without waiting for a hung native call.
           // `retire` still waits for `runtime.dispose` before native memory is freed.
-          return await Promise.race([work(), owner.closed.promise])
+          const outcome = await Promise.race([work(), owner.closed.promise])
+          return isErr(outcome) && offlineFailure(outcome)
+            ? new SceneExecutionDeferredOffline()
+            : outcome
         } catch (cause) {
-          return isErr(cause)
+          const error = isErr(cause)
             ? cause
             : new Error('KCL execution failed', { cause })
+          return offlineFailure(error)
+            ? new SceneExecutionDeferredOffline()
+            : error
         } finally {
           clearTimeout(timer)
         }

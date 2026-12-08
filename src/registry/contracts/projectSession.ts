@@ -20,6 +20,7 @@ export interface ExecutingEditorUpdateOptions {
 export interface ExecutingEditor {
   readonly code: ReadonlySignal<string>
   readonly hasEditsSinceLastExecution: ReadonlySignal<boolean>
+  readonly hasPendingOnlineExecution?: ReadonlySignal<boolean>
   readonly isExecuting: ReadonlySignal<boolean>
   /** Null before the first execution; retains the final duration afterward. */
   readonly executionElapsedMs: ReadonlySignal<number | null>

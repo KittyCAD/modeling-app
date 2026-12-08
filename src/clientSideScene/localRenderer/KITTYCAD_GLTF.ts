@@ -1,3 +1,4 @@
+import type { NativeSelectionBody } from './SelectionTopology'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
 export type KITTYCAD_GLTF = GLTF & {
@@ -10,6 +11,9 @@ export type KITTYCAD_GLTF = GLTF & {
     KITTYCAD?: {
       sketches?: KITTYCAD_GLTF_SKETCH_SEGMENT[]
       regions?: KITTYCAD_GLTF_SKETCH_REGION[]
+      selectionTopology?: NativeSelectionBody[]
+      hiddenBodyIds?: string[]
+      sketchFramesComplete?: boolean
     }
   }
 }
@@ -30,6 +34,15 @@ export type KITTYCAD_GLTF_SKETCH_REGION = {
   planeYAxis: KIITYCAD_GLTF_VERTEX
   outerLoop: number
   holeLoops?: number[]
+  queryPoint?: { x: number; y: number }
+  parentId?: string
+  resolvableIntersectionInfo?: {
+    segment: string
+    intersectionSegment: string
+    intersectionIndex: number
+    intersectionCount: number
+    curveClockwise: boolean
+  }
   regionId?: string
   sketchId?: string
 }
@@ -53,6 +66,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }

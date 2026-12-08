@@ -13,6 +13,7 @@ import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { EngineExecutionStatusTooltip } from '@src/registry/extensions/engineScene/executionIndicator/EngineExecutionStatusTooltip'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
+import { SceneExecutionDeferredOffline } from '@src/lib/kcl/scene/recovery'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
@@ -117,8 +118,10 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
   const state = context.session.state.value
   const scene = context.session.resource.value
   const output = context.viewExecution.state.value
-  const error =
-    state.type === 'error'
+  const deferred = output.error instanceof SceneExecutionDeferredOffline
+  const error = deferred
+    ? output.error
+    : state.type === 'error'
       ? state.error
       : (scene?.selection.error.value ?? output.error)
   const nativeExecuting = scene?.runtime.executing.value ?? false
@@ -144,9 +147,9 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
     >
       <CustomIcon
         name={
-          error
+          error && !deferred
             ? 'close'
-            : executing || state.type === 'connecting'
+            : deferred || executing || state.type === 'connecting'
               ? 'loading'
               : 'checkmark'
         }
