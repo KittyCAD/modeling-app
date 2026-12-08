@@ -25,8 +25,6 @@ import {
   cloudProjectResponse,
   projectToml,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
-import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
-import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
 import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
 
@@ -521,11 +519,9 @@ test(
       `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
     )
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    const promptState = await page.evaluateHandle(async (modulePath) => {
-      const { zookeeperPromptRunningSignal }: typeof BrowserTestUtils =
-        await import(modulePath)
-      return zookeeperPromptRunningSignal
-    }, browserTestUtilsPath)
+    const promptState = await page.evaluateHandle(
+      () => window.zookeeperPromptRunningSignal
+    )
     await promptState.evaluate((state) => {
       state.value = true
     })
