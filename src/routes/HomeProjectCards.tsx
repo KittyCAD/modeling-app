@@ -1,7 +1,9 @@
+import { Menu } from '@headlessui/react'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -48,6 +50,7 @@ interface ProjectLibraryPreviewRowProps {
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  onImportProject?: () => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }
@@ -63,12 +66,33 @@ function projectCountLabel(count: number) {
 export function ProjectLibraryMenuSlot({
   library,
   projectLibraryTypes,
+  onImportProject,
 }: {
   library: ProjectLibrary
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  onImportProject?: () => void
 }) {
-  const Menu = projectLibraryTypes?.get(library.type)?.homeMenu
-  return Menu ? <Menu library={library} /> : null
+  const importItem = onImportProject && (
+    <Menu.Item>
+      <button
+        type="button"
+        className="menuButton w-full !justify-start"
+        onClick={onImportProject}
+      >
+        <CustomIcon name="importFile" className="h-4 w-4" aria-hidden />
+        Import project
+      </button>
+    </Menu.Item>
+  )
+  const LibraryMenu = projectLibraryTypes?.get(library.type)?.homeMenu
+  if (LibraryMenu) {
+    return <LibraryMenu library={library}>{importItem}</LibraryMenu>
+  }
+  return importItem ? (
+    <HeaderMenu buttonLabel={`Actions for ${library.title}`}>
+      {importItem}
+    </HeaderMenu>
+  ) : null
 }
 
 export function ProjectLibraryPreviewRow({
@@ -80,6 +104,7 @@ export function ProjectLibraryPreviewRow({
   fileOperations,
   projectShellEnabled = false,
   onDuplicateToLibrary,
+  onImportProject,
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
@@ -141,6 +166,7 @@ export function ProjectLibraryPreviewRow({
         <ProjectLibraryMenuSlot
           library={library}
           projectLibraryTypes={projectLibraryTypes}
+          onImportProject={onImportProject}
         />
         <Link
           to={getProjectLibraryRoute(library)}

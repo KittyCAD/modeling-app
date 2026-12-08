@@ -24,7 +24,7 @@ import type {
   HomeProjectEntry,
   HomeProjectOpenResult,
 } from '@src/registry/contracts/homeProjects'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 export type ProjectLibrarySettingDefaultContribution =
   | ProjectLibrarySetting
   | readonly ProjectLibrarySetting[]
@@ -219,6 +219,7 @@ export interface ProjectLibraryHomeDetailProps {
 
 export interface ProjectLibraryHomeMenuProps {
   library: ProjectLibrary
+  children?: ReactNode
 }
 
 /**

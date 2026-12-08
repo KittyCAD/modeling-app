@@ -26,11 +26,18 @@ afterEach(() => {
   mocks.open.mockReset()
 })
 
-async function renderInput(onSubmit = vi.fn()) {
+async function renderInput(picker?: 'project') {
+  const onSubmit = vi.fn()
   await act(async () => {
     render(
       <CommandBarPathInput
-        arg={{ inputType: 'path', name: 'files', required: true, filters: [] }}
+        arg={{
+          inputType: 'path',
+          name: 'files',
+          required: true,
+          picker,
+          filters: [],
+        }}
         stepBack={vi.fn()}
         onSubmit={onSubmit}
       />
@@ -84,5 +91,49 @@ describe('CommandBarPathInput', () => {
 
     fireEvent.submit(screen.getByRole('textbox'))
     expect(onSubmit).toHaveBeenCalledWith('/tmp/part.kcl')
+  })
+
+  it('uses the browser folder picker and accepts dropped ZIPs on desktop', async () => {
+    vi.stubGlobal('electron', {
+      process: { env: { NODE_ENV: 'test' } },
+      open: mocks.open,
+    })
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+    const onSubmit = await renderInput('project')
+    const browse = screen.getByRole('button', { name: 'Browse' })
+    const picker = screen.getByLabelText<HTMLInputElement>(
+      'Choose project folder'
+    )
+    const form = screen.getByRole('form', { name: 'Project source' })
+    expect(picker.webkitdirectory).toBe(true)
+
+    fireEvent.click(browse)
+    const toml = new File([''], 'project.toml')
+    Object.defineProperty(toml, 'webkitRelativePath', {
+      value: 'Bracket/project.toml',
+    })
+    fireEvent.change(picker, { target: { files: [toml] } })
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: 'folder',
+      name: 'Bracket',
+      files: [toml],
+    })
+
+    expect(click).toHaveBeenCalledOnce()
+    expect(mocks.open).not.toHaveBeenCalled()
+
+    const dropped = new File([''], 'Dropped.zip')
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(dropped)
+    Object.defineProperty(dataTransfer, 'types', { value: ['Files'] })
+    fireEvent.drop(form, { dataTransfer })
+    expect(screen.getByRole('textbox')).toHaveValue('Dropped.zip')
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: 'zip',
+      name: 'Dropped.zip',
+      file: dropped,
+    })
   })
 })

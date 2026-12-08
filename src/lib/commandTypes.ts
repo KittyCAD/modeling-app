@@ -494,6 +494,7 @@ export type CommandArgument<
             wasmInstance?: ModuleType
           ) => OutputType)
       filters: FiltersConfig
+      picker?: 'project'
     }
   | {
       inputType: 'camera'

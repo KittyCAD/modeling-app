@@ -459,7 +459,10 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryMenu = ({ library }: ProjectLibraryHomeMenuProps) => {
+    const CloudLibraryMenu = ({
+      library,
+      children,
+    }: ProjectLibraryHomeMenuProps) => {
       useSignals()
       const offline = useIsOffline()
       const tooltipId = useId()
@@ -529,6 +532,7 @@ export default defineFactory({
       return createElement(
         HeaderMenu,
         { buttonLabel: `Actions for ${library.title}` },
+        children,
         canEdit &&
           menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
         canEdit &&

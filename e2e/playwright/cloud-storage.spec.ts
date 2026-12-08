@@ -102,6 +102,104 @@ test(
 )
 
 test(
+  'imports a dropped folder into the cloud library shown on Home',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    test.setTimeout(180_000)
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    const libraryId = '12902000-0000-4000-8000-000000000092'
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: libraryId,
+              name: 'Shared Designs',
+              source: 'zds',
+            },
+          ],
+          next_page: null,
+        },
+      })
+    )
+    await setup(context, page, testInfo)
+    await page.goto('/home')
+    await page
+      .getByRole('link', { name: 'Open Shared Designs library' })
+      .click({ timeout: 90_000 })
+    await expect(
+      page.getByRole('heading', { name: 'Shared Designs' })
+    ).toBeVisible()
+
+    const dataTransfer = await page.evaluateHandle(() => {
+      const name = 'Dropped Bracket'
+      const fullPath = `/${name}`
+      const fileEntry = (name: string, file: File) => ({
+        name,
+        fullPath: `${fullPath}/${name}`,
+        isFile: true,
+        file: (resolve: (file: File) => void) => resolve(file),
+      })
+      const ignored = new File([], 'ignored.tmp')
+      const entries = [
+        fileEntry('project.toml', new File([], 'project.toml')),
+        fileEntry(
+          'main.kcl',
+          new File(['@settings(kclVersion = 3.0)\n'], 'main.kcl')
+        ),
+        fileEntry('.gitignore', new File(['*.tmp\n'], '.gitignore')),
+        ...Array.from({ length: 10_001 }, (_, i) =>
+          fileEntry(`${i}.tmp`, ignored)
+        ),
+      ]
+      const data = new DataTransfer()
+      data.items.add(new File([], name))
+      const directory = {
+        name,
+        fullPath,
+        isDirectory: true,
+        createReader: () => {
+          const remaining = [...entries]
+          return {
+            readEntries: (resolve: (batch: typeof entries) => void) =>
+              resolve(remaining.splice(0, 100)),
+          }
+        },
+      }
+      Object.defineProperty(data, 'items', {
+        value: [{ kind: 'file', webkitGetAsEntry: () => directory }],
+      })
+      return data
+    })
+    try {
+      await page
+        .getByTestId('home-section')
+        .dispatchEvent('drop', { dataTransfer })
+    } finally {
+      await dataTransfer.dispose()
+    }
+    await expect(
+      page.getByText(
+        'Import "Dropped Bracket" into "Shared Designs (Personal)"?'
+      )
+    ).toBeVisible()
+    expect(remote.creates).toHaveLength(0)
+    await page.getByTestId('command-bar-submit').click()
+    await expect
+      .poll(() => remote.creates)
+      .toMatchObject([
+        { title: 'Dropped Bracket', metadata: { library_id: libraryId } },
+      ])
+    expect(Object.keys(remote.creates[0].files).sort()).toEqual([
+      '.gitignore',
+      'main.kcl',
+      'project.toml',
+    ])
+  }
+)
+
+test(
   'opens a read-only cloud project without initializing project metadata',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
