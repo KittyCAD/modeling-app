@@ -17,6 +17,9 @@ import {
  * with different materials overlap, they can blend slightly differently than
  * if each face were drawn as its own mesh.
  *
+ * It changes the batch's material, so the batch needs its own copy, and its
+ * faces must be flat.
+ *
  * @param faceStarts - The first vertex of each face in the batch.
  * @param faceCounts - The number of vertices of each face in the batch.
  */
@@ -45,8 +48,8 @@ export function sortFacesBeforeEachDraw(
     1
   )
   batch.geometry.setIndex(index)
-  // The sort orders the faces, and each face shows one side to the camera, so
-  // three.js needn't draw back sides and front sides in separate passes.
+  // The sort orders the faces, and each flat face shows the camera one side,
+  // so three.js needn't draw back sides and front sides in separate passes.
   for (const material of [batch.material].flat()) {
     material.forceSinglePass = true
   }

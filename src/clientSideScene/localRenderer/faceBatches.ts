@@ -28,7 +28,7 @@ export type DrawnFaces = {
   /** Every face. A face's index in this list is its faceIndex. */
   faces: readonly Mesh[]
   /** One mesh for each material, which draws all the faces that use it. */
-  batches: readonly Mesh[]
+  batches: readonly Mesh<BufferGeometry, Material>[]
   /** Faces that can't be merged, so they're drawn on their own. */
   unbatched: readonly Mesh[]
   /** What draws the faces: the batches and a copy of each unbatched face. */
@@ -37,16 +37,19 @@ export type DrawnFaces = {
 
 type VertexAttribute = BufferAttribute | InterleavedBufferAttribute
 
+/** Materials that batches have their own copies of, to dispose with them. */
+const copiedMaterials = new WeakSet<Material>()
+
 /** Faces must have up-to-date world matrices, which are merged into the batches. */
 export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
   const facesByMaterial = new Map<Material, number[]>()
   const unbatched: Mesh[] = []
   faces.forEach((face, faceIndex) => {
-    const { material } = face
-    if (!canBatch(face) || isArray(material)) {
+    if (!canBatch(face)) {
       unbatched.push(face)
       return
     }
+    const { material } = face
     const indices = facesByMaterial.get(material) ?? []
     indices.push(faceIndex)
     facesByMaterial.set(material, indices)
@@ -67,9 +70,17 @@ export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
   return { faces, batches, unbatched, objects: [...batches, ...copies] }
 }
 
-/** Frees the batches' geometry. The unbatched copies share their faces'. */
+/**
+ * Frees the batches' geometry, and the materials they have their own copies of.
+ * The unbatched copies share their faces'.
+ */
 export function disposeDrawnFaces(drawn: DrawnFaces) {
-  for (const batch of drawn.batches) batch.geometry.dispose()
+  for (const batch of drawn.batches) {
+    batch.geometry.dispose()
+    if (copiedMaterials.has(batch.material)) {
+      batch.material.dispose()
+    }
+  }
 }
 
 /**
@@ -86,29 +97,50 @@ export function freeIndividualFaceResources(drawn: DrawnFaces) {
   const unbatched = new Set(drawn.unbatched)
   for (const face of drawn.faces) {
     // Copies of the unbatched faces still draw their geometry.
-    if (!unbatched.has(face)) face.geometry.dispose()
+    if (!unbatched.has(face)) {
+      face.geometry.dispose()
+    }
     // Disposing a mesh frees its render state.
     face.dispatchEvent({ type: 'dispose' })
   }
 }
 
-// A batch keeps only positions and normals, so faces with other attributes
-// are drawn on their own.
-function canBatch(face: Mesh) {
-  const { geometry, material } = face
-  if (isArray(material) || !face.visible) return false
-  const names = Object.keys(geometry.attributes)
-  return (
-    names.length === 2 &&
-    isVector3(geometry.getAttribute('position')) &&
-    isVector3(geometry.getAttribute('normal')) &&
-    geometry.groups.length === 0 &&
-    Object.keys(geometry.morphAttributes).length === 0
-  )
+// A batch has positions and normals and nothing else, so faces without normals
+// or with other attributes are drawn on their own. So are curved transparent
+// faces; see isCurved.
+function canBatch(face: Mesh): face is Mesh<BufferGeometry, Material> {
+  const { material } = face
+  if (isArray(material)) {
+    // Never happens in practice currently, this is for TS typing.
+    return false
+  }
+  const { attributes } = face.geometry
+  if (Object.keys(attributes).length !== 2 || !attributes.normal) {
+    console.warn(
+      '[LocalRenderer] Drawing a face on its own: batches have only positions and normals, but it has',
+      Object.keys(attributes)
+    )
+    return false
+  }
+  return !(material.transparent && isCurved(attributes.normal))
 }
 
-function isVector3(attribute: VertexAttribute | undefined) {
-  return attribute?.itemSize === 3 && !attribute.normalized
+/**
+ * A batch of transparent faces is sorted face by face and drawn in one pass.
+ * That works for flat faces, which each show the camera one side. A curved face can
+ * show both, so it's drawn on its own: three.js then draws its back side first,
+ * in a pass of its own.
+ */
+function isCurved(normal: VertexAttribute) {
+  const first = new Vector3().fromBufferAttribute(normal, 0)
+  const other = new Vector3()
+  for (let i = 1; i < normal.count; i++) {
+    // Normals within about a degree of each other count as the same.
+    if (other.fromBufferAttribute(normal, i).dot(first) < 0.9999) {
+      return true
+    }
+  }
+  return false
 }
 
 function createBatch(
@@ -150,14 +182,20 @@ function createBatch(
       offset += count
       continue
     }
-    if (transform) normalMatrix.getNormalMatrix(transform)
+    if (transform) {
+      normalMatrix.getNormalMatrix(transform)
+    }
     for (let i = 0; i < count; i++) {
       const source = index ? index.getX(i) : i
       vertex.fromBufferAttribute(position, source)
-      if (transform) vertex.applyMatrix4(transform)
+      if (transform) {
+        vertex.applyMatrix4(transform)
+      }
       vertex.toArray(positions, (offset + i) * 3)
       vertex.fromBufferAttribute(normal, source)
-      if (transform) vertex.applyNormalMatrix(normalMatrix)
+      if (transform) {
+        vertex.applyNormalMatrix(normalMatrix)
+      }
       vertex.toArray(normals, (offset + i) * 3)
     }
     faceIndices.fill(faceIndex, offset, offset + count)
@@ -171,7 +209,13 @@ function createBatch(
     FACE_INDEX_ATTRIBUTE,
     new Uint32BufferAttribute(faceIndices, 1)
   )
-  const batch = new Mesh(geometry, material)
+  // Sorting a transparent batch changes how its material draws, and unbatched
+  // faces may share that material, so the batch gets its own copy.
+  const batchMaterial = material.transparent ? material.clone() : material
+  if (batchMaterial !== material) {
+    copiedMaterials.add(batchMaterial)
+  }
+  const batch = new Mesh(geometry, batchMaterial)
   batch.name = 'face_batch'
   batch.renderOrder = faces[indices[0]].renderOrder
   batch.matrixAutoUpdate = false

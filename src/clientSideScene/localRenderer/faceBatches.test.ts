@@ -5,7 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
 } from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildDrawnFaces,
   disposeDrawnFaces,
@@ -29,6 +29,12 @@ function values(mesh: Mesh, name: string) {
 }
 
 describe('buildDrawnFaces', () => {
+  // Faces with other attributes are warned about.
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
   it('merges the faces that share a material, keeping each face index', () => {
     const red = new MeshBasicMaterial()
     const blue = new MeshBasicMaterial()
@@ -53,6 +59,7 @@ describe('buildDrawnFaces', () => {
     expect(values(redBatch, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0, 2, 2, 2])
     expect(values(blueBatch, FACE_INDEX_ATTRIBUTE)).toEqual([1, 1, 1])
     expect(drawn.objects).toEqual(drawn.batches)
+    expect(console.warn).not.toHaveBeenCalled()
   })
 
   it('moves faces into world space', () => {
@@ -105,6 +112,10 @@ describe('buildDrawnFaces', () => {
     const drawn = buildDrawnFaces([texturedFace, plainFace])
 
     expect(drawn.unbatched).toEqual([texturedFace])
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Drawing a face on its own'),
+      ['position', 'normal', 'uv']
+    )
     expect(drawn.batches).toHaveLength(1)
     expect(values(drawn.batches[0], FACE_INDEX_ATTRIBUTE)).toEqual([1, 1, 1])
     const [copy] = drawn.objects.slice(1)
@@ -121,12 +132,37 @@ describe('buildDrawnFaces', () => {
 
     expect(drawn.unbatched).toEqual([])
     const [glassBatch, opaqueBatch] = drawn.batches
-    expect(glassBatch.material).toBe(glass)
     expect(values(glassBatch, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0, 2, 2, 2])
     expect(glassBatch.geometry.index).not.toBeNull()
-    expect(glass.forceSinglePass).toBe(true)
+    // The sort draws the batch in one pass, so it has its own copy of the
+    // material: faces drawn on their own with the original keep two passes.
+    expect(glassBatch.material).not.toBe(glass)
+    expect(glassBatch.material).toMatchObject({
+      opacity: 0.4,
+      forceSinglePass: true,
+    })
+    expect(glass.forceSinglePass).toBe(false)
+    expect(opaqueBatch.material).toBe(opaque)
     expect(opaqueBatch.geometry.index).toBeNull()
-    expect(opaque.forceSinglePass).toBe(false)
+  })
+
+  it('draws curved transparent faces on their own', () => {
+    const glass = new MeshBasicMaterial({ transparent: true, opacity: 0.4 })
+    const opaque = new MeshBasicMaterial()
+    const tilted = [0, 0, 1, 0, 0, 1, 0.6, 0, 0.8]
+    const curvedGlass = face(glass, undefined, tilted)
+    const flatGlass = face(glass)
+    const curvedOpaque = face(opaque, undefined, tilted)
+
+    const drawn = buildDrawnFaces([curvedGlass, flatGlass, curvedOpaque])
+
+    expect(drawn.unbatched).toEqual([curvedGlass])
+    expect(
+      drawn.batches.map((batch) => values(batch, FACE_INDEX_ATTRIBUTE))
+    ).toEqual([
+      [1, 1, 1],
+      [2, 2, 2],
+    ])
   })
 
   it('disposes the batches, not the faces they share geometry with', () => {
@@ -147,6 +183,25 @@ describe('buildDrawnFaces', () => {
     expect(disposeBatch).toHaveBeenCalledOnce()
     expect(disposeFace).not.toHaveBeenCalled()
     expect(disposeUnbatched).not.toHaveBeenCalled()
+  })
+
+  it('disposes the copies of materials that batches have, not the originals', () => {
+    const glass = new MeshBasicMaterial({ transparent: true, opacity: 0.4 })
+    const opaque = new MeshBasicMaterial()
+    const drawn = buildDrawnFaces([face(glass), face(opaque)])
+    const [glassBatch] = drawn.batches
+    const disposeCopy = vi.spyOn(
+      glassBatch.material as MeshBasicMaterial,
+      'dispose'
+    )
+    const disposeGlass = vi.spyOn(glass, 'dispose')
+    const disposeOpaque = vi.spyOn(opaque, 'dispose')
+
+    disposeDrawnFaces(drawn)
+
+    expect(disposeCopy).toHaveBeenCalledOnce()
+    expect(disposeGlass).not.toHaveBeenCalled()
+    expect(disposeOpaque).not.toHaveBeenCalled()
   })
 
   it("frees each face's own GPU resources, keeping the batches", () => {
