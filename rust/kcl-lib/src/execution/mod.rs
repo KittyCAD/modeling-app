@@ -722,6 +722,8 @@ pub struct MockConfig {
     /// The `ObjectId` of the sketch block to execute for sketch mode. Only the
     /// specified sketch block will be executed. All other code is ignored.
     pub sketch_block_id: Option<ObjectId>,
+    /// Preserve existing scene IDs while evaluating appended source.
+    pub scene_object_prefix: Option<usize>,
     /// True to do more costly analysis of whether the sketch block segments are
     /// under-constrained.
     pub freedom_analysis: bool,
@@ -745,6 +747,7 @@ impl Default for MockConfig {
             // By default, use previous memory. This is usually what you want.
             use_prev_memory: true,
             sketch_block_id: None,
+            scene_object_prefix: None,
             freedom_analysis: true,
             segment_ids_edited: AhashIndexSet::default(),
             drag_anchors: Vec::new(),
@@ -1695,8 +1698,8 @@ impl ExecutorContext {
         exec_state.global.std_not_yet_added = mem.std_not_yet_added;
         exec_state.mod_local.constraint_state = mem.constraint_state;
         let len = _mock_config
-            .sketch_block_id
-            .map(|sketch_block_id| sketch_block_id.0)
+            .scene_object_prefix
+            .or_else(|| _mock_config.sketch_block_id.map(|id| id.0))
             .unwrap_or(0);
         if let Some(scene_objects) = mem.scene_objects.get(0..len) {
             exec_state

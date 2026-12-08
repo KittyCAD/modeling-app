@@ -277,6 +277,15 @@ struct SolidAstReference {
 }
 
 #[derive(Debug, Clone)]
+struct LocalSketchScene {
+    program: Program,
+    scene_graph: SceneGraph,
+    solid_references: HashMap<Uuid, SolidAstReference>,
+    point_freedom_cache: HashMap<ObjectId, Freedom>,
+    mock_memory: SketchModeState,
+}
+
+#[derive(Debug, Clone)]
 pub struct FrontendState {
     program: Program,
     scene_graph: SceneGraph,
@@ -297,6 +306,7 @@ pub struct FrontendState {
     /// initial guesses back into KCL. Drag previews keep this off so only the
     /// explicit drag edit feeds the next solve.
     next_edit_commits_solver_solutions: Option<bool>,
+    local_sketch_scenes: VecDeque<(String, LocalSketchScene)>,
     sketch_checkpoints: VecDeque<SketchCheckpoint>,
     sketch_checkpoint_id_gen: IncIdGenerator<u64>,
 }
@@ -325,6 +335,7 @@ impl FrontendState {
             next_segment_drag_anchors: None,
             next_constraint_label_edits: None,
             next_edit_commits_solver_solutions: None,
+            local_sketch_scenes: VecDeque::new(),
             sketch_checkpoints: VecDeque::new(),
             sketch_checkpoint_id_gen: IncIdGenerator::new(1),
         }
@@ -592,6 +603,53 @@ impl FrontendState {
         })
     }
 
+    pub async fn cache_local_sketch_scene(&mut self, cache: &crate::Cache, key: String, generation: usize) {
+        if self.scene_graph.sketch_mode.is_some() || cache.engine_scene_generation().await != generation {
+            return;
+        }
+        let Some(mock_memory) = cache.read_old_memory().await else {
+            return;
+        };
+        self.local_sketch_scenes.retain(|(existing, _)| existing != &key);
+        self.local_sketch_scenes.push_back((
+            key,
+            LocalSketchScene {
+                program: self.program.clone(),
+                scene_graph: self.scene_graph.clone(),
+                solid_references: self.solid_references.clone(),
+                point_freedom_cache: self.point_freedom_cache.clone(),
+                mock_memory,
+            },
+        ));
+        if self.local_sketch_scenes.len() > 8 {
+            self.local_sketch_scenes.pop_front();
+        }
+    }
+
+    pub async fn restore_local_sketch_scene(&mut self, cache: &crate::Cache, key: &str) -> bool {
+        let Some(index) = self.local_sketch_scenes.iter().position(|(saved, _)| saved == key) else {
+            return false;
+        };
+        let Some((key, scene)) = self.local_sketch_scenes.remove(index) else {
+            return false;
+        };
+        self.program = scene.program.clone();
+        self.scene_graph = scene.scene_graph.clone();
+        self.solid_references = scene.solid_references.clone();
+        self.point_freedom_cache = scene.point_freedom_cache.clone();
+        self.next_drag_anchor_segment_ids = None;
+        self.next_segment_drag_anchors = None;
+        self.next_constraint_label_edits = None;
+        self.next_edit_commits_solver_solutions = None;
+        cache.write_old_memory(scene.mock_memory.clone()).await;
+        self.local_sketch_scenes.push_back((key, scene));
+        true
+    }
+
+    pub fn leave_local_sketch(&mut self) {
+        self.scene_graph.sketch_mode = None;
+    }
+
     pub fn clear_sketch_checkpoints(&mut self) {
         self.sketch_checkpoints.clear();
     }
@@ -746,6 +804,7 @@ impl SketchApi for FrontendState {
         // TODO: Check version.
 
         let mut new_ast = self.program.ast.clone();
+        let original_body_len = new_ast.body.len();
         // Create updated KCL source from args.
         let mut plane_ast = sketch_on_ast_expr(&mut new_ast, &self.scene_graph, &self.solid_references, &args.on)
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -802,12 +861,19 @@ impl SketchApi for FrontendState {
             "No AST produced after adding sketch",
         )?;
 
-        // Make sure to only set this if there are no errors.
-        self.program = new_program.clone();
-
-        // We need to do an engine execute so that the plane object gets created
-        // and is cached.
-        let outcome = ctx.run_with_caching(new_program.clone()).await?;
+        let outcome = if ctx.is_mock() {
+            // Only evaluate the appended sketch against the last execution's memory.
+            let mut sketch_program = new_program.clone();
+            sketch_program.ast.body.drain(..original_body_len);
+            let config = MockConfig {
+                scene_object_prefix: Some(self.scene_graph.objects.len()),
+                ..Default::default()
+            };
+            ctx.run_mock(&sketch_program, &config).await?
+        } else {
+            ctx.run_with_caching(new_program.clone()).await?
+        };
+        self.program = new_program;
         let freedom_analysis_ran = true;
 
         let outcome = self.update_state_after_exec(outcome, freedom_analysis_ran);

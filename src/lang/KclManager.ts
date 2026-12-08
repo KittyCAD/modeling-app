@@ -830,6 +830,17 @@ export class KclManager extends File {
   private fileSceneCapture:
     | { key: string; generation: number; code: string }
     | undefined
+  private localSketchSource: string | undefined
+
+  get canStartLocalSketch() {
+    return (
+      this.engineCommandManager.localSceneDisconnected.peek() &&
+      this.localSketchSource !== undefined &&
+      this.localSketchSource === this.code &&
+      !this.isExecuting
+    )
+  }
+
   private restoredViewport: CachedViewport | undefined
 
   get restoredFileViewport() {
@@ -847,6 +858,11 @@ export class KclManager extends File {
       this.hasErrors()
     )
       return
+
+    if (generation !== null)
+      void this.rustContext
+        .cacheLocalSketchScene(capture.key, generation)
+        .catch(reportRejection)
 
     this.fileSceneCache.set(capture.key, {
       viewport,
@@ -874,6 +890,7 @@ export class KclManager extends File {
     assertCurrent()
     const entry = key && this.fileSceneCache.get(key)
     if (
+      !key ||
       !entry ||
       this.closed ||
       this.path !== path ||
@@ -888,6 +905,20 @@ export class KclManager extends File {
     this.engineCommandManager.disconnectLocalSceneIfIdle()
     if (!this.engineCommandManager.localSceneDisconnected.peek()) return false
 
+    const ready = await this.rustContext
+      .restoreLocalSketchScene(key, entry.state.defaultPlanes)
+      .catch(() => false)
+    assertCurrent()
+    if (
+      this.closed ||
+      this.path !== path ||
+      this.code !== code ||
+      this.executionGeneration !== generation ||
+      this.isExecuting ||
+      !this.engineCommandManager.localSceneDisconnected.peek()
+    )
+      return false
+    this.localSketchSource = ready ? code : undefined
     this.restoredViewport = entry.viewport
     this.ast = entry.ast
     this._kclProgramVersion.value = entry.programVersion
@@ -918,6 +949,7 @@ export class KclManager extends File {
   }
 
   resetForFileSwitch() {
+    this.localSketchSource = undefined
     this.restoredViewport = undefined
     this.fileSceneCapture = undefined
     // These belonged to the previous file
@@ -2224,6 +2256,7 @@ export class KclManager extends File {
       providedEditor.editorView.state
     )
     providedEditor.clearNamedViews()
+    providedEditor.localSketchSource = undefined
     providedEditor.restoredViewport = undefined
     providedEditor.fileSceneCapture = undefined
     providedEditor.executeIsStale = null
@@ -2637,6 +2670,7 @@ export class KclManager extends File {
       return
     }
 
+    this.localSketchSource = undefined
     this.restoredViewport = undefined
     this.fileSceneCapture = undefined
     const finishExecution = this.engineCommandManager.trackExecution()
@@ -2828,6 +2862,8 @@ export class KclManager extends File {
           code: codeThatExecuted,
         }
       }
+      if (!isInterrupted && !errors.length && this.code === codeThatExecuted)
+        this.localSketchSource = codeThatExecuted
       completedExecution = {
         successful: !isInterrupted && errors.length === 0,
         isInterrupted,

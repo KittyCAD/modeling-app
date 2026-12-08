@@ -250,6 +250,7 @@ impl Context {
         version_json: &str,
         args_json: &str,
         settings: &str,
+        local: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -262,8 +263,13 @@ impl Context {
         let args: kcl_api::SketchCtor =
             serde_json::from_str(args_json).map_err(|e| format!("Could not deserialize SketchCtor: {e}"))?;
 
+        let mode = if local.unwrap_or(false) {
+            ExecutionMode::Mock
+        } else {
+            ExecutionMode::Engine
+        };
         let (mut guard, ctx) = self
-            .executor_for_operation(settings, None, ExecutionMode::Engine)
+            .executor_for_operation(settings, None, mode)
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
@@ -327,6 +333,35 @@ impl Context {
 
         Ok(JsValue::from_serde(&result)
             .map_err(|e| format!("Could not serialize edit sketch result. {TRUE_BUG} Details: {e}"))?)
+    }
+
+    #[wasm_bindgen]
+    pub async fn cache_local_sketch_scene(&self, key: String, generation: usize) {
+        self.frontend
+            .write()
+            .await
+            .cache_local_sketch_scene(&self.cache, key, generation)
+            .await;
+    }
+
+    #[wasm_bindgen]
+    pub async fn restore_local_sketch_scene(&self, key: String) -> bool {
+        self.frontend
+            .write()
+            .await
+            .restore_local_sketch_scene(&self.cache, &key)
+            .await
+    }
+
+    #[wasm_bindgen]
+    pub async fn local_sketch_scene_graph(&self) -> Result<JsValue, JsValue> {
+        let guard = self.frontend.read().await;
+        JsValue::from_serde(guard.scene_graph()).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub async fn leave_local_sketch(&self) {
+        self.frontend.write().await.leave_local_sketch();
     }
 
     /// Exit sketch mode.
