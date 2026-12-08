@@ -18,7 +18,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import type { HTMLProps } from 'react'
+import type { HTMLProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -50,9 +50,8 @@ interface ProjectLibraryPreviewRowProps {
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  onImportProject?: () => void
+  libraryMenu?: ReactNode
   projectLibraryDrag?: ProjectLibraryDragController
-  projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }
 
 function getProjectLibraryRoute(library: ProjectLibrary) {
@@ -65,14 +64,14 @@ function projectCountLabel(count: number) {
 
 export function ProjectLibraryMenuSlot({
   library,
-  projectLibraryTypes,
+  libraryType,
   onImportProject,
 }: {
   library: ProjectLibrary
-  projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  libraryType?: ProjectLibraryTypeContribution
   onImportProject?: () => void
 }) {
-  const LibraryMenuItems = projectLibraryTypes?.get(library.type)?.homeMenuItems
+  const LibraryMenuItems = libraryType?.homeMenuItems
   if (!onImportProject && !LibraryMenuItems) return null
 
   return (
@@ -103,9 +102,8 @@ export function ProjectLibraryPreviewRow({
   fileOperations,
   projectShellEnabled = false,
   onDuplicateToLibrary,
-  onImportProject,
+  libraryMenu,
   projectLibraryDrag,
-  projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
   const previewProjects =
     query.length > 0
@@ -162,11 +160,7 @@ export function ProjectLibraryPreviewRow({
         >
           {projectCountLabel(projects.length)}
         </Link>
-        <ProjectLibraryMenuSlot
-          library={library}
-          projectLibraryTypes={projectLibraryTypes}
-          onImportProject={onImportProject}
-        />
+        {libraryMenu}
         <Link
           to={getProjectLibraryRoute(library)}
           aria-label={`Open ${library.title} library`}
