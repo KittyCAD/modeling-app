@@ -51,6 +51,8 @@ import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { isErr, reportRejection } from '@src/lib/trap'
 
 interface Dependencies {
+  getExportToken?: ProjectSystemDeps['getExportToken']
+  captureExportSources?: ProjectSystemDeps['captureExportSources']
   kclExecutionSettings: SceneExecutionSettings
   commands: CommandSystemService
   contextualCommands: ContextualCommandsService
@@ -125,6 +127,8 @@ export async function openMachineModelingOwner(
         project: deps.project,
         projectPath: deps.projectPath,
         fileOperations: deps.fileOperations,
+        getExportToken: deps.getExportToken,
+        captureExportSources: deps.captureExportSources,
         // The document/save service observes source changes; project snapshots observe imports.
         // This manager must not install another filesystem watcher or persistence owner.
         textFileIO: createTextFileIO(deps.fileOperations, {

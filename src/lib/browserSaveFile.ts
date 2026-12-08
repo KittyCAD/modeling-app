@@ -49,11 +49,7 @@ const errorName = (err: unknown) => {
   return ''
 }
 
-const saveWithDownloadLink = (
-  blob: Blob,
-  suggestedName: string,
-  toastId: string
-) => {
+const saveWithDownloadLink = (blob: Blob, suggestedName: string) => {
   const blobURL = URL.createObjectURL(blob)
   const a = document.createElement('a')
 
@@ -67,15 +63,17 @@ const saveWithDownloadLink = (
     URL.revokeObjectURL(blobURL)
     a.remove()
   }, 1000)
-  toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
 }
 
-// user will get a file save dialog where they can choose where the file should be saved.
-export const browserSaveFile = async (
+type BrowserSaveDestination = (
   blob: Blob,
-  suggestedName: string,
-  toastId: string
-) => {
+  signal?: AbortSignal
+) => Promise<void>
+
+/** Reserve a browser save target while the caller still has user activation. */
+export async function prepareBrowserSaveFile(
+  suggestedName: string
+): Promise<BrowserSaveDestination | null> {
   // Feature detection. The API needs to be supported
   // and the app not run in an iframe.
   const supportsFileSystemAccess =
@@ -87,7 +85,10 @@ export const browserSaveFile = async (
         return false
       }
     })()
-  // If the File System Access API is supported…
+  const download: BrowserSaveDestination = async (blob, signal) => {
+    signal?.throwIfAborted()
+    saveWithDownloadLink(blob, suggestedName)
+  }
   if (
     supportsFileSystemAccess &&
     window.showSaveFilePicker &&
@@ -98,28 +99,56 @@ export const browserSaveFile = async (
       const handle = await window.showSaveFilePicker(
         getShowSaveFilePickerOptions(suggestedName)
       )
-      // Write the blob to the file.
-      const writable = await handle.createWritable()
-      await writable.write(blob)
-      await writable.close()
-      toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
-      return
+      return async (blob, signal) => {
+        signal?.throwIfAborted()
+        const writable = await handle.createWritable()
+        try {
+          signal?.throwIfAborted()
+          await writable.write(blob)
+          signal?.throwIfAborted()
+          await writable.close()
+        } catch (error) {
+          await writable.abort().catch(() => {})
+          return Promise.reject(error)
+        }
+      }
     } catch (err: unknown) {
       const name = errorName(err)
 
-      // Fail silently if the user has simply canceled the dialog.
-      if (name === 'AbortError') {
-        toast.dismiss(toastId)
-      } else if (name === 'NotAllowedError' || name === 'SecurityError') {
+      if (name === 'AbortError') return null
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
         // Slow exports can outlive the user activation required by the picker.
-        saveWithDownloadLink(blob, suggestedName, toastId)
-      } else {
-        console.error(name, err)
-        toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
+        return download
       }
-      return
+      return Promise.reject(err)
     }
   }
-  // Fallback if the File System Access API is not supported…
-  saveWithDownloadLink(blob, suggestedName, toastId)
+  return download
+}
+
+export const browserSaveFile = async (
+  blob: Blob,
+  suggestedName: string,
+  toastId: string
+) => {
+  try {
+    const save = await prepareBrowserSaveFile(suggestedName)
+    if (!save) {
+      toast.dismiss(toastId)
+      return
+    }
+    await save(blob)
+    toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
+  } catch (error) {
+    const name = errorName(error)
+    if (name === 'AbortError') {
+      toast.dismiss(toastId)
+    } else if (name === 'NotAllowedError' || name === 'SecurityError') {
+      saveWithDownloadLink(blob, suggestedName)
+      toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
+    } else {
+      console.error(name, error)
+      toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
+    }
+  }
 }

@@ -1,4 +1,4 @@
-import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { startModelExport } from '@src/lib/startModelExport'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
@@ -42,8 +42,8 @@ import {
 } from '@testing-library/react'
 import { Sprite, Vector2, Vector3 } from 'three'
 import { assert, expect, it, vi } from 'vitest'
-vi.mock('@src/lib/browserSaveFile', () => ({
-  browserSaveFile: vi.fn(async () => {}),
+vi.mock('@src/lib/startModelExport', () => ({
+  startModelExport: vi.fn(),
 }))
 vi.mock('@src/lib/boot', () => ({
   app: {},
@@ -395,16 +395,14 @@ it.each([
     )
     assert(!(result instanceof Error))
     try {
-      vi.mocked(browserSaveFile).mockClear()
-      vi.spyOn(result.rust, 'export').mockResolvedValue([
-        { name: 'engine-output.step', contents: new Uint8Array([1, 2, 3]) },
-      ])
+      vi.mocked(startModelExport).mockClear()
       result.actor.send({
         type: 'Export',
         data: { type: 'step', up: 'y', scale: 'mm' },
       })
-      await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalled())
-      expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(expected)
+      expect(startModelExport).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: expected })
+      )
     } finally {
       await result.dispose()
       await view.dispose()
@@ -431,18 +429,14 @@ it('uses updated project metadata on the next export without replacing the machi
   )
   assert(!(owner instanceof Error))
   try {
-    vi.mocked(browserSaveFile).mockClear()
-    vi.spyOn(owner.rust, 'export').mockResolvedValue([
-      { name: 'engine-output.step', contents: new Uint8Array([1]) },
-    ])
+    vi.mocked(startModelExport).mockClear()
     projects.updateMetadata(opening, { title: 'Renamed project' })
     owner.actor.send({
       type: 'Export',
       data: { type: 'step', up: 'y', scale: 'mm' },
     })
-    await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalled())
-    expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(
-      'Renamed project.step'
+    expect(startModelExport).toHaveBeenCalledWith(
+      expect.objectContaining({ fileName: 'Renamed project.step' })
     )
     expect(owner.model.systemDeps.project.peek()?.title).toBe('Renamed project')
     owner.scene.machineInput.manager.started = true

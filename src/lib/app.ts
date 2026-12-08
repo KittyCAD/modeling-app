@@ -653,6 +653,7 @@ export class App implements AppSubsystems {
       fileOperations: this.fileOperations,
       textFileIO: this.projectSession.textFileIO,
       modelingReady: () => this.project?.modelingReady ?? Promise.resolve(),
+      getExportToken: () => this.auth.token.peek(),
       projectSession: this.projectSession,
       settings: this.settings.actor,
       kclExecutionSettings: this.registry.required(kclExecutionSettingsService),

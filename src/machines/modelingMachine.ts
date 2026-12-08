@@ -138,7 +138,6 @@ import {
   getSketchBlockForArtifact,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
-import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import { addTagForSketchOnFace } from '@src/lang/std/sketch'
 import {
   crossProduct,
@@ -159,19 +158,15 @@ import { parse, recast, resultIsOk, sketchFromKclValue } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import { StepSchema } from '@src/lib/stepSchema'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
-  DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_MOCK,
   EXECUTION_TYPE_REAL,
-  EXPORT_TOAST_MESSAGES,
   MAKE_TOAST_MESSAGES,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
-import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
-import { exportSave } from '@src/lib/exportSave'
+import { startModelExport } from '@src/lib/startModelExport'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -1022,6 +1017,46 @@ export const modelingMachine = setup({
   },
   // end guards
   actions: {
+    'start model export': ({ context, event }) => {
+      if (event.type !== 'Export') return
+      const project = context.projectRef?.current
+      const currentFileName = context.kclManager.currentFileName ?? ''
+      // start with the file name by default, eg. "other.kcl"
+      let fileName = currentFileName
+      if (currentFileName === PROJECT_ENTRYPOINT && project) {
+        // currentFileName is "main.kcl"
+
+        const projectRelativePath = toProjectRelativePath(
+          project.path,
+          context.kclManager.path
+        )
+        if (projectRelativePath === PROJECT_ENTRYPOINT) {
+          // root "main.kcl" -> use project title or directory name
+          fileName = project.title?.trim() || project.name
+        } else if (!projectRelativePath.startsWith('../')) {
+          // "subfolder/main.kcl" -> export as "subfolder.gltf" (in case gltf format)
+          fileName =
+            webSafePathSplit(projectRelativePath).at(-2) || currentFileName
+        }
+      }
+      fileName = fileName.replace(/\.kcl$/i, '') // remove trailing .kcl
+      fileName = sanitizeProjectName(fileName, 'output') // remove slash, backslash
+      let extension: string = event.data.type
+
+      if (event.data.type === 'gltf' && event.data.storage === 'binary') {
+        extension = 'glb'
+      } else if (event.data.type === 'rhino') {
+        extension = '3dm'
+      }
+
+      fileName += `.${extension}` // add file extension
+      startModelExport({
+        data: event.data,
+        kclManager: context.kclManager,
+        baseUnit: context.store.defaultUnit?.current,
+        fileName,
+      })
+    },
     toastError: ({ event }) => {
       if ('output' in event && event.output instanceof Error) {
         console.error(event.output)
@@ -4588,170 +4623,6 @@ export const modelingMachine = setup({
     joinSurfacesAstMod: fromPromise(
       createModelingCodemodActor(modelingCommandCodemods['Join Surfaces'])
     ),
-    exportFromEngine: fromPromise(
-      async ({
-        input,
-        signal,
-      }: {
-        input?:
-          | {
-              data: ModelingCommandSchema['Export'] | undefined
-              kclManager: KclManager
-              rustContext: RustContext
-              defaultUnit?: ModelingMachineContext['store']['defaultUnit']
-              fileName: string
-            }
-          | undefined
-        signal: AbortSignal
-      }) => {
-        if (!input || !input.data) {
-          return new Error(NO_INPUT_PROVIDED_MESSAGE)
-        }
-        const { data, kclManager, rustContext, defaultUnit, fileName } = input
-
-        if (kclManager.hasErrors() || kclManager.ast.body.length === 0) {
-          let errorMessage = 'Unable to Export '
-          if (kclManager.hasErrors()) {
-            errorMessage += 'due to KCL Errors'
-          } else if (kclManager.ast.body.length === 0) {
-            errorMessage += 'due to Empty Scene'
-          }
-          console.error(errorMessage)
-          toast.error(errorMessage)
-          return new Error(errorMessage)
-        }
-
-        if (data.type === 'sldprt') {
-          const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
-          try {
-            const source = await gatherKclProjectSource(kclManager)
-            signal.throwIfAborted()
-            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
-            const files = await rustContext.exportSolidWorks(
-              { type: 'sldprt', default_length_unit: baseUnit },
-              { settings: { modeling: { base_unit: baseUnit } } },
-              source
-            )
-            signal.throwIfAborted()
-            await exportSave({
-              fileOperations: kclManager.systemDeps.fileOperations,
-              files,
-              toastId,
-              fileName,
-            })
-          } catch (error) {
-            if (signal.aborted) {
-              toast.dismiss(toastId)
-              return
-            }
-            console.error(error)
-            toast.error(
-              error instanceof Error
-                ? error.message
-                : EXPORT_TOAST_MESSAGES.FAILED,
-              { id: toastId }
-            )
-          }
-          return
-        }
-
-        const { up, scale, schema, ...formatData } = data
-        const format = {
-          ...formatData,
-        } as Partial<OutputFormat3d>
-        const exportScale =
-          scale ??
-          defaultUnit?.current ??
-          // Fall back to app default units if the project setting is absent.
-          DEFAULT_DEFAULT_LENGTH_UNIT
-
-        if (format.type === 'gltf' || format.type === 'step') {
-          const { camControls } = kclManager.sceneInfra
-          format.views = namedViewsForExport({
-            namedViewResolution: kclManager.execState.namedViews,
-            fallbackDistance: camControls.camera.position.distanceTo(
-              camControls.target
-            ),
-          })
-        }
-
-        // Set all the un-configurable defaults here.
-        if (format.type === 'gltf') {
-          format.presentation = 'pretty'
-        }
-
-        if (format.type === 'step') {
-          format.schema = schema ?? StepSchema.Ap242
-        }
-
-        if (
-          format.type === 'obj' ||
-          format.type === 'ply' ||
-          format.type === 'step' ||
-          format.type === 'stl' ||
-          format.type === 'rhino'
-        ) {
-          // Configure output orientation from export options.
-          format.coords =
-            up === 'y'
-              ? {
-                  forward: {
-                    axis: 'z',
-                    direction: 'positive',
-                  },
-                  up: {
-                    axis: 'y',
-                    direction: 'positive',
-                  },
-                }
-              : {
-                  forward: {
-                    axis: 'y',
-                    direction: 'negative',
-                  },
-                  up: {
-                    axis: 'z',
-                    direction: 'positive',
-                  },
-                }
-        }
-
-        if (
-          format.type === 'obj' ||
-          format.type === 'stl' ||
-          format.type === 'ply' ||
-          format.type === 'step' ||
-          format.type === 'rhino'
-        ) {
-          format.units = exportScale
-        }
-
-        if (format.type === 'ply' || format.type === 'stl') {
-          format.selection = { type: 'default_scene' }
-        }
-
-        const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
-        const files = await rustContext.export(
-          format,
-          {
-            settings: { modeling: { base_unit: defaultUnit?.current ?? 'mm' } },
-          },
-          toastId
-        )
-
-        if (files === undefined) {
-          // We already sent the toast message in the export function.
-          return
-        }
-
-        await exportSave({
-          fileOperations: kclManager.systemDeps.fileOperations,
-          files,
-          toastId,
-          fileName,
-        })
-      }
-    ),
     makeFromEngine: fromPromise(
       async ({
         input,
@@ -5186,7 +5057,7 @@ export const modelingMachine = setup({
         // Modeling actions
 
         Export: {
-          target: 'Exporting',
+          actions: 'start model export',
           guard: 'Has exportable geometry',
         },
 
@@ -7629,57 +7500,6 @@ export const modelingMachine = setup({
           target: 'idle',
           actions: 'toastError',
         },
-      },
-    },
-
-    Exporting: {
-      invoke: {
-        src: 'exportFromEngine',
-        id: 'exportFromEngine',
-        input: ({ event, context }) => {
-          if (event.type !== 'Export') return undefined
-          const project = context.projectRef?.current
-          const currentFileName = context.kclManager.currentFileName ?? ''
-          // start with the file name by default, eg. "other.kcl"
-          let fileName = currentFileName
-          if (currentFileName === PROJECT_ENTRYPOINT && project) {
-            // currentFileName is "main.kcl"
-
-            const projectRelativePath = toProjectRelativePath(
-              project.path,
-              context.kclManager.path
-            )
-            if (projectRelativePath === PROJECT_ENTRYPOINT) {
-              // root "main.kcl" -> use project title or directory name
-              fileName = project.title?.trim() || project.name
-            } else if (!projectRelativePath.startsWith('../')) {
-              // "subfolder/main.kcl" -> export as "subfolder.gltf" (in case gltf format)
-              fileName =
-                webSafePathSplit(projectRelativePath).at(-2) || currentFileName
-            }
-          }
-          fileName = fileName.replace(/\.kcl$/i, '') // remove trailing .kcl
-          fileName = sanitizeProjectName(fileName, 'output') // remove slash, backslash
-          let extension: string = event.data.type
-
-          if (event.data.type === 'gltf' && event.data.storage === 'binary') {
-            extension = 'glb'
-          } else if (event.data.type === 'rhino') {
-            extension = '3dm'
-          }
-
-          fileName += `.${extension}` // add file extension
-
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            defaultUnit: context.store.defaultUnit,
-            fileName,
-          }
-        },
-        onDone: ['idle'],
-        onError: ['idle'],
       },
     },
 

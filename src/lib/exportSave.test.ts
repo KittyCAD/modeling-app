@@ -4,10 +4,14 @@ vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(
     async (_blob: Blob, _name: string, _toastId: string) => {}
   ),
+  prepareBrowserSaveFile: vi.fn(),
 }))
 
-import { browserSaveFile } from '@src/lib/browserSaveFile'
-import { exportSave } from '@src/lib/exportSave'
+import {
+  browserSaveFile,
+  prepareBrowserSaveFile,
+} from '@src/lib/browserSaveFile'
+import { exportSave, prepareExportDestination } from '@src/lib/exportSave'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import JSZip from 'jszip'
 
@@ -50,5 +54,58 @@ describe('saving exported bytes', () => {
       new TextDecoder().decode(text)
     )
     expect(await zip.file('model.bin')?.async('uint8array')).toEqual(binary)
+  })
+
+  it('reserves a ZIP name before receiving standard glTF output', async () => {
+    const write = vi.fn(async (_blob: Blob) => {})
+    vi.mocked(prepareBrowserSaveFile).mockResolvedValue(write)
+    const destination = await prepareExportDestination({
+      fileOperations: testFileOperations,
+      fileName: 'project.gltf',
+      format: { type: 'gltf', storage: 'standard' },
+    })
+    expect(prepareBrowserSaveFile).toHaveBeenCalledWith('project.zip')
+    expect(write).not.toHaveBeenCalled()
+    if (!destination) throw new Error('Expected a reserved export destination')
+
+    const model = new TextEncoder().encode('{"buffers":[{"uri":"model.bin"}]}')
+    const mesh = new Uint8Array([127, 128, 255])
+    await destination.write([
+      { name: 'model.gltf', contents: model },
+      { name: 'model.bin', contents: mesh },
+    ])
+    const [blob] = write.mock.calls[0]
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+    expect(await zip.file('model.gltf')?.async('uint8array')).toEqual(model)
+    expect(await zip.file('model.bin')?.async('uint8array')).toEqual(mesh)
+  })
+
+  it('reserves the desktop path and skips writing a canceled export', async () => {
+    const save = vi.fn().mockResolvedValue({
+      canceled: false,
+      filePath: '/exports/chosen.step',
+    })
+    const writeFile = vi.fn()
+    vi.stubGlobal('electron', { process: { env: {} }, save })
+    const destination = await prepareExportDestination({
+      fileOperations: { ...testFileOperations, writeFile },
+      fileName: 'project.step',
+      format: { type: 'step' },
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(writeFile).not.toHaveBeenCalled()
+    if (!destination) throw new Error('Expected a reserved export destination')
+
+    const contents = new Uint8Array([1])
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      destination.write([{ name: 'output.step', contents }], controller.signal)
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(writeFile).not.toHaveBeenCalled()
+
+    await destination.write([{ name: 'output.step', contents }])
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(writeFile).toHaveBeenCalledWith('/exports/chosen.step', contents)
   })
 })

@@ -33,6 +33,7 @@ import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingC
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
+import { modelExportFormat } from '@src/lib/modelExportFormat'
 import { StepSchema } from '@src/lib/stepSchema'
 import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -189,58 +190,17 @@ body = profile |> sweep(path = path)
 })
 
 describe('model export requests', () => {
-  async function exportFormat(
+  function exportFormat(
     data: ModelingCommandSchema['Export'],
     execState: ExecState = emptyExecState()
   ) {
-    const world = worldWithoutEngine
-    const program = assertParse(
-      '@settings(kclVersion = 3.0)\nvalue = 1',
-      world.instance
-    )
-    const hasErrors = vi
-      .spyOn(world.kclManager, 'hasErrors')
-      .mockReturnValue(false)
-    const ast = vi
-      .spyOn(world.kclManager, 'ast', 'get')
-      .mockReturnValue(program)
-    const execution = vi
-      .spyOn(world.kclManager, 'execState', 'get')
-      .mockReturnValue(execState)
-    const previousGraph = world.kclManager.artifactGraph
-    world.kclManager.artifactGraph = execState.artifactGraph
-    const exportRequest = vi
-      .spyOn(world.rustContext, 'export')
-      .mockResolvedValue(undefined)
-    const loading = vi
-      .spyOn(toast, 'loading')
-      .mockReturnValue('schema-export-test')
-    const implementation =
-      modelingMachine.implementations.actors.exportFromEngine
-    const logic = 'src' in implementation ? implementation.src : implementation
-    const actor = createActor(logic, {
-      input: {
-        data,
-        kclManager: world.kclManager,
-        rustContext: world.rustContext,
-        fileName: 'model.step',
-      },
+    const { camControls } = worldWithoutEngine.kclManager.sceneInfra
+    return modelExportFormat(data, {
+      namedViews: execState.namedViews,
+      fallbackDistance: camControls.camera.position.distanceTo(
+        camControls.target
+      ),
     })
-    try {
-      const done = toPromise(actor)
-      actor.start()
-      await done
-      expect(exportRequest).toHaveBeenCalledOnce()
-      return exportRequest.mock.calls[0]?.[0]
-    } finally {
-      actor.stop()
-      loading.mockRestore()
-      exportRequest.mockRestore()
-      world.kclManager.artifactGraph = previousGraph
-      execution.mockRestore()
-      ast.mockRestore()
-      hasErrors.mockRestore()
-    }
   }
 
   const schemas: ModelingCommandSchema['Export']['schema'][] = [
@@ -249,9 +209,9 @@ describe('model export requests', () => {
   ]
   it.each(schemas)(
     'requests schema %s while preserving export units and orientation',
-    async (schema) => {
+    (schema) => {
       expect(
-        await exportFormat({ type: 'step', schema, up: 'y', scale: 'in' })
+        exportFormat({ type: 'step', schema, up: 'y', scale: 'in' })
       ).toEqual({
         type: 'step',
         schema: schema ?? 'ap242',
@@ -267,7 +227,7 @@ describe('model export requests', () => {
 
   it.each(['step', 'gltf'] as const)(
     'sends the named views from the paired Rust result when exporting %s',
-    async (type) => {
+    (type) => {
       const artifact: Extract<Artifact, { type: 'namedView' }> = {
         type: 'namedView',
         id: 'view',
@@ -322,7 +282,7 @@ describe('model export requests', () => {
         },
       }
 
-      const format = await exportFormat({ type }, execState)
+      const format = exportFormat({ type }, execState)
       expect(format).toMatchObject({
         type,
         views: {
@@ -352,7 +312,7 @@ describe('model export requests', () => {
   it.each(otherFormats)(
     'omits a stale STEP schema when exporting %s',
     async (type) => {
-      const format = await exportFormat({ type, schema: StepSchema.Ap214 })
+      const format = exportFormat({ type, schema: StepSchema.Ap214 })
       expect(format).toMatchObject({ type })
       expect(format).not.toHaveProperty('schema')
     }

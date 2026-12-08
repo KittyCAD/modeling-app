@@ -23,6 +23,7 @@ vi.mock('react-hot-toast', () => ({
 import {
   browserSaveFile,
   getShowSaveFilePickerOptions,
+  prepareBrowserSaveFile,
 } from '@src/lib/browserSaveFile'
 import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 
@@ -125,6 +126,27 @@ describe('browserSaveFile', () => {
     expect(clickSpy).not.toHaveBeenCalled()
     expect(mockToast.dismiss).toHaveBeenCalledWith('toast-id')
     expect(mockToast.success).not.toHaveBeenCalled()
+  })
+
+  it('opens the picker first and aborts the writable stream if canceled while writing', async () => {
+    const controller = new AbortController()
+    const writable = {
+      write: vi.fn(async () => controller.abort()),
+      close: vi.fn(),
+      abort: vi.fn().mockResolvedValue(undefined),
+    }
+    const createWritable = vi.fn().mockResolvedValue(writable)
+    const showSaveFilePicker = vi.fn().mockResolvedValue({ createWritable })
+    setShowSaveFilePicker(showSaveFilePicker)
+    const save = await prepareBrowserSaveFile('main.step')
+    expect(showSaveFilePicker).toHaveBeenCalledTimes(1)
+    expect(createWritable).not.toHaveBeenCalled()
+    if (!save) throw new Error('Expected a reserved browser destination')
+    await expect(
+      save(new Blob(['contents']), controller.signal)
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(writable.abort).toHaveBeenCalledTimes(1)
+    expect(writable.close).not.toHaveBeenCalled()
   })
 })
 
