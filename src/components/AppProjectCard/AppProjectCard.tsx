@@ -267,7 +267,10 @@ function AppProjectCard({
           data-testid="project-status-badge"
         >
           View-only
-          <Tooltip contentClassName="max-w-xs">
+          <Tooltip
+            position="top-right"
+            contentClassName="max-w-[min(20rem,30vw)]"
+          >
             {readOnlyProjectDescription}
           </Tooltip>
         </span>
