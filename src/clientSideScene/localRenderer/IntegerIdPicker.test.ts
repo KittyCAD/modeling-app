@@ -278,7 +278,9 @@ describe('IntegerIdPicker', () => {
     const scene: Scene = render.mock.calls[0][0]
     expect(scene.children).toHaveLength(1)
     const [proxy] = scene.children
-    if (!(proxy instanceof Mesh)) throw new Error('Missing batch proxy')
+    if (!(proxy instanceof Mesh)) {
+      throw new Error('Missing batch proxy')
+    }
     expect(proxy.geometry).toBe(drawn.batches[0].geometry)
     const proxyMaterial = isArray(proxy.material)
       ? proxy.material[0]

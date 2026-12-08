@@ -1358,10 +1358,14 @@ export class LocalRenderer {
     gpu?.selectionHighlightRenderer.clearModel()
     if (this.currentModel) {
       gpu?.scene.remove(this.currentModel)
-      if (this.drawnModel) gpu?.scene.remove(this.drawnModel)
+      if (this.drawnModel) {
+        gpu?.scene.remove(this.drawnModel)
+      }
       gpu?.edgeRenderer.removeFromParent()
       gpu?.sketchLineRenderer.removeFromParent()
-      if (this.drawnFaces) disposeDrawnFaces(this.drawnFaces)
+      if (this.drawnFaces) {
+        disposeDrawnFaces(this.drawnFaces)
+      }
       disposeObject3D(this.currentModel)
       this.currentModel = null
       this.drawnModel = null
@@ -1377,7 +1381,9 @@ export class LocalRenderer {
    */
   private mergeFaces() {
     const { currentModel, drawnModel, gpu } = this
-    if (!currentModel || !drawnModel || this.drawnFaces) return
+    if (!currentModel || !drawnModel || this.drawnFaces) {
+      return
+    }
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
@@ -1398,9 +1404,13 @@ export class LocalRenderer {
     }
     gpu?.scene.remove(currentModel)
     this.drawnFaces = drawnFaces
-    for (const object of drawnFaces.objects) drawnModel.add(object)
+    for (const object of drawnFaces.objects) {
+      drawnModel.add(object)
+    }
     freeIndividualFaceResources(drawnFaces)
-    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+      drawnModel.updateMatrixWorld(true)
+    }
     this.rebuildSelectionTargets()
     this.invalidateBaseRender()
   }
@@ -1710,7 +1720,9 @@ export class LocalRenderer {
       if (!isCurrent()) {
         // A new execution started, which may keep this model. Its faces must
         // be merged anyway, or they could never be picked.
-        if (LOCAL_WEBGPU_BATCH_FACES && isModelCurrent()) this.mergeFaces()
+        if (LOCAL_WEBGPU_BATCH_FACES && isModelCurrent()) {
+          this.mergeFaces()
+        }
         return
       }
       void applyFaceDepthBiasDeferred(
@@ -1724,7 +1736,9 @@ export class LocalRenderer {
           return false
         })
         .then((applied) => {
-          if (!isModelCurrent()) return
+          if (!isModelCurrent()) {
+            return
+          }
           if (LOCAL_WEBGPU_BATCH_FACES) {
             // Whether or not the bias changed any faces.
             this.mergeFaces()

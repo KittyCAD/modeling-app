@@ -506,7 +506,9 @@ export class IntegerIdPicker {
 // Reference planes use -1. Keep regions ahead of their support planes,
 // and lines ahead of regions, even when the source offsets are copied.
 function depthBias(source: Mesh) {
-  if (source.userData.isSketchRegion === true) return { factor: -2, units: -2 }
+  if (source.userData.isSketchRegion === true) {
+    return { factor: -2, units: -2 }
+  }
   const material = isArray(source.material)
     ? source.material[0]
     : source.material

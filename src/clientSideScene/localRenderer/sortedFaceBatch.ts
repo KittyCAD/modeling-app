@@ -60,7 +60,9 @@ export function sortFacesBeforeEachDraw(
   let sorted = false
   batch.onBeforeRender = (_renderer, _scene, camera: Camera) => {
     // The camera is the only thing that moves.
-    if (sorted && sortedFor.equals(camera.matrixWorld)) return
+    if (sorted && sortedFor.equals(camera.matrixWorld)) {
+      return
+    }
     sorted = true
     sortedFor.copy(camera.matrixWorld)
     // The camera looks down its -Z axis.

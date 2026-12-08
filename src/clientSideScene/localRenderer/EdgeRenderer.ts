@@ -158,7 +158,9 @@ export class EdgeRenderer {
       object.frustumCulled = false
       // These are never drawn, only picked and highlighted. With batched faces
       // they stay out of the scene, so three.js doesn't visit them in each frame.
-      if (!LOCAL_WEBGPU_BATCH_FACES) this.group.add(object)
+      if (!LOCAL_WEBGPU_BATCH_FACES) {
+        this.group.add(object)
+      }
       this.selectionTargets.push({
         object,
         ranges: rangesByUuid.get(uuid) ?? [],

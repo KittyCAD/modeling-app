@@ -647,7 +647,9 @@ describe('local GLB loading', () => {
     )
     const model = f.state.currentModel
     const face = model?.children[0]
-    if (!model || !(face instanceof Mesh)) throw new Error('Missing face')
+    if (!model || !(face instanceof Mesh)) {
+      throw new Error('Missing face')
+    }
     expect(f.gpu.scene.children).toContain(model)
     expect(f.state.drawnFaces).toBeNull()
     const faceDisposed = vi.fn()
