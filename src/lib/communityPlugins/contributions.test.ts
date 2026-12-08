@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import {
   prepareContributions,
   type CommunityContributionAdapter,
@@ -78,6 +79,7 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
     const runtime = {
       contributions: [{ kind: 'example', definition: {} }],
       hasCallback: () => false,
+      observedPermissions: signal(new Map()),
       invoke: () => undefined,
       dispose: () => {},
     }

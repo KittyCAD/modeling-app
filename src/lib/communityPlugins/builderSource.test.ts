@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   createBuilderSource,
-  editBuilderBlocks,
   editBuilderManifest,
-  readBuilderBlocks,
-  type BuilderBlock,
 } from '@src/lib/communityPlugins/builderSource'
 import {
   compilePlugin,
@@ -18,7 +15,7 @@ const apply = (
 ) => source.slice(0, edit.from) + edit.insert + source.slice(edit.to)
 
 it.each(['hello.zds.ts', 'hello.zds.js'])(
-  'keeps handwritten code outside the editable ranges in %s',
+  'keeps handwritten code outside the manifest in %s',
   async (path) => {
     const handwritten =
       '\n// Keep this helper.\nconst greeting = "handwritten"\n'
@@ -34,21 +31,8 @@ it.each(['hello.zds.ts', 'hello.zds.js'])(
         })
       )
     )
-    const next: BuilderBlock[] = [
-      {
-        kind: 'command',
-        id: 'hello',
-        title: 'Say hello',
-        message: 'Hello\nworld!',
-      },
-    ]
-    const withBlocks = apply(
-      withProfile,
-      requireSuccess(editBuilderBlocks(withProfile, next))
-    )
-    expect(withBlocks.endsWith(handwritten)).toBe(true)
-    expect(requireSuccess(readBuilderBlocks(withBlocks))?.blocks).toEqual(next)
-    const compiled = requireSuccess(await compilePlugin(withBlocks))
+    expect(withProfile.endsWith(handwritten)).toBe(true)
+    const compiled = requireSuccess(await compilePlugin(withProfile))
     expect(compiled.manifest.description).toBe(
       'A greeting with "quotes" and\na new line.'
     )
@@ -57,11 +41,3 @@ it.each(['hello.zds.ts', 'hello.zds.js'])(
     ).toBeInstanceOf(Error)
   }
 )
-
-it('leaves block declarations with handwritten expressions to Code', () => {
-  const source = createBuilderSource('hello.zds.ts').replace(
-    'readonly Block[] = []',
-    'readonly Block[] = makeBlocks()'
-  )
-  expect(editBuilderBlocks(source, [])).toBeInstanceOf(Error)
-})

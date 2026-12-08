@@ -1,13 +1,10 @@
 import { isolateHistory } from '@codemirror/commands'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
   createBuilderSource,
-  editBuilderBlocks,
   editBuilderManifest,
-  readBuilderBlocks,
-  type BuilderBlock,
 } from '@src/lib/communityPlugins/builderSource'
 import {
   supportedPluginPermissions,
@@ -16,7 +13,6 @@ import {
 import {
   pluginButton,
   pluginPrimaryButton,
-  pluginQuietButton,
 } from '@src/lib/communityPlugins/presentation'
 import {
   MAX_PLUGIN_SOURCE_LENGTH,
@@ -43,11 +39,12 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
   const source = editor.contents.value
   const readOnly = editor.readOnly.value
   const [error, setError] = useState<string>()
-  if (source.length > MAX_PLUGIN_SOURCE_LENGTH) return null
-  const manifest = parsePluginManifest(source)
-  const draft = readBuilderBlocks(source)
-  const blocks = draft && !isErr(draft) ? draft.blocks : undefined
-
+  const path = editor.src.value
+  const parsed =
+    source.length <= MAX_PLUGIN_SOURCE_LENGTH
+      ? parsePluginManifest(source)
+      : undefined
+  const manifest = isErr(parsed) ? undefined : parsed
   function apply(edit: ReturnType<typeof editBuilderManifest>) {
     if (editor.readOnly.peek() || editor.signal.aborted) return
     if (editor.contents.peek() !== source) {
@@ -62,30 +59,63 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
     editor.dispatch({ changes: edit, annotations: isolateHistory.of('full') })
   }
 
-  function addBlock(kind: BuilderBlock['kind']) {
-    if (!blocks) return
-    let index = 1
-    while (
-      blocks.some(
-        (block) => block.kind === kind && block.id === `${kind}-${index}`
-      )
-    )
-      index++
-    const id = `${kind}-${index}`
-    const block: BuilderBlock =
-      kind === 'command'
-        ? {
-            kind,
-            id,
-            title: 'New command',
-            message: 'Hello from a local plugin!',
-          }
-        : { kind, id, title: 'New setting', default: '' }
-    apply(editBuilderBlocks(source, [...blocks, block]))
-  }
-
   return (
     <div className="flex flex-col gap-4">
+      <header className="flex min-w-0 gap-4 border-b b-4 pb-6">
+        <div className="mt-1 grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <CustomIcon name="function" aria-hidden="true" className="h-7 w-7" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="mb-1 text-xs font-medium uppercase tracking-widest text-2">
+            Plugin Builder
+          </p>
+          <h1 className="break-words text-2xl font-semibold tracking-tight">
+            {manifest?.name ?? 'Your local plugin'}
+          </h1>
+          {manifest?.description && (
+            <p className="mt-2 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-2">
+              {manifest.description}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-2">
+            {manifest && (
+              <>
+                <code className="max-w-full break-all rounded border b-4 bg-default px-2 py-1">
+                  {manifest.id}
+                </code>
+                <span className="rounded bg-3/50 px-2 py-1">
+                  API {manifest.apiVersion}
+                </span>
+              </>
+            )}
+            <span className="rounded bg-3/50 px-2 py-1">Local source</span>
+          </div>
+          <p className="mt-3 flex min-w-0 items-center gap-1.5 text-xs text-2">
+            <CustomIcon
+              name="file"
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0"
+            />
+            <span className="truncate font-mono" title={path}>
+              {path ?? 'Unsaved source'}
+            </span>
+          </p>
+          {manifest && (
+            <details className="mt-4">
+              <summary className={`${pluginButton} cursor-pointer list-none`}>
+                Edit profile
+              </summary>
+              <ProfileForm
+                key={JSON.stringify(manifest)}
+                manifest={manifest}
+                readOnly={readOnly}
+                save={(next) => apply(editBuilderManifest(source, next))}
+              />
+            </details>
+          )}
+        </div>
+      </header>
+
       {error && (
         <p role="alert" className="text-sm">
           {error}
@@ -95,7 +125,7 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
         <section className={panel} aria-label="Create a plugin">
           <h2 className="text-lg font-semibold">Start with a blank plugin</h2>
           <p className="mt-1 text-sm text-2">
-            Set up a profile and add commands and settings to this file.
+            Set up a profile and write your plugin’s contributions in Code.
           </p>
           <button
             type="button"
@@ -114,19 +144,8 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
         </section>
       ) : (
         <>
-          {!isErr(manifest) && (
+          {manifest && (
             <>
-              <details className={panel}>
-                <summary className="cursor-pointer font-semibold">
-                  Edit profile
-                </summary>
-                <ProfileForm
-                  key={JSON.stringify(manifest)}
-                  manifest={manifest}
-                  readOnly={readOnly}
-                  save={(next) => apply(editBuilderManifest(source, next))}
-                />
-              </details>
               <section
                 className={panel}
                 aria-label="Permissions the plugin can request"
@@ -176,72 +195,6 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
               </section>
             </>
           )}
-          <section className={panel} aria-label="Contribution blocks">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">Contributions</h2>
-              {blocks && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={pluginButton}
-                    disabled={readOnly}
-                    onClick={() => addBlock('command')}
-                  >
-                    Add command
-                  </button>
-                  <button
-                    type="button"
-                    className={pluginButton}
-                    disabled={readOnly}
-                    onClick={() => addBlock('setting')}
-                  >
-                    Add setting
-                  </button>
-                </div>
-              )}
-            </div>
-            {isErr(draft) ? (
-              <p className="mt-2 text-sm text-2">{draft.message}</p>
-            ) : !blocks ? (
-              <p className="mt-2 text-sm text-2">
-                This plugin’s contributions are authored in Code. Start with a
-                blank plugin file to use editable blocks.
-              </p>
-            ) : blocks.length === 0 ? (
-              <p className="mt-2 text-sm text-2">
-                Add a command or a text setting to get started.
-              </p>
-            ) : (
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                {blocks.map((block, i) => (
-                  <BlockForm
-                    key={JSON.stringify(block)}
-                    block={block}
-                    settings={blocks.filter((item) => item.kind === 'setting')}
-                    readOnly={readOnly}
-                    save={(next) =>
-                      apply(
-                        editBuilderBlocks(
-                          source,
-                          blocks.map((item, index) =>
-                            index === i ? next : item
-                          )
-                        )
-                      )
-                    }
-                    remove={() =>
-                      apply(
-                        editBuilderBlocks(
-                          source,
-                          blocks.filter((_, index) => index !== i)
-                        )
-                      )
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </section>
         </>
       )}
     </div>
@@ -303,126 +256,6 @@ function ProfileForm({
         <button type="submit" className={`${pluginButton} self-start`}>
           Save profile
         </button>
-      </fieldset>
-    </form>
-  )
-}
-
-function BlockForm({
-  block,
-  settings,
-  readOnly,
-  save,
-  remove,
-}: {
-  block: BuilderBlock
-  settings: readonly Extract<BuilderBlock, { kind: 'setting' }>[]
-  readOnly: boolean
-  save: (next: BuilderBlock) => void
-  remove: () => void
-}) {
-  const [draft, setDraft] = useState(block)
-  const messageId = useId()
-  const kind = draft.kind === 'command' ? 'Command' : 'Setting'
-  return (
-    <form
-      aria-label={`${kind}: ${block.title}`}
-      className="min-w-0 rounded-lg border b-4 bg-2/60 p-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        save(draft)
-      }}
-    >
-      <div className="mb-3 flex min-w-0 items-center gap-2">
-        <CustomIcon
-          name={draft.kind === 'command' ? 'function' : 'settings'}
-          aria-hidden="true"
-          className="h-4 w-4 shrink-0 text-primary"
-        />
-        <span className="text-xs text-2">{kind}</span>
-        <h3 className="min-w-0 break-words font-semibold">{block.title}</h3>
-      </div>
-      <fieldset disabled={readOnly} className="min-w-0 flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          {kind} title
-          <input
-            required
-            className={field}
-            maxLength={120}
-            value={draft.title}
-            onChange={(event) =>
-              setDraft({ ...draft, title: event.target.value })
-            }
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {kind} ID
-          <input
-            required
-            className={field}
-            maxLength={64}
-            value={draft.id}
-            onChange={(event) => setDraft({ ...draft, id: event.target.value })}
-          />
-        </label>
-        {draft.kind === 'setting' ? (
-          <label className="flex flex-col gap-1 text-sm">
-            Default value
-            <input
-              className={field}
-              maxLength={1000}
-              value={draft.default}
-              onChange={(event) =>
-                setDraft({ ...draft, default: event.target.value })
-              }
-            />
-          </label>
-        ) : (
-          <>
-            <div className="flex flex-col gap-1 text-sm">
-              <label htmlFor={messageId}>Notification message</label>
-              <select
-                id={messageId}
-                className={field}
-                value={draft.settingId ?? ''}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    settingId: event.target.value || undefined,
-                  })
-                }
-              >
-                <option value="">Custom text</option>
-                {settings.map((setting) => (
-                  <option key={setting.id} value={setting.id}>
-                    {setting.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {!draft.settingId && (
-              <label className="flex flex-col gap-1 text-sm">
-                Notification text
-                <input
-                  className={field}
-                  maxLength={1000}
-                  value={draft.message}
-                  onChange={(event) =>
-                    setDraft({ ...draft, message: event.target.value })
-                  }
-                />
-              </label>
-            )}
-          </>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className={pluginButton}>
-            Save {kind.toLowerCase()}
-          </button>
-          <button type="button" className={pluginQuietButton} onClick={remove}>
-            Remove {kind.toLowerCase()}
-          </button>
-        </div>
       </fieldset>
     </form>
   )

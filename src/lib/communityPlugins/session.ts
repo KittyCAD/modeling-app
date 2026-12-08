@@ -19,6 +19,7 @@ export function createPluginSession(
 ) {
   const status = signal('Stopped')
   const enabled = signal(false)
+  const published = signal<{ source: PluginSource; runtime: PluginRuntime }>()
   let latest: PluginSource | undefined
   let installed: PluginSource | undefined
   let runtime: PluginRuntime | undefined
@@ -93,12 +94,15 @@ export function createPluginSession(
       runtime?.dispose()
       runtime = next
       installed = target
+      if (enabled.peek() && !disposed)
+        published.value = { source: target, runtime: next }
       status.value = 'Running'
     })
   }
   return {
     status,
     enabled,
+    published,
     update: (source: PluginSource) => {
       latest = source
       return enabled.peek() ? reload() : Promise.resolve()
@@ -112,6 +116,7 @@ export function createPluginSession(
     },
     stop: () => {
       enabled.value = false
+      published.value = undefined
       approval = undefined
       generation++
       candidate?.dispose()

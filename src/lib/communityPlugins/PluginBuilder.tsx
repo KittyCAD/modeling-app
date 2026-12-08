@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useId, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { PluginContributionSummary } from '@src/lib/communityPlugins/PluginContributionSummary'
 import { PluginAuthoring } from '@src/lib/communityPlugins/PluginAuthoring'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { PluginSource } from '@src/lib/communityPlugins/source'
@@ -65,53 +66,10 @@ export function PluginBuilder({
       className={`${styles.root} min-h-0 min-w-0 flex-1 overflow-y-auto bg-2 text-default`}
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8">
-        <header className="flex min-w-0 gap-4 border-b b-4 pb-6">
-          <div className="mt-1 grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-            <CustomIcon
-              name="function"
-              aria-hidden="true"
-              className="h-7 w-7"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="mb-1 text-xs font-medium uppercase tracking-widest text-2">
-              Plugin Builder
-            </p>
-            <h1 className="break-words text-2xl font-semibold tracking-tight">
-              {source?.manifest.name ?? 'Your local plugin'}
-            </h1>
-            {source?.manifest.description && (
-              <p className="mt-2 max-w-2xl whitespace-pre-line break-words text-sm leading-6 text-2">
-                {source.manifest.description}
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-2">
-              {source && (
-                <>
-                  <code className="max-w-full break-all rounded border b-4 bg-default px-2 py-1">
-                    {source.manifest.id}
-                  </code>
-                  <span className="rounded bg-3/50 px-2 py-1">
-                    API {source.manifest.apiVersion}
-                  </span>
-                </>
-              )}
-              <span className="rounded bg-3/50 px-2 py-1">Local source</span>
-            </div>
-            <p className="mt-3 flex min-w-0 items-center gap-1.5 text-xs text-2">
-              <CustomIcon
-                name="file"
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0"
-              />
-              <span className="truncate font-mono" title={path}>
-                {path ?? 'Unsaved source'}
-              </span>
-            </p>
-          </div>
-        </header>
-
         <PluginAuthoring editor={editor} />
+        {(editor.contents.value.trim() || session.published.value) && (
+          <PluginContributionSummary session={session} source={source} />
+        )}
 
         {error && editor.contents.value.trim() && (
           <div

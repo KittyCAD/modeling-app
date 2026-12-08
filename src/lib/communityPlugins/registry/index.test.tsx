@@ -2,6 +2,7 @@ import '@src/lib/projectSession/next/testFeature'
 import { vi, afterEach, beforeAll, describe, expect, it } from 'vitest'
 vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
+import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
 import {
   cleanup,
   fireEvent,
@@ -74,7 +75,7 @@ describe('Plugin Builder', () => {
     expect(commands()).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Start preview' })).toBeDisabled()
     fireEvent.click(
-      screen.getByLabelText('Allow this plugin to show notifications')
+      await screen.findByLabelText('Allow this plugin to show notifications')
     )
     fireEvent.click(screen.getByRole('button', { name: 'Start preview' }))
     await vi.waitFor(() => expect(commands()).toHaveLength(1))
@@ -115,9 +116,11 @@ describe('Plugin Builder', () => {
       },
     })
     await screen.findByText('replacement')
-    expect(
-      screen.getByLabelText('Allow this plugin to show notifications')
-    ).not.toBeChecked()
+    await vi.waitFor(() =>
+      expect(
+        screen.getByLabelText('Allow this plugin to show notifications')
+      ).not.toBeChecked()
+    )
     await screen.findByText(/Plugin ID changed/)
     expect(commands()[0]).toBe(edited)
 
@@ -135,7 +138,7 @@ describe('Plugin Builder', () => {
     await vi.waitFor(() => expect(commands()).toHaveLength(0))
   })
 
-  it('builds and previews a command that reads a text setting from a blank file', async () => {
+  it('edits the profile in place and reports access observed in each preview command', async () => {
     registry = new Registry()
     await registry.configure([
       editorsExtension,
@@ -143,8 +146,15 @@ describe('Plugin Builder', () => {
       communityPlugins,
     ])
     const editors = registry.required(editorsService)
+    const source = helloSource
+      .replace('permissions = ["ui.notify"]', 'permissions = []')
+      .replace(
+        'const activate: Activate = (zds) => {',
+        `const activate: Activate = (zds) => {
+  zds.contribute('command', { id: 'quiet', title: 'Quiet command', run: () => {} })`
+      )
     const editor = requireSuccess(
-      editors.openEditor('/plugins/hello.zds.ts', '')
+      editors.openEditor('/plugins/hello.zds.ts', source)
     )
     const instance = requireSuccess(
       editors.createView(editor, 'communityPlugins.builder')
@@ -154,77 +164,62 @@ describe('Plugin Builder', () => {
     const Component = binding.Component
     render(<Component editor={editor} instance={instance} active />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create plugin' }))
-    fireEvent.click(screen.getByText('Edit profile'))
-    const profile = within(screen.getByRole('form', { name: 'Plugin profile' }))
+    const header = within(
+      screen.getByRole('heading', { name: 'Hello plugin' }).closest('header')!
+    )
+    fireEvent.click(header.getByText('Edit profile'))
+    const profile = within(header.getByRole('form', { name: 'Plugin profile' }))
     fireEvent.change(profile.getByLabelText('Plugin name'), {
       target: { value: 'Hello workshop' },
     })
-    fireEvent.change(profile.getByLabelText('Plugin ID'), {
-      target: { value: 'hello' },
-    })
-    fireEvent.change(profile.getByLabelText('Description'), {
-      target: { value: 'A greeting from the command palette.' },
-    })
     fireEvent.click(profile.getByRole('button', { name: 'Save profile' }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add setting' }))
-    const setting = within(
-      screen.getByRole('form', { name: 'Setting: New setting' })
-    )
-    fireEvent.change(setting.getByLabelText('Setting title'), {
-      target: { value: 'Greeting' },
-    })
-    fireEvent.change(setting.getByLabelText('Setting ID'), {
-      target: { value: 'greeting' },
-    })
-    fireEvent.change(setting.getByLabelText('Default value'), {
-      target: { value: 'Hello from Builder!' },
-    })
-    fireEvent.click(setting.getByRole('button', { name: 'Save setting' }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add command' }))
-    const command = within(
-      screen.getByRole('form', { name: 'Command: New command' })
-    )
-    fireEvent.change(command.getByLabelText('Command title'), {
-      target: { value: 'Say hello' },
-    })
-    fireEvent.change(command.getByLabelText('Notification message'), {
-      target: { value: 'greeting' },
-    })
-    fireEvent.click(command.getByRole('button', { name: 'Save command' }))
+    expect(
+      header.getByRole('heading', { name: 'Hello workshop' })
+    ).toBeVisible()
     fireEvent.click(
       screen.getByLabelText('Request permission: Show notifications')
-    )
-
-    expect(editor.contents.value).toContain(
-      'description = "A greeting from the command palette."'
     )
     expect(
       requireSuccess(parsePluginManifest(editor.contents.value)).permissions
     ).toEqual(['ui.notify'])
-    expect(editor.contents.value).toContain('"settingId": "greeting"')
-    expect(editor.contents.value).toContain('Hello from Builder!')
+
+    const summary = within(
+      screen.getByRole('region', { name: 'Contributions' })
+    )
+    expect(summary.queryByText('Greeting')).not.toBeInTheDocument()
     const approval = await screen.findByLabelText(
       'Allow this plugin to show notifications'
     )
     const preview = screen.getByRole('button', { name: 'Start preview' })
-    const pluginCommands = () =>
-      registry!
-        .get(commandsFacet)
-        .filter((item) => item.groupId.startsWith('community.'))
     expect(preview).toBeDisabled()
-    expect(pluginCommands()).toHaveLength(0)
     fireEvent.click(approval)
     fireEvent.click(preview)
+
+    await summary.findByText('Greeting')
+    expect(summary.getByText('Say hello')).toBeVisible()
+    expect(summary.queryByText('ui.notify')).not.toBeInTheDocument()
+    const commands = registry.get(commandsFacet)
+    commands
+      .find(
+        ({ displayName }) => displayName === 'Hello workshop: Quiet command'
+      )!
+      .onSubmit()
+    const quiet = within(summary.getByText('Quiet command').closest('li')!)
+    expect(
+      await quiet.findByText('No permission requests observed')
+    ).toBeVisible()
+
+    commands
+      .find(({ displayName }) => displayName === 'Hello workshop: Say hello')!
+      .onSubmit()
+    const hello = within(summary.getByText('Say hello').closest('li')!)
+    expect(await hello.findByText('ui.notify')).toBeVisible()
+    expect(quiet.queryByText('ui.notify')).not.toBeInTheDocument()
+    expect(toast).toHaveBeenLastCalledWith('Hello from a local plugin!')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }))
     await vi.waitFor(() =>
-      expect(pluginCommands().map(({ displayName }) => displayName)).toEqual([
-        'Hello workshop: Say hello',
-      ])
+      expect(summary.queryByText('Greeting')).not.toBeInTheDocument()
     )
-    pluginCommands()[0].onSubmit()
-    expect(toast).toHaveBeenLastCalledWith('Hello from Builder!')
   })
 
   it('installs from Plugin Builder and manages startup activation without reopening its source', async () => {
@@ -262,7 +257,7 @@ describe('Plugin Builder', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByText('Not installed')).toBeVisible()
     fireEvent.click(
-      screen.getByLabelText('Allow this plugin to show notifications')
+      await screen.findByLabelText('Allow this plugin to show notifications')
     )
     fireEvent.click(screen.getByRole('button', { name: 'Install snapshot' }))
     await vi.waitFor(() => expect(commands()).toHaveLength(1))
