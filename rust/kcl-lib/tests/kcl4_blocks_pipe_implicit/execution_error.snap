@@ -1,0 +1,38 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_pipe_implicit.kcl
+---
+KCL Argument error
+
+  × argument: This function expects an unlabeled first parameter, but you
+  │ haven't passed it one.
+     ╭─[261:14]
+ 260 │ @(impl = std_rust, feature_tree = false)
+ 261 │ export fn abs(@input: number): number {}
+     ·              ─────────────┬─────────────
+     ·                           ╰── std::math
+ 262 │ 
+     ╰────
+  ├─▶ KCL Argument error
+  │   
+  │     × argument: This function expects an unlabeled first parameter, but
+  │     │ you haven't passed it one.
+  │      ╭─[4:27]
+  │    3 │ fn save(code: Block) { return code }
+  │    4 │ saved = 7 |> save() { n = abs() }
+  │      ·                           ──┬──
+  │      ·                             ╰── in sketch()
+  │    5 │ // Use sketch to evaluate the saved block while a pipe argument is
+  │   available to its caller.
+  │      ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: This function expects an unlabeled first parameter, but
+        │ you haven't passed it one.
+         ╭─[6:6]
+       5 │ // Use sketch to evaluate the saved block while a pipe argument is
+      available to its caller.
+       6 │ 8 |> sketch(on = XY, block = saved)
+         ·      ───────────────┬──────────────
+         ·                     ╰── tests/kcl4_blocks_pipe_implicit/input.kcl
+         ╰────

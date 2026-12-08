@@ -10585,3 +10585,7 @@ block_simulation!(kcl4_blocks_snapshot);
 block_simulation!(kcl4_blocks_type_version);
 block_simulation!(kcl4_blocks_missing_on);
 block_simulation!(kcl4_blocks_missing_body);
+block_simulation!(kcl4_blocks_pipe_explicit);
+block_simulation!(kcl4_blocks_pipe_implicit);
+block_simulation!(kcl4_blocks_pipe_local);
+block_simulation!(pipe_callback_kcl3);

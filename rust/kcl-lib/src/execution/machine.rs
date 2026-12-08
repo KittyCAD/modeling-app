@@ -481,6 +481,8 @@ enum Kont {
         index: usize,
         saved_pipe_value: Option<KclValue>,
     },
+    /// Restore the enclosing pipeline after a KCL 4 block body finishes or unwinds.
+    RestorePipeValue(KclValue),
 
     // ---- calls ----
     CallArgs(Box<CallArgsState>),
@@ -940,6 +942,7 @@ fn cleanup(kont: Kont, exec_state: &mut ExecState) -> Result<(), KclError> {
         Kont::PipeSeq { saved_pipe_value, .. } => {
             exec_state.mod_local.pipe_value = saved_pipe_value;
         }
+        Kont::RestorePipeValue(value) => exec_state.mod_local.pipe_value = Some(value),
         Kont::IfArmDone { env_pushed, .. } => {
             // Pop the arm's scope environment (KCL 3.0) when unwinding
             // out of the arm via error, exit(), or return.
@@ -1457,6 +1460,10 @@ async fn step_apply(
             exec_state.mod_local.pipe_value = Some(output);
             pipe_advance(node, index + 1, saved_pipe_value, konts, exec_state)
         }),
+        kont @ Kont::RestorePipeValue(_) => {
+            cleanup(kont, exec_state)?;
+            Ok(Control::Apply(applied))
+        }
         Kont::CallArgs(state) => {
             apply_async(|| async move { call_args_step(*state, applied, konts, exec_state, ctx).await }).await
         }
@@ -2802,6 +2809,11 @@ async fn sketch_block_body_setup(
 
     let body = BlockRef::Block(block);
     konts.push(Kont::SketchBody(Box::new(body_state)));
+    if exec_state.entry_point_version_at_least(KclVersion::V4Preview)
+        && let Some(value) = exec_state.mod_local.pipe_value.take()
+    {
+        konts.push(Kont::RestorePipeValue(value));
+    }
     push_block(body, BodyType::Block, konts);
     step_block_kick(konts, exec_state, ctx).await
 }

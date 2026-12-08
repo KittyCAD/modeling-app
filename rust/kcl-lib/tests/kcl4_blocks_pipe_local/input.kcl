@@ -1,0 +1,17 @@
+@settings(kclVersion = "4.0-preview")
+
+fn save(code: Block) { return code }
+saved = 7 |> save() {
+  explicit = 4 |> abs(%)
+  implicit = 5 |> abs()
+}
+
+fn consume(code: Block) {
+  // Use sketch to execute the saved block and inspect the bindings it produces.
+  result = sketch(on = XY, block = code)
+  assert(result.explicit, isEqualTo = 4)
+  assert(result.implicit, isEqualTo = 5)
+  return abs(%)
+}
+answer = 8 |> consume(code = saved)
+assert(answer, isEqualTo = 8)
