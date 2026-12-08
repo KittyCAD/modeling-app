@@ -487,19 +487,12 @@ function buildEdgeExpr(
   artifactGraph: ArtifactGraph,
   wasmInstance: ModuleType
 ): Error | { modifiedAst: Node<Program>; edgeExpr: Expr } {
-  const primitive = isEnginePrimitiveSelection(edgeSelection)
-  const topology =
-    !primitive && edgeSelection.entityRef?.type === 'edge'
-      ? getEngineTopologyFallbackNormalized(edgeSelection)
-      : null
-  const primitiveEdge = primitive
-    ? edgeSelection
-    : topology && {
-        parentEntityId: topology.parentId,
-        primitiveIndex: topology.primitiveIndex,
-      }
-  if (primitiveEdge) {
-    if (!primitiveEdge.parentEntityId) {
+  if (
+    typeof edgeSelection === 'object' &&
+    'type' in edgeSelection &&
+    edgeSelection.type === 'enginePrimitive'
+  ) {
+    if (!edgeSelection.parentEntityId) {
       return new Error(
         'Blend primitive edge selections must include a parent entity.'
       )
@@ -507,7 +500,7 @@ function buildEdgeExpr(
 
     const primitiveEdgeResult = insertPrimitiveEdgeVariablesAndOffsetPathToNode(
       {
-        primitiveEdgeSelections: [primitiveEdge],
+        primitiveEdgeSelections: [edgeSelection],
         bodies: new Map(),
         modifiedAst: ast,
         artifactGraph,
@@ -1053,7 +1046,9 @@ export function createEdgeRefObjectExpression(
       if (!endFaceTagExpr) continue
 
       endFaceExprs.push(
-        applyTagsBaseExprIfNeeded(endFaceTagExpr, endFaceArtifact)
+        options?.requireEveryFace && allowAstEdits
+          ? applyTagsBaseExprIfNeeded(endFaceTagExpr, endFaceArtifact)
+          : structuredClone(endFaceTagExpr)
       )
       currentAst = tagResult.modifiedAst
     }
@@ -2796,10 +2791,7 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
           undefined,
           undefined,
           undefined,
-          vars.exprs[0],
-          getEngineTopologyFallbackNormalized(selection)
-            ? { requireEveryFace: true, allowAstEdits: true }
-            : undefined
+          vars.exprs[0]
         )
         if (err(result)) {
           console.warn('Failed to create edgeRef expression:', result)
@@ -3155,10 +3147,17 @@ export function groupSelectionsByBodyAndAddTags(
 
   for (const [bodyKey, bodySelections] of selectionsByBody.entries()) {
     const graphSelectionsForTags = bodySelections.graphSelections.filter(
-      (selection) =>
-        !includePrimitiveEdgeIndices ||
-        selection.entityRef?.type !== 'edge' ||
-        !getEngineTopologyFallbackNormalized(selection)
+      (selection) => {
+        if (
+          selection.entityRef?.type !== 'edge' ||
+          !getEngineTopologyFallbackNormalized(selection)
+        ) {
+          return true
+        }
+        return selection.entityRef.side_faces.every((id) =>
+          artifactGraph.has(id)
+        )
+      }
     )
     // Add tags for graph selections in this body
     const { tagsExprs, modifiedAst: taggedAst } = getTagsExprsFromSelection(
@@ -3776,10 +3775,7 @@ export function insertPrimitiveEdgeVariablesAndOffsetPathToNode({
   wasmInstance,
   nodeToEdit,
 }: {
-  primitiveEdgeSelections: Pick<
-    EnginePrimitiveSelection,
-    'parentEntityId' | 'primitiveIndex'
-  >[]
+  primitiveEdgeSelections: EnginePrimitiveSelection[]
   bodies: Map<string, BodySelectionData>
   modifiedAst: Node<Program>
   artifactGraph: ArtifactGraph

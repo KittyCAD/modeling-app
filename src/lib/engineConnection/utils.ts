@@ -3,7 +3,6 @@ import type {
   OkModelingCmdResponse,
   RtcSessionDescription,
   WebSocketResponse,
-  ModelingCmd,
 } from '@kittycad/lib/dist/types/src'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { SourceRange } from '@src/lang/wasm'
@@ -17,29 +16,9 @@ export const PING_INTERVAL_MS = 1_000
 
 export type ModelTypes = OkModelingCmdResponse['type']
 
-/** Query evaluated geometry, retaining the SDK's discriminated response type. */
-export async function queryModelingCommand(
-  engine: Pick<ConnectionManager, 'sendSceneCommand'>,
-  cmd: ModelingCmd
-) {
-  try {
-    const result = await engine.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd,
-    })
-    const response = isArray(result) ? result[0] : result
-    return isModelingResponse(response)
-      ? response.resp.data.modeling_response
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** Normalized result for engine commands whose successful response carries data. */
-export type ModelingDataResult =
-  | { type: 'data'; data: unknown }
+export type ModelingDataResult<T = unknown> =
+  | { type: 'data'; data: T }
   | { type: 'error'; error: Error }
 
 /**
@@ -82,25 +61,60 @@ export function getResponseErrorMessage(
 }
 
 /** Validates and extracts the data payload from a modeling response. */
+export function getModelingData<T extends string>(
+  response: unknown,
+  expectedType: T,
+  fallbackMessage: string
+): ModelingDataResult<
+  string extends T
+    ? unknown
+    : Extract<OkModelingCmdResponse, { type: T; data: unknown }>['data']
+>
 export function getModelingData(
   response: unknown,
   expectedType: string,
   fallbackMessage: string
 ): ModelingDataResult {
-  if (!isModelingResponse(response)) {
+  const single = isArray(response) ? response[0] : response
+  if (typeof single !== 'object' || !single || !isModelingResponse(single)) {
     return {
       type: 'error',
       error: new Error(getResponseErrorMessage(response, fallbackMessage)),
     }
   }
 
-  const modelingResponse = response.resp.data.modeling_response
-  if (modelingResponse.type !== expectedType || !('data' in modelingResponse)) {
+  const modelingResponse = single.resp.data?.modeling_response
+  if (
+    modelingResponse?.type !== expectedType ||
+    !('data' in modelingResponse)
+  ) {
     return { type: 'error', error: new Error(fallbackMessage) }
   }
 
   return { type: 'data', data: modelingResponse.data }
 }
+
+export async function getParentEntityIdForEntity(
+  entityId: string,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+): Promise<string | undefined> {
+  try {
+    const response = await engineCommandManager.sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'entity_get_parent_id', entity_id: entityId },
+    })
+    const result = getModelingData(
+      response,
+      'entity_get_parent_id',
+      'Could not resolve the parent entity.'
+    )
+    return result.type === 'data' ? result.data.entity_id : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // TODO: Should eventually be replaced with native EventTarget event system,
 // as it manages events in a more familiar way to other developers.
 export interface Subscription<T extends ModelTypes> {

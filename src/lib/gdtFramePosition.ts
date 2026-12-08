@@ -1,5 +1,13 @@
-import { queryModelingCommand } from '@src/lib/engineConnection/utils'
-import type { BoundingBox, FaceIsPlanar, Point3d } from '@kittycad/lib'
+import {
+  getModelingData,
+  getParentEntityIdForEntity,
+} from '@src/lib/engineConnection/utils'
+import type {
+  BoundingBox,
+  FaceIsPlanar,
+  ModelingCmd,
+  Point3d,
+} from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
@@ -24,6 +32,7 @@ import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingC
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { getCalculatedKclExpressionValue } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
+import { normalizeEntityReference } from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -31,7 +40,13 @@ import {
   KCL_PLANE_XZ,
   KCL_PLANE_YZ,
 } from '@src/lib/constants'
-import { baseUnitToMm, isArray, roundOff } from '@src/lib/utils'
+import {
+  baseUnitToMm,
+  isArray,
+  isNonNullable,
+  roundOff,
+  uuidv4,
+} from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EnginePrimitiveSelection,
@@ -481,17 +496,84 @@ function getNormalFromPlanarFace(face: FaceIsPlanar): Point3d | undefined {
   return normal
 }
 
+async function getGeometryData<T extends ModelingCmd['type']>(
+  engine: ConnectionManager,
+  cmd: ModelingCmd & { type: T }
+) {
+  try {
+    const response = await engine.sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd,
+    })
+    const result = getModelingData(
+      response,
+      cmd.type,
+      'Could not query geometry.'
+    )
+    return result.type === 'data' ? result.data : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function resolveDistanceEdgeSelections(
+  selections: Selections,
+  engine: ConnectionManager
+): Promise<Selections> {
+  // Leave the shared viewport selection alone. Resolve face references from
+  // the exact picked edge when Distance needs them.
+  const resolvedEdges = await Promise.all(
+    selections.otherSelections.map(
+      async (selection): Promise<Selection | undefined> => {
+        if (
+          !isEnginePrimitiveSelection(selection) ||
+          selection.primitiveType !== 'edge'
+        )
+          return undefined
+
+        const response = await getGeometryData(engine, {
+          type: 'query_entity_type',
+          entity_id: selection.entityId,
+        })
+        const reference = normalizeEntityReference(response?.reference)
+        const entityRef =
+          reference?.type === 'edge'
+            ? reference
+            : { type: 'edge' as const, side_faces: [] }
+        return {
+          entityRef,
+          engineEntityId: selection.entityId,
+          engineTopologyFallback: selection.parentEntityId
+            ? {
+                parentId: selection.parentEntityId,
+                primitiveIndex: selection.primitiveIndex,
+              }
+            : undefined,
+        }
+      }
+    )
+  )
+  return {
+    graphSelections: [
+      ...selections.graphSelections,
+      ...resolvedEdges.filter(isNonNullable),
+    ],
+    otherSelections: selections.otherSelections.filter(
+      (_, index) => !resolvedEdges[index]
+    ),
+  }
+}
+
 async function getPlanarFaceNormal(
   engine: ConnectionManager,
   entityId: ArtifactId
 ): Promise<Point3d | undefined> {
-  const response = await queryModelingCommand(engine, {
+  const face = await getGeometryData(engine, {
     type: 'face_is_planar',
     object_id: entityId,
   })
-  return response?.type === 'face_is_planar'
-    ? getNormalFromPlanarFace(response.data)
-    : undefined
+  return face && getNormalFromPlanarFace(face)
 }
 
 async function getDefaultGdtFrameDefaultsFromSelectionNormals({
@@ -533,12 +615,11 @@ async function getBoundingBoxForGdtEntities({
     return undefined
   }
 
-  const response = await queryModelingCommand(engineCommandManager, {
+  return getGeometryData(engineCommandManager, {
     type: 'bounding_box',
     entity_ids: entityIds,
     output_unit: outputUnit,
   })
-  return response?.type === 'bounding_box' ? response.data : undefined
 }
 
 export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
@@ -840,11 +921,14 @@ function getDistanceSourceSketch(
 // Plane aliases and offsets have already been evaluated in the artifact graph.
 function distanceSourcePlane(
   targets: readonly DistanceSelectionTarget[],
-  graph: ArtifactGraph | undefined
+  graph: ArtifactGraph | undefined,
+  edges?: readonly DistanceEdge[]
 ): GdtFramePlane | undefined {
   if (!graph) return undefined
   const selections = targets.map(({ selection }) => selection)
-  const artifacts = selections.map((selection) => {
+  const artifacts = selections.map((selection, index) => {
+    const adjacentFaces = edges?.[index]?.sides
+    if (adjacentFaces?.length) return adjacentFaces.map((id) => graph.get(id))
     if (isEnginePrimitiveSelection(selection)) return []
     if (selection.entityRef?.type === 'edge')
       return selection.entityRef.side_faces.map((id) => graph.get(id))
@@ -900,21 +984,17 @@ async function distanceCircleCenter(
   id: string,
   scale: number
 ): Promise<Point3d | undefined> {
-  const type = await queryModelingCommand(engine, {
+  const curve = await getGeometryData(engine, {
     type: 'curve_get_type',
     curve_id: id,
   })
-  if (
-    type?.type !== 'curve_get_type' ||
-    !['arc', 'nurbs'].includes(type.data.curve_type)
-  )
-    return undefined
-  const response = await queryModelingCommand(engine, {
+  if (!curve || !['arc', 'nurbs'].includes(curve.curve_type)) return undefined
+  const response = await getGeometryData(engine, {
     type: 'curve_get_control_points',
     curve_id: id,
   })
-  if (response?.type !== 'curve_get_control_points') return undefined
-  const points = response.data.control_points.map((p) => ({
+  if (!response) return undefined
+  const points = response.control_points.map((p) => ({
     x: p.x / scale,
     y: p.y / scale,
     z: p.z / scale,
@@ -929,7 +1009,7 @@ async function distanceCircleCenter(
       Math.max(...points.map((p) => p[axis]))) /
     2
   const center = { x: midpoint('x'), y: midpoint('y'), z: midpoint('z') }
-  if (type.data.curve_type === 'nurbs') {
+  if (curve.curve_type === 'nurbs') {
     if (points.length !== 9) return undefined
     const radii = [0, 2, 4, 6].map((i) => ({
       x: points[i].x - center.x,
@@ -975,18 +1055,6 @@ type DistanceEdgeGeometry = DistanceEdge & {
 
 type DistanceBoundsQuery = (ids: string[]) => Promise<BoundingBox | undefined>
 
-async function getDistanceParentId(
-  engine: ConnectionManager,
-  id: string | undefined
-): Promise<string | null> {
-  if (!id) return null
-  const parent = await queryModelingCommand(engine, {
-    type: 'entity_get_parent_id',
-    entity_id: id,
-  })
-  return parent?.type === 'entity_get_parent_id' ? parent.data.entity_id : null
-}
-
 function getDistanceEntityId(
   selection: DistanceSelectionTarget['selection']
 ): string | undefined {
@@ -1017,16 +1085,20 @@ async function getDistanceEdge(
       ? (selection.artifact.commonSurfaceIds ?? [])
       : [])
   let parentId: string | null | undefined
-  if (locateAdjacentFaces && primitive && !sides.length) {
-    parentId = await getDistanceParentId(engine, id)
+  if (
+    locateAdjacentFaces &&
+    id &&
+    !sides.length &&
+    (primitive || selection.engineTopologyFallback)
+  ) {
+    parentId = (await getParentEntityIdForEntity(id, engine)) ?? null
     if (parentId) {
-      const adjacent = await queryModelingCommand(engine, {
+      const adjacent = await getGeometryData(engine, {
         type: 'solid3d_get_all_edge_faces',
         object_id: parentId,
-        edge_id: selection.entityId,
+        edge_id: id,
       })
-      if (adjacent?.type === 'solid3d_get_all_edge_faces')
-        sides = adjacent.data.faces
+      if (adjacent) sides = adjacent.faces
     }
   }
   return {
@@ -1052,15 +1124,15 @@ async function getDistanceEdgeGeometry(
 ): Promise<DistanceEdgeGeometry> {
   let { id, parentId } = edge
   if (edge.findIdByFaces) {
-    const parent = await getDistanceParentId(engine, edge.sides[0])
+    const parent = await getParentEntityIdForEntity(edge.sides[0], engine)
     if (parent) {
-      const common = await queryModelingCommand(engine, {
+      const common = await getGeometryData(engine, {
         type: 'solid3d_get_common_edge',
         object_id: parent,
         face_ids: edge.sides,
       })
-      if (common?.type === 'solid3d_get_common_edge' && common.data.edge) {
-        id = common.data.edge
+      if (common?.edge) {
+        id = common.edge
         parentId = parent
       }
     }
@@ -1075,7 +1147,7 @@ async function getDistanceEdgeGeometry(
   })
   const [bounds, endpoints] = await Promise.all([
     boundingBox?.([id]),
-    queryModelingCommand(engine, {
+    getGeometryData(engine, {
       type: 'curve_get_end_points',
       curve_id: id,
     }),
@@ -1087,9 +1159,9 @@ async function getDistanceEdgeGeometry(
     bounds,
     center: bounds?.center,
   }
-  if (endpoints?.type !== 'curve_get_end_points') return geometry
-  const start = point(endpoints.data.start)
-  const end = point(endpoints.data.end)
+  if (!endpoints) return geometry
+  const start = point(endpoints.start)
+  const end = point(endpoints.end)
   const closed =
     Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <=
     1e-6 / scale
@@ -1098,13 +1170,12 @@ async function getDistanceEdgeGeometry(
     if (closed) {
       center = (await distanceCircleCenter(engine, id, scale)) ?? center
     } else if (!center) {
-      const curve = await queryModelingCommand(engine, {
+      const curve = await getGeometryData(engine, {
         type: 'curve_get_type',
         curve_id: id,
       })
       if (
-        curve?.type === 'curve_get_type' &&
-        curve.data.curve_type === 'line' &&
+        curve?.curve_type === 'line' &&
         AXES.every(
           (axis) => Number.isFinite(start[axis]) && Number.isFinite(end[axis])
         )
@@ -1148,12 +1219,12 @@ async function getDistanceTargetCenter(
   }
   const id = getDistanceEntityId(selection)
   if (!id) return undefined
-  const face = await queryModelingCommand(engine, {
+  const face = await getGeometryData(engine, {
     type: 'face_get_center',
     object_id: id,
   })
-  if (face?.type !== 'face_get_center') return undefined
-  const { x, y, z } = face.data.pos
+  if (!face) return undefined
+  const { x, y, z } = face.pos
   if (![x, y, z].every(Number.isFinite)) return undefined
   const scale = baseUnitToMm(outputUnit)
   return { x: x / scale, y: y / scale, z: z / scale }
@@ -1192,14 +1263,14 @@ async function getDistanceSetback({
   let bounds = modelBounds
   if (from && to) {
     const parents = await Promise.all(
-      targets.map(async (target) =>
-        target.parentId === undefined
-          ? await getDistanceParentId(engine, target.id)
-          : target.parentId
+      targets.map(async ({ parentId, id }) =>
+        parentId === undefined && id
+          ? await getParentEntityIdForEntity(id, engine)
+          : parentId
       )
     )
     const bodyBounds =
-      parents.length && parents.every((id) => id !== null)
+      parents.length && parents.every((id) => id !== null && id !== undefined)
         ? await boundingBox([...new Set(parents)])
         : undefined
     bounds = bodyBounds ?? modelBounds ?? (await boundingBox([]))
@@ -1285,11 +1356,9 @@ export async function getDistanceFrameDefaults({
     measurements.map(async (targets): Promise<DistanceFrame | Error> => {
       if (targets.length === 2 && data.framePlane && data.framePosition)
         return {}
-      const preferred = data.framePlane
-        ? undefined
-        : distanceSourcePlane(targets, graph)
       if (targets.some(({ isEdge }) => !isEdge)) {
         if (data.framePlane) return {}
+        const preferred = distanceSourcePlane(targets, graph)
         const [from, to] = await Promise.all(
           targets.map((target) =>
             getDistanceTargetCenter(target, engine, outputUnit, boundingBox)
@@ -1308,6 +1377,9 @@ export async function getDistanceFrameDefaults({
           getDistanceEdge(selection, engine, between && !data.framePlane)
         )
       )
+      const preferred = data.framePlane
+        ? undefined
+        : distanceSourcePlane(targets, graph, edges)
       const knownPlane =
         data.framePlane ?? (await getSharedDistancePlane(edges, engine))
       if (between && knownPlane && data.framePosition) {

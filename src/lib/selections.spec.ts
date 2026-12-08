@@ -3714,7 +3714,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     })
   })
 
-  test('keeps face references on graph selections and falls back to an index-only edge', async () => {
+  test('keeps an indexed viewport edge selection when face metadata is present', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const ast = assertParse('', instance)
     const surfaceSweep = {
@@ -3772,34 +3772,21 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
         }
       )
 
-    await expect(pickEdge([])).resolves.toEqual({
-      type: 'Set selection',
-      data: {
-        selectionType: 'enginePrimitiveSelection',
-        selection: {
-          type: 'enginePrimitive',
-          entityId: 'surface-edge',
-          parentEntityId: 'surface-sweep',
-          primitiveIndex: 1,
-          primitiveType: 'edge',
-        },
-      },
-    })
-
-    const sideFaces = ['side-face', 'cap-face']
-    await expect(pickEdge(sideFaces)).resolves.toMatchObject({
-      data: {
-        selectionType: 'singleCodeCursor',
-        selection: {
-          entityRef: { type: 'edge', side_faces: sideFaces },
-          engineEntityId: 'surface-edge',
-          engineTopologyFallback: {
-            parentId: 'surface-sweep',
+    for (const sideFaces of [[], ['side-face', 'cap-face']]) {
+      await expect(pickEdge(sideFaces)).resolves.toEqual({
+        type: 'Set selection',
+        data: {
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'surface-edge',
+            parentEntityId: 'surface-sweep',
             primitiveIndex: 1,
+            primitiveType: 'edge',
           },
         },
-      },
-    })
+      })
+    }
   })
 
   test('coalesces face-like selections under face', () => {
