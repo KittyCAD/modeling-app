@@ -388,14 +388,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
       Response.json({
-        items: [
-          {
-            id: 'dataset',
-            name: 'Dataset',
-            source: 'org_dataset',
-            org_id: 'organization-a',
-          },
-        ],
+        items: [{ id: 'dataset', name: 'Dataset', source: 'org_dataset' }],
         next_page: 'next cursor',
       })
     )
@@ -435,7 +428,6 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     title: 'Model',
     access: {
       scope: 'organization',
-      organization_id: activeOrganization.id,
       can_edit: false,
       can_delete: false,
       can_manage_organization: false,
@@ -618,7 +610,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       .find(({ name }) => name === MOVE_PROJECT_COMMAND)!
   const selection = { project: 'personal-model' }
   expect(entries[0].changeLibrary).toBeUndefined()
-  entries[1].changeLibrary?.()
+  const shareMove = registry.required(shareProjectMoveService)
+  const moveFromShare = shareMove.getMoveAction(selection.project)
+  expect(moveFromShare).toBe(entries[1].changeLibrary)
+  moveFromShare?.()
   expect(send).toHaveBeenLastCalledWith({
     type: 'Find and select command',
     data: {
@@ -627,14 +622,16 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       argDefaultValues: selection,
     },
   })
-  const destinationIds = (argumentsToSubmit = selection) => {
+  const destinationIds = () => {
     const destination = moveCommand().args?.destination
     if (
       destination?.inputType !== 'options' ||
       typeof destination.options !== 'function'
     )
       throw new Error('Expected destination options')
-    return destination.options({ argumentsToSubmit }).map(({ value }) => value)
+    return destination
+      .options({ argumentsToSubmit: selection })
+      .map(({ value }) => value)
   }
   const projectOnHome = () =>
     registry!
@@ -656,27 +653,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   transferProjectToOrganization.mockRejectedValueOnce(transferError)
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBe(transferError)
 
-  const shareMove = registry.required(shareProjectMoveService)
-  const shareSelection = {
-    ...selection,
-    targetOrganizationId: activeOrganization.id,
-  }
-  shareMove.getMoveAction(selection.project)?.()
-  expect(send).toHaveBeenLastCalledWith({
-    type: 'Find and select command',
-    data: {
-      groupId: 'projects',
-      name: MOVE_PROJECT_COMMAND,
-      argDefaultValues: shareSelection,
-    },
-  })
-  expect(destinationIds(shareSelection)).toEqual(['dataset', 'team'])
   changeProjectLibrary.mockRejectedValueOnce(
     new Error('Library assignment was rejected')
   )
-  await expect(
-    moveCommand().onSubmit({ ...shareSelection, destination: 'team' })
-  ).resolves.toMatchObject({
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Unassigned projects'),
   })
   expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
@@ -698,7 +678,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   transferProjectToOrganization.mockClear()
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
-  expect(destinationIds(shareSelection)).toEqual(['dataset'])
+  expect(shareMove.getMoveAction(selection.project)).toBeDefined()
   expect(destinationIds()).toEqual([
     PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     'dataset',

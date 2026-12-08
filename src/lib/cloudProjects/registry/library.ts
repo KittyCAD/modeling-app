@@ -251,16 +251,13 @@ export default defineFactory({
         await storage.listProjects().catch(reportRejection)
       }
     }
-    const openChangeLibrary = (
-      id: string,
-      args?: { targetOrganizationId: string }
-    ) => {
+    const openChangeLibrary = (id: string) => {
       const commands = commandsInputs.commandSystemService.current.value
       if (commands)
         selectCommand(commands, {
           groupId: 'projects',
           name: MOVE_PROJECT_COMMAND,
-          argDefaultValues: { project: id, ...args },
+          argDefaultValues: { project: id },
         })
     }
     const entries = computed(() => {
@@ -746,36 +743,14 @@ export default defineFactory({
         ),
         provide(shareProjectMoveService, {
           getMoveAction: (projectId) => {
-            const organizationId = organization.value?.id
             if (
-              !organizationId ||
-              !auth.value?.isLoggedIn.value ||
               isOffline() ||
               !commandsInputs.commandSystemService.current.value
             )
               return
-            const project = cloud().projects.value.find(
-              ({ id }) => id === projectId
-            )
-            const destinations = moveDestinations.value
-            if (
-              !project ||
-              !canMoveCloudProject(project, destinations) ||
-              (project.access?.scope === 'organization' &&
-                project.access.organization_id !== organizationId)
-            )
-              return
-            if (
-              destinations.some(
-                (destination) =>
-                  destination.organizationId === organizationId &&
-                  destination.value !== project.library_id
-              )
-            )
-              return () =>
-                openChangeLibrary(projectId, {
-                  targetOrganizationId: organizationId,
-                })
+            return entries.value.find(
+              ({ remoteProjectId }) => remoteProjectId === projectId
+            )?.changeLibrary
           },
         }),
         contribute(

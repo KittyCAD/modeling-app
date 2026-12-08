@@ -27,9 +27,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
-it.each(['local', 'personal', 'organization'] as const)(
-  'offers Move from Share only for cloud projects (%s)',
-  async (projectType) => {
+it.each([
+  { projectType: 'local', canEdit: false },
+  { projectType: 'personal', canEdit: true },
+  { projectType: 'organization', canEdit: true },
+  { projectType: 'organization', canEdit: false },
+] as const)(
+  'offers Move under Library for editable cloud projects ($projectType, editable=$canEdit)',
+  async ({ projectType, canEdit }) => {
     const isCloud = projectType !== 'local'
     const projectId = 'project-id'
     const open = vi.fn(() => document.activeElement)
@@ -62,7 +67,7 @@ it.each(['local', 'personal', 'organization'] as const)(
         getProjectSharingInfo: async () => ({
           access: {
             scope: projectType === 'organization' ? 'organization' : 'personal',
-            can_edit: true,
+            can_edit: canEdit,
             organization_id:
               projectType === 'organization' ? 'organization' : undefined,
           },
@@ -76,20 +81,20 @@ it.each(['local', 'personal', 'organization'] as const)(
     const share = screen.getByRole('button', { name: 'Share' })
     fireEvent.click(share)
     const dialog = screen.getByRole('dialog', { name: 'Share project' })
-    if (isCloud) {
-      const move = await within(dialog).findByRole('button', {
+    if (isCloud && canEdit) {
+      const library = await within(dialog).findByRole('region', {
+        name: 'Library',
+      })
+      const move = within(library).getByRole('button', {
         name: /Move project/,
       })
-      const library = within(dialog).getByRole('heading', { name: 'Library' })
-      expect(move.compareDocumentPosition(library)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING
-      )
       expect(getMoveAction).toHaveBeenCalledWith(projectId)
       move.focus()
       fireEvent.click(move)
       expect(open).toHaveReturnedWith(share)
       expect(dialog).not.toBeInTheDocument()
     } else {
+      if (isCloud) await within(dialog).findByText('Can view')
       expect(
         within(dialog).queryByRole('button', { name: /Move project/ })
       ).toBeNull()

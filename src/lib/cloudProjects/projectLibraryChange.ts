@@ -87,11 +87,7 @@ export function createCloudProjectLibraryChangeCommand({
 }): Command<
   AnyStateMachine,
   typeof MOVE_PROJECT_COMMAND,
-  {
-    project?: string
-    destination?: string
-    targetOrganizationId?: string
-  }
+  { project?: string; destination?: string }
 > {
   // Keep the metadata revision from when the command opened.
   const movable = projects.filter((project) =>
@@ -138,8 +134,6 @@ export function createCloudProjectLibraryChangeCommand({
       project: {
         inputType: 'options',
         required: true,
-        hidden: ({ argumentsToSubmit }) =>
-          Boolean(argumentsToSubmit.targetOrganizationId),
         valueSummary: (value) => findProject(value)?.title ?? 'Untitled',
         options: movable.map((project) => ({
           name: project.title ?? 'Untitled',
@@ -157,13 +151,8 @@ export function createCloudProjectLibraryChangeCommand({
         options: ({ argumentsToSubmit }) => {
           const project = findProject(argumentsToSubmit.project)
           if (!project) return []
-          const { targetOrganizationId } = argumentsToSubmit
           const currentLibraryId = currentMoveLibraryId(project)
-          return destinations.filter(
-            ({ value, organizationId }) =>
-              value !== currentLibraryId &&
-              (!targetOrganizationId || organizationId === targetOrganizationId)
-          )
+          return destinations.filter(({ value }) => value !== currentLibraryId)
         },
       },
     },

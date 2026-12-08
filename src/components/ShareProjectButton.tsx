@@ -250,20 +250,6 @@ function ShareProjectDialog({
               </ActionButton>
             </div>
             {isPersonal && sharingGuidance}
-            {moveProject && (
-              <ActionButton
-                Element="button"
-                type="button"
-                iconStart={{ icon: 'folder', bgClassName: '!bg-transparent' }}
-                className="mt-2 w-fit !rounded"
-                onClick={() => {
-                  onClose()
-                  moveProject()
-                }}
-              >
-                Move project
-              </ActionButton>
-            )}
           </div>
         )}
         {(libraryName || ownership) && (
@@ -285,6 +271,20 @@ function ShareProjectDialog({
                 </>
               )}
             </dl>
+            {moveProject && (
+              <ActionButton
+                Element="button"
+                type="button"
+                iconStart={{ icon: 'folder', bgClassName: '!bg-transparent' }}
+                className="mt-2 w-fit !rounded"
+                onClick={() => {
+                  onClose()
+                  moveProject()
+                }}
+              >
+                Move project
+              </ActionButton>
+            )}
           </section>
         )}
         {!isLocal && (
