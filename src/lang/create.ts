@@ -397,41 +397,35 @@ export function findUniqueName(
   ast: Program | string,
   name: string,
   pad = 3,
-  index = 1,
-  reservedNames?: ReadonlySet<string>
+  index = 1
 ): string {
-  const searchStr = typeof ast === 'string' ? ast : JSON.stringify(ast)
+  let searchStr: string = typeof ast === 'string' ? ast : JSON.stringify(ast)
   const indexStr = String(index).padStart(pad, '0')
-  const nameInUse = (candidate: string) =>
-    reservedNames?.has(candidate) || searchStr.includes(`:"${candidate}"`)
 
   const endingDigitsMatcher = /\d+$/
   const nameEndsInDigits = name.match(endingDigitsMatcher)
+  let nameIsInString = searchStr.includes(`:"${name}"`)
+
   if (nameEndsInDigits !== null) {
     // base case: name is unique and ends in digits
-    if (!nameInUse(name)) return name
+    if (!nameIsInString) return name
 
     // recursive case: name is not unique and ends in digits
     const newPad = nameEndsInDigits[0].length
     const newIndex = parseInt(nameEndsInDigits[0]) + 1
     const nameWithoutDigits = name.replace(endingDigitsMatcher, '')
 
-    return findUniqueName(
-      searchStr,
-      nameWithoutDigits,
-      newPad,
-      newIndex,
-      reservedNames
-    )
+    return findUniqueName(searchStr, nameWithoutDigits, newPad, newIndex)
   }
 
   const newName = `${name}${indexStr}`
+  nameIsInString = searchStr.includes(`:"${newName}"`)
 
   // base case: name is unique and does not end in digits
-  if (!nameInUse(newName)) return newName
+  if (!nameIsInString) return newName
 
   // recursive case: name is not unique and does not end in digits
-  return findUniqueName(searchStr, name, pad, index + 1, reservedNames)
+  return findUniqueName(searchStr, name, pad, index + 1)
 }
 
 export const createLabeledArg = (label: string, arg: Expr): LabeledArg => {

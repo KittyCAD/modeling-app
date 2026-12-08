@@ -564,13 +564,13 @@ it('uses endpoint midpoints to infer the plane when straight edge bounds are mis
   try {
     const defaults = await getDistanceFrameDefaults({
       data: {},
-      measurements: [{ targets: [target('lower'), target('upper')] }],
+      measurements: [[target('lower'), target('upper')]],
       engineCommandManager,
       wasmInstance: instance,
       rustContext,
     })
     if (defaults instanceof Error) throw defaults
-    expect(defaults.measurements[0].framePlane).toBe('XZ')
+    expect(defaults.frames[0].framePlane).toBe('XZ')
     expect(query).not.toHaveBeenCalledWith(
       expect.objectContaining({
         cmd: {
@@ -625,14 +625,14 @@ plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
   try {
     const defaults = await getDistanceFrameDefaults({
       data: {},
-      measurements: [{ targets }],
+      measurements: [targets],
       artifactGraph,
       engineCommandManager,
       wasmInstance: instance,
       rustContext,
     })
     if (defaults instanceof Error) throw defaults
-    expect(defaults.measurements[0].framePlane).toBe('XZ')
+    expect(defaults.frames[0].framePlane).toBe('XZ')
   } finally {
     query.mockRestore()
   }

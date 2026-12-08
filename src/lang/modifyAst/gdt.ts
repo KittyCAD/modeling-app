@@ -25,6 +25,7 @@ import {
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import type {
+  DistanceFrame,
   DistanceMeasurement,
   DistanceSelectionTarget,
 } from '@src/lib/gdtFramePosition'
@@ -1276,27 +1277,29 @@ export function prepareDistanceGdt({
     )
   }
 
-  const targets: ResolvedDistanceTarget[] = mNodeToEdit
-    ? [{ isEdge: true, expr: createLocalName('selection') }]
-    : []
+  const targets: ResolvedDistanceTarget[] = []
   const unnamedBodies = new Map<number, string>()
-  const reservedNames = new Set(
-    [
-      tolerance,
-      precision,
-      framePosition,
-      framePlane,
-      leaderScale,
-      fontSize,
-    ].flatMap((value) =>
-      value &&
-      typeof value !== 'string' &&
-      'variableName' in value &&
-      typeof value.variableName === 'string'
-        ? [value.variableName]
-        : []
-    )
+  let nextBodyNumber = 1
+  const declarationStart = modifiedAst.body.length
+  // Stage argument declarations after the model so tag lookups see the names
+  // and the artifact graph's paths still point at the original statements.
+  const argumentValues: (KclCommandValue | string | undefined)[] = [
+    tolerance,
+    precision,
+    framePosition,
+    framePlane,
+    leaderScale,
+    fontSize,
+  ]
+  const declarations = argumentValues.flatMap((value) =>
+    value &&
+    typeof value !== 'string' &&
+    'variableName' in value &&
+    value.variableName
+      ? [value.variableDeclarationAst]
+      : []
   )
+  modifiedAst.body.push(...declarations)
   type ResolvedBody = { expr: Expr; binding?: [number, string] }
   const bodyExpression = (
     selection: Selection,
@@ -1321,19 +1324,13 @@ export function prepareDistanceGdt({
     if (isErr(index)) return index
     const existingName = unnamedBodies.get(index)
     if (existingName) return { expr: createLocalName(existingName) }
-    const name = findUniqueName(
-      modifiedAst,
-      'body',
-      3,
-      unnamedBodies.size + 1,
-      reservedNames
-    )
+    const name = findUniqueName(modifiedAst, 'body', 3, nextBodyNumber)
     return { expr: createLocalName(name), binding: [index, name] }
   }
   const bindBody = (body: ResolvedBody | undefined) => {
     if (!body?.binding) return
     unnamedBodies.set(...body.binding)
-    reservedNames.add(body.binding[1])
+    nextBodyNumber = Number(body.binding[1].slice('body'.length)) + 1
   }
   for (const selection of targetSelections) {
     const primitive = isEnginePrimitiveSelection(selection)
@@ -1350,8 +1347,7 @@ export function prepareDistanceGdt({
         modifiedAst,
         face,
         artifactGraph,
-        wasmInstance,
-        { reservedNames }
+        wasmInstance
       )
       if (err(result)) return result
       modifiedAst = result.modifiedAst
@@ -1388,7 +1384,7 @@ export function prepareDistanceGdt({
           selection.codeRef,
           undefined,
           owner?.expr,
-          { requireEveryFace: true, allowAstEdits: true, reservedNames }
+          { requireEveryFace: true, allowAstEdits: true }
         )
         if (!isErr(result)) {
           bindBody(owner)
@@ -1447,6 +1443,8 @@ export function prepareDistanceGdt({
     )
   }
 
+  // Insert the staged arguments at their requested positions when writing the calls.
+  modifiedAst.body.splice(declarationStart, declarations.length)
   // Name variable-less bodies after tag lookups, before argument insertions shift paths.
   for (const [index, name] of unnamedBodies) {
     const statement = modifiedAst.body[index]
@@ -1457,20 +1455,20 @@ export function prepareDistanceGdt({
     modifiedAst.body[index] = declaration
   }
 
-  const measurements: DistanceMeasurement<ResolvedDistanceTarget>[] = []
+  const measurements: ResolvedDistanceTarget[][] = []
   if (targets.length === 2) {
-    measurements.push({ targets: [targets[0], targets[1]] })
+    measurements.push(targets)
   } else {
     const unique = new Set(
       deduplicateFaceExprs(targets.map(({ expr }) => expr))
     )
     for (const target of targets) {
-      if (unique.delete(target.expr)) measurements.push({ targets: [target] })
+      if (unique.delete(target.expr)) measurements.push([target])
     }
   }
 
   function write(
-    frames = measurements,
+    frames: DistanceFrame[] = [],
     resolvedFontSize = fontSize
   ):
     | Error
@@ -1497,22 +1495,27 @@ export function prepareDistanceGdt({
 
     const paths: PathToNode[] = []
     const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
-    for (const { targets, ...frame } of frames) {
-      const exprs = targets.map((target) => target.expr)
+    // Edits reuse the original call's selection arguments.
+    const calls = mNodeToEdit ? [[]] : measurements
+    for (const [index, [from, to]] of calls.entries()) {
       // Calculated defaults contain no new argument variables; user variables were inserted once above.
       const defaults = processGdtStyleParameters({
         modifiedAst,
         wasmInstance,
-        ...frame,
+        ...frames[index],
       })
       if (err(defaults)) return defaults
-      const labeledArgs: LabeledArg[] =
-        exprs.length === 1
-          ? [createLabeledArg('edges', createArrayExpression(exprs))]
-          : [
-              createLabeledArg('from', exprs[0]),
-              createLabeledArg('to', exprs[1]),
-            ]
+      const labeledArgs: LabeledArg[] = []
+      if (from && to) {
+        labeledArgs.push(
+          createLabeledArg('from', from.expr),
+          createLabeledArg('to', to.expr)
+        )
+      } else if (from) {
+        labeledArgs.push(
+          createLabeledArg('edges', createArrayExpression([from.expr]))
+        )
+      }
       if (tolerance !== undefined)
         labeledArgs.push(
           createLabeledArg('tolerance', valueOrVariable(tolerance))
@@ -1542,7 +1545,15 @@ export function prepareDistanceGdt({
     return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
   }
 
-  return { measurements, write }
+  return {
+    measurements: measurements.map(([first, second]): DistanceMeasurement => {
+      const from = { selection: first.selection, isEdge: first.isEdge }
+      return second
+        ? [from, { selection: second.selection, isEdge: second.isEdge }]
+        : [from]
+    }),
+    write,
+  }
 }
 
 export function addPerpendicularityGdt({

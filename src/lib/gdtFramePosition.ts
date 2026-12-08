@@ -5,10 +5,14 @@ import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { createArrayExpression, createLiteral } from '@src/lang/create'
 import { toUtf16 } from '@src/lang/errors'
-import { getSketchBlockForArtifact } from '@src/lang/std/artifactGraph'
+import {
+  getSketchBlockForArtifact,
+  getSweepFromSuspectedSweepSurface,
+} from '@src/lang/std/artifactGraph'
 import { isEnginePrimitiveSelection } from '@src/lang/queryAst'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import type {
+  Artifact,
   ArtifactId,
   ArtifactGraph,
   CallExpressionKw,
@@ -48,12 +52,15 @@ type GdtFrameDefaultsFromNormal = {
 }
 
 export type DistanceSelectionTarget = {
-  selection?: Selection | EnginePrimitiveSelection
+  selection: Selection | EnginePrimitiveSelection
   isEdge: boolean
 }
 
-export type DistanceMeasurement<T> = {
-  targets: [T] | [T, T]
+export type DistanceMeasurement =
+  | [DistanceSelectionTarget]
+  | [DistanceSelectionTarget, DistanceSelectionTarget]
+
+export type DistanceFrame = {
   framePosition?: KclCommandValue
   framePlane?: string
 }
@@ -796,13 +803,47 @@ async function getGdtFontHeight(
   return Number.isFinite(height) && height > 0 ? height : undefined
 }
 
+function getDistanceSourceSketch(
+  artifact: Artifact | undefined,
+  graph: ArtifactGraph
+) {
+  const visited = new Set<ArtifactId>()
+  while (artifact && !visited.has(artifact.id)) {
+    visited.add(artifact.id)
+    const sketch = getSketchBlockForArtifact(artifact, graph)
+    if (sketch) return sketch
+
+    if (artifact.type === 'wall' || artifact.type === 'cap') {
+      const sweep = getSweepFromSuspectedSweepSurface(artifact.id, graph)
+      if (isErr(sweep)) return undefined
+      artifact = sweep.pathId ? graph.get(sweep.pathId) : undefined
+      continue
+    }
+
+    const parentId =
+      artifact.type === 'path'
+        ? artifact.originPathId
+        : artifact.type === 'sweep' ||
+            artifact.type === 'segment' ||
+            artifact.type === 'solid2d'
+          ? artifact.pathId
+          : artifact.type === 'sweepEdge'
+            ? artifact.sweepId
+            : artifact.type === 'primitiveFace' ||
+                artifact.type === 'primitiveEdge'
+              ? artifact.solidId
+              : undefined
+    artifact = parentId ? graph.get(parentId) : undefined
+  }
+}
+
 // Plane aliases and offsets have already been evaluated in the artifact graph.
 function distanceSourcePlane(
   targets: readonly DistanceSelectionTarget[],
   graph: ArtifactGraph | undefined
 ): GdtFramePlane | undefined {
   if (!graph) return undefined
-  const selections = targets.flatMap(({ selection }) => selection ?? [])
+  const selections = targets.map(({ selection }) => selection)
   const artifacts = selections.map((selection) => {
     if (isEnginePrimitiveSelection(selection)) return []
     if (selection.entityRef?.type === 'edge')
@@ -822,7 +863,7 @@ function distanceSourcePlane(
     )
   )
   const sketches = [...artifacts.flat(), ...parents]
-    .map((a) => getSketchBlockForArtifact(a, graph, true))
+    .map((artifact) => getDistanceSourceSketch(artifact, graph))
     .filter((s) => s !== undefined)
   const planes = sketches.map((sketch) => {
     if (sketch.standardPlane)
@@ -949,7 +990,6 @@ async function getDistanceParentId(
 function getDistanceEntityId(
   selection: DistanceSelectionTarget['selection']
 ): string | undefined {
-  if (!selection) return undefined
   return isEnginePrimitiveSelection(selection)
     ? selection.entityId
     : getEngineEntityIdsForGdtSelections({
@@ -963,7 +1003,6 @@ async function getDistanceEdge(
   engine: ConnectionManager,
   locateAdjacentFaces: boolean
 ): Promise<DistanceEdge> {
-  if (!selection) return { sides: [], findIdByFaces: false }
   const primitive = isEnginePrimitiveSelection(selection)
   const id = getDistanceEntityId(selection)
   const reference =
@@ -1192,15 +1231,11 @@ async function getDistanceSetback({
   )
 }
 
-export async function getDistanceFrameDefaults<
-  T extends DistanceSelectionTarget,
->({
+export async function getDistanceFrameDefaults({
   data,
   measurements,
   engineCommandManager: engine,
   artifactGraph: graph,
-  ast,
-  sourceCode,
   outputUnit = DEFAULT_DEFAULT_LENGTH_UNIT,
   wasmInstance,
   rustContext,
@@ -1209,11 +1244,9 @@ export async function getDistanceFrameDefaults<
     ModelingCommandSchema['GDT Distance'],
     'framePlane' | 'framePosition' | 'fontSize'
   >
-  measurements: DistanceMeasurement<T>[]
+  measurements: DistanceMeasurement[]
   engineCommandManager: ConnectionManager
   artifactGraph?: ArtifactGraph
-  ast?: Node<Program>
-  sourceCode?: string
   outputUnit?: UnitLength
   wasmInstance: ModuleType
   rustContext: RustContext
@@ -1221,7 +1254,7 @@ export async function getDistanceFrameDefaults<
   | Error
   | {
       fontSize?: KclCommandValue
-      measurements: DistanceMeasurement<T>[]
+      frames: DistanceFrame[]
     }
 > {
   let sceneBounds: Promise<BoundingBox | undefined> | undefined
@@ -1236,7 +1269,7 @@ export async function getDistanceFrameDefaults<
     if (!entityIds.length) sceneBounds = query
     return query
   }
-  const inheritedFont = data.fontSize ?? getExistingGdtFontSize(ast, sourceCode)
+  const inheritedFont = data.fontSize
   const modelBounds = !inheritedFont ? await boundingBox([]) : undefined
   const average = distanceSetback(modelBounds)
   const fontSize =
@@ -1244,25 +1277,19 @@ export async function getDistanceFrameDefaults<
     (average !== undefined
       ? createFontSizeCommandValue(average, outputUnit, wasmInstance)
       : undefined)
-  if (
-    data.framePlane &&
-    data.framePosition &&
-    measurements.every(({ targets }) => targets.length === 2)
-  ) {
-    return { fontSize, measurements }
-  }
   const fontHeight =
-    measurements[0]?.targets.length === 1 && !data.framePosition
+    measurements[0]?.length === 1 && !data.framePosition
       ? await getGdtFontHeight(fontSize, outputUnit, rustContext)
       : undefined
   const frames = await Promise.all(
-    measurements.map(async (measurement) => {
-      const { targets } = measurement
+    measurements.map(async (targets): Promise<DistanceFrame | Error> => {
+      if (targets.length === 2 && data.framePlane && data.framePosition)
+        return {}
       const preferred = data.framePlane
         ? undefined
         : distanceSourcePlane(targets, graph)
       if (targets.some(({ isEdge }) => !isEdge)) {
-        if (data.framePlane) return measurement
+        if (data.framePlane) return {}
         const [from, to] = await Promise.all(
           targets.map((target) =>
             getDistanceTargetCenter(target, engine, outputUnit, boundingBox)
@@ -1271,7 +1298,6 @@ export async function getDistanceFrameDefaults<
         // Face centers are a direction hint. The renderer anchors leaders on
         // the underlying surface, so leave the setback to KCL.
         return {
-          ...measurement,
           framePlane: getDistancePlane(from, to, preferred) ?? preferred,
         }
       }
@@ -1286,7 +1312,6 @@ export async function getDistanceFrameDefaults<
         data.framePlane ?? (await getSharedDistancePlane(edges, engine))
       if (between && knownPlane && data.framePosition) {
         return {
-          ...measurement,
           framePlane: data.framePlane ? undefined : knownPlane,
         }
       }
@@ -1318,7 +1343,6 @@ export async function getDistanceFrameDefaults<
         preferred ??
         KCL_PLANE_XY
       return {
-        ...measurement,
         framePlane: data.framePlane ? undefined : plane,
         framePosition: data.framePosition
           ? undefined
@@ -1337,10 +1361,10 @@ export async function getDistanceFrameDefaults<
       }
     })
   )
-  const defaults: DistanceMeasurement<T>[] = []
+  const defaults: DistanceFrame[] = []
   for (const frame of frames) {
     if (isErr(frame)) return frame
     defaults.push(frame)
   }
-  return { fontSize, measurements: defaults }
+  return { fontSize, frames: defaults }
 }

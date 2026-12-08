@@ -757,7 +757,6 @@ export function createEdgeRefObjectExpression(
   options?: {
     allowAstEdits?: boolean
     requireEveryFace?: boolean
-    reservedNames?: ReadonlySet<string>
   }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
   const sideFaceExprs: Expr[] = []
@@ -987,9 +986,7 @@ export function createEdgeRefObjectExpression(
       const tagResult = mutateAstWithTagForSketchSegment(
         currentAst,
         segmentPathToNode,
-        wasmInstance,
-        null,
-        options?.reservedNames
+        wasmInstance
       )
       if (err(tagResult)) {
         return new Error(
@@ -1010,8 +1007,7 @@ export function createEdgeRefObjectExpression(
           codeRef: codeRefs[0],
         },
         artifactGraph,
-        wasmInstance,
-        { reservedNames: options?.reservedNames }
+        wasmInstance
       )
       if (err(tagResult)) {
         return new Error(
@@ -1047,8 +1043,7 @@ export function createEdgeRefObjectExpression(
           codeRef: codeRefs[0],
         },
         artifactGraph,
-        wasmInstance,
-        { reservedNames: options?.reservedNames }
+        wasmInstance
       )
       if (err(tagResult)) {
         continue

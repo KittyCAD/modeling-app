@@ -80,6 +80,7 @@ import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/mod
 import {
   withDefaultGdtFrameDefaults,
   getDistanceFrameDefaults,
+  getExistingGdtFontSize,
 } from '@src/lib/gdtFramePosition'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -321,18 +322,20 @@ const distanceCodemod = defineModelingCodemod<
     if (args.nodeToEdit) return prepared.write()
 
     const defaults = await getDistanceFrameDefaults({
-      data: args,
+      data: {
+        framePlane: args.framePlane,
+        framePosition: args.framePosition,
+        fontSize: args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
+      },
       measurements: prepared.measurements,
       engineCommandManager: kclManager.engineCommandManager,
       artifactGraph: kclManager.artifactGraph,
-      ast,
-      sourceCode: kclManager.code,
       outputUnit: kclManager.fileSettings.defaultLengthUnit,
       wasmInstance,
       rustContext: kclManager.rustContext,
     })
     if (isErr(defaults)) return defaults
-    return prepared.write(defaults.measurements, defaults.fontSize)
+    return prepared.write(defaults.frames, defaults.fontSize)
   },
 })
 
