@@ -14,6 +14,8 @@ import * from "std::types"
 /// For more info on how to use sketch-solve, see the [KCL
 /// book](https://zoo.dev/docs/kcl-book/sketch2d_constraints.html).
 ///
+/// Before KCL 4, sketch was a special built-in of the language.
+///
 /// ```kcl,no3d,sketchSolve
 /// @settings(kclVersion = "4.0-preview")
 ///

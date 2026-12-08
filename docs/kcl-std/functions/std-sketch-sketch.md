@@ -7,8 +7,6 @@ layout: manual
 
 Create a sketch on a plane or face by solving segments and constraints.
 
-**Added in KCL 4.0.**
-
 ```kcl
 sketch(
   on: Sketch | Plane | Face,
@@ -18,6 +16,8 @@ sketch(
 
 For more info on how to use sketch-solve, see the [KCL
 book](https://zoo.dev/docs/kcl-book/sketch2d_constraints.html).
+
+Before KCL 4, sketch was a special built-in of the language.
 
 ### Arguments
 
