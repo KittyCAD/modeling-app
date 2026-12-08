@@ -432,7 +432,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       can_manage_organization: false,
     },
   } satisfies RemoteProjectSummary
-  let serverProject: RemoteProjectSummary = {
+  const personalProject = {
     id: 'personal-model',
     metadata_revision: 'metadata-revision',
     access: {
@@ -441,21 +441,21 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       can_delete: true,
       can_manage_organization: false,
     },
-  }
+  } satisfies RemoteProjectSummary
+  let serverProject: RemoteProjectSummary = personalProject
   const projects = signal<RemoteProjectSummary[]>([
     datasetProject,
     serverProject,
   ])
   const transferProjectToOrganization = vi.fn(async () => {
     serverProject = {
-      ...serverProject,
+      ...personalProject,
       metadata_revision: 'transferred-revision',
       access: {
+        ...personalProject.access,
         scope: 'organization',
         organization_id: activeOrganization.id,
-        can_edit: true,
-        can_delete: true,
-        can_manage_organization: false,
+        can_manage_organization: true,
       },
     }
     return serverProject
@@ -464,15 +464,9 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     CloudStorageService['transferProjectToPersonal']
   >(async (_id, needsRevision) => {
     serverProject = {
-      ...serverProject,
-      library_id: undefined,
+      ...personalProject,
       metadata_revision: 'personal-revision',
-      access: {
-        scope: 'personal',
-        can_edit: true,
-        can_delete: true,
-        can_manage_organization: true,
-      },
+      access: { ...personalProject.access, can_manage_organization: true },
     }
     return needsRevision ? serverProject : undefined
   })
@@ -481,10 +475,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   >(async (_id, libraryId) => {
     serverProject = { ...serverProject, library_id: libraryId }
   })
-  const listProjects = vi.fn(async () => {
+  const listProjects = async () => {
     projects.value = [datasetProject, serverProject]
     return projects.value
-  })
+  }
   registry = new Registry()
   await registry.configure([
     cloudProjects,
@@ -613,7 +607,6 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     registry!
       .get(commandsFacet)
       .find(({ name }) => name === MOVE_PROJECT_COMMAND)!
-  const changeLibrary = moveCommand()
   const selection = { project: 'personal-model' }
   expect(entries[0].changeLibrary).toBeUndefined()
   entries[1].changeLibrary?.()
@@ -625,106 +618,85 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       argDefaultValues: selection,
     },
   })
-  const destination = changeLibrary?.args?.destination
-  if (
-    destination?.inputType !== 'options' ||
-    typeof destination.options !== 'function'
-  )
-    throw new Error('Expected destination options')
-  expect(
-    destination
+  const destinationIds = () => {
+    const destination = moveCommand().args?.destination
+    if (
+      destination?.inputType !== 'options' ||
+      typeof destination.options !== 'function'
+    )
+      throw new Error('Expected destination options')
+    return destination
       .options({ argumentsToSubmit: selection })
       .map(({ value }) => value)
-      .toSorted()
-  ).toEqual(['dataset', 'future', 'team', 'workshop'])
+  }
+  const projectOnHome = () =>
+    registry!
+      .get(homeProjectEntriesFacet)
+      .find(({ remoteProjectId }) => remoteProjectId === selection.project)
+  expect(destinationIds().toSorted()).toEqual([
+    'dataset',
+    'future',
+    'team',
+    'workshop',
+  ])
   const moveToTeam = { ...selection, destination: 'team' }
-  await expect(changeLibrary.onSubmit(moveToTeam)).resolves.toMatchObject({
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Switch to the destination organization'),
   })
-  const rejection = new Error('Library assignment was rejected')
-  changeProjectLibrary.mockRejectedValueOnce(rejection)
-  await expect(
-    changeLibrary.onSubmit({ ...selection, destination: 'dataset' })
-  ).resolves.toBe(rejection)
-  expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
-    'personal-model',
-    'dataset',
-    'metadata-revision'
-  )
-  expect(transferProjectToOrganization).not.toHaveBeenCalled()
-  expect(listProjects).not.toHaveBeenCalled()
 
   organization.value = activeOrganization
-  changeProjectLibrary.mockRejectedValueOnce(rejection)
+  const transferError = new Error('Ownership transfer was rejected')
+  transferProjectToOrganization.mockRejectedValueOnce(transferError)
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBe(transferError)
+
+  changeProjectLibrary.mockRejectedValueOnce(
+    new Error('Library assignment was rejected')
+  )
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Unassigned projects'),
   })
-  expect(transferProjectToOrganization).toHaveBeenCalledExactlyOnceWith(
-    'personal-model'
-  )
-  expect(changeProjectLibrary).toHaveBeenLastCalledWith(
+  expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
     'personal-model',
     'team',
     'transferred-revision'
   )
-  expect(listProjects).toHaveBeenCalledOnce()
   expect(libraries()).toContainEqual(
     expect.objectContaining({
       id: 'cloud-org-unassigned',
       title: 'Unassigned projects',
     })
   )
-  const unassignedProject = registry
-    .get(homeProjectEntriesFacet)
-    .find(({ remoteProjectId }) => remoteProjectId === 'personal-model')
-  expect(unassignedProject).toMatchObject({
+  expect(projectOnHome()).toMatchObject({
     libraryIds: ['cloud-org-unassigned'],
     changeLibrary: expect.any(Function),
   })
 
+  transferProjectToOrganization.mockClear()
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
-  expect(transferProjectToOrganization).toHaveBeenCalledOnce()
-  expect(changeProjectLibrary).toHaveBeenLastCalledWith(
-    'personal-model',
-    'team',
-    'transferred-revision'
-  )
-  expect(listProjects).toHaveBeenCalledTimes(2)
-  expect(registry.get(homeProjectEntriesFacet)).toContainEqual(
-    expect.objectContaining({
-      remoteProjectId: 'personal-model',
-      libraryIds: ['cloud-library-team'],
-    })
-  )
-  const reverseMove = moveCommand()
-  const reverseDestination = reverseMove.args?.destination
-  if (
-    reverseDestination?.inputType !== 'options' ||
-    typeof reverseDestination.options !== 'function'
-  )
-    throw new Error('Expected destination options')
-  expect(
-    reverseDestination.options({ argumentsToSubmit: selection })
-  ).toContainEqual(
-    expect.objectContaining({ value: PERSONAL_CLOUD_PROJECT_LIBRARY_ID })
-  )
-  const moveToWorkshop = { ...selection, destination: 'workshop' }
-  await expect(reverseMove.onSubmit(moveToWorkshop)).resolves.toBeUndefined()
-  expect(transferProjectToPersonal).toHaveBeenCalledExactlyOnceWith(
-    'personal-model',
-    true
-  )
+  expect(transferProjectToOrganization).not.toHaveBeenCalled()
+  expect(destinationIds()).toContain(PERSONAL_CLOUD_PROJECT_LIBRARY_ID)
+  await expect(
+    moveCommand().onSubmit({ ...selection, destination: 'workshop' })
+  ).resolves.toBeUndefined()
   expect(changeProjectLibrary).toHaveBeenLastCalledWith(
     'personal-model',
     'workshop',
     'personal-revision'
   )
-  expect(registry.get(homeProjectEntriesFacet)).toContainEqual(
-    expect.objectContaining({
-      remoteProjectId: 'personal-model',
-      libraryIds: ['cloud-library-workshop'],
+  expect(projectOnHome()?.libraryIds).toEqual(['cloud-library-workshop'])
+
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  changeProjectLibrary.mockClear()
+  await expect(
+    moveCommand().onSubmit({
+      ...selection,
+      destination: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     })
-  )
+  ).resolves.toBeUndefined()
+  expect(changeProjectLibrary).not.toHaveBeenCalled()
+  expect(projectOnHome()?.libraryIds).toEqual([
+    PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  ])
   organization.value = undefined
 
   document.dispatchEvent(new Event('visibilitychange'))

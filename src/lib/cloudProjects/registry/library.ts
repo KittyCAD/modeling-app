@@ -50,7 +50,6 @@ import {
   deleteRemoteProjectLibrary,
   updateRemoteProjectLibraryDetails,
 } from '@src/lib/cloudProjects/runtime/api'
-import type { RemoteProject } from '@src/lib/cloudProjects/runtime/types'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   PROJECT_ENTRYPOINT,
@@ -213,48 +212,37 @@ export default defineFactory({
           )
         )
       const accountId = auth.peek()?.user.peek()?.id
-      let transferred = false
-      let remote: RemoteProject | undefined
       try {
-        remote = toPersonal
+        const remote = toPersonal
           ? await storage.transferProjectToPersonal(id, libraryId !== undefined)
           : await storage.transferProjectToOrganization(id)
-        transferred = true
-        if (toPersonal && !libraryId) return
-        const currentOwner = toPersonal
-          ? remote?.access?.scope === 'personal'
-          : remote?.access?.organization_id === organizationId
+        if (!libraryId) return
+        const updatedRevision = remote?.metadata_revision
         const sameContext =
           auth.peek()?.user.peek()?.id === accountId &&
           organization.peek()?.id === organizationId
-        await (currentOwner &&
-        sameContext &&
-        libraryId &&
-        remote?.metadata_revision
-          ? storage.changeProjectLibrary(
-              id,
-              libraryId,
-              remote.metadata_revision
-            )
-          : Promise.reject(
-              new Error(
-                'The organization or project details changed before the library could be assigned.'
+        const assignment =
+          sameContext && updatedRevision
+            ? storage.changeProjectLibrary(id, libraryId, updatedRevision)
+            : Promise.reject(
+                new Error(
+                  'The organization or project details changed before the library could be assigned.'
+                )
               )
-            ))
-      } catch (cause) {
-        if (!transferred) return Promise.reject(cause)
-        const location = remote?.library_id
-          ? 'its current library'
-          : toPersonal
-            ? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE
-            : UNASSIGNED_ORG_LIBRARY_TITLE
-        const detail = cause instanceof Error ? ` ${cause.message}` : ''
-        return Promise.reject(
-          new Error(
-            `Project ownership transferred. Find it in ${location} and use Move project to retry the library assignment.${detail}`,
-            { cause }
+        await assignment.catch((cause: unknown) => {
+          const location = remote?.library_id
+            ? 'its current library'
+            : toPersonal
+              ? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE
+              : UNASSIGNED_ORG_LIBRARY_TITLE
+          const detail = cause instanceof Error ? ` ${cause.message}` : ''
+          return Promise.reject(
+            new Error(
+              `Project ownership transferred. Find it in ${location} and use Move project to retry the library assignment.${detail}`,
+              { cause }
+            )
           )
-        )
+        })
       } finally {
         await storage.listProjects().catch(reportRejection)
       }
