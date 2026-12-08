@@ -466,9 +466,18 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
   )
   const serviceDistanceMode = measurementToolService.lastDistanceMode.value
   const distanceMode =
-    distanceModePreference?.selectionKey === selectedEntityIdsKey
+    distanceModePreference?.selectionKey === selectedEntityIdsKey &&
+    !(
+      host.localMeasurements &&
+      !host.liveExactMeasurement &&
+      distanceModePreference.mode === 'euclidean'
+    )
       ? distanceModePreference.mode
-      : getDefaultDistanceModeForTarget(measurementTarget, serviceDistanceMode)
+      : getDefaultDistanceModeForTarget(
+          measurementTarget,
+          serviceDistanceMode,
+          host.localMeasurements && !host.liveExactMeasurement
+        )
   const measurementTargetKey =
     measurementTarget?.type === 'distance'
       ? distanceMode
@@ -557,6 +566,10 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     matchingResult?.type === 'distance' &&
     Math.abs(matchingResult.max - matchingResult.min) > 1e-9
   const showDistanceModes = measurementTarget?.type === 'distance'
+  const approximate =
+    host.localMeasurements &&
+    ((matchingResult?.type === 'distance' && distanceMode !== 'euclidean') ||
+      matchingResult?.type === 'edgeLength')
 
   return (
     <div className="flex min-w-64 flex-col gap-2 p-2 text-chalkboard-100 dark:text-chalkboard-10">
@@ -569,37 +582,46 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
       )}
 
       {showDistanceModes && (
-        <fieldset className="m-0 grid grid-cols-4 rounded border border-chalkboard-20 bg-chalkboard-10 p-0 dark:border-chalkboard-80 dark:bg-chalkboard-90">
+        <fieldset
+          className={`m-0 grid ${host.localMeasurements && !host.liveExactMeasurement ? 'grid-cols-3' : 'grid-cols-4'} rounded border border-chalkboard-20 bg-chalkboard-10 p-0 dark:border-chalkboard-80 dark:bg-chalkboard-90`}
+        >
           <legend className="sr-only">Measurement distance type</legend>
-          {distanceModes.map((mode) => {
-            const isActive = distanceMode === mode.value
-            return (
-              <button
-                key={mode.value}
-                type="button"
-                aria-pressed={isActive}
-                title={
-                  mode.value === 'euclidean'
-                    ? 'Euclidean distance'
-                    : `${mode.label} axis distance`
-                }
-                onClick={() => {
-                  measurementToolService.setDistanceMode(mode.value)
-                  setDistanceModePreference({
-                    selectionKey: selectedEntityIdsKey,
-                    mode: mode.value,
-                  })
-                }}
-                className={`m-0 h-7 border-0 border-r border-solid border-chalkboard-20 px-2 text-xs last:border-r-0 dark:border-chalkboard-80 ${
-                  isActive
-                    ? '!bg-primary !text-chalkboard-10 hover:!bg-primary focus:!bg-primary'
-                    : 'bg-transparent text-chalkboard-90 hover:bg-chalkboard-20 dark:text-chalkboard-20 dark:hover:bg-chalkboard-80'
-                }`}
-              >
-                {mode.label}
-              </button>
+          {distanceModes
+            .filter(
+              (mode) =>
+                !host.localMeasurements ||
+                host.liveExactMeasurement ||
+                mode.value !== 'euclidean'
             )
-          })}
+            .map((mode) => {
+              const isActive = distanceMode === mode.value
+              return (
+                <button
+                  key={mode.value}
+                  type="button"
+                  aria-pressed={isActive}
+                  title={
+                    mode.value === 'euclidean'
+                      ? 'Euclidean distance'
+                      : `${mode.label} axis distance`
+                  }
+                  onClick={() => {
+                    measurementToolService.setDistanceMode(mode.value)
+                    setDistanceModePreference({
+                      selectionKey: selectedEntityIdsKey,
+                      mode: mode.value,
+                    })
+                  }}
+                  className={`m-0 h-7 border-0 border-r border-solid border-chalkboard-20 px-2 text-xs last:border-r-0 dark:border-chalkboard-80 ${
+                    isActive
+                      ? '!bg-primary !text-chalkboard-10 hover:!bg-primary focus:!bg-primary'
+                      : 'bg-transparent text-chalkboard-90 hover:bg-chalkboard-20 dark:text-chalkboard-20 dark:hover:bg-chalkboard-80'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              )
+            })}
         </fieldset>
       )}
 
@@ -612,6 +634,12 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
       {!measurementTarget && selectedEntities.length > 0 && (
         <div className="border-t border-chalkboard-20 pt-2 text-xs text-chalkboard-70 dark:border-chalkboard-80 dark:text-chalkboard-40">
           Select one measurable entity or two entities.
+        </div>
+      )}
+
+      {approximate && (
+        <div className="text-xs text-chalkboard-70 dark:text-chalkboard-40">
+          Approximate
         </div>
       )}
 
@@ -738,7 +766,8 @@ export function MeasurementStatusBarItemView({
   const serviceDistanceMode = measurementToolService.lastDistanceMode.value
   const defaultStatusDistanceMode = getDefaultDistanceModeForTarget(
     measurementTarget,
-    serviceDistanceMode
+    serviceDistanceMode,
+    host.localMeasurements && !host.liveExactMeasurement
   )
   const measurementInputKey = `${selectedEntityIdsKey}:${
     measurementTarget?.type === 'distance'
@@ -809,8 +838,13 @@ export function MeasurementStatusBarItemView({
     )
       ? result
       : null
+  const approximate =
+    host.localMeasurements &&
+    ((matchingResult?.type === 'distance' &&
+      defaultStatusDistanceMode !== 'euclidean') ||
+      matchingResult?.type === 'edgeLength')
   const summary = matchingResult
-    ? getMeasurementResultSummary(matchingResult)
+    ? `${approximate ? '≈ ' : ''}${getMeasurementResultSummary(matchingResult)}`
     : null
   const isOpen = measurementToolService.isOpen.value
   const streamContainerRef = useMemo<RefObject<HTMLElement | null>>(

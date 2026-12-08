@@ -152,11 +152,12 @@ export function isUnsupportedDistanceMode(
  */
 export function getDefaultDistanceModeForTarget(
   measurementTarget: MeasurementTarget | null,
-  preferredDistanceMode: DistanceMode | null
+  preferredDistanceMode: DistanceMode | null,
+  axesOnly = false
 ): DistanceMode {
   const usesTopologyDistance =
     measurementTarget?.type === 'distance' &&
-    hasTopologyDistanceSelection(measurementTarget.entities)
+    (axesOnly || hasTopologyDistanceSelection(measurementTarget.entities))
 
   if (
     preferredDistanceMode &&

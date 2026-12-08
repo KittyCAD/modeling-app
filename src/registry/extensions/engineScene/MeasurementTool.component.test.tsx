@@ -37,7 +37,10 @@ import {
 import { measurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 
 import { MeasurementStatusBarItemView } from './MeasurementToolView'
-import { PhysicalAnalysisStatusBarItemView } from './physicalAnalysis/PhysicalAnalysisToolView'
+import {
+  PhysicalAnalysisStatusBarItemView,
+  PhysicalAnalysisToolView,
+} from './physicalAnalysis/PhysicalAnalysisToolView'
 import { createMeasurementToolService } from './measurementToolService'
 import { createPhysicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 import type { SceneToolsHost } from './sceneToolsHost'
@@ -238,3 +241,45 @@ it.each([
     expect(hosts[1][service].isOpen.value).toBe(false)
   }
 )
+
+it('refreshes open physical analysis when the visible bodies change', async () => {
+  let visibleVolume = 37
+  const sendModelingCommand = vi.fn(async (command: ModelingCmd) => {
+    switch (command.type) {
+      case 'volume':
+        return response(command.type, { volume: visibleVolume })
+      case 'surface_area':
+        return response(command.type, { surface_area: 1 })
+      case 'center_of_mass':
+        return response(command.type, {
+          center_of_mass: { x: 0, y: 0, z: 0 },
+        })
+      case 'mass':
+        return response(command.type, { mass: 1 })
+      default:
+        throw new Error('Unexpected physical analysis command')
+    }
+  })
+  const host: SceneToolsHost = {
+    selections: { graphSelections: [], otherSelections: [] },
+    artifactGraph: new Map(),
+    idle: true,
+    executing: false,
+    unit: 'mm',
+    executionKey: 'same-execution',
+    sendModelingCommand,
+    container: null,
+    measurement: createMeasurementToolService(),
+    physicalAnalysis: createPhysicalAnalysisService(),
+  }
+
+  const { rerender } = render(<PhysicalAnalysisToolView host={host} />)
+  expect(await screen.findByText('37')).toBeVisible()
+
+  visibleVolume = 15
+  rerender(
+    <PhysicalAnalysisToolView host={{ ...host, visibilityRevision: 1 }} />
+  )
+  expect(await screen.findByText('15')).toBeVisible()
+  expect(screen.queryByText('37')).not.toBeInTheDocument()
+})
