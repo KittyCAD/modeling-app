@@ -304,13 +304,9 @@ export default defineFactory({
         })
       )
     })
-    const getMoveAction = (projectId: string) => {
-      if (isOffline() || !commandsInputs.commandSystemService.current.value)
-        return
-      return entries.value.find(
-        ({ remoteProjectId }) => remoteProjectId === projectId
-      )?.changeLibrary
-    }
+    const getMoveAction = (projectId: string) =>
+      entries.value.find(({ remoteProjectId }) => remoteProjectId === projectId)
+        ?.changeLibrary
     const ShareHeaderItem = (props: AppHeaderItemProps) =>
       createElement(ShareProjectButton, { ...props, getMoveAction })
     const projectInfo = async (id: string) => {
