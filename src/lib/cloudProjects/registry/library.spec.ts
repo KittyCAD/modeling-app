@@ -47,6 +47,7 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { DELETE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/libraryDeletion'
+import { MOVE_PROJECT_COMMAND } from '@src/lib/cloudProjects/projectLibraryChange'
 import {
   routerService,
   type RouterRegistryService,
@@ -395,6 +396,8 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
         items: [
           { id: 'factory', name: 'Jobs', source: 'factory_portal' },
           { id: 'future', name: 'Future', source: 'new_source' },
+          { id: 'workshop', name: 'Workshop', source: 'zds', user_id: 'first' },
+          { id: 'team', name: 'Team', source: 'zds', org_id: 'organization-a' },
         ],
         next_page: null,
       })
@@ -409,8 +412,73 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   vi.stubGlobal('fetch', fetchMock)
   const user = signal({ id: 'first' })
   const token = signal('first-token')
+  const activeOrganization = {
+    id: 'organization-a',
+    name: 'Design team',
+    role: 'member',
+    created_at: '2026-11-23T00:00:00Z',
+    updated_at: '2026-11-23T00:00:00Z',
+  } satisfies UserOrgInfo
   const organization = signal<UserOrgInfo | undefined>(undefined)
   const send = vi.fn()
+  const datasetProject = {
+    id: 'model',
+    library_id: 'dataset',
+    title: 'Model',
+    access: {
+      scope: 'organization',
+      can_edit: false,
+      can_delete: false,
+      can_manage_organization: false,
+    },
+  } satisfies RemoteProjectSummary
+  const personalProject = {
+    id: 'personal-model',
+    metadata_revision: 'metadata-revision',
+    access: {
+      scope: 'personal',
+      can_edit: true,
+      can_delete: true,
+      can_manage_organization: false,
+    },
+  } satisfies RemoteProjectSummary
+  let serverProject: RemoteProjectSummary = personalProject
+  const projects = signal<RemoteProjectSummary[]>([
+    datasetProject,
+    serverProject,
+  ])
+  const transferProjectToOrganization = vi.fn(async () => {
+    serverProject = {
+      ...personalProject,
+      metadata_revision: 'transferred-revision',
+      access: {
+        ...personalProject.access,
+        scope: 'organization',
+        organization_id: activeOrganization.id,
+        can_manage_organization: true,
+      },
+    }
+    return serverProject
+  })
+  const transferProjectToPersonal = vi.fn<
+    CloudStorageService['transferProjectToPersonal']
+  >(async (_id, needsRevision) => {
+    serverProject = {
+      ...personalProject,
+      metadata_revision: 'personal-revision',
+      access: { ...personalProject.access, can_manage_organization: true },
+    }
+    return needsRevision ? serverProject : undefined
+  })
+  const changeProjectLibrary = vi.fn<
+    CloudStorageService['changeProjectLibrary']
+  >(async (_id, libraryId) => {
+    serverProject = { ...serverProject, library_id: libraryId }
+  })
+  const listProjects = async () => {
+    projects.value = [datasetProject, serverProject]
+    return projects.value
+  }
   registry = new Registry()
   await registry.configure([
     cloudProjects,
@@ -445,24 +513,21 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       current: signal({ apiBaseUrl: 'https://api.test' }),
     } as unknown as RuntimeRegistryService),
     provide(cloudStorageService, {
-      projects: signal([
-        {
-          id: 'model',
-          library_id: 'dataset',
-          title: 'Model',
-          access: { scope: 'organization', can_edit: false },
-        },
-      ]),
+      projects,
       thumbnails: signal(new Map()),
       root: '/__zoo_cloud__',
       idFor: () => 'model',
       isReadOnlyProject: () => true,
       saves: signal(new Map()),
+      transferProjectToOrganization,
+      transferProjectToPersonal,
+      changeProjectLibrary,
+      listProjects,
     } as unknown as CloudStorageService),
   ])
   const libraryTypes = registry.observe(projectLibraryTypesFacet)
   const libraries = () => libraryTypes.value.get('cloud')?.libraries ?? []
-  await vi.waitFor(() => expect(libraries()).toHaveLength(4))
+  await vi.waitFor(() => expect(libraries()).toHaveLength(6))
   expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
     'https://api.test/user/project-libraries',
     'https://api.test/user/project-libraries?page_token=next+cursor',
@@ -480,13 +545,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   const ownerNames = () =>
     ownerOptions({ argumentsToSubmit: {} }).map((option) => option.name)
   expect(ownerNames()).toEqual(['Personal'])
-  organization.value = {
-    id: 'organization-a',
-    name: 'Design team',
-    role: 'member',
-    created_at: '2026-11-23T00:00:00Z',
-    updated_at: '2026-11-23T00:00:00Z',
-  }
+  organization.value = activeOrganization
   expect(ownerNames()).toEqual(['Personal', 'Design team'])
   organization.value = undefined
   expect(ownerNames()).toEqual(['Personal'])
@@ -507,6 +566,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       libraryIds: ['cloud-library-dataset'],
       readWriteAccess: false,
     }),
+    expect.objectContaining({ remoteProjectId: 'personal-model' }),
   ])
   expect(
     getProjectLibraryOperation(type, factoryLibrary, 'createProject')
@@ -542,6 +602,108 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     },
   })
   view.unmount()
+
+  const moveCommand = () =>
+    registry!
+      .get(commandsFacet)
+      .find(({ name }) => name === MOVE_PROJECT_COMMAND)!
+  const selection = { project: 'personal-model' }
+  expect(entries[0].changeLibrary).toBeUndefined()
+  entries[1].changeLibrary?.()
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: MOVE_PROJECT_COMMAND,
+      argDefaultValues: selection,
+    },
+  })
+  const destinationIds = () => {
+    const destination = moveCommand().args?.destination
+    if (
+      destination?.inputType !== 'options' ||
+      typeof destination.options !== 'function'
+    )
+      throw new Error('Expected destination options')
+    return destination
+      .options({ argumentsToSubmit: selection })
+      .map(({ value }) => value)
+  }
+  const projectOnHome = () =>
+    registry!
+      .get(homeProjectEntriesFacet)
+      .find(({ remoteProjectId }) => remoteProjectId === selection.project)
+  expect(destinationIds().toSorted()).toEqual([
+    'dataset',
+    'future',
+    'team',
+    'workshop',
+  ])
+  const moveToTeam = { ...selection, destination: 'team' }
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+    message: expect.stringContaining('Switch to the destination organization'),
+  })
+
+  organization.value = activeOrganization
+  const transferError = new Error('Ownership transfer was rejected')
+  transferProjectToOrganization.mockRejectedValueOnce(transferError)
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBe(transferError)
+
+  changeProjectLibrary.mockRejectedValueOnce(
+    new Error('Library assignment was rejected')
+  )
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+    message: expect.stringContaining('Unassigned projects'),
+  })
+  expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
+    'personal-model',
+    'team',
+    'transferred-revision'
+  )
+  expect(libraries()).toContainEqual(
+    expect.objectContaining({
+      id: 'cloud-org-unassigned',
+      title: 'Unassigned projects',
+    })
+  )
+  expect(projectOnHome()).toMatchObject({
+    libraryIds: ['cloud-org-unassigned'],
+    changeLibrary: expect.any(Function),
+  })
+
+  transferProjectToOrganization.mockClear()
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  expect(transferProjectToOrganization).not.toHaveBeenCalled()
+  expect(destinationIds()).toEqual([
+    PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+    'dataset',
+    'future',
+    'workshop',
+  ])
+  await expect(
+    moveCommand().onSubmit({ ...selection, destination: 'workshop' })
+  ).resolves.toBeUndefined()
+  expect(changeProjectLibrary).toHaveBeenLastCalledWith(
+    'personal-model',
+    'workshop',
+    'personal-revision'
+  )
+  expect(projectOnHome()?.libraryIds).toEqual(['cloud-library-workshop'])
+
+  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  changeProjectLibrary.mockClear()
+  await expect(
+    moveCommand().onSubmit({
+      ...selection,
+      destination: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+    })
+  ).resolves.toBeUndefined()
+  expect(changeProjectLibrary).not.toHaveBeenCalled()
+  expect(projectOnHome()?.libraryIds).toEqual([
+    PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  ])
+  organization.value = undefined
+
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
   user.value = { id: 'second' }
@@ -549,6 +711,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   expect(
     libraries().some((library) => library.id === 'cloud-library-dataset')
   ).toBe(false)
+  expect(moveCommand().disabled).toBe(true)
   await vi.waitFor(() =>
     expect(
       libraries().some((library) => library.id === 'cloud-library-second')
