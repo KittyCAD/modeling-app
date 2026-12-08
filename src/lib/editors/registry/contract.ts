@@ -177,6 +177,9 @@ export interface EditorTabIndicator {
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
+  /** A request to select a particular presentation in the pane showing it. */
+  viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
+  revealView: (id: symbol) => void
   createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
   closeView: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
