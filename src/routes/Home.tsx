@@ -71,6 +71,7 @@ import {
   getHomeProjectEntriesForLibrary,
   getProjectLibraryCreateProjectOperation,
   getProjectLibraryOperation,
+  type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
@@ -673,28 +674,14 @@ const Home = () => {
           ? { libraryId: selectedProjectLibrary.id }
           : undefined,
     })
-  const openImportProject = (library?: ProjectLibrary) =>
+  const openImportProjectCommand = () =>
     selectCommand(commands, {
       ...IMPORT_PROJECT_COMMAND,
-      argDefaultValues: library ? { libraryId: library.id } : undefined,
+      argDefaultValues:
+        selectedProjectLibrary && canImportToLibrary(selectedProjectLibrary)
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
     })
-  const renderLibraryMenu = (library: ProjectLibrary) => (
-    <ProjectLibraryMenuSlot
-      library={library}
-      libraryType={projectLibraryTypes.get(library.type)}
-      onImportProject={
-        canImportToLibrary(library)
-          ? () => openImportProject(library)
-          : undefined
-      }
-    />
-  )
-  const openImportProjectCommand = () =>
-    openImportProject(
-      selectedProjectLibrary && canImportToLibrary(selectedProjectLibrary)
-        ? selectedProjectLibrary
-        : undefined
-    )
   useMenuListener(cb)
 
   // Cancel all KCL executions while on the home page
@@ -867,7 +854,12 @@ const Home = () => {
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
           libraryMenu={
-            selectedProjectLibrary && renderLibraryMenu(selectedProjectLibrary)
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
           }
           setQuery={setQuery}
           sort={sort}
@@ -924,7 +916,7 @@ const Home = () => {
               fileOperations={app.fileOperations}
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
-              renderLibraryMenu={renderLibraryMenu}
+              projectLibraryTypes={projectLibraryTypes}
               librarySections={librarySections}
             />
           )}
@@ -981,7 +973,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   fileOperations: FileOperationsRegistryService
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
-  renderLibraryMenu: (library: ProjectLibrary) => ReactNode
+  projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
   librarySections: readonly {
     type: ProjectLibrary['type']
     title: string
@@ -1001,7 +993,7 @@ function ProjectLibraryOverview({
   fileOperations,
   onDuplicateToLibrary,
   projectLibraryDrag,
-  renderLibraryMenu,
+  projectLibraryTypes,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
@@ -1039,7 +1031,7 @@ function ProjectLibraryOverview({
       fileOperations={fileOperations}
       onDuplicateToLibrary={onDuplicateToLibrary}
       projectLibraryDrag={projectLibraryDrag}
-      libraryMenu={renderLibraryMenu(library)}
+      projectLibraryTypes={projectLibraryTypes}
     />
   )
   const renderSection = (

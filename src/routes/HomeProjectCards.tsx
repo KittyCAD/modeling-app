@@ -1,9 +1,7 @@
-import { Menu } from '@headlessui/react'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
-import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -18,7 +16,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import type { HTMLProps, ReactNode } from 'react'
+import type { HTMLProps } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -50,8 +48,8 @@ interface ProjectLibraryPreviewRowProps {
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  libraryMenu?: ReactNode
   projectLibraryDrag?: ProjectLibraryDragController
+  projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }
 
 function getProjectLibraryRoute(library: ProjectLibrary) {
@@ -64,33 +62,13 @@ function projectCountLabel(count: number) {
 
 export function ProjectLibraryMenuSlot({
   library,
-  libraryType,
-  onImportProject,
+  projectLibraryTypes,
 }: {
   library: ProjectLibrary
-  libraryType?: ProjectLibraryTypeContribution
-  onImportProject?: () => void
+  projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }) {
-  const LibraryMenuItems = libraryType?.homeMenuItems
-  if (!onImportProject && !LibraryMenuItems) return null
-
-  return (
-    <HeaderMenu buttonLabel={`Actions for ${library.title}`}>
-      {onImportProject && (
-        <Menu.Item>
-          <button
-            type="button"
-            className="menuButton w-full !justify-start"
-            onClick={onImportProject}
-          >
-            <CustomIcon name="importFolder" className="h-4 w-4" aria-hidden />
-            Import project
-          </button>
-        </Menu.Item>
-      )}
-      {LibraryMenuItems && <LibraryMenuItems library={library} />}
-    </HeaderMenu>
-  )
+  const Menu = projectLibraryTypes?.get(library.type)?.homeMenu
+  return Menu ? <Menu library={library} /> : null
 }
 
 export function ProjectLibraryPreviewRow({
@@ -102,8 +80,8 @@ export function ProjectLibraryPreviewRow({
   fileOperations,
   projectShellEnabled = false,
   onDuplicateToLibrary,
-  libraryMenu,
   projectLibraryDrag,
+  projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
   const previewProjects =
     query.length > 0
@@ -160,7 +138,10 @@ export function ProjectLibraryPreviewRow({
         >
           {projectCountLabel(projects.length)}
         </Link>
-        {libraryMenu}
+        <ProjectLibraryMenuSlot
+          library={library}
+          projectLibraryTypes={projectLibraryTypes}
+        />
         <Link
           to={getProjectLibraryRoute(library)}
           aria-label={`Open ${library.title} library`}

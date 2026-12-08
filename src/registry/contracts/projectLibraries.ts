@@ -255,7 +255,7 @@ export interface ProjectLibraryTypeContribution {
     /** Keep the overview accessible when this action is available. */
     CreateButton?: ComponentType<{ registry: Registry }>
   }
-  homeMenuItems?: ComponentType<ProjectLibraryHomeMenuProps>
+  homeMenu?: ComponentType<ProjectLibraryHomeMenuProps>
   /** Policies assigning provider relationships to specific libraries. */
   relationshipMembershipPolicies?: readonly ProjectLibraryRelationshipMembershipPolicy[]
   operations?: ProjectLibraryTypeOperations

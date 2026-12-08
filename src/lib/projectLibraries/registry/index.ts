@@ -1,4 +1,9 @@
+import { Menu } from '@headlessui/react'
 import { computed, effect, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
+import { selectCommand } from '@src/lib/commandUtils'
 import { writeProjectTitleToProjectToml } from '@src/lib/desktop'
 import {
   ExpectedFileOperationError,
@@ -7,7 +12,9 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
+import { isOffline } from '@src/lib/networkStatus'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -32,6 +39,7 @@ import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/
 import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/settings/setting'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
+import { observations as commandsObservations } from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectEntry,
@@ -39,6 +47,7 @@ import {
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
+  canImportProjectToLibrary,
   observations as projectLibrariesObservations,
   type ProjectLibraryOperation,
   type ProjectLibraryRealizationContribution,
@@ -62,6 +71,7 @@ import {
   provide,
   type Factory,
 } from 'plankton'
+import { createElement } from 'react'
 type ProjectLibraryInvalidationGeneration = {
   global: number
   library: number
@@ -607,11 +617,16 @@ function reportDirectoryProjectStatFailures({
 }
 const directoryProjectLibraryType: Factory = defineFactory({
   dependencies: {
+    commands: commandsObservations,
     fileOperations: fileOperationsObservations,
     wasm: wasmObservations,
   },
   key: 'project-libraries.directory-library-type',
-  create: ({ fileOperations: fileOperationsInputs, wasm: wasmInputs }) => {
+  create: ({
+    commands: commandsInputs,
+    fileOperations: fileOperationsInputs,
+    wasm: wasmInputs,
+  }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
     const getWasmPromise = () =>
@@ -783,6 +798,47 @@ const directoryProjectLibraryType: Factory = defineFactory({
         })
       },
       operations: withReportedDirectoryProjectOperations(operations),
+      homeMenu: function DirectoryLibraryMenu({ library }) {
+        useSignals()
+        const commands = commandsInputs.commandSystemService.current.value
+        if (
+          !commands ||
+          !canImportProjectToLibrary(
+            library,
+            operations.createProject,
+            isOffline()
+          )
+        ) {
+          return null
+        }
+
+        return createElement(
+          HeaderMenu,
+          { buttonLabel: `Actions for ${library.title}` },
+          createElement(
+            Menu.Item,
+            null,
+            createElement(
+              'button',
+              {
+                type: 'button',
+                className: 'menuButton w-full !justify-start',
+                onClick: () =>
+                  selectCommand(commands, {
+                    ...IMPORT_PROJECT_COMMAND,
+                    argDefaultValues: { libraryId: library.id },
+                  }),
+              },
+              createElement(CustomIcon, {
+                name: 'importFolder',
+                className: 'h-4 w-4',
+                'aria-hidden': true,
+              }),
+              IMPORT_PROJECT_COMMAND.name
+            )
+          )
+        )
+      },
     } satisfies InputOf<typeof projectLibraryTypesFacet>
     return {
       items: [

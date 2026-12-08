@@ -5,11 +5,12 @@ import type {
 import { Menu } from '@headlessui/react'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement, Fragment, useId } from 'react'
+import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import {
   createCloudLibraryDeleteCommand,
@@ -47,6 +48,7 @@ import {
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { isOffline } from '@src/lib/networkStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -70,6 +72,8 @@ import {
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
+  canImportProjectToLibrary,
+  getProjectLibraryCreateProjectOperation,
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
   type ProjectLibraryHomeMenuProps,
@@ -461,9 +465,7 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryMenuItems = ({
-      library,
-    }: ProjectLibraryHomeMenuProps) => {
+    const CloudLibraryMenu = ({ library }: ProjectLibraryHomeMenuProps) => {
       useSignals()
       const offline = useIsOffline()
       const tooltipId = useId()
@@ -477,13 +479,16 @@ export default defineFactory({
         : library.id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
           ? 'Personal Cloud is built in and cannot be deleted.'
           : 'Refresh Cloud Libraries on Home to get the latest library details.'
-      const selectLibraryCommand = (name: string) => {
+      const selectLibraryCommand = (
+        name: string,
+        argDefaultValues: Record<string, string> | undefined
+      ) => {
         const commands = commandsInputs.commandSystemService.current.value
-        if (commands && remote)
+        if (commands && argDefaultValues)
           selectCommand(commands, {
             groupId: 'projects',
             name,
-            argDefaultValues: { library: remote.id },
+            argDefaultValues,
           })
       }
       const canEdit =
@@ -492,7 +497,13 @@ export default defineFactory({
         label: string,
         icon: CustomIconName,
         command: string,
-        disabledReason?: string
+        {
+          disabledReason,
+          argDefaultValues = remote && { library: remote.id },
+        }: {
+          disabledReason?: string
+          argDefaultValues?: Record<string, string>
+        } = {}
       ) => {
         const disabled = disabledReason !== undefined
         const item = createElement(
@@ -507,7 +518,7 @@ export default defineFactory({
               disabled,
               onClick: disabled
                 ? undefined
-                : () => selectLibraryCommand(command),
+                : () => selectLibraryCommand(command, argDefaultValues),
             },
             createElement(CustomIcon, {
               name: icon,
@@ -531,8 +542,24 @@ export default defineFactory({
           : item
       }
       return createElement(
-        Fragment,
-        null,
+        HeaderMenu,
+        { buttonLabel: `Actions for ${library.title}` },
+        canImportProjectToLibrary(
+          library,
+          getProjectLibraryCreateProjectOperation(
+            _projectLibraryTypesContribution,
+            library
+          ),
+          offline
+        ) &&
+          menuItem(
+            IMPORT_PROJECT_COMMAND.name,
+            'importFolder',
+            IMPORT_PROJECT_COMMAND.name,
+            {
+              argDefaultValues: { libraryId: library.id },
+            }
+          ),
         canEdit &&
           menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
         canEdit &&
@@ -541,12 +568,9 @@ export default defineFactory({
             'text',
             SET_LIBRARY_DESCRIPTION_COMMAND
           ),
-        menuItem(
-          'Delete library',
-          'trash',
-          DELETE_CLOUD_LIBRARY_COMMAND,
-          deleteDisabledReason
-        )
+        menuItem('Delete library', 'trash', DELETE_CLOUD_LIBRARY_COMMAND, {
+          disabledReason: deleteDisabledReason,
+        })
       )
     }
     return {
@@ -651,7 +675,7 @@ export default defineFactory({
         contribute(projectLibraryTypesFacet, () => ({
           ..._projectLibraryTypesContribution,
           libraries: libraries.value,
-          homeMenuItems: CloudLibraryMenuItems,
+          homeMenu: CloudLibraryMenu,
           homeSection: {
             title: 'Cloud Libraries',
             CreateButton: isSignedIn() ? CloudLibraryCreateButton : undefined,
