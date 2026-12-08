@@ -172,6 +172,8 @@ export class CameraControls {
   private lastDragPointer: PointerEvent | undefined
   private dragKeyboardWindow: Window | undefined
   private activeDragInteraction: CameraDragInteractionType | 'none' = 'none'
+  /** Chosen at the first rotation input and retained until Middle is released. */
+  private catiaDragOrbit: 'rotate' | 'rotatetrackball' | undefined
   hoverPickingDisabled = false
   mouseDownPosition: Vector2
   mouseNewPosition: Vector2
@@ -612,6 +614,7 @@ export class CameraControls {
     this.orbitDragUpInverted =
       new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).z < 0
     this.stopDragKeyboardTracking()
+    this.catiaDragOrbit = undefined
     this.mouseDragState = { interaction: 'none', buttons: 0, ctrlKey: false }
     const interaction = this.getInteractionType(event)
     this.mouseDragState = {
@@ -639,7 +642,7 @@ export class CameraControls {
     interaction: CameraDragInteractionType | 'none'
   ) {
     if (interaction === 'none') return
-    this.activeDragInteraction = interaction
+    this.setActiveDragInteraction(interaction)
     this.handleStart()
 
     if (this.effectiveCameraMode === 'engineToClient') {
@@ -657,6 +660,16 @@ export class CameraControls {
         cmd_id: uuidv4(),
       })
     }
+  }
+
+  private setActiveDragInteraction(interaction: CameraDragInteractionType) {
+    if (
+      this.interactionGuards.orbitMode === 'catia' &&
+      (interaction === 'rotate' || interaction === 'rotatetrackball')
+    ) {
+      this.catiaDragOrbit ??= interaction
+    }
+    this.activeDragInteraction = interaction
   }
 
   /**
@@ -717,6 +730,7 @@ export class CameraControls {
     const resolve = this.interactionGuards.resolveDrag
     if (!resolve) return
     const previous = this.mouseDragState.interaction
+    if (!(input.buttons & 4)) this.catiaDragOrbit = undefined
     this.mouseDragState = {
       interaction: resolve(input, this.mouseDragState),
       buttons: input.buttons,
@@ -746,7 +760,7 @@ export class CameraControls {
       this.setDragAnchor(point)
       this.startCameraDrag(point, interaction)
     }
-    this.activeDragInteraction = interaction
+    this.setActiveDragInteraction(interaction)
     if (move) this.dragTo(point, interaction)
   }
 
@@ -915,6 +929,7 @@ export class CameraControls {
         : this.getInteractionType(event)
     )
     this.mouseDragState = { interaction: 'none', buttons: 0, ctrlKey: false }
+    this.catiaDragOrbit = undefined
     this.stopDragKeyboardTracking()
     if (event.type !== 'pointercancel' && event.type !== 'lostpointercapture') {
       this.domElement.releasePointerCapture(event.pointerId)
@@ -2051,6 +2066,7 @@ export class CameraControls {
       initialInteractionType === 'rotate' &&
       this.interactionGuards.orbitMode === 'catia'
     ) {
+      if (this.catiaDragOrbit) return this.catiaDragOrbit
       const rect = this.domElement.getBoundingClientRect()
       const width = rect.width || this.domElement.clientWidth
       const height = rect.height || this.domElement.clientHeight

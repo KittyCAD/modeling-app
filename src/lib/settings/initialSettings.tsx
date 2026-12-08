@@ -426,7 +426,7 @@ function createCoreSettings() {
         defaultValue: 'spherical',
         hideOnLevel: 'project',
         description:
-          'Choose spherical or trackball orbit. CATIA overrides this setting: spherical inside a central oval, trackball outside.',
+          'Choose spherical or trackball orbit. CATIA overrides this setting, choosing the orbit from the cursor position when rotation starts.',
         isEnabled: (context) =>
           context.modeling.mouseControls.current !== 'CATIA',
         validate: (v) => ['spherical', 'trackball'].includes(v),

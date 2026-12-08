@@ -1711,21 +1711,153 @@ describe('CATIA button transitions', () => {
     }
   )
 
-  it('switches orbit as the cursor crosses the oval and flushes each engine interaction', () => {
+  it.each([
+    { start: 128, across: 248, expected: 'rotate', next: 'rotatetrackball' },
+    { start: 248, across: 128, expected: 'rotatetrackball', next: 'rotate' },
+  ] as const)(
+    'keeps $expected rotation when crossing the oval until Middle is released',
+    ({ start, across, expected, next }) => {
+      const { controls, send } = setup()
+      controls.onMouseDown(pointer('pointerdown', 4, 1, start, 128))
+      controlKey('keydown')
+      controls.onMouseMove(pointer('pointermove', 4, -1, start, 140, true))
+      vi.advanceTimersToNextFrame()
+      controls.onMouseMove(pointer('pointermove', 4, -1, across, 140, true))
+      vi.advanceTimersToNextFrame()
+      controls.onMouseMove(pointer('pointermove', 4, -1, start, 150, true))
+      controls.onMouseUp(pointer('pointerup', 0, 1, start, 150, true))
+      expect(dragCommands(send)).toEqual([
+        { type: 'camera_drag_start', interaction: 'pan' },
+        { type: 'camera_drag_move', interaction: expected },
+        { type: 'camera_drag_move', interaction: expected },
+        { type: 'camera_drag_move', interaction: expected },
+        { type: 'camera_drag_end', interaction: expected },
+      ])
+      controlKey('keyup')
+      send.mockClear()
+      controls.onMouseDown(pointer('pointerdown', 4, 1, across, 128))
+      controlKey('keydown')
+      controls.onMouseMove(pointer('pointermove', 4, -1, across, 140, true))
+      controls.onMouseUp(pointer('pointerup', 0, 1, across, 140, true))
+      expect(dragCommands(send).at(-1)).toEqual({
+        type: 'camera_drag_end',
+        interaction: next,
+      })
+    }
+  )
+
+  it('chooses the orbit where rotation starts after panning', () => {
+    const { controls, send } = setup()
+    controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+    controls.onMouseMove(pointer('pointermove', 4, -1, 248, 128))
+    controlKey('keydown')
+    controls.onMouseMove(pointer('pointermove', 4, -1, 128, 140, true))
+    controls.onMouseUp(pointer('pointerup', 0, 1, 128, 140, true))
+    expect(dragCommands(send).at(-1)).toEqual({
+      type: 'camera_drag_end',
+      interaction: 'rotatetrackball',
+    })
+  })
+
+  it.each([1, 2])(
+    'keeps the orbit when side button mask %i starts rotation',
+    (side) => {
+      const { controls, send } = setup()
+      controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+      controls.onMouseMove(
+        pointer('pointermove', 4 | side, side === 1 ? 0 : 2, 128, 128)
+      )
+      controls.onMouseMove(pointer('pointermove', 4 | side, -1, 248, 140))
+      controls.onMouseUp(pointer('pointerup', 0, 1, 248, 140))
+      expect(
+        dragCommands(send)
+          .filter((command) => command.type === 'camera_drag_move')
+          .map((command) => command.interaction)
+      ).toEqual(['rotate'])
+      expect(dragCommands(send).at(-1)).toEqual({
+        type: 'camera_drag_end',
+        interaction: 'rotate',
+      })
+    }
+  )
+
+  it('retains the orbit through zoom and back to rotation while Middle stays held', () => {
     const { controls, send } = setup()
     controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
     controlKey('keydown')
-    controls.onMouseMove(pointer('pointermove', 4, -1, 140, 128, true))
-    controls.onMouseMove(pointer('pointermove', 4, -1, 201, 201, true))
-    controls.onMouseMove(pointer('pointermove', 4, -1, 128, 140, true))
-    controls.onMouseUp(pointer('pointerup', 0, 1, 128, 140, true))
-    expect(dragCommands(send)).toEqual([
-      { type: 'camera_drag_start', interaction: 'pan' },
-      { type: 'camera_drag_move', interaction: 'rotate' },
-      { type: 'camera_drag_move', interaction: 'rotatetrackball' },
-      { type: 'camera_drag_move', interaction: 'rotate' },
-      { type: 'camera_drag_end', interaction: 'rotate' },
-    ])
+    controlKey('keyup')
+    controls.onMouseMove(pointer('pointermove', 4, -1, 248, 140))
+    controlKey('keydown')
+    controls.onMouseMove(pointer('pointermove', 4, -1, 248, 150, true))
+    controls.onMouseUp(pointer('pointerup', 0, 1, 248, 150, true))
+    expect(dragCommands(send).at(-1)).toEqual({
+      type: 'camera_drag_end',
+      interaction: 'rotate',
+    })
+  })
+
+  it('selects a fresh orbit if Middle is released and pressed again while a side button stays held', () => {
+    const { controls, send } = setup()
+    controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+    controls.onMouseMove(pointer('pointermove', 6, 2, 128, 128))
+    controls.onMouseMove(pointer('pointermove', 2, 1, 128, 128))
+    controls.onMouseMove(pointer('pointermove', 2, -1, 248, 128))
+    controls.onMouseMove(pointer('pointermove', 6, 1, 248, 128))
+    controls.onMouseMove(pointer('pointermove', 6, -1, 128, 140))
+    controls.onMouseUp(pointer('pointerup', 0, 1, 128, 140))
+    expect(
+      dragCommands(send)
+        .filter((command) => command.type === 'camera_drag_start')
+        .map((command) => command.interaction)
+    ).toEqual(['pan', 'rotatetrackball'])
+    expect(dragCommands(send).at(-1)).toEqual({
+      type: 'camera_drag_end',
+      interaction: 'rotatetrackball',
+    })
+  })
+
+  it.each(['pointercancel', 'lostpointercapture', 'blur'])(
+    'clears the latched orbit after %s',
+    (type) => {
+      const { controls, canvas, send } = setup()
+      controls.onMouseDown(pointer('pointerdown', 4, 1, 248, 128))
+      controlKey('keydown')
+      if (type === 'blur') window.dispatchEvent(new Event('blur'))
+      else canvas.dispatchEvent(pointer(type, 0, -1, 248, 128))
+      controlKey('keyup')
+      send.mockClear()
+      controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+      controlKey('keydown')
+      controls.onMouseMove(pointer('pointermove', 4, -1, 248, 140, true))
+      controls.onMouseUp(pointer('pointerup', 0, 1, 248, 140, true))
+      expect(dragCommands(send).at(-1)).toEqual({
+        type: 'camera_drag_end',
+        interaction: 'rotate',
+      })
+    }
+  )
+
+  it('coalesces rapid oval crossings into one movement per frame', () => {
+    const { controls, send } = setup()
+    controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+    controlKey('keydown')
+    for (let i = 0; i < 200; i++) {
+      controls.onMouseMove(
+        pointer('pointermove', 4, -1, i % 2 === 0 ? 229 : 231, 128, true)
+      )
+    }
+    expect(
+      dragCommands(send).filter(
+        (command) => command.type === 'camera_drag_move'
+      )
+    ).toHaveLength(0)
+    vi.advanceTimersToNextFrame()
+    expect(
+      dragCommands(send).filter(
+        (command) => command.type === 'camera_drag_move'
+      )
+    ).toEqual([{ type: 'camera_drag_move', interaction: 'rotate' }])
+    controls.onMouseUp(pointer('pointerup', 0, 1, 231, 128, true))
   })
 
   it('uses the cursor position when a side button starts edge rotation', () => {
