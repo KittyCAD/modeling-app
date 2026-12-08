@@ -1,7 +1,10 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  getHomeProjectDisplayName,
+  homeProjectEntryFromProject,
+} from '@src/lib/homeProjects'
 import { getFileRoute } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { getSortFunction } from '@src/lib/sorting'
@@ -42,7 +45,7 @@ export function ZookeeperProjectDrawer({
 }: {
   paneToggle: ReactNode
   session: ReadonlySignal<ZookeeperSessionEntry | undefined>
-  currentProject: ReadonlySignal<Pick<Project, 'path'> | undefined>
+  currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
@@ -54,7 +57,6 @@ export function ZookeeperProjectDrawer({
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
-  const paneToggleRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
@@ -72,7 +74,19 @@ export function ZookeeperProjectDrawer({
     if (anchor) setPreview({ ...preview, anchor })
   }, [expanded, preview, setPreview])
   const active = session.value
-  const activePath = currentProject.value?.path
+  const activeProject = currentProject.value
+  const activePath = activeProject?.path
+  const drawerProjects =
+    activeProject &&
+    !projects.some((entry) => conversationProjectPath(entry) === activePath)
+      ? [
+          ...projects,
+          {
+            ...homeProjectEntryFromProject(activeProject),
+            id: activeProject.path,
+          },
+        ]
+      : projects
   const activeId =
     active?.projectPath === activePath
       ? active?.controller.currentConversationId.value
@@ -80,7 +94,7 @@ export function ZookeeperProjectDrawer({
   const conversations = new Map<string, RailConversation>()
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
-  const visibleRows = projects
+  const visibleRows = drawerProjects
     .toSorted((a, b) => {
       const modified = (project: HomeProjectEntry) =>
         Math.max(
@@ -97,7 +111,8 @@ export function ZookeeperProjectDrawer({
       const path = conversationProjectPath(project)
       if (!path) return []
       const summaries = home.conversationsFor(project)
-      if (summaries.length === 0) return []
+      const isActive = path === activePath
+      if (summaries.length === 0 && !isActive) return []
       const items = summaries.map((summary) => ({
         ...summary,
         key: conversationKey(path, summary.id),
@@ -109,7 +124,7 @@ export function ZookeeperProjectDrawer({
         {
           project,
           path,
-          active: path === activePath,
+          active: isActive,
           conversations: items,
           pendingQuestion: items.find(
             ({ status, question }) => status === 'question' && question
@@ -182,22 +197,13 @@ export function ZookeeperProjectDrawer({
             railHovered.current = false
             leaveDrawer()
           }}
-          onFocusCapture={(event) => {
-            if (
-              event.currentTarget.contains(event.target) &&
-              !paneToggleRef.current?.contains(event.target)
-            )
-              setExpanded(true)
-          }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget))
               leaveDrawer()
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div className={styles.paneToggle} ref={paneToggleRef}>
-              {paneToggle}
-            </div>
+            <div className={styles.paneToggle}>{paneToggle}</div>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}
