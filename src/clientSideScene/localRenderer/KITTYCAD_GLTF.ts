@@ -9,6 +9,7 @@ export type KITTYCAD_GLTF = GLTF & {
     // Sketches and their regions. Only engines that export them send these.
     KITTYCAD?: {
       sketches?: KITTYCAD_GLTF_SKETCH_SEGMENT[]
+      hiddenBodyIds?: string[]
       regions?: KITTYCAD_GLTF_SKETCH_REGION[]
     }
   }
@@ -53,6 +54,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }
