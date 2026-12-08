@@ -141,6 +141,16 @@ export interface ProjectLibraryCreateProjectInput {
   /** Optional complete project to write before publishing it. */
   initialProject?: ProjectLibraryInitialProject
 }
+export interface ProjectLibraryCreateProjectOperation
+  extends ProjectLibraryOperation<
+    ProjectLibraryCreateProjectInput,
+    Project | undefined
+  > {
+  canImportProject?: (input: {
+    library: ProjectLibrary
+    offline: boolean
+  }) => boolean
+}
 export interface ProjectLibraryProjectInput {
   library: ProjectLibrary
   project: HomeProjectEntry
@@ -195,10 +205,7 @@ export interface ProjectLibraryTypeOperations {
     },
     Error | undefined
   >
-  createProject?: ProjectLibraryOperation<
-    ProjectLibraryCreateProjectInput,
-    Project | undefined
-  >
+  createProject?: ProjectLibraryCreateProjectOperation
   openProject?: ProjectLibraryOperation<
     ProjectLibraryOpenProjectInput,
     HomeProjectOpenResult | undefined
@@ -339,6 +346,16 @@ export function getProjectLibraryCreateProjectOperation(
   library: ProjectLibrary
 ) {
   return getProjectLibraryOperation(libraryType, library, 'createProject')
+}
+export function canImportProjectToLibrary(
+  library: ProjectLibrary,
+  createProject: ProjectLibraryCreateProjectOperation | undefined,
+  offline: boolean
+) {
+  return (
+    !library.hiddenByDefault &&
+    createProject?.canImportProject?.({ library, offline }) === true
+  )
 }
 export function combineProjectLibrarySettingDefaults(
   contributions: readonly ProjectLibrarySettingDefaultContribution[]

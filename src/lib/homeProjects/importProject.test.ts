@@ -126,9 +126,6 @@ test('strips the enclosing folder from a project ZIP', async () => {
 })
 
 test('keeps the reviewed directory library when the app reconnects', async () => {
-  const platform = vi
-    .spyOn(navigator, 'userAgent', 'get')
-    .mockReturnValue('Electron')
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   const local = {
     id: 'local',
@@ -145,11 +142,23 @@ test('keeps the reviewed directory library when the app reconnects', async () =>
   const createProject = vi.fn(async () => undefined)
   const command = createImportProjectCommand({
     cloudAccount: () => 'account',
-    getTargets: () =>
-      [cloud, local].map((library) => ({
-        library,
+    getTargets: () => [
+      {
+        library: { ...local, id: 'create-only' },
         createProject: { run: createProject },
-      })),
+      },
+      {
+        library: cloud,
+        createProject: {
+          run: createProject,
+          canImportProject: ({ offline }) => !offline,
+        },
+      },
+      {
+        library: local,
+        createProject: { run: createProject, canImportProject: () => true },
+      },
+    ],
   })
   const actor = createActor(commandBarMachine, {
     input: {
@@ -189,7 +198,6 @@ test('keeps the reviewed directory library when the app reconnects', async () =>
     )
   } finally {
     actor.stop()
-    platform.mockRestore()
     online.mockRestore()
   }
 })

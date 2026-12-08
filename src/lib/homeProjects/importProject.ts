@@ -13,29 +13,12 @@ import {
   type GitignoreStackEntry,
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
-import { isDesktop } from '@src/lib/isDesktop'
-import {
-  CLOUD_PROJECT_LIBRARY_TYPE,
-  DIRECTORY_PROJECT_LIBRARY_TYPE,
-  type ProjectLibrary,
-} from '@src/lib/projectLibraries'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 
 export const IMPORT_PROJECT_COMMAND = {
   groupId: 'projects',
   name: 'Import project',
 } as const
-
-export function canImportProjectToLibrary(
-  library: ProjectLibrary,
-  canImportToCloud: boolean
-) {
-  return (
-    !library.hiddenByDefault &&
-    ((library.type === DIRECTORY_PROJECT_LIBRARY_TYPE && isDesktop()) ||
-      (library.type === CLOUD_PROJECT_LIBRARY_TYPE && canImportToCloud))
-  )
-}
 
 export type ProjectImportSource =
   | { kind: 'folder'; name: string; files: readonly File[] }

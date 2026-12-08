@@ -11,6 +11,7 @@ import {
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
+import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
   type ProjectStatus,
@@ -30,12 +31,10 @@ import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
-  canImportProjectToLibrary,
   IMPORT_PROJECT_COMMAND,
   projectImportSourceFromDrop,
 } from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
-import { isOffline } from '@src/lib/networkStatus'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
@@ -68,6 +67,7 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import {
+  canImportProjectToLibrary,
   getHomeProjectEntriesForLibrary,
   getProjectLibraryCreateProjectOperation,
   getProjectLibraryOperation,
@@ -348,6 +348,7 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
+  const offline = useIsOffline()
   const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
@@ -494,17 +495,17 @@ const Home = () => {
     },
     [commands, homeProjectActions]
   )
-  const canImportToCloud = auth.isLoggedIn.value && Boolean(apiToken)
   const canImportToLibrary = useCallback(
     (library: ProjectLibrary) =>
-      canImportProjectToLibrary(library, canImportToCloud && !isOffline()) &&
-      Boolean(
+      canImportProjectToLibrary(
+        library,
         getProjectLibraryCreateProjectOperation(
           projectLibraryTypes.get(library.type),
           library
-        )
+        ),
+        offline
       ),
-    [canImportToCloud, projectLibraryTypes]
+    [offline, projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
     (transfer: DataTransfer, libraryId: string) => {

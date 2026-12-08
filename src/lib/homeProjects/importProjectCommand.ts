@@ -2,7 +2,6 @@ import type { Command } from '@src/lib/commandTypes'
 import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
 import type { CreateProjectLibraryTarget } from '@src/lib/homeProjects/commands'
 import {
-  canImportProjectToLibrary,
   IMPORT_PROJECT_COMMAND,
   type ProjectImportSource,
   readProjectImport,
@@ -12,6 +11,7 @@ import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { reportRejection } from '@src/lib/trap'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { canImportProjectToLibrary } from '@src/registry/contracts/projectLibraries'
 import toast from 'react-hot-toast'
 import type { AnyStateMachine } from 'xstate'
 
@@ -29,9 +29,9 @@ export function createImportProjectCommand({
   { source?: ProjectImportSource; libraryId?: string }
 > {
   const targets = () => {
-    const canImportToCloud = Boolean(cloudAccount()) && !isOffline()
-    return getTargets().filter(({ library }) =>
-      canImportProjectToLibrary(library, canImportToCloud)
+    const offline = isOffline()
+    return getTargets().filter(({ library, createProject }) =>
+      canImportProjectToLibrary(library, createProject, offline)
     )
   }
   const libraryLabel = (libraryId: string | undefined) => {
