@@ -1,3 +1,5 @@
+@dialects { legacy, blocks }
+
 @precedence {
   annotation
   member
@@ -19,7 +21,7 @@
 
 statement[@isGroup=Statement] {
   ImportStatement { kw<"import"> ImportItems ImportFrom String } |
-  FunctionDeclaration { kw<"export">? kw<"fn"> VariableDefinition ParamList Body } |
+  FunctionDeclaration { kw<"export">? kw<"fn"> VariableDefinition ParamList Body<openBrace> } |
   VariableDeclaration { kw<"export">? VariableDefinition Equals expression } |
   TypeDeclaration { kw<"export">? kw<"type"> identifier ("=" type | !enumBody EnumBody)? } |
   ReturnStatement { kw<"return"> expression } |
@@ -31,12 +33,14 @@ AnnotationList { !annotation "(" commaSep<AnnotationProperty> ")" }
 
 ParamList { "(" commaSep<Parameter { VariableDefinition "?"? (":" type)? }> ")" }
 
-Body { "{" statement* "}" }
+Body<open> { open statement* "}" }
+
+openBrace { "{" | blockOpen }
 
 // An enum type declaration's body. Every variant arm begins with `|`; the
 // standalone `|` of an empty enum classifies the body as a nominal sum.
 // The `|` here is a distinct token from LogicOp, so `&` is not an arm marker.
-EnumBody { "{" "|" (EnumVariant ("|" EnumVariant)*)? "}" }
+EnumBody { openBrace "|" (EnumVariant ("|" EnumVariant)*)? "}" }
 
 EnumVariant { identifier }
 
@@ -45,7 +49,7 @@ ImportItem { identifier (ImportItemAs identifier)? }
 
 expression { expr<attachedBody> }
 
-attachedBody { (!call Body)? }
+attachedBody { (!call Body<blockOpen>)? }
 
 expr[@isGroup=Expression]<body> {
   String |
@@ -64,13 +68,14 @@ expr[@isGroup=Expression]<body> {
   } |
   UnaryExpression { UnaryOp expr<body> } |
   ParenthesizedExpression { "(" expr<body> ")" } |
-  IfExpression { kw<"if"> expr<()> Body (kw<"else"> kw<"if"> expr<()> Body)* kw<"else"> Body } |
+  IfExpression { kw<"if"> expr<()> Body<openBrace> (kw<"else"> kw<"if"> expr<()> Body<openBrace>)* kw<"else"> Body<openBrace> } |
+  SketchBlockExpression { legacySketch ArgumentList<body> Body<openBrace> } |
   CallExpression {
     VariableName !call ArgumentList<body> body |
     expr<body> !call ArgumentList<body>
   } |
   ArrayExpression { "[" commaSep<expr<body> | IntegerRange { expr<body> !range ".." expr<body> }> "]" } |
-  ObjectExpression { "{" commaSep<ObjectProperty<body>> "}" } |
+  ObjectExpression { openBrace commaSep<ObjectProperty<body>> "}" } |
   MemberExpression { expr<body> !member "." PropertyName } |
   SubscriptExpression { expr<body> !member "[" expr<body> "]" } |
   PipeExpression { expr<body> (!pipe PipeOperator expr<body>)+ }
@@ -93,7 +98,7 @@ ArgumentList<body> { "(" commaSep<LabeledArgument<body> | expr<body>> ")" }
 type[@isGroup=Type] {
   TypeName { "::"? identifier ("::" identifier)* } |
   ArrayType { "[" type !member (";" Number "+"?)? "]" } |
-  ObjectType { "{" commaSep<ObjectProperty { PropertyName ":" type }> "}" }
+  ObjectType { openBrace commaSep<ObjectProperty { PropertyName ":" type }> "}" }
 }
 
 VariableDefinition { identifier }
@@ -104,6 +109,8 @@ ArgumentLabel { identifier }
 
 @skip { whitespace | LineComment | BlockComment }
 
+legacySketch { @specialize[@name=sketch,@dialect=legacy]<identifier, "sketch"> }
+
 kw<term> { @specialize[@name={term}]<identifier, term> }
 
 commaSep<term> { (term ("," term)*)? ","? }
@@ -111,6 +118,9 @@ commaSep<term> { (term ("," term)*)? ","? }
 commaSep1NoTrailingComma<term> { term ("," term)* }
 
 @tokens {
+  blockOpen[@dialect=blocks,@name="{",closedBy="}"] { "{" }
+  @precedence { blockOpen, "{" }
+
   String[isolate] { "'" ("\\" _ | !['\\])* "'" | '"' ("\\" _ | !["\\])* '"' }
 
   Number {
@@ -151,7 +161,7 @@ commaSep1NoTrailingComma<term> { term ("," term)* }
   ImportFrom { "from" }
 
   "(" ")"
-  "{" "}"
+  "{"[closedBy="}"] "}"[openedBy="{"]
   "[" "]"
   "," "?" ":" "." ".." ";" "::"
 }
