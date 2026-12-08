@@ -1,5 +1,7 @@
 import toast from 'react-hot-toast'
 import { effect } from '@preact/signals-core'
+import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
+import { settingsContributionAdapter } from '@src/lib/communityPlugins/settings/adapter'
 import { createPluginInstallations } from '@src/lib/communityPlugins/installations'
 import {
   createFilePluginStorage,
@@ -16,6 +18,7 @@ import {
   communityContributionAdaptersFacet,
   prepareContributions,
   type CommunityContributionAdapter,
+  type CommunityContributionOwner,
 } from '@src/lib/communityPlugins/contributions'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
@@ -75,6 +78,7 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
     create: ({ files }, scope) => {
       const content = slot([])
       const adapters = scope.observe(communityContributionAdaptersFacet)
+      const settingsPages = scope.observe(settingsPagesFacet)
       const installed = new Map<string, readonly Extension[]>()
       let pending = Promise.resolve()
       let disposed = false
@@ -82,7 +86,8 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
         namespace: string,
         runtime: PluginRuntime | undefined,
         source?: PluginSource,
-        grants?: ReadonlySet<string>
+        grants?: ReadonlySet<string>,
+        owner: CommunityContributionOwner = { kind: 'preview' }
       ) => {
         const update = pending.then(async () => {
           if (disposed)
@@ -94,7 +99,8 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
                   source.manifest,
                   namespace,
                   grants,
-                  adapters.value
+                  adapters.value,
+                  owner
                 )
               : []
           if (isErr(items)) return items
@@ -136,7 +142,16 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
         readSource: (path) =>
           readTextFile(files.fileOperationsService.required(), path),
         publish: (id, runtime, source, grants) =>
-          publish(`community.installed-${id}`, runtime, source, grants),
+          publish(`community.installed-${id}`, runtime, source, grants, {
+            kind: 'community',
+            installationId: id,
+          }),
+        getSettingsPage: (id) =>
+          settingsPages.value.find(
+            (page) =>
+              page.owner.kind === 'community' &&
+              page.owner.installationId === id
+          ),
         notify: (message) => {
           toast(message)
         },
@@ -168,6 +183,10 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             },
           }),
           contribute(communityContributionAdaptersFacet, () => commandAdapter),
+          contribute(
+            communityContributionAdaptersFacet,
+            () => settingsContributionAdapter
+          ),
         ],
         dispose: async () => {
           disposed = true

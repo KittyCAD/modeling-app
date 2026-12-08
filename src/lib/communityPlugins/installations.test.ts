@@ -209,7 +209,7 @@ describe('retained plugin installations', () => {
     expect(h.messages).toEqual(['Hello!'])
   })
 
-  it('consolidates previously duplicated installations without merging their grants', async () => {
+  it('consolidates previously duplicated installations without merging their grants or settings', async () => {
     const original = harness()
     const id = await install(original)
     const saved = requireSuccess(
@@ -226,6 +226,10 @@ describe('retained plugin installations', () => {
       grants: [
         ...saved.grants,
         { installationId: duplicate, permissions: ['ui.notify'] },
+      ],
+      settings: [
+        { installationId: id, values: { greeting: 'Keep' } },
+        { installationId: duplicate, values: { greeting: 'Duplicate' } },
       ],
     })
     const h = harness(original.fixture)
@@ -246,6 +250,9 @@ describe('retained plugin installations', () => {
     const updated = requireSuccess(await h.fixture.storage.load()).preferences
     expect(updated.installations.map((item) => item.id)).toEqual([id])
     expect(updated.grants).toEqual([{ installationId: id, permissions: [] }])
+    expect(updated.settings).toEqual([
+      { installationId: id, values: { greeting: 'Keep' } },
+    ])
   })
 
   it('follows open development buffers, preserves the last good instance, and leaves snapshots unchanged', async () => {

@@ -4,6 +4,7 @@ import {
   createPluginRuntime,
   type PluginRuntime,
 } from '@src/lib/communityPlugins/runtime'
+import type { ReadPluginSetting } from '@src/lib/communityPlugins/settings/schema'
 import { isErr } from '@src/lib/trap'
 
 /** Own one runtime generation at a time, retaining the previous instance when replacement fails. */
@@ -13,7 +14,8 @@ export function createPluginSession(
     source?: PluginSource,
     grants?: ReadonlySet<string>
   ) => Promise<Error | undefined>,
-  notify: (message: string) => void
+  notify: (message: string) => void,
+  readSetting?: ReadPluginSetting
 ) {
   const status = signal('Stopped')
   const enabled = signal(false)
@@ -60,7 +62,12 @@ export function createPluginSession(
         return
       }
       status.value = 'Starting...'
-      const next = await createPluginRuntime(target, approved.grants, notify)
+      const next = await createPluginRuntime(
+        target,
+        approved.grants,
+        notify,
+        readSetting
+      )
       if (isErr(next)) {
         status.value = next.message
         return
