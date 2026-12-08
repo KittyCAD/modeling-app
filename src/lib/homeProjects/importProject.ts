@@ -172,33 +172,21 @@ async function readImportZip(file: File) {
   if (file.size > PROJECT_ARCHIVE_LIMITS.maxBytes) {
     return new Error('Project archive exceeds the size limit.')
   }
-  const files = await readProjectZip(await file.arrayBuffer())
+  const files = (await readProjectZip(await file.arrayBuffer())).filter(
+    ({ relativePath }) => !isExcludedProjectPath(relativePath)
+  )
+  const firstPath = files[0]?.relativePath ?? ''
+  const prefix = firstPath.slice(0, firstPath.indexOf('/') + 1)
   if (
-    files.some(
-      ({ relativePath }) => relativePath === PROJECT_SETTINGS_FILE_NAME
-    )
+    !prefix ||
+    files.some(({ relativePath }) => !relativePath.startsWith(prefix))
   ) {
     return files
   }
-  const roots = files
-    .filter(
-      ({ relativePath }) =>
-        posix.basename(relativePath) === PROJECT_SETTINGS_FILE_NAME &&
-        posix.dirname(posix.dirname(relativePath)) === '.'
-    )
-    .map(({ relativePath }) => posix.dirname(relativePath))
-  if (roots.length !== 1) {
-    return new Error(
-      'ZIP archive must contain one project folder with project.toml.'
-    )
-  }
-  const prefix = `${roots[0]}/`
-  return files
-    .filter(({ relativePath }) => relativePath.startsWith(prefix))
-    .map(({ relativePath, data }) => ({
-      relativePath: relativePath.slice(prefix.length),
-      data,
-    }))
+  return files.map(({ relativePath, data }) => ({
+    relativePath: relativePath.slice(prefix.length),
+    data,
+  }))
 }
 
 export async function readProjectImport(source: ProjectImportSource) {
@@ -210,10 +198,10 @@ export async function readProjectImport(source: ProjectImportSource) {
   const files = contents.filter(
     ({ relativePath }) =>
       relativePath !== CLOUD_DIRECTORIES_FILE &&
-      !relativePath.startsWith(`${CLOUD_DIRECTORIES_FILE}/`) &&
-      !isExcludedProjectPath(relativePath)
+      !relativePath.startsWith(`${CLOUD_DIRECTORIES_FILE}/`)
   )
   const paths = new Set(files.map(({ relativePath }) => relativePath))
+  paths.add(PROJECT_SETTINGS_FILE_NAME)
   for (const { relativePath } of files) {
     if (!isSafeProjectArchivePath(relativePath)) {
       return new Error('Project files contain an invalid path.')
@@ -233,10 +221,9 @@ export async function readProjectImport(source: ProjectImportSource) {
   const toml = files.find(
     ({ relativePath }) => relativePath === PROJECT_SETTINGS_FILE_NAME
   )
-  if (!toml) return new Error('The project folder must contain project.toml.')
-  const metadata = readProjectMetadataFromToml(
-    new TextDecoder().decode(toml.data)
-  )
+  const metadata = toml
+    ? readProjectMetadataFromToml(new TextDecoder().decode(toml.data))
+    : undefined
   if (metadata instanceof Error) return metadata
   const entrypointFilePath = getProjectArchiveEntrypointPath(files)
   if (!entrypointFilePath) {
@@ -244,7 +231,7 @@ export async function readProjectImport(source: ProjectImportSource) {
   }
   return {
     title:
-      metadata.title ??
+      metadata?.title ??
       (source.kind === 'zip' ? source.name.slice(0, -4) : source.name),
     files,
     entrypointFilePath,

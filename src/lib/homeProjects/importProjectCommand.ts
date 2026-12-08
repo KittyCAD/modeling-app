@@ -51,7 +51,7 @@ export function createImportProjectCommand({
       source: {
         displayName: 'Project source',
         description:
-          'Browse for a folder containing project.toml, or drop a project folder or ZIP archive here.',
+          'Browse for a project folder, or drop a folder or ZIP archive here.',
         inputType: 'path',
         picker: 'project',
         filters: [],

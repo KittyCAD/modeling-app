@@ -129,7 +129,7 @@ test(
     ).toBeVisible()
 
     const code = '@settings(kclVersion = 3.0)\n'
-    const zip = await zipProject({ 'main.kcl': code, 'project.toml': '' })
+    const zip = await zipProject({ 'Bracket/main.kcl': code })
     const dataTransfer = await page.evaluateHandle(
       (bytes) => {
         const data = new DataTransfer()
@@ -158,7 +158,10 @@ test(
         {
           title: 'Dropped Bracket',
           files: { 'main.kcl': code },
-          metadata: { library_id: library.id },
+          metadata: {
+            library_id: library.id,
+            project_toml_path: 'project.toml',
+          },
         },
       ])
   }

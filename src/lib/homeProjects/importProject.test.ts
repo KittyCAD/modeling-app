@@ -54,17 +54,18 @@ test('imports the folder tree and TOML title, omitting ignored and source-contro
   expect(readSecret).not.toHaveBeenCalled()
 })
 
-test('requires project.toml at the root of the selected folder', async () => {
+test('imports a folder without project.toml', async () => {
   await expect(
     readProjectImport({
       kind: 'folder',
       name: 'Bracket',
-      files: [
-        folderFile('parts/project.toml', ''),
-        folderFile('parts/main.kcl', ''),
-      ],
+      files: [folderFile('parts/main.kcl', '')],
     })
-  ).resolves.toEqual(new Error('The project folder must contain project.toml.'))
+  ).resolves.toMatchObject({
+    title: 'Bracket',
+    entrypointFilePath: 'parts/main.kcl',
+    files: [{ relativePath: 'parts/main.kcl' }],
+  })
 })
 
 test('excludes ignored files from the dropped project file limit', async () => {
