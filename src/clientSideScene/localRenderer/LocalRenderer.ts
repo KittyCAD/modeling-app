@@ -274,6 +274,9 @@ export class LocalRenderer {
   private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
+  /** The execution whose model has settled; see settle(). */
+  private settledVersion = -1
+  private initializationFailed = false
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
   private cameraFraming: CameraFraming = {
@@ -726,6 +729,28 @@ export class LocalRenderer {
     )
   }
 
+  /**
+   * Whether the last execution's model has loaded and its faces can be picked:
+   * with LOCAL_WEBGPU_BATCH_FACES, once they're merged. End-to-end tests wait
+   * for this before they click. A renderer that has failed or been disposed
+   * has nothing to wait for.
+   */
+  get isModelSettled() {
+    return (
+      this.disposed ||
+      this.initializationFailed ||
+      (!this.host.executing.peek() &&
+        this.settledVersion === this.executionVersion &&
+        this.facesPickable)
+    )
+  }
+
+  /** Reports that the execution's model has loaded. */
+  private settle(isNewModel?: boolean) {
+    this.settledVersion = this.executionVersion
+    this.onModelLoadSettled?.(isNewModel)
+  }
+
   private get backgroundColor() {
     return getThemeBackgroundColor(this.settings.theme)
   }
@@ -903,6 +928,7 @@ export class LocalRenderer {
 
   private readonly handleInitializationError = (error: unknown) => {
     if (this.disposed) return
+    this.initializationFailed = true
     console.error('[LocalRenderer] initialization failed', error)
     reportRejection(error)
     void reportClientError({
@@ -1585,7 +1611,7 @@ export class LocalRenderer {
     ) {
       void this.refreshModel().catch(reportRejection)
     } else if (!host.executing.peek()) {
-      this.onModelLoadSettled?.()
+      this.settle()
     }
   }
 
@@ -1601,13 +1627,13 @@ export class LocalRenderer {
       }
       this.rebuildSelectionTargets()
       this.syncPlaneScale()
-      this.onModelLoadSettled?.()
+      this.settle()
       return
     }
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
-      this.onModelLoadSettled?.()
+      this.settle()
       return
     }
 
@@ -1761,7 +1787,7 @@ export class LocalRenderer {
     toast.error('Failed to load the model for display.', {
       id: MODEL_LOAD_ERROR_TOAST_ID,
     })
-    this.onModelLoadSettled?.()
+    this.settle()
   }
 
   private async settleModelLoad(
@@ -1777,7 +1803,7 @@ export class LocalRenderer {
     }
     if (!isCurrent()) return
     this.loadedSceneGeneration = sceneGeneration
-    this.onModelLoadSettled?.(framed)
+    this.settle(framed)
   }
 
   /**

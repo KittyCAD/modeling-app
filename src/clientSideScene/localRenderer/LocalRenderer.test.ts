@@ -652,6 +652,8 @@ describe('local GLB loading', () => {
     }
     expect(f.gpu.scene.children).toContain(model)
     expect(f.state.drawnFaces).toBeNull()
+    // Tests wait until the faces can be picked.
+    expect(f.renderer.isModelSettled).toBe(false)
     const faceDisposed = vi.fn()
     face.addEventListener('dispose', faceDisposed)
 
@@ -667,6 +669,54 @@ describe('local GLB loading', () => {
     expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
       drawn,
     })
+    expect(f.renderer.isModelSettled).toBe(true)
+    f.renderer.dispose()
+  })
+
+  it('waits for the merge after an execution that left the scene unchanged', async () => {
+    let finishDepthBias = (_applied: boolean) => {}
+    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDepthBias = resolve
+        })
+    )
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() =>
+      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
+    )
+
+    f.manager.isExecutingSignal.value = true
+    f.done(true, false)
+    expect(f.renderer.isModelSettled).toBe(false)
+
+    finishDepthBias(false)
+    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    f.renderer.dispose()
+  })
+
+  it("isn't settled while a new execution runs, even once the faces are merged", async () => {
+    let finishDepthBias = (_applied: boolean) => {}
+    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDepthBias = resolve
+        })
+    )
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() =>
+      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
+    )
+
+    f.manager.isExecutingSignal.value = true
+    finishDepthBias(false)
+    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    expect(f.renderer.isModelSettled).toBe(false)
+
+    f.done(true, false)
+    expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
   })
 
@@ -853,7 +903,7 @@ describe('local GLB loading', () => {
 
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.state.currentModel).toBe(model)
-    expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith()
+    expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(undefined)
     f.renderer.dispose()
   })
 
@@ -922,7 +972,7 @@ describe('local GLB loading', () => {
       expect(f.state.baseRenderDirty).toBe(true)
       // Once for the first model, once for the failure.
       expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
-      expect(f.onModelLoadSettled).toHaveBeenLastCalledWith()
+      expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(undefined)
       expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
       f.renderer.dispose()
     }
@@ -987,6 +1037,8 @@ describe('local renderer GPU failures', () => {
       dedupeKey: 'LocalRenderer:initialization',
       extra: { kind: 'initialization' },
     })
+    // Tests mustn't wait for a model it will never load.
+    expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
   })
 
