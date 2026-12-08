@@ -42,11 +42,12 @@ export function modelingSelectionActions(
           ? snapshot.src
           : module?.type === 'Local' && module.value
       if (!path) continue
-      const bytes = snapshot.files.get(fsZds.join(path))
+      const normalizedPath = fsZds.join(path)
+      const bytes = snapshot.files.get(normalizedPath)
       if (!bytes) continue
       actions.revealSource = () =>
         revealSource({
-          path: range[2] === ROOT_MODULE_ID ? undefined : path,
+          path: range[2] === ROOT_MODULE_ID ? undefined : normalizedPath,
           range,
           source: new TextDecoder().decode(bytes),
           isCurrent,

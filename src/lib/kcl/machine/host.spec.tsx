@@ -87,6 +87,51 @@ it('keeps selection changes in one Modeling view separate from its sibling', asy
   }
 })
 
+it('uses the project path to reveal source for imported geometry', async () => {
+  const modulePath = '/project/parts/main.kcl'
+  const moduleSource = `@settings(kclVersion = 3.0)
+export profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+  const view = await openMachineTestView(
+    'streamed',
+    '@settings(kclVersion = 3.0)\nimport profile from "./parts/main.kcl"\nresult = profile',
+    {
+      sourcePath: '/project/main.kcl',
+      imports: { [modulePath]: moduleSource },
+    }
+  )
+  try {
+    const segment = [...view.native.state.peek().artifactGraph.values()].find(
+      (artifact) => artifact.type === 'segment'
+    )
+    assert(segment)
+    view.owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: [{ codeRef: segment.codeRef }],
+          otherSelections: [],
+        },
+      },
+    })
+    const revealSource = vi.fn(async () => {})
+    const actions = machinePresentation(view.owner, {
+      ...view.behavior,
+      revealSource,
+    }).selectionActions.value
+    assert(actions.revealSource)
+    await actions.revealSource()
+
+    expect(revealSource).toHaveBeenCalledWith(
+      expect.objectContaining({ path: modulePath, source: moduleSource })
+    )
+  } finally {
+    await view.dispose()
+  }
+})
+
 it('starts a sketch from the selected plane in the originating Modeling view', async () => {
   const first = await openMachineTestView()
   const second = await openMachineTestView()
