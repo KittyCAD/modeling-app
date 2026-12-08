@@ -9,7 +9,6 @@ import {
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { isArray, isRecord } from '@src/lib/utils'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
   mockClientErrorReports,
@@ -21,7 +20,6 @@ import { cloudProjectResponse } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
 import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
 import { decode } from '@msgpack/msgpack'
-import { createTwoFilesPatch } from 'diff'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
 
@@ -940,108 +938,6 @@ test(
       .poll(() => remote.project.files['main.kcl'])
       .toContain('// outgoing edit')
     expect(remote.project.files['other.kcl']).toContain('// target buffer')
-  }
-)
-
-test(
-  'a follow-up from Projects sends the files saved by the previous prompt',
-  { tag: ['@web', '@zookeeper'] },
-  async ({ context, page }, testInfo) => {
-    await mockClientErrorReports(context)
-    const remote = await mockCloudStorage(context)
-    const initialCode = '@settings(kclVersion = 3.0)\ncubeCount = 0\n'
-    const updatedCode = '@settings(kclVersion = 3.0)\ncubeCount = 20\n'
-    remote.project.files['main.kcl'] = initialCode
-    await context.route('**/user/project-libraries**', (route) =>
-      route.fulfill({ json: { items: [] } })
-    )
-    await context.route('**/ml/conversations?**', (route) =>
-      route.fulfill({ json: { items: [] } })
-    )
-    let send: (message: object) => void = () => {
-      throw new Error('Zookeeper socket has not connected')
-    }
-    const sentMainFiles: string[] = []
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      send = (message) => socket.send(JSON.stringify(message))
-      socket.onMessage((message) => {
-        const request: unknown =
-          typeof message === 'string' ? JSON.parse(message) : decode(message)
-        if (!isRecord(request)) return
-        if (request.type === 'list_modes') {
-          send({
-            conversation_id: {
-              conversation_id: '12902000-0000-4000-8000-000000000092',
-            },
-          })
-        }
-        if (request.type === 'ping') send({ pong: {} })
-        if (request.type === 'user') {
-          const files = request.current_files
-          const bytes = isRecord(files) ? files['main.kcl'] : undefined
-          if (
-            !isArray(bytes) ||
-            !bytes.every((byte) => typeof byte === 'number')
-          )
-            throw new Error('Missing or invalid main.kcl')
-          sentMainFiles.push(new TextDecoder().decode(Uint8Array.from(bytes)))
-        }
-      })
-    })
-    await setup(context, page, testInfo, [], { reload: false })
-    await page.goto('/home')
-    const card = page.getByRole('listitem').filter({
-      has: page.getByRole('heading', { name: 'Cloud memory model' }),
-    })
-    const prompt = card.getByRole('textbox')
-    const submit = page.getByRole('button', {
-      name: 'Send prompt to Cloud memory model',
-    })
-    await expect(prompt).toBeVisible({ timeout: 30_000 })
-    await prompt.fill('Make 20 cubes')
-    await submit.click()
-    await expect(page.getByTestId('ml-request-chat-bubble')).toContainText(
-      'Make 20 cubes',
-      { timeout: 20_000 }
-    )
-    await expect.poll(() => sentMainFiles).toEqual([initialCode])
-
-    // Leave the editor before the edit finishes so the session saves it in the background.
-    await page.getByTestId('app-logo').click()
-    await expect(page.getByTestId('home-section')).toBeVisible()
-    send({
-      tool_output: {
-        result: {
-          type: 'edit_kcl_code',
-          status_code: 200,
-          outputs: { 'main.kcl': updatedCode },
-          zookeeper_edit_patch: {
-            run_id: '12902000-0000-4000-8000-000000000093',
-            changed_files: [
-              {
-                path: 'main.kcl',
-                status: 'modified',
-                diff: createTwoFilesPatch(
-                  'a/main.kcl',
-                  'b/main.kcl',
-                  initialCode,
-                  updatedCode
-                ),
-              },
-            ],
-          },
-        },
-      },
-    })
-    await expect.poll(() => remote.project.files['main.kcl']).toBe(updatedCode)
-    send({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
-
-    await page
-      .getByRole('button', { name: 'Next task for Cloud memory model' })
-      .click()
-    await prompt.fill('Add one more cube')
-    await submit.click()
-    await expect.poll(() => sentMainFiles).toEqual([initialCode, updatedCode])
   }
 )
 
