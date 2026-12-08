@@ -84,7 +84,7 @@ export function ProjectLibraryMenuSlot({
             className="menuButton w-full !justify-start"
             onClick={onImportProject}
           >
-            <CustomIcon name="importFile" className="h-4 w-4" aria-hidden />
+            <CustomIcon name="importFolder" className="h-4 w-4" aria-hidden />
             Import project
           </button>
         </Menu.Item>

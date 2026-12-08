@@ -194,7 +194,7 @@ function CommandBarPathInput({
           className="p-0 m-0 border-none hover:bg-primary/10 focus:bg-primary/10 dark:hover:bg-primary/20 dark:focus::bg-primary/20"
           data-testid="cmd-bar-arg-file-button"
           iconEnd={{
-            icon: 'file',
+            icon: projectPicker ? 'folder' : 'file',
             size: 'sm',
             className: 'p-1',
           }}

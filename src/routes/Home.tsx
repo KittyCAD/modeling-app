@@ -762,7 +762,7 @@ const Home = () => {
                   onClick={openImportProjectCommand}
                   className={sidebarButtonClasses}
                   iconStart={{
-                    icon: 'importFile',
+                    icon: 'importFolder',
                     bgClassName: '!bg-transparent rounded-sm',
                   }}
                 >

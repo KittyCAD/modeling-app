@@ -45,7 +45,7 @@ export function createImportProjectCommand({
     ...IMPORT_PROJECT_COMMAND,
     description: 'Import a project folder or ZIP archive into a library',
     scopes: GLOBAL_COMMAND_SCOPES,
-    icon: 'importFile',
+    icon: 'importFolder',
     needsReview: true,
     args: {
       source: {
