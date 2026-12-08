@@ -52,11 +52,7 @@ import {
 } from '@src/lib/primitiveBodySelection'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type {
-  EnginePrimitiveSelection,
-  Selection,
-  Selections,
-} from '@src/machines/modelingSharedTypes'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
 const GDT_LABELED_SELECTION_ARG_NAMES = [
   'faces',
@@ -112,7 +108,7 @@ function resolveSelectionsForTags(
 }
 
 function getEdgeRefPayloadFromSelection(
-  selection: Selection | EnginePrimitiveSelection
+  selection: Selection
 ): ReturnType<typeof entityReferenceToEdgeRefPayload> | null {
   if (selection.entityRef?.type === 'edge') {
     const payload = entityReferenceToEdgeRefPayload(selection.entityRef)
@@ -131,8 +127,6 @@ function getEdgeRefPayloadFromSelection(
       index: payload.index ?? reference.index,
     }
   }
-
-  if (isEnginePrimitiveSelection(selection)) return null
 
   if (selection.artifact?.type === 'segment') {
     return {
@@ -1343,7 +1337,7 @@ export function prepareDistanceGdt({
   }
   for (const selection of targetSelections) {
     const primitive = isEnginePrimitiveSelection(selection)
-    const payload = getEdgeRefPayloadFromSelection(selection)
+    const payload = primitive ? null : getEdgeRefPayloadFromSelection(selection)
     if (!primitive && !payload) {
       const [face] = resolveSelectionsForTags(
         { graphSelections: [selection], otherSelections: [] },
@@ -1366,7 +1360,7 @@ export function prepareDistanceGdt({
     }
 
     let referenceError: Error | undefined
-    if (payload?.side_faces.length) {
+    if (!primitive && payload?.side_faces.length) {
       const cap = [...payload.side_faces, ...(payload.end_faces ?? [])]
         .map((id) => artifactGraph.get(id))
         .find((face) => face?.type === 'cap')
@@ -1391,7 +1385,7 @@ export function prepareDistanceGdt({
           edgeAst,
           artifactGraph,
           undefined,
-          primitive ? undefined : selection.codeRef,
+          selection.codeRef,
           undefined,
           owner?.expr,
           { requireEveryFace: true, allowAstEdits: true, reservedNames }

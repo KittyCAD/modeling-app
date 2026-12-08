@@ -36,7 +36,6 @@ export type EnginePrimitiveSelection = {
   parentEntityId?: string
   primitiveIndex: number
   primitiveType: EntityType
-  entityRef?: Extract<EntityReference, { type: 'edge' }>
 }
 
 type EngineRegionSelectionBase = {
@@ -84,7 +83,7 @@ export interface Selection {
   entityRef?: EntityReference
   artifact?: Artifact
   codeRef?: CodeRef
-  /** From query_entity_type_with_point reference.topology_fallback; carried only on graphSelections rows. */
+  /** Body and primitive index for when the entity reference cannot be used in KCL. */
   engineTopologyFallback?: EngineTopologyFallback
   engineEntityId?: ArtifactId
   patternIndex?: number

@@ -22,6 +22,7 @@ import {
   getDistanceFrameDefaults,
   type DistanceSelectionTarget,
 } from '@src/lib/gdtFramePosition'
+import { getEventForQueryEntityTypeWithPoint } from '@src/lib/selections'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { baseUnitToMm } from '@src/lib/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
@@ -124,7 +125,7 @@ plate = extrude(profileRegion, length = 5mm)`,
   if (!sweep?.pathId) throw new Error('Missing extrusion')
   const engineBodyId = sweep.pathId
   const capId = cap(artifactGraph, sweep, 'end')
-  const otherSelections = ['left', 'right'].map((name, index) => {
+  const rimReferences = ['left', 'right'].map((name) => {
     const segment = [...artifactGraph.values()].find(
       (a) =>
         a.type === 'segment' &&
@@ -132,12 +133,8 @@ plate = extrude(profileRegion, length = 5mm)`,
     )
     if (!segment) throw new Error('Missing rim segment')
     return {
-      type: 'enginePrimitive' as const,
-      entityId: name,
-      parentEntityId: sweep.id,
-      primitiveIndex: index + 1,
-      primitiveType: 'edge' as const,
-      entityRef: {
+      entity_id: name,
+      reference: {
         type: 'edge' as const,
         side_faces: [capId, wall(artifactGraph, sweep, segment)],
       },
@@ -151,6 +148,14 @@ plate = extrude(profileRegion, length = 5mm)`,
   const query = mockGeometry(engineCommandManager, (cmd) => {
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- Only these queries have mock geometry.
     switch (cmd.type) {
+      case 'entity_get_primitive_index':
+        return {
+          type: cmd.type,
+          data: {
+            entity_type: 'edge',
+            primitive_index: cmd.entity_id === 'left' ? 1 : 2,
+          },
+        }
       case 'entity_get_parent_id':
         return { type: cmd.type, data: { entity_id: engineBodyId } }
       case 'face_is_planar':
@@ -200,10 +205,26 @@ plate = extrude(profileRegion, length = 5mm)`,
     }
   })
   try {
+    const graphSelections = await Promise.all(
+      rimReferences.map(async (reference) => {
+        const pick = await getEventForQueryEntityTypeWithPoint(reference, {
+          engineCommandManager,
+          kclManager,
+          rustContext,
+          wasmInstance: instance,
+        })
+        if (
+          pick?.type !== 'Set selection' ||
+          pick.data.selectionType !== 'singleCodeCursor'
+        )
+          throw new Error('Expected a graph selection for the picked rim')
+        return pick.data.selection
+      })
+    )
     const run = modelingCommandCodemods['GDT Distance'].run
     const context = { ast, kclManager, wasmInstance: instance }
     const args = {
-      objects: { graphSelections: [], otherSelections },
+      objects: { graphSelections, otherSelections: [] },
       precision: variableZero('capEnd001', instance),
     }
     const result = await run({ ...context, args })
@@ -249,8 +270,8 @@ plate = extrude(profileRegion, length = 5mm)`,
           ...args,
           ...frame,
           objects: {
-            graphSelections: [],
-            otherSelections: [otherSelections[0]],
+            graphSelections: [graphSelections[0]],
+            otherSelections: [],
           },
         },
       })
@@ -564,7 +585,7 @@ it('uses endpoint midpoints to infer the plane when straight edge bounds are mis
   }
 })
 
-it('infers the same plane for graph and viewport references to opposite caps without engine geometry', async () => {
+it('infers a plane for opposite cap rims without engine geometry', async () => {
   const { instance, engineCommandManager, rustContext } =
     await buildTheWorldAndNoEngineConnection()
   const ast = assertParse(
@@ -578,7 +599,7 @@ plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
   const { artifactGraph } = await enginelessExecutor(ast, rustContext)
   const sweep = [...artifactGraph.values()].find((a) => a.type === 'sweep')
   if (!sweep?.pathId) throw new Error('Missing sweep')
-  const graph: [DistanceSelectionTarget, DistanceSelectionTarget] = [
+  const targets: [DistanceSelectionTarget, DistanceSelectionTarget] = [
     {
       isEdge: true,
       selection: {
@@ -600,37 +621,18 @@ plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`,
       },
     },
   ]
-  const viewport = graph.map(
-    ({ selection }, primitiveIndex): DistanceSelectionTarget => ({
-      isEdge: true,
-      selection: {
-        type: 'enginePrimitive',
-        primitiveType: 'edge',
-        parentEntityId: sweep.id,
-        primitiveIndex,
-        entityId: primitiveIndex === 0 ? 'start-rim' : 'end-rim',
-        entityRef: selection?.entityRef,
-      },
-    })
-  )
   const query = mockGeometry(engineCommandManager, () => undefined)
   try {
     const defaults = await getDistanceFrameDefaults({
       data: {},
-      measurements: [
-        { targets: graph },
-        { targets: [viewport[0], viewport[1]] },
-      ],
+      measurements: [{ targets }],
       artifactGraph,
       engineCommandManager,
       wasmInstance: instance,
       rustContext,
     })
     if (defaults instanceof Error) throw defaults
-    expect(defaults.measurements.map(({ framePlane }) => framePlane)).toEqual([
-      'XZ',
-      'XZ',
-    ])
+    expect(defaults.measurements[0].framePlane).toBe('XZ')
   } finally {
     query.mockRestore()
   }

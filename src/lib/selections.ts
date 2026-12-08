@@ -1817,6 +1817,7 @@ export async function getEventForQueryEntityTypeWithPoint(
     }
   }
 
+  let primitiveEdgeTopology: EngineTopologyFallback | undefined
   if (clickEntityId && engineCommandManager) {
     const primitiveSel = await getPrimitiveSelectionForEntity(
       clickEntityId,
@@ -1828,15 +1829,20 @@ export async function getEventForQueryEntityTypeWithPoint(
       (primitiveSel.primitiveType === 'edge' ||
         String(primitiveSel.primitiveType).toLowerCase() === 'edge')
     ) {
-      return {
-        type: 'Set selection',
-        data: {
-          selectionType: 'enginePrimitiveSelection',
-          selection:
-            entityRef.type === 'edge' && entityRef.side_faces.length
-              ? { ...primitiveSel, entityRef }
-              : primitiveSel,
-        },
+      if (entityRef.type !== 'edge' || entityRef.side_faces.length === 0) {
+        return {
+          type: 'Set selection',
+          data: {
+            selectionType: 'enginePrimitiveSelection',
+            selection: primitiveSel,
+          },
+        }
+      }
+      if (primitiveSel.parentEntityId) {
+        primitiveEdgeTopology = {
+          parentId: primitiveSel.parentEntityId,
+          primitiveIndex: primitiveSel.primitiveIndex,
+        }
       }
     }
   }
@@ -1934,12 +1940,13 @@ export async function getEventForQueryEntityTypeWithPoint(
     ? (artifactGraph.get(clickEntityId) ??
       getPatternArtifactForCopyId(clickEntityId, artifactGraph))
     : undefined
-  // Edge + topology_fallback: keep graph SelectionV2 (with engineTopologyFallback) for fillet/chamfer.
-  // Otherwise region selection wins and we never attach engine topology data (e.g. shell inner edges).
-  const engineTopologyFallbackEarly =
-    engineTopologyFallbackFromReference(reference)
-  let engineTopologyFallbackResolved = engineTopologyFallbackEarly
-  if (engineTopologyFallbackEarly && engineCommandManager) {
+  let engineTopologyFallbackResolved =
+    primitiveEdgeTopology ?? engineTopologyFallbackFromReference(reference)
+  if (
+    !primitiveEdgeTopology &&
+    engineTopologyFallbackResolved &&
+    engineCommandManager
+  ) {
     // Faces need their direct engine parent so primitive-index KCL can resolve
     // the owning solid. Edge references instead walk to an artifact-graph body.
     const resolvedParentId =
@@ -1949,16 +1956,17 @@ export async function getEventForQueryEntityTypeWithPoint(
             engineCommandManager
           )
         : await resolveSweepParentEntityIdForEdge(
-            engineTopologyFallbackEarly.parentId,
+            engineTopologyFallbackResolved.parentId,
             engineCommandManager,
             artifactGraph
           )
-    if (resolvedParentId) {
-      if (resolvedParentId !== engineTopologyFallbackEarly.parentId) {
-        engineTopologyFallbackResolved = {
-          parentId: resolvedParentId,
-          primitiveIndex: engineTopologyFallbackEarly.primitiveIndex,
-        }
+    if (
+      resolvedParentId &&
+      resolvedParentId !== engineTopologyFallbackResolved.parentId
+    ) {
+      engineTopologyFallbackResolved = {
+        ...engineTopologyFallbackResolved,
+        parentId: resolvedParentId,
       }
     }
   }
@@ -2034,9 +2042,6 @@ export async function getEventForQueryEntityTypeWithPoint(
     }
   }
 
-  // Prefer engine primitive index for solid edge picks when the API supports it.
-  // The artifact graph often lacks wall/cap entries for shell/boolean edges, but
-  // entity_get_primitive_index + parent id still drives fillet/chamfer edgeId codemods.
   const patternArtifact = entityId
     ? getPatternArtifactForCopyId(entityId, artifactGraph)
     : undefined

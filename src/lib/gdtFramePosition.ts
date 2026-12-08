@@ -804,9 +804,9 @@ function distanceSourcePlane(
   if (!graph) return undefined
   const selections = targets.flatMap(({ selection }) => selection ?? [])
   const artifacts = selections.map((selection) => {
+    if (isEnginePrimitiveSelection(selection)) return []
     if (selection.entityRef?.type === 'edge')
       return selection.entityRef.side_faces.map((id) => graph.get(id))
-    if (isEnginePrimitiveSelection(selection)) return []
     return [
       selection.artifact ??
         (selection.entityRef?.type === 'face'
@@ -967,7 +967,9 @@ async function getDistanceEdge(
   const primitive = isEnginePrimitiveSelection(selection)
   const id = getDistanceEntityId(selection)
   const reference =
-    selection.entityRef?.type === 'edge' ? selection.entityRef : undefined
+    !primitive && selection.entityRef?.type === 'edge'
+      ? selection.entityRef
+      : undefined
   let sides =
     reference?.side_faces ??
     (!primitive &&

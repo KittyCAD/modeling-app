@@ -3714,7 +3714,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     })
   })
 
-  test('falls back to a primitive edge selection and preserves available face metadata', async () => {
+  test('keeps face references on graph selections and falls back to an index-only edge', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const ast = assertParse('', instance)
     const surfaceSweep = {
@@ -3789,8 +3789,15 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     const sideFaces = ['side-face', 'cap-face']
     await expect(pickEdge(sideFaces)).resolves.toMatchObject({
       data: {
-        selectionType: 'enginePrimitiveSelection',
-        selection: { entityRef: { type: 'edge', side_faces: sideFaces } },
+        selectionType: 'singleCodeCursor',
+        selection: {
+          entityRef: { type: 'edge', side_faces: sideFaces },
+          engineEntityId: 'surface-edge',
+          engineTopologyFallback: {
+            parentId: 'surface-sweep',
+            primitiveIndex: 1,
+          },
+        },
       },
     })
   })
