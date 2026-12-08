@@ -82,9 +82,11 @@ export async function openMachineTestView(
   {
     sharedCommands,
     sourcePath = '/main.kcl',
+    imports = {},
   }: {
     sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
     sourcePath?: string
+    imports?: Record<string, string>
   } = {}
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -188,12 +190,11 @@ export async function openMachineTestView(
   )
   await native.execute({
     src: sourcePath,
-    files: new Map([
-      [
-        sourcePath,
-        new TextEncoder().encode(view.context.executor.editor.contents.peek()),
-      ],
-    ]),
+    files: new Map(
+      Object.entries({ ...imports, [sourcePath]: code }).map(
+        ([path, contents]) => [path, new TextEncoder().encode(contents)]
+      )
+    ),
   })
   const picking = createKclSceneSelection(
     world.engineCommandManager,
