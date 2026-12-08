@@ -1,0 +1,6 @@
+/// Assemblies.
+///
+/// This module requires KCL 4.0-preview or later.
+
+@no_std
+@settings(kclVersion = "4.0-preview")

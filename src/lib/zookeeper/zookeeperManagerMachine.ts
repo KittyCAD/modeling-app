@@ -407,8 +407,11 @@ export type ZookeeperManagerEvents =
       projectFiles: FileMeta[]
       selections: Selections | null
       artifactGraph: ArtifactGraph
-      kclManager: KclManager
-      engineCommandManager: ConnectionManager
+      kclManager: Pick<KclManager, 'ast'>
+      engineCommandManager: Pick<
+        ConnectionManager,
+        'apiCallId' | 'sendSceneCommand'
+      >
       wasmInstance: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]

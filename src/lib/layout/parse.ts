@@ -7,6 +7,7 @@ import type {
   Layout,
   LayoutWithMetadata,
   Orientation,
+  PaneControlBar,
   PaneLayout,
   Side,
   SimpleLayout,
@@ -242,12 +243,18 @@ export function parseAction(action: unknown): Action | Error {
  * Fatal: `areaType`
  */
 function parsePaneLayout(
-  layout: Omit<BaseLayout, 'type'> & Partial<Omit<PaneLayout, 'type'>>
+  layout: Omit<BaseLayout, 'type'> &
+    Partial<Omit<PaneLayout, 'type' | 'controlBar'>> & {
+      controlBar?: unknown
+      actions?: unknown
+    }
 ): PaneLayout | Error {
   // No children is fatal
   if (!isArray(layout.children)) {
     return new Error('Pane layout with no children, invalid')
   }
+
+  const { controlBar, actions: legacyActions, ...pane } = layout
 
   // Invalid side is healable, default to the inline-start (left in LTR)
   const side = validateSide(layout.side) ? layout.side : 'block-start'
@@ -303,31 +310,45 @@ function parsePaneLayout(
       ? newSizes
       : fallbackSizes
 
-  // Drop catastrophically erroring actions
-  // TODO: propagate errors as warnings
-  const actions: NonNullable<PaneLayout['actions']> = []
-  if ('actions' in layout && isArray(layout.actions)) {
-    // Iterate in reverse so we can remove without messing up indices
-    for (let i = layout.actions.length - 1; i >= 0; i--) {
-      const action = layout.actions[i]
-      const parsedAction = parseAction(action)
-      if (!isErr(parsedAction)) {
-        // We assign over in case the parsing healed anything
-        actions.unshift(parsedAction)
-      } else {
-        console.error(`ACTION PARSE ERROR ${parsedAction.message}`)
-      }
-    }
-  }
-
   return {
-    ...layout,
+    ...pane,
     type: LayoutType.Panes,
-    actions,
+    controlBar: parsePaneControlBar(controlBar, legacyActions),
     activeIndices,
     children: newChildren,
     side,
     sizes,
     splitOrientation,
   } satisfies PaneLayout
+}
+
+function parsePaneControlBar(
+  controlBar: unknown,
+  legacyActions: unknown
+): PaneControlBar {
+  if (
+    isRecord(controlBar) &&
+    controlBar.type === 'contributed' &&
+    typeof controlBar.id === 'string' &&
+    controlBar.id.trim()
+  ) {
+    return { type: 'contributed', id: controlBar.id }
+  }
+
+  const rawActions =
+    isRecord(controlBar) && controlBar.type === 'standard'
+      ? controlBar.actions
+      : legacyActions
+  const actions: Action[] = []
+  if (isArray(rawActions)) {
+    for (const action of rawActions) {
+      const parsed = parseAction(action)
+      if (isErr(parsed)) {
+        console.error(`ACTION PARSE ERROR ${parsed.message}`)
+      } else {
+        actions.push(parsed)
+      }
+    }
+  }
+  return { type: 'standard', actions }
 }
