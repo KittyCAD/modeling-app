@@ -256,46 +256,48 @@ export default defineFactory({
           argDefaultValues: { project: id },
         })
     }
-    const entries = computed<readonly HomeProjectEntryContribution[]>(() => {
+    const entries = computed(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
       const destinations = moveDestinations.value
-      return cloud().projects.value.map((project) => ({
-        id: `cloud:${project.id}`,
-        source: 'remote',
-        status: 'cloud-only',
-        name: project.id,
-        title: project.title ?? 'Untitled',
-        remoteProjectId: project.id,
-        projectPath: fsZds.join(cloud().root, project.id),
-        readProjectSettings: () => cloud().readProjectSettings(project.id),
-        projectSettingsPath: project.project_toml_path
-          ? fsZds.join(cloud().root, project.id, project.project_toml_path)
-          : undefined,
-        watchThumbnail: () => cloud().watchThumbnail(project.id),
-        changeLibrary: canMoveCloudProject(project, destinations)
-          ? () => openChangeLibrary(project.id)
-          : undefined,
-        thumbnail: thumbnails.has(project.id)
-          ? {
-              type: 'remote',
-              url: thumbnails.get(project.id)!,
-            }
-          : undefined,
-        libraryIds: [
-          project.library_id
-            ? apiProjectLibraryId(project.library_id)
-            : project.access?.scope === 'organization'
-              ? UNASSIGNED_ORG_LIBRARY_ID
-              : PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
-        ],
-        readWriteAccess: project.access?.can_edit ?? true,
-        deleteRemoteOnDelete: true,
-        modified:
-          typeof project.updated_at === 'string'
-            ? Date.parse(project.updated_at)
+      return cloud().projects.value.map<HomeProjectEntryContribution>(
+        (project) => ({
+          id: `cloud:${project.id}`,
+          source: 'remote',
+          status: 'cloud-only',
+          name: project.id,
+          title: project.title ?? 'Untitled',
+          remoteProjectId: project.id,
+          projectPath: fsZds.join(cloud().root, project.id),
+          readProjectSettings: () => cloud().readProjectSettings(project.id),
+          projectSettingsPath: project.project_toml_path
+            ? fsZds.join(cloud().root, project.id, project.project_toml_path)
             : undefined,
-      }))
+          watchThumbnail: () => cloud().watchThumbnail(project.id),
+          changeLibrary: canMoveCloudProject(project, destinations)
+            ? () => openChangeLibrary(project.id)
+            : undefined,
+          thumbnail: thumbnails.has(project.id)
+            ? {
+                type: 'remote',
+                url: thumbnails.get(project.id)!,
+              }
+            : undefined,
+          libraryIds: [
+            project.library_id
+              ? apiProjectLibraryId(project.library_id)
+              : project.access?.scope === 'organization'
+                ? UNASSIGNED_ORG_LIBRARY_ID
+                : PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+          ],
+          readWriteAccess: project.access?.can_edit ?? true,
+          deleteRemoteOnDelete: true,
+          modified:
+            typeof project.updated_at === 'string'
+              ? Date.parse(project.updated_at)
+              : undefined,
+        })
+      )
     })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)

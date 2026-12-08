@@ -674,7 +674,12 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   transferProjectToOrganization.mockClear()
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
-  expect(destinationIds()).toContain(PERSONAL_CLOUD_PROJECT_LIBRARY_ID)
+  expect(destinationIds()).toEqual([
+    PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+    'dataset',
+    'future',
+    'workshop',
+  ])
   await expect(
     moveCommand().onSubmit({ ...selection, destination: 'workshop' })
   ).resolves.toBeUndefined()
@@ -706,6 +711,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   expect(
     libraries().some((library) => library.id === 'cloud-library-dataset')
   ).toBe(false)
+  expect(moveCommand().disabled).toBe(true)
   await vi.waitFor(() =>
     expect(
       libraries().some((library) => library.id === 'cloud-library-second')

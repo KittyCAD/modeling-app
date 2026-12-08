@@ -3,7 +3,6 @@ import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
-  PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
@@ -23,17 +22,15 @@ type MoveDestination = CommandArgumentOption<string> & {
   organizationId?: string
 }
 
-const personalCloud: MoveDestination = {
-  value: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
-  name: PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
-}
-
 export function getCloudProjectMoveDestinations(
   libraries: readonly ProjectLibrary[]
 ): MoveDestination[] {
   return libraries.flatMap((library) => {
     if (library.hiddenByDefault) return []
-    const id = getApiProjectLibraryId(library)
+    const id =
+      library.id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+        ? library.id
+        : getApiProjectLibraryId(library)
     return id
       ? [
           {
@@ -46,15 +43,22 @@ export function getCloudProjectMoveDestinations(
   })
 }
 
+function currentMoveLibraryId(project: RemoteProjectSummary) {
+  if (project.library_id) return project.library_id
+  if (project.access?.scope === 'personal')
+    return PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+}
+
 export function canMoveCloudProject(
   project: RemoteProjectSummary,
   destinations: readonly CommandArgumentOption<string>[]
 ): project is RemoteProjectSummary & { metadata_revision: string } {
   if (!project.access?.can_edit || !project.metadata_revision) return false
 
+  const currentLibraryId = currentMoveLibraryId(project)
   return project.library_id
-    ? destinations.some(({ value }) => value === project.library_id)
-    : project.access.scope === 'organization' || destinations.length > 0
+    ? destinations.some(({ value }) => value === currentLibraryId)
+    : destinations.some(({ value }) => value !== currentLibraryId)
 }
 
 export function createCloudProjectLibraryChangeCommand({
@@ -82,9 +86,7 @@ export function createCloudProjectLibraryChangeCommand({
   const findProject = (id: unknown) =>
     movable.find((project) => project.id === id)
   const findDestination = (id: unknown) =>
-    id === personalCloud.value
-      ? personalCloud
-      : destinations.find(({ value }) => value === id)
+    destinations.find(({ value }) => value === id)
   const getOwnershipTransfer = (
     project: RemoteProjectSummary | undefined,
     destination: unknown
@@ -127,10 +129,8 @@ export function createCloudProjectLibraryChangeCommand({
           name: project.title ?? 'Untitled',
           value: project.id,
           description:
-            findDestination(project.library_id)?.name ??
-            (project.access?.scope === 'organization'
-              ? UNASSIGNED_ORG_LIBRARY_TITLE
-              : personalCloud.name),
+            findDestination(currentMoveLibraryId(project))?.name ??
+            UNASSIGNED_ORG_LIBRARY_TITLE,
         })),
       },
       destination: {
@@ -141,12 +141,8 @@ export function createCloudProjectLibraryChangeCommand({
         options: ({ argumentsToSubmit }) => {
           const project = findProject(argumentsToSubmit.project)
           if (!project) return []
-          const otherLibraries = destinations.filter(
-            ({ value }) => value !== project.library_id
-          )
-          return project.library_id || project.access?.scope === 'organization'
-            ? [personalCloud, ...otherLibraries]
-            : otherLibraries
+          const currentLibraryId = currentMoveLibraryId(project)
+          return destinations.filter(({ value }) => value !== currentLibraryId)
         },
       },
     },
@@ -156,7 +152,9 @@ export function createCloudProjectLibraryChangeCommand({
         return new Error('Select a project and destination library.')
       const { destination } = data
       const libraryId =
-        destination === personalCloud.value ? undefined : destination
+        destination === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+          ? undefined
+          : destination
       try {
         await changeLibrary(
           project.id,
