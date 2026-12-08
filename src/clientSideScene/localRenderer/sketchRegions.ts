@@ -72,6 +72,7 @@ export function createRegionMeshes(
     }
     const mesh = new Mesh(geometry, material)
     mesh.name = `region_${region.regionId}`
+    mesh.userData.bodyUuid = region.sketchId
     mesh.userData.faceUuid = region.regionId
 
     if (legacy) {

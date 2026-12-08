@@ -4093,8 +4093,23 @@ export class SceneEntities {
    * @returns A promise that resolves with the orientation details of the face.
    */
   async getFaceDetails(entityId: string): Promise<GetSketchModePlane> {
-    // TODO mode engine connection to allow batching returns and batch the following
-    await this.engineCommandManager.sendSceneCommand({
+    const renderer = this.sceneInfra.localRenderer
+    if (renderer) {
+      const frame = renderer.getSketchFrame(entityId)
+      if (frame) return frame
+      const artifact = this.kclManager.artifactGraph.get(entityId)
+      if (artifact?.type === 'plane' && artifact.planeInfo) {
+        const { origin, xAxis, yAxis, zAxis } = artifact.planeInfo
+        return { origin, x_axis: xAxis, y_axis: yAxis, z_axis: zAxis }
+      }
+    }
+
+    // Some planar faces need the engine to change their parameterization
+    // before computing the sketch frame. The current model must still be live.
+    if (renderer && !this.engineCommandManager.isReady) {
+      throw new Error('The sketch frame is unavailable for this face.')
+    }
+    const enabled = await this.engineCommandManager.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: {
@@ -4105,41 +4120,30 @@ export class SceneEntities {
         entity_id: entityId,
       },
     })
-    let resp = await this.engineCommandManager.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd: { type: 'get_sketch_mode_plane' },
-    })
-
-    if (!resp) {
-      console.warn('No response')
-      return {} as GetSketchModePlane
+    const enableResponse = isArray(enabled) ? enabled[0] : enabled
+    if (!enableResponse?.success) {
+      throw new Error('Could not enter sketch mode on this face.')
     }
 
-    if (isArray(resp)) {
-      resp = resp[0]
-    }
-    const singleResp = resp
-    let faceInfo: GetSketchModePlane | undefined
-    if (isModelingResponse(singleResp)) {
-      const mr = singleResp.resp.data.modeling_response
-      if (mr?.type === 'get_sketch_mode_plane') {
-        faceInfo = mr.data
+    try {
+      const response = await this.engineCommandManager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: uuidv4(),
+        cmd: { type: 'get_sketch_mode_plane' },
+      })
+      const singleResponse = isArray(response) ? response[0] : response
+      if (singleResponse && isModelingResponse(singleResponse)) {
+        const result = singleResponse.resp.data.modeling_response
+        if (result.type === 'get_sketch_mode_plane') return result.data
       }
+      throw new Error('The engine did not return a sketch frame for this face.')
+    } finally {
+      await this.engineCommandManager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: uuidv4(),
+        cmd: { type: 'sketch_mode_disable' },
+      })
     }
-    await this.engineCommandManager.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd: { type: 'sketch_mode_disable' },
-    })
-    return (
-      faceInfo ?? {
-        origin: { x: 0, y: 0, z: 0 },
-        x_axis: { x: 1, y: 0, z: 0 },
-        y_axis: { x: 0, y: 1, z: 0 },
-        z_axis: { x: 0, y: 0, z: 1 },
-      }
-    )
   }
 
   drawDashedLine({ from, to }: { from: Coords2d; to: Coords2d }) {

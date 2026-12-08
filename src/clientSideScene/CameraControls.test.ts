@@ -1030,7 +1030,10 @@ describe('CameraControls viewport projection', () => {
 })
 
 describe('local sketch camera transition', () => {
-  function setup(geometryOnly = true) {
+  function setup(
+    geometryOnly = true,
+    getLocalScene?: ConstructorParameters<typeof CameraControls>[3]
+  ) {
     const manager = makeConnectionManager({ width: 800, height: 600 })
     Object.defineProperty(manager, 'geometryOnly', { value: geometryOnly })
     vi.spyOn(manager, 'subscribeTo').mockReturnValue(() => {})
@@ -1038,7 +1041,8 @@ describe('local sketch camera transition', () => {
     const controls = new CameraControls(
       makeCanvas(800, 600),
       manager,
-      unusedSettings
+      unusedSettings,
+      getLocalScene
     )
     controls.localCameraMode = geometryOnly
     controls.camera.position.set(100, 100, 100)
@@ -1061,17 +1065,7 @@ describe('local sketch camera transition', () => {
     await enterSketchModeAndSyncCamera(manager, 'plane-id', controls)
     await controls.transitionToSketch(sketch)
 
-    expect(sentCommandTypes(sendSceneCommand)).toEqual(['enable_sketch_mode'])
-    expect(sendSceneCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cmd: expect.objectContaining({
-          type: 'enable_sketch_mode',
-          adjust_camera: false,
-          animated: false,
-        }),
-      }),
-      true
-    )
+    expect(sendSceneCommand).not.toHaveBeenCalled()
     expect(controls.camera).toBeInstanceOf(OrthographicCamera)
     expect(controls.camera.zoom).toBeCloseTo(20 / expectedHalfHeight)
     expect(controls.camera.position.distanceTo(controls.target)).toBeCloseTo(
@@ -1103,10 +1097,23 @@ describe('local sketch camera transition', () => {
     expect(visibleHalfHeight).toBeCloseTo(expectedHalfHeight / 2)
     expect(camera.near).toBe(1)
     expect(camera.far).toBe(10000)
-    expect(sentCommandTypes(sendSceneCommand)).toEqual([
-      'enable_sketch_mode',
-      'sketch_mode_disable',
-    ])
+    expect(sendSceneCommand).not.toHaveBeenCalled()
+  })
+
+  it('frames a face using loaded scene data without an engine command', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const { manager, controls, sendSceneCommand } = setup(true, () => ({
+      getFitBounds: () => undefined,
+      getSelectionBounds: () => undefined,
+      getFaceCenter: () => new Vector3(10, 20, 30),
+      getSketchFrame: () => ({ origin: { x: 0, y: 0, z: 30 } }),
+    }))
+    const sketch = new Group()
+    sketch.position.z = 30
+    await enterSketchModeAndSyncCamera(manager, 'face-id', controls, true)
+    await controls.transitionToSketch(sketch)
+    expect(controls.target.toArray()).toEqual([10, 20, 30])
+    expect(sendSceneCommand).not.toHaveBeenCalled()
   })
 
   it.each([100, 1000])(
@@ -1282,7 +1289,12 @@ describe('local sketch camera transition', () => {
           complete = () => resolve(cameraAcknowledgement('enable_sketch_mode'))
         })
     )
-    const entry = enterSketchModeAndSyncCamera(manager, 'plane-id', controls)
+    const entry = enterSketchModeAndSyncCamera(
+      manager,
+      'face-id',
+      controls,
+      true
+    )
     controls.cancelSketchCameraTransition()
     complete()
     await entry
