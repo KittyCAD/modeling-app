@@ -66,6 +66,9 @@ test(
     await setup(context, page, testInfo)
     await page.goto('/home')
     await waitForAppLoad(page)
+    await expect(
+      page.getByTestId('project-status-badge').filter({ hasText: 'Read-only' })
+    ).toBeVisible()
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(

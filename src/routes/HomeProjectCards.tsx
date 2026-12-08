@@ -177,7 +177,6 @@ export function ProjectLibraryPreviewRow({
           fileOperations={fileOperations}
           projectShellEnabled={projectShellEnabled}
           showCloudSyncUi={showCloudSyncUi}
-          showSourceStatusBadges={false}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
@@ -206,7 +205,6 @@ interface ProjectCardListProps {
   projectLibraryDrag?: ProjectLibraryDragController
   density?: 'default' | 'compact'
   showDetails?: boolean
-  showSourceStatusBadges?: boolean
   className?: string
 }
 
@@ -221,7 +219,6 @@ export function ProjectCardList({
   projectLibraryDrag,
   density = 'default',
   showDetails = true,
-  showSourceStatusBadges = true,
   className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
@@ -245,7 +242,6 @@ export function ProjectCardList({
             showDetails={showDetails}
             projectShellEnabled={projectShellEnabled}
             showCloudSyncUi={showCloudSyncUi}
-            showSourceStatusBadges={showSourceStatusBadges}
             onDuplicateToLibrary={onDuplicateToLibrary}
             {...projectDragProps}
           />

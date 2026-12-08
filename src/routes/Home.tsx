@@ -817,7 +817,6 @@ const Home = () => {
               projectActions={homeProjectActions}
               fileOperations={app.fileOperations}
               showCloudSyncUi
-              showSourceStatusBadges={false}
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryEmptyTestId="project-library-empty"
             />
@@ -1041,7 +1040,6 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   fileOperations: FileOperationsRegistryService
   showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
-  showSourceStatusBadges?: boolean
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
@@ -1056,7 +1054,6 @@ function ProjectGrid({
   fileOperations,
   showCloudSyncUi,
   onDuplicateToLibrary,
-  showSourceStatusBadges = true,
   projectLibraryEmptyTestId,
   ...rest
 }: ProjectGridProps) {
@@ -1081,7 +1078,6 @@ function ProjectGrid({
               fileOperations={fileOperations}
               showCloudSyncUi={showCloudSyncUi}
               onDuplicateToLibrary={onDuplicateToLibrary}
-              showSourceStatusBadges={showSourceStatusBadges}
             />
           ) : (
             <p

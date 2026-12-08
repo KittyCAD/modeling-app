@@ -51,18 +51,8 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   projectShellEnabled?: boolean
   showCloudSyncUi?: boolean
   showDetails?: boolean
-  showSourceStatusBadges?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
-
-const homeProjectStatusBadgeLabels: Record<HomeProjectEntry['status'], string> =
-  {
-    local: 'Local',
-    'cloud-only': 'Cloud-only',
-    syncing: 'Syncing',
-    synced: 'Synced',
-    conflicted: 'Conflicted',
-  }
 
 const compactProjectCardClassNames: ProjectCardClassNames = {
   thumbnailFrame:
@@ -96,7 +86,6 @@ function AppProjectCard({
   projectShellEnabled = false,
   showCloudSyncUi = true,
   showDetails = true,
-  showSourceStatusBadges = true,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -267,26 +256,26 @@ function AppProjectCard({
     project.readWriteAccess && project.defaultFile
       ? getFileRoute(project.defaultFile)
       : ''
-  const statusBadgeLabel =
+  const isReadOnlyCloudProject =
     project.source === 'remote' && !project.readWriteAccess
-      ? 'Read-only'
-      : showCloudSyncUi && showSourceStatusBadges
-        ? homeProjectStatusBadgeLabels[project.status]
-        : undefined
 
-  const badges = (statusBadgeLabel ||
+  const badges = (isReadOnlyCloudProject ||
     hasCloudConflict ||
     hasCloudSyncFailure ||
     aquariumStatusBadge ||
     hasDuplicateRealizations ||
     hasDuplicateProjectId) && (
     <>
-      {statusBadgeLabel && (
+      {isReadOnlyCloudProject && (
         <span
-          className="rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
+          className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
           data-testid="project-status-badge"
         >
-          {statusBadgeLabel}
+          Read-only
+          <Tooltip contentClassName="max-w-xs">
+            You have view access to this project. Create an editable copy in
+            another library.
+          </Tooltip>
         </span>
       )}
       {hasCloudConflict && (
