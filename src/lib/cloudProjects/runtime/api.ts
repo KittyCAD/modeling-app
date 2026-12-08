@@ -249,6 +249,39 @@ export async function deleteRemoteProject(
   )
 }
 
+export function updateRemoteProjectLibrary(
+  config: CloudApiConfig,
+  projectId: string,
+  libraryId: string | undefined,
+  expectedRevision: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_library({
+      client,
+      id: projectId,
+      body: { library_id: libraryId, expected_revision: expectedRevision },
+    })
+  )
+}
+
+export function transferRemoteProjectToOrganization(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_organization({ client, id: projectId })
+  )
+}
+
+export function transferRemoteProjectToPersonal(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<void> {
+  return cloudCall(config, (client) =>
+    projects.delete_project_organization({ client, id: projectId })
+  )
+}
+
 export async function downloadRemoteProjectArchive(
   config: CloudApiConfig,
   projectId: string,
