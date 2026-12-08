@@ -150,7 +150,6 @@ export interface HomeProjectActionsService {
     targetLibraryId: string,
     options?: {
       title?: string
-      successMessage?: string
     }
   ) => Promise<HomeProjectOpenResult | undefined>
   deleteDuplicateRealizations: (

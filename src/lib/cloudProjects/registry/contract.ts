@@ -6,9 +6,7 @@ export type { CloudStorageService } from '@src/lib/cloudProjects/service'
 export const cloudProjectsContract = contract({
   cloudStorageService: service<CloudStorageService>('cloud-projects.storage'),
   shareProjectMoveService: service<{
-    getMoveAction: (
-      projectPath: string
-    ) => { copy: boolean; open: () => void } | undefined
+    getMoveAction: (projectId: string) => (() => void) | undefined
   }>('cloud-projects.share-move'),
 })
 export const { cloudStorageService, shareProjectMoveService } =
