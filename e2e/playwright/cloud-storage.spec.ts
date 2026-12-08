@@ -104,7 +104,7 @@ test(
 
 test(
   'imports a dropped ZIP into the cloud library shown on Home',
-  { tag: '@web' },
+  { tag: ['@web', '@browsers'] },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)

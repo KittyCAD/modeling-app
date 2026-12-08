@@ -91,6 +91,12 @@ describe('CommandBarPathInput', () => {
 
     fireEvent.submit(screen.getByRole('textbox'))
     expect(onSubmit).toHaveBeenCalledWith('/tmp/part.kcl')
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '/tmp/typed.kcl' },
+    })
+    fireEvent.submit(screen.getByRole('textbox'))
+    expect(onSubmit).toHaveBeenLastCalledWith('/tmp/typed.kcl')
   })
 
   it('uses the browser folder picker and accepts dropped ZIPs on desktop', async () => {

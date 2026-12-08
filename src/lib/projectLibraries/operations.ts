@@ -9,7 +9,6 @@ import {
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
-import { webSafePathSplit } from '@src/lib/pathUtils'
 import type { Project } from '@src/lib/project'
 import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
 import {
@@ -146,19 +145,7 @@ async function createProjectFromFilesInLocalDirectory({
           temporaryProjectPath,
           file.requestedFileName
         )
-        const invalidWindowsPath =
-          fsZds.sep === '\\' &&
-          webSafePathSplit(file.requestedFileName.replaceAll('\\', '/')).some(
-            (part) =>
-              /[<>:"|?*]|[. ]$/.test(part) ||
-              /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(
-                part
-              )
-          )
-        if (
-          invalidWindowsPath ||
-          !getRelativePathIfContained(temporaryProjectPath, targetPath)
-        ) {
+        if (!getRelativePathIfContained(temporaryProjectPath, targetPath)) {
           return Promise.reject(
             new Error(
               `The shared project contained an invalid file path: "${file.requestedFileName}".`
@@ -167,7 +154,7 @@ async function createProjectFromFilesInLocalDirectory({
         }
 
         await ensureDirectory(fileOperations, fsZds.dirname(targetPath))
-        await fileOperations.createFile(targetPath, file.requestedData)
+        await fileOperations.writeFile(targetPath, file.requestedData)
       }
 
       const sourceProjectToml = initialProject.files.find(
@@ -188,7 +175,7 @@ async function createProjectFromFilesInLocalDirectory({
       if (isErr(projectToml)) {
         return Promise.reject(projectToml)
       }
-      await fileOperations.createFile(
+      await fileOperations.writeFile(
         fsZds.join(temporaryProjectPath, PROJECT_SETTINGS_FILE_NAME),
         new TextEncoder().encode(projectToml)
       )
