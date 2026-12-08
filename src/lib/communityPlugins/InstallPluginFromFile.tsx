@@ -17,12 +17,26 @@ type ImportState =
   | { kind: 'idle' }
   | { kind: 'reading' }
   | { kind: 'error'; message: string }
-  | { kind: 'review'; filename: string; source: PluginSource }
+  | {
+      kind: 'review'
+      filename: string
+      source: PluginSource
+      project?: PluginProjectFiles
+    }
+
+/** Saved files in one project opening, read only after the user selects a file. */
+export interface PluginProjectFiles {
+  paths: readonly string[]
+  read: (path: string) => Promise<string>
+  isCurrent: () => boolean
+}
 
 export function InstallPluginFromFile({
   manager,
+  project,
 }: {
   manager: PluginInstallations
+  project?: PluginProjectFiles
 }) {
   useSignals()
   const picker = useRef<HTMLInputElement>(null)
@@ -35,26 +49,38 @@ export function InstallPluginFromFile({
       message: isErr(cause) ? cause.message : String(cause),
     })
 
-  async function inspect(file: File) {
-    if (!matchesPluginSource({ src: file.name })) {
+  async function inspect(
+    filename: string,
+    read: () => Promise<string>,
+    origin?: PluginProjectFiles
+  ) {
+    if (!matchesPluginSource({ src: filename })) {
       showError('Choose a .zds.ts or .zds.js file.')
-      return
-    }
-    if (file.size > 128_000) {
-      showError('Plugin file exceeds 128 KB.')
       return
     }
     setState({ kind: 'reading' })
     try {
-      const source = await compilePlugin(await file.text())
+      const contents = await read()
+      if (origin && !origin.isCurrent()) {
+        setState({ kind: 'idle' })
+        return
+      }
+      const source = await compilePlugin(contents)
+      if (origin && !origin.isCurrent()) {
+        setState({ kind: 'idle' })
+        return
+      }
       if (isErr(source)) showError(source)
-      else setState({ kind: 'review', filename: file.name, source })
+      else setState({ kind: 'review', filename, source, project: origin })
     } catch (cause) {
-      showError(cause)
+      if (origin && !origin.isCurrent()) setState({ kind: 'idle' })
+      else showError(cause)
     }
   }
 
-  async function install(source: PluginSource) {
+  async function install(review: Extract<ImportState, { kind: 'review' }>) {
+    if (review.project && (!project || !review.project.isCurrent())) return
+    const { source } = review
     setInstalling(true)
     try {
       const error = await manager.install(
@@ -72,7 +98,11 @@ export function InstallPluginFromFile({
     }
   }
 
-  const manifest = state.kind === 'review' ? state.source.manifest : undefined
+  const manifest =
+    state.kind === 'review' &&
+    (!state.project || (project && state.project.isCurrent()))
+      ? state.source.manifest
+      : undefined
   const unsupported = manifest?.permissions.some(
     (permission) => !isPluginPermission(permission)
   )
@@ -90,7 +120,9 @@ export function InstallPluginFromFile({
         onChange={(event) => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (file) void inspect(file)
+          if (!file) return
+          if (file.size > 128_000) showError('Plugin file exceeds 128 KB.')
+          else void inspect(file.name, () => file.text())
         }}
       />
       <button
@@ -101,6 +133,34 @@ export function InstallPluginFromFile({
       >
         Install from file…
       </button>
+      {project && (
+        <section
+          aria-label="Plugin files in this project"
+          className="w-full text-sm"
+        >
+          <h3 className="font-medium">Plugin files in this project</h3>
+          {project.paths.length ? (
+            <ul className="mt-2 flex flex-col gap-2">
+              {project.paths.map((path) => (
+                <li key={path}>
+                  <button
+                    type="button"
+                    className={`${pluginButton} max-w-full break-all text-left`}
+                    disabled={disabled || state.kind === 'reading'}
+                    onClick={() =>
+                      void inspect(path, () => project.read(path), project)
+                    }
+                  >
+                    Review {path}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-2">No .zds.ts or .zds.js files found.</p>
+          )}
+        </section>
+      )}
       {state.kind === 'reading' && <p role="status">Reading plugin…</p>}
       {state.kind === 'error' && <p role="alert">{state.message}</p>}
       {state.kind === 'review' && manifest && (
@@ -145,7 +205,7 @@ export function InstallPluginFromFile({
               type="button"
               className={pluginPrimaryButton}
               disabled={disabled || unsupported}
-              onClick={() => void install(state.source)}
+              onClick={() => void install(state)}
             >
               {manifest.permissions.length
                 ? 'Approve and install snapshot'

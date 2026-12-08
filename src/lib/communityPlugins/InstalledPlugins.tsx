@@ -9,23 +9,34 @@ import { communityPluginsService } from '@src/lib/communityPlugins/registry/cont
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
 import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
 import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
-import { InstallPluginFromFile } from '@src/lib/communityPlugins/InstallPluginFromFile'
+import {
+  InstallPluginFromFile,
+  type PluginProjectFiles,
+} from '@src/lib/communityPlugins/InstallPluginFromFile'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
-export function InstalledPluginsSection({ registry }: { registry: Registry }) {
+export function InstalledPluginsSection({
+  registry,
+  project,
+}: {
+  registry: Registry
+  project?: PluginProjectFiles
+}) {
   useSignals()
   const resolution = registry.observe(communityPluginsService).value
   return resolution.kind === 'ready' ? (
-    <InstalledPlugins manager={resolution.value} />
+    <InstalledPlugins manager={resolution.value} project={project} />
   ) : null
 }
 
 /** Settings remain available when an installed source is closed, missing, or invalid. */
 export function InstalledPlugins({
   manager,
+  project,
 }: {
   manager: PluginInstallations
+  project?: PluginProjectFiles
 }) {
   useSignals()
   const busy = manager.busy.value
@@ -60,7 +71,7 @@ export function InstalledPlugins({
           Reload installed plugins
         </button>
       </div>
-      <InstallPluginFromFile manager={manager} />
+      <InstallPluginFromFile manager={manager} project={project} />
       {busy && (
         <p role="status" className="text-xs text-2">
           Updating installed plugins...

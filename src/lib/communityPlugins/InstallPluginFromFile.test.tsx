@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { Registry } from 'plankton'
@@ -27,6 +28,74 @@ let registry: Registry | undefined
 afterEach(async () => {
   cleanup()
   await registry?.dispose()
+})
+
+it('reads a project file only for review and saves the reviewed contents after approval', async () => {
+  const fixture = pluginStorageFixture()
+  const host = new Registry()
+  registry = host
+  await host.configure([createCommunityPluginsExtension(fixture.storage)])
+  const manager = host.required(communityPluginsService)
+  await manager.settled()
+
+  const pending = Promise.withResolvers<string>()
+  let firstProjectIsCurrent = true
+  const readFirst = vi.fn(() => pending.promise)
+  const { rerender } = render(
+    <PluginsList
+      registry={host}
+      plugins={[]}
+      project={{
+        paths: ['tools/first.zds.js'],
+        read: readFirst,
+        isCurrent: () => firstProjectIsCurrent,
+      }}
+    />
+  )
+  expect(readFirst).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Review tools/first.zds.js' })
+  )
+  expect(readFirst).toHaveBeenCalledWith('tools/first.zds.js')
+  firstProjectIsCurrent = false
+
+  const reviewed = helloPlugin('Reviewed contents')
+  let savedFile = reviewed
+  const readSecond = vi.fn(async () => savedFile)
+  rerender(
+    <PluginsList
+      registry={host}
+      plugins={[]}
+      project={{
+        paths: ['tools/hello.zds.ts'],
+        read: readSecond,
+        isCurrent: () => true,
+      }}
+    />
+  )
+  pending.resolve(helloPlugin('Previous project'))
+  const reviewButton = screen.getByRole('button', {
+    name: 'Review tools/hello.zds.ts',
+  })
+  await waitFor(() => expect(reviewButton).toBeEnabled())
+  expect(
+    screen.queryByRole('region', { name: 'Review plugin installation' })
+  ).toBeNull()
+  expect(readSecond).not.toHaveBeenCalled()
+
+  fireEvent.click(reviewButton)
+  expect(await screen.findByText('Show notifications in ZDS')).toBeVisible()
+  expect(fixture.contents).toBeUndefined()
+  savedFile = helloPlugin('Saved after review')
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Approve and install snapshot' })
+  )
+  await screen.findByRole('article', { name: 'Hello' })
+  await manager.settled()
+  expect(manager.entries.value[0].installation.source).toEqual({
+    kind: 'snapshot',
+    contents: reviewed,
+  })
 })
 
 function chooseFile(source: string) {

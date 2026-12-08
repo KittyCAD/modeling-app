@@ -5,7 +5,9 @@ buffer-driven reloads require `zds_project_shell_refactor`.
 
 In **Settings > Plugins**, choose **Install from file…** and select a
 `.zds.ts` or `.zds.js` file. Review its name and requested permissions,
-then confirm the snapshot installation. ZDS saves and enables the reviewed
+then confirm the snapshot installation. In the legacy project’s Settings, you
+can also select a saved file under **Plugin files in this project**, including
+files in an open cloud project. ZDS saves and enables the reviewed
 contents. Later edits to the file take effect when you install a new snapshot.
 
 ## Try Plugin Builder

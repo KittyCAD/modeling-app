@@ -3,6 +3,7 @@ import { Toggle } from '@src/components/Toggle/Toggle'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
 import { InstalledPluginsSection } from '@src/lib/communityPlugins/InstalledPlugins'
+import type { PluginProjectFiles } from '@src/lib/communityPlugins/InstallPluginFromFile'
 import { useApp } from '@src/lib/boot'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
@@ -19,6 +20,7 @@ import { forwardRef } from 'react'
 type PluginsListProps = {
   plugins: readonly PluginRecord[]
   registry: Registry
+  project?: PluginProjectFiles
 }
 
 export const PluginsList = forwardRef(
@@ -80,7 +82,10 @@ export const PluginsList = forwardRef(
               </p>
             </div>
           </header>
-          <InstalledPluginsSection registry={props.registry} />
+          <InstalledPluginsSection
+            registry={props.registry}
+            project={props.project}
+          />
           <section
             aria-label="Built-in plugins"
             className="flex flex-col gap-4 border-t b-4 pt-6"
