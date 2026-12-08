@@ -33,12 +33,11 @@ export type DrawnFaces = {
   unbatched: readonly Mesh[]
   /** What draws the faces: the batches and a copy of each unbatched face. */
   objects: readonly Mesh[]
+  /** Copies of materials, which transparent batches draw with. */
+  materialCopies: readonly Material[]
 }
 
 type VertexAttribute = BufferAttribute | InterleavedBufferAttribute
-
-/** Materials that batches have their own copies of, to dispose with them. */
-const copiedMaterials = new WeakSet<Material>()
 
 /** Faces must have up-to-date world matrices, which are merged into the batches. */
 export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
@@ -55,9 +54,16 @@ export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
     facesByMaterial.set(material, indices)
   })
 
-  const batches = Array.from(facesByMaterial, ([material, indices]) =>
-    createBatch(faces, indices, material)
-  )
+  const materialCopies: Material[] = []
+  const batches = Array.from(facesByMaterial, ([material, indices]) => {
+    if (material.transparent) {
+      // Clone the original because transparent batches set material.forceSinglePass,
+      // but that material can be used by unbatched faces.
+      material = material.clone()
+      materialCopies.push(material)
+    }
+    return createBatch(faces, indices, material)
+  })
   // Copies, because the faces stay in the model, which isn't drawn.
   const copies = unbatched.map((face) => {
     const copy = new Mesh(face.geometry, face.material)
@@ -67,19 +73,25 @@ export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
     copy.matrix.copy(face.matrixWorld)
     return copy
   })
-  return { faces, batches, unbatched, objects: [...batches, ...copies] }
+  return {
+    faces,
+    batches,
+    unbatched,
+    objects: [...batches, ...copies],
+    materialCopies,
+  }
 }
 
 /**
- * Frees the batches' geometry, and the materials they have their own copies of.
- * The unbatched copies share their faces'.
+ * Frees the batches' geometry and the material copies. The unbatched copies
+ * share their faces' geometry.
  */
 export function disposeDrawnFaces(drawn: DrawnFaces) {
   for (const batch of drawn.batches) {
     batch.geometry.dispose()
-    if (copiedMaterials.has(batch.material)) {
-      batch.material.dispose()
-    }
+  }
+  for (const material of drawn.materialCopies) {
+    material.dispose()
   }
 }
 
@@ -209,13 +221,7 @@ function createBatch(
     FACE_INDEX_ATTRIBUTE,
     new Uint32BufferAttribute(faceIndices, 1)
   )
-  // Sorting a transparent batch changes how its material draws, and unbatched
-  // faces may share that material, so the batch gets its own copy.
-  const batchMaterial = material.transparent ? material.clone() : material
-  if (batchMaterial !== material) {
-    copiedMaterials.add(batchMaterial)
-  }
-  const batch = new Mesh(geometry, batchMaterial)
+  const batch = new Mesh(geometry, material)
   batch.name = 'face_batch'
   batch.renderOrder = faces[indices[0]].renderOrder
   batch.matrixAutoUpdate = false
