@@ -1874,11 +1874,11 @@ export class LocalRenderer {
 
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      void this.refreshModel(detail.restored).catch(reportRejection)
     }
   }
 
-  private async refreshModel() {
+  private async refreshModel(fitRestored = false) {
     const version = this.executionVersion
     const modelLoad = ++this.modelLoadVersion
 
@@ -1901,7 +1901,7 @@ export class LocalRenderer {
       this.selectionTopology = new SelectionTopology([])
       this.publishMeasurements(sceneGeneration, undefined, null, restored)
       this.rebuildSelectionTargets()
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      await this.settleModelLoad(sceneGeneration, isCurrent, fitRestored)
       return
     }
     this.rebuildSelectionTargets()
@@ -1976,7 +1976,7 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.publishMeasurements(sceneGeneration, gltf, bytes, restored)
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      await this.settleModelLoad(sceneGeneration, isCurrent, fitRestored)
       if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
@@ -2039,11 +2039,12 @@ export class LocalRenderer {
 
   private async settleModelLoad(
     sceneGeneration: number | null,
-    isCurrent: () => boolean
+    isCurrent: () => boolean,
+    fitRestored: boolean
   ) {
     let framed = true
     try {
-      await this.resetCameraIfPending()
+      await this.resetCameraIfPending(fitRestored)
     } catch (error) {
       reportRejection(error)
       framed = false
@@ -2066,12 +2067,15 @@ export class LocalRenderer {
   }
 
   /** Apply queued resets and consult the host only on this renderer's first successful scene load. */
-  private resetCameraIfPending() {
+  private resetCameraIfPending(fitRestored: boolean) {
     const framing = this.cameraFraming
     const frameInitialModel =
       framing.phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
+    if (fitRestored) {
+      return this.host.sceneInfra.camControls.zoomToFit({ padding: 0.1 })
+    }
     if (framing.reset === 'requested' || frameInitialModel) {
       return this.resetCamera()
     }

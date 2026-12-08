@@ -859,10 +859,7 @@ export class KclManager extends File {
     })
   }
 
-  async restoreCachedFileScene(
-    assertCurrent: () => void,
-    frame: () => Promise<void>
-  ) {
+  async restoreCachedFileScene(assertCurrent: () => void) {
     if (
       this.viewHost ||
       !this.engineCommandManager.geometryOnly ||
@@ -890,17 +887,6 @@ export class KclManager extends File {
     // Use the normal idle transition before publishing cached entity IDs.
     this.engineCommandManager.disconnectLocalSceneIfIdle()
     if (!this.engineCommandManager.localSceneDisconnected.peek()) return false
-
-    await frame()
-    assertCurrent()
-    if (
-      this.path !== path ||
-      this.code !== code ||
-      this.executionGeneration !== generation ||
-      this.isExecuting ||
-      !this.engineCommandManager.localSceneDisconnected.peek()
-    )
-      return false
 
     this.restoredViewport = entry.viewport
     this.ast = entry.ast

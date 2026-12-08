@@ -305,10 +305,7 @@ export class ZDSProject {
       }
       if (
         options.deferModeling &&
-        (await newEditor.restoreCachedFileScene(
-          assertModelingCurrent,
-          frameScene
-        ))
+        (await newEditor.restoreCachedFileScene(assertModelingCurrent))
       )
         return
       if (engine.localSceneDisconnected.peek() && !navigator.onLine) {

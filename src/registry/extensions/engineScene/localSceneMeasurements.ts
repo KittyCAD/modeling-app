@@ -406,12 +406,13 @@ export function publishLocalSceneMeasurements(
             : new Error('Physical properties are unavailable.')
       }
     }
-    if (current())
+    if (current()) {
       state.value = {
         ...state.peek()!,
         status: failure ? 'failed' : 'ready',
       }
-    if (!failure) onReady?.(bodyProperties)
+      if (!failure) onReady?.(bodyProperties)
+    }
     return bodyProperties
   })
   state.value = {
