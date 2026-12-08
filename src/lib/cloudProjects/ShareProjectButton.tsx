@@ -5,10 +5,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
-import {
-  cloudStorageService,
-  shareProjectMoveService,
-} from '@src/lib/cloudProjects/registry/contract'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { CloudStorageService } from '@src/lib/cloudProjects/service'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -31,7 +28,12 @@ type ProjectSharing = {
   cloud: CloudStorageService
 }
 
-export function ShareProjectButton({ app }: AppHeaderItemProps) {
+type GetMoveAction = (projectId: string) => (() => void) | undefined
+
+export function ShareProjectButton({
+  app,
+  getMoveAction,
+}: AppHeaderItemProps & { getMoveAction: GetMoveAction }) {
   useSignals()
   const { registry } = app
   const pathname = registry.optional(routerService)?.location.value.pathname
@@ -99,6 +101,7 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
             <ShareProjectDialog
               sharing={sharing}
               registry={registry}
+              getMoveAction={getMoveAction}
               onClose={() => popover.close()}
             />
           )}
@@ -111,10 +114,12 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
 function ShareProjectDialog({
   sharing,
   registry,
+  getMoveAction,
   onClose,
 }: {
   sharing?: ProjectSharing
   registry: Registry
+  getMoveAction: GetMoveAction
   onClose: () => void
 }) {
   useSignals()
@@ -129,9 +134,7 @@ function ShareProjectDialog({
   } | null>()
   const access = details?.access
   const moveProject =
-    projectId && access?.can_edit
-      ? registry.optional(shareProjectMoveService)?.getMoveAction(projectId)
-      : undefined
+    projectId && access?.can_edit ? getMoveAction(projectId) : undefined
   const organization =
     registry.optional(authService)?.organization.current.value
   const organizationName =

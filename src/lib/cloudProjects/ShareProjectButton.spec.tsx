@@ -1,9 +1,8 @@
 import { signal } from '@preact/signals-core'
-import { ShareProjectButton } from '@src/components/ShareProjectButton'
 import type { App } from '@src/lib/app'
+import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
 import {
   cloudStorageService,
-  shareProjectMoveService,
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
 import {
@@ -73,10 +72,15 @@ it.each([
           },
         }),
       } as unknown as CloudStorageService),
-      provide(shareProjectMoveService, { getMoveAction }),
     ])
     const app = { registry, projectSignal: signal(undefined) } as unknown as App
-    const view = render(<ShareProjectButton app={app} className="" />)
+    const view = render(
+      <ShareProjectButton
+        app={app}
+        className=""
+        getMoveAction={getMoveAction}
+      />
+    )
 
     const share = screen.getByRole('button', { name: 'Share' })
     fireEvent.click(share)

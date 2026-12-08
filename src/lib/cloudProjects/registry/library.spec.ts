@@ -19,7 +19,6 @@ import {
 } from '@src/registry/contracts/auth'
 import {
   cloudStorageService,
-  shareProjectMoveService,
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
@@ -610,10 +609,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       .find(({ name }) => name === MOVE_PROJECT_COMMAND)!
   const selection = { project: 'personal-model' }
   expect(entries[0].changeLibrary).toBeUndefined()
-  const shareMove = registry.required(shareProjectMoveService)
-  const moveFromShare = shareMove.getMoveAction(selection.project)
-  expect(moveFromShare).toBe(entries[1].changeLibrary)
-  moveFromShare?.()
+  entries[1].changeLibrary?.()
   expect(send).toHaveBeenLastCalledWith({
     type: 'Find and select command',
     data: {
@@ -678,7 +674,6 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   transferProjectToOrganization.mockClear()
   await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
-  expect(shareMove.getMoveAction(selection.project)).toBeDefined()
   expect(destinationIds()).toEqual([
     PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     'dataset',

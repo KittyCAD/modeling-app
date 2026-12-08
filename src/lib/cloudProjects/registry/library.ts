@@ -8,6 +8,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
+import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -42,10 +43,7 @@ import {
 } from '@src/lib/cloudProjects/projectLibraryChange'
 import { selectCommand } from '@src/lib/commandUtils'
 import { newKclFile } from '@src/lang/project'
-import {
-  observations as cloudProjectsObservations,
-  shareProjectMoveService,
-} from '@src/lib/cloudProjects/registry/contract'
+import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
 import {
   CloudApiError,
   listRemoteProjectLibraries,
@@ -72,6 +70,10 @@ import {
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
+import {
+  appHeaderItemsFacet,
+  type AppHeaderItemProps,
+} from '@src/registry/contracts/appHeader'
 import { observations as authObservations } from '@src/registry/contracts/auth'
 import {
   commandsFacet,
@@ -96,7 +98,6 @@ import { observeService } from '@src/registry/inputs'
 import {
   factory as defineFactory,
   contribute,
-  provide,
   type InputOf,
   type Factory,
 } from 'plankton'
@@ -303,6 +304,15 @@ export default defineFactory({
         })
       )
     })
+    const getMoveAction = (projectId: string) => {
+      if (isOffline() || !commandsInputs.commandSystemService.current.value)
+        return
+      return entries.value.find(
+        ({ remoteProjectId }) => remoteProjectId === projectId
+      )?.changeLibrary
+    }
+    const ShareHeaderItem = (props: AppHeaderItemProps) =>
+      createElement(ShareProjectButton, { ...props, getMoveAction })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)
       const project = await getProjectInfo(operations(), path, await wasm(), {
@@ -741,18 +751,11 @@ export default defineFactory({
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
-        provide(shareProjectMoveService, {
-          getMoveAction: (projectId) => {
-            if (
-              isOffline() ||
-              !commandsInputs.commandSystemService.current.value
-            )
-              return
-            return entries.value.find(
-              ({ remoteProjectId }) => remoteProjectId === projectId
-            )?.changeLibrary
-          },
-        }),
+        contribute(appHeaderItemsFacet, () => ({
+          id: 'project.share',
+          order: 110,
+          Component: ShareHeaderItem,
+        })),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {
