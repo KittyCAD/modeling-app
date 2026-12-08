@@ -171,13 +171,11 @@ function renderProjectCard({
   project = cloudProject,
   projectActions = createProjectActions(),
   projectStatus,
-  showCloudSyncUi,
 }: {
   density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
-  showCloudSyncUi?: boolean
 } = {}) {
   render(
     <BrowserRouter>
@@ -188,7 +186,6 @@ function renderProjectCard({
         projectActions={projectActions}
         fileOperations={fileOperations}
         projectStatus={projectStatus}
-        showCloudSyncUi={showCloudSyncUi}
       />
     </BrowserRouter>
   )
@@ -445,7 +442,6 @@ describe('ProjectCard', () => {
         projectActions,
         fileOperations,
         projectStatuses: new Map<string, ProjectStatus>(),
-        showCloudSyncUi: true,
         onDuplicateToLibrary: vi.fn(),
       }
       const { unmount } = render(
@@ -743,7 +739,6 @@ describe('ProjectCard', () => {
     const projectActions = createProjectActions()
     renderProjectCard({
       projectActions,
-      showCloudSyncUi: false,
       project: {
         ...cloudProject,
         status: 'local',
@@ -819,15 +814,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows Aquarium status independently of cloud sync UI', () => {
-    renderProjectCard({
-      projectStatus: { publicationStatus: 'published' },
-      showCloudSyncUi: false,
-    })
-
-    expect(screen.getByTestId('published-badge')).toHaveTextContent('Published')
-  })
-
   test('stacks Aquarium and conflict badges on a compact card', () => {
     renderProjectCard({
       density: 'compact',
@@ -845,23 +831,6 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('pending-review-badge')).toBeInTheDocument()
     expect(screen.getByTestId('cloud-conflict-badge')).toBeInTheDocument()
-  })
-
-  test('hides cloud sync project chips when cloud sync UI is disabled', () => {
-    renderProjectCard({
-      showCloudSyncUi: false,
-      project: {
-        ...cloudProject,
-        status: 'conflicted',
-        conflict: {
-          conflictProjectPath: '/projects/old-cloud-title conflict',
-          createdAt: new Date(now).toISOString(),
-          remoteRevision: 'revision-123',
-        },
-      },
-    })
-
-    expect(screen.queryByTestId('cloud-conflict-badge')).not.toBeInTheDocument()
   })
 
   test('shows project actions in the card context menu', () => {

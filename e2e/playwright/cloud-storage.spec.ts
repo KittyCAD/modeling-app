@@ -69,6 +69,9 @@ test(
     await expect(
       page.getByTestId('project-status-badge').filter({ hasText: 'Read-only' })
     ).toBeVisible()
+    await expect(page.getByTestId('project-link')).toHaveAccessibleDescription(
+      'You have view access to this project. Create an editable copy in another library.'
+    )
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
