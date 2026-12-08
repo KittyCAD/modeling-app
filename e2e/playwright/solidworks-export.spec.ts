@@ -1,5 +1,6 @@
 import fsp from 'fs/promises'
 
+import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { encode } from '@msgpack/msgpack'
 import type { Page } from '@playwright/test'
@@ -157,6 +158,9 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
             })
           )
         )
+        // Install WebSocket routing in the document before the SPA opens the project.
+        await page.reload()
+        await waitForAppLoad(page)
         await homePage.createAndGoToProject('solidworks-denied')
         await scene.waitForSketchButtonEnabled()
         await toolbar.openPane(DefaultLayoutPaneID.Code)

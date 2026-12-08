@@ -1,6 +1,7 @@
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
+import { BackgroundExportStatus } from '@src/components/StatusBar/BackgroundExportStatus'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
@@ -37,6 +38,7 @@ export function StatusBar({
         ))}
       </menu>
       <menu id="statusbar-locals" className="flex items-stretch">
+        <BackgroundExportStatus />
         {localItems.map((item, index, arr) => (
           <Fragment key={item.id}>
             <StatusBarItem

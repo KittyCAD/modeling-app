@@ -60,6 +60,10 @@ export const machineBehaviorExtension = factory({
             keymapTree: keymapInput.keymap.required().keymap,
             keymapScopes: keymapInput.scopes,
             fileOperations: filesInput.fileOperationsService.required(),
+            getExportToken: () =>
+              authInput.authService.current.peek()?.token.peek(),
+            captureExportSources:
+              projectInput.projectSourcesService.current.peek()?.capture,
             userFeatures: featuresInput.userFeaturesService.required(),
             canExportSolidWorks: () => {
               const auth = authInput.authService.current.value

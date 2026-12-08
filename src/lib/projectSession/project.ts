@@ -20,6 +20,7 @@ import type {
   LegacyProjectMetadata,
 } from '@src/lib/project'
 import { File } from '@src/lib/projectSession/file'
+import type { ProjectSourcesService } from '@src/lib/projectSession/next/contract'
 import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
 import type RustContext from '@src/lib/rustContext'
@@ -46,6 +47,8 @@ export interface ProjectSystemDeps {
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
   modelingReady?: () => Promise<void>
+  getExportToken?: () => string | undefined
+  captureExportSources?: ProjectSourcesService['capture']
   projectSession?: Pick<
     ProjectSessionService,
     'editorChanged' | 'writeThumbnail' | 'storageFor'
@@ -190,6 +193,7 @@ export class ZDSProject {
       fileOperations: this.app.fileOperations,
       textFileIO: this.textFileIO,
       modelingReady: () => this.modelingPreparation,
+      getExportToken: () => this.app.auth.token.peek(),
       projectSession: this.app.projectSession,
       wasmInstancePromise: this.app.wasmPromise,
       commandBar: this.app.commands.actor,
