@@ -48,7 +48,6 @@ import {
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { isOffline } from '@src/lib/networkStatus'
 import { PATHS } from '@src/lib/paths'
 import {
@@ -72,8 +71,6 @@ import {
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
-  canImportProjectToLibrary,
-  getProjectLibraryCreateProjectOperation,
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
   type ProjectLibraryHomeMenuProps,
@@ -479,16 +476,13 @@ export default defineFactory({
         : library.id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
           ? 'Personal Cloud is built in and cannot be deleted.'
           : 'Refresh Cloud Libraries on Home to get the latest library details.'
-      const selectLibraryCommand = (
-        name: string,
-        argDefaultValues: Record<string, string> | undefined
-      ) => {
+      const selectLibraryCommand = (name: string) => {
         const commands = commandsInputs.commandSystemService.current.value
-        if (commands && argDefaultValues)
+        if (commands && remote)
           selectCommand(commands, {
             groupId: 'projects',
             name,
-            argDefaultValues,
+            argDefaultValues: { library: remote.id },
           })
       }
       const canEdit =
@@ -497,13 +491,7 @@ export default defineFactory({
         label: string,
         icon: CustomIconName,
         command: string,
-        {
-          disabledReason,
-          argDefaultValues = remote && { library: remote.id },
-        }: {
-          disabledReason?: string
-          argDefaultValues?: Record<string, string>
-        } = {}
+        disabledReason?: string
       ) => {
         const disabled = disabledReason !== undefined
         const item = createElement(
@@ -518,7 +506,7 @@ export default defineFactory({
               disabled,
               onClick: disabled
                 ? undefined
-                : () => selectLibraryCommand(command, argDefaultValues),
+                : () => selectLibraryCommand(command),
             },
             createElement(CustomIcon, {
               name: icon,
@@ -544,22 +532,6 @@ export default defineFactory({
       return createElement(
         HeaderMenu,
         { buttonLabel: `Actions for ${library.title}` },
-        canImportProjectToLibrary(
-          library,
-          getProjectLibraryCreateProjectOperation(
-            _projectLibraryTypesContribution,
-            library
-          ),
-          offline
-        ) &&
-          menuItem(
-            IMPORT_PROJECT_COMMAND.name,
-            'importFolder',
-            IMPORT_PROJECT_COMMAND.name,
-            {
-              argDefaultValues: { libraryId: library.id },
-            }
-          ),
         canEdit &&
           menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
         canEdit &&
@@ -568,9 +540,12 @@ export default defineFactory({
             'text',
             SET_LIBRARY_DESCRIPTION_COMMAND
           ),
-        menuItem('Delete library', 'trash', DELETE_CLOUD_LIBRARY_COMMAND, {
-          disabledReason: deleteDisabledReason,
-        })
+        menuItem(
+          'Delete library',
+          'trash',
+          DELETE_CLOUD_LIBRARY_COMMAND,
+          deleteDisabledReason
+        )
       )
     }
     return {

@@ -216,17 +216,6 @@ it.each(['success', 'failure'] as const)(
       view.rerender(createElement(Menu, { library, key: library.id }))
     }
     openMenu()
-    send.mockImplementationOnce(() => undefined)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Import project' }))
-    expect(send).toHaveBeenLastCalledWith({
-      type: 'Find and select command',
-      data: {
-        groupId: 'projects',
-        name: 'Import project',
-        argDefaultValues: { libraryId: library.id },
-      },
-    })
-    openMenu()
     await expectDisabledDelete('Wait for cloud projects to finish loading.')
     await act(async () => {
       if (initialListing === 'success') listing.resolve([])
