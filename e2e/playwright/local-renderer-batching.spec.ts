@@ -55,8 +55,8 @@ ${square('glassProfile', 60, 30, 10)}glass = region(segments = [glassProfile.bot
 `
 
 // This test ensures batching works.
-// If the engine's glTF exporter switches to a different structure (non-interleaved, 
-// indexed buffers, etc) batching can break. Rendering would still work, but only face 
+// If the engine's glTF exporter switches to a different structure (non-interleaved,
+// indexed buffers, etc) batching can break. Rendering would still work, but only face
 // by face so nothing would fail except it would be slower.
 test(
   'batches every face the engine exports',
