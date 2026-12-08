@@ -17,7 +17,7 @@ import {
   PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
-import { computed, signal } from '@preact/signals-core'
+import { batch, computed, signal } from '@preact/signals-core'
 import { v4 } from 'uuid'
 import * as api from '@src/lib/cloudProjects/runtime/api'
 import {
@@ -85,7 +85,31 @@ export function createCloudProjectRuntime(
       ? projectIndex.value.items
       : []
   )
-  let listGeneration = 0
+  const projectListProgress = signal<typeof projectIndex.value>()
+  // Keep the complete inventory available for checks such as library deletion.
+  const projectsForDisplay = computed(() => {
+    const listed = projects.value
+    const progress = projectListProgress.value
+    if (!progress || progress.owner !== config().accountId) return listed
+    const listedIds = new Set(listed.map(({ id }) => id))
+    return [...listed, ...progress.items.filter(({ id }) => !listedIds.has(id))]
+  })
+  let activeListing:
+    | {
+        owner: string | undefined
+        pages: Map<string, RemoteProjectSummary>
+        changes: Map<string, RemoteProjectSummary | null>
+      }
+    | undefined
+  const recordListingChange = (
+    owner: string | undefined,
+    id: string,
+    project: RemoteProjectSummary | null
+  ) => {
+    if (!activeListing || activeListing.owner !== owner) return
+    activeListing.changes.set(id, project)
+    if (project === null) activeListing.pages.delete(id)
+  }
   const projectListRequests = signal<
     ReadonlyMap<AbortController, string | undefined>
   >(new Map())
@@ -260,18 +284,19 @@ export function createCloudProjectRuntime(
     archive: readonly ProjectArchiveFile[]
   ) => {
     const project = opened.get(id)
+    const owner = config().accountId
     opened.set(id, {
       remote,
-      owner: config().accountId,
+      owner,
       acknowledgedPaths: new Set(archive.map((f) => f.relativePath)),
       queue: project?.queue ?? Promise.resolve(),
       generation: project?.generation ?? 0,
       needsReconciliation: false,
       observedRevision: remote.revision,
     })
-    listGeneration += 1
+    recordListingChange(owner, id, remote)
     projectIndex.value = {
-      owner: config().accountId,
+      owner,
       items: [...projects.peek().filter((item) => item.id !== id), remote],
     }
     state(id, { state: 'saved' })
@@ -904,11 +929,20 @@ export function createCloudProjectRuntime(
     const remainingSaves = new Map(saves.peek())
     remainingSaves.delete(id)
     saves.value = remainingSaves
-    listGeneration += 1
-    projectIndex.value = {
-      owner: requestConfig.accountId,
-      items: projects.peek().filter((project) => project.id !== id),
-    }
+    recordListingChange(requestConfig.accountId, id, null)
+    batch(() => {
+      projectIndex.value = {
+        owner: requestConfig.accountId,
+        items: projects.peek().filter((project) => project.id !== id),
+      }
+      const progress = projectListProgress.peek()
+      if (progress && progress.owner === requestConfig.accountId) {
+        projectListProgress.value = {
+          ...progress,
+          items: progress.items.filter((project) => project.id !== id),
+        }
+      }
+    })
     notify([{ path: pathFor(id), eventType: 'unlinkDir' }])
   }
   const createProject = async (
@@ -941,6 +975,7 @@ export function createCloudProjectRuntime(
     ...fs,
     root,
     projects,
+    projectsForDisplay,
     projectsLoading: computed(() => {
       const account = config().accountId
       return [...projectListRequests.value.values()].some(
@@ -948,27 +983,61 @@ export function createCloudProjectRuntime(
       )
     }),
     listProjects: async () => {
-      const generation = ++listGeneration
       const requestConfig = config()
+      const owner = requestConfig.accountId
       const controller = new AbortController()
       const requests = new Map(projectListRequests.peek())
-      for (const [request, owner] of requests)
-        if (owner !== requestConfig.accountId) request.abort()
-      requests.set(controller, requestConfig.accountId)
+      for (const [request, requestOwner] of requests)
+        if (requestOwner !== owner) request.abort()
+      const previous = projectListProgress.peek()
+      const listing = {
+        owner,
+        pages: new Map(
+          previous && previous.owner === owner
+            ? previous.items.map((project) => [project.id, project])
+            : []
+        ),
+        changes: new Map<string, RemoteProjectSummary | null>(),
+      }
+      activeListing = listing
+      requests.set(controller, owner)
       projectListRequests.value = requests
+      const isCurrent = () =>
+        activeListing === listing &&
+        owner === config().accountId &&
+        !controller.signal.aborted
       try {
-        const result = await api.listRemoteProjects(
-          requestConfig,
-          undefined,
-          controller.signal
-        )
-        if (
-          generation === listGeneration &&
-          requestConfig.accountId === config().accountId
-        )
-          projectIndex.value = { owner: requestConfig.accountId, items: result }
+        const result = await api.listRemoteProjects(requestConfig, {
+          signal: controller.signal,
+          onPage: (page) => {
+            if (!isCurrent()) return
+            for (const project of page) {
+              if (listing.changes.get(project.id) !== null)
+                listing.pages.set(project.id, project)
+            }
+            projectListProgress.value = {
+              owner,
+              items: [...listing.pages.values()],
+            }
+          },
+        })
+        if (isCurrent()) {
+          const inventory = new Map(
+            result.map((project) => [project.id, project])
+          )
+          // Opening or changing a ready project can finish before later pages arrive.
+          for (const [id, project] of listing.changes) {
+            if (project === null) inventory.delete(id)
+            else inventory.set(id, project)
+          }
+          batch(() => {
+            projectIndex.value = { owner, items: [...inventory.values()] }
+            projectListProgress.value = undefined
+          })
+        }
         return result
       } finally {
+        if (activeListing === listing) activeListing = undefined
         const requests = new Map(projectListRequests.peek())
         requests.delete(controller)
         projectListRequests.value = requests
