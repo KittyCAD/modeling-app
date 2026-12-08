@@ -55,6 +55,7 @@ const commandAdapter: CommunityContributionAdapter = {
       id: `${namespace}.${value.id}`,
       name: `${namespace}.${value.id}`,
       displayName: `${manifest.name}: ${value.title}`,
+      icon: 'function',
       groupId: namespace,
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
