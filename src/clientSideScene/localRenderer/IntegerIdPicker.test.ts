@@ -2,7 +2,8 @@ import { isArray } from '@src/lib/utils'
 import {
   BufferGeometry,
   Color,
-  Float32BufferAttribute,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   Mesh,
   PerspectiveCamera,
   Scene,
@@ -221,15 +222,22 @@ describe('IntegerIdPicker', () => {
     material.polygonOffset = true
     material.polygonOffsetFactor = 1 / 256
     material.polygonOffsetUnits = 16
+    // Stored as the engine exports faces: positions and normals interleaved.
     const triangle = () => {
+      const buffer = new InterleavedBuffer(
+        new Float32Array([
+          0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1,
+        ]),
+        6
+      )
       const geometry = new BufferGeometry()
       geometry.setAttribute(
         'position',
-        new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+        new InterleavedBufferAttribute(buffer, 3, 0)
       )
       geometry.setAttribute(
         'normal',
-        new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)
+        new InterleavedBufferAttribute(buffer, 3, 3)
       )
       return geometry
     }

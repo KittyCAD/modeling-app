@@ -1,10 +1,9 @@
 import {
   type BufferAttribute,
   BufferGeometry,
-  Float32BufferAttribute,
-  type InterleavedBufferAttribute,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   type Material,
-  Matrix3,
   Matrix4,
   Mesh,
   Uint32BufferAttribute,
@@ -39,7 +38,10 @@ export type DrawnFaces = {
 
 type VertexAttribute = BufferAttribute | InterleavedBufferAttribute
 
-/** Faces must have up-to-date world matrices, which are merged into the batches. */
+/**
+ * Faces must have up-to-date world matrices: only faces already in world space
+ * are batched.
+ */
 export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
   const facesByMaterial = new Map<Material, number[]>()
   const unbatched: Mesh[] = []
@@ -117,24 +119,34 @@ export function freeIndividualFaceResources(drawn: DrawnFaces) {
   }
 }
 
-// A batch has positions and normals and nothing else, so faces without normals
-// or with other attributes are drawn on their own. So are curved transparent
-// faces; see isCurved.
+// A batch copies faces' vertices as the engine exports them: positions and
+// normals, interleaved in one buffer, in world space. Faces stored any other
+// way are drawn on their own. So are curved transparent faces; see isCurved.
 function canBatch(face: Mesh): face is Mesh<BufferGeometry, Material> {
   const { material } = face
   if (isArray(material)) {
     // Never happens in practice currently, this is for TS typing.
     return false
   }
-  const { attributes } = face.geometry
-  if (Object.keys(attributes).length !== 2 || !attributes.normal) {
+  const { geometry } = face
+  const { position, normal } = geometry.attributes
+  if (
+    Object.keys(geometry.attributes).length !== 2 ||
+    !(position instanceof InterleavedBufferAttribute) ||
+    !(normal instanceof InterleavedBufferAttribute) ||
+    position.data !== normal.data ||
+    position.data.stride !== 6 ||
+    position.offset !== 0 ||
+    normal.offset !== 3 ||
+    geometry.index !== null ||
+    !face.matrixWorld.equals(IDENTITY)
+  ) {
     console.warn(
-      '[LocalRenderer] Drawing a face on its own: batches have only positions and normals, but it has',
-      Object.keys(attributes)
+      '[LocalRenderer] Drawing a face on its own: it is not stored as exported, with positions and normals interleaved in world space.'
     )
     return false
   }
-  return !(material.transparent && isCurved(attributes.normal))
+  return !(material.transparent && isCurved(normal))
 }
 
 /**
@@ -161,62 +173,34 @@ function createBatch(
   material: Material
 ) {
   const vertexCount = indices.reduce(
-    (sum, faceIndex) => sum + drawnVertexCount(faces[faceIndex].geometry),
+    (sum, faceIndex) =>
+      sum + faces[faceIndex].geometry.getAttribute('position').count,
     0
   )
-  const positions = new Float32Array(vertexCount * 3)
-  const normals = new Float32Array(vertexCount * 3)
+  // Positions and normals, interleaved like the faces': 6 floats per vertex.
+  const vertices = new Float32Array(vertexCount * 6)
   const faceIndices = new Uint32Array(vertexCount)
-  const vertex = new Vector3()
-  const normalMatrix = new Matrix3()
   const faceStarts = new Uint32Array(indices.length)
   const faceCounts = new Uint32Array(indices.length)
   let offset = 0
   for (const [i, faceIndex] of indices.entries()) {
-    const face = faces[faceIndex]
-    const { geometry } = face
-    const position = geometry.getAttribute('position')
-    const normal = geometry.getAttribute('normal')
-    const index = geometry.index
-    const count = drawnVertexCount(geometry)
+    // Interleaved, so its array holds the face's positions and normals; see
+    // canBatch.
+    const position = faces[faceIndex].geometry.getAttribute('position')
     faceStarts[i] = offset
-    faceCounts[i] = count
-    const transform = face.matrixWorld.equals(IDENTITY)
-      ? null
-      : face.matrixWorld
-    const positionArray = plainArray(position)
-    const normalArray = plainArray(normal)
-    if (!transform && !index && positionArray && normalArray) {
-      // The usual case: the face is in world space, in plain arrays.
-      positions.set(positionArray.subarray(0, count * 3), offset * 3)
-      normals.set(normalArray.subarray(0, count * 3), offset * 3)
-      faceIndices.fill(faceIndex, offset, offset + count)
-      offset += count
-      continue
-    }
-    if (transform) {
-      normalMatrix.getNormalMatrix(transform)
-    }
-    for (let i = 0; i < count; i++) {
-      const source = index ? index.getX(i) : i
-      vertex.fromBufferAttribute(position, source)
-      if (transform) {
-        vertex.applyMatrix4(transform)
-      }
-      vertex.toArray(positions, (offset + i) * 3)
-      vertex.fromBufferAttribute(normal, source)
-      if (transform) {
-        vertex.applyNormalMatrix(normalMatrix)
-      }
-      vertex.toArray(normals, (offset + i) * 3)
-    }
-    faceIndices.fill(faceIndex, offset, offset + count)
-    offset += count
+    faceCounts[i] = position.count
+    vertices.set(position.array, offset * 6)
+    faceIndices.fill(faceIndex, offset, offset + position.count)
+    offset += position.count
   }
 
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  const buffer = new InterleavedBuffer(vertices, 6)
+  geometry.setAttribute(
+    'position',
+    new InterleavedBufferAttribute(buffer, 3, 0)
+  )
+  geometry.setAttribute('normal', new InterleavedBufferAttribute(buffer, 3, 3))
   geometry.setAttribute(
     FACE_INDEX_ATTRIBUTE,
     new Uint32BufferAttribute(faceIndices, 1)
@@ -229,19 +213,6 @@ function createBatch(
     sortFacesBeforeEachDraw(batch, faceStarts, faceCounts)
   }
   return batch
-}
-
-/** Batches aren't indexed, so an indexed face adds a vertex for each index. */
-function drawnVertexCount(geometry: BufferGeometry) {
-  return geometry.index?.count ?? geometry.getAttribute('position').count
-}
-
-/** The attribute's own array, unless it's interleaved or not 32-bit floats. */
-function plainArray(attribute: VertexAttribute) {
-  return 'isBufferAttribute' in attribute &&
-    attribute.array instanceof Float32Array
-    ? attribute.array
-    : null
 }
 
 const IDENTITY = new Matrix4()

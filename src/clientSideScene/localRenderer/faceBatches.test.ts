@@ -1,7 +1,8 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
-  Matrix4,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   Mesh,
   MeshBasicMaterial,
 } from 'three'
@@ -13,19 +14,34 @@ import {
   freeIndividualFaceResources,
 } from '@src/clientSideScene/localRenderer/faceBatches'
 
+// Stored as the engine exports faces: positions and normals interleaved.
 function face(
   material: MeshBasicMaterial,
   positions = [0, 0, 0, 1, 0, 0, 0, 1, 0],
   normals = [0, 0, 1, 0, 0, 1, 0, 0, 1]
 ) {
+  const vertices = Array.from({ length: positions.length / 3 }, (_, i) => [
+    ...positions.slice(i * 3, i * 3 + 3),
+    ...normals.slice(i * 3, i * 3 + 3),
+  ]).flat()
+  const buffer = new InterleavedBuffer(new Float32Array(vertices), 6)
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  geometry.setAttribute(
+    'position',
+    new InterleavedBufferAttribute(buffer, 3, 0)
+  )
+  geometry.setAttribute('normal', new InterleavedBufferAttribute(buffer, 3, 3))
   return new Mesh(geometry, material)
 }
 
 function values(mesh: Mesh, name: string) {
-  return Array.from(mesh.geometry.getAttribute(name).array)
+  const attribute = mesh.geometry.getAttribute(name)
+  return Array.from({ length: attribute.count * attribute.itemSize }, (_, i) =>
+    attribute.getComponent(
+      Math.floor(i / attribute.itemSize),
+      i % attribute.itemSize
+    )
+  )
 }
 
 describe('buildDrawnFaces', () => {
@@ -62,41 +78,32 @@ describe('buildDrawnFaces', () => {
     expect(console.warn).not.toHaveBeenCalled()
   })
 
-  it('moves faces into world space', () => {
+  it('draws faces stored other than as exported on their own', () => {
     const material = new MeshBasicMaterial()
     const moved = face(material)
-    moved.matrixWorld.copy(
-      new Matrix4().makeRotationZ(Math.PI / 2).setPosition(10, 0, 0)
+    moved.matrixWorld.makeTranslation(10, 0, 0)
+    const indexed = face(material)
+    indexed.geometry.setIndex([0, 1, 2])
+    const notInterleaved = new Mesh(new BufferGeometry(), material)
+    notInterleaved.geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
     )
-    moved.geometry.setAttribute(
+    notInterleaved.geometry.setAttribute(
       'normal',
-      new Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3)
+      new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)
     )
 
-    const [batch] = buildDrawnFaces([moved]).batches
-
-    expect(values(batch, 'position').map((v) => Math.round(v))).toEqual([
-      10, 0, 0, 10, 1, 0, 9, 0, 0,
+    const drawn = buildDrawnFaces([
+      moved,
+      indexed,
+      notInterleaved,
+      face(material),
     ])
-    expect(values(batch, 'normal').map((v) => Math.round(v))).toEqual([
-      0, 1, 0, 0, 1, 0, 0, 1, 0,
-    ])
-  })
 
-  it('draws the vertices of an indexed face in index order', () => {
-    const indexed = face(
-      new MeshBasicMaterial(),
-      [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0],
-      [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]
-    )
-    indexed.geometry.setIndex([0, 1, 2, 2, 1, 3])
-
-    const [batch] = buildDrawnFaces([indexed]).batches
-
-    expect(values(batch, 'position')).toEqual([
-      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0,
-    ])
-    expect(values(batch, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(drawn.unbatched).toEqual([moved, indexed, notInterleaved])
+    expect(console.warn).toHaveBeenCalledTimes(3)
+    expect(values(drawn.batches[0], FACE_INDEX_ATTRIBUTE)).toEqual([3, 3, 3])
   })
 
   it('draws faces with other attributes on their own', () => {
@@ -113,8 +120,7 @@ describe('buildDrawnFaces', () => {
 
     expect(drawn.unbatched).toEqual([texturedFace])
     expect(console.warn).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('Drawing a face on its own'),
-      ['position', 'normal', 'uv']
+      expect.stringContaining('Drawing a face on its own')
     )
     expect(drawn.batches).toHaveLength(1)
     expect(values(drawn.batches[0], FACE_INDEX_ATTRIBUTE)).toEqual([1, 1, 1])
