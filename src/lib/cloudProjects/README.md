@@ -55,6 +55,8 @@ the app then reads the new metadata revision and assigns that library. If
 assignment fails, retry from **Personal Cloud**. A move preserves the project ID
 and history.
 
+Share opens the same **Move project** picker for the current cloud project.
+
 ## Autosave and concurrent writes
 
 The new project shell forces autosave for cloud projects, using the same 1.5-second
