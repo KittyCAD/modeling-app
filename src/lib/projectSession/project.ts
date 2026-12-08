@@ -1,3 +1,5 @@
+import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
+import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import {
   computed,
   type ReadonlySignal,
@@ -12,7 +14,11 @@ import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import type { ConnectionManager } from '@src/lib/engineConnection'
 import { getStringAfterLastSeparator } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
-import type { FileEntry, Project } from '@src/lib/project'
+import type {
+  FileEntry,
+  Project,
+  LegacyProjectMetadata,
+} from '@src/lib/project'
 import { File } from '@src/lib/projectSession/file'
 import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
@@ -35,7 +41,7 @@ import {
 // can easily become cyclic. Each will have its own Singletons type.
 export interface ProjectSystemDeps {
   /** Live metadata for the editor owning cloud saves and thumbnails. */
-  project: ReadonlySignal<Project | undefined>
+  project: ReadonlySignal<LegacyProjectMetadata | undefined>
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
@@ -46,6 +52,7 @@ export interface ProjectSystemDeps {
   >
   wasmInstancePromise: Promise<ModuleType>
   settings: SettingsActorType
+  kclExecutionSettings: SceneExecutionSettings
   commandBar: CommandBarActorType
   projectPath: Signal<string>
   engineCommandManager: ConnectionManager
@@ -187,6 +194,9 @@ export class ZDSProject {
       wasmInstancePromise: this.app.wasmPromise,
       commandBar: this.app.commands.actor,
       settings: this.app.settings.actor,
+      kclExecutionSettings: this.app.registry.required(
+        kclExecutionSettingsService
+      ),
       engineCommandManager: this.app.engineCommandManager,
       rustContext: this.app.rustContext,
       userFeatures: this.app.userFeatures,
@@ -285,11 +295,14 @@ export class ZDSProject {
         providedEditor &&
         newEditor.engineCommandManager.connection?.connected
       ) {
-        await newEditor.executeCode(newEditor.code)
-        assertModelingCurrent()
-        await resetCameraAfterExecution({
-          sceneInfra: newEditor.sceneInfra,
-          settingsActor: this.app.settings.actor,
+        await newEditor.executeCode(newEditor.code, {
+          frameScene: async () => {
+            assertModelingCurrent()
+            await resetCameraAfterExecution({
+              sceneInfra: newEditor.sceneInfra,
+              settingsActor: this.app.settings.actor,
+            })
+          },
         })
       }
     }
@@ -461,7 +474,12 @@ export class ZDSProject {
       this.app.fileOperations,
       this.path,
       await this.app.wasmPromise,
-      { createMissingEntrypoint: false }
+      {
+        createMissingEntrypoint: false,
+        readOnly: !this.app.projectSession
+          .storageFor(this.path)
+          .writeAvailability.peek().writable,
+      }
     )
     if (!isCurrent()) return
     const existing = new Map(this.files.map((file) => [file.path, file]))

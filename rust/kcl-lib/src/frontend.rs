@@ -770,25 +770,21 @@ impl SketchApi for FrontendState {
             defined_names.insert(face_name.clone());
             plane_ast = ast::Expr::Name(BoxNode::new(ast::Name::new(&face_name)));
         }
-        let sketch_ast = ast::SketchBlock {
-            arguments: vec![ast::LabeledArg {
+        let mut sketch_ast = CallExpressionKw::new(
+            CallExpressionKw::SKETCH_NAME,
+            None,
+            vec![ast::LabeledArg {
                 label: Some(ast::Identifier::new(SKETCH_BLOCK_PARAM_ON)),
                 arg: plane_ast,
             }],
-            body: Default::default(),
-            is_being_edited: false,
-            non_code_meta: Default::default(),
-            digest: None,
-        };
+        );
+        sketch_ast.block = Some(BoxNode::new(Default::default()));
         // Add a sketch block as a variable declaration directly, avoiding
         // source-range mutation on a no-src node.
         let sketch_name = next_free_name_with_padding("sketch", &defined_names)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.msg)))?;
         let sketch_decl = ast::VariableDeclaration::new(
-            ast::VariableDeclarator::new(
-                &sketch_name,
-                ast::Expr::SketchBlock(BoxNode::new(ast::Node::no_src(sketch_ast))),
-            ),
+            ast::VariableDeclarator::new(&sketch_name, sketch_ast.into()),
             ast::ItemVisibility::Default,
             ast::VariableKind::Const,
         );
@@ -2119,6 +2115,7 @@ impl FrontendState {
             }],
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         // Look up existing sketch.
@@ -2256,6 +2253,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         // Look up existing sketch.
@@ -2398,6 +2396,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         // Look up existing sketch.
@@ -2527,6 +2526,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         // Look up existing sketch.
@@ -2652,6 +2652,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         let sketch_object = self.scene_graph.objects.get(sketch.0).ok_or_else(|| {
@@ -3808,6 +3809,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
         let value = ast::BinaryPart::Literal(BoxNode::new(ast::Node::no_src(ast::Literal {
             value: ast::LiteralValue::Number {
@@ -3949,6 +3951,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
         let value = ast::BinaryPart::Literal(BoxNode::new(ast::Node::no_src(ast::Literal {
             value: ast::LiteralValue::Number {
@@ -4234,6 +4237,7 @@ impl FrontendState {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
         let constraint_ast = ast::Expr::BinaryExpression(BoxNode::new(ast::Node::no_src(ast::BinaryExpression {
             left: call_ast,
@@ -4518,6 +4522,7 @@ impl FrontendState {
             arguments: Default::default(),
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         let (sketch_block_ref, _) = self.mutate_ast(
@@ -4609,6 +4614,7 @@ impl FrontendState {
             arguments: Default::default(),
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })));
 
         // Add the constraint to the AST of the sketch block.
@@ -5128,7 +5134,8 @@ fn only_sketch_block_from_range(
             ast::BodyItem::ImportStatement(_) => {}
             ast::BodyItem::ExpressionStatement(node) => {
                 if matches_range(SourceRange::from(&*node))
-                    && let ast::Expr::SketchBlock(sketch_block) = &mut node.expression
+                    && let ast::Expr::CallExpressionKw(call) = &mut node.expression
+                    && let Some(sketch_block) = call.sketch_block_mut()
                 {
                     sketch_block.is_being_edited = true;
                     found = true;
@@ -5137,7 +5144,8 @@ fn only_sketch_block_from_range(
             }
             ast::BodyItem::VariableDeclaration(node) => {
                 if matches_range(SourceRange::from(&node.declaration.init))
-                    && let ast::Expr::SketchBlock(sketch_block) = &mut node.declaration.init
+                    && let ast::Expr::CallExpressionKw(call) = &mut node.declaration.init
+                    && let Some(sketch_block) = call.sketch_block_mut()
                 {
                     sketch_block.is_being_edited = true;
                     found = true;
@@ -5147,7 +5155,8 @@ fn only_sketch_block_from_range(
             ast::BodyItem::TypeDeclaration(_) => {}
             ast::BodyItem::ReturnStatement(node) => {
                 if matches_range(SourceRange::from(&node.argument))
-                    && let ast::Expr::SketchBlock(sketch_block) = &mut node.argument
+                    && let ast::Expr::CallExpressionKw(call) = &mut node.argument
+                    && let Some(sketch_block) = call.sketch_block_mut()
                 {
                     sketch_block.is_being_edited = true;
                     found = true;
@@ -5190,8 +5199,9 @@ fn only_sketch_block(
         type Continue = ();
 
         fn visit(&mut self, node: NodeMut<'_>) -> TraversalReturn<Self::Break, Self::Continue> {
-            if let NodeMut::SketchBlock(sketch_block) = node
-                && sketch_block.node_path.as_ref() == Some(self.target_node_path)
+            if let NodeMut::CallExpressionKw(call) = node
+                && call.node_path.as_ref() == Some(self.target_node_path)
+                && let Some(sketch_block) = call.sketch_block_mut()
             {
                 sketch_block.is_being_edited = true;
                 return TraversalReturn::new_break(());
@@ -5675,6 +5685,7 @@ fn create_face_of_ast(solid_expr: ast::Expr, face_expr: ast::Expr) -> ast::Expr 
         }],
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -5695,6 +5706,7 @@ fn create_face_id_ast(solid_expr: ast::Expr, index: usize) -> ast::Expr {
         }],
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -5784,7 +5796,7 @@ fn variable_name_containing_source_ref(ast: &ast::Node<ast::Program>, source_ref
         let source_is_inside_init = init_range.module_id() == source_range.module_id()
             && init_range.start() <= source_range.start()
             && source_range.end() <= init_range.end();
-        if matches!(&var_decl.declaration.init, ast::Expr::SketchBlock(_))
+        if matches!(&var_decl.declaration.init, ast::Expr::CallExpressionKw(call) if call.sketch_block().is_some())
             && init_range != source_range
             && source_is_inside_init
         {
@@ -5898,10 +5910,7 @@ enum AstMutateCommand {
 
 impl AstMutateCommand {
     fn needs_defined_names_stack(&self) -> bool {
-        matches!(
-            self,
-            AstMutateCommand::AddSketchBlockVarDecl { .. } | AstMutateCommand::AddVariableDeclaration { .. }
-        )
+        matches!(self, AstMutateCommand::AddVariableDeclaration { .. })
     }
 }
 
@@ -5998,7 +6007,7 @@ impl Visitor for AstMutateContext {
 
     fn finish(&mut self, node: NodeMut<'_>) {
         match &node {
-            NodeMut::Program(_) | NodeMut::SketchBlock(_) => {
+            NodeMut::Program(_) | NodeMut::Block(_) => {
                 self.defined_names_stack.pop();
             }
             _ => {}
@@ -6068,8 +6077,8 @@ fn filter_and_process(
     if ctx.command.needs_defined_names_stack() {
         if let NodeMut::Program(program) = &node {
             ctx.defined_names_stack.push(find_defined_names(*program));
-        } else if let NodeMut::SketchBlock(block) = &node {
-            ctx.defined_names_stack.push(find_defined_names(&block.body));
+        } else if let NodeMut::Block(block) = &node {
+            ctx.defined_names_stack.push(find_defined_names(*block));
         }
     }
 
@@ -6125,35 +6134,34 @@ fn constraint_supports_label_position(part: &mut ast::BinaryPart) -> Option<&mut
 fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstMutateCommandReturn, KclError>> {
     match &ctx.command {
         AstMutateCommand::AddSketchBlockExprStmt { expr } => {
-            if let NodeMut::SketchBlock(sketch_block) = node {
-                sketch_block
-                    .body
-                    .items
-                    .push(ast::BodyItem::ExpressionStatement(ast::Node {
-                        inner: ast::ExpressionStatement {
-                            expression: expr.clone(),
-                            digest: None,
-                        },
-                        start: Default::default(),
-                        end: Default::default(),
-                        module_id: Default::default(),
-                        node_path: None,
-                        outer_attrs: Default::default(),
-                        pre_comments: Default::default(),
-                        comment_start: Default::default(),
-                    }));
+            if let NodeMut::CallExpressionKw(call) = node
+                && let Some(block) = call.sketch_block_mut()
+            {
+                block.items.push(ast::BodyItem::ExpressionStatement(ast::Node {
+                    inner: ast::ExpressionStatement {
+                        expression: expr.clone(),
+                        digest: None,
+                    },
+                    start: Default::default(),
+                    end: Default::default(),
+                    module_id: Default::default(),
+                    node_path: None,
+                    outer_attrs: Default::default(),
+                    pre_comments: Default::default(),
+                    comment_start: Default::default(),
+                }));
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
             }
         }
         AstMutateCommand::AddSketchBlockVarDecl { prefix, expr } => {
-            if let NodeMut::SketchBlock(sketch_block) = node {
-                let empty_defined_names = HashSet::new();
-                let defined_names = ctx.defined_names_stack.last().unwrap_or(&empty_defined_names);
-                let Ok(name) = next_free_name(prefix, defined_names) else {
+            if let NodeMut::CallExpressionKw(call) = node
+                && let Some(block) = call.sketch_block_mut()
+            {
+                let defined_names = find_defined_names(block);
+                let Ok(name) = next_free_name(prefix, &defined_names) else {
                     return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
                 };
-                sketch_block
-                    .body
+                block
                     .items
                     .push(ast::BodyItem::VariableDeclaration(BoxNode::new(ast::Node::no_src(
                         ast::VariableDeclaration::new(
@@ -6554,7 +6562,9 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
             }
         }
         AstMutateCommand::EditCallUnlabeled { arg } => {
-            if let NodeMut::CallExpressionKw(call) = node {
+            if let NodeMut::CallExpressionKw(call) = node
+                && call.sketch_block().is_none()
+            {
                 call.unlabeled = Some(arg.clone());
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
             }
@@ -6601,13 +6611,15 @@ impl<'a> crate::walk::Visitor<'a> for &FindSketchBlockSourceRange {
             return Ok(true);
         };
 
-        if let crate::walk::Node::SketchBlock(sketch_block) = node {
+        if let crate::walk::Node::CallExpressionKw(call) = node
+            && let Some(block) = call.sketch_block()
+        {
             if node_range.module_id() == self.target_before_mutation.module_id()
                 && node_range.start() == self.target_before_mutation.start()
                 // End shouldn't match since we added something.
                 && node_range.end() >= self.target_before_mutation.end()
             {
-                self.found.set(sketch_block.body.items.last().map(|item| match item {
+                self.found.set(block.items.last().map(|item| match item {
                     // For declarations like `circle1 = circle(...)`, use
                     // the init expression range so lookup in source_range_to_object
                     // matches the segment source range.
@@ -6649,11 +6661,13 @@ impl<'a> crate::walk::Visitor<'a> for &FindSketchBlockByNodePath {
             return Ok(true);
         };
 
-        if let crate::walk::Node::SketchBlock(sketch_block) = node {
+        if let crate::walk::Node::CallExpressionKw(call) = node
+            && let Some(block) = call.sketch_block()
+        {
             if let Some(node_path) = node_path
                 && node_path == self.target_node_path
             {
-                self.found.set(sketch_block.body.items.last().map(|item| match item {
+                self.found.set(block.items.last().map(|item| match item {
                     // For declarations like `circle1 = circle(...)`, use
                     // the init expression range so lookup in source_range_to_object
                     // matches the segment source range.
@@ -7095,6 +7109,7 @@ pub(crate) fn create_coincident_ast(exprs: impl IntoIterator<Item = ast::Expr>) 
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7106,6 +7121,7 @@ pub(crate) fn create_horizontal_ast(line_expr: ast::Expr) -> ast::Expr {
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7117,6 +7133,7 @@ pub(crate) fn create_vertical_ast(line_expr: ast::Expr) -> ast::Expr {
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7184,6 +7201,7 @@ fn create_fixed_point_constraint_ast(point_expr: ast::Expr, position: Point2d<Nu
             arguments: Default::default(),
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         },
     ))))
 }
@@ -7203,6 +7221,7 @@ pub(crate) fn create_equal_length_ast(line_exprs: Vec<ast::Expr>) -> ast::Expr {
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7220,6 +7239,7 @@ pub(crate) fn create_equal_radius_ast(segment_exprs: Vec<ast::Expr>) -> ast::Exp
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7237,6 +7257,7 @@ pub(crate) fn create_tangent_ast(seg1_expr: ast::Expr, seg2_expr: ast::Expr) -> 
         arguments: Default::default(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7258,6 +7279,7 @@ pub(crate) fn create_symmetric_ast(input_exprs: Vec<ast::Expr>, axis_expr: ast::
         arguments,
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7274,6 +7296,7 @@ pub(crate) fn create_midpoint_ast(segment_expr: ast::Expr, point_expr: ast::Expr
         arguments,
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
@@ -7310,6 +7333,60 @@ mod tests {
     use crate::engine::PlaneName;
     use crate::engine::engine_manager::EngineManager;
     use crate::execution::cache::SketchModeState;
+
+    // Simulation test inputs cannot set the editor's edit marker. Selecting a
+    // sketch must leave the program's JSON and source unchanged. A JSON round
+    // trip must clear the marker.
+    #[test]
+    fn sketch_edit_marker_is_transient_across_serialization() {
+        let source = r#"@settings(kclVersion = "3.0")
+first = sketch(on = XY) {}
+// Keep this comment while selecting the second sketch.
+second = sketch(on = XZ) {
+  edge = line(start = [var 0mm, 0mm], end = [var 5mm, 0mm])
+}
+"#;
+        let mut program = Program::parse_no_errs(source).unwrap();
+        let start = source.find("sketch(on = XZ)").unwrap();
+        let range = SourceRange::new(start, source.trim_end().len(), crate::ModuleId::default());
+        let node_path = ast::NodePath::from_body(&program.ast.body, 0, range, Default::default()).unwrap();
+        let serialized_before = serde_json::to_value(&program).unwrap();
+        let formatted_before = program.recast_with_options(&Default::default());
+        only_sketch_block(
+            &mut program.ast,
+            &AstNodeRef {
+                range,
+                node_path: Some(node_path),
+            },
+            ChangeKind::None,
+        )
+        .unwrap();
+
+        let marked = std::cell::Cell::new(0);
+        crate::walk::walk(&program.ast, |node| {
+            if let crate::walk::Node::CallExpressionKw(sketch) = node
+                && sketch.sketch_block().is_some_and(|block| block.is_being_edited)
+            {
+                marked.set(marked.get() + 1);
+                assert_eq!(SourceRange::from(sketch), range);
+            }
+            Ok::<_, anyhow::Error>(true)
+        })
+        .unwrap();
+        assert_eq!(marked.get(), 1);
+        assert_eq!(serde_json::to_value(&program).unwrap(), serialized_before);
+        assert_eq!(program.recast_with_options(&Default::default()), formatted_before);
+
+        let restored: Program = serde_json::from_value(serialized_before).unwrap();
+        crate::walk::walk(&restored.ast, |node| {
+            if let crate::walk::Node::Block(block) = node {
+                assert!(!block.is_being_edited);
+            }
+            Ok::<_, anyhow::Error>(true)
+        })
+        .unwrap();
+        assert_eq!(restored.recast_with_options(&Default::default()), formatted_before);
+    }
 
     fn find_first_sketch_object(scene_graph: &SceneGraph) -> Option<&Object> {
         for object in &scene_graph.objects {
@@ -9264,6 +9341,154 @@ sketch(on = XY) {
         assert_eq!(mock_source.text, preview_source.text);
 
         mock_ctx.close().await;
+    }
+
+    // Simulation tests cannot preview edits, commit them, or restore
+    // checkpoints. Use the same mock execution as the editor for these
+    // operations. The simulation fixtures test KCL execution with the modeling
+    // engine.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_sketch_preview_commit_restore_preserves_tangent_arc() {
+        let source = r#"@settings(kclVersion = "3.0", experimentalFeatures = allow)
+
+first = sketch(on = XY) {
+  // Keep this tangent pair through preview, commit, and undo.
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+  arc1 = arc(start = [var 10mm, var 0mm], end = [var 15mm, var 5mm], center = [var 10mm, var 5mm])
+  fixed([line1.start, [0mm, 0mm]])
+  horizontal(line1)
+  coincident([line1.end, arc1.start])
+  tangent([line1, arc1])
+}
+second = sketch(on = XZ) {
+  marker = point(at = [var 3mm, var 4mm])
+}
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let mut frontend = FrontendState::new();
+        let ctx = ExecutorContext::new_mock(None).await;
+        seed_frontend_with_mock(&mut frontend, &ctx, &program).await;
+        let sketch_id = find_first_sketch_object(&frontend.scene_graph).unwrap().id;
+        let line = frontend
+            .scene_graph
+            .objects
+            .iter()
+            .find_map(|object| match &object.kind {
+                ObjectKind::Segment {
+                    segment: Segment::Line(line),
+                } => Some(line.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let arc = frontend
+            .scene_graph
+            .objects
+            .iter()
+            .find_map(|object| match &object.kind {
+                ObjectKind::Segment {
+                    segment: Segment::Arc(arc),
+                } => Some(arc.clone()),
+                _ => None,
+            })
+            .unwrap();
+
+        let assert_tangent = |graph: &SceneGraph| {
+            let start = point_position(graph, line.start);
+            let end = point_position(graph, line.end);
+            let arc_start = point_position(graph, arc.start);
+            let center = point_position(graph, arc.center);
+            assert_point_position_close(end.clone(), arc_start.clone());
+            let direction = [end.x.value - start.x.value, end.y.value - start.y.value];
+            let radius = [arc_start.x.value - center.x.value, arc_start.y.value - center.y.value];
+            let line_length = libm::hypot(direction[0], direction[1]);
+            let arc_radius = libm::hypot(radius[0], radius[1]);
+            assert!(line_length > 0.0 && arc_radius > 0.0);
+            // Use the distance residual from ezpz's LineTangentToCircle. An angle
+            // check at the shared endpoint magnifies small solver residuals near
+            // tangency. Coordinates are in mm. Match assert_point_position_close's
+            // 1e-6 mm tolerance.
+            let center_distance = (direction[0] * (center.y.value - start.y.value)
+                - direction[1] * (center.x.value - start.x.value))
+                .abs()
+                / line_length;
+            assert!(
+                (center_distance - arc_radius).abs() < 1e-6,
+                "tangency was lost: center distance {center_distance}, radius {arc_radius}"
+            );
+        };
+        let version = Version(0);
+        let entered = frontend
+            .edit_sketch(&ctx, ProjectId(0), FileId(0), version, sketch_id)
+            .await
+            .unwrap();
+        assert_tangent(&entered.new_graph);
+        let original_source = source_from_ast(&frontend.program.ast);
+        let original_graph = frontend.scene_graph.clone();
+        let checkpoint = frontend
+            .create_sketch_checkpoint(&ctx.cache, entered.exec_outcome)
+            .await
+            .unwrap();
+
+        // The drag anchors only the arc endpoint. The solver must adjust the other
+        // sketch variables while keeping the line and arc coincident and tangent.
+        let drag = ExistingSegmentCtor {
+            id: arc.end,
+            ctor: SegmentCtor::Point(PointCtor {
+                position: point_expr_mm(20.0, 10.0),
+            }),
+        };
+        let (preview_source, preview) = frontend
+            .edit_segments_with_options(
+                &ctx,
+                version,
+                sketch_id,
+                vec![drag.clone()],
+                EditSegmentsOptions {
+                    anchor_segment_ids: Some(vec![arc.end]),
+                    drag_anchors: Vec::new(),
+                    constraint_label_edits: Vec::new(),
+                    commit_solved_initial_guesses: false,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!preview.exec_outcome.var_solutions.is_empty());
+        assert_ne!(preview_source.text, original_source);
+        assert_tangent(&preview.new_graph);
+        assert_point_position_close(point_position(&preview.new_graph, arc.end), point_number_mm(20.0, 10.0));
+        let sibling_source = "second = sketch(on = XZ) {\n  marker = point(at = [var 3mm, var 4mm])\n}";
+        assert!(preview_source.text.contains(sibling_source));
+        assert!(
+            preview_source
+                .text
+                .contains("// Keep this tangent pair through preview, commit, and undo.")
+        );
+
+        // Commit the drag through edit_segments. execute_mock leaves the preview
+        // source unchanged and does not write solved initial guesses.
+        let (committed, committed_delta) = frontend
+            .edit_segments(&ctx, version, sketch_id, vec![drag])
+            .await
+            .unwrap();
+        assert_ne!(committed.text, preview_source.text);
+        assert_tangent(&committed_delta.new_graph);
+        assert!(committed.text.contains(sibling_source));
+        let (repeated, repeated_delta) = frontend.execute_mock(&ctx, version, sketch_id).await.unwrap();
+        assert_eq!(repeated.text, committed.text);
+        assert_tangent(&repeated_delta.new_graph);
+
+        // Restore the execution cache along with the checkpoint. The next solve
+        // must agree with the restored source and scene graph.
+        let restored = frontend
+            .restore_sketch_checkpoint(&ctx.cache, checkpoint)
+            .await
+            .unwrap();
+        assert_eq!(restored.source_delta.text, original_source);
+        assert_eq!(frontend.scene_graph, original_graph);
+        let (after_restore, restored_delta) = frontend.execute_mock(&ctx, version, sketch_id).await.unwrap();
+        assert_eq!(after_restore.text, original_source);
+        assert_tangent(&restored_delta.new_graph);
+        ctx.close().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -16095,6 +16320,53 @@ fn build(thing2) {
             panic!("expected a generated name");
         };
         assert_eq!(name, "thing2", "locals are avoided, but parameters are not");
+    }
+
+    #[test]
+    fn test_add_variable_declaration_in_trailing_block_uses_local_scope() {
+        let code = "draw(1)\nthing1 = 1\n10 + 20\n30 + 40";
+        let mut ast = crate::parsing::top_level_parse(code).unwrap();
+        let items: Vec<_> = ast.body.drain(1..3).collect();
+        let [inside, outside] = [&items[1], &ast.body[1]].map(|item| {
+            let ast::BodyItem::ExpressionStatement(stmt) = item else {
+                panic!("expected an expression statement");
+            };
+            SourceRef::new(SourceRange::from(&stmt.expression), None)
+        });
+        let ast::BodyItem::ExpressionStatement(stmt) = &mut ast.body[0] else {
+            panic!("expected a call statement");
+        };
+        let ast::Expr::CallExpressionKw(call) = &mut stmt.expression else {
+            panic!("expected a call");
+        };
+        // Attach the parsed statements until the parser supports trailing blocks.
+        let end = code.find("\n30").unwrap();
+        call.block = Some(ast::BoxNode::new(ast::Node::new(
+            ast::Block {
+                items,
+                ..Default::default()
+            },
+            code.find("thing1").unwrap(),
+            end,
+            crate::ModuleId::default(),
+        )));
+        call.end = end;
+        stmt.end = end;
+
+        for (target, expected) in [(inside, "thing2"), (outside, "thing1")] {
+            let (_, result) = mutate_ast_node_by_source_ref(
+                &mut ast,
+                &target,
+                AstMutateCommand::AddVariableDeclaration {
+                    prefix: "thing".to_owned(),
+                },
+            )
+            .unwrap();
+            let AstMutateCommandReturn::Name(name) = result else {
+                panic!("expected a generated name");
+            };
+            assert_eq!(name, expected);
+        }
     }
 
     #[test]

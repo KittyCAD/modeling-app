@@ -5,6 +5,7 @@ import type { DuplicateProjectResult } from '@src/lib/projectDuplication'
 import type {
   ProjectLibrary,
   ProjectLibraryInitialProject,
+  ProjectLibraryPresentation,
   ProjectLibrarySetting,
   ProjectLibraryType,
 } from '@src/lib/projectLibraries'
@@ -12,9 +13,8 @@ import {
   mergeProjectLibrarySettings,
   normalizeLibraryPath,
 } from '@src/lib/projectLibraries'
-import type { HideOnPlatformValue } from '@src/lib/settings/settingsTypes'
 import { isArray } from '@src/lib/utils'
-import { contract, Facet, service } from 'plankton'
+import { contract, Facet, type Registry, service } from 'plankton'
 
 type CloudProjectRelationship = {
   remoteProject?: RemoteProjectSummary
@@ -160,6 +160,7 @@ export interface ProjectLibraryCloneProjectSource {
   localProjectPath: string
   localProjectName: string
   defaultFile?: string
+  files?: readonly { relativePath: string; data: Uint8Array }[]
 }
 export interface ProjectLibraryCloneProjectToInput
   extends ProjectLibraryProjectInput {
@@ -211,26 +212,13 @@ export interface ProjectLibraryTypeOperations {
   cloneProjectFrom?: ProjectLibraryCloneProjectFromOperation
   cloneProjectTo?: ProjectLibraryCloneProjectToOperation
 }
-export interface ProjectLibrarySettingsDetailsProps {
-  library: ProjectLibrarySetting
-  index: number
-  updateLibrary: (library: ProjectLibrarySetting) => void
-  commitLibrary: (library?: ProjectLibrarySetting) => void
-  readOnly?: boolean
-  chooseDirectory?: (input: {
-    defaultPath?: string
-    title?: string
-  }) => Promise<string | undefined>
+export interface ProjectLibraryHomeDetailProps {
+  library: ProjectLibrary
+  registry: Registry
 }
 
-/**
- * Home-page library summary renderers let a project-library type attach compact
- * type-specific state to both the library overview row and the library detail
- * header without coupling Home to a plugin implementation.
- */
-export interface ProjectLibraryHomeSummaryProps {
+export interface ProjectLibraryHomeMenuProps {
   library: ProjectLibrary
-  projects: readonly HomeProjectEntry[]
 }
 
 /**
@@ -246,20 +234,23 @@ export interface ProjectLibraryRelationshipMembershipPolicy {
 export interface ProjectLibraryTypeContribution {
   type: ProjectLibraryType
   title: string
+  /** Libraries discovered by this type in addition to configured settings. */
+  libraries?: readonly ProjectLibrary[]
   icon?: string
   order?: number
-  /** Initial value used when settings are seeded or migrated for this type. */
-  defaultSetting?: ProjectLibrarySetting
-  /** Template used when a user manually adds a new library of this type. */
-  newLibrarySetting?: ProjectLibrarySetting
-  /** Optional detail cell rendered in the project libraries settings row. */
-  settingsDetails?: ComponentType<ProjectLibrarySettingsDetailsProps>
-  /** Optional compact status/action component for Home library surfaces. */
-  homeSummary?: ComponentType<ProjectLibraryHomeSummaryProps>
+  /** Supplies presentation for configured and discovered libraries on Home. */
+  describeLibrary?: (library: ProjectLibrary) => ProjectLibraryPresentation
+  /** Optional inline content for the library detail description on Home. */
+  homeDetails?: ComponentType<ProjectLibraryHomeDetailProps>
+  /** Group this library type on Home, after libraries without a section. */
+  homeSection?: {
+    title: string
+    /** Keep the overview accessible when this action is available. */
+    CreateButton?: ComponentType<{ registry: Registry }>
+  }
+  homeMenu?: ComponentType<ProjectLibraryHomeMenuProps>
   /** Policies assigning provider relationships to specific libraries. */
   relationshipMembershipPolicies?: readonly ProjectLibraryRelationshipMembershipPolicy[]
-  /** Hide this type from creation/editing UI while keeping runtime support. */
-  hideInSettingsOnPlatform?: HideOnPlatformValue
   operations?: ProjectLibraryTypeOperations
   /**
    * Discover local project folders for one configured library. Implementations
@@ -303,6 +294,14 @@ export function combineProjectLibraryTypes(
       ...previousContribution,
       ...contribution,
     }
+    const libraries = [
+      ...(previousContribution?.libraries ?? []),
+      ...(contribution.libraries ?? []),
+    ]
+    if (libraries.length)
+      nextContribution.libraries = [
+        ...new Map(libraries.map((library) => [library.id, library])).values(),
+      ]
     if (Object.keys(operations).length > 0) {
       nextContribution.operations = operations
     }

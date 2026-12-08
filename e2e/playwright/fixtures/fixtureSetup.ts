@@ -31,6 +31,7 @@ import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
+import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
 import {
   TEST_SETTINGS,
   geometryOnlyForTestTags,
@@ -40,14 +41,17 @@ import {
 import {
   PLAYWRIGHT_LAYOUT_SETTINGS,
   PLAYWRIGHT_TEST_SCOPE_KEY,
-  getUtils,
-  settingsToToml,
+  waitForAuth,
   setup,
   waitForAppLoad,
   waitForAuthentication,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
+import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
 import type { ILog } from '@src/lib/debugger'
+import { Themes } from '@src/lib/theme'
 import { isArray } from '@src/lib/utils'
+import { DebugFixture } from '@e2e/playwright/fixtures/debugFixture'
+import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 
 const TEST_PROJECT_SETTINGS =
   TEST_SETTINGS.project &&
@@ -131,20 +135,26 @@ export class AuthenticatedApp {
     await setup(this.context, this.page, this.testInfo, userFeatures, {
       mockApiRoutes,
     })
-    const u = await getUtils(this.page)
 
     await this.page.addInitScript(async (code) => {
-      // Persistent WebKit starts on about:blank, where localStorage is unavailable.
+      // WebKit starts on about:blank, where localStorage is unavailable.
       if (window.location.protocol === 'about:') {
         return
       }
-      localStorage.setItem('persistCode', code)
-      ;(window as any).playwrightSkipFilePicker = true
+      try {
+        localStorage.setItem('persistCode', code)
+        ;(window as any).playwrightSkipFilePicker = true
+      } catch (error) {
+        // Firefox can raise SecurityError during navigation.
+        if ((error as { name?: string } | null)?.name !== 'SecurityError') {
+          throw error
+        }
+      }
     }, code)
 
     await this.page.setViewportSize(this.viewPortSize)
 
-    await u.waitForAuth()
+    await waitForAuth(this.page)
     await selectBrowserProjectLibrary(this.page)
     if (!mockApiRoutes) await waitForAuthentication(this.page)
   }
@@ -157,6 +167,8 @@ export class AuthenticatedApp {
 }
 
 export interface Fixtures {
+  fileTree: FileTreeFixture
+  debug: DebugFixture
   cmdBar: CmdBarFixture
   modelingDialog: ModelingDialogFixture
   editor: EditorFixture
@@ -179,7 +191,10 @@ export interface ElectronZooLaunchOptions {
 }
 
 /** Persist the tagged renderer choice; return whether the setting changed. */
-async function applyTestSceneMode(page: Page, localRendererEnabled?: boolean) {
+export async function applyTestSceneMode(
+  page: Page,
+  localRendererEnabled?: boolean
+) {
   if (localRendererEnabled === undefined) return false
   await page.waitForFunction(() =>
     window.app?.settings.actor.getSnapshot().matches('idle')
@@ -648,11 +663,13 @@ const fixturesForWeb = {
       context,
       userFeatures,
       mockApiRoutes,
+      useTestSettings,
     }: {
       page: Page
       context: BrowserContext
       userFeatures: readonly Feature[]
       mockApiRoutes: boolean
+      useTestSettings: boolean
     },
     use: FnUse,
     testInfo: TestInfo
@@ -682,15 +699,48 @@ const fixturesForWeb = {
       return disposable
     }
 
-    const webApp = new AuthenticatedApp(context, page, testInfo)
-    await webApp.initialise('', userFeatures, mockApiRoutes)
+    const finishCassette = await installEngineCassette(page, testInfo)
+    let setupComplete = false
+    try {
+      const webApp = new AuthenticatedApp(context, page, testInfo)
+      await webApp.initialise('', userFeatures, mockApiRoutes)
 
-    // Web settings live in OPFS; the localStorage seed alone cannot select
-    // a renderer. Persist the choice before a modeling scene mounts; no reload
-    // is needed on the project library, where no scene has mounted yet.
-    await applyTestSceneMode(page, geometryOnlyForTestTags(testInfo.tags))
+      if (useTestSettings) {
+        // The web filesystem does not read TEST_SETTINGS from localStorage.
+        // Persist the same defaults before tests create projects or reload.
+        await page.evaluate((theme) => {
+          const settings = window.app.settings.get()
+          settings.app.onboardingStatus.user = 'dismissed'
+          settings.debug.showPanel.user = true
+          settings.debug.showModelingMachineState.user = true
+          settings.modeling.defaultUnit.user = 'in'
+          settings.modeling.enableSSAO.user = false
+          settings.modeling.mouseControls.user = 'Zoo'
+          settings.modeling.cameraProjection.user = 'perspective'
+          settings.modeling.fixedSizeGrid.user = false
+          settings.modeling.gizmoType.user = 'axis'
+          settings.textEditor.textWrapping.user = true
+          window.app.settings.send({ type: 'Set all settings', settings })
+          window.app.settings.send({
+            type: 'set.app.theme',
+            data: { level: 'user', value: theme },
+          })
+        }, Themes.Dark)
+        await page.waitForFunction(() =>
+          window.app.settings.actor.getSnapshot().matches('idle')
+        )
+      }
 
-    await use(page)
+      // Web settings live in OPFS; the localStorage seed alone cannot select
+      // a renderer. Persist the choice before a modeling scene mounts; no reload
+      // is needed on the project library, where no scene has mounted yet.
+      await applyTestSceneMode(page, geometryOnlyForTestTags(testInfo.tags))
+
+      setupComplete = true
+      await use(page)
+    } finally {
+      await finishCassette?.(setupComplete)
+    }
   },
 }
 
@@ -703,6 +753,12 @@ interface IFormattedLog {
 }
 
 const fixturesBasedOnProcessEnvPlatform = {
+  fileTree: async ({ page }: { page: Page }, use: FnUse) => {
+    await use(new FileTreeFixture(page))
+  },
+  debug: async ({ page }: { page: Page }, use: FnUse) => {
+    await use(new DebugFixture(page))
+  },
   cmdBar: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new CmdBarFixture(page))
   },

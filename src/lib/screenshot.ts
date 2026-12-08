@@ -1,6 +1,7 @@
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { base64ToBytes } from '@src/lib/base64'
 import { writeProjectThumbnailFile } from '@src/lib/desktop'
+import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
 import { getVisibleElementRect } from '@src/lib/viewportElement'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
@@ -88,43 +89,26 @@ const drawVisibleVideoStream = (
   return crop
 }
 
-// Copies the frame at thumbnail size before returning, then encodes it.
-function encodeVisibleFrame(
-  frameSource: HTMLVideoElement | HTMLCanvasElement,
-  canvas: HTMLCanvasElement
-): Promise<Blob | null> {
-  const frameCanvas = document.createElement('canvas')
-  const crop = drawVisibleVideoStream(frameSource, canvas, frameCanvas)
-  if (!crop) {
-    return Promise.resolve(null)
-  }
-  const thumbnailCanvas = fitToThumbnailSize(frameCanvas)
-  if (!thumbnailCanvas) {
-    return Promise.resolve(null)
-  }
-  return encodeCanvas(thumbnailCanvas)
-}
-
 // Draws the whole frame centred at the thumbnail's size. The space around it
 // takes the colour of the frame's corner, which is usually the background.
-function fitToThumbnailSize(frameCanvas: HTMLCanvasElement) {
+function fitToThumbnailSize(frame: ImageBitmap) {
   const { width, height } = PROJECT_THUMBNAIL_SIZE
   const thumbnailCanvas = document.createElement('canvas')
   thumbnailCanvas.width = width
   thumbnailCanvas.height = height
-  const frameContext = frameCanvas.getContext('2d')
   const context = thumbnailCanvas.getContext('2d')
-  if (!frameContext || !context) {
+  if (!context) {
     return null
   }
-  const [red, green, blue] = frameContext.getImageData(0, 0, 1, 1).data
+  context.drawImage(frame, 0, 0, 1, 1, 0, 0, 1, 1)
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
   context.fillStyle = `rgb(${red}, ${green}, ${blue})`
   context.fillRect(0, 0, width, height)
-  const scale = Math.min(width / frameCanvas.width, height / frameCanvas.height)
-  const drawWidth = frameCanvas.width * scale
-  const drawHeight = frameCanvas.height * scale
+  const scale = Math.min(width / frame.width, height / frame.height)
+  const drawWidth = frame.width * scale
+  const drawHeight = frame.height * scale
   context.drawImage(
-    frameCanvas,
+    frame,
     (width - drawWidth) / 2,
     (height - drawHeight) / 2,
     drawWidth,
@@ -134,13 +118,15 @@ function fitToThumbnailSize(frameCanvas: HTMLCanvasElement) {
 }
 
 // Copies all of the canvas before returning, and encodes it afterwards.
-function encodeWholeCanvas(canvas: HTMLCanvasElement): Promise<Blob | null> {
+async function encodeWholeCanvas(
+  canvas: HTMLCanvasElement
+): Promise<Blob | null> {
   const frameCanvas = document.createElement('canvas')
   frameCanvas.width = canvas.width
   frameCanvas.height = canvas.height
   const context = frameCanvas.getContext('2d')
   if (!context) {
-    return Promise.resolve(null)
+    return null
   }
   context.drawImage(canvas, 0, 0, canvas.width, canvas.height)
   return encodeCanvas(frameCanvas)
@@ -159,18 +145,22 @@ function encodeCanvas(frameCanvas: HTMLCanvasElement): Promise<Blob> {
   })
 }
 
-async function takeScreenshotOfVideoStreamCanvas(): Promise<Blob | null> {
-  const canvas = document.querySelector('[data-engine]')
-  const video = document.getElementById('video-stream')
-  if (
-    canvas &&
-    video &&
-    canvas instanceof HTMLCanvasElement &&
-    video instanceof HTMLVideoElement
-  ) {
-    return encodeVisibleFrame(video, canvas)
-  } else {
-    return null
+async function encodeEngineSnapshot(
+  capture: () => Promise<string | null>,
+  ownsCapture: () => boolean
+): Promise<Blob | null> {
+  const png = await capture()
+  if (!png || !ownsCapture()) return null
+
+  const frame = await createImageBitmap(
+    new Blob([base64ToBytes(png)], { type: 'image/png' })
+  )
+  try {
+    if (!ownsCapture()) return null
+    const canvas = fitToThumbnailSize(frame)
+    return canvas && encodeCanvas(canvas)
+  } finally {
+    frame.close()
   }
 }
 
@@ -178,23 +168,23 @@ async function takeScreenshotOfVideoStreamCanvas(): Promise<Blob | null> {
  * Draws the visible part of the 3D scene: from the local renderer if there is
  * one, else from the video.
  */
+interface ViewportScreenshotSource {
+  canvas?: HTMLCanvasElement
+  video?: HTMLVideoElement
+  localRenderer?: Pick<LocalRenderer, 'readFrame'> | null
+  gizmoCanvas?: HTMLCanvasElement | null
+}
+
 const drawVisibleScene = (
   targetCanvas: HTMLCanvasElement,
-  localRenderer?: LocalRenderer | null
+  source: ViewportScreenshotSource
 ) => {
-  if (localRenderer) {
-    return localRenderer.readFrame((renderedCanvas) =>
-      drawVisibleVideoStream(renderedCanvas, renderedCanvas, targetCanvas)
+  if (source.localRenderer)
+    return source.localRenderer.readFrame((canvas) =>
+      drawVisibleVideoStream(canvas, canvas, targetCanvas)
     )
-  }
-  const canvas = document.querySelector('[data-engine]')
-  const video = document.getElementById('video-stream')
-  if (
-    canvas instanceof HTMLCanvasElement &&
-    video instanceof HTMLVideoElement
-  ) {
-    return drawVisibleVideoStream(video, canvas, targetCanvas)
-  }
+  if (source.canvas && source.video)
+    return drawVisibleVideoStream(source.video, source.canvas, targetCanvas)
   return null
 }
 
@@ -205,17 +195,30 @@ const drawVisibleScene = (
 export function takeViewportScreenshot(
   localRenderer?: LocalRenderer | null
 ): string {
+  const canvas = document.querySelector('[data-engine]')
+  const video = document.getElementById('video-stream')
+  const gizmo = document
+    .querySelector('[aria-label="View orientation gizmo"]')
+    ?.querySelector('canvas')
+  return captureViewportScreenshot({
+    canvas: canvas instanceof HTMLCanvasElement ? canvas : undefined,
+    video: video instanceof HTMLVideoElement ? video : undefined,
+    localRenderer,
+    gizmoCanvas: gizmo,
+  })
+}
+
+/** Captures a supplied view without consulting another editor's DOM or scene. */
+export function captureViewportScreenshot(
+  source: ViewportScreenshotSource
+): string {
   const compositeCanvas = document.createElement('canvas')
-  const crop = drawVisibleScene(compositeCanvas, localRenderer)
+  const crop = drawVisibleScene(compositeCanvas, source)
   const ctx = compositeCanvas.getContext('2d')
   if (!crop) return ''
   if (!ctx) return ''
 
-  // Draw the gizmo overlay if present
-  const gizmoWrapper = document.querySelector(
-    '[aria-label="View orientation gizmo"]'
-  )
-  const gizmoCanvas = gizmoWrapper?.querySelector('canvas')
+  const gizmoCanvas = source.gizmoCanvas
   if (gizmoCanvas instanceof HTMLCanvasElement) {
     const gizmoRect = gizmoCanvas.getBoundingClientRect()
     const scaleX = compositeCanvas.width / crop.visibleRect.width
@@ -242,10 +245,20 @@ export function dataUrlToFile(dataUrl: string, fileName: string): File | Error {
   return new File([buf], fileName, { type: mime })
 }
 
+interface ThumbnailTaskState {
+  cancel: (() => void) | undefined
+  writes: Promise<void>
+}
+
+const thumbnailTasks = new WeakMap<
+  FileOperationsRegistryService,
+  ThumbnailTaskState
+>()
+
 export function createProjectThumbnail({
   fileOperations,
   projectDirectoryWithoutEndingSlash,
-  renderedCanvas,
+  source,
   isCurrent,
   writeThumbnail = (path, bytes) =>
     writeProjectThumbnailFile(fileOperations, bytes, path),
@@ -253,41 +266,63 @@ export function createProjectThumbnail({
   fileOperations: FileOperationsRegistryService
   projectDirectoryWithoutEndingSlash: string
   /**
-   * A canvas the local renderer drew in this same task at the thumbnail's
-   * size, used whole instead of the video stream. WebGPU and WebGL canvases
-   * read back blank afterwards, so it is copied before this returns.
+   * A base64 engine snapshot request or a canvas drawn at thumbnail size.
+   * The local canvas must be copied in this task before its buffer is cleared.
    */
-  renderedCanvas?: HTMLCanvasElement
+  source: HTMLCanvasElement | (() => Promise<string | null>)
   isCurrent: () => boolean
   writeThumbnail?: (path: string, bytes: Uint8Array) => Promise<void>
 }) {
-  if (!isCurrent()) return
-  const save = (screenshot: Promise<Blob | null>) => {
-    screenshot
-      .then(async (thumbnail) => {
-        if (!thumbnail || !isCurrent()) return
-        const bytes = new Uint8Array(await thumbnail.arrayBuffer())
-        if (!isCurrent()) return
-        await writeThumbnail(projectDirectoryWithoutEndingSlash, bytes)
-      })
-      .catch((e) => {
-        console.error(
-          `Failed to generate thumbnail for ${projectDirectoryWithoutEndingSlash}`
-        )
-        console.error(e)
-      })
+  const canCapture = () =>
+    isCurrent() && (typeof source === 'function' || source.isConnected)
+  if (!projectDirectoryWithoutEndingSlash || !canCapture()) return
+
+  const state: ThumbnailTaskState = thumbnailTasks.get(fileOperations) ?? {
+    cancel: undefined,
+    writes: Promise.resolve(),
   }
-  if (renderedCanvas) {
-    if (projectDirectoryWithoutEndingSlash) {
-      save(encodeWholeCanvas(renderedCanvas))
-    }
-    return
+  thumbnailTasks.set(fileOperations, state)
+  state.cancel?.()
+
+  const finish = beginProjectThumbnailGeneration(
+    projectDirectoryWithoutEndingSlash
+  )
+  let cancelled = false
+  const ownsCapture = () => !cancelled && canCapture()
+  const cancel = () => {
+    if (cancelled) return
+    cancelled = true
+    finish()
+    window.removeEventListener('pagehide', cancel)
+    if (state.cancel === cancel) state.cancel = undefined
   }
-  setTimeout(() => {
-    if (!projectDirectoryWithoutEndingSlash || !isCurrent()) {
-      return
-    }
-    // zoom to fit command does not wait, wait 500ms to see if zoom to fit finishes
-    save(takeScreenshotOfVideoStreamCanvas())
-  }, 500)
+  state.cancel = cancel
+  window.addEventListener('pagehide', cancel, { once: true })
+
+  const thumbnail =
+    typeof source === 'function'
+      ? encodeEngineSnapshot(source, ownsCapture)
+      : encodeWholeCanvas(source)
+  thumbnail
+    .then(async (png) => {
+      if (!png || !ownsCapture()) return
+      const bytes = new Uint8Array(await png.arrayBuffer())
+      // File writes cannot be cancelled once started. Serialize them so an
+      // older write cannot finish after a newer project's current capture.
+      state.writes = state.writes
+        .catch(() => {})
+        .then(async () => {
+          if (!ownsCapture()) return
+          await writeThumbnail(projectDirectoryWithoutEndingSlash, bytes)
+        })
+      await state.writes
+    })
+    .catch((error) => {
+      console.error(
+        `Failed to generate thumbnail for ${projectDirectoryWithoutEndingSlash}`
+      )
+      console.error(error)
+    })
+    .finally(cancel)
+  return cancel
 }

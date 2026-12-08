@@ -3,12 +3,15 @@ import { LAYOUT_SAVE_THROTTLE } from '@src/lib/constants'
 import {
   DefaultLayoutToolbarID,
   defaultLayoutConfig,
+  exportModelAction,
+  exportProjectArchiveAction,
   featureTreePaneConfig,
   isDefaultLayoutPaneID,
   namedViewsPaneConfig,
 } from '@src/lib/layout/configs/default'
 import { parseLayoutInner } from '@src/lib/layout/parse'
 import type {
+  Action,
   Direction,
   Layout,
   LayoutContribution,
@@ -23,13 +26,14 @@ import type {
   Side,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import { AreaType, LayoutType } from '@src/lib/layout/types'
+import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
 import { isErr } from '@src/lib/trap'
-import { capitaliseFC, throttle } from '@src/lib/utils'
+import { capitaliseFC, isArray, throttle } from '@src/lib/utils'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import type React from 'react'
 
 /** Most recent layout system version */
-export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v4'
+export const LATEST_LAYOUT_VERSION: LayoutWithMetadata['version'] = 'v6'
 
 export const defaultLayout = defaultLayoutConfig
 
@@ -333,7 +337,8 @@ function getInsertionIndex(
 function actionExists(rootLayout: Layout, actionId: string): boolean {
   if (
     rootLayout.type === LayoutType.Panes &&
-    rootLayout.actions?.some((action) => action.id === actionId)
+    rootLayout.controlBar.type === 'standard' &&
+    rootLayout.controlBar.actions.some((action) => action.id === actionId)
   ) {
     return true
   }
@@ -470,18 +475,25 @@ export function applyLayoutContribution({
     return { applied: false, reason: 'target-not-found' }
   }
 
-  if (target.type !== LayoutType.Panes) {
+  if (
+    target.type !== LayoutType.Panes ||
+    target.controlBar.type !== 'standard'
+  ) {
     return { applied: false, reason: 'invalid-target' }
   }
 
-  const actions = target.actions ?? []
+  const { actions } = target.controlBar
   const insertionIndex = getInsertionIndex(
     actions.map((action) => action.id),
     contribution.placement
   )
 
-  target.actions = [...actions]
-  target.actions.splice(insertionIndex, 0, structuredClone(contribution.action))
+  target.controlBar.actions = [...actions]
+  target.controlBar.actions.splice(
+    insertionIndex,
+    0,
+    structuredClone(contribution.action)
+  )
 
   return { applied: true, reason: 'applied' }
 }
@@ -1115,6 +1127,80 @@ function getLayoutMigrations(): LayoutMigrationMap {
                       ],
                     }
                   : layout,
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'v4',
+      {
+        newVersion: 'v5',
+        transformationSets: [
+          {
+            matcher: (layout) => layout.type === LayoutType.Panes,
+            transformations: [
+              (layout) => {
+                const { actions } = layout as { actions?: Action[] }
+                if (!isArray(actions)) return layout
+
+                const index = actions.findIndex(
+                  (action) => action?.actionType === ActionType.Export
+                )
+                const exportAction = actions[index]
+                if (!exportAction) return layout
+
+                exportAction.label = exportModelAction.label
+                exportAction.icon = exportModelAction.icon
+
+                if (
+                  !actions.some(
+                    (action) => action?.id === exportProjectArchiveAction.id
+                  )
+                ) {
+                  actions.splice(index + 1, 0, {
+                    ...exportProjectArchiveAction,
+                  })
+                }
+                return layout
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'v5',
+      {
+        newVersion: 'v6',
+        transformationSets: [
+          {
+            matcher: (layout) => layout.id === DefaultLayoutToolbarID.Right,
+            transformations: [
+              (layout) => {
+                if (
+                  layout.type !== LayoutType.Panes ||
+                  layout.side !== 'inline-end' ||
+                  !isArray(layout.children) ||
+                  layout.children.length !== 1 ||
+                  ('actions' in layout &&
+                    isArray(layout.actions) &&
+                    layout.actions.length > 0)
+                ) {
+                  return layout
+                }
+                const [pane] = layout.children
+                return pane?.type === LayoutType.Simple &&
+                  pane.areaType === AreaType.Zookeeper
+                  ? {
+                      ...layout,
+                      controlBar: {
+                        type: 'contributed',
+                        id: ZOOKEEPER_PROJECT_DRAWER,
+                      },
+                    }
+                  : layout
+              },
             ],
           },
         ],

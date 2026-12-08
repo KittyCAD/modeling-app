@@ -36,6 +36,7 @@ import {
 import {
   artifactToEntityRef,
   getNodeFromPath,
+  getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
 } from '@src/lang/queryAst'
@@ -48,6 +49,7 @@ import {
 import {
   type ArtifactGraph,
   type CallExpressionKw,
+  type OperationsByModule,
   type Program,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
@@ -2569,13 +2571,10 @@ const prepareToEditGdtDistance: PrepareToEditCallback = async ({
 
   const objects = { graphSelections, otherSelections: [] }
 
-  const tolerance = await extractKclArgument(
-    code,
-    operation,
-    'tolerance',
-    rustContext
-  )
-  if ('error' in tolerance) {
+  const tolerance = operation.labeledArgs?.tolerance
+    ? await extractKclArgument(code, operation, 'tolerance', rustContext)
+    : undefined
+  if (tolerance && 'error' in tolerance) {
     return { reason: tolerance.error }
   }
 
@@ -3803,7 +3802,9 @@ export function getOperationVariableName(
     return statement.node.selector.alias.name
   }
 
-  // Otherwise, this is a StdLibCall or a function call and we need to find the node then the variable
+  if (op.type === 'GroupBegin' && op.group.type === 'SketchBlock') {
+    return getSketchVariableNameFromNodePath(pathToNode, program, wasmInstance)
+  }
   return getVariableNameFromNodePath(pathToNode, program, wasmInstance)
 }
 
@@ -4317,8 +4318,12 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
   }
 }
 
+function isHideOperation(op: Operation): op is HideOperation {
+  return op.type === 'StdLibCall' && op.name === 'hide'
+}
+
 function getHideOperationArtifactIds(op: Operation): string[] {
-  if (!(op.type === 'StdLibCall' && op.name === 'hide')) {
+  if (!isHideOperation(op)) {
     return []
   }
 
@@ -4330,13 +4335,6 @@ function getHideOperationArtifactIds(op: Operation): string[] {
   return artifactIdsInOpValue(value)
 }
 
-/** Returns every artifact id the used in the program as an argument to `hide()`*/
-export function hiddenArtifactIdsFromOperations(
-  operations: Operation[]
-): Set<string> {
-  return new Set(operations.flatMap(getHideOperationArtifactIds))
-}
-
 export function getHideOpByArtifactId(
   ops: Operation[],
   searchId: string
@@ -4346,6 +4344,19 @@ export function getHideOpByArtifactId(
   )
 
   return found as HideOperation | undefined
+}
+
+export function indexHideOperations(operations: OperationsByModule) {
+  const byArtifactId = new Map<string, HideOperation>()
+  for (const rows of Object.values(operations.map)) {
+    for (const op of rows) {
+      if (!isHideOperation(op) || !op.unlabeledArg) continue
+      for (const id of artifactIdsInOpValue(op.unlabeledArg.value)) {
+        if (!byArtifactId.has(id)) byArtifactId.set(id, op)
+      }
+    }
+  }
+  return byArtifactId
 }
 
 type ArtifactCodeRef = Extract<Artifact, { codeRef: unknown }>['codeRef']

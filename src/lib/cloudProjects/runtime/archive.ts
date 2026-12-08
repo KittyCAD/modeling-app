@@ -22,8 +22,11 @@ import {
 } from '@src/lib/cloudProjects/runtime/archiveContents'
 
 type PrepareProjectFilesForCloudUploadOptions = {
+  fallbackTitle?: string
+  libraryId?: string
   expectedRevision?: Revision
   entrypointPath?: string
+  projectTomlPath?: string
   publicationMetadata?: ProjectUploadPublicationMetadata
   deletedPaths?: string[]
 }
@@ -38,9 +41,15 @@ export function prepareProjectFilesForCloudUpload(
     normalizedFiles,
     options.entrypointPath
   )
-  const projectTomlPath = getUploadProjectTomlPath(normalizedFiles)
+  const manifest = getUploadProjectToml(
+    normalizedFiles,
+    options.projectTomlPath
+  )
   const projectTitle =
-    getProjectTomlTitle(normalizedFiles) ||
+    getProjectTitleFromProjectTomlContents(
+      new TextDecoder().decode(manifest.data)
+    ) ||
+    options.fallbackTitle ||
     archivePaths.basename(
       projectPath.replaceAll('\\', '/').replace(/\/+$/g, '')
     )
@@ -50,8 +59,9 @@ export function prepareProjectFilesForCloudUpload(
     description: publicationMetadata?.description ?? '',
     category_ids: publicationMetadata?.category_ids ?? [],
     entrypoint_path: entrypointPath,
-    project_toml_path: projectTomlPath,
+    project_toml_path: manifest.relativePath,
   }
+  if (options.libraryId) body.library_id = options.libraryId
   if (options.expectedRevision) {
     body.expected_revision = options.expectedRevision
   }
@@ -78,29 +88,20 @@ export function normalizeProjectArchiveFiles(files: ProjectArchiveFile[]) {
   })
 }
 
-function getUploadProjectTomlPath(files: ProjectArchiveFile[]) {
+function getUploadProjectToml(
+  files: ProjectArchiveFile[],
+  preferredPath = PROJECT_SETTINGS_FILE_NAME
+) {
+  const configuredPath = normalizeRelativePath(preferredPath)
   const projectTomlFile = files.find(
-    (file) => file.relativePath === PROJECT_SETTINGS_FILE_NAME
+    (file) => file.relativePath === configuredPath
   )
   if (projectTomlFile) {
-    return projectTomlFile.relativePath
+    return projectTomlFile
   }
 
   // eslint-disable-next-line suggest-no-throw/suggest-no-throw
   throw new Error('Cloud project uploads require an existing project.toml.')
-}
-
-function getProjectTomlTitle(files: ProjectArchiveFile[]) {
-  const projectTomlFile = files.find(
-    (file) => file.relativePath === PROJECT_SETTINGS_FILE_NAME
-  )
-  if (!projectTomlFile) {
-    return undefined
-  }
-
-  return getProjectTitleFromProjectTomlContents(
-    new TextDecoder().decode(projectTomlFile.data)
-  )
 }
 
 export function getProjectArchiveEntrypointPath(
@@ -154,23 +155,6 @@ function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
   return getProjectDefaultFileFromProjectTomlContents(
     new TextDecoder().decode(projectTomlFile.data)
   )
-}
-
-export function getMimeType(fileName: string) {
-  const extension = archivePaths.extname(fileName).toLowerCase()
-  if (extension === '.kcl' || extension === '.toml') {
-    return 'text/plain'
-  }
-  if (extension === '.png') {
-    return 'image/png'
-  }
-  if (extension === '.jpg' || extension === '.jpeg') {
-    return 'image/jpeg'
-  }
-  if (extension === '.webp') {
-    return 'image/webp'
-  }
-  return 'application/octet-stream'
 }
 
 export function withProjectTitleInArchiveFiles(

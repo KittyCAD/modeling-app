@@ -1,4 +1,20 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
+import type { Page } from '@playwright/test'
+
+function getProfileFaceId(page: Page, profile: string) {
+  return page.evaluate((name) => {
+    const { variables, artifactGraph } = window.app.singletons.kclManager
+    const sketch = variables[name]
+    const path =
+      sketch?.type === 'Sketch'
+        ? artifactGraph.get(sketch.value.artifactId)
+        : undefined
+    if (path?.type !== 'path' || !path.solid2dId) {
+      throw new Error(`Missing face for ${name}`)
+    }
+    return path.solid2dId
+  }, profile)
+}
 
 /**
  * Test KCL code - creates a scene with solid3d, surface, and split edges
@@ -82,8 +98,11 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
           'true'
         )
         const [clickProfile] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 2,
+          kind: 'sketchFace',
+          id:
+            rendererTag === '@localRenderer'
+              ? await getProfileFaceId(page, 'profile004')
+              : undefined,
           stream: { x: 0.4671, y: 0.75, format: 'ratio' },
         })
         await clickProfile()
@@ -103,7 +122,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickEdge, mv] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 1,
           stream: { x: 0.0625, y: 0.422, format: 'ratio', steps: 5 },
         })
         await mv()
@@ -146,8 +165,11 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
           'true'
         )
         const [clickProfile2] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 3,
+          kind: 'sketchFace',
+          id:
+            rendererTag === '@localRenderer'
+              ? await getProfileFaceId(page, 'profile005')
+              : undefined,
           stream: { x: 0.3816, y: 0.4, format: 'ratio' },
         })
         await clickProfile2()
@@ -229,7 +251,7 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       // Click on the split edge using ratio clicks to select it first
       const [clickEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
-        index: 3,
+        index: 7,
         stream: { x: 0.1709, y: 0.4864, format: 'ratio' },
       })
       await clickEdge()
@@ -280,8 +302,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain('surface001 = extrude')
     await editor.closePane()
 
-    const [clickSurfaceEdge] = scene.makeMouseHelpers(0.7513, 0.3071, {
-      format: 'ratio',
+    const [clickSurfaceEdge] = await scene.makeSelectionHelpers({
+      kind: 'edge',
+      index: 0,
+      stream: { x: 0.7513, y: 0.3071, format: 'ratio' },
     })
     await clickSurfaceEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')

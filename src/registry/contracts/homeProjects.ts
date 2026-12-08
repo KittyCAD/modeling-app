@@ -62,6 +62,10 @@ export interface HomeProjectEntry {
   title?: string
   /** Storage address supplied by the provider, including projects not yet opened. */
   projectPath?: string
+  /** Read provider-owned metadata even when project files are not mounted. */
+  readProjectSettings?: () => Promise<string>
+  /** Settings file in the mounted project, when it differs from project.toml. */
+  projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
   watchThumbnail?: () => () => void
   localProjectPath?: string
@@ -104,7 +108,7 @@ export type HomeProjectOpenResult = {
 export type HomeProjectRenameOptions = {
   notify?: boolean
 }
-export interface HomeProjectCloneToLibraryTarget {
+export interface HomeProjectDuplicateToLibraryTarget {
   library: ProjectLibrary
   sourceLibrary: ProjectLibrary
 }
@@ -113,7 +117,6 @@ export type HomeProjectAction =
   | 'Renaming'
   | 'Deleting'
   | 'Duplicating'
-  | 'Cloning'
   | 'Separating'
 export interface HomeProjectActionsService {
   readonly pendingActions: ReadonlySignal<
@@ -125,7 +128,7 @@ export interface HomeProjectActionsService {
   canDuplicate: (project: HomeProjectEntry) => boolean
   canRename: (project: HomeProjectEntry) => boolean
   canDelete: (project: HomeProjectEntry) => boolean
-  canCloneToLibrary: (project: HomeProjectEntry) => boolean
+  canDuplicateToLibrary: (project: HomeProjectEntry) => boolean
   canReviewDuplicateRealizations: (project: HomeProjectEntry) => boolean
   canSeparateProjectCopies: (project: HomeProjectEntry) => boolean
   open: (
@@ -138,10 +141,10 @@ export interface HomeProjectActionsService {
     options?: HomeProjectRenameOptions
   ) => Promise<void>
   delete: (project: HomeProjectEntry) => Promise<void>
-  getCloneToLibraryTargets: (
+  getDuplicateToLibraryTargets: (
     project: HomeProjectEntry
-  ) => readonly HomeProjectCloneToLibraryTarget[]
-  cloneToLibrary: (
+  ) => readonly HomeProjectDuplicateToLibraryTarget[]
+  duplicateToLibrary: (
     project: HomeProjectEntry,
     targetLibraryId: string,
     options?: {

@@ -1,6 +1,8 @@
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
+  exportModelAction,
+  exportProjectArchiveAction,
   featureTreePaneConfig,
   namedViewsPaneConfig,
 } from '@src/lib/layout/configs/default'
@@ -16,6 +18,7 @@ import {
   applyLayoutMigrationMap,
   applyPaneOpenBehavior,
   closeAllPanes,
+  LATEST_LAYOUT_VERSION,
   parseLayoutWithMigrations,
   setOpenPanes,
 } from '@src/lib/layout/utils'
@@ -49,6 +52,7 @@ describe('Layout utils', () => {
       id: 'tabs',
       label: 'Tabs',
       type: LayoutType.Panes,
+      controlBar: { type: 'standard', actions: [] },
       side: 'inline-start',
       splitOrientation: 'block',
       activeIndices: [0, 1],
@@ -125,6 +129,7 @@ describe('Layout utils', () => {
             id: DefaultLayoutToolbarID.Left,
             label: 'Left',
             type: LayoutType.Panes,
+            controlBar: { type: 'standard', actions: [] },
             side: 'inline-start',
             activeIndices: [0, 1, 2],
             sizes: [34, 33, 33],
@@ -152,12 +157,12 @@ describe('Layout utils', () => {
                 icon: 'folder',
               },
             ],
-            actions: [],
           },
           {
             id: DefaultLayoutToolbarID.Right,
             label: 'Right',
             type: LayoutType.Panes,
+            controlBar: { type: 'standard', actions: [] },
             side: 'inline-end',
             activeIndices: [0],
             sizes: [100],
@@ -171,7 +176,6 @@ describe('Layout utils', () => {
                 icon: 'sparkles',
               },
             ],
-            actions: [],
           },
         ],
       }
@@ -194,6 +198,7 @@ describe('Layout utils', () => {
             id: DefaultLayoutToolbarID.Left,
             label: 'Left',
             type: LayoutType.Panes,
+            controlBar: { type: 'standard', actions: [] },
             side: 'inline-start',
             activeIndices: [0, 1, 2],
             sizes: [34, 33, 33],
@@ -228,12 +233,12 @@ describe('Layout utils', () => {
                 icon: 'make-variable',
               },
             ],
-            actions: [],
           },
           {
             id: DefaultLayoutToolbarID.Right,
             label: 'Right',
             type: LayoutType.Panes,
+            controlBar: { type: 'standard', actions: [] },
             side: 'inline-end',
             activeIndices: [0],
             sizes: [100],
@@ -247,7 +252,6 @@ describe('Layout utils', () => {
                 icon: 'sparkles',
               },
             ],
-            actions: [],
           },
         ],
       }
@@ -265,6 +269,7 @@ describe('Layout utils', () => {
         id: 'root',
         label: 'Root',
         type: LayoutType.Panes,
+        controlBar: { type: 'standard', actions: [] },
         side: 'inline-start',
         activeIndices: [0],
         sizes: [100],
@@ -343,14 +348,17 @@ describe('Layout utils', () => {
         sizes: [],
         splitOrientation: 'block',
         children: [],
-        actions: [
-          {
-            id: 'existing-action',
-            label: 'Existing',
-            icon: 'command',
-            actionType: 'existing.action',
-          },
-        ],
+        controlBar: {
+          type: 'standard',
+          actions: [
+            {
+              id: 'existing-action',
+              label: 'Existing',
+              icon: 'command',
+              actionType: 'existing.action',
+            },
+          ],
+        },
       }
 
       const result = applyLayoutContribution({
@@ -372,8 +380,41 @@ describe('Layout utils', () => {
       })
 
       expect(result).toStrictEqual({ applied: true, reason: 'applied' })
-      expect(layout).toHaveProperty('actions[0].id', 'plugin-action')
-      expect(layout).toHaveProperty('actions[1].id', 'existing-action')
+      expect(layout).toHaveProperty('controlBar.actions[0].id', 'plugin-action')
+      expect(layout).toHaveProperty(
+        'controlBar.actions[1].id',
+        'existing-action'
+      )
+    })
+
+    it('leaves a contributed pane control bar intact when an action targets it', () => {
+      const layout: Layout = {
+        id: 'root',
+        label: 'Root',
+        type: LayoutType.Panes,
+        side: 'inline-end',
+        activeIndices: [],
+        sizes: [],
+        splitOrientation: 'block',
+        children: [],
+        controlBar: { type: 'contributed', id: 'plugin.drawer' },
+      }
+
+      expect(
+        applyLayoutContribution({
+          rootLayout: layout,
+          contribution: {
+            id: 'export-action',
+            kind: 'action',
+            action: exportModelAction,
+            placement: { targetPaneId: 'root' },
+          },
+        })
+      ).toEqual({ applied: false, reason: 'invalid-target' })
+      expect(layout.controlBar).toEqual({
+        type: 'contributed',
+        id: 'plugin.drawer',
+      })
     })
   })
 
@@ -391,7 +432,7 @@ describe('Layout utils', () => {
 
       expect(migrated).not.toBeInstanceOf(Error)
       // Migrations chain, so a v2 layout lands on the latest version.
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty('layout.type', LayoutType.Splits)
       expect(migrated).toHaveProperty(
         'layout.children[0].areaType',
@@ -419,7 +460,7 @@ describe('Layout utils', () => {
       })
 
       expect(migrated).not.toBeInstanceOf(Error)
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty(
         'layout.children[1].areaType',
         AreaType.NamedViews
@@ -428,7 +469,7 @@ describe('Layout utils', () => {
       expect(migrated).toHaveProperty('layout.activeIndices', [0])
     })
 
-    it('leaves a pane bar that already has the switcher alone', () => {
+    it.each(['Export', 'Export part'])('migrates %s', (label) => {
       const migrated = parseLayoutWithMigrations({
         version: 'v4',
         layout: {
@@ -443,12 +484,79 @@ describe('Layout utils', () => {
             structuredClone(featureTreePaneConfig),
             structuredClone(namedViewsPaneConfig),
           ],
+          actions: [
+            {
+              id: 'export',
+              label,
+              icon: 'floppyDiskArrow',
+              actionType: 'export',
+            },
+            {
+              id: 'make',
+              label: 'Make part',
+              icon: 'printer3d',
+              actionType: 'make',
+            },
+          ],
         },
       })
 
-      expect(migrated).not.toBeInstanceOf(Error)
-      expect(migrated).toHaveProperty('version', 'v4')
+      expect(migrated).toHaveProperty('version', LATEST_LAYOUT_VERSION)
       expect(migrated).toHaveProperty('layout.children.length', 2)
+      expect(migrated).toHaveProperty('layout.activeIndices', [0])
+      expect(migrated).toHaveProperty('layout.controlBar.actions', [
+        exportModelAction,
+        exportProjectArchiveAction,
+        expect.objectContaining({ id: 'make' }),
+      ])
+    })
+
+    it('records the project drawer in a saved default right pane', () => {
+      const layout = {
+        id: DefaultLayoutToolbarID.Right,
+        label: 'right-toolbar',
+        type: LayoutType.Panes,
+        side: 'inline-end',
+        activeIndices: [],
+        sizes: [],
+        splitOrientation: 'block',
+        children: [
+          {
+            type: LayoutType.Simple,
+            id: DefaultLayoutPaneID.Zookeeper,
+            label: 'Zookeeper',
+            areaType: AreaType.Zookeeper,
+            icon: 'sparkles',
+          },
+        ],
+      }
+      expect(
+        parseLayoutWithMigrations({ version: 'v5', layout })
+      ).toMatchObject({
+        version: 'v6',
+        layout: {
+          ...layout,
+          controlBar: { type: 'contributed', id: 'zookeeper.projectDrawer' },
+        },
+      })
+      const withActions = { ...layout, actions: [exportModelAction] }
+      const customized = parseLayoutWithMigrations({
+        version: 'v5',
+        layout: withActions,
+      })
+      expect(customized).toMatchObject({
+        layout: {
+          ...layout,
+          controlBar: { type: 'standard', actions: [exportModelAction] },
+        },
+      })
+      expect(customized).not.toHaveProperty('layout.actions')
+      expect(
+        parseLayoutWithMigrations({
+          version: 'v6',
+          layout: structuredClone(layout),
+        })
+      ).toHaveProperty('layout.controlBar', { type: 'standard', actions: [] })
     })
 
     it('gives the switcher an icon of its own, not the feature tree pane one', () => {

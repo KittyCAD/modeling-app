@@ -6,7 +6,6 @@ import type {
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
 import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-import { useRef } from 'react'
 
 import { NIL as uuidNIL } from 'uuid'
 
@@ -24,7 +23,11 @@ import type {
   DynamicSettingsCategories,
   ResolvedExtensionSettings,
 } from '@src/lib/settings/extensionSettings'
-import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
+import type {
+  BaseUnit,
+  SettingComponentProps,
+  SettingsLevel,
+} from '@src/lib/settings/settingsTypes'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
@@ -36,9 +39,32 @@ import {
   viewportRenderingOptions,
   type ViewportRendering,
 } from '@src/lib/settings/viewportRendering'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 const MS_IN_MINUTE = 1000 * 60
-const COLOR_INPUT_DEBOUNCE_MS = 500
+
+// Settings reloads must reuse this component so the native picker stays open.
+function BackfaceColorInput({
+  value,
+  updateValue,
+}: SettingComponentProps<string>) {
+  return (
+    <div className="flex items-center gap-3">
+      <input
+        type="color"
+        value={value.toLowerCase()}
+        onChange={(event) => {
+          const nextValue = event.target.value.toUpperCase()
+          updateValue(nextValue)
+        }}
+        className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
+      />
+      <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
+        {value.toUpperCase()}
+      </span>
+    </div>
+  )
+}
 
 function createCoreSettings() {
   const settings = {
@@ -243,7 +269,7 @@ function createCoreSettings() {
        * needs its own kind of engine session.
        */
       useLocalRenderer: new Setting<boolean>({
-        defaultValue: false,
+        defaultValue: IS_STAGING_OR_DEBUG,
         hideOnLevel: 'project',
         description:
           'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',
@@ -289,32 +315,7 @@ function createCoreSettings() {
           defaultValueFromContext: (context) =>
             context.modeling.backfaceColor.current,
         },
-        Component: ({ value, updateValue }) => {
-          const colorInputDebounceRef = useRef<
-            ReturnType<typeof setTimeout> | undefined
-          >(undefined)
-
-          return (
-            <div className="flex items-center gap-3">
-              <input
-                type="color"
-                value={value.toLowerCase()}
-                onChange={(event) => {
-                  const nextValue = event.target.value.toUpperCase()
-                  clearTimeout(colorInputDebounceRef.current)
-                  colorInputDebounceRef.current = setTimeout(
-                    () => updateValue(nextValue),
-                    COLOR_INPUT_DEBOUNCE_MS
-                  )
-                }}
-                className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
-              />
-              <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
-                {value.toUpperCase()}
-              </span>
-            </div>
-          )
-        },
+        Component: BackfaceColorInput,
       }),
       /**
        * The controls for how to navigate the 3D view

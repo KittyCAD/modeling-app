@@ -2,7 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
 import { AppHeader } from '@src/components/AppHeader'
-import { CustomIcon } from '@src/components/CustomIcon'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
@@ -35,10 +34,10 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import {
+  DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { shouldShowFreeCloudProjectTrainingDisclosure } from '@src/lib/projectLibraries/trainingDisclosure'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
@@ -64,6 +63,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import {
   getHomeProjectEntriesForLibrary,
+  getProjectLibraryCreateProjectOperation,
   getProjectLibraryOperation,
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
@@ -82,7 +82,7 @@ import {
   ProjectCardList,
   type ProjectLibraryDragController,
   type ProjectLibraryDropTargetProps,
-  ProjectLibraryHomeSummarySlot,
+  ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
 import {
@@ -91,7 +91,7 @@ import {
   onDismissOnboardingInvite,
   reportOnboardingStartFailure,
 } from '@src/routes/Onboarding/utils'
-import type { HTMLProps } from 'react'
+import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
@@ -145,12 +145,12 @@ function readHomeProjectCardDragData(
 interface UseProjectLibraryDragOptions {
   projects: HomeProjectEntry[]
   projectActions: HomeProjectActionsService
-  onCloneToLibrary: (project: HomeProjectEntry, libraryId: string) => void
+  onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
 }
 function useProjectLibraryDrag({
   projects,
   projectActions,
-  onCloneToLibrary,
+  onDuplicateToLibrary,
 }: UseProjectLibraryDragOptions): ProjectLibraryDragController {
   const [draggedProjectId, setDraggedProjectId] = useState<string>()
   const [dragOverLibraryId, setDragOverLibraryId] = useState<string>()
@@ -166,24 +166,24 @@ function useProjectLibraryDrag({
     setDraggedProjectId(undefined)
     setDragOverLibraryId(undefined)
   }, [])
-  const canCloneProjectToLibrary = useCallback(
+  const canDuplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry | undefined, library: ProjectLibrary) =>
       Boolean(
         project &&
           projectActions
-            .getCloneToLibraryTargets(project)
+            .getDuplicateToLibraryTargets(project)
             .some((target) => target.library.id === library.id)
       ),
     [projectActions]
   )
   const canDropOnLibrary = useCallback(
     (library: ProjectLibrary) =>
-      canCloneProjectToLibrary(draggedProject, library),
-    [canCloneProjectToLibrary, draggedProject]
+      canDuplicateProjectToLibrary(draggedProject, library),
+    [canDuplicateProjectToLibrary, draggedProject]
   )
   const getProjectCardDragProps = useCallback(
     (project: HomeProjectEntry): ProjectCardDragProps => {
-      if (!projectActions.canCloneToLibrary(project)) {
+      if (!projectActions.canDuplicateToLibrary(project)) {
         return {
           draggable: false,
         }
@@ -191,7 +191,7 @@ function useProjectLibraryDrag({
       return {
         draggable: true,
         onDragStart: (event) => {
-          if (!projectActions.canCloneToLibrary(project)) {
+          if (!projectActions.canDuplicateToLibrary(project)) {
             event.preventDefault()
             return
           }
@@ -199,7 +199,7 @@ function useProjectLibraryDrag({
           writeHomeProjectCardDragData(event.dataTransfer, project)
           setDragPreview(event.dataTransfer, {
             id: HOME_PROJECT_CARD_DRAG_PREVIEW_ID,
-            text: `Clone ${projectDisplayName}`,
+            text: `Duplicate ${projectDisplayName}`,
             offsetX: 12,
             offsetY: 12,
           })
@@ -240,23 +240,23 @@ function useProjectLibraryDrag({
           readHomeProjectCardDragData(event.dataTransfer)?.projectId ??
           draggedProject?.id
         const project = projects.find((entry) => entry.id === droppedProjectId)
-        if (!project || !canCloneProjectToLibrary(project, library)) {
+        if (!project || !canDuplicateProjectToLibrary(project, library)) {
           finishProjectDrag()
           return
         }
         event.preventDefault()
         event.stopPropagation()
         event.dataTransfer.dropEffect = 'copy'
-        onCloneToLibrary(project, library.id)
+        onDuplicateToLibrary(project, library.id)
         finishProjectDrag()
       },
     }),
     [
       canDropOnLibrary,
-      canCloneProjectToLibrary,
+      canDuplicateProjectToLibrary,
       draggedProject?.id,
       finishProjectDrag,
-      onCloneToLibrary,
+      onDuplicateToLibrary,
       projects,
     ]
   )
@@ -326,7 +326,6 @@ const Home = () => {
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
   const networkMachineStatus = useNetworkMachineStatus()
-  const billingContext = billing.useContext()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
@@ -335,33 +334,55 @@ const Home = () => {
   )
   const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
   const settingsValues = settings.useSettings()
+  const librarySettings = settingsValues.app.libraries.current
+  const [searchParams, setSearchParams] = useSearchParams()
   const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
+  // Saved libraries keep their order and win when providers contribute the same ID.
   const projectLibraries = projectLibrariesFromSettings(
-    settingsValues.app.libraries.current
-  ).map((library) => ({
-    ...library,
-    icon: projectLibraryTypes.get(library.type)?.icon ?? library.icon,
-  }))
+    librarySettings,
+    projectLibraryTypes
+  ).map((library) => {
+    const libraryType = projectLibraryTypes.get(library.type)
+    return {
+      ...library,
+      icon: library.icon ?? libraryType?.icon,
+      presentation:
+        libraryType?.describeLibrary?.(library) ?? library.presentation,
+    }
+  })
   const projectLibraryRealizations = registry.optional(
     projectLibraryRealizationsService
   )
-  const projectLibraryWatchKey = projectLibraries
-    .map((library) =>
-      [library.id, library.type, library.path, library.source ?? ''].join(':')
-    )
-    .join('|')
   const homeProjectActions = registry.required(homeProjectActionsService)
+  const visibleProjectLibraries = projectLibraries.filter(
+    ({ type, hiddenByDefault }) =>
+      !hiddenByDefault &&
+      (type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
+        projectLibraryTypes.get(type)?.homeSection)
+  )
+  const librarySections = [...projectLibraryTypes.values()]
+    .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .flatMap(({ type, homeSection }) => {
+      if (!homeSection || type === DIRECTORY_PROJECT_LIBRARY_TYPE) return []
+      const { title, CreateButton } = homeSection
+      return [
+        {
+          type,
+          title,
+          createAction: CreateButton && (
+            <CreateButton key={type} registry={registry} />
+          ),
+        },
+      ]
+    })
   const session = registry.required(projectSession)
   const { libraryId } = useParams()
-  const routeSelectedProjectLibrary = libraryId
+  const selectedProjectLibrary = libraryId
     ? projectLibraries.find((library) => library.id === libraryId)
     : undefined
-  const singleProjectLibrary =
-    !libraryId && projectLibraries.length === 1
-      ? projectLibraries[0]
-      : undefined
-  const selectedProjectLibrary =
-    routeSelectedProjectLibrary ?? singleProjectLibrary
+  const LibraryDetails =
+    selectedProjectLibrary &&
+    projectLibraryTypes.get(selectedProjectLibrary.type)?.homeDetails
   const selectedProjectLibraryId = selectedProjectLibrary?.id
   const loadingLibraryIds = registry.observe(
     homeProjectLoadingLibraryIdsFacet
@@ -371,16 +392,14 @@ const Home = () => {
   ).value
   const visibleLibraries = selectedProjectLibrary
     ? [selectedProjectLibrary]
-    : projectLibraries
+    : visibleProjectLibraries
   const projectsInitiallyLoaded = visibleLibraries.every((library) =>
     settledLibraryIds.includes(library.id)
   )
   const projectsLoaded =
     app.projectOperations.pending.value === 0 &&
     projectsInitiallyLoaded &&
-    !loadingLibraryIds.some(
-      (id) => !selectedProjectLibraryId || id === selectedProjectLibraryId
-    )
+    !visibleLibraries.some(({ id }) => loadingLibraryIds.includes(id))
   const refreshProjectList = () => {
     if (!projectsLoaded) return
     void Promise.all(
@@ -407,15 +426,14 @@ const Home = () => {
       })
       .catch(reportRejection)
   }
-  const scopedHomeProjectEntries = routeSelectedProjectLibrary
-    ? getHomeProjectEntriesForLibrary(
-        homeProjectEntries,
-        routeSelectedProjectLibrary.id
-      )
-    : libraryId
+  const scopedHomeProjectEntries =
+    libraryId && !selectedProjectLibrary
       ? []
-      : homeProjectEntries
-  const [searchParams, setSearchParams] = useSearchParams()
+      : homeProjectEntries.filter((project) =>
+          project.libraryIds?.some((id) =>
+            visibleLibraries.some((library) => library.id === id)
+          )
+        )
   const { searchResults, query, setQuery } = useProjectSearch(
     scopedHomeProjectEntries
   )
@@ -433,14 +451,14 @@ const Home = () => {
   const sort = searchParams.get('sort_by') ?? 'modified:desc'
   const sidebarButtonClasses =
     'flex items-center p-2 gap-2 leading-tight border-transparent dark:border-transparent enabled:dark:border-transparent enabled:hover:border-primary/50 enabled:dark:hover:border-inherit active:border-primary dark:bg-transparent hover:bg-transparent'
-  const cloneProjectToLibrary = useCallback(
+  const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
-      if (!homeProjectActions.canCloneToLibrary(project)) {
+      if (!homeProjectActions.canDuplicateToLibrary(project)) {
         return
       }
       selectCommand(commands, {
         groupId: 'projects',
-        name: 'Clone project',
+        name: 'Duplicate project',
         argDefaultValues: {
           project: project.id,
           ...(libraryId
@@ -456,20 +474,23 @@ const Home = () => {
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,
     projectActions: homeProjectActions,
-    onCloneToLibrary: cloneProjectToLibrary,
+    onDuplicateToLibrary: duplicateProjectToLibrary,
   })
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: projectLibraryWatchKey tracks library identity and paths without rebinding on icon/title-only renders.
+  const directoryLibraryIds = useMemo(
+    () =>
+      projectLibrariesFromSettings(librarySettings)
+        .filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
+        .map(({ id }) => id),
+    [librarySettings]
+  )
   useEffect(() => {
-    for (const library of projectLibraries) {
-      projectLibraryRealizations?.invalidate({ libraryId: library.id })
+    for (const id of directoryLibraryIds) {
+      if (!libraryId || id === libraryId) {
+        projectLibraryRealizations?.invalidate({ libraryId: id })
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- projectLibraryWatchKey tracks library identity and paths without rebinding on icon/title-only renders.
-  }, [
-    projectLibraryRealizations,
-    projectLibraryWatchKey,
-    selectedProjectLibraryId,
-  ])
+  }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
@@ -592,11 +613,14 @@ const Home = () => {
     selectCommand(commands, {
       groupId: 'projects',
       name: 'Create project',
-      argDefaultValues: selectedProjectLibrary
-        ? {
-            libraryId: selectedProjectLibrary.id,
-          }
-        : undefined,
+      argDefaultValues:
+        selectedProjectLibrary &&
+        getProjectLibraryCreateProjectOperation(
+          projectLibraryTypes.get(selectedProjectLibrary.type),
+          selectedProjectLibrary
+        )
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
     })
   useMenuListener(cb)
 
@@ -612,44 +636,9 @@ const Home = () => {
     <div className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden">
       <AppHeader nativeFileMenuCreated={nativeFileMenuCreated} />
       <div className="overflow-hidden self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-        <HomeHeader
-          data-testid="home-header"
-          onRefresh={refreshProjectList}
-          isRefreshing={!projectsLoaded}
-          title={
-            selectedProjectLibrary
-              ? selectedProjectLibrary.title
-              : libraryId
-                ? 'Library not found'
-                : 'Project Libraries'
-          }
-          library={selectedProjectLibrary}
-          showLibraryBackLink={Boolean(routeSelectedProjectLibrary)}
-          libraryHomeSummary={
-            selectedProjectLibrary ? (
-              <ProjectLibraryHomeSummarySlot
-                library={selectedProjectLibrary}
-                projects={scopedHomeProjectEntries}
-                projectLibraryTypes={projectLibraryTypes}
-              />
-            ) : undefined
-          }
-          setQuery={setQuery}
-          sort={sort}
-          setSearchParams={setSearchParams}
-          readWriteProjectDir={readWriteProjectDir}
-          projectSearchKeybinding={projectSearchKeybinding}
-          showFreeCloudProjectTrainingDisclosure={shouldShowFreeCloudProjectTrainingDisclosure(
-            {
-              library: selectedProjectLibrary,
-              hasSubscription: billingContext.hasSubscription,
-            }
-          )}
-          className="col-start-2 -col-end-1"
-        />
         <aside
           data-testid="home-sidebar"
-          className="lg:row-start-1 -row-end-1 grid sm:grid-cols-2 md:mb-12 lg:flex flex-col justify-between"
+          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
         >
           <ul className="flex flex-col">
             {needsToOnboard(onboardingStatus) && (
@@ -774,42 +763,77 @@ const Home = () => {
             </li>
           </ul>
         </aside>
-        {selectedProjectLibrary || libraryId ? (
-          <ProjectGrid
-            projectShellEnabled={projectShellEnabled}
-            searchResults={searchResults ?? []}
-            projects={scopedHomeProjectEntries}
-            projectsLoaded={projectsInitiallyLoaded}
-            query={query}
-            sort={sort}
-            projectStatuses={projectStatuses}
-            projectActions={homeProjectActions}
-            fileOperations={app.fileOperations}
-            showCloudSyncUi
-            showSourceStatusBadges={false}
-            onCloneToLibrary={cloneProjectToLibrary}
-            projectLibraryEmptyTestId="project-library-empty"
-            className="flex-1 col-start-2 -col-end-1 overflow-y-auto pr-2 pb-24"
-          />
-        ) : (
-          <ProjectLibraryOverview
-            projectShellEnabled={projectShellEnabled}
-            libraries={projectLibraries}
-            searchResults={searchResults ?? []}
-            projects={homeProjectEntries}
-            projectsLoaded={projectsInitiallyLoaded}
-            query={query}
-            sort={sort}
-            projectStatuses={projectStatuses}
-            projectActions={homeProjectActions}
-            fileOperations={app.fileOperations}
-            showCloudSyncUi
-            onCloneToLibrary={cloneProjectToLibrary}
-            projectLibraryDrag={projectLibraryDrag}
-            projectLibraryTypes={projectLibraryTypes}
-            className="flex-1 col-start-2 -col-end-1 overflow-y-auto pr-2 pb-24"
-          />
-        )}
+        <HomeHeader
+          data-testid="home-header"
+          onRefresh={refreshProjectList}
+          isRefreshing={!projectsLoaded}
+          title={
+            selectedProjectLibrary
+              ? selectedProjectLibrary.title
+              : libraryId
+                ? 'Library not found'
+                : 'Project Libraries'
+          }
+          library={selectedProjectLibrary}
+          isOverview={!libraryId}
+          showLibraryBackLink={Boolean(selectedProjectLibrary)}
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
+                projectLibraryTypes={projectLibraryTypes}
+              />
+            )
+          }
+          setQuery={setQuery}
+          sort={sort}
+          setSearchParams={setSearchParams}
+          readWriteProjectDir={readWriteProjectDir}
+          projectSearchKeybinding={projectSearchKeybinding}
+          libraryDetails={
+            selectedProjectLibrary && LibraryDetails ? (
+              <LibraryDetails
+                library={selectedProjectLibrary}
+                registry={registry}
+              />
+            ) : undefined
+          }
+          className="lg:col-start-2 lg:-col-end-1"
+        />
+        <div className="home-project-list min-h-0 lg:col-start-2 lg:-col-end-1">
+          {libraryId ? (
+            <ProjectGrid
+              projectShellEnabled={projectShellEnabled}
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryEmptyTestId="project-library-empty"
+            />
+          ) : (
+            <ProjectLibraryOverview
+              projectShellEnabled={projectShellEnabled}
+              libraries={visibleLibraries}
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryDrag={projectLibraryDrag}
+              projectLibraryTypes={projectLibraryTypes}
+              librarySections={librarySections}
+            />
+          )}
+        </div>
       </div>
       <StatusBar
         globalItems={[
@@ -860,10 +884,14 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
-  onCloneToLibrary: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  librarySections: readonly {
+    type: ProjectLibrary['type']
+    title: string
+    createAction?: ReactNode
+  }[]
 }
 function ProjectLibraryOverview({
   projectShellEnabled,
@@ -876,109 +904,117 @@ function ProjectLibraryOverview({
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
-  onCloneToLibrary,
+  onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
-  const libraryRows = libraries
-    .map((library) => {
-      const libraryProjects = getHomeProjectEntriesForLibrary(
-        projects,
-        library.id
-      ).toSorted(getSortFunction(sort))
-      const displayedProjects =
-        query.length > 0
-          ? getHomeProjectEntriesForLibrary(searchResults, library.id).toSorted(
-              getSortFunction(sort)
-            )
-          : libraryProjects
-      return {
-        library,
-        libraryProjects,
-        projects: displayedProjects,
-      }
-    })
-    .filter(({ projects }) => query.length === 0 || projects.length > 0)
-  const loadingMore = !projectsLoaded ? (
-    <div className="py-4">
-      <ProjectsLoading />
-    </div>
-  ) : null
-  if (libraries.length === 0) {
-    return <ProjectLibrariesEmptyState {...rest} />
+  if (!projectsLoaded) {
+    return (
+      <section data-testid="home-section" {...rest}>
+        <ProjectsLoading />
+      </section>
+    )
   }
+
+  const displayedProjects = query.length > 0 ? searchResults : projects
+  const sortProjects = getSortFunction(sort)
+  const libraryRows = libraries
+    .map((library) => ({
+      library,
+      projects: getHomeProjectEntriesForLibrary(
+        displayedProjects,
+        library.id
+      ).toSorted(sortProjects),
+    }))
+    .filter(({ projects }) => query.length === 0 || projects.length > 0)
+  const renderLibraryRow = ({
+    library,
+    projects,
+  }: (typeof libraryRows)[number]) => (
+    <ProjectLibraryPreviewRow
+      projectShellEnabled={projectShellEnabled}
+      key={library.id}
+      library={library}
+      projects={projects}
+      query={query}
+      projectStatuses={projectStatuses}
+      projectActions={projectActions}
+      fileOperations={fileOperations}
+      onDuplicateToLibrary={onDuplicateToLibrary}
+      projectLibraryDrag={projectLibraryDrag}
+      projectLibraryTypes={projectLibraryTypes}
+    />
+  )
+  const renderSection = (
+    type: ProjectLibrary['type'],
+    title: string,
+    actions?: ReactNode
+  ) => {
+    const rows = libraryRows.filter(({ library }) => library.type === type)
+    return (
+      <section
+        key={type}
+        aria-label={title}
+        className="border-t b-4 pt-3 first-of-type:border-t-0"
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-2xl font-bold">{title}</h2>
+          {actions && (
+            <div
+              role="group"
+              aria-label="Library actions"
+              className="ml-auto flex flex-wrap items-center justify-end gap-2"
+            >
+              {actions}
+            </div>
+          )}
+        </div>
+        {rows.length > 0 && (
+          <div className="flex flex-col gap-8">
+            {rows.map(renderLibraryRow)}
+          </div>
+        )}
+      </section>
+    )
+  }
+  const sections = librarySections.map(({ type, title, createAction }) =>
+    renderSection(type, title, createAction)
+  )
   return (
     <section data-testid="home-section" {...rest}>
-      {!projectsLoaded && projects.length === 0 ? (
-        <ProjectsLoading />
-      ) : (
-        <>
-          {libraryRows.length > 0 ? (
-            <div className="flex flex-col gap-8">
-              {libraryRows.map(({ library, libraryProjects, projects }) => (
-                <ProjectLibraryPreviewRow
-                  projectShellEnabled={projectShellEnabled}
-                  key={library.id}
-                  library={library}
-                  projects={projects}
-                  libraryProjects={libraryProjects}
-                  query={query}
-                  projectStatuses={projectStatuses}
-                  projectActions={projectActions}
-                  fileOperations={fileOperations}
-                  showCloudSyncUi={showCloudSyncUi}
-                  onCloneToLibrary={onCloneToLibrary}
-                  projectLibraryDrag={projectLibraryDrag}
-                  projectLibraryTypes={projectLibraryTypes}
-                />
-              ))}
-            </div>
-          ) : (
-            <p
-              data-testid="projects-none"
-              className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
-            >
-              No projects found
-              {projects.length === 0
-                ? ', ready to make your first one?'
-                : ` with the search term "${query}"`}
-            </p>
-          )}
-          {loadingMore}
-        </>
-      )}
-    </section>
-  )
-}
-function ProjectLibrariesEmptyState(props: HTMLProps<HTMLDivElement>) {
-  return (
-    <section data-testid="home-section" {...props}>
-      <div
-        className="my-8 flex max-w-xl flex-col items-start gap-4 rounded-sm border border-dashed border-chalkboard-30 p-6 dark:border-chalkboard-70"
-        data-testid="project-libraries-empty"
-      >
-        <span className="grid h-10 w-10 place-content-center rounded-sm bg-primary/10 text-primary dark:bg-chalkboard-90 dark:text-chalkboard-20">
-          <CustomIcon name="folderPlus" className="h-6 w-6" />
-        </span>
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">No project libraries</h2>
-          <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-            Add a library to choose where projects are loaded from.
+      <div className="flex flex-col gap-8">
+        {libraryRows.length === 0 && (
+          <p
+            data-testid="projects-none"
+            className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
+          >
+            No projects found
+            {projects.length === 0
+              ? ', ready to make your first one?'
+              : ` with the search term "${query}"`}
           </p>
-        </div>
-        <ActionButton
-          Element="link"
-          to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
-          iconStart={{
-            icon: 'plus',
-            bgClassName: '!bg-transparent',
-          }}
-          data-testid="project-libraries-empty-add"
-        >
-          Add library
-        </ActionButton>
+        )}
+        {libraries.some(
+          ({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE
+        ) &&
+          renderSection(
+            DIRECTORY_PROJECT_LIBRARY_TYPE,
+            'Local Libraries',
+            isDesktop() && (
+              <ActionButton
+                Element="link"
+                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                aria-label="Manage in Settings"
+                className="text-xs border-primary/10 dark:border-chalkboard-70"
+                iconStart={{ icon: 'settings', bgClassName: '!bg-transparent' }}
+              >
+                Manage in Settings
+              </ActionButton>
+            )
+          )}
+        {sections}
       </div>
     </section>
   )
@@ -993,9 +1029,7 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  showCloudSyncUi: boolean
-  onCloneToLibrary: (project: HomeProjectEntry) => void
-  showSourceStatusBadges?: boolean
+  onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({
@@ -1008,9 +1042,7 @@ function ProjectGrid({
   projectStatuses,
   projectActions,
   fileOperations,
-  showCloudSyncUi,
-  onCloneToLibrary,
-  showSourceStatusBadges = true,
+  onDuplicateToLibrary,
   projectLibraryEmptyTestId,
   ...rest
 }: ProjectGridProps) {
@@ -1033,9 +1065,7 @@ function ProjectGrid({
               projectStatuses={projectStatuses}
               projectActions={projectActions}
               fileOperations={fileOperations}
-              showCloudSyncUi={showCloudSyncUi}
-              onCloneToLibrary={onCloneToLibrary}
-              showSourceStatusBadges={showSourceStatusBadges}
+              onDuplicateToLibrary={onDuplicateToLibrary}
             />
           ) : (
             <p

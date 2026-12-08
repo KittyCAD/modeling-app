@@ -25,7 +25,7 @@ import {
   getSettingsAnnotation,
   getSketchSegmentName,
   getVariableExprsFromSelection,
-  getVariableNameFromNodePath,
+  getSketchVariableNameFromNodePath,
   isCallExprWithName,
   isNodeSafeToReplace,
   isNodeSafeToReplacePath,
@@ -1169,7 +1169,7 @@ export function insertRegionVariablesAndOffsetPathToNode({
     if (!sketchArtifact || sketchArtifact.type !== 'sketchBlock') {
       return new Error("Couldn't retrieve sketch block artifact")
     }
-    const sketchVarName = getVariableNameFromNodePath(
+    const sketchVarName = getSketchVariableNameFromNodePath(
       sketchArtifact.codeRef.pathToNode,
       modifiedAst,
       wasmInstance

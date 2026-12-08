@@ -1,11 +1,13 @@
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { effect, signal } from '@preact/signals-core'
-import { createProjectForTest } from '@src/unitTestUtils'
+import { createProjectForTest, loadWasm } from '@src/unitTestUtils'
 import * as screenshot from '@src/lib/screenshot'
 import * as desktop from '@src/lib/desktop'
+import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import type { Diagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
+import { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type {
   SceneGraphDelta,
   SourceDelta,
@@ -19,10 +21,6 @@ import {
   setArtifactGraphEffect,
 } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import {
-  operationsStateField,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -66,7 +64,6 @@ import type { Artifact, ArtifactGraph, ExecState } from '@src/lang/wasm'
 import { defaultNodePath, emptyExecState, parse } from '@src/lang/wasm'
 import { getOperationVariableName } from '@src/lib/operations'
 import { createSceneGraphDelta } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 function waitForSettingsIdle(actor: SettingsActorType) {
   return waitFor(actor, (snapshot) => snapshot.matches('idle'))
@@ -205,16 +202,8 @@ function createArtifactGraphWithPreviousFileEntry(): ArtifactGraph {
   return artifactGraph
 }
 
-type LiveOperationTestApi = {
-  dispatchUpdateOperations(operations: Operation[]): void
-}
-
 type ExecStateTestApi = {
   execState: ReturnType<typeof emptyExecState>
-}
-
-function liveOperationTestApi(kclManager: KclManager): LiveOperationTestApi {
-  return kclManager as unknown as LiveOperationTestApi
 }
 
 function enableSketchSolveEditorExecution(kclManager: KclManager) {
@@ -449,6 +438,16 @@ describe('KclManager default plane visibility', () => {
   })
 })
 
+describe('KclManager runtime API', () => {
+  it('does not expose the test-only panic hook in normal builds', async () => {
+    const module = await loadWasm()
+    expect(module.parse_wasm).toBeTypeOf('function')
+    for (const capability of ['Context', 'default', 'initSync'])
+      expect(Reflect.has(module, capability)).toBe(false)
+    expect(Reflect.has(module, 'e2e_panic')).toBe(false)
+  })
+})
+
 describe('KclManager settings ownership', () => {
   it.each([true, false])(
     'uses the active renderer for sketch colors while the local preference is %s',
@@ -487,6 +486,7 @@ describe('KclManager settings ownership', () => {
 
   function mockEngineSettings(kclManager: KclManager) {
     const engine = kclManager.engineCommandManager
+    engine.started = true
     const setTheme = vi.spyOn(engine, 'setTheme').mockResolvedValue(undefined)
     const setViewportRendering = vi
       .spyOn(engine, 'setViewportRendering')
@@ -500,12 +500,14 @@ describe('KclManager settings ownership', () => {
     const executeCode = vi
       .spyOn(kclManager, 'executeCode')
       .mockResolvedValue(undefined)
-    const clearScene = vi
-      .spyOn(kclManager.rustContext, 'clearSceneAndBustCache')
-      .mockResolvedValue(kclManager.execState)
+    const sendSceneCommand = vi
+      .spyOn(engine, 'sendSceneCommand')
+      .mockResolvedValue(null)
     engine.connection = {
       disconnectAll: () => {},
       connected: true,
+      websocket: { readyState: WebSocket.OPEN },
+      deferredConnection: null,
     } as typeof engine.connection
     return {
       setTheme,
@@ -513,9 +515,160 @@ describe('KclManager settings ownership', () => {
       setHighlightEdges,
       setDefaultSystemProperties,
       executeCode,
-      clearScene,
+      sendSceneCommand,
     }
   }
+
+  it('applies repeated backface colors without reexecuting or clearing the model', async () => {
+    const code = '@settings(kclVersion = 3.0)\nlength = 10\n'
+    const { app, kclManager } = createKclManagerTestHarness(code)
+    try {
+      await waitFor(app.settings.actor, (snapshot) => snapshot.matches('idle'))
+      const mocks = mockEngineSettings(kclManager)
+      mocks.setDefaultSystemProperties.mockRestore()
+      const execute = vi.spyOn(kclManager.rustContext, 'execute')
+      kclManager.setSceneSettingsActive(true)
+      await flushPromises(12)
+      for (const mock of Object.values(mocks)) mock.mockClear()
+
+      const colors = [
+        { hex: '#ff0000', rgba: { r: 1, g: 0, b: 0, a: 1 } },
+        { hex: '#00ff00', rgba: { r: 0, g: 1, b: 0, a: 1 } },
+        { hex: '#0000ff', rgba: { r: 0, g: 0, b: 1, a: 1 } },
+      ]
+      for (const color of colors) {
+        app.settings.get().modeling.backfaceColor.user = color.hex
+        await flushPromises(12)
+        expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'modeling_cmd_req',
+            cmd: expect.objectContaining({
+              type: 'set_default_system_properties',
+              backface_color: color.rgba,
+            }),
+          })
+        )
+        expect(mocks.executeCode).not.toHaveBeenCalled()
+        expect(execute).not.toHaveBeenCalled()
+        expect(kclManager.code).toBe(code)
+        mocks.sendSceneCommand.mockClear()
+      }
+    } finally {
+      await app.dispose()
+    }
+  })
+
+  it('reapplies settings changed during execution without another render or a cache clear', async () => {
+    const code = '@settings(kclVersion = 3.0)\nx = 2\n'
+    const { app, kclManager } = createKclManagerTestHarness(code)
+    try {
+      await waitFor(app.settings.actor, (snapshot) => snapshot.matches('idle'))
+      const ast = await kclManager.safeParse(code)
+      if (ast === null)
+        throw new Error('Expected the settings fixture to parse')
+      const mocks = mockEngineSettings(kclManager)
+      mocks.setDefaultSystemProperties.mockRestore()
+      kclManager.engineCommandManager.started = true
+      kclManager.setSceneSettingsActive(true)
+      await flushPromises(12)
+      for (const mock of Object.values(mocks)) mock.mockClear()
+      const pending = createDeferred<typeof kclManager.execState>()
+      const execute = vi
+        .spyOn(kclManager.rustContext, 'execute')
+        .mockReturnValueOnce(pending.promise)
+
+      const rendering = kclManager.executeAst({ ast, executionId: 7001 })
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+      const settings = app.settings.get().modeling
+      settings.backfaceColor.user = '#00ff00'
+      settings.showScaleGrid.user = !settings.showScaleGrid.current
+      await flushPromises(12)
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: expect.objectContaining({
+            type: 'set_default_system_properties',
+            backface_color: { r: 0, g: 1, b: 0, a: 1 },
+          }),
+        })
+      )
+      mocks.sendSceneCommand.mockClear()
+
+      // The executor can apply its captured older preferences before returning.
+      // Completion must restore the latest UI settings without rerunning KCL.
+      pending.resolve(kclManager.execState)
+      await rendering
+      await flushPromises(12)
+
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: expect.objectContaining({
+            type: 'set_default_system_properties',
+            backface_color: { r: 0, g: 1, b: 0, a: 1 },
+          }),
+        })
+      )
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: {
+            type: 'object_visible',
+            object_id: 'cfa78409-653d-4c26-96f1-7c45fb784840',
+            hidden: !settings.showScaleGrid.current,
+          },
+        })
+      )
+      expect(execute).toHaveBeenCalledOnce()
+      expect(mocks.executeCode).not.toHaveBeenCalled()
+      expect(kclManager.code).toBe(code)
+    } finally {
+      await app.dispose()
+    }
+  })
+
+  it('updates fixed-grid scaling directly using the model units', async () => {
+    const { app, kclManager } = createKclManagerTestHarness()
+    try {
+      await waitFor(app.settings.actor, (snapshot) => snapshot.matches('idle'))
+      const mocks = mockEngineSettings(kclManager)
+      const execute = vi.spyOn(kclManager.rustContext, 'execute')
+      kclManager.fileSettings = { defaultLengthUnit: 'in' }
+      kclManager.setSceneSettingsActive(true)
+      await flushPromises(12)
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: { type: 'set_grid_scale', value: 10, units: 'in' },
+        })
+      )
+      mocks.sendSceneCommand.mockClear()
+
+      app.settings.get().modeling.fixedSizeGrid.user = false
+      await flushPromises(12)
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({ cmd: { type: 'set_grid_auto_scale' } })
+      )
+      mocks.sendSceneCommand.mockClear()
+
+      app.settings.get().modeling.fixedSizeGrid.user = true
+      await flushPromises(12)
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: { type: 'set_grid_scale', value: 10, units: 'in' },
+        })
+      )
+      mocks.sendSceneCommand.mockClear()
+
+      kclManager.fileSettings = { defaultLengthUnit: 'cm' }
+      await flushPromises(12)
+      expect(mocks.sendSceneCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: { type: 'set_grid_scale', value: 10, units: 'cm' },
+        })
+      )
+      expect(mocks.executeCode).not.toHaveBeenCalled()
+      expect(execute).not.toHaveBeenCalled()
+    } finally {
+      await app.dispose()
+    }
+  })
 
   it('reacts to shared SSAO only when the effective cloud style changes', async () => {
     const { app, kclManager } = createKclManagerTestHarness()
@@ -594,10 +747,17 @@ describe('KclManager settings ownership', () => {
       expect(mocks.setDefaultSystemProperties).not.toHaveBeenCalled()
 
       kclManager.setSceneSettingsActive(true)
-      expect(mocks.setTheme).toHaveBeenLastCalledWith(Themes.Light)
-      expect(mocks.setHighlightEdges).toHaveBeenLastCalledWith(false)
+      expect(mocks.setTheme).toHaveBeenLastCalledWith(
+        Themes.Light,
+        expect.any(Function)
+      )
+      expect(mocks.setHighlightEdges).toHaveBeenLastCalledWith(
+        false,
+        expect.any(Function)
+      )
       expect(mocks.setDefaultSystemProperties).toHaveBeenLastCalledWith(
-        '#123456'
+        '#123456',
+        expect.any(Function)
       )
 
       kclManager.setSceneSettingsActive(false)
@@ -605,7 +765,10 @@ describe('KclManager settings ownership', () => {
       settings.app.theme.user = Themes.Dark
       expect(mocks.setTheme).not.toHaveBeenCalled()
       kclManager.setSceneSettingsActive(true)
-      expect(mocks.setTheme).toHaveBeenCalledExactlyOnceWith(Themes.Dark)
+      expect(mocks.setTheme).toHaveBeenCalledExactlyOnceWith(
+        Themes.Dark,
+        expect.any(Function)
+      )
     } finally {
       await app.dispose()
     }
@@ -617,6 +780,7 @@ describe('KclManager settings ownership', () => {
       await waitForSettingsIdle(app.settings.actor)
       const mocks = mockEngineSettings(kclManager)
       kclManager.setSceneSettingsActive(true)
+      await flushPromises(12)
       for (const mock of Object.values(mocks)) mock.mockClear()
       const replacement = createSettings(
         app.settings.actor.getSnapshot().context.extensionSettings
@@ -633,20 +797,24 @@ describe('KclManager settings ownership', () => {
       expect(mocks.setHighlightEdges).not.toHaveBeenCalled()
       expect(mocks.setDefaultSystemProperties).not.toHaveBeenCalled()
       expect(mocks.executeCode).not.toHaveBeenCalled()
+      expect(mocks.sendSceneCommand).not.toHaveBeenCalled()
 
       replacement.app.theme.user = Themes.Light
-      expect(mocks.setTheme).toHaveBeenLastCalledWith(Themes.Light)
+      expect(mocks.setTheme).toHaveBeenLastCalledWith(
+        Themes.Light,
+        expect.any(Function)
+      )
       replacement.modeling.highlightEdges.user =
         !replacement.modeling.highlightEdges.current
       expect(mocks.setHighlightEdges).toHaveBeenCalledTimes(1)
-      expect(mocks.executeCode).toHaveBeenCalledTimes(1)
+      expect(mocks.executeCode).not.toHaveBeenCalled()
     } finally {
       await app.dispose()
     }
   })
 
   it.each(['showScaleGrid', 'fixedSizeGrid', 'highlightEdges'] as const)(
-    'rerenders only the executing manager when %s changes',
+    'applies %s directly for only the active manager without rerendering KCL',
     async (name) => {
       const { app, kclManager } = createKclManagerTestHarness()
       const other = new KclManager('other.kcl', '', kclManager.systemDeps)
@@ -657,16 +825,38 @@ describe('KclManager settings ownership', () => {
           .spyOn(other, 'executeCode')
           .mockResolvedValue(undefined)
         kclManager.setSceneSettingsActive(true)
+        await flushPromises(12)
+        for (const mock of Object.values(mocks)) mock.mockClear()
         const setting = app.settings.get().modeling[name]
         setting.user = !setting.current
-        expect(mocks.executeCode).toHaveBeenCalledTimes(1)
+        await flushPromises(12)
+        if (name === 'highlightEdges') {
+          expect(mocks.setHighlightEdges).toHaveBeenCalledExactlyOnceWith(
+            setting.current,
+            expect.any(Function)
+          )
+        } else {
+          expect(mocks.sendSceneCommand).toHaveBeenCalledTimes(3)
+        }
+        expect(mocks.executeCode).not.toHaveBeenCalled()
         expect(otherExecute).not.toHaveBeenCalled()
 
         kclManager.setSceneSettingsActive(false)
         other.setSceneSettingsActive(true)
+        await flushPromises(12)
+        for (const mock of Object.values(mocks)) mock.mockClear()
         setting.user = !setting.current
-        expect(mocks.executeCode).toHaveBeenCalledTimes(1)
-        expect(otherExecute).toHaveBeenCalledTimes(1)
+        await flushPromises(12)
+        if (name === 'highlightEdges') {
+          expect(mocks.setHighlightEdges).toHaveBeenCalledExactlyOnceWith(
+            setting.current,
+            expect.any(Function)
+          )
+        } else {
+          expect(mocks.sendSceneCommand).toHaveBeenCalledTimes(3)
+        }
+        expect(mocks.executeCode).not.toHaveBeenCalled()
+        expect(otherExecute).not.toHaveBeenCalled()
       } finally {
         other.close()
         await app.dispose()
@@ -694,7 +884,6 @@ describe('KclManager settings ownership', () => {
         const current = setting.current
         setting.user = typeof current === 'boolean' ? !current : current + 1
         expect(grid).toHaveBeenCalledTimes(1)
-        expect(mocks.clearScene).not.toHaveBeenCalled()
         expect(mocks.executeCode).not.toHaveBeenCalled()
       } finally {
         await app.dispose()
@@ -725,52 +914,80 @@ describe('KclManager settings ownership', () => {
     }
   )
 
-  it.each(['closed', 'inactive'])(
-    'does not render after a backface cache clear finishes for a %s manager',
+  it.each([
+    'closed',
+    'inactive',
+    'different file',
+    'different project',
+    'reopened file',
+  ])(
+    'does not continue a grid update after its manager has a %s scene owner',
     async (state) => {
       const { app, kclManager } = createKclManagerTestHarness()
       try {
-        await waitForSettingsIdle(app.settings.actor)
-        const mocks = mockEngineSettings(kclManager)
-        const pending = Promise.withResolvers<KclManager['execState']>()
-        mocks.clearScene.mockReturnValue(pending.promise)
-        kclManager.setSceneSettingsActive(true)
-        app.settings.get().modeling.backfaceColor.user = '#123456'
-        expect(mocks.setDefaultSystemProperties).toHaveBeenLastCalledWith(
-          '#123456'
+        await waitFor(app.settings.actor, (snapshot) =>
+          snapshot.matches('idle')
         )
-        expect(mocks.clearScene).toHaveBeenCalledTimes(1)
+        const mocks = mockEngineSettings(kclManager)
+        kclManager.setSceneSettingsActive(true)
+        await flushPromises(12)
+        for (const mock of Object.values(mocks)) mock.mockClear()
+        const firstCommand = createDeferred<null>()
+        mocks.sendSceneCommand.mockReturnValueOnce(firstCommand.promise)
+        const setting = app.settings.get().modeling.showScaleGrid
+        setting.user = !setting.current
+        await flushPromises(2)
+        expect(mocks.sendSceneCommand).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            cmd: {
+              type: 'object_visible',
+              object_id: 'cfa78409-653d-4c26-96f1-7c45fb784840',
+              hidden: !setting.current,
+            },
+          })
+        )
+
         if (state === 'closed') kclManager.close()
-        else kclManager.setSceneSettingsActive(false)
-        pending.resolve(kclManager.execState)
-        await flushPromises()
+        else if (state === 'inactive') kclManager.setSceneSettingsActive(false)
+        else if (state === 'different file') kclManager.path = 'other.kcl'
+        else if (state === 'reopened file') {
+          const originalPath = kclManager.path
+          vi.spyOn(kclManager, 'flushWriteToFile').mockResolvedValue(true)
+          for (const path of ['other.kcl', originalPath]) {
+            await KclManager.fromFile(
+              new File(path, kclManager.textFileIO),
+              kclManager.systemDeps,
+              kclManager,
+              kclManager.code,
+              { shouldSyncRustOnOpen: false }
+            )
+          }
+          expect(kclManager.path).toBe(originalPath)
+        } else {
+          kclManager.systemDeps.projectPath = signal('other-project')
+        }
+        firstCommand.resolve(null)
+        await flushPromises(12)
+        expect(mocks.sendSceneCommand).toHaveBeenCalledTimes(1)
         expect(mocks.executeCode).not.toHaveBeenCalled()
+
+        if (state === 'closed' || state === 'inactive') {
+          for (const mock of Object.values(mocks)) mock.mockClear()
+          const settings = app.settings.get().modeling
+          settings.backfaceColor.user = '#123456'
+          settings.showScaleGrid.user = !settings.showScaleGrid.current
+          settings.highlightEdges.user = !settings.highlightEdges.current
+          await flushPromises(12)
+          expect(mocks.setDefaultSystemProperties).not.toHaveBeenCalled()
+          expect(mocks.setHighlightEdges).not.toHaveBeenCalled()
+          expect(mocks.sendSceneCommand).not.toHaveBeenCalled()
+          expect(mocks.executeCode).not.toHaveBeenCalled()
+        }
       } finally {
         await app.dispose()
       }
     }
   )
-
-  it('waits for a backface cache clear before rendering newer engine settings', async () => {
-    const { app, kclManager } = createKclManagerTestHarness()
-    try {
-      await waitForSettingsIdle(app.settings.actor)
-      const mocks = mockEngineSettings(kclManager)
-      const pending = Promise.withResolvers<KclManager['execState']>()
-      mocks.clearScene.mockReturnValue(pending.promise)
-      kclManager.setSceneSettingsActive(true)
-      const settings = app.settings.get()
-      settings.modeling.backfaceColor.user = '#123456'
-      settings.modeling.showScaleGrid.user =
-        !settings.modeling.showScaleGrid.current
-      expect(mocks.executeCode).not.toHaveBeenCalled()
-      pending.resolve(kclManager.execState)
-      await flushPromises(6)
-      expect(mocks.executeCode).toHaveBeenCalledTimes(1)
-    } finally {
-      await app.dispose()
-    }
-  })
 
   it('restarts subscriptions when a closed manager is reused for another file', async () => {
     const { app, kclManager } = createKclManagerTestHarness()
@@ -822,6 +1039,27 @@ describe('KclManager storage checks before sketch insertion', () => {
       .mockResolvedValue()
     return { app, kclManager, schedule, execute }
   }
+
+  it('notifies unsaved-state consumers when the current contents are acknowledged', async () => {
+    const { app, kclManager } = await setup()
+    const observed: boolean[] = []
+    setEditorBuffer(kclManager, 'width = 2')
+    const stop = effect(() => {
+      observed.push(kclManager.hasUnsavedLocalChanges())
+    })
+    try {
+      expect(observed.at(-1)).toBe(true)
+      kclManager.synchronizeCurrentEditorAfterDirectGlobalReplay({
+        filePath: kclManager.path,
+        nextContent: kclManager.code,
+        shouldSyncRust: false,
+      })
+      expect(observed.at(-1)).toBe(false)
+    } finally {
+      stop()
+      await app.dispose()
+    }
+  })
 
   it('preserves the live sketch and its selection when storage is unchanged', async () => {
     const { app, kclManager, schedule, execute } = await setup()
@@ -1484,7 +1722,7 @@ describe('KclManager live operation updates', () => {
           app.fileOperations,
           metadata.path,
           expect.anything(),
-          { createMissingEntrypoint: false }
+          expect.objectContaining({ createMissingEntrypoint: false })
         )
         expect(open).toHaveBeenCalledOnce()
         expect(open).toHaveBeenCalledWith(
@@ -1556,13 +1794,37 @@ describe('KclManager live operation updates', () => {
         vi.spyOn(editor.rustContext, 'execute').mockResolvedValue(
           editor.execState
         )
+        project.executingPath = editor.path
+        if (localRenderer) {
+          const renderer = vi.mockObject(LocalRenderer.prototype)
+          renderer.isLoadedSceneCurrent.mockReturnValue(true)
+          editor.sceneInfra.localRenderer = renderer
+        }
         const edit = (code: string) => setEditorBuffer(editor, code)
         const onExecutionDone = vi.fn(() => {
           expect(editor.isExecuting).toBe(false)
         })
         editor.addEventListener('execution-done', onExecutionDone)
         edit('@settings(kclVersion = 3.0)\nwidth = 1\n')
-        await editor.executeAst({ ast: createEmptyAst(), executionId: 101 })
+        const framingStarted = Promise.withResolvers<undefined>()
+        const framing = Promise.withResolvers<undefined>()
+        const frameScene = vi.fn(() => {
+          framingStarted.resolve(undefined)
+          return framing.promise
+        })
+        const execution = editor.executeAst({
+          ast: createEmptyAst(),
+          executionId: 101,
+          frameScene,
+        })
+        try {
+          await Promise.race([framingStarted.promise, execution])
+          expect(thumbnail).not.toHaveBeenCalled()
+          expect(frameScene).toHaveBeenCalledOnce()
+        } finally {
+          framing.resolve(undefined)
+          await execution
+        }
         expect(onExecutionDone).toHaveBeenCalledOnce()
         const capture = editor.captureProjectThumbnail
         expect(capture).toEqual(expect.any(Function))
@@ -1614,9 +1876,6 @@ describe('KclManager live operation updates', () => {
 
   it('finishes execution when a live UI publication throws', async () => {
     const { kclManager } = createKclManagerTestHarness()
-    const liveOperations = liveOperationTestApi(kclManager)
-    const dispatchUpdateOperations =
-      liveOperations.dispatchUpdateOperations.bind(liveOperations)
     const failedLiveOperation = createLiveOperation('failedLive', 0)
     const ignoredLiveOperation = createLiveOperation('ignoredLive', 1)
     const authoritativeOperation = createLiveOperation('authoritative', 2)
@@ -1629,14 +1888,14 @@ describe('KclManager live operation updates', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {})
-    const dispatchSpy = vi
-      .spyOn(liveOperations, 'dispatchUpdateOperations')
-      .mockImplementation((operations) => {
-        if (operations.includes(failedLiveOperation)) {
-          throw new Error('live UI publication failed')
-        }
-        dispatchUpdateOperations(operations)
-      })
+    const observeOperations = vi.fn((operations: Operation[]) => {
+      if (operations.includes(failedLiveOperation)) {
+        throw new Error('live UI publication failed')
+      }
+    })
+    const stop = effect(() => {
+      observeOperations(kclManager.operationsByModule.map[0] ?? [])
+    })
 
     kclManager.engineCommandManager.started = true
     vi.spyOn(kclManager.rustContext, 'execute').mockImplementation(
@@ -1656,27 +1915,59 @@ describe('KclManager live operation updates', () => {
       }
     )
 
-    await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
+    try {
+      await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
 
-    expect(executionContinued).toBe(true)
-    expect(kclManager.isExecuting).toBe(false)
-    expect(kclManager.operationsByModule).toBe(finalExecState.operations)
-    expect(dispatchSpy).not.toHaveBeenCalledWith([ignoredLiveOperation])
-    expect(dispatchSpy).toHaveBeenLastCalledWith([authoritativeOperation])
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Live operation updates failed')
-    )
-    consoleErrorSpy.mockRestore()
+      expect(executionContinued).toBe(true)
+      expect(kclManager.isExecuting).toBe(false)
+      expect(kclManager.operationsByModule).toBe(finalExecState.operations)
+      expect(observeOperations).toHaveBeenCalledWith([failedLiveOperation])
+      expect(observeOperations).not.toHaveBeenCalledWith(
+        expect.arrayContaining([ignoredLiveOperation])
+      )
+      expect(observeOperations).toHaveBeenLastCalledWith([
+        authoritativeOperation,
+      ])
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Live operation updates failed')
+      )
+    } finally {
+      stop()
+      consoleErrorSpy.mockRestore()
+    }
   })
 })
 
 describe('KclManager resolved views', () => {
   let kclManager: KclManager
-  let instance: ModuleType
+  let nativeContext: ReturnType<typeof wasmRuntime.createNativeContext>
 
   beforeEach(async () => {
+    const create = wasmRuntime.createNativeContext
+    const allocated = Promise.withResolvers<ReturnType<typeof create>>()
+    vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+      (...args) => {
+        const context = create(...args)
+        allocated.resolve(context)
+        return context
+      }
+    )
     ;({ kclManager } = createKclManagerTestHarness())
-    instance = await kclManager.wasmInstancePromise
+    nativeContext = await allocated.promise
+    // Execution clones carry callbacks; forward outcome stubs to those real instances.
+    const clone = nativeContext.cloneWithExecuteCallbacks.bind(nativeContext)
+    vi.spyOn(nativeContext, 'cloneWithExecuteCallbacks').mockImplementation(
+      (...args) => {
+        const context = clone(...args)
+        vi.spyOn(context, 'execute').mockImplementation((...executeArgs) =>
+          nativeContext.execute.call(context, ...executeArgs)
+        )
+        vi.spyOn(context, 'executeMock').mockImplementation((...executeArgs) =>
+          nativeContext.executeMock.call(context, ...executeArgs)
+        )
+        return context
+      }
+    )
     kclManager.engineCommandManager.started = true
     vi.spyOn(
       kclManager.rustContext,
@@ -1689,11 +1980,32 @@ describe('KclManager resolved views', () => {
     vi.restoreAllMocks()
   })
 
-  async function executeActualViews(namedViews: ResolvedViewBatch) {
-    const delta = createSceneGraphDelta([])
+  async function executeActualViews(
+    namedViews: ResolvedViewBatch,
+    delta = createSceneGraphDelta([])
+  ) {
     delta.exec_outcome.namedViews = namedViews
-    vi.spyOn(instance.Context.prototype, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
     await kclManager.executeAst({ ast: createEmptyAst() })
+  }
+
+  function viewArtifact(id: string): Extract<Artifact, { type: 'namedView' }> {
+    return {
+      id,
+      name: id,
+      type: 'namedView',
+      declaringModuleId: 0,
+      camera: {
+        look: { type: 'oriented', orientation: 'front' },
+        target: null,
+        distance: null,
+        projection: 'orthographic',
+      },
+      baseline: 'show',
+      showIds: [],
+      hideIds: [],
+      codeRef: { range: [0, 0, 0], nodePath: { steps: [] }, pathToNode: [] },
+    }
   }
 
   it('notifies renderer consumers only after execution becomes idle', async () => {
@@ -1712,7 +2024,7 @@ describe('KclManager resolved views', () => {
     expect(kclManager.execState.namedViews).toBeNull()
     const first = resolvedViews('first-object')
     await executeActualViews(first)
-    expect(kclManager.execState.namedViews).toBe(first)
+    expect(kclManager.execState.namedViews?.batch).toBe(first)
 
     const empty: ResolvedViewBatch = {
       defaultView: {},
@@ -1720,7 +2032,7 @@ describe('KclManager resolved views', () => {
       failures: [],
     }
     await executeActualViews(empty)
-    expect(kclManager.execState.namedViews).toBe(empty)
+    expect(kclManager.execState.namedViews?.batch).toBe(empty)
   })
 
   it('preserves valid results when an individual view produces an error diagnostic', async () => {
@@ -1731,6 +2043,7 @@ describe('KclManager resolved views', () => {
       moduleId: 7,
       sourceRange: [0, 0, 0],
       error: { type: 'missingModulePath', moduleId: 7 },
+      message: 'Could not resolve named view Front',
     })
     const delta = createSceneGraphDelta([])
     delta.exec_outcome.namedViews = views
@@ -1743,15 +2056,15 @@ describe('KclManager resolved views', () => {
         tag: 'None',
       },
     ]
-    vi.spyOn(instance.Context.prototype, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
 
     await kclManager.executeAst({ ast: createEmptyAst() })
 
-    expect(kclManager.execState.namedViews).toBe(views)
+    expect(kclManager.execState.namedViews?.batch).toBe(views)
     expect(kclManager.errors).toEqual([])
   })
 
-  it('preserves the latest actual batch when an earlier mock completes', async () => {
+  it('publishes the mock graph while preserving a newer actual batch', async () => {
     await executeActualViews(resolvedViews('first-object'))
     const pending = createDeferred<ExecState>()
     const executeMock = vi
@@ -1761,14 +2074,31 @@ describe('KclManager resolved views', () => {
     await vi.waitFor(() => expect(executeMock).toHaveBeenCalledOnce())
 
     const latest = resolvedViews('latest-object')
-    await executeActualViews(latest)
+    const actualView = viewArtifact('shared-view')
+    const delta = createSceneGraphDelta([])
+    delta.exec_outcome.artifactGraph.map[actualView.id] = actualView
+    delta.exec_outcome.filenames[0] = {
+      type: 'Local',
+      value: '/project/actual.kcl',
+      original_import_path: null,
+    }
+    await executeActualViews(latest, delta)
+    const stored = kclManager.execState.namedViews
     const mockState = emptyExecState()
     mockState.variables = { updated: { type: 'Bool', value: true } }
+    const mockView = { ...actualView, baseline: 'hide' as const }
+    mockState.artifactGraph.set(mockView.id, mockView)
     pending.resolve(mockState)
     await mockExecution
 
-    expect(kclManager.execState.namedViews).toBe(latest)
+    expect(kclManager.execState.namedViews).toBe(stored)
+    expect(stored?.batch).toBe(latest)
+    expect(stored?.artifacts.get(actualView.id)).toEqual(actualView)
+    expect(stored?.filenames).toEqual(delta.exec_outcome.filenames)
     expect(kclManager.variables).toBe(mockState.variables)
+    expect(kclManager.execState.artifactGraph.get(mockView.id)).toEqual(
+      mockView
+    )
   })
 
   it('clears results on an actual failure and does not restore them from a late mock', async () => {
@@ -1780,11 +2110,15 @@ describe('KclManager resolved views', () => {
     const mockExecution = kclManager.executeAstMock(createEmptyAst())
     await vi.waitFor(() => expect(executeMock).toHaveBeenCalledOnce())
 
-    vi.spyOn(instance.Context.prototype, 'execute').mockRejectedValueOnce(
-      engineExecutionError()
-    )
+    const partialView = viewArtifact('partial-view')
+    const failure = engineExecutionError()
+    failure.artifactGraph.map[partialView.id] = partialView
+    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(failure)
     await kclManager.executeAst({ ast: createEmptyAst() })
     expect(kclManager.execState.namedViews).toBeNull()
+    expect(kclManager.execState.artifactGraph.get(partialView.id)).toEqual(
+      partialView
+    )
 
     pending.resolve(emptyExecState())
     await mockExecution
@@ -1798,13 +2132,13 @@ describe('KclManager resolved views', () => {
       kclManager.rustContext.namedViewsInvalidated,
       'dispatch'
     )
-    vi.spyOn(instance.Context.prototype, 'executeMock').mockRejectedValueOnce(
+    vi.spyOn(nativeContext, 'executeMock').mockRejectedValueOnce(
       engineExecutionError()
     )
 
     await kclManager.executeAstMock(createEmptyAst())
 
-    expect(kclManager.execState.namedViews).toBe(views)
+    expect(kclManager.execState.namedViews?.batch).toBe(views)
     expect(invalidate).not.toHaveBeenCalled()
   })
 
@@ -1813,7 +2147,7 @@ describe('KclManager resolved views', () => {
     await executeActualViews(previous)
     const pending = createDeferred<SceneGraphDelta>()
     const execute = vi
-      .spyOn(instance.Context.prototype, 'execute')
+      .spyOn(nativeContext, 'execute')
       .mockClear()
       .mockReturnValueOnce(pending.promise)
     const execution = kclManager.executeAst({
@@ -1827,24 +2161,36 @@ describe('KclManager resolved views', () => {
     pending.resolve(delta)
     await execution
 
-    expect(kclManager.execState.namedViews).toBe(previous)
+    expect(kclManager.execState.namedViews?.batch).toBe(previous)
   })
 
   it('distinguishes actual Sketch Solve results from outcomes without a batch', async () => {
     const previous = resolvedViews('previous-object')
     await executeActualViews(previous)
+    const stored = kclManager.execState.namedViews
     const delta = createSceneGraphDelta([])
+    const sketchView = viewArtifact('sketch-view')
+    delta.exec_outcome.artifactGraph.map[sketchView.id] = sketchView
+    delta.invalidates_ids = true
     kclManager.syncSketchSolveOutcome('', delta, {
       refreshLintDiagnostics: false,
     })
-    expect(kclManager.execState.namedViews).toBe(previous)
+    expect(kclManager.execState.namedViews).toBe(stored)
+    expect(stored?.batch).toBe(previous)
+    expect(stored?.artifacts.size).toBe(0)
+    expect(kclManager.execState.artifactGraph.get(sketchView.id)).toEqual(
+      sketchView
+    )
 
     const latest = resolvedViews('latest-object')
     delta.exec_outcome.namedViews = latest
     kclManager.syncSketchSolveOutcome('', delta, {
       refreshLintDiagnostics: false,
     })
-    expect(kclManager.execState.namedViews).toBe(latest)
+    expect(kclManager.execState.namedViews?.batch).toBe(latest)
+    expect(
+      kclManager.execState.namedViews?.artifacts.get(sketchView.id)
+    ).toEqual(sketchView)
 
     kclManager.rustContext.namedViewsInvalidated.dispatch()
     delta.exec_outcome.namedViews = null
@@ -1856,10 +2202,7 @@ describe('KclManager resolved views', () => {
 
   it('clears results when program synchronization reports execution failure', async () => {
     await executeActualViews(resolvedViews('old-object'))
-    vi.spyOn(
-      instance.Context.prototype,
-      'hack_set_program'
-    ).mockResolvedValueOnce({
+    vi.spyOn(nativeContext, 'hack_set_program').mockResolvedValueOnce({
       type: 'ExecFailure',
       error: engineExecutionError(),
     })
@@ -1882,26 +2225,24 @@ describe('KclManager resolved views', () => {
     await executeActualViews(resolvedViews('old-object'))
     let execution: Promise<unknown>
     if (operation === 'program synchronization') {
-      vi.spyOn(
-        instance.Context.prototype,
-        'hack_set_program'
-      ).mockRejectedValueOnce(engineExecutionError())
+      vi.spyOn(nativeContext, 'hack_set_program').mockRejectedValueOnce(
+        engineExecutionError()
+      )
       execution = kclManager.rustContext.hackSetProgram(createEmptyAst(), {})
     } else if (operation === 'sketch creation') {
-      vi.spyOn(instance.Context.prototype, 'new_sketch').mockRejectedValueOnce(
+      vi.spyOn(nativeContext, 'new_sketch').mockRejectedValueOnce(
         engineExecutionError()
       )
       execution = kclManager.rustContext.newSketch(0, 0, 0, {
         on: { default: 'xy' },
       })
     } else if (operation === 'sketch deletion') {
-      vi.spyOn(
-        instance.Context.prototype,
-        'delete_sketch'
-      ).mockRejectedValueOnce(engineExecutionError())
+      vi.spyOn(nativeContext, 'delete_sketch').mockRejectedValueOnce(
+        engineExecutionError()
+      )
       execution = kclManager.rustContext.deleteSketch(0, 1, {})
     } else {
-      vi.spyOn(instance.Context.prototype, 'exit_sketch').mockRejectedValueOnce(
+      vi.spyOn(nativeContext, 'exit_sketch').mockRejectedValueOnce(
         engineExecutionError()
       )
       execution = kclManager.rustContext.exitSketch(0, 1)
@@ -1919,10 +2260,7 @@ describe('KclManager resolved views', () => {
       const checkpointId = BigInt(Number.MAX_SAFE_INTEGER) + 1n
       let execution: Promise<unknown>
       if (operation === 'program synchronization') {
-        vi.spyOn(
-          instance.Context.prototype,
-          'hack_set_program'
-        ).mockResolvedValueOnce({
+        vi.spyOn(nativeContext, 'hack_set_program').mockResolvedValueOnce({
           type: 'Success',
           execOutcome: delta.exec_outcome,
           sceneGraph: delta.new_graph,
@@ -1930,10 +2268,7 @@ describe('KclManager resolved views', () => {
         })
         execution = kclManager.rustContext.hackSetProgram(createEmptyAst(), {})
       } else {
-        vi.spyOn(
-          instance.Context.prototype,
-          'new_sketch'
-        ).mockResolvedValueOnce({
+        vi.spyOn(nativeContext, 'new_sketch').mockResolvedValueOnce({
           sourceDelta: { text: '' },
           sceneGraphDelta: delta,
           sketchId: 1,
@@ -1951,25 +2286,10 @@ describe('KclManager resolved views', () => {
 
   it('clears results when a project is opened', async () => {
     await executeActualViews(resolvedViews('old-project-object'))
-    vi.spyOn(instance.Context.prototype, 'open_project').mockResolvedValueOnce(
-      undefined
-    )
+    vi.spyOn(nativeContext, 'open_project').mockResolvedValueOnce(undefined)
 
     await kclManager.rustContext.sendOpenProject(null, [])
 
-    expect(kclManager.execState.namedViews).toBeNull()
-  })
-
-  it('clears results when resetting the scene fails', async () => {
-    await executeActualViews(resolvedViews('old-object'))
-    vi.spyOn(
-      instance.Context.prototype,
-      'bustCacheAndResetScene'
-    ).mockRejectedValueOnce(engineExecutionError())
-
-    await expect(
-      kclManager.rustContext.clearSceneAndBustCache({})
-    ).rejects.toMatchObject({ kind: 'engine' })
     expect(kclManager.execState.namedViews).toBeNull()
   })
 
@@ -2055,7 +2375,11 @@ describe('KclManager file switching', () => {
     const previousArtifactGraph = createArtifactGraphWithPreviousFileEntry()
     const previousExecState = {
       ...emptyExecState(),
-      namedViews: resolvedViews('previous-file-object'),
+      namedViews: {
+        batch: resolvedViews('previous-file-object'),
+        artifacts: new Map(),
+        filenames: {},
+      },
       artifactGraph: previousArtifactGraph,
       operations: { map: { 0: [previousOperation] } },
     }
@@ -2065,18 +2389,12 @@ describe('KclManager file switching', () => {
     kclManager.lastSuccessfulVariables = { stale: true } as never
     kclManager.artifactGraph = previousArtifactGraph
     kclManager.editorView.dispatch({
-      effects: [
-        setOperationsEffect.of([previousOperation]),
-        setArtifactGraphEffect.of(previousArtifactGraph),
-      ],
+      effects: [setArtifactGraphEffect.of(previousArtifactGraph)],
     })
 
     expect(kclManager.operationsByModule).toStrictEqual(
       previousExecState.operations
     )
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([previousOperation])
     expect(kclManager.artifactGraph.size).toBe(1)
     const previousEditorArtifactGraph = kclManager.editorView.state.field(
       artifactGraphField,
@@ -2096,9 +2414,6 @@ describe('KclManager file switching', () => {
       emptyExecState().operations
     )
     expect(kclManager.lastSuccessfulVariables).toStrictEqual({})
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([])
     expect(kclManager.artifactGraph.size).toBe(0)
     expect(kclManager.artifactIndex).toStrictEqual([])
     const clearedEditorArtifactGraph = kclManager.editorView.state.field(
@@ -3747,7 +4062,9 @@ describe('KclManager diagnostics', () => {
 
     await vi.advanceTimersByTimeAsync(1000)
 
-    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {})
+    expect(executeCodeSpy).toHaveBeenCalledWith(mainCode, {
+      frameScene: expect.any(Function),
+    })
   })
 
   it('does not overwrite dirty editor state when an external reload resolves later', async () => {

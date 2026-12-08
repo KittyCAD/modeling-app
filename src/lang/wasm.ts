@@ -27,6 +27,7 @@ import type { NumericSuffix } from '@rust/kcl-lib/bindings/NumericSuffix'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { OperationCallbackArgs } from '@rust/kcl-lib/bindings/OperationCallbackArgs'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
+import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
@@ -44,7 +45,10 @@ import {
   UNLABELED_ARG,
 } from '@src/lang/queryAstConstants'
 import { defaultSourceRange, sourceRangeFromRust } from '@src/lang/sourceRange'
-import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
+import {
+  defaultArtifactGraph,
+  filterArtifacts,
+} from '@src/lang/std/artifactGraph'
 import type { Coords2d } from '@src/lang/util'
 import { isTopLevelModule } from '@src/lang/util'
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
@@ -163,7 +167,6 @@ export type SyntaxType =
   | 'NonCodeNode'
   | 'UnaryExpression'
   | 'ImportStatement'
-  | 'SketchBlock'
 
 export type { ExtrudeSurfaceView as ExtrudeSurface } from '@rust/kcl-lib/bindings/ExtrudeSurfaceView'
 export type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
@@ -337,11 +340,18 @@ export const isPathToNode = (input: unknown): input is PathToNode =>
   (typeof input[0][0] === 'number' || typeof input[0][0] === 'string') &&
   typeof input[0][1] === 'string'
 
+interface ResolvedNamedViewExecution {
+  batch: ResolvedViewBatch
+  artifacts: ReadonlyMap<ArtifactId, Extract<Artifact, { type: 'namedView' }>>
+  filenames: ExecState['filenames']
+}
+
 export interface ExecState {
   variables: { [key in string]?: KclValueView }
   operations: OperationsByModule
   artifactGraph: ArtifactGraph
-  namedViews: RustExecOutcome['namedViews']
+  /** Resolved views and the named view artifacts from the same execution. */
+  namedViews: ResolvedNamedViewExecution | null
   legacyAngleRefactorMetadata: LegacyAngleRefactorMeta[]
   issues: CompilationIssue[]
   filenames: { [x: number]: ModulePath | undefined }
@@ -506,7 +516,14 @@ export function execStateFromRust(execOutcome: RustExecOutcome): ExecState {
     variables: execOutcome.variables,
     operations: execOutcome.operations,
     artifactGraph,
-    namedViews: execOutcome.namedViews,
+    namedViews:
+      execOutcome.namedViews === null
+        ? null
+        : {
+            batch: execOutcome.namedViews,
+            artifacts: filterArtifacts({ types: ['namedView'] }, artifactGraph),
+            filenames: execOutcome.filenames,
+          },
     legacyAngleRefactorMetadata,
     issues: execOutcome.issues,
     filenames: execOutcome.filenames,
@@ -954,10 +971,20 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
       case 'CallKwUnlabeledArg':
         pathToNode.push(['unlabeled', UNLABELED_ARG])
         break
+      case 'CallKwArgs':
+        pathToNode.push(['arguments', 'CallExpressionKw'])
+        break
       case 'CallKwArg':
         pathToNode.push(['arguments', 'CallExpressionKw'])
         pathToNode.push([step.index, ARG_INDEX_FIELD])
         pathToNode.push(['arg', LABELED_ARG_FIELD])
+        break
+      case 'CallKwBlock':
+        pathToNode.push(['block', 'CallExpressionKw'])
+        break
+      case 'BlockItem':
+        pathToNode.push(['items', 'Block'])
+        pathToNode.push([step.index, 'index'])
         break
       case 'BinaryLeft':
         pathToNode.push(['left', 'BinaryExpression'])
@@ -1065,16 +1092,6 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
         break
       case 'AscribedExpressionExpr':
         pathToNode.push(['expr', 'AscribedExpression'])
-        break
-      case 'SketchBlockArgs':
-        pathToNode.push(['arguments', 'SketchBlockArgs'])
-        break
-      case 'SketchBlockBody':
-        pathToNode.push(['body', 'SketchBlockBody'])
-        break
-      case 'SketchBlockBodyItem':
-        pathToNode.push(['items', 'SketchBlockBodyItem'])
-        pathToNode.push([step.index, 'index'])
         break
       case 'SketchVar':
         // TODO: sketch-api: implement initial.

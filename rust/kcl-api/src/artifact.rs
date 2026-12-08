@@ -154,6 +154,7 @@ pub enum ArtifactVisibility {
 /// Where a named view's camera looks from: one variant per KCL constructor
 /// function, so a stored view can never carry both a curated orientation and a
 /// custom direction.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -628,8 +629,6 @@ pub struct NamedViewArtifact {
     /// the views declared by the same module.
     pub name: String,
     /// Defining module id -- the module that calls `view::named`.
-    // TODO: Expose this field when TypeScript adopts the Rust named-view resolver.
-    #[ts(skip)]
     pub declaring_module_id: ModuleId,
     pub camera: ArtifactCameraView,
     /// Whether objects start visible or hidden, which decides which of the two

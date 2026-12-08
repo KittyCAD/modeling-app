@@ -11,10 +11,12 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   thumbnail cache. It exposes a filesystem mount rather than constructing the
   application's local filesystem runtime.
 - `registry/extension.ts` wires authentication and contributes the mount and cloud
-  service. `registry/library.ts` contributes the Cloud library and its operations,
-  including project storage addresses and thumbnail watchers for Home entries.
-  Its refresh operation owns cloud connectivity and listing policy; Home invokes
-  the selected library's refresh capability for both cloud and directory storage.
+  service. `registry/library.ts` contributes the cloud libraries and their project
+  operations, along with project storage addresses and thumbnail watchers for Home
+  entries. It provides the **Cloud Libraries** section and a refresh operation
+  that reloads the cloud catalog and projects. See
+  [Project libraries](../projectLibraries/README.md) for how Home combines cloud
+  and directory libraries.
 - `storage.ts` binds a cloud path to a `ProjectStorage` handle. Editors consume
   write availability, save state, watch events, and refresh through that handle;
   they do not derive storage policy from a cloud ID or path prefix.
@@ -64,9 +66,15 @@ A future CRDT extension can provide offline editing and reconciliation instead.
 
 ## New project shell
 
+Cloud project links use `/project/:id`, where the ID is the API project ID.
+Signed-out browser users return to that project link after signing in.
+Without `zds_project_shell_refactor`, these links redirect to the existing
+`/file/:id` workflow with its existing default-file selection. Sharing a project
+link does not change who can access it.
+
 With `zds_project_shell_refactor` enabled, Shift-click a Personal Cloud card to
-open `/project/:id`. The ID is the API project ID; the loader waits for auth,
-opens the cloud storage mount, reads the project, and opens its initial editor
+open `/project/:id`. The loader waits for auth, opens the cloud storage mount,
+reads the project, and opens its initial editor
 through the same helper as `/local/:path`. Failed or cancelled discovery leaves
 the previous session selected. No local copy or default file is created.
 

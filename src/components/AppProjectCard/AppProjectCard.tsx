@@ -16,6 +16,9 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
+import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
   getHomeProjectDisplayName,
@@ -23,11 +26,15 @@ import {
 } from '@src/lib/homeProjects'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
+import {
+  zookeeperHomeService,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
-  HomeProjectThumbnail,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -38,24 +45,12 @@ import { Link, useNavigate } from 'react-router-dom'
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
   projectActions: HomeProjectActionsService
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
   projectShellEnabled?: boolean
-  showCloudSyncUi?: boolean
-  showDetails?: boolean
-  showSourceStatusBadges?: boolean
-  onCloneToLibrary?: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
-
-const homeProjectStatusBadgeLabels: Record<HomeProjectEntry['status'], string> =
-  {
-    local: 'Local',
-    'cloud-only': 'Cloud-only',
-    syncing: 'Syncing',
-    synced: 'Synced',
-    conflicted: 'Conflicted',
-  }
 
 const compactProjectCardClassNames: ProjectCardClassNames = {
   thumbnailFrame:
@@ -80,74 +75,6 @@ function getDisplayedTime(dateTimeMs: number) {
     : date.toLocaleTimeString()
 }
 
-function useProjectThumbnailUrl(
-  thumbnail: HomeProjectThumbnail | undefined,
-  fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-) {
-  const [imageUrl, setImageUrl] = useState('')
-  const thumbnailType = thumbnail?.type
-  const localThumbnailPath =
-    thumbnail?.type === 'local' ? thumbnail.path : undefined
-  const remoteThumbnailUrl =
-    thumbnail?.type === 'remote' ? thumbnail.url : undefined
-
-  useEffect(() => {
-    if (!thumbnailType) {
-      setImageUrl('')
-      return
-    }
-
-    if (thumbnailType === 'remote') {
-      setImageUrl(remoteThumbnailUrl ?? '')
-      return
-    }
-
-    if (!localThumbnailPath) {
-      setImageUrl('')
-      return
-    }
-
-    const thumbnailPath = localThumbnailPath
-    let disposed = false
-    let createdImageUrl: string | undefined
-
-    async function setupImageUrl() {
-      try {
-        await fileOperations.stat(thumbnailPath)
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        const blob = new Blob([new Uint8Array(imageData)], {
-          type: 'image/png',
-        })
-
-        if (blob.size === 0) {
-          return
-        }
-
-        createdImageUrl = URL.createObjectURL(blob)
-        if (disposed) {
-          URL.revokeObjectURL(createdImageUrl)
-          return
-        }
-        setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
-      }
-    }
-
-    setImageUrl('')
-    void setupImageUrl()
-
-    return () => {
-      disposed = true
-      if (createdImageUrl) {
-        URL.revokeObjectURL(createdImageUrl)
-      }
-    }
-  }, [fileOperations, localThumbnailPath, remoteThumbnailUrl, thumbnailType])
-
-  return imageUrl
-}
-
 function AppProjectCard({
   project,
   projectActions,
@@ -155,13 +82,13 @@ function AppProjectCard({
   projectStatus,
   density = 'default',
   projectShellEnabled = false,
-  showCloudSyncUi = true,
-  showDetails = true,
-  showSourceStatusBadges = true,
-  onCloneToLibrary,
+  onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
   useSignals()
+  const app = useApp()
+  const quickPrompt = app.registry.optional(zookeeperQuickPromptService)
+  const homeConversations = app.registry.optional(zookeeperHomeService)
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -180,12 +107,6 @@ function AppProjectCard({
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (isInView && remoteProjectId && !hasLocalThumbnail) {
-      return projectActions.watchRemoteThumbnail(remoteProjectId)
-    }
-  }, [isInView, remoteProjectId, hasLocalThumbnail, projectActions])
-
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
@@ -202,13 +123,16 @@ function AppProjectCard({
     Set<string>
   >(new Set())
   const aquariumStatusBadge = getAquariumStatusBadge(projectStatus)
-  const hasCloudConflict = Boolean(
-    showCloudSyncUi && project.conflict && project.localProjectPath
-  )
-  const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const hasCloudConflict = Boolean(project.conflict && project.localProjectPath)
+  const hasCloudSyncFailure = Boolean(project.syncFailure)
+  const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
-    fileOperations
+    projectPath,
+    fileOperations,
+    isInView && remoteProjectId && !hasLocalThumbnail
+      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
   const [optimisticProjectName, setOptimisticProjectName] = useState<{
@@ -295,23 +219,21 @@ function AppProjectCard({
   }, [project.id, projectDisplayName])
 
   const projectName = getHomeProjectDisplayName(displayedProject)
-  const canDuplicate = projectActions.canDuplicate(project)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
   const canOpen = projectActions.canOpen(project)
   const canReviewDuplicateRealizations =
-    showCloudSyncUi && projectActions.canReviewDuplicateRealizations(project)
+    projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
     projectActions.canSeparateProjectCopies(project)
   const duplicateRealizations = project.duplicateRealizations ?? []
-  const hasDuplicateRealizations =
-    showCloudSyncUi && duplicateRealizations.length > 0
+  const hasDuplicateRealizations = duplicateRealizations.length > 0
   const hasDuplicateProjectId = Boolean(project.duplicateProjectIdPaths?.length)
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
     : []
-  const canCloneToLibrary = Boolean(
-    onCloneToLibrary && projectActions.canCloneToLibrary(project)
+  const canDuplicateToLibrary = Boolean(
+    onDuplicateToLibrary && projectActions.canDuplicateToLibrary(project)
   )
   const deleteProjectDisplayName = projectName || 'this file'
   const deleteWarningMessage = getHomeProjectDeleteWarningMessage(
@@ -327,24 +249,30 @@ function AppProjectCard({
     project.readWriteAccess && project.defaultFile
       ? getFileRoute(project.defaultFile)
       : ''
-  const statusBadgeLabel =
-    !showCloudSyncUi || !showSourceStatusBadges
-      ? undefined
-      : homeProjectStatusBadgeLabels[project.status]
+  const readOnlyProjectDescription =
+    project.source === 'remote' && !project.readWriteAccess
+      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
+      : undefined
 
-  const badges = (statusBadgeLabel ||
+  const badges = (readOnlyProjectDescription ||
     hasCloudConflict ||
     hasCloudSyncFailure ||
     aquariumStatusBadge ||
     hasDuplicateRealizations ||
     hasDuplicateProjectId) && (
     <>
-      {statusBadgeLabel && (
+      {readOnlyProjectDescription && (
         <span
-          className="rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
+          className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
           data-testid="project-status-badge"
         >
-          {statusBadgeLabel}
+          View-only
+          <Tooltip
+            position="top-right"
+            contentClassName="max-w-[min(20rem,30vw)]"
+          >
+            {readOnlyProjectDescription}
+          </Tooltip>
         </span>
       )}
       {hasCloudConflict && (
@@ -398,7 +326,7 @@ function AppProjectCard({
     </>
   )
 
-  const details = showDetails ? (
+  const details = (
     <>
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
@@ -424,7 +352,7 @@ function AppProjectCard({
         </span>
       </span>
     </>
-  ) : undefined
+  )
 
   const dialogs = (
     <>
@@ -535,6 +463,55 @@ function AppProjectCard({
     </>
   )
 
+  function openProject({
+    shiftKey = false,
+    message,
+    conversationId,
+  }: {
+    shiftKey?: boolean
+    message?: string
+    conversationId?: string
+  }) {
+    if (!canOpen || isBusy) return
+    setIsOpening(true)
+    void (async () => {
+      if (projectShellEnabled && shiftKey) {
+        if (project.localProjectPath) {
+          await navigate(
+            `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
+          )
+          return
+        }
+        if (project.remoteProjectId) {
+          await navigate(
+            `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
+          )
+          return
+        }
+      }
+      const result = await projectActions.open(project)
+      if (result?.defaultFile) {
+        // Navigation can finish before React commits the next view. Keep
+        // this card busy until it unmounts after a successful handoff.
+        if (quickPrompt && message) {
+          await quickPrompt.openWithPrompt(result.defaultFile, message)
+        } else {
+          const path = result.localProjectPath ?? projectPath
+          if (conversationId && path) {
+            homeConversations?.selectConversation(path, conversationId)
+          }
+          await navigate(getFileRoute(result.defaultFile))
+        }
+      } else {
+        setIsOpening(false)
+      }
+    })().catch((error: unknown) => {
+      setIsOpening(false)
+      if (message) trap(error)
+      else reportRejection(error)
+    })
+  }
+
   return (
     <UiProjectCard
       {...props}
@@ -560,8 +537,26 @@ function AppProjectCard({
       aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
+      thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
       badges={badges}
       details={details}
+      footer={
+        app.auth.isLoggedIn.value &&
+        homeConversations && (
+          <HomeProjectConversations
+            project={project}
+            service={homeConversations}
+            editor={app.singletons.kclManager}
+            onOpen={(conversationId) => openProject({ conversationId })}
+            onStart={
+              quickPrompt && project.readWriteAccess && canOpen
+                ? (message) => openProject({ message })
+                : undefined
+            }
+            disabled={isBusy}
+          />
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
           menuTargetElement={menuTargetElement}
@@ -569,11 +564,9 @@ function AppProjectCard({
             <ContextMenuItem
               key="duplicate"
               icon="clone"
-              disabled={!canDuplicate || isBusy}
+              disabled={!canDuplicateToLibrary || isBusy}
               data-testid="project-card-context-duplicate"
-              onClick={() => {
-                void projectActions.duplicate(project).catch(trap)
-              }}
+              onClick={() => onDuplicateToLibrary?.(project)}
             >
               Duplicate project
             </ContextMenuItem>,
@@ -585,15 +578,6 @@ function AppProjectCard({
               onClick={() => setIsEditing(true)}
             >
               Rename project
-            </ContextMenuItem>,
-            <ContextMenuItem
-              key="clone-to-library"
-              icon="folder"
-              disabled={!canCloneToLibrary || isBusy}
-              data-testid="project-card-context-clone-to-library"
-              onClick={() => onCloneToLibrary?.(project)}
-            >
-              Clone to another library
             </ContextMenuItem>,
             ...(hasDuplicateRealizations
               ? [
@@ -656,42 +640,15 @@ function AppProjectCard({
         />
       }
       dialogs={dialogs}
-      onOpen={(e) => {
-        e.preventDefault()
-        if (!canOpen || isBusy) return
-        setIsOpening(true)
-        void (async () => {
-          if (projectShellEnabled && e.shiftKey) {
-            if (project.localProjectPath) {
-              await navigate(
-                `${PATHS.LOCAL}/${encodeURIComponent(project.localProjectPath)}`
-              )
-              return
-            }
-            if (project.remoteProjectId) {
-              await navigate(
-                `${PATHS.PROJECT}/${encodeURIComponent(project.remoteProjectId)}`
-              )
-              return
-            }
-          }
-          const result = await projectActions.open(project)
-          if (result?.defaultFile) {
-            // Navigation can finish before React commits the next view. Keep
-            // this card busy until it unmounts after a successful handoff.
-            await navigate(getFileRoute(result.defaultFile))
-          } else {
-            setIsOpening(false)
-          }
-        })().catch((error: unknown) => {
-          setIsOpening(false)
-          reportRejection(error)
-        })
+      onOpen={(event) => {
+        event.preventDefault()
+        openProject({ shiftKey: event.shiftKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
           {...linkProps}
           to={openHref}
+          aria-description={readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
           title={
             projectShellEnabled &&

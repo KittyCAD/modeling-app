@@ -1,10 +1,17 @@
 name: E2E Tests
 
+# Due to test infrastructure scaling limitations, we do not automatically run
+# E2E tests on every push. Instead, PRs opt-in by applying the `run-e2e` label
+# once local development is complete. Remove the label to save CI costs if a PR
+# needs to undergo further changes. Consider only applying the label to the top
+# of large PR stacks.
+
 on:
   push:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   schedule:
     - cron: 0 * * * * # hourly
   workflow_call:
@@ -32,7 +39,17 @@ permissions:
   actions: read
 
 jobs:
+  e2e-enabled:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'run-live-engine')
+    runs-on: namespace-profile-ubuntu-2-cores
+    steps:
+      - run: echo "E2E is enabled for this event"
+
   track-setup:
+    needs: [e2e-enabled]
     if: ${{ !inputs.grep }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
@@ -77,7 +94,6 @@ jobs:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
   build-web:
-    name: Build web E2E app
     needs: [build-wasm]
     if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
@@ -264,20 +280,13 @@ jobs:
         if: ${{ always() && steps.git-check.outputs.modified == 'true' }}
         shell: bash
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add e2e/playwright/snapshot-tests.spec.ts-snapshots
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git remote set-url origin https://${GITHUB_ACTOR}:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
-          git fetch origin
-          echo "${GITHUB_HEAD_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_HEAD_REF}:refs/remotes/origin/${GITHUB_HEAD_REF}"
           git checkout "${GITHUB_HEAD_REF}"
-          git commit --message "Update snapshots" || true
-          git push
+          git commit --no-verify --message "Update snapshots" || true
           git push origin "${GITHUB_HEAD_REF}"
 
       - name: Track teardown (snapshots)
@@ -303,22 +312,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: [1, 2, 3, 4]
-        shardTotal: [4]
+        shardIndex: [1, 2, 3, 4, 5]
+        shardTotal: [5]
         config:
           - os: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
             label: chrome
             test_command: npm run test:e2e:web
             playwright_cache_path: ~/.cache/ms-playwright
         include:
-          # TODO: Enable Firefox testing on CI
-          # - shardIndex: 1
-          #   shardTotal: 1
-          #   config:
-          #     os: namespace-profile-ubuntu-8-cores
-          #     label: firefox
-          #     test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
-          #     playwright_cache_path: ~/.cache/ms-playwright
+          - shardIndex: 1
+            shardTotal: 1
+            config:
+              os: namespace-profile-ubuntu-8-cores
+              label: firefox
+              test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
+              playwright_cache_path: ~/.cache/ms-playwright
           - shardIndex: 1
             shardTotal: 1
             config:
@@ -395,8 +403,28 @@ jobs:
           GH_ACTIONS_AXIOM_TOKEN: ${{ secrets.GH_ACTIONS_AXIOM_TOKEN }}
           OS_NAME: ${{ env.OS_NAME }}
 
+      - name: Prepare engine cassettes
+        id: engine-cassettes
+        if: >-
+          matrix.config.label == 'chrome' &&
+          github.repository == 'KittyCAD/modeling-app' &&
+          (github.event_name == 'schedule' || github.event_name == 'push' ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
+          FORCE_LIVE: ${{ github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'run-live-engine') }}
+        run: bash .github/ci-cd-scripts/prepare-engine-cassettes.sh
+
       - run: ${{ matrix.config.test_command }} -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
         env:
+          ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.directory }}
+          ZDS_VCR_RECORDINGS: ${{ steps.engine-cassettes.outputs.recordings }}
+          ZDS_VCR_LIVE: ${{ steps.engine-cassettes.outputs.live }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
           TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -414,6 +442,90 @@ jobs:
           include-hidden-files: true
           retention-days: 30
           overwrite: true
+
+      - name: Verify fresh engine cassette
+        id: verify-engine-cassette
+        if: ${{ !cancelled() && steps.engine-cassettes.outputs.recordings != '' }}
+        env:
+          ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
+          ZDS_VCR_VERIFY: 'true'
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: e2e:web
+          TARGET: web
+        run: |
+          if compgen -G "$ZDS_VCR_DIR/*.json" > /dev/null; then
+            npm run test:e2e:web -- --grep=@vcr --retries=0 --output=test-results/vcr-verification
+            for recording in "$ZDS_VCR_DIR"/*.json; do
+              if [[ ! -f "$recording.verified" ]]; then
+                echo "::error::Replay verification did not run for $(basename "$recording")"
+                exit 1
+              fi
+            done
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload failed cassette verification diagnostics
+        if: ${{ !cancelled() && steps.verify-engine-cassette.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-cassette-verification-shard-${{ matrix.shardIndex }}
+          path: test-results/vcr-verification/
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload fresh engine cassettes
+        if: ${{ !cancelled() && steps.verify-engine-cassette.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.engine-cassettes.outputs.name }}
+          path: ${{ steps.engine-cassettes.outputs.recordings }}/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+      # Run once against an isolated fault build, never the prepared shipping Wasm.
+
+      - name: Use Rust toolchain for Wasm recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: cp rust/rust-toolchain.toml rust-toolchain.toml
+
+      - name: Install Rust for Wasm recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+          rustflags: ''
+
+      - name: Install Wasm pack for recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
+        with:
+          tool: wasm-pack
+
+      - name: Build isolated Wasm recovery app
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: bash scripts/build-wasm-fault-injection.sh
+
+      - name: Test genuine Wasm panic recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: npx playwright test --config=playwright.wasm-recovery.config.ts
+        env:
+          NODE_ENV: development
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+
+      - name: Upload Wasm recovery evidence
+        if: ${{ !cancelled() && matrix.config.label == 'chrome' && matrix.shardIndex == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-wasm-recovery-${{ github.sha }}
+          path: test-results/wasm-recovery/
+          include-hidden-files: true
+          retention-days: 30
 
       - name: Track teardown (web)
         if: always()
@@ -439,8 +551,8 @@ jobs:
       matrix:
         os:
           - namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
-        shardIndex: [1, 2, 3, 4, 5, 6, 7]
-        shardTotal: [7]
+        shardIndex: [1, 2, 3, 4, 5, 6]
+        shardTotal: [6]
         playwright_cache_path:
           - ~/.cache/ms-playwright
         include:
@@ -491,6 +603,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Electron binary
+        run: npx --no-install install-electron
+
       - name: Download browser cache
         uses: actions/cache@v6.1.0
         with:
@@ -529,7 +644,7 @@ jobs:
           shell: bash
           command: .github/ci-cd-scripts/playwright-electron.sh ${{matrix.shardIndex}} ${{matrix.shardTotal}} ${{ env.OS_NAME }}
           timeout_minutes: 15
-          max_attempts: 5
+          max_attempts: 3
         env:
           FAIL_ON_CONSOLE_ERRORS: true
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
@@ -574,6 +689,7 @@ jobs:
 
   vercel:
     name: e2e:web (vercel)
+    needs: [e2e-enabled]
     if: github.repository == 'kittycad/modeling-app' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'main'))
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
 
@@ -676,7 +792,7 @@ jobs:
           [ -e rust-toolchain.toml ] || cp rust/rust-toolchain.toml ./
 
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           cache: false
           rustflags: '' # use .cargo/config.toml

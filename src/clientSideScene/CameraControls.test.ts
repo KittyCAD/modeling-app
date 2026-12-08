@@ -59,8 +59,8 @@ function makeConnectionManager(
         }
         return undefined
       }),
-    subscribeTo: vi.fn(),
-    subscribeToUnreliable: vi.fn(),
+    subscribeTo: vi.fn(() => () => {}),
+    subscribeToUnreliable: vi.fn(() => () => {}),
   } as unknown as ConnectionManager
 }
 
@@ -1034,6 +1034,8 @@ describe('local sketch camera transition', () => {
   function setup(geometryOnly = true) {
     const manager = makeConnectionManager({ width: 800, height: 600 })
     Object.defineProperty(manager, 'geometryOnly', { value: geometryOnly })
+    vi.spyOn(manager, 'subscribeTo').mockReturnValue(() => {})
+    vi.spyOn(manager, 'subscribeToUnreliable').mockReturnValue(() => {})
     const controls = new CameraControls(
       makeCanvas(800, 600),
       manager,
@@ -1172,6 +1174,33 @@ describe('local sketch camera transition', () => {
       ).toBeLessThan(1e-8)
     }
   )
+
+  it('ignores a pending face-center response after disposal', async () => {
+    const { controls, sendSceneCommand } = setup()
+    const response = promiseFactory<WebSocketResponse>()
+    sendSceneCommand.mockReturnValueOnce(response.promise)
+    const camera = controls.camera
+    const position = camera.position.clone()
+    controls.requestSketchCameraTransition('face-id')
+    const pending = controls.transitionToSketch(new Group())
+    controls.dispose()
+    response.resolve({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'face_get_center',
+            data: { pos: { x: 10, y: 20, z: 30 } },
+          },
+        },
+      },
+    })
+    await pending
+    expect(controls.camera).toBe(camera)
+    expect(camera.position).toEqual(position)
+    expect(controls.target.toArray()).toEqual([0, 0, 0])
+  })
 
   it('ignores a face-centre response after leaving sketch mode', async () => {
     const { controls, sendSceneCommand } = setup()
@@ -1382,6 +1411,50 @@ describe('hover queries', () => {
     )
   }
 
+  it('uses the supplied scene element and suppresses a queued hover when a dialog disables picking', () => {
+    vi.useFakeTimers()
+    const manager = makeConnectionManager({ width: 800, height: 600 })
+    const canvas = makeCanvas(400, 300)
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(100, 50, 400, 300)
+    )
+    const controls = new CameraControls(
+      canvas,
+      manager,
+      unusedSettings,
+      () => null,
+      () => canvas
+    )
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
+    const move = () =>
+      controls.onMouseMove(
+        new PointerEvent('pointermove', {
+          clientX: 200,
+          clientY: 125,
+          pointerType: 'mouse',
+        })
+      )
+    try {
+      move()
+      vi.advanceTimersToNextFrame()
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: {
+            type: 'highlight_set_entity',
+            selected_at_window: { x: 200, y: 150 },
+          },
+        })
+      )
+      send.mockClear()
+      move()
+      controls.hoverPickingDisabled = true
+      vi.advanceTimersToNextFrame()
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      controls.dispose()
+    }
+  })
+
   it.each([true, false])(
     'are sent outside a sketch (local camera: %s)',
     (local) => {
@@ -1536,6 +1609,27 @@ describe('CATIA button transitions', () => {
       })
     )
   }
+
+  it('ends an active CATIA drag and releases its inputs when disposed', () => {
+    const { controls, canvas, send } = setup()
+    controls.onMouseDown(pointer('pointerdown', 4, 1, 128, 128))
+    controlKey('keydown')
+    controls.dispose()
+    expect(controls.isDragging).toBe(false)
+    expect(dragCommands(send).at(-1)).toEqual({
+      type: 'camera_drag_end',
+      interaction: 'rotate',
+    })
+    send.mockClear()
+    controlKey('keyup')
+    controlKey('keydown')
+    canvas.dispatchEvent(pointer('pointermove', 4, -1, 248, 140, true))
+    canvas.dispatchEvent(pointer('pointercancel', 0))
+    canvas.dispatchEvent(pointer('lostpointercapture', 0))
+    window.dispatchEvent(new Event('blur'))
+    vi.advanceTimersToNextFrame()
+    expect(dragCommands(send)).toEqual([])
+  })
 
   it('zooms when Ctrl is held before Middle, including repeated keydown events', () => {
     const { controls, send } = setup()
@@ -2133,4 +2227,31 @@ describe('CATIA button transitions', () => {
       controls.onMouseUp(pointer('pointerup', 0, 1, 140, 120))
     }
   )
+})
+
+it('releases camera input and engine subscriptions when a scene closes', () => {
+  const canvas = makeCanvas(640, 360)
+  const manager = makeConnectionManager({ width: 640, height: 360 })
+  const releases: Array<ReturnType<typeof vi.fn>> = []
+  const subscribe = () => {
+    const release = vi.fn()
+    releases.push(release)
+    return release
+  }
+  vi.spyOn(manager, 'subscribeTo').mockImplementation(subscribe)
+  vi.spyOn(manager, 'subscribeToUnreliable').mockImplementation(subscribe)
+  const controls = new CameraControls(canvas, manager, unusedSettings)
+  controls.localCameraMode = true
+  vi.spyOn(controls, 'getInteractionType').mockReturnValue('zoom')
+  controls.camera.position.set(0, 0, 100)
+  const initial = controls.camera.position.clone()
+  canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
+  expect(controls.camera.position.distanceTo(initial)).toBeGreaterThan(0)
+  const previous = controls.camera.position.clone()
+  controls.dispose()
+  controls.dispose()
+  canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
+  expect(controls.camera.position.equals(previous)).toBe(true)
+  expect(releases).toHaveLength(5)
+  for (const release of releases) expect(release).toHaveBeenCalledOnce()
 })

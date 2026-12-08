@@ -1,3 +1,11 @@
+import {
+  getEntityRefId,
+  entityReferenceKey,
+} from '@src/lib/kcl/scene/entityReference'
+export {
+  getEntityRefId,
+  entityReferenceKey,
+} from '@src/lib/kcl/scene/entityReference'
 import type { Block } from '@rust/kcl-lib/bindings/Block'
 import type { ElseIf } from '@rust/kcl-lib/bindings/ElseIf'
 import type { FunctionExpression } from '@rust/kcl-lib/bindings/FunctionExpression'
@@ -34,7 +42,7 @@ import {
   getConstraintType,
 } from '@src/lang/std/sketchcombos'
 import type { ToolTip } from '@src/lang/toolTips'
-import { findKwArg, topLevelRange } from '@src/lang/util'
+import { findKwArg, isSketchBlock, topLevelRange } from '@src/lang/util'
 import type {
   ArrayExpression,
   Artifact,
@@ -71,7 +79,6 @@ import {
 import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
 import type { OpArg, Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { SketchBlock } from '@rust/kcl-lib/bindings/SketchBlock'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -83,12 +90,18 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 
+type StopAt = SyntaxType | SyntaxType[] | ((node: KCLNode) => boolean)
+
 /**
- * Retrieves a node from a given path within a Program node structure, optionally stopping at a specified node type.
- * This function navigates through the AST (Abstract Syntax Tree) based on the provided path, attempting to locate
- * and return the node at the end of this path.
- * By default it will return the node of the deepest "stopAt" type encountered, or the node at the end of the path if no "stopAt" type is provided.
- * If the "returnEarly" flag is set to true, the function will return as soon as a node of the specified type is found.
+ * Follows an AST path and returns the deepest `stopAt` match, or the first
+ * match with `returnEarly`. A path with no match returns its endpoint.
+ * `matchDepth` counts the path steps to the last match, or zero if none matched.
+ *
+ * A `CallExpressionKw` type search can match a sketch at the end of the path.
+ * When the path enters its arguments or block, the search skips the sketch
+ * even with `returnEarly` so segment edits can target a call inside it.
+ * Pass `isSketchBlock` as the predicate to match the enclosing sketch itself.
+ * Check the result with `isSketchBlock` if the path might lie outside a sketch.
  */
 // The generic type T is used to assert the return type is T instead of `any` or
 // `unknown`. This is unsafe!
@@ -97,7 +110,7 @@ export function getNodeFromPath<T>(
   node: Program,
   path: PathToNode,
   wasmInstance: ModuleType,
-  stopAt?: SyntaxType | SyntaxType[],
+  stopAt?: StopAt,
   returnEarly = false,
   suppressNoise = false,
   replacement?: any
@@ -106,10 +119,12 @@ export function getNodeFromPath<T>(
       node: T
       shallowPath: PathToNode
       deepPath: PathToNode
+      matchDepth: number
     }
   | Error {
   let currentNode = node as any
   let stopAtNode = null
+  let matchDepth = 0
   let successfulPaths: PathToNode = []
   let pathsExplored: PathToNode = []
   let parent = null as any
@@ -124,6 +139,7 @@ export function getNodeFromPath<T>(
           node: stopAtNode,
           shallowPath: pathsExplored,
           deepPath: successfulPaths,
+          matchDepth,
         }
       }
       const stackTraceError = new Error()
@@ -160,6 +176,7 @@ export function getNodeFromPath<T>(
         node: currentNode,
         shallowPath: pathsExplored,
         deepPath: successfulPaths,
+        matchDepth,
       }
     }
     currentNode = nextNode
@@ -167,21 +184,27 @@ export function getNodeFromPath<T>(
     if (!stopAtNode) {
       pathsExplored.push(pathItem)
     }
-    if (
-      typeof stopAt !== 'undefined' &&
-      currentNode &&
-      (isArray(stopAt)
-        ? stopAt.includes(currentNode.type)
-        : currentNode.type === stopAt)
-    ) {
-      // it will match the deepest node of the type
-      // instead of returning at the first match
+    const nextField = path[successfulPaths.length]?.[0]
+    const matches =
+      typeof stopAt === 'function'
+        ? typeof currentNode.type === 'string' && stopAt(currentNode)
+        : stopAt !== undefined &&
+          (isArray(stopAt)
+            ? stopAt.includes(currentNode.type)
+            : currentNode.type === stopAt) &&
+          !(
+            (nextField === 'block' || nextField === 'arguments') &&
+            isSketchBlock(currentNode)
+          )
+    if (matches) {
       stopAtNode = currentNode
+      matchDepth = successfulPaths.length
       if (returnEarly) {
         return {
           node: stopAtNode,
           shallowPath: pathsExplored,
           deepPath: successfulPaths,
+          matchDepth,
         }
       }
     }
@@ -193,6 +216,7 @@ export function getNodeFromPath<T>(
     node: stopAtNode || currentNode,
     shallowPath: pathsExplored,
     deepPath: successfulPaths,
+    matchDepth,
   }
 }
 
@@ -207,7 +231,7 @@ export function getNodeFromPathCurry(
   // or `unknown`. This is unsafe!
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 ): <T>(
-  stopAt?: SyntaxType | SyntaxType[],
+  stopAt?: StopAt,
   returnEarly?: boolean
 ) =>
   | {
@@ -218,7 +242,7 @@ export function getNodeFromPathCurry(
   // The generic type T is used to assert the return type is T instead of `any`
   // or `unknown`. This is unsafe!
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-  return <T>(stopAt?: SyntaxType | SyntaxType[], returnEarly = false) => {
+  return <T>(stopAt?: StopAt, returnEarly = false) => {
     const _node1 = getNodeFromPath<T>(
       node,
       path,
@@ -333,6 +357,9 @@ export function traverse(
         ])
       )
     }
+    if (node.block) {
+      _traverse(node.block, [...pathToNode, ['block', 'CallExpressionKw']])
+    }
   } else if (node.type === 'BinaryExpression') {
     _traverse(node.left, [...pathToNode, ['left', 'BinaryExpression']])
     _traverse(node.right, [...pathToNode, ['right', 'BinaryExpression']])
@@ -401,19 +428,6 @@ export function traverse(
     _traverse(node.label, [...pathToNode, ['label', 'LabelledExpression']])
   } else if (node.type === 'AscribedExpression') {
     _traverse(node.expr, [...pathToNode, ['expr', 'AscribedExpression']])
-  } else if (node.type === 'SketchBlock') {
-    node.arguments.forEach((arg, index) =>
-      _traverse(arg.arg, [
-        ...pathToNode,
-        ['arguments', 'SketchBlock'],
-        [index, ARG_INDEX_FIELD],
-        ['arg', LABELED_ARG_FIELD],
-      ])
-    )
-    // The Block branch below emits the same item paths this branch used to
-    // build inline, and visitors additionally get enter/leave for the body's
-    // Block node itself.
-    _traverse(node.body, [...pathToNode, ['body', 'SketchBlock']])
   } else if (node.type === 'SketchVar') {
     if (node.initial) {
       _traverse(node.initial, [...pathToNode, ['initial', 'SketchVar']])
@@ -592,6 +606,9 @@ export function isNodeSafeToReplacePath(
       !hasPipeSub &&
       isIdentifierCallee &&
       acceptedNodeTypes.includes((finVal as any)?.type) &&
+      // Converting a whole sketch to a top-level variable can move it outside
+      // the function that defines its plane.
+      !isSketchBlock(finVal as Expr) &&
       finPath.map(([_, type]) => type).includes('VariableDeclaration'),
     value: finVal as Expr,
     replacer: replaceNodeWithIdentifier,
@@ -1201,76 +1218,6 @@ export const valueOrVariable = (variable: KclCommandValue) => {
 }
 
 /**
- * Single id carried by an entity reference, when it has one.
- * Edges and vertices are not a single artifact: an edge id here is only the
- * first side face, which is enough to find related face artifacts.
- */
-export function getEntityRefId(entityRef: EntityReference): string | undefined {
-  switch (entityRef.type) {
-    case 'annotation':
-      return entityRef.annotation_id
-    case 'plane':
-      return entityRef.plane_id
-    case 'face':
-      return entityRef.face_id
-    case 'solid2d':
-      return entityRef.solid2d_id
-    case 'solid3d':
-      return entityRef.solid3d_id
-    case 'helix':
-      return entityRef.helix_id
-    case 'solid2d_edge':
-      return entityRef.edge_id
-    case 'segment':
-      return entityRef.segment_id
-    case 'region':
-      return entityRef.region_id
-    case 'edge':
-      return entityRef.side_faces?.[0]
-    case 'vertex':
-    default:
-      return undefined
-  }
-}
-
-function sortedIds(ids: readonly string[] | undefined): string {
-  return ids?.toSorted().join(',') || ''
-}
-
-/**
- * Stable identity for an entity reference. Face order does not matter for
- * edges and vertices: the engine may return the same topology in either order.
- */
-export function entityReferenceKey(entityRef: EntityReference): string | null {
-  switch (entityRef.type) {
-    case 'annotation':
-      return `annotation:${entityRef.annotation_id}`
-    case 'plane':
-      return `plane:${entityRef.plane_id}`
-    case 'face':
-      return `face:${entityRef.face_id}`
-    case 'solid2d':
-      return `solid2d:${entityRef.solid2d_id}`
-    case 'solid3d':
-      return `solid3d:${entityRef.solid3d_id}`
-    case 'helix':
-      return `helix:${entityRef.helix_id}`
-    case 'solid2d_edge':
-      return `solid2d_edge:${entityRef.edge_id}`
-    case 'segment':
-      return `segment:${entityRef.path_id}:${entityRef.segment_id}`
-    case 'region':
-      return `region:${entityRef.region_id}`
-    case 'edge':
-      return `edge:${sortedIds(entityRef.side_faces)}:${sortedIds(entityRef.end_faces)}:${entityRef.index ?? ''}`
-    case 'vertex':
-      return `vertex:${sortedIds(entityRef.side_faces)}:${entityRef.index ?? ''}`
-    default:
-      return null
-  }
-}
-
-/**
  * Compare two EntityReferences (e.g. for shift+multi-select).
  * We want to verify if the engine has sent the same entity reference payload, i.e. the user
  * is trying to deselect something by clicking it a second time.
@@ -1317,6 +1264,25 @@ export function resolveToCodeRef(
   return { codeRef, artifact }
 }
 
+export function getSketchVariableNameFromNodePath(
+  pathToNode: PathToNode,
+  program: Program,
+  wasmInstance: ModuleType
+): string | undefined {
+  const sketch = getNodeFromPath<KCLNode>(
+    program,
+    pathToNode,
+    wasmInstance,
+    isSketchBlock
+  )
+  if (err(sketch) || sketch.matchDepth === 0) return undefined
+  return getVariableNameFromNodePath(
+    pathToNode.slice(0, sketch.matchDepth),
+    program,
+    wasmInstance
+  )
+}
+
 export function getVariableNameFromNodePath(
   pathToNode: PathToNode,
   program: Program,
@@ -1326,16 +1292,13 @@ export function getVariableNameFromNodePath(
     return undefined
   }
 
-  const call = getNodeFromPath<CallExpressionKw | SketchBlock>(
+  const call = getNodeFromPath<CallExpressionKw>(
     program,
     pathToNode,
     wasmInstance,
-    ['CallExpressionKw', 'SketchBlock']
+    'CallExpressionKw'
   )
-  if (
-    err(call) ||
-    !(call.node.type === 'CallExpressionKw' || call.node.type === 'SketchBlock')
-  ) {
+  if (err(call) || call.node.type !== 'CallExpressionKw') {
     return undefined
   }
   // Find the var name from the variable declaration.
@@ -2032,17 +1995,17 @@ export function getSketchVariableNameForSegment(
     return null
   }
 
-  const sketchVarDec = getNodeFromPath<VariableDeclaration>(
+  const isSketchDeclaration = (
+    node: KCLNode
+  ): node is Node<VariableDeclaration> =>
+    node.type === 'VariableDeclaration' && isSketchBlock(node.declaration.init)
+  const sketchVarDec = getNodeFromPath<KCLNode>(
     ast,
     sketchPath.codeRef.pathToNode,
     wasmInstance,
-    'VariableDeclaration'
+    isSketchDeclaration
   )
-  if (
-    err(sketchVarDec) ||
-    sketchVarDec.node.type !== 'VariableDeclaration' ||
-    sketchVarDec.node.declaration.init.type !== 'SketchBlock'
-  ) {
+  if (err(sketchVarDec) || !isSketchDeclaration(sketchVarDec.node)) {
     return null
   }
 

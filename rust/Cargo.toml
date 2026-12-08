@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+  "cli-compatibility",
   "kcl-api",
   "kcl-bumper",
   "kcl-derive-docs",
@@ -28,11 +29,11 @@ dashmap = { version = "6.2.1" }
 http = "1"
 indexmap = "2.13.1"
 ezpz = "0.2.29"
-kittycad = { version = "0.7.0", default-features = false, features = [
+kittycad = { version = "0.8.0", default-features = false, features = [
   "js",
   "requests",
 ] }
-kittycad-modeling-cmds = { version = "0.2.259", features = [
+kittycad-modeling-cmds = { version = "0.2.267", features = [
   "ts-rs",
   "websocket",
 ] }

@@ -33,7 +33,7 @@ import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   artifactToEntityRef,
   getVariableExprsFromSelection,
-  getVariableNameFromNodePath,
+  getSketchVariableNameFromNodePath,
   isCallExprWithName,
   resolveToCodeRef,
   valueOrVariable,
@@ -1025,7 +1025,7 @@ function addHideCallsForRegionSketches({
       return new Error("Couldn't retrieve sketch block artifact")
     }
 
-    const sketchVarNameForHide = getVariableNameFromNodePath(
+    const sketchVarNameForHide = getSketchVariableNameFromNodePath(
       sketchArtifact.codeRef.pathToNode,
       updatedAst,
       wasmInstance

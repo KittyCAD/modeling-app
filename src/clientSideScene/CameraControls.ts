@@ -145,6 +145,8 @@ class CameraFrame {
 }
 
 export class CameraControls {
+  private disposed = false
+  private readonly subscriptions: (() => void)[] = []
   engineCommandManager: ConnectionManager
   private _syncDirection: CameraSyncDirection = 'engineToClient'
   get syncDirection() {
@@ -175,6 +177,10 @@ export class CameraControls {
   /** Chosen at the first rotation input and retained until Middle is released. */
   private catiaDragOrbit: 'rotate' | 'rotatetrackball' | undefined
   hoverPickingDisabled = false
+  private readonly getHoverElement: () => Pick<
+    HTMLElement,
+    'getBoundingClientRect'
+  > | null
   mouseDownPosition: Vector2
   mouseNewPosition: Vector2
   worldDownPosition: Vector3
@@ -340,6 +346,7 @@ export class CameraControls {
 
   private queueHoverCommand(cmd: EngineCommand) {
     this.queueEngineInteraction(this.hoverFrame, () => {
+      if (this.hoverPickingDisabled) return
       this.engineCommandManager.sendSceneCommand(cmd).catch(reportRejection)
     })
   }
@@ -421,11 +428,16 @@ export class CameraControls {
     domElement: HTMLCanvasElement,
     engineCommandManager: ConnectionManager,
     getSettings: typeof this.getSettings,
-    getLocalScene: typeof this.getLocalScene = () => null
+    getLocalScene: typeof this.getLocalScene = () => null,
+    getHoverElement: () => Pick<
+      HTMLElement,
+      'getBoundingClientRect'
+    > | null = () => document.getElementById('video-stream')
   ) {
     this.engineCommandManager = engineCommandManager
     this.getSettings = getSettings
     this.getLocalScene = getLocalScene
+    this.getHoverElement = getHoverElement
     this.camera = new PerspectiveCamera()
     this.camera.up.set(0, 0, 1)
     this.camera.far = 20000
@@ -516,26 +528,56 @@ export class CameraControls {
       this.notifyCameraSubscribers()
     }
 
-    this.engineCommandManager.subscribeTo({
-      event: 'camera_drag_end',
-      callback: cb,
-    })
-    this.engineCommandManager.subscribeToUnreliable({
-      event: 'default_camera_zoom',
-      callback: cb,
-    })
-    this.engineCommandManager.subscribeTo({
-      event: 'default_camera_get_settings',
-      callback: cb,
-    })
-    this.engineCommandManager.subscribeTo({
-      event: 'zoom_to_fit',
-      callback: cb,
-    })
-    this.engineCommandManager.subscribeToUnreliable({
-      event: 'camera_drag_move',
-      callback: cb,
-    })
+    this.subscriptions.push(
+      this.engineCommandManager.subscribeTo({
+        event: 'camera_drag_end',
+        callback: cb,
+      })
+    )
+    this.subscriptions.push(
+      this.engineCommandManager.subscribeToUnreliable({
+        event: 'default_camera_zoom',
+        callback: cb,
+      })
+    )
+    this.subscriptions.push(
+      this.engineCommandManager.subscribeTo({
+        event: 'default_camera_get_settings',
+        callback: cb,
+      })
+    )
+    this.subscriptions.push(
+      this.engineCommandManager.subscribeTo({
+        event: 'zoom_to_fit',
+        callback: cb,
+      })
+    )
+    this.subscriptions.push(
+      this.engineCommandManager.subscribeToUnreliable({
+        event: 'camera_drag_move',
+        callback: cb,
+      })
+    )
+  }
+
+  dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    if (this.lastDragPointer) this.onMouseUpInner(this.lastDragPointer)
+    this.cancelSketchCameraTransition()
+    this.cancelPendingUpdates()
+    this.domElement.removeEventListener('pointerdown', this.onMouseDown)
+    this.domElement.removeEventListener('pointermove', this.onMouseMove)
+    this.domElement.removeEventListener('pointerup', this.onMouseUp)
+    this.domElement.removeEventListener('pointercancel', this.onPointerCancel)
+    this.domElement.removeEventListener(
+      'lostpointercapture',
+      this.onPointerCancel
+    )
+    this.domElement.removeEventListener('wheel', this.onMouseWheel)
+    this.touchControlManager?.destroy()
+    this.touchControlManager = null
+    for (const unsubscribe of this.subscriptions.splice(0)) unsubscribe()
   }
 
   // This is only needed for local, streamed camera gets this from engine.
@@ -785,14 +827,13 @@ export class CameraControls {
 
       // Clear any previous drag state
       this.wasDragging = false
-      if (this.syncDirection === 'engineToClient') {
+      if (
+        this.syncDirection === 'engineToClient' &&
+        !this.hoverPickingDisabled
+      ) {
         const newCmdId = uuidv4()
 
-        // You can use raw JS to fetch the element from the DOM. We do not need to proxy a ref of a ref element on the DOM element
-        // There will be only one of these in the page.
-        const videoElement = <HTMLVideoElement>(
-          document.getElementById('video-stream')
-        )
+        const videoElement = this.getHoverElement()
         // Nonsense to do anything until the video stream is established.
         if (!videoElement) return
 
@@ -1374,6 +1415,11 @@ export class CameraControls {
     }
 
     return modelingResponse.data.view
+  }
+
+  /** Last synchronized pose, available even after the streamed connection has closed. */
+  snapshotCameraView(): CameraViewState {
+    return getLocalCameraView(this.camera, this.target, this.lastPerspectiveFov)
   }
 
   async setCameraView(view: CameraViewState): Promise<void> {

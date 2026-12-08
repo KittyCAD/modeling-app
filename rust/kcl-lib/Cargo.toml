@@ -1,19 +1,20 @@
 [package]
 name = "kcl-lib"
 description = "KittyCAD Language implementation and tools"
-version = "0.2.196"
+version = "0.2.199"
 edition = "2024"
+default-run = "kcl-lib-bin"
 license = "MIT"
 repository = "https://github.com/KittyCAD/modeling-app"
 authors = ["Jess Frazelle", "Adam Chalmers", "KittyCAD, Inc"]
 keywords = ["kcl", "KittyCAD", "CAD"]
 exclude = [
-    "tests/*",
-    "benches/*",
-    "examples/*",
-    "e2e/*",
-    "bindings/*",
-    "fuzz/*",
+  "tests/*",
+  "benches/*",
+  "examples/*",
+  "e2e/*",
+  "bindings/*",
+  "fuzz/*",
 ]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -25,7 +26,15 @@ name = "kcl-lib-bin"
 path = "src/main.rs"
 bench = false
 
+[[bin]]
+name = "kcl-parse"
+path = "src/bin/kcl-parse.rs"
+required-features = ["cli"]
+bench = false
+
 [features]
+# E2E fault injection ONLY. NEVER enable in shipped builds.
+e2e-fault-injection = []
 default = ["cli", "engine", "artifact-graph"]
 # This is a legacy feature that has no effect. It has been replaced with a
 # runtime flag of execution. See `skip_artifact_graph`.
@@ -66,10 +75,10 @@ image-compare = "0.5.0"
 imbl = { version = "7.0.1", features = ["serde"] }
 indexmap = { workspace = true, features = ["serde", "rayon"] }
 itertools = "0.15.0"
-kcl-api = { version = "=0.2.196", path = "../kcl-api" }
-kcl-engine-codec = { version = "=0.2.196", path = "../kcl-engine-codec" }
-kcl-error = { version = "=0.2.196", path = "../kcl-error" }
-kcl-syntax = { version = "=0.2.196", path = "../kcl-syntax" }
+kcl-api = { version = "=0.2.199", path = "../kcl-api" }
+kcl-engine-codec = { version = "=0.2.199", path = "../kcl-engine-codec" }
+kcl-error = { version = "=0.2.199", path = "../kcl-error" }
+kcl-syntax = { version = "=0.2.199", path = "../kcl-syntax" }
 ezpz = { workspace = true }
 kittycad = { workspace = true }
 kittycad-modeling-cmds = { workspace = true, features = ["exec-kcl"] }
@@ -96,7 +105,7 @@ schemars = { version = "0.8.17", features = [
   "uuid1",
   "preserve_order",
 ] }
-serde = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true }
 sha2 = "0.11.0"
 thiserror = "2.0.18"
@@ -139,7 +148,7 @@ glb-render = { path = "../glb-render" }
 handlebars = "6.4.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta = { version = "1.47.0", features = ["json", "filters", "redactions"] }
-kcl-derive-docs = { version = "=0.2.196", path = "../kcl-derive-docs" }
+kcl-derive-docs = { version = "=0.2.199", path = "../kcl-derive-docs" }
 kcl-directory-test-macro = { version = "0.1", path = "../kcl-directory-test-macro" }
 miette = { version = "7.6.0", features = ["fancy"] }
 pretty_assertions = "1.4.1"
@@ -185,3 +194,7 @@ required-features = ["dhat-heap"]
 name = "executor"
 path = "e2e/executor/main.rs"
 required-features = ["engine"]
+
+[[test]]
+name = "parse_cli"
+required-features = ["cli"]

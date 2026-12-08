@@ -12,9 +12,12 @@ export const MARKED_OPTIONS: MarkedOptions = {
   escape,
 }
 
-export function renderSafeMarkdown(markdown: string): string {
+export function renderSafeMarkdown(
+  markdown: string,
+  { allowImages = true }: { allowImages?: boolean } = {}
+): string {
   return Marked.parse(markdown, {
-    renderer: new SafeRenderer(MARKED_OPTIONS),
+    renderer: new SafeRenderer(MARKED_OPTIONS, allowImages),
     ...MARKED_OPTIONS,
   })
 }
@@ -39,8 +42,15 @@ export function markdownToPlainText(markdown: string): string {
  * this is specially important for the desktop app.
  */
 export class SafeRenderer extends Renderer {
-  constructor(options: MarkedOptions) {
+  constructor(
+    options: MarkedOptions,
+    private readonly allowImages = true
+  ) {
     super(options)
+  }
+
+  image(href: string, title: string, text: string): string {
+    return this.allowImages ? super.image(href, title, text) : text
   }
 
   link(href: string, title: string, text: string): string {
@@ -85,7 +95,7 @@ export class SafeRenderer extends Renderer {
  * and properly fire openExternalBrowserIfDesktop
  */
 export function attachSafeLinkHandler(root: HTMLElement) {
-  root.addEventListener('click', (e) => {
+  const handleClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null
     if (!target) {
       return
@@ -99,5 +109,7 @@ export function attachSafeLinkHandler(root: HTMLElement) {
     openExternalBrowserIfDesktop(anchor.href)(
       e as unknown as React.MouseEvent<HTMLAnchorElement>
     )
-  })
+  }
+  root.addEventListener('click', handleClick)
+  return () => root.removeEventListener('click', handleClick)
 }

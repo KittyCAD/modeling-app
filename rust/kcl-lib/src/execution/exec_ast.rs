@@ -107,6 +107,7 @@ use crate::parsing::ast::types::ArrayRangeExpression;
 use crate::parsing::ast::types::BinaryExpression;
 use crate::parsing::ast::types::BinaryOperator;
 use crate::parsing::ast::types::BinaryPart;
+use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::FunctionExpression;
 use crate::parsing::ast::types::Identifier;
@@ -119,7 +120,6 @@ use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::parsing::ast::types::ReturnStatement;
-use crate::parsing::ast::types::SketchBlock;
 use crate::parsing::ast::types::SketchVar;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::Type;
@@ -1177,19 +1177,26 @@ impl ExecutorContext {
             &self.settings.project_directory,
             &exec_state.mod_local.path,
         )?;
-        if matches!(&module_path, ModulePath::Std { value } if value == "view")
-            && !exec_state.entry_point_version_is_v3_or_higher()
+        let std_module_minimum = match &module_path {
+            ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
+            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly") => {
+                Some((value, KclVersion::V4Preview, 4))
+            }
+            _ => None,
+        };
+        if let Some((name, minimum, major)) = std_module_minimum
+            && !exec_state.entry_point_version_at_least(minimum)
         {
             if matches!(&exec_state.mod_local.path, ModulePath::Std { value } if value == "prelude") {
-                // The prelude must remain usable before V3, but its view module
-                // must be absent from those programs.
-                let added_in = annotations::VersionConstraint::new(3, 0);
-                exec_state.record_not_yet_added(format!("{}view", memory::MODULE_PREFIX), added_in, true);
+                // Defer the version diagnostic until the program references this module.
+                let added_in = annotations::VersionConstraint::new(major, 0);
+                exec_state.record_not_yet_added(format!("{}{name}", memory::MODULE_PREFIX), added_in, true);
                 return Ok(());
             }
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 format!(
-                    "The `std::view` module requires KCL 3.0-preview, but this program uses KCL {}.",
+                    "The `{module_path}` module requires KCL {}, but this program uses KCL {}.",
+                    minimum.as_str(),
                     exec_state.entry_point_kcl_version().as_str()
                 ),
                 vec![source_range],
@@ -1412,7 +1419,7 @@ impl ExecutorContext {
         };
         if let Some(feature) = v3_only_feature
             && !matches!(exec_state.mod_local.path, ModulePath::Std { .. })
-            && !exec_state.entry_point_version_is_v3_or_higher()
+            && !exec_state.entry_point_version_at_least(KclVersion::V3Preview)
         {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 format!(
@@ -1710,10 +1717,11 @@ impl ExecutorContext {
                 exec_state.add_path_to_source_id(resolved_path.clone(), id);
                 let source = resolved_path.source(&self.fs, source_range).await?;
                 exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = crate::parsing::parse_str_syntax(&source.source, id)?;
+                let (_, parsed, never_type_ranges) =
+                    crate::parsing::parse_str_syntax(&source.source, id, self.node_path_format)?;
                 // Defer validation until module execution or the mock import site.
                 exec_state.global.never_type_ranges.insert(id, never_type_ranges);
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
 
                 Ok(id)
             }
@@ -1748,17 +1756,18 @@ impl ExecutorContext {
                 exec_state.add_path_to_source_id(resolved_path.clone(), id);
                 let source = resolved_path.source(&self.fs, source_range).await?;
                 exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = match crate::parsing::parse_str_syntax(&source.source, id) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        let message = format!("Failed to parse source for {resolved_path}; {err})");
-                        debug_assert!(false, "{message}");
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            message,
-                            vec![source_range],
-                        )));
-                    }
-                };
+                let (_, parsed, never_type_ranges) =
+                    match crate::parsing::parse_str_syntax(&source.source, id, self.node_path_format) {
+                        Ok(v) => v,
+                        Err(err) => {
+                            let message = format!("Failed to parse source for {resolved_path}; {err})");
+                            debug_assert!(false, "{message}");
+                            return Err(KclError::new_internal(KclErrorDetails::new(
+                                message,
+                                vec![source_range],
+                            )));
+                        }
+                    };
                 if let Err(err) = crate::parsing::validate_never_type_ranges(
                     &never_type_ranges,
                     crate::parsing::SyntaxSource::BundledStdlib,
@@ -1770,7 +1779,7 @@ impl ExecutorContext {
                         vec![source_range],
                     )));
                 }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(parsed, None));
+                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
                 Ok(id)
             }
         }
@@ -1794,7 +1803,7 @@ impl ExecutorContext {
                 .await
                 .map(|outcome| {
                     let items = outcome.items();
-                    *cache = Some(outcome);
+                    *cache = Some(Arc::new(outcome));
                     items
                 }),
             ModuleRepr::Foreign(geom, _) => Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1828,7 +1837,7 @@ impl ExecutorContext {
                 match result {
                     Ok(outcome) => {
                         let value = outcome.last_expr.clone();
-                        *cached_items = Some(outcome);
+                        *cached_items = Some(Arc::new(outcome));
                         Ok(value)
                     }
                     Err(e) => Err(e),
@@ -2239,7 +2248,8 @@ fn enum_variant_value(
 
     // Older KCL versions report every enum use. In V3, an explicit experimental
     // annotation on either the declaration or the binding still applies.
-    if !exec_state.entry_point_version_is_v3_or_higher() || def.is_experimental() || binding_experimental {
+    if !exec_state.entry_point_version_at_least(KclVersion::V3Preview) || def.is_experimental() || binding_experimental
+    {
         exec_state.warn_experimental(&format!("the enum `{enum_name}`"), variant.as_source_range());
     }
 
@@ -2288,7 +2298,9 @@ fn reject_glob_import_clash(
 /// expression.
 pub(super) fn sketch_mode_should_skip(expr: &Expr) -> bool {
     fn contains_edited_sketch_block(node: crate::walk::Node<'_>) -> bool {
-        if let crate::walk::Node::SketchBlock(sketch_block) = node {
+        if let crate::walk::Node::CallExpressionKw(call) = node
+            && let Some(sketch_block) = call.sketch_block()
+        {
             return sketch_block.is_being_edited;
         }
         node.children().into_iter().any(contains_edited_sketch_block)
@@ -2316,7 +2328,7 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
-impl Node<SketchBlock> {
+impl Node<CallExpressionKw> {
     pub(super) async fn finish_arguments_after_eval(
         &self,
         labeled: IndexMap<String, Arg>,
@@ -2328,7 +2340,7 @@ impl Node<SketchBlock> {
             range,
             self.node_path.clone(),
             ctx.clone(),
-            Some(SketchBlock::CALLEE_NAME.to_owned()),
+            Some(CallExpressionKw::SKETCH_NAME.to_owned()),
         );
         args.labeled = labeled;
 
@@ -2853,7 +2865,7 @@ impl Node<SketchBlock> {
             }
             exec_state.err(CompilationIssue::err(
                 arg.source_range,
-                unexpected_kw_arg_message(label, Some(SketchBlock::CALLEE_NAME)),
+                unexpected_kw_arg_message(label, Some(CallExpressionKw::SKETCH_NAME)),
             ));
         }
         Ok(())
@@ -2919,12 +2931,6 @@ impl Node<SketchBlock> {
         properties.insert(SKETCH_OBJECT_META.to_owned(), meta_value);
 
         properties
-    }
-}
-
-impl SketchBlock {
-    pub(super) fn prep_mem(&self, parent: EnvironmentRef, exec_state: &mut ExecState) -> Result<(), KclError> {
-        exec_state.mut_stack().push_new_env_for_call(parent)
     }
 }
 
@@ -6286,7 +6292,7 @@ fn number_as_f64(v: &KclValue, source_range: SourceRange) -> Result<TyF64, KclEr
 /// and shadowing is a redefinition error). Returns whether a scope
 /// environment was pushed; the caller must pop it on every path.
 pub(super) fn if_arm_scope_begin(exec_state: &mut ExecState) -> Result<bool, KclError> {
-    if !exec_state.entry_point_version_is_v3_or_higher() {
+    if !exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
         return Ok(false);
     }
     exec_state.mut_stack().push_new_env_for_block()?;
@@ -6975,6 +6981,7 @@ d = b + c
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -7449,34 +7456,6 @@ a = PI * 2
         assert_eq!(issues.len(), 1, "{issues:#?}");
         assert_eq!(issues[0].severity, Severity::Error);
         assert!(issues[0].message.starts_with("The `@warnings` attribute was renamed"));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn sketch_block_unqualified_functions_use_sketch2() {
-        let ast = r#"
-s = sketch(on = XY) {
-  line1 = line(start = [var 0mm, var 0mm], end = [var 1mm, var 0mm])
-  line2 = line(start = [var 1mm, var 0mm], end = [var 1mm, var 1mm])
-  coincident([line1.end, line2.start])
-}
-"#;
-        let result = parse_execute(ast).await.unwrap();
-        let mem = result.exec_state.stack();
-        let sketch_value = mem
-            .memory
-            .get_from_owned("s", result.mem_env, SourceRange::default(), 0)
-            .unwrap();
-
-        let KclValue::Object { value, .. } = sketch_value else {
-            panic!("Expected sketch block to return an object, got {sketch_value:?}");
-        };
-
-        assert!(value.contains_key("line1"));
-        assert!(value.contains_key("line2"));
-        // Ensure sketch2 aliases used during execution are not returned as
-        // sketch block fields.
-        assert!(!value.contains_key("line"));
-        assert!(!value.contains_key("coincident"));
     }
 
     #[tokio::test(flavor = "multi_thread")]

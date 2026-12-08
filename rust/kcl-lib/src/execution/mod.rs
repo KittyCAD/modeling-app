@@ -116,6 +116,7 @@ use crate::modules::ModuleSource;
 use crate::named_views::values as named_views;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::ImportPath;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::NodeRef;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS, PartialEq, Default)]
@@ -987,6 +988,7 @@ pub struct ExecutorContext {
     pub settings: ExecutorSettings,
     pub context_type: ContextType,
     pub execution_callbacks: Option<Arc<dyn ExecutionCallbacks>>,
+    node_path_format: NodePathFormat,
     /// Call-depth limit for the machine executor's runaway-recursion guard.
     /// Crate-internal policy, not user configuration.
     pub(crate) machine_call_depth_limit: usize,
@@ -1189,11 +1191,34 @@ enum PreparedCachedExecution {
     Execute(Box<CachedExecution>),
 }
 
+enum CachedExecutionPlan {
+    Reuse {
+        state: Box<GlobalState>,
+        reapply_settings: bool,
+    },
+    Execute(Box<PlannedCachedExecution>),
+}
+
+struct PlannedCachedExecution {
+    program: crate::Program,
+    cached_state: Option<GlobalState>,
+    clear_scene: bool,
+    reapply_settings: bool,
+    import_check_info: Option<(Universe, UniverseMap, ExecState)>,
+}
+
 struct CachedExecution {
     program: crate::Program,
     exec_state: Box<ExecState>,
     universe_info: Option<(Universe, UniverseMap)>,
     preserve_mem: PreserveMem,
+    scene_settings_application: SceneSettingsApplication,
+}
+
+#[derive(Clone, Copy)]
+enum SceneSettingsApplication {
+    Required,
+    AlreadyApplied,
 }
 
 type ImportedModuleResult = (ModuleId, Result<ModuleRepr, KclError>);
@@ -1207,8 +1232,36 @@ impl ExecutorContext {
         self
     }
 
-    /// Create a new live executor context from an engine and file manager.
+    /// Create a live executor with the legacy sketch paths used by
+    /// `ExecKclProject`. The engine calls this constructor directly. Released
+    /// CLI and Python clients deserialize the entire response, including paths
+    /// in partial results on error.
     pub fn new_with_engine_and_fs(
+        engine: Arc<EngineManager>,
+        fs: FileSystemHandle,
+        settings: ExecutorSettings,
+    ) -> Self {
+        let mut ctxt = Self::new_with_indexed_result_paths(engine, fs, settings);
+
+        // Use the sketch paths that older `ExecKclProject` clients can decode.
+        //
+        // Released Python and CLI clients decode the entire response. An
+        // unknown path step can make the response unreadable even when
+        // execution succeeds. The server opts in per request because local
+        // executors also use the `engine` Cargo feature.
+        //
+        // Retire this mode once all supported remote clients can decode and
+        // traverse indexed sketch paths.
+        ctxt.node_path_format = NodePathFormat::LegacySketch;
+
+        ctxt
+    }
+
+    /// Create a live executor whose result paths index the caller's parsed AST.
+    ///
+    /// IMPORTANT: This should not be used for server-side responses since old
+    /// clients will fail to deserialize new enum variants.
+    pub fn new_with_indexed_result_paths(
         engine: Arc<EngineManager>,
         fs: FileSystemHandle,
         settings: ExecutorSettings,
@@ -1221,6 +1274,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Live,
             execution_callbacks: Default::default(),
+            node_path_format: NodePathFormat::Current,
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1236,6 +1290,7 @@ impl ExecutorContext {
             settings: self.settings.clone(),
             context_type: self.context_type.clone(),
             execution_callbacks: self.execution_callbacks.clone(),
+            node_path_format: self.node_path_format,
             machine_call_depth_limit: self.machine_call_depth_limit,
             configure_engine_render: true,
             needs_oit: self.needs_oit.clone(),
@@ -1245,7 +1300,7 @@ impl ExecutorContext {
     /// Create a new live executor context from an engine using the local file manager.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_with_engine(engine: Arc<EngineManager>, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
+        Self::new_with_indexed_result_paths(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
     }
 
     /// Toggle on engine graphics.
@@ -1357,7 +1412,7 @@ impl ExecutorContext {
 
     #[cfg(target_arch = "wasm32")]
     pub fn new(engine: Arc<EngineManager>, fs: FileSystemHandle, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, fs, settings)
+        Self::new_with_indexed_result_paths(engine, fs, settings)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1370,6 +1425,7 @@ impl ExecutorContext {
             settings: settings.unwrap_or_default(),
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1386,6 +1442,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1409,6 +1466,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1425,6 +1483,7 @@ impl ExecutorContext {
             settings: Default::default(),
             context_type: ContextType::MockCustomForwarded,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1743,7 +1802,14 @@ impl ExecutorContext {
             .push_new_env_for_scope()
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        let (main_ref, _) = self.inner_run(program, &mut exec_state, PreserveMem::Always).await?;
+        let (main_ref, _) = self
+            .inner_run(
+                program,
+                &mut exec_state,
+                PreserveMem::Always,
+                SceneSettingsApplication::Required,
+            )
+            .await?;
 
         Ok((exec_state, main_ref))
     }
@@ -1812,13 +1878,7 @@ impl ExecutorContext {
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let mut ctx = self.clone().with_cache(cache);
         ctx.engine_batch = batch;
-        let exec_fut = ctx.run_with_caching_inner(program);
-        let result = if ctx.configure_engine_render {
-            ctx.with_engine_execution(Box::pin(exec_fut)).await
-        } else {
-            exec_fut.await
-        };
-
+        let result = ctx.run_with_caching_inner(program).await;
         match result {
             Ok(outcome) => Ok(outcome),
             Err(mut err) => {
@@ -1830,11 +1890,35 @@ impl ExecutorContext {
     }
 
     async fn run_with_caching_inner(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let original_program = program.clone();
-        let prepared = self.prepare_cached_execution(program).await;
+        let plan = self.plan_cached_execution(&program).await?;
+        // Import reads can yield to a reconnect. A cache hit must not publish
+        // retired scene IDs just because it no longer sends engine commands.
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        if let CachedExecutionPlan::Reuse {
+            state,
+            reapply_settings: false,
+        } = plan
+        {
+            return self.reuse_cached_execution(*state).await;
+        }
+
+        let exec_fut = self.execute_cached_plan(program, plan);
+        if self.configure_engine_render {
+            self.with_engine_execution(Box::pin(exec_fut)).await
+        } else {
+            exec_fut.await
+        }
+    }
+
+    async fn execute_cached_plan(
+        &self,
+        program: crate::Program,
+        plan: CachedExecutionPlan,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let original_program = program;
+        let prepared = self.prepare_cached_execution(&original_program, plan).await;
         if !matches!(prepared, Ok(PreparedCachedExecution::Cached(_))) {
             // Anything but a cache hit may have changed the engine scene, even
             // if it went on to fail.
@@ -1845,13 +1929,20 @@ impl ExecutorContext {
             mut exec_state,
             universe_info,
             preserve_mem,
+            scene_settings_application,
         } = *match prepared? {
             PreparedCachedExecution::Cached(outcome) => return Ok(*outcome),
             PreparedCachedExecution::Execute(execution) => execution,
         };
         exec_state.global.named_views = None;
         let result = self
-            .run_concurrent_inner(&program, &mut exec_state, universe_info, preserve_mem)
+            .run_concurrent_inner(
+                &program,
+                &mut exec_state,
+                universe_info,
+                preserve_mem,
+                scene_settings_application,
+            )
             .await;
         self.finish_cached_execution(original_program, exec_state, result).await
     }
@@ -1859,242 +1950,224 @@ impl ExecutorContext {
     // Construct each phase's future here, rather than in run_with_caching,
     // so the coordinator does not reserve stack for its large temporaries.
     #[inline(never)]
-    fn prepare_cached_execution(
-        &self,
-        program: crate::Program,
-    ) -> BoxFuture<'_, Result<PreparedCachedExecution, KclErrorWithOutputs>> {
+    fn plan_cached_execution<'a>(
+        &'a self,
+        program: &'a crate::Program,
+    ) -> BoxFuture<'a, Result<CachedExecutionPlan, KclErrorWithOutputs>> {
+        Box::pin(async move {
+            let Some(cached_state) = self.cache.read_old_ast().await else {
+                return Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
+                    program: program.clone(),
+                    cached_state: None,
+                    clear_scene: true,
+                    reapply_settings: false,
+                    import_check_info: None,
+                })));
+            };
+            let old = CacheInformation {
+                ast: &cached_state.main.ast,
+                settings: &cached_state.settings,
+                kcl_version: cached_state.kcl_version,
+            };
+            let new = CacheInformation {
+                ast: &program.ast,
+                settings: &self.settings,
+                kcl_version: program.kcl_version,
+            };
+            let (clear_scene, reapply_settings, changed_program, import_check_info) =
+                match cache::get_changed_program(old, new).await {
+                    CacheResult::NoAction(reapply_settings) => {
+                        return Ok(CachedExecutionPlan::Reuse {
+                            state: Box::new(cached_state),
+                            reapply_settings,
+                        });
+                    }
+                    CacheResult::ReExecute {
+                        clear_scene,
+                        reapply_settings,
+                        program,
+                    } => (clear_scene, reapply_settings, program, None),
+                    CacheResult::CheckImportsOnly { reapply_settings, ast } => {
+                        // Opening the universe reads and parses imports; only
+                        // executing it sends modeling commands.
+                        let mut new_exec_state = ExecState::new(self);
+                        let (new_universe, new_universe_map) = self.get_universe(program, &mut new_exec_state).await?;
+                        let imports_changed = new_universe.values().any(|value| {
+                            let id = value.1;
+                            match (
+                                cached_state.exec_state.get_source(id),
+                                new_exec_state.global.get_source(id),
+                            ) {
+                                (Some(s0), Some(s1)) => s0.source != s1.source,
+                                _ => false,
+                            }
+                        });
+                        if !imports_changed {
+                            return Ok(CachedExecutionPlan::Reuse {
+                                state: Box::new(cached_state),
+                                reapply_settings,
+                            });
+                        }
+                        (
+                            true,
+                            reapply_settings,
+                            ast,
+                            Some((new_universe, new_universe_map, new_exec_state)),
+                        )
+                    }
+                };
+            Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
+                program: crate::Program {
+                    kcl_version: program.kcl_version,
+                    ast: changed_program,
+                    original_file_contents: program.original_file_contents.clone(),
+                },
+                cached_state: Some(cached_state),
+                clear_scene,
+                reapply_settings,
+                import_check_info,
+            })))
+        })
+    }
+
+    async fn reuse_cached_execution(&self, state: GlobalState) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let memory = state.mock_memory_state().map_err(KclErrorWithOutputs::no_outputs)?;
+        let outcome = state
+            .into_exec_outcome(self)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        self.cache.write_old_memory(memory).await;
+        self.engine
+            .validate_session(&self.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        Ok(outcome)
+    }
+
+    #[inline(never)]
+    fn prepare_cached_execution<'a>(
+        &'a self,
+        program: &'a crate::Program,
+        plan: CachedExecutionPlan,
+    ) -> BoxFuture<'a, Result<PreparedCachedExecution, KclErrorWithOutputs>> {
         Box::pin(async move {
             let grid_scale = if self.settings.fixed_size_grid {
                 GridScaleBehavior::Fixed(program.meta_settings().ok().flatten().map(|s| s.default_length_units))
             } else {
                 GridScaleBehavior::ScaleWithZoom
             };
-
-            let (program, exec_state, universe_info, preserve_mem) = match self.cache.read_old_ast().await {
-                Some(mut cached_state) => {
-                    let old = CacheInformation {
-                        ast: &cached_state.main.ast,
-                        settings: &cached_state.settings,
-                        kcl_version: cached_state.kcl_version,
-                    };
-                    let new = CacheInformation {
-                        ast: &program.ast,
-                        settings: &self.settings,
-                        kcl_version: program.kcl_version,
-                    };
-
-                    // Get the program that actually changed from the old and new information.
-                    let (clear_scene, program, import_check_info) = match cache::get_changed_program(old, new).await {
-                        CacheResult::ReExecute {
-                            clear_scene,
-                            reapply_settings,
-                            program: changed_program,
-                        } => {
-                            if reapply_settings
-                                && self
-                                    .engine
-                                    .reapply_settings(
-                                        &self.engine_batch,
-                                        &self.settings,
-                                        Default::default(),
-                                        &mut cached_state.main.exec_state.id_generator,
-                                        grid_scale,
-                                    )
-                                    .await
-                                    .is_err()
-                            {
-                                (true, program, None)
-                            } else {
-                                (
-                                    clear_scene,
-                                    crate::Program {
-                                        kcl_version: program.kcl_version,
-                                        ast: changed_program,
-                                        original_file_contents: program.original_file_contents,
-                                    },
-                                    None,
-                                )
-                            }
-                        }
-                        CacheResult::CheckImportsOnly {
-                            reapply_settings,
-                            ast: changed_program,
-                        } => {
-                            let mut reapply_failed = false;
-                            if reapply_settings {
-                                if self
-                                    .engine
-                                    .reapply_settings(
-                                        &self.engine_batch,
-                                        &self.settings,
-                                        Default::default(),
-                                        &mut cached_state.main.exec_state.id_generator,
-                                        grid_scale,
-                                    )
-                                    .await
-                                    .is_ok()
-                                {
-                                    self.cache
-                                        .write_old_ast(GlobalState::with_settings(
-                                            cached_state.clone(),
-                                            self.settings.clone(),
-                                        ))
-                                        .await;
-                                } else {
-                                    reapply_failed = true;
-                                }
-                            }
-
-                            if reapply_failed {
-                                (true, program, None)
-                            } else {
-                                // We need to check our imports to see if they changed.
-                                let mut new_exec_state = ExecState::new(self);
-                                let (new_universe, new_universe_map) =
-                                    self.get_universe(&program, &mut new_exec_state).await?;
-
-                                let clear_scene = new_universe.values().any(|value| {
-                                    let id = value.1;
-                                    match (
-                                        cached_state.exec_state.get_source(id),
-                                        new_exec_state.global.get_source(id),
-                                    ) {
-                                        (Some(s0), Some(s1)) => s0.source != s1.source,
-                                        _ => false,
-                                    }
-                                });
-
-                                if !clear_scene {
-                                    // Return early we don't need to clear the scene.
-                                    self.cache
-                                        .write_old_memory(
-                                            cached_state
-                                                .mock_memory_state()
-                                                .map_err(KclErrorWithOutputs::no_outputs)?,
-                                        )
-                                        .await;
-                                    return cached_state
-                                        .into_exec_outcome(self)
-                                        .await
-                                        .map(|outcome| PreparedCachedExecution::Cached(Box::new(outcome)))
-                                        .map_err(KclErrorWithOutputs::no_outputs);
-                                }
-
-                                (
-                                    true,
-                                    crate::Program {
-                                        kcl_version: program.kcl_version,
-                                        ast: changed_program,
-                                        original_file_contents: program.original_file_contents,
-                                    },
-                                    Some((new_universe, new_universe_map, new_exec_state)),
-                                )
-                            }
-                        }
-                        CacheResult::NoAction(true) => {
-                            if self
-                                .engine
-                                .reapply_settings(
-                                    &self.engine_batch,
-                                    &self.settings,
-                                    Default::default(),
-                                    &mut cached_state.main.exec_state.id_generator,
-                                    grid_scale,
-                                )
-                                .await
-                                .is_ok()
-                            {
-                                // We need to update the old ast state with the new settings!!
-                                self.cache
-                                    .write_old_ast(GlobalState::with_settings(
-                                        cached_state.clone(),
-                                        self.settings.clone(),
-                                    ))
-                                    .await;
-
-                                self.cache
-                                    .write_old_memory(
-                                        cached_state
-                                            .mock_memory_state()
-                                            .map_err(KclErrorWithOutputs::no_outputs)?,
-                                    )
-                                    .await;
-                                return cached_state
-                                    .into_exec_outcome(self)
-                                    .await
-                                    .map(|outcome| PreparedCachedExecution::Cached(Box::new(outcome)))
-                                    .map_err(KclErrorWithOutputs::no_outputs);
-                            }
-                            (true, program, None)
-                        }
-                        CacheResult::NoAction(false) => {
-                            self.cache
-                                .write_old_memory(
-                                    cached_state
-                                        .mock_memory_state()
-                                        .map_err(KclErrorWithOutputs::no_outputs)?,
-                                )
-                                .await;
-                            return cached_state
-                                .into_exec_outcome(self)
-                                .await
-                                .map(|outcome| PreparedCachedExecution::Cached(Box::new(outcome)))
-                                .map_err(KclErrorWithOutputs::no_outputs);
-                        }
-                    };
-
-                    let (exec_state, universe_info, preserve_mem) = match import_check_info {
-                        Some((new_universe, new_universe_map, mut new_exec_state)) => {
-                            // Clear the scene if the imports changed.
-                            self.send_clear_scene(Some(program.kcl_version), &mut new_exec_state, Default::default())
-                                .await
-                                .map_err(KclErrorWithOutputs::no_outputs)?;
-
-                            (
-                                new_exec_state,
-                                Some((new_universe, new_universe_map)),
-                                PreserveMem::Normal,
+            let planned = match plan {
+                CachedExecutionPlan::Reuse {
+                    mut state,
+                    reapply_settings,
+                } => {
+                    if reapply_settings
+                        && self
+                            .engine
+                            .reapply_settings(
+                                &self.engine_batch,
+                                &self.settings,
+                                Default::default(),
+                                &mut state.main.exec_state.id_generator,
+                                grid_scale,
                             )
+                            .await
+                            .is_err()
+                    {
+                        PlannedCachedExecution {
+                            program: program.clone(),
+                            cached_state: Some(*state),
+                            clear_scene: true,
+                            reapply_settings: false,
+                            import_check_info: None,
                         }
-                        None if clear_scene => {
-                            // Pop the execution state, since we are starting fresh.
-                            let mut exec_state = cached_state.reconstitute_exec_state(self);
-                            exec_state.reset(self);
-
-                            self.send_clear_scene(Some(program.kcl_version), &mut exec_state, Default::default())
-                                .await
-                                .map_err(KclErrorWithOutputs::no_outputs)?;
-
-                            (exec_state, None, PreserveMem::Normal)
-                        }
-                        None => {
-                            let mut exec_state = cached_state.reconstitute_exec_state(self);
-                            exec_state
-                                .mut_stack()
-                                .restore_env(cached_state.main.result_env)
-                                .map_err(KclErrorWithOutputs::no_outputs)?;
-
-                            (exec_state, None, PreserveMem::Always)
-                        }
-                    };
-
-                    (program, exec_state, universe_info, preserve_mem)
+                    } else {
+                        self.cache
+                            .write_old_ast(GlobalState::with_settings((*state).clone(), self.settings.clone()))
+                            .await;
+                        return self
+                            .reuse_cached_execution(*state)
+                            .await
+                            .map(|outcome| PreparedCachedExecution::Cached(Box::new(outcome)));
+                    }
                 }
-                None => {
+                CachedExecutionPlan::Execute(mut planned) => {
+                    if let Some(state) = &mut planned.cached_state
+                        && !planned.clear_scene
+                        && planned.reapply_settings
+                        && self
+                            .engine
+                            .reapply_settings(
+                                &self.engine_batch,
+                                &self.settings,
+                                Default::default(),
+                                &mut state.main.exec_state.id_generator,
+                                grid_scale,
+                            )
+                            .await
+                            .is_err()
+                    {
+                        planned.program = program.clone();
+                        planned.clear_scene = true;
+                        planned.import_check_info = None;
+                    }
+                    *planned
+                }
+            };
+            // A reset scene needs its preferences applied again after the
+            // clear. A retained scene either matches the cached preferences or
+            // successfully applied the changed preferences above.
+            let scene_settings_application = if planned.clear_scene {
+                SceneSettingsApplication::Required
+            } else {
+                SceneSettingsApplication::AlreadyApplied
+            };
+            let PlannedCachedExecution {
+                program,
+                cached_state,
+                clear_scene,
+                import_check_info,
+                ..
+            } = planned;
+            let (exec_state, universe_info, preserve_mem) = match (cached_state, import_check_info) {
+                (_, Some((universe, universe_map, mut exec_state))) => {
+                    self.send_clear_scene(Some(program.kcl_version), &mut exec_state, Default::default())
+                        .await
+                        .map_err(KclErrorWithOutputs::no_outputs)?;
+                    (exec_state, Some((universe, universe_map)), PreserveMem::Normal)
+                }
+                (Some(state), None) => {
+                    let mut exec_state = state.reconstitute_exec_state(self);
+                    if clear_scene {
+                        exec_state.reset(self);
+                        self.send_clear_scene(Some(program.kcl_version), &mut exec_state, Default::default())
+                            .await
+                            .map_err(KclErrorWithOutputs::no_outputs)?;
+                        (exec_state, None, PreserveMem::Normal)
+                    } else {
+                        exec_state
+                            .mut_stack()
+                            .restore_env(state.main.result_env)
+                            .map_err(KclErrorWithOutputs::no_outputs)?;
+                        (exec_state, None, PreserveMem::Always)
+                    }
+                }
+                (None, None) => {
                     let mut exec_state = ExecState::new(self);
                     self.send_clear_scene(Some(program.kcl_version), &mut exec_state, Default::default())
                         .await
                         .map_err(KclErrorWithOutputs::no_outputs)?;
-
-                    (program, exec_state, None, PreserveMem::Normal)
+                    (exec_state, None, PreserveMem::Normal)
                 }
             };
-
             Ok(PreparedCachedExecution::Execute(Box::new(CachedExecution {
                 program,
                 exec_state: Box::new(exec_state),
                 universe_info,
                 preserve_mem,
+                scene_settings_application,
             })))
         })
     }
@@ -2157,7 +2230,13 @@ impl ExecutorContext {
         preserve_mem: PreserveMem,
     ) -> Result<(EnvironmentRef, Option<ModelingSessionData>), KclErrorWithOutputs> {
         exec_state.global.named_views = None;
-        let execution_fut = self.run_concurrent_inner(program, exec_state, universe_info, preserve_mem);
+        let execution_fut = self.run_concurrent_inner(
+            program,
+            exec_state,
+            universe_info,
+            preserve_mem,
+            SceneSettingsApplication::Required,
+        );
         let result = if self.configure_engine_render {
             self.with_engine_execution(Box::pin(execution_fut)).await
         } else {
@@ -2212,7 +2291,7 @@ impl ExecutorContext {
     }
 
     fn default_tolerance_command(exec_state: &ExecState) -> Option<ModelingCmd> {
-        exec_state.entry_point_version_is_v3_or_higher().then(|| {
+        exec_state.entry_point_version_at_least(KclVersion::V3Preview).then(|| {
             let tolerance = kcmc::shared::Tolerance::builder()
                 .point_point_2d_coincident(kcmc::length_unit::LengthUnit(
                     crate::std::solver::POINT_POINT_2D_COINCIDENT_EUCLIDEAN_TOLERANCE_MM,
@@ -2228,6 +2307,7 @@ impl ExecutorContext {
         exec_state: &mut ExecState,
         universe_info: Option<(Universe, UniverseMap)>,
         preserve_mem: PreserveMem,
+        scene_settings_application: SceneSettingsApplication,
     ) -> Result<(EnvironmentRef, Option<ModelingSessionData>), KclErrorWithOutputs> {
         // Record the entry point's kclVersion before anything executes;
         // imported modules pre-execute on clones of this state below and must
@@ -2236,8 +2316,11 @@ impl ExecutorContext {
             .set_entry_point_kcl_version(program)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        // Apply the physical tolerance before imported modules send geometry commands.
-        if let Some(cmd) = Self::default_tolerance_command(exec_state) {
+        // A retained scene already received the same version's tolerance.
+        // Initialize it again after a reset, before any imported geometry.
+        if let SceneSettingsApplication::Required = scene_settings_application
+            && let Some(cmd) = Self::default_tolerance_command(exec_state)
+        {
             self.send_execution_boundary(cmd)
                 .await
                 .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -2250,6 +2333,10 @@ impl ExecutorContext {
         } else {
             self.get_universe(program, exec_state).await?
         };
+
+        if let SceneSettingsApplication::Required = scene_settings_application {
+            self.apply_graphics_settings(program, exec_state).await?;
+        }
 
         // Push ModuleInstance ops for the root module's direct imports before
         // child modules execute. This lets the live feature tree show module
@@ -2298,6 +2385,7 @@ impl ExecutorContext {
             .map_err(|err| exec_state.error_with_outputs(err, None, default_planes.clone()))?
             .into_iter()
         {
+            // Imports own mutable state while sharing parsed modules and completed results.
             #[cfg(not(target_arch = "wasm32"))]
             let mut set = tokio::task::JoinSet::new();
 
@@ -2339,7 +2427,7 @@ impl ExecutorContext {
                                 )
                                 .await;
 
-                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(val)))
+                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(Arc::new(val))))
                         }
                         ModuleRepr::Foreign(geom, _) => {
                             // The concurrent executor starts from a clone of the root module state.
@@ -2423,24 +2511,29 @@ impl ExecutorContext {
             .root_module_artifacts
             .extend(std::mem::take(&mut exec_state.mod_local.artifacts));
 
-        self.inner_run(program, exec_state, preserve_mem)
-            .await
-            .map_err(|mut error| {
-                // Engine rejections of async commands (e.g. foreign imports)
-                // surface after module execution, so they miss the import
-                // frames the eager loop attaches. Without a top-level range
-                // the frontend cannot anchor the error in the root file;
-                // rebuild the ancestry from the outermost range's module.
-                let source_ranges = error.error.source_ranges();
-                if !source_ranges.is_empty()
-                    && !source_ranges.iter().any(|range| range.module_id().is_top_level())
-                    && let Some(outermost) = source_ranges.last()
-                {
-                    error.error =
-                        import_graph::add_import_backtrace_from(error.error.clone(), outermost.module_id(), &universe);
-                }
-                error
-            })
+        self.inner_run(
+            program,
+            exec_state,
+            preserve_mem,
+            SceneSettingsApplication::AlreadyApplied,
+        )
+        .await
+        .map_err(|mut error| {
+            // Engine rejections of async commands (e.g. foreign imports)
+            // surface after module execution, so they miss the import
+            // frames the eager loop attaches. Without a top-level range
+            // the frontend cannot anchor the error in the root file;
+            // rebuild the ancestry from the outermost range's module.
+            let source_ranges = error.error.source_ranges();
+            if !source_ranges.is_empty()
+                && !source_ranges.iter().any(|range| range.module_id().is_top_level())
+                && let Some(outermost) = source_ranges.last()
+            {
+                error.error =
+                    import_graph::add_import_backtrace_from(error.error.clone(), outermost.module_id(), &universe);
+            }
+            error
+        })
     }
 
     async fn settle_import_stage(
@@ -2509,7 +2602,7 @@ impl ExecutorContext {
         let root_imports = import_graph::import_universe(
             self,
             &ModulePath::Main,
-            &ModuleRepr::Kcl(program.ast.clone(), None),
+            &ModuleRepr::Kcl(Arc::new(program.ast.clone()), None),
             &mut universe,
             exec_state,
         )
@@ -2519,24 +2612,11 @@ impl ExecutorContext {
         Ok((universe, root_imports))
     }
 
-    /// Perform the execution of a program.  Accept all possible parameters and
-    /// output everything.
-    async fn inner_run(
+    async fn apply_graphics_settings(
         &self,
         program: &crate::Program,
         exec_state: &mut ExecState,
-        preserve_mem: PreserveMem,
-    ) -> Result<(EnvironmentRef, Option<ModelingSessionData>), KclErrorWithOutputs> {
-        let _stats = crate::log::LogPerfStats::new("Interpretation");
-
-        // Record the entry point's kclVersion. Mock execution reaches here
-        // without going through run_concurrent; on the engine path this
-        // re-assigns the same value, which is harmless.
-        exec_state
-            .set_entry_point_kcl_version(program)
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-
-        // Re-apply the settings, in case the cache was busted.
+    ) -> Result<(), KclErrorWithOutputs> {
         let grid_scale = if self.settings.fixed_size_grid {
             GridScaleBehavior::Fixed(program.meta_settings().ok().flatten().map(|s| s.default_length_units))
         } else {
@@ -2552,6 +2632,31 @@ impl ExecutorContext {
             )
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+
+        Ok(())
+    }
+
+    /// Perform the execution of a program.  Accept all possible parameters and
+    /// output everything.
+    async fn inner_run(
+        &self,
+        program: &crate::Program,
+        exec_state: &mut ExecState,
+        preserve_mem: PreserveMem,
+        scene_settings_application: SceneSettingsApplication,
+    ) -> Result<(EnvironmentRef, Option<ModelingSessionData>), KclErrorWithOutputs> {
+        let _stats = crate::log::LogPerfStats::new("Interpretation");
+
+        // Record the entry point's kclVersion. Mock execution reaches here
+        // without going through run_concurrent; on the engine path this
+        // re-assigns the same value, which is harmless.
+        exec_state
+            .set_entry_point_kcl_version(program)
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+
+        if let SceneSettingsApplication::Required = scene_settings_application {
+            self.apply_graphics_settings(program, exec_state).await?;
+        }
 
         let default_planes = self.engine.get_default_planes().read().await.clone();
         let result = self
@@ -2625,6 +2730,19 @@ impl ExecutorContext {
         // Don't early return!  We need to build other outputs regardless of
         // whether execution failed.
 
+        // Scene objects copy paths from the AST during execution. The caller
+        // supplies a parsed entry point, so rebuild paths on a copy in legacy
+        // mode to preserve the caller's indexed paths. `open_module` applies
+        // the request's path format when it parses imports.
+        let mut legacy_program;
+        let program = if self.node_path_format == NodePathFormat::LegacySketch {
+            legacy_program = program.clone();
+            crate::parsing::ast::types::fill_node_paths_in_format(&mut legacy_program, self.node_path_format);
+            &legacy_program
+        } else {
+            program
+        };
+
         // Because of execution caching, we may start with operations from a
         // previous run.
         let start_op = exec_state.global.root_module_artifacts.operations.len();
@@ -2663,8 +2781,10 @@ impl ExecutorContext {
                 (err, env_ref)
             });
 
-        // Fill in NodePath for operations.
-        let programs = &exec_state.build_program_lookup(program.clone());
+        // Use the same source-range lookup for operation paths and artifact
+        // code references so both follow the request's path format, even when a
+        // KCL error leaves partial outputs.
+        let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
         for op in exec_state
             .global
@@ -2677,7 +2797,7 @@ impl ExecutorContext {
         }
         for module in exec_state.global.module_infos.values_mut() {
             if let ModuleRepr::Kcl(_, Some(outcome)) = &mut module.repr {
-                for op in &mut outcome.artifacts.operations {
+                for op in &mut Arc::make_mut(outcome).artifacts.operations {
                     op.fill_node_paths(programs, cached_body_items);
                 }
             }
@@ -2699,7 +2819,7 @@ impl ExecutorContext {
         // and should be dropped.
         self.engine.clear_queues(&self.engine_batch).await;
 
-        match exec_state.build_artifact_graph(&self.engine, program).await {
+        match exec_state.build_artifact_graph(&self.engine, program, programs).await {
             Ok(_) => exec_result,
             Err(err) => exec_result.and_then(|env_ref| Err((err, Some(env_ref)))),
         }
@@ -2781,15 +2901,39 @@ impl ExecutorContext {
         &self,
         format: kittycad_modeling_cmds::format::OutputFormat3d,
     ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        self.export_with_compression(format, None).await
+    }
+
+    /// Export with response compression understood by the calling client.
+    pub async fn export_with_compression(
+        &self,
+        format: kittycad_modeling_cmds::format::OutputFormat3d,
+        compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
+    ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        self.export_with_source(format.into(), None, compression).await
+    }
+
+    /// Export with an optional KCL project, required for native KCL export formats.
+    pub async fn export_with_source(
+        &self,
+        format: kittycad_modeling_cmds::format::Export3dFormat,
+        kcl_source: Option<kittycad_modeling_cmds::kcl_project::KclProject>,
+        compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
+    ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        // The provider consumes its own source snapshot across a standalone command.
+        let source_batch =
+            matches!(format, kittycad_modeling_cmds::format::Export3dFormat::Kcl(_)).then(|| self.engine_batch.fresh());
         let resp = self
             .engine
             .send_modeling_cmd(
-                &self.engine_batch,
+                source_batch.as_ref().unwrap_or(&self.engine_batch),
                 uuid::Uuid::new_v4(),
                 crate::SourceRange::default(),
-                &kittycad_modeling_cmds::ModelingCmd::Export(
-                    kittycad_modeling_cmds::Export::builder()
+                &kittycad_modeling_cmds::ModelingCmd::Export3d(
+                    kittycad_modeling_cmds::Export3d::builder()
                         .entity_ids(vec![])
+                        .maybe_compression(compression)
+                        .maybe_kcl_source(kcl_source)
                         .format(format)
                         .build(),
                 ),
@@ -2871,6 +3015,7 @@ pub(crate) fn new_mock_executor_context(project_directory: Option<TypedPath>) ->
         },
         context_type: ContextType::Mock,
         execution_callbacks: Default::default(),
+        node_path_format: Default::default(),
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
         needs_oit: Default::default(),
@@ -2948,12 +3093,11 @@ impl ExecTestResults {
 /// but because KCL modules can import each other, we need to traverse multiple programs.
 /// This stores multiple programs, keyed by their module ID for quick access.
 pub struct ProgramLookup {
-    programs: IndexMap<ModuleId, crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>,
+    pub(crate) node_path_format: NodePathFormat,
+    programs: IndexMap<ModuleId, Arc<crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>>,
 }
 
 impl ProgramLookup {
-    // TODO: Could this store a reference to KCL programs instead of owning them?
-    // i.e. take &state::ModuleInfoMap instead?
     pub fn new(
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
         module_infos: state::ModuleInfoMap,
@@ -2964,15 +3108,18 @@ impl ProgramLookup {
                 programs.insert(id, program);
             }
         }
-        programs.insert(ModuleId::default(), current);
-        Self { programs }
+        programs.insert(ModuleId::default(), Arc::new(current));
+        Self {
+            programs,
+            node_path_format: NodePathFormat::Current,
+        }
     }
 
     pub fn program_for_module(
         &self,
         module_id: ModuleId,
     ) -> Option<&crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>> {
-        self.programs.get(&module_id)
+        self.programs.get(&module_id).map(Arc::as_ref)
     }
 }
 
@@ -3053,8 +3200,7 @@ mod tests {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    #[tokio::test]
-    async fn scene_reset_sends_entrypoint_kcl_version() {
+    mod recording_transport {
         use std::collections::HashMap;
 
         use kcmc::websocket::WebSocketRequest;
@@ -3062,12 +3208,13 @@ mod tests {
         use tokio::sync::RwLock;
         use uuid::Uuid;
 
+        use super::*;
         use crate::engine::engine_manager::EngineTransport;
         use crate::engine::engine_manager::TransportCloseError;
 
-        struct RecordingTransport {
-            inner: Arc<Box<dyn EngineTransport>>,
-            requests: Arc<RwLock<Vec<WebSocketRequest>>>,
+        pub(super) struct RecordingTransport {
+            pub(super) inner: Arc<Box<dyn EngineTransport>>,
+            pub(super) requests: Arc<RwLock<Vec<WebSocketRequest>>>,
         }
 
         #[async_trait::async_trait]
@@ -3102,6 +3249,15 @@ mod tests {
                 self.inner.close().await
             }
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn scene_reset_sends_entrypoint_kcl_version() {
+        use kcmc::websocket::WebSocketRequest;
+        use tokio::sync::RwLock;
+
+        use self::recording_transport::RecordingTransport;
 
         for (source, expected) in [
             ("", "1.0"),
@@ -3508,6 +3664,7 @@ appearance(body, color = "#dba09a", opacity = {opacity})
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -4791,6 +4948,53 @@ sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_math_logarithms_same_bits_on_every_platform() {
+        // Before libm, each of these differed in the last bit between macOS, Linux and Wasm.
+        let cases = [
+            ("ln(95.97)", 0x401241928f3b7d22_u64),
+            ("ln(46.07)", 0x400ea42bf6afb55a),
+            ("ln(1.09)", 0x3fb60fbdd2fffc36),
+            ("log2(403.24)", 0x40214f9d0897b657),
+            ("log2(6.33)", 0x40054c3265a1f2f0),
+            ("log2(1.06)", 0x3fb5853c54075e4c),
+            ("log10(21.92)", 0x3ff5741538698394),
+            ("log10(1.02)", 0x3f819cf783a8cb1d),
+            ("log10(1.43)", 0x3fc3e20d2066bded),
+            ("log(127.17, base = 10)", 0x4000d5c7a16b14d4),
+            ("log(65.35, base = 10)", 0x3ffd0b3ef637d639),
+            ("log(1.38, base = 10)", 0x3fc1e78ed2be6bf0),
+        ];
+        for (expr, bits) in cases {
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nmyVar = {expr}");
+            let result = parse_execute(&code).await.unwrap();
+            let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
+                .as_f64()
+                .unwrap();
+            assert_eq!(actual.to_bits(), bits, "{expr} gave {actual}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[expect(clippy::disallowed_methods, reason = "checks the pre-4.0 results are unchanged")]
+    async fn test_math_logarithms_unchanged_before_kcl_4() {
+        let cases: [(&str, f64); 4] = [
+            ("ln(46.07)", 46.07_f64.ln()),
+            ("log2(6.33)", 6.33_f64.log2()),
+            ("log10(21.92)", 21.92_f64.log10()),
+            ("log(127.17, base = 10)", 127.17_f64.log(10.0)),
+        ];
+        for header in ["", "@settings(kclVersion = 3.0)\n"] {
+            for (expr, expected) in cases {
+                let result = parse_execute(&format!("{header}myVar = {expr}")).await.unwrap();
+                let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
+                    .as_f64()
+                    .unwrap();
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{header}{expr} gave {actual}");
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_math_define_decimal_without_leading_zero() {
         let ast = r#"thing = .4 + 7"#;
         let result = parse_execute(ast).await.unwrap();
@@ -5695,6 +5899,143 @@ solid7 = extrude(r7, length = width)
         mock.close().await;
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cached_execution_applies_graphics_once_only_when_required() {
+        use kcmc::units::UnitLength;
+        use kcmc::websocket::WebSocketRequest;
+        use tokio::sync::RwLock;
+
+        use self::recording_transport::RecordingTransport;
+
+        let requests = Arc::new(RwLock::new(Vec::new()));
+        let recording_engine = || {
+            let mut engine = EngineManager::new_mock();
+            engine.transport = Arc::new(Box::new(RecordingTransport {
+                inner: engine.transport.clone(),
+                requests: requests.clone(),
+            }));
+            Arc::new(engine)
+        };
+        let mut ctx = ExecutorContext::new_with_engine(
+            recording_engine(),
+            ExecutorSettings {
+                highlight_edges: true,
+                fixed_size_grid: true,
+                ..Default::default()
+            },
+        );
+        let original = "@settings(kclVersion = 3.0)\nplaneA = offsetPlane(XY, offset = 10mm)";
+        let appended = format!("{original}\nplaneB = offsetPlane(XY, offset = 20mm)");
+        let changed_preferences = format!("{appended}\nplaneC = offsetPlane(XY, offset = 30mm)");
+        let changed_geometry = changed_preferences.replace("offset = 10mm", "offset = 15mm");
+        let changed_units = changed_geometry.replace(
+            "@settings(kclVersion = 3.0)",
+            "@settings(kclVersion = 3.0, defaultLengthUnit = cm)",
+        );
+        let mut generation = 0;
+        for (source, highlight_edges, expected_applications, expected_tolerances, units, replace_engine) in [
+            (original, true, 1, 1, UnitLength::Millimeters, false),
+            (appended.as_str(), true, 0, 0, UnitLength::Millimeters, false),
+            (
+                changed_preferences.as_str(),
+                false,
+                1,
+                0,
+                UnitLength::Millimeters,
+                false,
+            ),
+            (changed_geometry.as_str(), false, 1, 1, UnitLength::Millimeters, false),
+            (changed_units.as_str(), false, 1, 1, UnitLength::Centimeters, false),
+            (changed_units.as_str(), false, 1, 1, UnitLength::Centimeters, true),
+        ] {
+            if replace_engine {
+                let cache = ctx.cache.clone();
+                let settings = ctx.settings.clone();
+                ctx.close().await;
+                ctx = ExecutorContext::new_with_engine(recording_engine(), settings).with_cache(cache);
+            }
+            requests.write().await.clear();
+            ctx.settings.highlight_edges = highlight_edges;
+            let outcome = ctx
+                .run_with_caching(crate::Program::parse_no_errs(source).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                outcome.engine_scene_generation,
+                generation + 1,
+                "each variant creates or changes geometry"
+            );
+            generation = outcome.engine_scene_generation;
+            assert!(outcome.variables.contains_key("planeA"));
+            assert!(ctx.engine_batch.is_empty().await);
+            let commands: Vec<_> = requests
+                .read()
+                .await
+                .iter()
+                .flat_map(|request| match request {
+                    WebSocketRequest::ModelingCmdReq(request) => vec![request.cmd.clone()],
+                    WebSocketRequest::ModelingCmdBatchReq(batch) => {
+                        batch.requests.iter().map(|request| request.cmd.clone()).collect()
+                    }
+                    _ => vec![],
+                })
+                .collect();
+            let preferences: Vec<_> = commands
+                .iter()
+                .enumerate()
+                .filter_map(|(index, command)| match command {
+                    ModelingCmd::EdgeLinesVisible(preference) => Some((index, preference)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(preferences.len(), expected_applications, "{source}");
+            assert!(
+                preferences
+                    .iter()
+                    .all(|(_, preference)| preference.hidden == !highlight_edges)
+            );
+            let grid_scales: Vec<_> = commands
+                .iter()
+                .filter_map(|command| match command {
+                    ModelingCmd::SetGridScale(scale) => Some(scale),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(grid_scales.len(), expected_applications);
+            assert!(grid_scales.iter().all(|scale| scale.units == units));
+            let geometry_index = commands
+                .iter()
+                .position(|command| matches!(command, ModelingCmd::MakePlane(plane) if plane.origin.z.0 > 0.0))
+                .expect("the real execution must create the requested offset plane");
+            let tolerances: Vec<_> = commands
+                .iter()
+                .enumerate()
+                .filter_map(|(index, command)| match command {
+                    ModelingCmd::SetDefaultSystemProperties(properties) => {
+                        properties.tolerance.as_ref().map(|tolerance| (index, tolerance))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(tolerances.len(), expected_tolerances, "{source}");
+            for (tolerance_index, tolerance) in tolerances {
+                assert_eq!(
+                    tolerance.point_point_2d_coincident.0,
+                    crate::std::solver::POINT_POINT_2D_COINCIDENT_EUCLIDEAN_TOLERANCE_MM
+                );
+                assert!(tolerance_index < geometry_index, "apply tolerance before geometry");
+            }
+            if let Some((preference_index, _)) = preferences.first() {
+                assert!(
+                    preference_index < &geometry_index,
+                    "apply settings before user geometry"
+                );
+            }
+        }
+        ctx.close().await;
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn failed_import_stage_waits_for_its_pending_sibling() {
         let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
@@ -6138,7 +6479,12 @@ startSketchOn(XY)
                 "code={code}"
             );
             assert_eq!(
-                result.exec_state.entry_point_version_is_v3_or_higher(),
+                result.exec_state.entry_point_version_at_least(KclVersion::V1),
+                expected.is_some(),
+                "code={code}"
+            );
+            assert_eq!(
+                result.exec_state.entry_point_version_at_least(KclVersion::V3Preview),
                 expected == Some(KclVersion::V3Preview),
                 "code={code}"
             );
@@ -6222,7 +6568,7 @@ startSketchOn(XY)
                 Some(KclVersion::V3Preview),
                 "mock execution should record a 3.0-preview entry point"
             );
-            assert!(exec_state.entry_point_version_is_v3_or_higher());
+            assert!(exec_state.entry_point_version_at_least(KclVersion::V3Preview));
 
             // Populate the preserved mock memory with a 3.0-preview run, then
             // check that a 2.0 run restoring that memory isn't pinned to
@@ -6230,7 +6576,7 @@ startSketchOn(XY)
             ctx.run_mock(&v3_program, &fresh_memory).await.unwrap();
             let (exec_state, _) = ctx.run_mock_returning_state(&v2_program, &prev_memory).await.unwrap();
             assert_eq!(exec_state.global.entry_point_kcl_version, Some(KclVersion::V2));
-            assert!(!exec_state.entry_point_version_is_v3_or_higher());
+            assert!(!exec_state.entry_point_version_at_least(KclVersion::V3Preview));
 
             // ...and that a 3.0-preview run restoring a 2.0 run's memory
             // records 3.0-preview.
@@ -6459,6 +6805,7 @@ face = disc()
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -6937,7 +7284,8 @@ face = disc()
     #[tokio::test(flavor = "multi_thread")]
     async fn never_type_resolution_rejects_an_unvalidated_v2_ast() {
         let source = "@settings(kclVersion = 2.0)\nfn stop(): never {}\n";
-        let (kcl_version, ast, _) = crate::parsing::parse_str_syntax(source, ModuleId::default()).unwrap();
+        let (kcl_version, ast, _) =
+            crate::parsing::parse_str_syntax(source, ModuleId::default(), Default::default()).unwrap();
         let program = crate::Program {
             kcl_version,
             ast,
@@ -7136,6 +7484,45 @@ face = disc()
         run_versioned_modules_mock(main, &[]).await.unwrap();
     }
 
+    #[tokio::test]
+    async fn assembly_prelude_export_requires_kcl_four() {
+        let kcl_three = "@settings(kclVersion = 3.0)";
+        let kcl_four = "@settings(kclVersion = \"4.0-preview\")";
+        let lookup = "value = assembly::missing";
+
+        run_versioned_modules(&format!("{kcl_three}\nvalue = 2mm"), &[])
+            .await
+            .unwrap();
+        let error = run_versioned_modules(&format!("{kcl_three}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.message(),
+            "`assembly` is not defined; it was added in KCL 4.0, but this program uses KCL 3.0"
+        );
+
+        let error = run_versioned_modules(&format!("{kcl_four}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(error.message(), "`missing` is not defined");
+    }
+
+    #[tokio::test]
+    async fn explicit_assembly_import_requires_kcl_four() {
+        let source = |version: &str| {
+            format!(
+                "@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\nimport \"std::assembly\""
+            )
+        };
+
+        let error = run_versioned_modules(&source("3.0"), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+        run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
     /// When execution was started without a file path, the message still
     /// describes the entry point, just without a path.
     #[tokio::test(flavor = "multi_thread")]
@@ -7319,40 +7706,6 @@ x = f()
 assert(1, isEqualTo = 2, error = "code after exit ran")
 "#;
         parse_execute(code).await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn return_inside_sketch_block_terminates_function_in_v3() {
-        let code = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
-fn f() {
-  sketch(on = XY) {
-    l1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-    return 42
-  }
-  return 0
-}
-x = f()
-"#;
-        let result = parse_execute(code).await.unwrap();
-        assert_eq!(variable_f64(&result, "x"), 42.0);
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn return_inside_sketch_block_ignored_without_v3() {
-        // Pins the pre-KCL-3.0 behavior: `__return` binds in the sketch block's
-        // child environment and is lost when it pops.
-        let code = r#"@settings(experimentalFeatures = allow)
-fn f() {
-  sketch(on = XY) {
-    l1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-    return 42
-  }
-  return 0
-}
-x = f()
-"#;
-        let result = parse_execute(code).await.unwrap();
-        assert_eq!(variable_f64(&result, "x"), 0.0);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -7987,75 +8340,6 @@ x = leakCheck()
             "unexpected message: {}",
             err.message()
         );
-    }
-
-    /// Unwinding out of a sketch block nested inside a scoped if-arm must
-    /// run the sketch cleanup and then pop the arm's scope environment, in
-    /// that order, on all three unwind paths: error, exit(), and early
-    /// return.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn unwind_through_sketch_block_inside_scoped_if_arm_in_v3() {
-        // Error: the user's error surfaces, not an internal
-        // environment-imbalance error.
-        let code = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
-fn f() {
-  dummy = if true {
-    s = sketch(on = XY) {
-      l1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-      q = notDefinedAnywhere
-    }
-    0
-  } else {
-    0
-  }
-  return dummy
-}
-x = f()
-"#;
-        let err = parse_execute(code).await.unwrap_err();
-        assert!(
-            err.message().contains("`notDefinedAnywhere` is not defined"),
-            "unexpected message: {}",
-            err.message()
-        );
-
-        // exit() terminates the program; nothing after it runs.
-        let code = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
-fn f() {
-  dummy = if true {
-    s = sketch(on = XY) {
-      l1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-      e = exit()
-    }
-    0
-  } else {
-    0
-  }
-  return dummy
-}
-x = f()
-assert(1, isEqualTo = 2, error = "code after exit ran")
-"#;
-        parse_execute(code).await.unwrap();
-
-        // Early return terminates the enclosing function with its value.
-        let code = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
-fn g() {
-  dummy = if true {
-    s = sketch(on = XY) {
-      l1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-      return 42
-    }
-    0
-  } else {
-    0
-  }
-  return 0
-}
-y = g()
-"#;
-        let result = parse_execute(code).await.unwrap();
-        assert_eq!(variable_f64(&result, "y"), 42.0);
     }
 
     /// A tag declared inside an if-arm is bound like any arm-local: usable
@@ -8799,6 +9083,7 @@ type Color { | Red | Green | Red }
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),

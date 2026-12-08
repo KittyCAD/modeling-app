@@ -1,22 +1,35 @@
 import { signal } from '@preact/signals-core'
+import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
+import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import {
-  FREE_CLOUD_PROJECT_TRAINING_POLICY_URL,
-  shouldShowFreeCloudProjectTrainingDisclosure,
-} from '@src/lib/projectLibraries/trainingDisclosure'
 import type { HomeProjectActionsService } from '@src/registry/contracts/homeProjects'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import { ProjectLibraryPreviewRow } from '@src/routes/HomeProjectCards'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
+  default: () => null,
+}))
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 const cloudLibrary = {
   id: 'cloud-personal',
   title: 'Personal Cloud',
   path: '/documents/Zoo Projects',
   type: 'cloud',
+  presentation: describeCloudLibrary({}),
 } satisfies ProjectLibrary
+
+const libraryWithDescription = {
+  ...cloudLibrary,
+  presentation: describeCloudLibrary(
+    {},
+    '**Library notes**\n\n[Team handbook](https://zoo.dev)\n\n![Diagram <preview>](https://example.invalid/diagram.png)'
+  ),
+}
 
 const projectActions = {
   pendingActions: signal(new Map()),
@@ -25,44 +38,44 @@ const projectActions = {
   canDuplicate: vi.fn(() => false),
   canRename: vi.fn(() => false),
   canDelete: vi.fn(() => false),
-  canCloneToLibrary: vi.fn(() => false),
+  canDuplicateToLibrary: vi.fn(() => false),
   canReviewDuplicateRealizations: vi.fn(() => false),
   canSeparateProjectCopies: vi.fn(() => false),
   open: vi.fn(async () => undefined),
   duplicate: vi.fn(async () => undefined),
   rename: vi.fn(async () => undefined),
   delete: vi.fn(async () => undefined),
-  getCloneToLibraryTargets: vi.fn(() => []),
-  cloneToLibrary: vi.fn(async () => undefined),
+  getDuplicateToLibraryTargets: vi.fn(() => []),
+  duplicateToLibrary: vi.fn(async () => undefined),
   deleteDuplicateRealizations: vi.fn(async () => undefined),
   separateProjectCopies: vi.fn(async () => undefined),
 } satisfies HomeProjectActionsService
 
 function renderHomeHeader({
-  showFreeCloudProjectTrainingDisclosure,
+  library = cloudLibrary,
+  libraryDetails,
   showLibraryBackLink = false,
   onRefresh,
   isRefreshing = false,
 }: {
-  showFreeCloudProjectTrainingDisclosure: boolean
+  library?: ProjectLibrary
+  libraryDetails?: ReactNode
   showLibraryBackLink?: boolean
   onRefresh?: () => void
   isRefreshing?: boolean
-}) {
+} = {}) {
   render(
     <MemoryRouter>
       <HomeHeader
         title="Personal Cloud"
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
-        library={cloudLibrary}
+        library={library}
         setQuery={vi.fn()}
         sort="modified:desc"
         setSearchParams={vi.fn()}
         readWriteProjectDir={{ value: true, error: undefined }}
-        showFreeCloudProjectTrainingDisclosure={
-          showFreeCloudProjectTrainingDisclosure
-        }
+        libraryDetails={libraryDetails}
         showLibraryBackLink={showLibraryBackLink}
       />
     </MemoryRouter>
@@ -82,8 +95,7 @@ function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
           stat: vi.fn(),
           readFile: vi.fn(),
         }}
-        showCloudSyncUi={true}
-        onCloneToLibrary={vi.fn()}
+        onDuplicateToLibrary={vi.fn()}
       />
     </MemoryRouter>
   )
@@ -95,10 +107,7 @@ describe('HomeHeader', () => {
   it('allows another refresh after five seconds without showing it as busy during cooldown', async () => {
     vi.useFakeTimers()
     const onRefresh = vi.fn()
-    renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure: false,
-      onRefresh,
-    })
+    renderHomeHeader({ onRefresh })
     const button = screen.getByRole('button', { name: 'Refresh projects' })
     fireEvent.click(button)
     expect(button).toBeDisabled()
@@ -114,11 +123,7 @@ describe('HomeHeader', () => {
 
   it('keeps refresh disabled after the cooldown while a request is still running', async () => {
     vi.useFakeTimers()
-    renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure: false,
-      onRefresh: vi.fn(),
-      isRefreshing: true,
-    })
+    renderHomeHeader({ onRefresh: vi.fn(), isRefreshing: true })
     await act(() => vi.advanceTimersByTime(5_000))
     expect(
       screen.getByRole('button', { name: 'Refresh projects' })
@@ -129,11 +134,7 @@ describe('HomeHeader', () => {
     'shows the refresh button with loading=%s',
     (isRefreshing) => {
       const onRefresh = vi.fn()
-      renderHomeHeader({
-        showFreeCloudProjectTrainingDisclosure: false,
-        onRefresh,
-        isRefreshing,
-      })
+      renderHomeHeader({ onRefresh, isRefreshing })
       const button = screen.getByRole('button', { name: 'Refresh projects' })
       expect(button).toHaveAttribute('aria-busy', String(isRefreshing))
       if (isRefreshing) expect(button).toBeDisabled()
@@ -142,38 +143,25 @@ describe('HomeHeader', () => {
       expect(onRefresh).toHaveBeenCalledTimes(isRefreshing ? 0 : 1)
     }
   )
-
-  it('shows the Free cloud-project training disclosure with the policy link', () => {
+  it('renders contributed library details with the description', () => {
     renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure:
-        shouldShowFreeCloudProjectTrainingDisclosure({
-          library: cloudLibrary,
-          hasSubscription: false,
-        }),
+      library: libraryWithDescription,
+      libraryDetails: <span>Additional library details</span>,
     })
 
-    expect(
-      screen.getByText(/Zoo trains on Free user cloud projects/)
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'See our policy' })
-    ).toHaveAttribute('href', FREE_CLOUD_PROJECT_TRAINING_POLICY_URL)
+    const subtitle = screen.getByText(
+      /Projects in this library are saved to your Zoo account/
+    )
+    expect(subtitle).toHaveTextContent('Additional library details')
+    expect(subtitle.nextElementSibling).toContainElement(
+      screen.getByRole('strong')
+    )
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 
-  it('does not show the disclosure when the condition is false', () => {
-    renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure: false,
-    })
-
-    expect(
-      screen.queryByText(/Zoo trains on Free user cloud projects/)
-    ).not.toBeInTheDocument()
-  })
-
-  it('shows details copy with the linked library path', () => {
-    renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure: false,
-    })
+  it('keeps non-directory locations out of the Settings link', () => {
+    renderHomeHeader({ library: { ...cloudLibrary, type: 'external' } })
 
     expect(
       screen.getByText(/Projects in this library are saved to your Zoo account/)
@@ -183,18 +171,25 @@ describe('HomeHeader', () => {
         /Storage type and model-training controls depend on your plan/
       )
     ).toBeInTheDocument()
-    expect(screen.getByText(/Technical source:/)).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'zoo://personal' })
-    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
+      screen.queryByTestId('project-directory-settings-link')
+    ).not.toBeInTheDocument()
   })
 
-  it('shows the selected library type icon and caret back link', () => {
+  it('links a directory library to Local Libraries and back to Home', () => {
     renderHomeHeader({
-      showFreeCloudProjectTrainingDisclosure: false,
+      library: {
+        id: 'local-library',
+        title: 'Work',
+        path: '/projects/work',
+        type: 'directory',
+      },
       showLibraryBackLink: true,
     })
 
+    expect(
+      screen.getByRole('link', { name: '/projects/work' })
+    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
     expect(backLink).toHaveAttribute('href', '/home')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
@@ -208,21 +203,48 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
-  it('shows cloud library helper text instead of the technical zoo source', () => {
-    renderProjectLibraryPreviewRow(cloudLibrary)
+  it.each([
+    { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
+    { owner: 'personal', organizationId: undefined, icon: 'cloud' },
+  ])('uses the $icon icon for a $owner library', ({ organizationId, icon }) => {
+    const [library] = apiProjectLibraries([
+      {
+        id: 'designs',
+        name: 'Designs',
+        source: 'zds',
+        org_id: organizationId,
+      },
+    ])
+    renderProjectLibraryPreviewRow(library)
+
+    expect(
+      screen.getByTestId('project-library-link').querySelector('svg')
+    ).toHaveAttribute('aria-label', icon)
+  })
+
+  it('keeps the cloud library subtitle and shows Markdown below it', () => {
+    renderProjectLibraryPreviewRow(libraryWithDescription)
 
     const libraryLink = screen.getByTestId('project-library-link')
     const summaryDescription = screen.getByTestId(
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
-    expect(summaryDescription).toHaveTextContent(
-      'Projects in this library are saved to your Zoo account'
+    expect(libraryLink.querySelector('svg')).toHaveAttribute(
+      'aria-label',
+      'cloud'
     )
-    expect(summaryDescription).not.toHaveTextContent('zoo://personal')
-    expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument()
-    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
-      'Technical source: zoo://personal'
+    expect(summaryDescription.textContent).toBe(
+      cloudLibrary.presentation.summaryDescription
     )
+    expect(screen.getByRole('tooltip', { hidden: true }).textContent).toBe(
+      cloudLibrary.presentation.detailsDescription
+    )
+    expect(screen.getByRole('strong')).toHaveTextContent('Library notes')
+    const descriptionLink = screen.getByRole('link', { name: 'Team handbook' })
+    expect(descriptionLink).toHaveAttribute('href', 'https://zoo.dev')
+    expect(libraryLink).not.toContainElement(descriptionLink)
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 })

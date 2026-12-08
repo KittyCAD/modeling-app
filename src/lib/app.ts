@@ -1,3 +1,4 @@
+import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
@@ -75,7 +76,10 @@ import {
   userFeaturesService,
 } from '@src/registry/contracts/userFeatures'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import {
+  provideWasmPromise,
+  wasmPromiseFacet,
+} from '@src/registry/contracts/wasm'
 import {
   type ZdsPluginActivationSetting,
   zdsPluginActivationSettingsFacet,
@@ -96,6 +100,7 @@ import type { SnapshotFrom } from 'xstate'
 
 const appCommandsSlot = createSlot([], Symbol())
 const appViewportScreenshotSlot = createSlot([], Symbol())
+const activeWasmSlot = createSlot([], Symbol())
 type AppRegistryOptions = {
   registryOverrides?: readonly Extension[]
 }
@@ -235,8 +240,12 @@ export class App implements AppSubsystems {
     this.unsubscribeFromActiveWasmInstance = onActiveWasmInstance(
       this.setActiveWasmInstance
     )
-    void this.wasmPromise
-      .then(this.setActiveWasmInstance)
+    const startupWasmPromise = this.wasmPromise
+    void startupWasmPromise
+      .then((instance) => {
+        if (this.wasmPromise === startupWasmPromise)
+          return this.setActiveWasmInstance(instance)
+      })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
     this.singletons = this.buildSingletons()
@@ -253,6 +262,7 @@ export class App implements AppSubsystems {
   }: AppRegistryOptions = {}) {
     const appRegistry = new Registry()
     const registryReady = appRegistry.configure([
+      activeWasmSlot,
       createSlot([...registryOverrides], appRegistryOverridesSlot.key),
       defineFactory({
         ...appCommandsSlot,
@@ -437,9 +447,18 @@ export class App implements AppSubsystems {
       })
     }
   }
-  setActiveWasmInstance = (wasmInstance: ModuleType) => {
+  setActiveWasmInstance = async (wasmInstance: ModuleType) => {
+    if (this.hasStoppedSubsystems) return
     this.activeWasmInstance = wasmInstance
     this.syncKclRuntimeFlags()
+    const wasmPromise = Promise.resolve(wasmInstance)
+    this.wasmPromise = wasmPromise
+    this.queueRegistry(() =>
+      this.registry.replace(activeWasmSlot, [
+        provideWasmPromise(() => wasmPromise),
+      ])
+    )
+    await this.registryReady
   }
   syncKclRuntimeFlags = () => {
     if (!this.activeWasmInstance) {
@@ -453,7 +472,8 @@ export class App implements AppSubsystems {
       this.settings.actor.getSnapshot().context
     )
     const libraries = projectLibrariesFromSettings(
-      settings.app.libraries.current
+      settings.app.libraries.current,
+      libraryTypes
     )
     const targets = libraries.flatMap((library) => {
       const createProject = getProjectLibraryCreateProjectOperation(
@@ -503,7 +523,8 @@ export class App implements AppSubsystems {
                 .context.modeling.defaultUnit.getFallback('project'),
             getProjectLibraries: () =>
               projectLibrariesFromSettings(
-                this.settings.actor.getSnapshot().context.app.libraries.current
+                this.settings.actor.getSnapshot().context.app.libraries.current,
+                this.registry.get(projectLibraryTypesFacet)
               ),
             getCreateProjectLibraryTargets: this.getCreateProjectLibraryTargets,
             getHomeProjectActions: () =>
@@ -634,6 +655,7 @@ export class App implements AppSubsystems {
       modelingReady: () => this.project?.modelingReady ?? Promise.resolve(),
       projectSession: this.projectSession,
       settings: this.settings.actor,
+      kclExecutionSettings: this.registry.required(kclExecutionSettingsService),
       wasmInstancePromise: this.wasmPromise,
       commandBar: this.commands.actor,
       projectPath: signal(''),
