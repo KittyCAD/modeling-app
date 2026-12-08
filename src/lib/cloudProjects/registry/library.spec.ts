@@ -8,8 +8,11 @@ import {
 } from '@src/lib/sessionExpired'
 import { provide, Registry } from 'plankton'
 import { signal } from '@preact/signals-core'
-import type { UserOrgInfo } from '@kittycad/lib'
-import { CREATE_CLOUD_LIBRARY_COMMAND } from '@src/lib/cloudProjects/commands'
+import type { RenameProjectLibraryRequest, UserOrgInfo } from '@kittycad/lib'
+import {
+  CREATE_CLOUD_LIBRARY_COMMAND,
+  SET_LIBRARY_DESCRIPTION_COMMAND,
+} from '@src/lib/cloudProjects/commands'
 import {
   authService,
   type AuthRegistryService,
@@ -68,30 +71,37 @@ afterEach(async () => {
 })
 
 it.each(['success', 'failure'] as const)(
-  'renames populated libraries and guards deletion after project list %s',
+  'edits populated libraries and guards deletion after project list %s',
   async (initialListing) => {
     let deleted = false
     let conflict = true
     const remoteLibrary = {
       id: 'empty',
       name: 'Designs',
+      description: '**Library notes**' as string | null,
       source: 'zds',
       can_manage: true,
       revision: 'library-revision',
     }
+    const patches: RenameProjectLibraryRequest[] = []
     const renamedTitle = 'Renamed designs'
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(async (input, init) => {
         if (init?.method === 'PATCH') {
-          const { name, expected_revision } = JSON.parse(String(init.body))
+          const body = JSON.parse(
+            String(init.body)
+          ) as RenameProjectLibraryRequest
+          const { name, description, expected_revision } = body
           if (
             String(input) !== 'https://api.test/user/project-libraries/empty' ||
             expected_revision !== remoteLibrary.revision
           )
             return Response.json({}, { status: 409 })
-          remoteLibrary.name = name
-          remoteLibrary.revision = 'next-revision'
+          patches.push(body)
+          if (name !== undefined) remoteLibrary.name = name
+          if (description !== undefined) remoteLibrary.description = description
+          remoteLibrary.revision = `library-revision-${patches.length}`
           return Response.json(remoteLibrary)
         }
         if (init?.method === 'DELETE') {
@@ -185,6 +195,9 @@ it.each(['success', 'failure'] as const)(
     const view = render(libraryMenu(personalCloud))
     fireEvent.contextMenu(screen.getByText(personalCloud.title))
     expect(screen.queryByRole('button', { name: /Rename library/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /Set library description/ })
+    ).toBeNull()
 
     view.rerender(libraryMenu(library))
     fireEvent.contextMenu(screen.getByText('Designs'))
@@ -262,6 +275,64 @@ it.each(['success', 'failure'] as const)(
           expect.objectContaining({ id: library.id, title: renamedTitle })
         )
       )
+
+      if (initialListing === 'success') {
+        const descriptionCommand = registry
+          .get(commandsFacet)
+          .find(({ name }) => name === SET_LIBRARY_DESCRIPTION_COMMAND)!
+        expect(
+          isCommandSearchable(descriptionCommand, new Set([BASE_COMMAND_SCOPE]))
+        ).toBe(true)
+        commandBar.send({ type: 'Open' })
+        commandBar.send({
+          type: 'Select command',
+          data: { command: descriptionCommand },
+        })
+        expect(commandBar.getSnapshot().context.currentArgument?.name).toBe(
+          'library'
+        )
+        commandBar.send({
+          type: 'Submit argument',
+          data: { library: remoteLibrary.id },
+        })
+        await vi.waitFor(() => {
+          const { context } = commandBar.getSnapshot()
+          const description = context.currentArgument
+          expect(description?.name).toBe('description')
+          expect(
+            description?.inputType === 'text' &&
+              typeof description.defaultValue === 'function' &&
+              description.defaultValue(context)
+          ).toBe('**Library notes**')
+        })
+        expect(patches).toHaveLength(1)
+
+        commandBar.send({ type: 'Submit argument', data: { description: '' } })
+        await vi.waitFor(() =>
+          expect(libraries()).toContainEqual(
+            expect.objectContaining({
+              id: library.id,
+              title: renamedTitle,
+              presentation: expect.objectContaining({
+                descriptionMarkdown: undefined,
+              }),
+            })
+          )
+        )
+        expect(patches[1]).toEqual({
+          description: null,
+          expected_revision: 'library-revision-1',
+        })
+
+        fireEvent.contextMenu(screen.getByText('Designs'))
+        fireEvent.click(
+          await screen.findByRole('button', { name: /Set library description/ })
+        )
+        const { currentArgument, argumentsToSubmit } =
+          commandBar.getSnapshot().context
+        expect(currentArgument?.name).toBe('description')
+        expect(argumentsToSubmit.library).toBe(remoteLibrary.id)
+      }
     } finally {
       commandBar.stop()
     }
