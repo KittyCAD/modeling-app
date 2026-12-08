@@ -17,11 +17,16 @@ export interface PluginSource {
   source: string
 }
 
+export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
+
 export const matchesPluginSource = ({ src }: { src: string }) =>
   /\.zds\.[jt]s$/i.test(src)
 
+export const findPluginHeader = (source: string) =>
+  /^\s*\/\*\s*@zds-plugin\s*\r?\n([\s\S]*?)\*\//.exec(source)
+
 export function parsePluginManifest(source: string): PluginManifest | Error {
-  const header = /^\s*\/\*\s*@zds-plugin\s*\r?\n([\s\S]*?)\*\//.exec(source)
+  const header = findPluginHeader(source)
   if (!header)
     return new Error('Start the file with an @zds-plugin TOML block.')
   try {
@@ -77,7 +82,8 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
 export async function compilePlugin(
   source: string
 ): Promise<PluginSource | Error> {
-  if (source.length > 128_000) return new Error('Plugin source exceeds 128 KB.')
+  if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
+    return new Error('Plugin source exceeds 128 KB.')
   const manifest = parsePluginManifest(source)
   if (isErr(manifest)) return manifest
   try {

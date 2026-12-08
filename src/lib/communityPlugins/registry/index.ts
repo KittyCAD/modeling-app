@@ -262,6 +262,7 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             session: context.session,
             installations,
             path: context.executor.editor.src.value,
+            editor: context.executor.editor,
           })
         },
       })

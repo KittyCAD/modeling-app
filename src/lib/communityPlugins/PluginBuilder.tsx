@@ -1,6 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useId, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { PluginAuthoring } from '@src/lib/communityPlugins/PluginAuthoring'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import type { PluginSource } from '@src/lib/communityPlugins/source'
 import type { PluginSession } from '@src/lib/communityPlugins/session'
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
@@ -19,12 +21,14 @@ export function PluginBuilder({
   session,
   installations,
   path,
+  editor,
 }: {
   source: PluginSource | undefined
   error: Error | undefined
   session: PluginSession
   installations: PluginInstallations
   path: string | undefined
+  editor: Editor
 }) {
   useSignals()
   const builderId = useId()
@@ -107,7 +111,9 @@ export function PluginBuilder({
           </div>
         </header>
 
-        {error && (
+        <PluginAuthoring editor={editor} />
+
+        {error && editor.contents.value.trim() && (
           <div
             role="alert"
             className="rounded-lg border b-4 bg-default p-4 text-sm"
@@ -134,7 +140,7 @@ export function PluginBuilder({
               className="h-4 w-4 text-2"
             />
             <h2 id={`${builderId}-access`} className="text-sm font-semibold">
-              Requested access
+              Approve access to run
             </h2>
           </div>
           {!supported && (

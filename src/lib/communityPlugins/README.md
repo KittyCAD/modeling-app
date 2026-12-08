@@ -17,6 +17,17 @@ choose **Open settings** on the installed plugin's card or search Settings for
 
 ## Try Plugin Builder
 
+To build Hello without typing code, open a blank `hello.zds.ts` file in Plugin
+Builder and choose **Create plugin**. Edit the profile, then add a text setting
+named **Greeting** with a default value. Add a **Say hello** command and choose
+Greeting as its notification message. Request **Show notifications**, approve
+access for preview, and run the command from the palette.
+
+Builder edits the source buffer, so Code and undo see the same changes. Blank
+plugins start with a marked data block that Builder can read and edit. Plugins
+with handwritten contributions can still edit their profile and permission
+requests here. Their contributions remain editable in Code.
+
 1. Use the project shell and copy
    `examples/community-plugins/hello.zds.ts` into a disposable project.
 2. Open the file. Its Plugin Builder view inspects the TOML manifest and shows
