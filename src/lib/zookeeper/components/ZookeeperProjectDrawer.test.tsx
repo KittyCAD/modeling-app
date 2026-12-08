@@ -98,6 +98,7 @@ it.each([
         projectModificationTimes={signal(new Map())}
         home={home}
         open={open}
+        openProject={vi.fn()}
         selectedKey={signal(undefined)}
       />
     )
