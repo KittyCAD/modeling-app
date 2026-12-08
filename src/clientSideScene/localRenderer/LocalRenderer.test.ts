@@ -1,7 +1,7 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
 import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
-import { applyFaceDepthBiasDeferred } from '@src/clientSideScene/localRenderer/faceDepthBias'
+import { applyFaceDepthBias } from '@src/clientSideScene/localRenderer/faceDepthBias'
 import {
   buildDrawnFaces,
   type DrawnFaces,
@@ -47,7 +47,7 @@ vi.mock(
     const actual = await importOriginal<typeof FaceDepthBias>()
     return {
       ...actual,
-      applyFaceDepthBiasDeferred: vi.fn(actual.applyFaceDepthBiasDeferred),
+      applyFaceDepthBias: vi.fn(actual.applyFaceDepthBias),
     }
   }
 )
@@ -278,7 +278,7 @@ describe('local GLB loading', () => {
     vi.mocked(resetCameraPosition).mockClear()
     // Also drop what a failed test queued on these but never used. They go
     // back to passing through to the real functions.
-    vi.mocked(applyFaceDepthBiasDeferred).mockReset()
+    vi.mocked(applyFaceDepthBias).mockReset()
     vi.mocked(buildDrawnFaces).mockReset()
   })
   afterEach(() => vi.restoreAllMocks())
@@ -632,98 +632,49 @@ describe('local GLB loading', () => {
     expect(f.picker.invalidate).toHaveBeenCalledTimes(invalidations)
   })
 
-  it('draws faces one by one until the depth bias is done, then merges them', async () => {
-    let finishDepthBias = (_applied: boolean) => {}
-    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishDepthBias = resolve
-        })
-    )
+  it('merges the faces after the depth bias, without ever drawing them one by one', async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() =>
-      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
-    )
+    await vi.waitFor(() => expect(f.onModelLoadSettled).toHaveBeenCalled())
     const model = f.state.currentModel
     const face = model?.children[0]
     if (!model || !(face instanceof Mesh)) {
       throw new Error('Missing face')
     }
-    expect(f.gpu.scene.children).toContain(model)
-    expect(f.state.drawnFaces).toBeNull()
-    // Tests wait until the faces can be picked.
-    expect(f.renderer.isModelSettled).toBe(false)
-    const faceDisposed = vi.fn()
-    face.addEventListener('dispose', faceDisposed)
-
-    // Even a bias that changes nothing ends with the merge.
-    finishDepthBias(false)
-    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    // The bias gives coplanar faces their own materials, which the batches
+    // are made by.
+    expect(
+      vi.mocked(applyFaceDepthBias).mock.invocationCallOrder[0]
+    ).toBeLessThan(vi.mocked(buildDrawnFaces).mock.invocationCallOrder[0])
     expect(f.gpu.scene.children).not.toContain(model)
-    // What drew the face on its own is freed.
-    expect(faceDisposed).toHaveBeenCalledOnce()
     const drawn = f.state.drawnFaces
     expect(drawn?.faces).toEqual([face])
-    // The picker draws the merged faces.
+    // The picker draws the merged faces, and is never given one on its own.
     expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
       drawn,
     })
+    for (const [targets] of f.gpu.integerIdPicker.setTargets.mock.calls) {
+      expect(targets).not.toContain(face)
+    }
     expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
   })
 
-  it('waits for the merge after an execution that left the scene unchanged', async () => {
-    let finishDepthBias = (_applied: boolean) => {}
-    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishDepthBias = resolve
-        })
-    )
+  it("isn't settled while an execution runs", async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() =>
-      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
-    )
-
-    f.manager.isExecutingSignal.value = true
-    f.done(true, false)
-    expect(f.renderer.isModelSettled).toBe(false)
-
-    finishDepthBias(false)
     await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
-    f.renderer.dispose()
-  })
-
-  it("isn't settled while a new execution runs, even once the faces are merged", async () => {
-    let finishDepthBias = (_applied: boolean) => {}
-    vi.mocked(applyFaceDepthBiasDeferred).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishDepthBias = resolve
-        })
-    )
-    const f = fixture()
-    f.done()
-    await vi.waitFor(() =>
-      expect(applyFaceDepthBiasDeferred).toHaveBeenCalledOnce()
-    )
-
     f.manager.isExecutingSignal.value = true
-    finishDepthBias(false)
-    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
     expect(f.renderer.isModelSettled).toBe(false)
-
     f.done(true, false)
     expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
   })
 
   it('merges the faces when the depth bias fails', async () => {
-    vi.mocked(applyFaceDepthBiasDeferred).mockRejectedValueOnce(
-      new Error('Depth bias failed')
-    )
+    vi.mocked(applyFaceDepthBias).mockImplementationOnce(() => {
+      throw new Error('Depth bias failed')
+    })
     const f = fixture()
     f.done()
     await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
@@ -732,7 +683,7 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('keeps drawing the faces one by one when merging them fails', async () => {
+  it('draws the faces one by one when merging them fails', async () => {
     vi.mocked(buildDrawnFaces).mockImplementationOnce(() => {
       throw new Error('Out of memory')
     })

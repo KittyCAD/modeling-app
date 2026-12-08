@@ -11,7 +11,6 @@ import {
   buildDrawnFaces,
   disposeDrawnFaces,
   FACE_INDEX_ATTRIBUTE,
-  freeIndividualFaceResources,
 } from '@src/clientSideScene/localRenderer/faceBatches'
 
 // Stored as the engine exports faces: positions and normals interleaved.
@@ -208,31 +207,5 @@ describe('buildDrawnFaces', () => {
     expect(disposeCopy).toHaveBeenCalledOnce()
     expect(disposeGlass).not.toHaveBeenCalled()
     expect(disposeOpaque).not.toHaveBeenCalled()
-  })
-
-  it("frees each face's own GPU resources, keeping the batches", () => {
-    const material = new MeshBasicMaterial()
-    const batched = face(material)
-    const unbatched = face(material)
-    unbatched.geometry.setAttribute(
-      'uv',
-      new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)
-    )
-    const drawn = buildDrawnFaces([batched, unbatched])
-    const disposeBatchedGeometry = vi.spyOn(batched.geometry, 'dispose')
-    const disposeUnbatchedGeometry = vi.spyOn(unbatched.geometry, 'dispose')
-    const disposedFaces: Mesh[] = []
-    for (const mesh of [batched, unbatched]) {
-      mesh.addEventListener('dispose', () => disposedFaces.push(mesh))
-    }
-
-    freeIndividualFaceResources(drawn)
-
-    expect(disposeBatchedGeometry).toHaveBeenCalledOnce()
-    // Its copy still draws it.
-    expect(disposeUnbatchedGeometry).not.toHaveBeenCalled()
-    expect(disposedFaces).toEqual([batched, unbatched])
-    // Picking and highlights still use the vertices.
-    expect(values(batched, 'position')).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0])
   })
 })

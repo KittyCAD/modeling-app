@@ -1,13 +1,12 @@
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
-  applyFaceDepthBiasDeferred,
+  applyFaceDepthBias,
   exportedFacePlane,
 } from '@src/clientSideScene/localRenderer/faceDepthBias'
 import {
   buildDrawnFaces,
   type DrawnFaces,
   disposeDrawnFaces,
-  freeIndividualFaceResources,
 } from '@src/clientSideScene/localRenderer/faceBatches'
 import type {
   EntityReference,
@@ -717,9 +716,8 @@ export class LocalRenderer {
     }
 
   /**
-   * With LOCAL_WEBGPU_BATCH_FACES, a new model's faces are merged once the face
-   * depth bias has been applied. Until then they're drawn one by one and
-   * picking is off, because the picker draws them from their batches.
+   * With LOCAL_WEBGPU_BATCH_FACES, the picker draws the faces from their
+   * batches, so they can't be picked if merging them failed.
    */
   private get facesPickable() {
     return (
@@ -730,10 +728,10 @@ export class LocalRenderer {
   }
 
   /**
-   * Whether the last execution's model has loaded and its faces can be picked:
-   * with LOCAL_WEBGPU_BATCH_FACES, once they're merged. End-to-end tests wait
-   * for this before they click. A renderer that has failed or been disposed
-   * has nothing to wait for.
+   * Whether the last execution's model has loaded and its faces can be picked,
+   * which they can't if merging them failed. End-to-end tests wait for this
+   * before they click. A renderer that has failed or been disposed has
+   * nothing to wait for.
    */
   get isModelSettled() {
     return (
@@ -1403,7 +1401,8 @@ export class LocalRenderer {
 
   /**
    * Draws the model's faces in batches instead of one by one; see DrawnFaces.
-   * Runs once, after the face depth bias, which gives some faces other materials.
+   * Runs once a model has loaded, after the face depth bias, which gives some
+   * faces other materials. The faces themselves are never drawn.
    */
   private mergeFaces() {
     const { currentModel, drawnModel, gpu } = this
@@ -1423,22 +1422,16 @@ export class LocalRenderer {
     try {
       drawnFaces = buildDrawnFaces(faces)
     } catch (error) {
-      // Such as running out of memory on a huge model. Nothing changes: the
-      // faces are still drawn one by one, but can't be picked.
+      // Such as running out of memory on a huge model. The faces are drawn
+      // one by one instead, but can't be picked.
       reportRejection(error)
+      gpu?.scene.add(currentModel)
       return
     }
-    gpu?.scene.remove(currentModel)
     this.drawnFaces = drawnFaces
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
     }
-    freeIndividualFaceResources(drawnFaces)
-    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-      drawnModel.updateMatrixWorld(true)
-    }
-    this.rebuildSelectionTargets()
-    this.invalidateBaseRender()
   }
 
   private async initialize() {
@@ -1703,13 +1696,22 @@ export class LocalRenderer {
 
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
+      for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
+        gltf.scene.add(mesh)
+      }
+      // Before anything is drawn or picked, all at once: coplanar faces get
+      // their own materials, which the batches are made by.
+      try {
+        applyFaceDepthBias(gltf.scene, facePlanes)
+      } catch (error) {
+        // Coplanar faces may flicker, but everything is still drawn.
+        reportRejection(error)
+      }
       const { gpu } = this
       const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
       if (LOCAL_WEBGPU_BATCH_FACES) {
         drawnModel.name = 'drawn_model'
         this.drawnModel = drawnModel
-        // Draws the faces one by one until mergeFaces().
-        gpu?.scene.add(gltf.scene)
       }
       gpu?.scene.add(drawnModel)
 
@@ -1717,13 +1719,10 @@ export class LocalRenderer {
       gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
       gpu?.sketchLineRenderer.addTo(drawnModel)
-      for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
-        gltf.scene.add(mesh)
-      }
       if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches will be in world space. Once they're drawn, the model
-        // leaves the scene and three.js no longer updates its matrices.
+        // The batches are in world space, so the model needs its matrices.
         gltf.scene.updateMatrixWorld(true)
+        this.mergeFaces()
       }
       if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
         // The scene doesn't update matrices in each frame. The model never moves.
@@ -1741,39 +1740,6 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       await this.settleModelLoad(sceneGeneration, isCurrent)
-      const model = gltf.scene
-      const isModelCurrent = () => !this.disposed && this.currentModel === model
-      if (!isCurrent()) {
-        // A new execution started, which may keep this model. Its faces must
-        // be merged anyway, or they could never be picked.
-        if (LOCAL_WEBGPU_BATCH_FACES && isModelCurrent()) {
-          this.mergeFaces()
-        }
-        return
-      }
-      void applyFaceDepthBiasDeferred(
-        model,
-        isModelCurrent,
-        undefined,
-        facePlanes
-      )
-        .catch((error: unknown) => {
-          reportRejection(error)
-          return false
-        })
-        .then((applied) => {
-          if (!isModelCurrent()) {
-            return
-          }
-          if (LOCAL_WEBGPU_BATCH_FACES) {
-            // Whether or not the bias changed any faces.
-            this.mergeFaces()
-          } else if (applied) {
-            this.rebuildSelectionTargets()
-            this.invalidateBaseRender()
-          }
-        })
-        .catch(reportRejection)
     } catch (error) {
       if (isCurrent()) this.handleModelLoadError(error)
     }
