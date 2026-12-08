@@ -16,7 +16,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import { useRef, type HTMLProps, type RefObject } from 'react'
+import type { HTMLProps } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -61,25 +61,15 @@ function projectCountLabel(count: number) {
   return `${count} project${count === 1 ? '' : 's'}`
 }
 
-export function ProjectLibraryHomeContextMenuSlot({
+export function ProjectLibraryMenuSlot({
   library,
-  projects,
-  menuTargetElement,
   projectLibraryTypes,
 }: {
   library: ProjectLibrary
-  projects: readonly HomeProjectEntry[]
-  menuTargetElement: RefObject<HTMLElement | null>
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }) {
-  const Menu = projectLibraryTypes?.get(library.type)?.homeContextMenu
-  return Menu ? (
-    <Menu
-      library={library}
-      projects={projects}
-      menuTargetElement={menuTargetElement}
-    />
-  ) : null
+  const Menu = projectLibraryTypes?.get(library.type)?.homeMenu
+  return Menu ? <Menu library={library} /> : null
 }
 
 export function ProjectLibraryPreviewRow({
@@ -95,7 +85,6 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
-  const menuTargetElement = useRef<HTMLDivElement>(null)
   const previewProjects =
     query.length > 0
       ? projects
@@ -118,10 +107,7 @@ export function ProjectLibraryPreviewRow({
       aria-label={`${library.title} library`}
       {...libraryDropTargetProps}
     >
-      <div
-        ref={menuTargetElement}
-        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
-      >
+      <div className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5">
         <Link
           to={getProjectLibraryRoute(library)}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
@@ -148,18 +134,16 @@ export function ProjectLibraryPreviewRow({
             </span>
           </span>
         </Link>
-        <ProjectLibraryHomeContextMenuSlot
-          library={library}
-          projects={projects}
-          menuTargetElement={menuTargetElement}
-          projectLibraryTypes={projectLibraryTypes}
-        />
         <Link
           to={getProjectLibraryRoute(library)}
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
           {projectCountLabel(projects.length)}
         </Link>
+        <ProjectLibraryMenuSlot
+          library={library}
+          projectLibraryTypes={projectLibraryTypes}
+        />
         <Link
           to={getProjectLibraryRoute(library)}
           aria-label={`Open ${library.title} library`}

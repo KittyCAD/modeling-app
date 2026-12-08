@@ -12,14 +12,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import {
-  type HTMLProps,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type HTMLProps, type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 type ReadWriteProjectState = {
@@ -40,7 +33,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   readWriteProjectDir: ReadWriteProjectState
   projectSearchKeybinding?: string
   libraryDetails?: ReactNode
-  libraryContextMenu?: (target: RefObject<HTMLElement | null>) => ReactNode
+  libraryMenu?: ReactNode
 }
 
 export function HomeHeader({
@@ -56,7 +49,7 @@ export function HomeHeader({
   readWriteProjectDir,
   projectSearchKeybinding,
   libraryDetails,
-  libraryContextMenu,
+  libraryMenu,
   ...rest
 }: HomeHeaderProps) {
   const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
@@ -65,7 +58,6 @@ export function HomeHeader({
     const timeout = setTimeout(() => setRefreshCoolingDown(false), 5_000)
     return () => clearTimeout(timeout)
   }, [refreshCoolingDown])
-  const menuTargetElement = useRef<HTMLDivElement>(null)
   const isSortByModified = sort?.includes('modified') || !sort || sort === null
   const canManageLocalLibraries = isDesktop()
   const libraryDetailsDescription = library
@@ -91,7 +83,7 @@ export function HomeHeader({
                 All libraries
               </Link>
             )}
-            <div ref={menuTargetElement} className="flex items-center gap-3">
+            <div className="flex items-center gap-3">
               {library && (
                 <span
                   className="grid h-12 w-12 flex-none place-content-center rounded-sm bg-primary/10 text-primary dark:bg-chalkboard-90 dark:text-chalkboard-20"
@@ -105,7 +97,7 @@ export function HomeHeader({
                 </span>
               )}
               <h1 className="text-3xl font-bold">{title}</h1>
-              {libraryContextMenu?.(menuTargetElement)}
+              {libraryMenu}
             </div>
           </div>
         </div>
