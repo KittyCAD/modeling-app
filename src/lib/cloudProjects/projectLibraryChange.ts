@@ -56,9 +56,19 @@ export function canMoveCloudProject(
   if (!project.access?.can_edit || !project.metadata_revision) return false
 
   const currentLibraryId = currentMoveLibraryId(project)
-  return project.library_id
-    ? destinations.some(({ value }) => value === currentLibraryId)
-    : destinations.some(({ value }) => value !== currentLibraryId)
+  if (project.library_id) {
+    const isSourceLibraryVisible = destinations.some(
+      ({ value }) => value === currentLibraryId
+    )
+    return isSourceLibraryVisible
+  }
+
+  // A personal project with no library_id is already in Personal Cloud.
+  // An unassigned org project has no current library to exclude.
+  const hasOtherDestination = destinations.some(
+    ({ value }) => value !== currentLibraryId
+  )
+  return hasOtherDestination
 }
 
 export function createCloudProjectLibraryChangeCommand({
