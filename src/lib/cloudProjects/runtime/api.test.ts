@@ -523,9 +523,9 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
     const beforeRequest = vi.fn(async () =>
       expect(fetchMock).not.toHaveBeenCalled()
     )
-    await expect(listRemoteProjects(config, beforeRequest)).resolves.toEqual(
-      inventory
-    )
+    await expect(
+      listRemoteProjects(config, { beforeRequest })
+    ).resolves.toEqual(inventory)
     expect(beforeRequest).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://example.test/user/projects',
@@ -539,7 +539,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
     ).toBe('Bearer test-token')
   })
 
-  test('does not publish a partial inventory when a later page fails', async () => {
+  test('reports a ready page and rejects the inventory when a later page fails', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -551,9 +551,11 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
           Response.json({ message: 'Unavailable' }, { status: 503 })
         )
     )
-    await expect(listRemoteProjects(config)).rejects.toMatchObject({
+    const onPage = vi.fn()
+    await expect(listRemoteProjects(config, { onPage })).rejects.toMatchObject({
       status: 503,
     })
+    expect(onPage).toHaveBeenCalledExactlyOnceWith([{ id: 'one' }])
   })
 
   test.each(['success', 'failure'] as const)(

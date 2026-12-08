@@ -155,6 +155,63 @@ describe.each([
     expect(fs.projects.value).toEqual([remote])
   })
 
+  it('keeps ready projects visible after a failed refresh without replacing the complete inventory', async () => {
+    const { fs } = setup()
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([remote])
+    await fs.listProjects()
+    const newProject = { ...remote, id: 'new-project' }
+    const lastPage = Promise.withResolvers<(typeof remote)[]>()
+    vi.mocked(api.listRemoteProjects).mockImplementationOnce((_, options) => {
+      options?.onPage?.([newProject])
+      return lastPage.promise
+    })
+    const listing = fs.listProjects()
+    const rejected = expect(listing).rejects.toThrow('Last page failed')
+    try {
+      expect(fs.projectsForDisplay.value).toEqual([remote, newProject])
+      expect(fs.projects.value).toEqual([remote])
+    } finally {
+      lastPage.reject(new Error('Last page failed'))
+      await rejected
+    }
+    expect(fs.projectsForDisplay.value).toEqual([remote, newProject])
+    expect(fs.projects.value).toEqual([remote])
+
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([newProject])
+    await fs.listProjects()
+    expect(fs.projectsForDisplay.value).toEqual([newProject])
+  })
+
+  it('finishes discovery when a ready project is opened or deleted', async () => {
+    const { fs } = setup()
+    const deleted = { ...remote, id: 'deleted-project' }
+    const later = { ...remote, id: 'later-project' }
+    const opened = { ...remote, revision: '2' }
+    const lastPage = Promise.withResolvers<(typeof remote)[]>()
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce(opened)
+    vi.mocked(api.deleteRemoteProject).mockResolvedValueOnce(undefined)
+    vi.mocked(api.listRemoteProjects).mockImplementationOnce(
+      async (_, options) => {
+        options?.onPage?.([remote, deleted])
+        await lastPage.promise
+        options?.onPage?.([later])
+        return [remote, deleted, later]
+      }
+    )
+    const listing = fs.listProjects()
+    try {
+      await fs.openProject(remote.id)
+      await fs.deleteProject(deleted.id)
+      expect(fs.projectsForDisplay.value).toEqual([opened])
+    } finally {
+      lastPage.resolve([later])
+      await listing
+    }
+    expect(fs.projects.value).toEqual(expect.arrayContaining([opened, later]))
+    expect(fs.projects.value).toHaveLength(2)
+    expect(fs.projectsForDisplay.value).toEqual(fs.projects.value)
+  })
+
   const setupDeletion = async (
     accountId = () => 'account',
     contents = new Uint8Array([0, 255, 42]),
@@ -1238,10 +1295,11 @@ describe.each([
     const next = Promise.withResolvers<(typeof remote)[]>()
     vi.mocked(api.listRemoteProjects).mockReturnValueOnce(next.promise)
     const nextRequest = fs.listProjects()
-    expect(vi.mocked(api.listRemoteProjects).mock.calls[1][2]?.aborted).toBe(
-      true
-    )
+    const oldOptions = vi.mocked(api.listRemoteProjects).mock.calls[1][1]
+    expect(oldOptions?.signal?.aborted).toBe(true)
     expect(fs.projectsLoading.value).toBe(true)
+    oldOptions?.onPage?.([remote])
+    expect(fs.projectsForDisplay.value).toEqual([])
     old.resolve([remote])
     await oldRequest
     expect(fs.projects.value).toEqual([])

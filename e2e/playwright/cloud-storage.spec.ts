@@ -179,6 +179,65 @@ test(
   }
 )
 
+test(
+  'shows ready cloud projects before the last page loads',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    const laterProject = {
+      ...project,
+      id: '12902000-0000-4000-8000-000000000095',
+      title: 'Later cloud project',
+    }
+    const lastPage = Promise.withResolvers<undefined>()
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    await context.route('**/user/projects**', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname !== '/user/projects') return route.fallback()
+      if (url.searchParams.get('page_token') === 'last') {
+        await lastPage.promise
+        return route.fulfill({
+          json: {
+            items: [cloudProjectResponse(laterProject)],
+            next_page: null,
+          },
+        })
+      }
+      return route.fulfill({
+        json: { items: [cloudProjectResponse(project)], next_page: 'last' },
+      })
+    })
+    await setup(context, page, testInfo)
+
+    try {
+      await page.goto('/home')
+      const firstProject = page.getByText(project.title, { exact: true })
+      const loading = page.getByRole('status', { name: 'Loading projects' })
+      await expect(firstProject).toBeVisible({ timeout: 20_000 })
+      await expect(loading).toBeVisible()
+      await page
+        .getByRole('link', { name: 'Open Personal Cloud library' })
+        .click()
+      await expect(firstProject).toBeVisible()
+      await expect(loading).toBeVisible()
+      await expect(
+        page.getByText(laterProject.title, { exact: true })
+      ).toBeHidden()
+
+      lastPage.resolve(undefined)
+      await expect(
+        page.getByText(laterProject.title, { exact: true })
+      ).toBeVisible()
+      await expect(loading).toBeHidden()
+    } finally {
+      lastPage.resolve(undefined)
+    }
+  }
+)
+
 for (const startEmpty of [false, true]) {
   test(
     `shows initial project loading but keeps the ${startEmpty ? 'empty list' : 'project cards'} visible during refresh`,

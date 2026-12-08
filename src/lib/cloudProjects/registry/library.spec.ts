@@ -168,6 +168,7 @@ it.each(['success', 'failure'] as const)(
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {
         projects,
+        projectsForDisplay: projects,
         projectsLoading,
         listProjects,
         thumbnails: signal(new Map()),
@@ -514,6 +515,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     } as unknown as RuntimeRegistryService),
     provide(cloudStorageService, {
       projects,
+      projectsForDisplay: projects,
       thumbnails: signal(new Map()),
       root: '/__zoo_cloud__',
       idFor: () => 'model',
