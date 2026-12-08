@@ -14,6 +14,7 @@ import {
   NoColorSpace,
   NormalBlending,
   NoToneMapping,
+  type Object3D,
   Scene,
   UnsignedByteType,
   Vector2,
@@ -75,7 +76,7 @@ export class SelectionHighlightRenderer {
   private readonly selectionLineMaterial: Line2NodeMaterial
   private readonly compositeQuad: QuadMesh
   private readonly overlayByKey = new Map<string, Mesh>()
-  private readonly sourceByOverlay = new Map<Mesh, Mesh>()
+  private readonly sourceByOverlay = new Map<Object3D, Mesh>()
   private readonly lineKeys = new Set<string>()
   private readonly geometries: BufferGeometry[] = []
   private readonly maskMaterial = new MeshBasicNodeMaterial({
@@ -230,10 +231,6 @@ export class SelectionHighlightRenderer {
   }
 
   render(camera: Camera) {
-    for (const [overlay, source] of this.sourceByOverlay) {
-      source.updateWorldMatrix(true, false)
-      overlay.matrix.copy(source.matrixWorld)
-    }
     this.ensureTargetSize()
     this.renderer.setRenderTarget(this.frameTarget)
     this.renderer.autoClear = true
@@ -355,6 +352,18 @@ export class SelectionHighlightRenderer {
     return resized
   }
 
+  // Overlays aren't parented to their sources, so copy the world matrices.
+  // Call it only for drawn overlays: large models have thousands of targets.
+  private syncOverlayMatrices(scene: Scene) {
+    for (const overlay of scene.children) {
+      const source = this.sourceByOverlay.get(overlay)
+      if (source) {
+        source.updateWorldMatrix(true, false)
+        overlay.matrix.copy(source.matrixWorld)
+      }
+    }
+  }
+
   private renderSceneOverlay(
     scene: Scene,
     camera: Camera,
@@ -364,6 +373,7 @@ export class SelectionHighlightRenderer {
     this.renderer.autoClear = false
     this.renderer.setRenderTarget(this.maskTarget)
     this.renderer.clear(true, true, false)
+    this.syncOverlayMatrices(scene)
     this.renderer.render(scene, camera)
 
     this.renderer.autoClear = false
@@ -383,6 +393,7 @@ export class SelectionHighlightRenderer {
 
     this.renderer.autoClear = false
     this.renderer.setRenderTarget(outputTarget)
+    this.syncOverlayMatrices(scene)
     this.renderer.render(scene, camera)
   }
 }

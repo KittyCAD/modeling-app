@@ -1,4 +1,4 @@
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import {
   downloadDeletedCloudEntries,
   isDeletedCloudPath,
@@ -819,6 +819,65 @@ export function createCloudProjectRuntime(
     opening.set(id, result)
     return result
   }
+  const updateOpenedMembership = (
+    id: string,
+    remote: RemoteProject,
+    requestConfig: CloudApiConfig
+  ) => {
+    const project = opened.get(id)
+    const currentConfig = config()
+    if (
+      project &&
+      project.owner === requestConfig.accountId &&
+      currentConfig.accountId === requestConfig.accountId &&
+      currentConfig.baseUrl === requestConfig.baseUrl
+    ) {
+      project.remote = {
+        ...project.remote,
+        library_id: remote.library_id,
+        access: remote.access ?? project.remote.access,
+      }
+    }
+  }
+  const changeProjectLibrary = async (
+    id: string,
+    libraryId: string | undefined,
+    expectedRevision: string
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.updateRemoteProjectLibrary(
+      requestConfig,
+      id,
+      libraryId,
+      expectedRevision
+    )
+    updateOpenedMembership(id, remote, requestConfig)
+  }
+  const transferProjectToOrganization = async (id: string) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.transferRemoteProjectToOrganization(
+      requestConfig,
+      id
+    )
+    updateOpenedMembership(id, remote, requestConfig)
+    return remote
+  }
+  const transferProjectToPersonal = async (
+    id: string,
+    needsRevision: boolean
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    await api.transferRemoteProjectToPersonal(requestConfig, id)
+    if (!needsRevision && !opened.has(id)) return
+    const remote = await api
+      .getRemoteProject(requestConfig, id)
+      .catch(reportRejection)
+    if (remote) updateOpenedMembership(id, remote, requestConfig)
+    return remote
+  }
   const deleteProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = config()
@@ -1171,6 +1230,9 @@ export function createCloudProjectRuntime(
       )
     },
     deleteProject,
+    changeProjectLibrary,
+    transferProjectToOrganization,
+    transferProjectToPersonal,
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],

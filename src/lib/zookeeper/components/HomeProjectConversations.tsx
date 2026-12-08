@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -10,6 +10,7 @@ import {
 } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
+import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
@@ -34,7 +35,7 @@ export function HomeProjectConversations({
 }: {
   project: HomeProjectEntry
   service: ZookeeperHomeService
-  editor: KclManager
+  editor: ZookeeperSessionEditor
   onOpen: (conversationId: string) => void
   onStart?: (prompt: string) => void
   disabled: boolean
@@ -207,12 +208,18 @@ export function HomeProjectConversations({
           <div className={`${taskRowClass} b-4`}>
             <input
               ref={input}
-              aria-label={`Task for ${projectName}`}
-              placeholder="Task"
+              aria-label={`Prompt for ${projectName}`}
+              placeholder="Prompt"
+              enterKeyHint="send"
               className="min-w-0 flex-1 self-stretch my-2 rounded border b-4 bg-1 px-2 text-xs"
               value={task}
               disabled={disabled || submitting}
               onChange={(event) => setTask(event.target.value)}
+              onKeyDown={(event) =>
+                submitPromptOnEnter(event, () =>
+                  event.currentTarget.form?.requestSubmit()
+                )
+              }
             />
             <button
               type="submit"

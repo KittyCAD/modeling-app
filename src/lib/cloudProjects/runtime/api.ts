@@ -6,6 +6,7 @@ import {
   projects,
   type ProjectLibraryResponse,
   type ProjectLibraryScope,
+  type RenameProjectLibraryRequest,
 } from '@kittycad/lib'
 import { createKCClient } from '@src/lib/kcClient'
 import {
@@ -115,17 +116,16 @@ export function createRemoteProjectLibrary(
   )
 }
 
-export function renameRemoteProjectLibrary(
+export function updateRemoteProjectLibraryDetails(
   config: CloudApiConfig,
   id: string,
-  name: string,
-  expectedRevision: string
+  body: RenameProjectLibraryRequest
 ) {
   return cloudCall(config, (client) =>
     projects.rename_project_library({
       client,
       id,
-      body: { name, expected_revision: expectedRevision },
+      body,
     })
   )
 }
@@ -246,6 +246,39 @@ export async function deleteRemoteProject(
 ) {
   await cloudCall(config, (client) =>
     projects.delete_project({ client, id: projectId })
+  )
+}
+
+export function updateRemoteProjectLibrary(
+  config: CloudApiConfig,
+  projectId: string,
+  libraryId: string | undefined,
+  expectedRevision: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_library({
+      client,
+      id: projectId,
+      body: { library_id: libraryId, expected_revision: expectedRevision },
+    })
+  )
+}
+
+export function transferRemoteProjectToOrganization(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_organization({ client, id: projectId })
+  )
+}
+
+export function transferRemoteProjectToPersonal(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<void> {
+  return cloudCall(config, (client) =>
+    projects.delete_project_organization({ client, id: projectId })
   )
 }
 

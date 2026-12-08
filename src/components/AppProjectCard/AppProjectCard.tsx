@@ -49,20 +49,8 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
   projectShellEnabled?: boolean
-  showCloudSyncUi?: boolean
-  showDetails?: boolean
-  showSourceStatusBadges?: boolean
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
-
-const homeProjectStatusBadgeLabels: Record<HomeProjectEntry['status'], string> =
-  {
-    local: 'Local',
-    'cloud-only': 'Cloud-only',
-    syncing: 'Syncing',
-    synced: 'Synced',
-    conflicted: 'Conflicted',
-  }
 
 const compactProjectCardClassNames: ProjectCardClassNames = {
   thumbnailFrame:
@@ -94,9 +82,6 @@ function AppProjectCard({
   projectStatus,
   density = 'default',
   projectShellEnabled = false,
-  showCloudSyncUi = true,
-  showDetails = true,
-  showSourceStatusBadges = true,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -138,10 +123,8 @@ function AppProjectCard({
     Set<string>
   >(new Set())
   const aquariumStatusBadge = getAquariumStatusBadge(projectStatus)
-  const hasCloudConflict = Boolean(
-    showCloudSyncUi && project.conflict && project.localProjectPath
-  )
-  const hasCloudSyncFailure = Boolean(showCloudSyncUi && project.syncFailure)
+  const hasCloudConflict = Boolean(project.conflict && project.localProjectPath)
+  const hasCloudSyncFailure = Boolean(project.syncFailure)
   const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
     hasLocalThumbnail || isInView ? project.thumbnail : undefined,
@@ -240,12 +223,11 @@ function AppProjectCard({
   const canDelete = projectActions.canDelete(project)
   const canOpen = projectActions.canOpen(project)
   const canReviewDuplicateRealizations =
-    showCloudSyncUi && projectActions.canReviewDuplicateRealizations(project)
+    projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
     projectActions.canSeparateProjectCopies(project)
   const duplicateRealizations = project.duplicateRealizations ?? []
-  const hasDuplicateRealizations =
-    showCloudSyncUi && duplicateRealizations.length > 0
+  const hasDuplicateRealizations = duplicateRealizations.length > 0
   const hasDuplicateProjectId = Boolean(project.duplicateProjectIdPaths?.length)
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
@@ -267,24 +249,30 @@ function AppProjectCard({
     project.readWriteAccess && project.defaultFile
       ? getFileRoute(project.defaultFile)
       : ''
-  const statusBadgeLabel =
-    !showCloudSyncUi || !showSourceStatusBadges
-      ? undefined
-      : homeProjectStatusBadgeLabels[project.status]
+  const readOnlyProjectDescription =
+    project.source === 'remote' && !project.readWriteAccess
+      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
+      : undefined
 
-  const badges = (statusBadgeLabel ||
+  const badges = (readOnlyProjectDescription ||
     hasCloudConflict ||
     hasCloudSyncFailure ||
     aquariumStatusBadge ||
     hasDuplicateRealizations ||
     hasDuplicateProjectId) && (
     <>
-      {statusBadgeLabel && (
+      {readOnlyProjectDescription && (
         <span
-          className="rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
+          className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
           data-testid="project-status-badge"
         >
-          {statusBadgeLabel}
+          View-only
+          <Tooltip
+            position="top-right"
+            contentClassName="max-w-[min(20rem,30vw)]"
+          >
+            {readOnlyProjectDescription}
+          </Tooltip>
         </span>
       )}
       {hasCloudConflict && (
@@ -338,7 +326,7 @@ function AppProjectCard({
     </>
   )
 
-  const details = showDetails ? (
+  const details = (
     <>
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
@@ -364,7 +352,7 @@ function AppProjectCard({
         </span>
       </span>
     </>
-  ) : undefined
+  )
 
   const dialogs = (
     <>
@@ -553,7 +541,6 @@ function AppProjectCard({
       badges={badges}
       details={details}
       footer={
-        showDetails &&
         app.auth.isLoggedIn.value &&
         homeConversations && (
           <HomeProjectConversations
@@ -582,6 +569,14 @@ function AppProjectCard({
               onClick={() => onDuplicateToLibrary?.(project)}
             >
               Duplicate project
+            </ContextMenuItem>,
+            <ContextMenuItem
+              key="change-library"
+              icon="cloud"
+              disabled={!project.changeLibrary || isBusy}
+              onClick={project.changeLibrary}
+            >
+              Move project
             </ContextMenuItem>,
             <ContextMenuItem
               key="rename"
@@ -661,6 +656,7 @@ function AppProjectCard({
         <Link
           {...linkProps}
           to={openHref}
+          aria-description={readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
           title={
             projectShellEnabled &&

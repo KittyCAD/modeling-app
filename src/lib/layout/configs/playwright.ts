@@ -100,21 +100,24 @@ export const playwrightLayoutConfig = {
           icon: 'namedView',
         },
       ],
-      actions: [
-        {
-          id: 'add-file-to-project',
-          label: 'Add file to project',
-          icon: 'importFile',
-          actionType: 'addFileToProject',
-        },
-        exportModelAction,
-        {
-          id: 'make',
-          label: 'Make part',
-          icon: 'printer3d',
-          actionType: 'make',
-        },
-      ],
+      controlBar: {
+        type: 'standard',
+        actions: [
+          {
+            id: 'add-file-to-project',
+            label: 'Add file to project',
+            icon: 'importFile',
+            actionType: 'addFileToProject',
+          },
+          exportModelAction,
+          {
+            id: 'make',
+            label: 'Make part',
+            icon: 'printer3d',
+            actionType: 'make',
+          },
+        ],
+      },
     },
     {
       id: 'modeling-scene',

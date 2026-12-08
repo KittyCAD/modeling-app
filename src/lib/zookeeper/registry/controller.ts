@@ -5,7 +5,7 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
@@ -77,7 +77,7 @@ export interface ZookeeperSessionControllerDependencies {
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: KclManager
+  kclManager: ZookeeperSessionEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
   projectReference: Project
@@ -106,13 +106,13 @@ type QueuedProjectContext = {
   file: FileEntry
   code?: string
   path: string
-  editor: KclManager
-  fileNames: KclManager['execState']['filenames']
+  editor: ZookeeperSessionEditor
+  fileNames: ZookeeperSessionEditor['execState']['filenames']
 }
 
 function projectContextFor(
   project: ZDSProject,
-  editor: KclManager
+  editor: ZookeeperSessionEditor
 ): QueuedProjectContext {
   return {
     project: project.projectIORefSignal.value,
@@ -150,7 +150,7 @@ export interface ZookeeperSessionController {
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
-  rebindEditor(kclManager: KclManager): Promise<void>
+  rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void>
   removeQueued(id: string): void
   resumeInterruptedTurn(): void
   runConversationAction(
@@ -438,7 +438,7 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
-  async rebindEditor(kclManager: KclManager): Promise<void> {
+  async rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void> {
     if (!this.active || this.deps.kclManager === kclManager) {
       return
     }
@@ -458,7 +458,9 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
-  private async performRebind(kclManager: KclManager): Promise<void> {
+  private async performRebind(
+    kclManager: ZookeeperSessionEditor
+  ): Promise<void> {
     if (this.actor.getSnapshot().context.awaitingResponse) {
       await waitFor(
         this.actor,
@@ -909,9 +911,9 @@ class SessionController implements ZookeeperSessionController {
         )) ||
       (!this.getZdsProject() && message.context !== undefined)
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
-    let wasmInstance: Awaited<KclManager['wasmInstancePromise']>
+    let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
     try {
-      if (capturedCode === undefined) {
+      if (!zdsProject) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([

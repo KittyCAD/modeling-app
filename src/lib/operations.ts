@@ -36,6 +36,7 @@ import {
 import {
   artifactToEntityRef,
   getNodeFromPath,
+  getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
 } from '@src/lang/queryAst'
@@ -3801,7 +3802,9 @@ export function getOperationVariableName(
     return statement.node.selector.alias.name
   }
 
-  // Otherwise, this is a StdLibCall or a function call and we need to find the node then the variable
+  if (op.type === 'GroupBegin' && op.group.type === 'SketchBlock') {
+    return getSketchVariableNameFromNodePath(pathToNode, program, wasmInstance)
+  }
   return getVariableNameFromNodePath(pathToNode, program, wasmInstance)
 }
 

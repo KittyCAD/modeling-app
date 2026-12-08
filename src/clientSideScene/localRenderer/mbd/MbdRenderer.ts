@@ -191,6 +191,9 @@ export class MbdRenderer {
         layer.object.scale.copy(axisScale).multiplyScalar(MM_TO_M * scale)
       }
     }
+    // The scene may not update matrices itself
+    // (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES), and the picker copies them.
+    this.group.updateMatrixWorld()
   }
 
   setTheme(theme: ResolvedTheme) {

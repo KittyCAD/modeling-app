@@ -213,6 +213,11 @@ export class PlaneRenderer {
     parent.add(this.group)
   }
 
+  /** The scene doesn't update matrices in each frame, and planes scale with zoom. */
+  updateMatrixWorld() {
+    this.group.updateMatrixWorld()
+  }
+
   setDefaultVisibility(visibility: PlaneVisibilityMap) {
     for (const { defaultPlane, group } of this.planes.values()) {
       if (defaultPlane) group.visible = visibility[defaultPlane.key]

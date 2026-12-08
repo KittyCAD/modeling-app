@@ -107,6 +107,7 @@ use crate::parsing::ast::types::ArrayRangeExpression;
 use crate::parsing::ast::types::BinaryExpression;
 use crate::parsing::ast::types::BinaryOperator;
 use crate::parsing::ast::types::BinaryPart;
+use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::FunctionExpression;
 use crate::parsing::ast::types::Identifier;
@@ -119,7 +120,6 @@ use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::parsing::ast::types::ReturnStatement;
-use crate::parsing::ast::types::SketchBlock;
 use crate::parsing::ast::types::SketchVar;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::Type;
@@ -1179,7 +1179,9 @@ impl ExecutorContext {
         )?;
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
-            ModulePath::Std { value } if value == "drawing" => Some((value, KclVersion::V4Preview, 4)),
+            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly") => {
+                Some((value, KclVersion::V4Preview, 4))
+            }
             _ => None,
         };
         if let Some((name, minimum, major)) = std_module_minimum
@@ -1715,7 +1717,8 @@ impl ExecutorContext {
                 exec_state.add_path_to_source_id(resolved_path.clone(), id);
                 let source = resolved_path.source(&self.fs, source_range).await?;
                 exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = crate::parsing::parse_str_syntax(&source.source, id)?;
+                let (_, parsed, never_type_ranges) =
+                    crate::parsing::parse_str_syntax(&source.source, id, self.node_path_format)?;
                 // Defer validation until module execution or the mock import site.
                 exec_state.global.never_type_ranges.insert(id, never_type_ranges);
                 exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
@@ -1753,17 +1756,18 @@ impl ExecutorContext {
                 exec_state.add_path_to_source_id(resolved_path.clone(), id);
                 let source = resolved_path.source(&self.fs, source_range).await?;
                 exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = match crate::parsing::parse_str_syntax(&source.source, id) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        let message = format!("Failed to parse source for {resolved_path}; {err})");
-                        debug_assert!(false, "{message}");
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            message,
-                            vec![source_range],
-                        )));
-                    }
-                };
+                let (_, parsed, never_type_ranges) =
+                    match crate::parsing::parse_str_syntax(&source.source, id, self.node_path_format) {
+                        Ok(v) => v,
+                        Err(err) => {
+                            let message = format!("Failed to parse source for {resolved_path}; {err})");
+                            debug_assert!(false, "{message}");
+                            return Err(KclError::new_internal(KclErrorDetails::new(
+                                message,
+                                vec![source_range],
+                            )));
+                        }
+                    };
                 if let Err(err) = crate::parsing::validate_never_type_ranges(
                     &never_type_ranges,
                     crate::parsing::SyntaxSource::BundledStdlib,
@@ -2294,7 +2298,9 @@ fn reject_glob_import_clash(
 /// expression.
 pub(super) fn sketch_mode_should_skip(expr: &Expr) -> bool {
     fn contains_edited_sketch_block(node: crate::walk::Node<'_>) -> bool {
-        if let crate::walk::Node::SketchBlock(sketch_block) = node {
+        if let crate::walk::Node::CallExpressionKw(call) = node
+            && let Some(sketch_block) = call.sketch_block()
+        {
             return sketch_block.is_being_edited;
         }
         node.children().into_iter().any(contains_edited_sketch_block)
@@ -2322,7 +2328,7 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
-impl Node<SketchBlock> {
+impl Node<CallExpressionKw> {
     pub(super) async fn finish_arguments_after_eval(
         &self,
         labeled: IndexMap<String, Arg>,
@@ -2334,7 +2340,7 @@ impl Node<SketchBlock> {
             range,
             self.node_path.clone(),
             ctx.clone(),
-            Some(SketchBlock::CALLEE_NAME.to_owned()),
+            Some(CallExpressionKw::SKETCH_NAME.to_owned()),
         );
         args.labeled = labeled;
 
@@ -2859,7 +2865,7 @@ impl Node<SketchBlock> {
             }
             exec_state.err(CompilationIssue::err(
                 arg.source_range,
-                unexpected_kw_arg_message(label, Some(SketchBlock::CALLEE_NAME)),
+                unexpected_kw_arg_message(label, Some(CallExpressionKw::SKETCH_NAME)),
             ));
         }
         Ok(())
@@ -2925,12 +2931,6 @@ impl Node<SketchBlock> {
         properties.insert(SKETCH_OBJECT_META.to_owned(), meta_value);
 
         properties
-    }
-}
-
-impl SketchBlock {
-    pub(super) fn prep_mem(&self, parent: EnvironmentRef, exec_state: &mut ExecState) -> Result<(), KclError> {
-        exec_state.mut_stack().push_new_env_for_call(parent)
     }
 }
 
@@ -6981,6 +6981,7 @@ d = b + c
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),

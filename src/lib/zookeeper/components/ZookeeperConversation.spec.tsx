@@ -141,6 +141,35 @@ describe('ZookeeperConversation', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  test('submits the chat prompt with Enter after text composition finishes', () => {
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{ exchanges: [] }}
+        contexts={[]}
+        onProcess={onProcess}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+
+    const prompt = screen.getByTestId('ml-ephant-conversation-input')
+    fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+    fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
+    expect(onProcess).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
+  })
+
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
     const latest: Conversation['exchanges'][number] = {
       request: { type: 'user', content: 'Latest question' },

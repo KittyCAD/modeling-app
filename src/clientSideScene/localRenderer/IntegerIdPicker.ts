@@ -19,6 +19,10 @@ import {
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { EdgeGrowthPass } from '@src/clientSideScene/localRenderer/EdgeGrowthPass'
 import {
+  type DrawnFaces,
+  FACE_INDEX_ATTRIBUTE,
+} from '@src/clientSideScene/localRenderer/faceBatches'
+import {
   colorizePickBuffer,
   type PickBufferSnapshot,
 } from '@src/clientSideScene/localRenderer/pickBufferDebug'
@@ -56,6 +60,8 @@ const PICK_SEED_WIDTH_PX = 2
 const NO_TARGET_ID = 0
 
 type LineTargets = { source: LineSegments2; targets: EdgeSelectionTarget[] }
+/** Faces drawn in batches. Every face gets an ID, but only targets are picked. */
+type FaceTargets = { drawn: DrawnFaces; isTarget: (face: Mesh) => boolean }
 
 export type IntegerIdPickResult = {
   target: Mesh | null
@@ -115,12 +121,14 @@ export class IntegerIdPicker {
   // Each allowed target gets a copy of its mesh, which draws that target's unique ID.
   // Other model meshes all share NO_TARGET_ID, they block picks behind them but can't be picked themselves. Excluded regions are skipped, because they're invisible.
   // Edges and sketch lines are added only if they were passed in depending on the filter
+  // Batched faces are drawn from their batches, each vertex with its face's ID.
   // Share geometry; only the small ID materials and scene nodes are owned here.
   setTargets(
     targets: Mesh[],
     occluder: Object3D | null,
     edges?: LineTargets,
-    sketchLines?: LineTargets
+    sketchLines?: LineTargets,
+    faces?: FaceTargets
   ) {
     this.clearModel()
     // Share materials by depth bias. The ID is set per proxy mesh,
@@ -140,39 +148,28 @@ export class IntegerIdPicker {
       this.materials.add(material)
       return material
     }
+    const addProxy = (source: Mesh, material: NodeMaterial, id: number) => {
+      const proxy = source.clone(false)
+      proxy.material = material
+      proxy.userData.pickId = id
+      proxy.matrixAutoUpdate = false
+      this.sourceByProxy.set(proxy, source)
+      this.scene.add(proxy)
+    }
     const materialsByBias = new Map<string, NodeMaterial>()
     const addMesh = (source: Mesh, id: number) => {
-      const proxy = source.clone(false)
-      const sourceMaterial = isArray(source.material)
-        ? source.material[0]
-        : source.material
-      // Reference planes use -1. Keep regions ahead of their support planes,
-      // and lines ahead of regions, even when the source offsets are copied.
-      // Annotation labels too: their rectangles are offset behind their
-      // glyphs, which can lie in a face's plane.
-      const annotation = typeof source.userData.annotationId === 'string'
-      const inFront = source.userData.isSketchRegion === true || annotation
-      const factor = inFront
-        ? -2
-        : sourceMaterial.polygonOffset
-          ? sourceMaterial.polygonOffsetFactor
-          : 0
-      const units = inFront
-        ? -2
-        : sourceMaterial.polygonOffset
-          ? sourceMaterial.polygonOffsetUnits
-          : 0
+      const { factor, units } = depthBias(source)
       const key = `${factor}:${units}`
       let material = materialsByBias.get(key)
       if (!material) {
         material = createMaterial(factor, units)
         materialsByBias.set(key, material)
       }
-      proxy.material = material
-      proxy.userData.pickId = annotation ? annotationSelectionId(id) : id
-      proxy.matrixAutoUpdate = false
-      this.sourceByProxy.set(proxy, source)
-      this.scene.add(proxy)
+      addProxy(
+        source,
+        material,
+        isAnnotation(source) ? annotationSelectionId(id) : id
+      )
     }
     const targetSet = new Set(targets)
     // Add "hit blockers" which have NO_TARGET_ID, they cannot be selected but
@@ -193,6 +190,42 @@ export class IntegerIdPicker {
     })
     for (const target of targets) {
       addMesh(target, this.targetById.push(target) - 1)
+    }
+    if (faces) {
+      // Faces that aren't targets still get IDs, which map to null like
+      // NO_TARGET_ID, so they block picks behind them.
+      const faceIdBase = this.targetById.length
+      for (const face of faces.drawn.faces) {
+        this.targetById.push(faces.isTarget(face) ? face : null)
+      }
+      // A uniform rather than a constant, so the shader stays the same when
+      // the number of targets before the faces changes.
+      const faceIndex = attribute(
+        FACE_INDEX_ATTRIBUTE,
+        'uint'
+      ) as unknown as Node<'uint'>
+      const faceId = varying(uniform(faceIdBase, 'uint').add(faceIndex))
+      const faceMaterialsByBias = new Map<string, NodeMaterial>()
+      for (const batch of faces.drawn.batches) {
+        const { factor, units } = depthBias(batch)
+        const key = `${factor}:${units}`
+        let material = faceMaterialsByBias.get(key)
+        if (!material) {
+          material = createMaterial(factor, units)
+          material.fragmentNode = this.idOutput(faceId)
+          faceMaterialsByBias.set(key, material)
+        }
+        addProxy(batch, material, NO_TARGET_ID)
+      }
+      const unbatched = new Set(faces.drawn.unbatched)
+      faces.drawn.faces.forEach((face, index) => {
+        if (unbatched.has(face)) {
+          addMesh(
+            face,
+            faces.isTarget(face) ? faceIdBase + index : NO_TARGET_ID
+          )
+        }
+      })
     }
     if (edges) {
       this.edgeObject = this.addLines(edges, EdgeTargetType.BodyEdge)
@@ -473,6 +506,30 @@ export class IntegerIdPicker {
     this.renderer.autoClear = previousAutoClear
     this.dirty = false
   }
+}
+
+// Reference planes use -1. Keep regions ahead of their support planes,
+// and lines ahead of regions, even when the source offsets are copied.
+// Annotation labels too: their rectangles are offset behind their glyphs,
+// which can lie in a face's plane.
+function depthBias(source: Mesh) {
+  if (source.userData.isSketchRegion === true || isAnnotation(source)) {
+    return { factor: -2, units: -2 }
+  }
+  const material = isArray(source.material)
+    ? source.material[0]
+    : source.material
+  return material.polygonOffset
+    ? {
+        factor: material.polygonOffsetFactor,
+        units: material.polygonOffsetUnits,
+      }
+    : { factor: 0, units: 0 }
+}
+
+// Annotation label rectangles carry their annotation's ID.
+function isAnnotation(source: Mesh) {
+  return typeof source.userData.annotationId === 'string'
 }
 
 function decodeSelectionId(

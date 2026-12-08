@@ -662,7 +662,12 @@ export const commandBarMachine = setup({
               argConfig.inputType !== 'options'
                 ? !argValue
                 : argValue === undefined) &&
-              isRequired
+              isRequired &&
+              !(
+                argConfig.inputType === 'text' &&
+                argConfig.allowEmpty &&
+                argValue === ''
+              )
             ) {
               return Promise.reject({
                 message: 'Argument payload is falsy but is required',

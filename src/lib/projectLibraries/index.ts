@@ -69,6 +69,7 @@ export interface ProjectLibrary extends ProjectLibrarySetting {
 export interface ProjectLibraryPresentation {
   summaryDescription: string
   detailsDescription: string
+  descriptionMarkdown?: string
 }
 
 export interface ProjectLibraryInitialProject {
