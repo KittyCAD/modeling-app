@@ -17,6 +17,9 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
+  transferRemoteProjectToOrganization: vi.fn(),
+  transferRemoteProjectToPersonal: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -1249,6 +1252,74 @@ describe.each([
     expect(fs.projects.value.map((project) => project.id)).toEqual([
       'second-project',
     ])
+  })
+
+  it('updates an opened project through ownership transfer and library assignment', async () => {
+    const { fs } = setup()
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      library_id: 'personal-library',
+    })
+    const transferred = {
+      ...remote,
+      metadata_revision: 'after-transfer',
+      access: {
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: true,
+        scope: 'organization' as const,
+        organization_id: 'org',
+      },
+    }
+    vi.mocked(api.transferRemoteProjectToOrganization).mockResolvedValue(
+      transferred
+    )
+    vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValue({
+      ...transferred,
+      library_id: 'target',
+    })
+
+    await fs.openProject('one')
+    await expect(fs.transferProjectToOrganization('one')).resolves.toBe(
+      transferred
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBeUndefined()
+      expect(remote.access).toEqual(transferred.access)
+    })
+    await fs.changeProjectLibrary(
+      'one',
+      'target',
+      transferred.metadata_revision
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBe('target')
+    })
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the new revision only when a personal library still needs assigning', async () => {
+    const { fs } = setup()
+    const personal = { ...remote, metadata_revision: 'personal-revision' }
+    vi.mocked(api.getRemoteProject).mockResolvedValue(personal)
+
+    await expect(
+      fs.transferProjectToPersonal('one', false)
+    ).resolves.toBeUndefined()
+    expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+    await expect(fs.transferProjectToPersonal('two', true)).resolves.toBe(
+      personal
+    )
+    expect(api.transferRemoteProjectToPersonal).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      'two'
+    )
+    expect(api.getRemoteProject).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'two'
+    )
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

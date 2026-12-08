@@ -35,6 +35,7 @@ export function EditorsPane({
 }) {
   useSignals()
   const views = service.views.value
+  const viewToReveal = service.viewToReveal.value
   const previousViews = useRef(views)
   const [activeId, setActiveId] = useState<symbol | null>(
     () => views.at(-1)?.id ?? null
@@ -56,6 +57,14 @@ export function EditorsPane({
       )
     })
   }, [views])
+
+  useEffect(() => {
+    if (
+      viewToReveal &&
+      service.views.peek().some(({ id }) => id === viewToReveal.id)
+    )
+      setActiveId(viewToReveal.id)
+  }, [service, viewToReveal])
 
   const tabIndicators = [...(indicators?.value ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0)

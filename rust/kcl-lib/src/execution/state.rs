@@ -164,15 +164,12 @@ pub(super) fn collect_execution_issues(
     named_views: Option<&ResolvedViewBatch>,
 ) -> Vec<CompilationIssue> {
     if let Some(views) = named_views {
-        issues.extend(views.failures().iter().map(|failure| {
-            CompilationIssue::err(
-                failure.source_range,
-                format!(
-                    "Could not resolve named view {:?} in module {}: {}",
-                    failure.name, failure.module_id, failure.error
-                ),
-            )
-        }));
+        issues.extend(
+            views
+                .failures()
+                .iter()
+                .map(|failure| CompilationIssue::err(failure.source_range, failure.message.clone())),
+        );
     }
     issues
 }
@@ -1459,21 +1456,25 @@ impl ExecState {
     pub(crate) fn build_program_lookup(
         &self,
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
+        node_path_format: super::NodePathFormat,
     ) -> ProgramLookup {
-        ProgramLookup::new(current, self.global.module_infos.clone())
+        let mut programs = ProgramLookup::new(current, self.global.module_infos.clone());
+        programs.node_path_format = node_path_format;
+        programs
     }
 
     pub(crate) async fn build_artifact_graph(
         &mut self,
         engine: &Arc<EngineManager>,
         program: NodeRef<'_, crate::parsing::ast::types::Program>,
+        programs: &ProgramLookup,
     ) -> Result<(), KclError> {
         let mut new_commands = Vec::new();
         let mut new_exec_artifacts = IndexMap::new();
         for module in self.global.module_infos.values_mut() {
             match &mut module.repr {
                 ModuleRepr::Kcl(_, Some(outcome)) => {
-                    new_commands.extend(outcome.artifacts.process_commands());
+                    new_commands.extend(Arc::make_mut(outcome).artifacts.process_commands());
                     new_exec_artifacts.extend(outcome.artifacts.artifacts.clone());
                 }
                 ModuleRepr::Foreign(_, Some((_, module_artifacts))) => {
@@ -1503,14 +1504,13 @@ impl ExecState {
         let initial_graph = self.global.artifacts.graph.clone();
 
         // Build the artifact graph.
-        let programs = self.build_program_lookup(program.clone());
         let graph_result = crate::execution::artifact::build_artifact_graph(
             &new_commands,
             &new_responses,
             program,
             &mut self.global.artifacts.artifacts,
             initial_graph,
-            &programs,
+            programs,
             &self.global.module_infos,
         );
 

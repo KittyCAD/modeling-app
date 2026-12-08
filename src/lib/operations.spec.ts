@@ -31,7 +31,7 @@ import {
   getOperationVariableName,
   groupNestedOperations,
   groupOperationTypeStreaks,
-  hiddenArtifactIdsFromOperations,
+  indexHideOperations,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -298,6 +298,21 @@ describe('operations.test.ts', () => {
     })
   })
 
+  it('keeps the first hide for each body across modules', () => {
+    const first = hideOperation('body-a')
+    const grouped = hideOperationOf({
+      type: 'Array',
+      value: [
+        { type: 'Solid', value: { artifactId: 'body-a' } },
+        { type: 'Solid', value: { artifactId: 'body-b' } },
+      ],
+    })
+    const hides = indexHideOperations({ map: { 0: [first], 1: [grouped] } })
+
+    expect(hides.get('body-a')).toBe(first)
+    expect(hides.get('body-b')).toBe(grouped)
+  })
+
   // The fixtures have the following sources and purposes:
   //
   // - The six scalar cases transcribe the recorded output of the simulation test
@@ -409,26 +424,6 @@ describe('operations.test.ts', () => {
       })
 
       expect(getHideOpByArtifactId([hideOp], 'tagged-artifact')).toBeUndefined()
-    })
-  })
-
-  describe('hiddenArtifactIdsFromOperations', () => {
-    it('collects the ids of every hide call and nothing else', () => {
-      const operations = [
-        stdlib('extrude'),
-        hideOperation('solid-artifact'),
-        hideOperationOf({ type: 'Plane', artifact_id: 'plane-artifact' }),
-      ]
-
-      expect(hiddenArtifactIdsFromOperations(operations)).toEqual(
-        new Set(['solid-artifact', 'plane-artifact'])
-      )
-    })
-
-    it('reports nothing when the program hid nothing', () => {
-      expect(hiddenArtifactIdsFromOperations([stdlib('extrude')])).toEqual(
-        new Set()
-      )
     })
   })
 
@@ -1770,6 +1765,45 @@ clone001 = clone(extrude001)`
   })
 
   describe('variable name of operations', () => {
+    it('uses the inner sketch binding when a function declared in the outer sketch runs later', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {
+  fn makeInner() {
+    inner = sketch(on = XZ) {
+      marker = point(at = [3mm, 4mm])
+    }
+    return inner
+  }
+}
+makeSketch = outer.makeInner
+result = makeSketch()`
+      const ast = assertParse(code, instance)
+      const { operations } = await enginelessExecutor(ast, rustContext)
+      const sketches = getAllOperations(operations).filter(
+        (op) => op.type === 'GroupBegin' && op.group.type === 'SketchBlock'
+      )
+      expect(
+        sketches.map((op) => getOperationVariableName(op, ast, instance))
+      ).toEqual(['outer', 'inner'])
+    })
+
+    it('finds the sketch binding for a sketch group with a path inside a segment call', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const code = `@settings(kclVersion = "3.0")
+profile = sketch(on = XY) {
+  marker = point(at = [3mm, 4mm])
+}`
+      const op = {
+        ...sketchBlockBegin(),
+        nodePath: await buildNodePath(code, '3mm', instance),
+      }
+      expect(
+        getOperationVariableName(op, assertParse(code, instance), instance)
+      ).toBe('profile')
+    })
+
     it('finds the variable name with simple assignment', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const op = stdlib('gdt::note')

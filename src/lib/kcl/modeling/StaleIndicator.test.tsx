@@ -91,7 +91,7 @@ it('shows each Modeling tab’s freshness independently of sibling and Code view
     expect(within(firstTab).getByText('Stale')).toBeInTheDocument()
     expect(within(secondTab).queryByText('Stale')).not.toBeInTheDocument()
     expect(within(codeTab).queryByText('Stale')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Read-only')).toHaveLength(3)
+    expect(screen.getAllByText('View-only')).toHaveLength(3)
     act(() => {
       firstResult.value = { running: false, stale: false, result: model }
       secondResult.value = { running: false, stale: true, result: model }

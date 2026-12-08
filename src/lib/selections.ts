@@ -24,7 +24,6 @@ import {
 } from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { OnClickCallbackArgs } from '@src/clientSideScene/sceneInfra'
 import { AXIS_GROUP, X_AXIS } from '@src/clientSideScene/sceneUtils'
 import { showSketchOnImportToast } from '@src/components/SketchOnImportToast'
 import type { KclManager } from '@src/lang/KclManager'
@@ -174,7 +173,7 @@ type NormalizableVertexReference = Partial<
 
 async function getParentEntityIdForEntity(
   entityId: string,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<string | undefined> {
   const parentResponse = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -196,7 +195,7 @@ async function getParentEntityIdForEntity(
  */
 async function resolveSweepParentEntityIdForEdge(
   entityId: string,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   artifactGraph: ArtifactGraph
 ): Promise<string | undefined> {
   if (!entityId) return undefined
@@ -269,7 +268,7 @@ async function resolveSweepParentEntityIdForEdge(
 
 async function getResolvableIntersectionInfoForRegion(
   regionId: ArtifactId,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<RegionGetResolvableIntersectionInfo | null> {
   const response = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -289,7 +288,7 @@ async function getResolvableIntersectionInfoForRegion(
 
 async function getRegionQueryPointForRegion(
   regionId: ArtifactId,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<Point2d | null> {
   const response = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -324,7 +323,7 @@ function getSketchIdForRegionInfo(
 async function getSketchIdForEngineRegionEntity(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<ArtifactId | null> {
   const parentEntityId = await getParentEntityIdForEntity(
     regionEntityId,
@@ -343,7 +342,7 @@ export async function getEngineRegionSelectionFromPoint(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
   ast: Node<Program>,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   wasmInstance: ModuleType
 ): Promise<EngineRegionSelection | null> {
   const queryPointMm = await getRegionQueryPointForRegion(
@@ -380,7 +379,7 @@ export async function getEngineRegionSelectionFromPoint(
 async function getEngineRegionSelectionFromSegments(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<EngineRegionSelection | null> {
   const regionInfo = await getResolvableIntersectionInfoForRegion(
     regionEntityId,
@@ -402,7 +401,7 @@ async function getEngineRegionSelectionFromSegments(
 /** Engine `entity_get_primitive_index` + parent id; used when the artifact graph cannot resolve edge code refs (e.g. shell inner edges). */
 export async function getPrimitiveSelectionForEntity(
   entityId: string,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   artifactGraph: ArtifactGraph
 ): Promise<EnginePrimitiveSelection | null> {
   const websocketResponse = await engineCommandManager.sendSceneCommand({
@@ -521,9 +520,9 @@ function recastExpr(expr: Expr, wasmInstance: ModuleType) {
 type SelectionExpressionBuilderContext = {
   primitiveSelection: ReferenceablePrimitiveSelection
   artifactGraph: ArtifactGraph
-  kclManager: KclManager
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 }
 
 type SelectionExpressionValidationContext =
@@ -1056,7 +1055,7 @@ function createExpressionReferences({
   label: string
   selection: Selection
   artifactGraph: ArtifactGraph
-  kclManager: KclManager
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
   options?: Parameters<typeof getVariableExprsFromSelection>[5]
 }): SelectionReference[] {
@@ -1147,8 +1146,8 @@ export async function getSelectionReferences({
   defaultPlaneSelections: DefaultPlaneSelection[]
   enginePrimitives: EnginePrimitiveSelection[]
   artifactGraph: ArtifactGraph
-  engineCommandManager: ConnectionManager
-  kclManager: KclManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
 }): Promise<SelectionReference[]> {
   const references: SelectionReference[] = defaultPlaneSelections.map(
@@ -3063,82 +3062,6 @@ export async function sendQueryEntityTypeWithPoint(
     videoRef,
     systemDeps.engineCommandManager
   )
-}
-
-/** Handle double-click in scene (onClick path): query entity, set selection, send Enter sketch. Call when args.mouseEvent.detail === 2 in idle. */
-export async function tryEnterSketchOnDoubleClickFromScene(
-  args: OnClickCallbackArgs,
-  elementForRect: { getBoundingClientRect(): DOMRect },
-  deps: {
-    engineCommandManager: ConnectionManager
-    kclManager: { artifactGraph: ArtifactGraph }
-    sceneInfra: SceneInfra
-  }
-): Promise<void> {
-  if (args?.mouseEvent?.detail !== 2 || args.mouseEvent.which !== 1) return
-  if (deps.sceneInfra.camControls.wasDragging === true) return
-
-  const result = await sendQueryEntityTypeWithPointFromSceneClick(
-    args.mouseEvent,
-    elementForRect,
-    deps.engineCommandManager
-  )
-  if (!result) return
-
-  let entityId: string | undefined = (result as { entity_id?: string })
-    .entity_id
-  if (!entityId && (result as { reference?: unknown }).reference) {
-    const entityRef = normalizeEntityReference(
-      (result as { reference: unknown }).reference
-    )
-    if (entityRef) {
-      if (entityRef.type === 'plane') entityId = entityRef.plane_id
-      else if (entityRef.type === 'face') entityId = entityRef.face_id
-      else if (entityRef.type === 'solid2d') entityId = entityRef.solid2d_id
-      else if (entityRef.type === 'solid3d') entityId = entityRef.solid3d_id
-      else if (entityRef.type === 'solid2d_edge') entityId = entityRef.edge_id
-      else if (entityRef.type === 'segment') entityId = entityRef.segment_id
-      else if (entityRef.type === 'region') entityId = entityRef.region_id
-      else if (entityRef.type === 'edge' && entityRef.side_faces.length > 0)
-        entityId = entityRef.side_faces[0]
-      else if (entityRef.type === 'vertex' && entityRef.side_faces.length > 0)
-        entityId = entityRef.side_faces[0]
-    }
-  }
-  if (!entityId) return
-
-  const artifactResult = getArtifactOfTypes(
-    { key: entityId, types: ['path', 'solid2d', 'segment', 'helix'] },
-    deps.kclManager.artifactGraph
-  )
-  if (err(artifactResult)) return
-
-  const artifact = artifactResult
-  let entityRef: EntityReference | undefined = artifactToEntityRef(
-    artifact.type,
-    entityId,
-    artifact.type === 'segment'
-      ? (artifact as { pathId: string }).pathId
-      : undefined
-  )
-  if (!entityRef) {
-    if (artifact.type === 'path')
-      entityRef = { type: 'solid2d', solid2d_id: artifact.id }
-  }
-  if (!entityRef) return
-
-  const codeRef = getCodeRefsByArtifactId(
-    entityId,
-    deps.kclManager.artifactGraph
-  )?.[0]
-  deps.sceneInfra.modelingSend({
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection: { entityRef, codeRef },
-    },
-  })
-  deps.sceneInfra.modelingSend({ type: 'Enter sketch' })
 }
 
 export function updateSelections(

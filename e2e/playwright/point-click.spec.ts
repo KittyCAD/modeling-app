@@ -1,7 +1,7 @@
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
-import { resetView } from '@e2e/playwright/test-utils'
+import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import {
@@ -49,7 +49,7 @@ test.describe('Point-and-click tests', { tag: '@web' }, () => {
 
   test(
     'Create an Extrude operation with a tag',
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ editor, homePage, page, scene, toolbar, modelingDialog }) => {
       const code = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -69,7 +69,10 @@ region001 = region(segments = [sketch001.circle1])`
           await toolbar.extrudeButton.click()
         })
         await test.step('Select profile', async () => {
-          await editor.selectText('region(')
+          const profiles = modelingDialog.selection('Profiles')
+          await expect(profiles).toBeFocused()
+          await editor.selectText('region001 = region')
+          await expect(profiles).toHaveText('1 region')
         })
         await test.step('Set length', async () => {
           await expect(modelingDialog.input('length')).toHaveText('5')
@@ -402,7 +405,7 @@ sketch001 = extrude(region001, length = -12)`
 
   test(
     `Mirror point-and-click`,
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const initialCode = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -588,7 +591,7 @@ extrude001 = extrude(region001, length = 100)`
 
   test(
     `Loft point-and-click`,
-    { tag: '@localRenderer' },
+    { tag: ['@localRenderer', '@vcr'] },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const initialCode = `sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 1mm, var 1mm], center = [var 0mm, var 0mm])
@@ -879,7 +882,7 @@ extrude001 = extrude(region001, length = -12)`
       await test.step(`Select second edge`, async () => {
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 0,
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,
@@ -1477,7 +1480,7 @@ extrude001 = extrude(region001, length = -12)`
         await editor.closePane()
         const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
           kind: 'edge',
-          index: 3,
+          index: 0,
           stream: {
             x: secondEdgeLocation.x,
             y: secondEdgeLocation.y,

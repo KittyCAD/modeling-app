@@ -1,4 +1,4 @@
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import {
   downloadDeletedCloudEntries,
   isDeletedCloudPath,
@@ -13,7 +13,10 @@ import { subscribeToSet } from '@src/lib/utils'
 import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
-import { PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import {
+  PROJECT_IMAGE_NAME,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { computed, signal } from '@preact/signals-core'
 import { v4 } from 'uuid'
 import * as api from '@src/lib/cloudProjects/runtime/api'
@@ -737,6 +740,55 @@ export function createCloudProjectRuntime(
       )
     },
   }
+  const readProjectSettings = async (id: string): Promise<string> => {
+    const requestConfig = config()
+    const current = opened.get(id)
+    if (current) {
+      if (current.owner !== requestConfig.accountId)
+        return Promise.reject(
+          new Error('Cloud project belongs to a different account.')
+        )
+      return readFile(
+        paths.join(
+          pathFor(id),
+          current.remote.project_toml_path ?? PROJECT_SETTINGS_FILE_NAME
+        ),
+        'utf8'
+      )
+    }
+    const accountChanged = () =>
+      config().accountId !== requestConfig.accountId ||
+      config().baseUrl !== requestConfig.baseUrl
+    const remote = await api.getRemoteProject(requestConfig, id)
+    if (accountChanged())
+      return Promise.reject(
+        new Error('Cloud account changed while reading project settings.')
+      )
+    const manifestPath = remote.project_toml_path ?? PROJECT_SETTINGS_FILE_NAME
+    const manifest = remote.files?.find(
+      (file) => file.relative_path === manifestPath
+    )
+    if (!manifest)
+      return Promise.reject(
+        new Error('Cloud project settings file is missing.')
+      )
+    const files = await downloadArchive(
+      requestConfig,
+      id,
+      String(remote.revision ?? ''),
+      [manifest.id]
+    )
+    if (accountChanged())
+      return Promise.reject(
+        new Error('Cloud account changed while reading project settings.')
+      )
+    const settings = files.find((file) => file.relativePath === manifestPath)
+    if (!settings)
+      return Promise.reject(
+        new Error('Cloud project settings were not included in the download.')
+      )
+    return new TextDecoder().decode(settings.data)
+  }
   const openProject = (id: string): Promise<string> => {
     const existing = opened.get(id)
     if (existing)
@@ -766,6 +818,65 @@ export function createCloudProjectRuntime(
     })().finally(() => opening.delete(id))
     opening.set(id, result)
     return result
+  }
+  const updateOpenedMembership = (
+    id: string,
+    remote: RemoteProject,
+    requestConfig: CloudApiConfig
+  ) => {
+    const project = opened.get(id)
+    const currentConfig = config()
+    if (
+      project &&
+      project.owner === requestConfig.accountId &&
+      currentConfig.accountId === requestConfig.accountId &&
+      currentConfig.baseUrl === requestConfig.baseUrl
+    ) {
+      project.remote = {
+        ...project.remote,
+        library_id: remote.library_id,
+        access: remote.access ?? project.remote.access,
+      }
+    }
+  }
+  const changeProjectLibrary = async (
+    id: string,
+    libraryId: string | undefined,
+    expectedRevision: string
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.updateRemoteProjectLibrary(
+      requestConfig,
+      id,
+      libraryId,
+      expectedRevision
+    )
+    updateOpenedMembership(id, remote, requestConfig)
+  }
+  const transferProjectToOrganization = async (id: string) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    const remote = await api.transferRemoteProjectToOrganization(
+      requestConfig,
+      id
+    )
+    updateOpenedMembership(id, remote, requestConfig)
+    return remote
+  }
+  const transferProjectToPersonal = async (
+    id: string,
+    needsRevision: boolean
+  ) => {
+    if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = config()
+    await api.transferRemoteProjectToPersonal(requestConfig, id)
+    if (!needsRevision && !opened.has(id)) return
+    const remote = await api
+      .getRemoteProject(requestConfig, id)
+      .catch(reportRejection)
+    if (remote) updateOpenedMembership(id, remote, requestConfig)
+    return remote
   }
   const deleteProject = async (id: string) => {
     if (isOffline()) return Promise.reject(offlineError())
@@ -802,7 +913,8 @@ export function createCloudProjectRuntime(
   }
   const createProject = async (
     title: string,
-    archive: readonly ProjectArchiveFile[]
+    archive: readonly ProjectArchiveFile[],
+    options: { libraryId?: string } = {}
   ) => {
     if (isOffline()) return Promise.reject(offlineError())
     await ready
@@ -816,7 +928,8 @@ export function createCloudProjectRuntime(
     const remote = await api.createRemoteProject(
       requestConfig,
       title,
-      filesWithTitle
+      filesWithTitle,
+      options
     )
     if (config().accountId !== requestConfig.accountId)
       return Promise.reject(new Error('Cloud account changed during creation.'))
@@ -876,6 +989,35 @@ export function createCloudProjectRuntime(
       const project = await api.getRemoteProject(requestConfig, id, signal)
       if (requestConfig.accountId === config().accountId)
         return { access: project.access, libraryId: project.library_id }
+    },
+    checkThumbnailPreview: async (project: RemoteProjectSummary) => {
+      const requestConfig = config()
+      const remote = await api.getRemoteProject(
+        requestConfig,
+        project.id,
+        AbortSignal.timeout(10_000)
+      )
+      if (requestConfig.accountId !== config().accountId) return false
+      const current = projects.peek().find((item) => item.id === project.id)
+      if (
+        !current ||
+        current.revision !== project.revision ||
+        remote.revision !== project.revision
+      )
+        return false
+      if (current.preview_status !== remote.preview_status) {
+        projectIndex.value = {
+          owner: requestConfig.accountId,
+          items: projects
+            .peek()
+            .map((item) =>
+              item.id === project.id
+                ? { ...item, preview_status: remote.preview_status }
+                : item
+            ),
+        }
+      }
+      return remote.preview_status === 'pending'
     },
     thumbnail: (project: RemoteProjectSummary) =>
       api.getRemoteProjectThumbnailUrl(config(), project),
@@ -954,6 +1096,7 @@ export function createCloudProjectRuntime(
     subscribe: (listener: (changes: readonly CloudFileChange[]) => void) =>
       subscribeToSet(listeners, listener),
     openProject,
+    readProjectSettings,
     checkForUpdates: (
       id: string,
       canApply: () => boolean
@@ -1087,11 +1230,15 @@ export function createCloudProjectRuntime(
       )
     },
     deleteProject,
+    changeProjectLibrary,
+    transferProjectToOrganization,
+    transferProjectToPersonal,
     createProject: async (
       title: string,
-      archive: readonly ProjectArchiveFile[]
+      archive: readonly ProjectArchiveFile[],
+      options: { libraryId?: string } = {}
     ) => {
-      const result = await createProject(title, archive)
+      const result = await createProject(title, archive, options)
       notify([{ path: result.path, eventType: 'addDir' }])
       return result
     },
@@ -1108,7 +1255,9 @@ export function createCloudProjectRuntime(
     duplicateProject: async (id: string, title: string) => {
       await openProject(id)
       await opened.get(id)?.queue.catch(() => undefined)
-      return createProject(title, await collect(pathFor(id)))
+      return createProject(title, await collect(pathFor(id)), {
+        libraryId: opened.get(id)?.remote.library_id,
+      })
     },
     batch: <T>(
       path: string,

@@ -7,6 +7,7 @@ import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig(({ command, mode }) => {
   return {
@@ -68,18 +69,6 @@ export default defineConfig(({ command, mode }) => {
     build: {
       outDir: 'build',
       target: 'es2022',
-      rollupOptions:
-        process.env.E2E_USE_PREBUILT_APP === '1'
-          ? {
-              preserveEntrySignatures: 'strict',
-              input: {
-                app: 'index.html',
-                'playwright-test-utils':
-                  'e2e/playwright/lib/browserTestUtils.ts',
-              },
-              output: { entryFileNames: 'assets/[name].js' },
-            }
-          : undefined,
     },
     // Three 0.184 uses class static blocks that esbuild can minify into
     // anonymous class expressions which crash during startup.
@@ -121,6 +110,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      wasmFactory(),
       nodePolyfills({
         include: ['path'],
       }),
@@ -141,7 +131,8 @@ export default defineConfig(({ command, mode }) => {
       }),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      format: 'es',
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
   }
 })

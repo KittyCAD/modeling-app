@@ -12,7 +12,15 @@ The element found at the top (yay descriptive names!) of our interfaces. It is u
 
 The element found at the bottom of our interfaces. It is used to get information about where you are and what you're doing in the application at the moment.
 
-The left side is for "global" items like your network status, and the right side is for "local", context-specific information such as your current selection in the Workbench.
+### Project status bar
+
+Information shared across the project's editor views, such as network health, application updates, and the current environment.
+
+### Modeling view status bar
+
+Status and controls for one Modeling view, such as execution, geometry selection, measurement, and file units. It belongs to that view even when several views show the same document.
+
+**Also called:** Modeling footer.
 
 ## Home
 
@@ -57,6 +65,8 @@ A kind of Split Layout that lets users toggle which Layout elements are active w
 ### Pane control bar
 
 An element which contains a row of buttons that allow users to toggle the activity of Panes. It can be on the top, bottom, left, or right side of a Pane Layout.
+
+A Pane Layout selects either the standard control bar, which can include actions, or a control bar supplied by a plugin.
 
 **Related:** a tab strip is a related UI control. An editor tab selects a buffer, while a pane control bar toggles Layout elements. The [Tabs component](../packages/ui-components/src/components/Tabs/Tabs.tsx) provides tab-strip interaction.
 
@@ -127,6 +137,17 @@ A live text buffer managed by the editors service. An editor has a stable identi
 **Related:** a file can supply its initial contents; a text buffer holds its working contents; an [Editor mode](#editor-mode) displays it. The [Code Editor](#code-editor) entry describes a UI Area.
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
+
+## Interactive edit
+
+One user operation, such as dragging a sketch point, that can change an editor's
+working document repeatedly before the operation finishes. Committing keeps the
+result as one undoable edit; cancellation restores the starting text and its earlier
+undo history.
+
+**Avoid:** preview, when referring to this document-editing behavior.
+
+**Related:** [Editor](#editor) owns the working document and undo history.
 
 ## Editor view instance
 
