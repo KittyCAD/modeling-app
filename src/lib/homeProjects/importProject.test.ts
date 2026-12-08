@@ -67,6 +67,41 @@ test('requires project.toml at the root of the selected folder', async () => {
   ).resolves.toEqual(new Error('The project folder must contain project.toml.'))
 })
 
+test('excludes ignored files from the dropped project file limit', async () => {
+  const fileEntry = (file: File, name = file.name) =>
+    ({
+      name,
+      fullPath: `/Bracket/${name}`,
+      isFile: true,
+      file: (resolve: (file: File) => void) => resolve(file),
+    }) as FileSystemFileEntry
+  const ignored = new File([], 'ignored.tmp')
+  const entries = [
+    fileEntry(new File([], 'project.toml')),
+    fileEntry(new File([], 'main.kcl')),
+    fileEntry(new File(['*.tmp\n'], '.gitignore')),
+    ...Array.from({ length: 10_001 }, (_, i) => fileEntry(ignored, `${i}.tmp`)),
+  ]
+  const entry = {
+    fullPath: '/Bracket',
+    createReader: () => ({
+      readEntries: (resolve: (batch: FileSystemEntry[]) => void) =>
+        resolve(entries.splice(0, 100)),
+    }),
+  } as FileSystemDirectoryEntry
+
+  await expect(
+    readProjectImport({ kind: 'directory-entry', name: 'Bracket', entry })
+  ).resolves.toMatchObject({
+    entrypointFilePath: 'main.kcl',
+    files: [
+      { relativePath: 'project.toml' },
+      { relativePath: 'main.kcl' },
+      { relativePath: '.gitignore' },
+    ],
+  })
+})
+
 test('strips the enclosing folder from a project ZIP', async () => {
   const toml = 'title = "Custom title"'
   const code = '@settings(kclVersion = 3.0)\n'

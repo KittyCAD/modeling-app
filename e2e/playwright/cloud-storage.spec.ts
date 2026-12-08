@@ -24,6 +24,7 @@ import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
   projectToml,
+  zipProject,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
 import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
@@ -102,25 +103,20 @@ test(
 )
 
 test(
-  'imports a dropped folder into the cloud library shown on Home',
+  'imports a dropped ZIP into the cloud library shown on Home',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    const libraryId = '12902000-0000-4000-8000-000000000092'
+    const library = {
+      id: '12902000-0000-4000-8000-000000000092',
+      name: 'Shared Designs',
+      source: 'zds',
+    }
     await context.route('**/user/project-libraries**', (route) =>
       route.fulfill({
-        json: {
-          items: [
-            {
-              id: libraryId,
-              name: 'Shared Designs',
-              source: 'zds',
-            },
-          ],
-          next_page: null,
-        },
+        json: { items: [library], next_page: null },
       })
     )
     await setup(context, page, testInfo)
@@ -132,46 +128,16 @@ test(
       page.getByRole('heading', { name: 'Shared Designs' })
     ).toBeVisible()
 
-    const dataTransfer = await page.evaluateHandle(() => {
-      const name = 'Dropped Bracket'
-      const fullPath = `/${name}`
-      const fileEntry = (name: string, file: File) => ({
-        name,
-        fullPath: `${fullPath}/${name}`,
-        isFile: true,
-        file: (resolve: (file: File) => void) => resolve(file),
-      })
-      const ignored = new File([], 'ignored.tmp')
-      const entries = [
-        fileEntry('project.toml', new File([], 'project.toml')),
-        fileEntry(
-          'main.kcl',
-          new File(['@settings(kclVersion = 3.0)\n'], 'main.kcl')
-        ),
-        fileEntry('.gitignore', new File(['*.tmp\n'], '.gitignore')),
-        ...Array.from({ length: 10_001 }, (_, i) =>
-          fileEntry(`${i}.tmp`, ignored)
-        ),
-      ]
-      const data = new DataTransfer()
-      data.items.add(new File([], name))
-      const directory = {
-        name,
-        fullPath,
-        isDirectory: true,
-        createReader: () => {
-          const remaining = [...entries]
-          return {
-            readEntries: (resolve: (batch: typeof entries) => void) =>
-              resolve(remaining.splice(0, 100)),
-          }
-        },
-      }
-      Object.defineProperty(data, 'items', {
-        value: [{ kind: 'file', webkitGetAsEntry: () => directory }],
-      })
-      return data
-    })
+    const code = '@settings(kclVersion = 3.0)\n'
+    const zip = await zipProject({ 'main.kcl': code, 'project.toml': '' })
+    const dataTransfer = await page.evaluateHandle(
+      (bytes) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], 'Dropped Bracket.zip'))
+        return data
+      },
+      [...zip]
+    )
     try {
       await page
         .getByTestId('home-section')
@@ -181,7 +147,7 @@ test(
     }
     await expect(
       page.getByText(
-        'Import "Dropped Bracket" into "Shared Designs (Personal)"?'
+        'Import "Dropped Bracket.zip" into "Shared Designs (Personal)"?'
       )
     ).toBeVisible()
     expect(remote.creates).toHaveLength(0)
@@ -189,13 +155,12 @@ test(
     await expect
       .poll(() => remote.creates)
       .toMatchObject([
-        { title: 'Dropped Bracket', metadata: { library_id: libraryId } },
+        {
+          title: 'Dropped Bracket',
+          files: { 'main.kcl': code },
+          metadata: { library_id: library.id },
+        },
       ])
-    expect(Object.keys(remote.creates[0].files).sort()).toEqual([
-      '.gitignore',
-      'main.kcl',
-      'project.toml',
-    ])
   }
 )
 

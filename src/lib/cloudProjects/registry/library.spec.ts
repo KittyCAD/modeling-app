@@ -35,6 +35,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { SaveStatusHeaderItem } from '@src/components/SaveStatusHeaderItem'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import {
   projectSession,
   type ProjectSessionService,
@@ -52,7 +53,10 @@ import {
   type RouterRegistryService,
 } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
-import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
+import {
+  PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
+  type ProjectLibrary,
+} from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -183,8 +187,14 @@ it.each(['success', 'failure'] as const)(
     const library = libraries().find(
       (library) => library.id === 'cloud-library-empty'
     )!
-    const Menu = registry.get(projectLibraryTypesFacet).get('cloud')!.homeMenu!
-    const view = render(createElement(Menu, { library, key: library.id }))
+    const MenuItems = libraryTypes.value.get('cloud')!.homeMenuItems!
+    const libraryMenu = (library: ProjectLibrary) =>
+      createElement(
+        HeaderMenu,
+        { buttonLabel: `Actions for ${library.title}`, key: library.id },
+        createElement(MenuItems, { library })
+      )
+    const view = render(libraryMenu(library))
     const openMenu = (title = library.title) =>
       fireEvent.click(
         screen.getByRole('button', { name: `Actions for ${title}` })
@@ -200,9 +210,7 @@ it.each(['success', 'failure'] as const)(
       expect(send).toHaveBeenCalledTimes(sends)
     }
     if (initialListing === 'success') {
-      view.rerender(
-        createElement(Menu, { library: personalCloud, key: personalCloud.id })
-      )
+      view.rerender(libraryMenu(personalCloud))
       openMenu(personalCloud.title)
       await expectDisabledDelete(
         'Personal Cloud is built in and cannot be deleted.'
@@ -213,7 +221,7 @@ it.each(['success', 'failure'] as const)(
       expect(
         screen.queryByRole('menuitem', { name: 'Set library description' })
       ).toBeNull()
-      view.rerender(createElement(Menu, { library, key: library.id }))
+      view.rerender(libraryMenu(library))
     }
     openMenu()
     await expectDisabledDelete('Wait for cloud projects to finish loading.')

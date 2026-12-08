@@ -5,12 +5,11 @@ import type {
 import { Menu } from '@headlessui/react'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement, useId } from 'react'
+import { createElement, Fragment, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import {
   createCloudLibraryDeleteCommand,
@@ -459,9 +458,8 @@ export default defineFactory({
             void currentRouter.navigate(PATHS.HOME)
         },
       })
-    const CloudLibraryMenu = ({
+    const CloudLibraryMenuItems = ({
       library,
-      children,
     }: ProjectLibraryHomeMenuProps) => {
       useSignals()
       const offline = useIsOffline()
@@ -530,9 +528,8 @@ export default defineFactory({
           : item
       }
       return createElement(
-        HeaderMenu,
-        { buttonLabel: `Actions for ${library.title}` },
-        children,
+        Fragment,
+        null,
         canEdit &&
           menuItem('Rename library', 'sketch', RENAME_CLOUD_LIBRARY_COMMAND),
         canEdit &&
@@ -651,7 +648,7 @@ export default defineFactory({
         contribute(projectLibraryTypesFacet, () => ({
           ..._projectLibraryTypesContribution,
           libraries: libraries.value,
-          homeMenu: CloudLibraryMenu,
+          homeMenuItems: CloudLibraryMenuItems,
           homeSection: {
             title: 'Cloud Libraries',
             CreateButton: isSignedIn() ? CloudLibraryCreateButton : undefined,

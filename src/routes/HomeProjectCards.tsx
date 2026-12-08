@@ -72,27 +72,26 @@ export function ProjectLibraryMenuSlot({
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
   onImportProject?: () => void
 }) {
-  const importItem = onImportProject && (
-    <Menu.Item>
-      <button
-        type="button"
-        className="menuButton w-full !justify-start"
-        onClick={onImportProject}
-      >
-        <CustomIcon name="importFile" className="h-4 w-4" aria-hidden />
-        Import project
-      </button>
-    </Menu.Item>
-  )
-  const LibraryMenu = projectLibraryTypes?.get(library.type)?.homeMenu
-  if (LibraryMenu) {
-    return <LibraryMenu library={library}>{importItem}</LibraryMenu>
-  }
-  return importItem ? (
+  const LibraryMenuItems = projectLibraryTypes?.get(library.type)?.homeMenuItems
+  if (!onImportProject && !LibraryMenuItems) return null
+
+  return (
     <HeaderMenu buttonLabel={`Actions for ${library.title}`}>
-      {importItem}
+      {onImportProject && (
+        <Menu.Item>
+          <button
+            type="button"
+            className="menuButton w-full !justify-start"
+            onClick={onImportProject}
+          >
+            <CustomIcon name="importFile" className="h-4 w-4" aria-hidden />
+            Import project
+          </button>
+        </Menu.Item>
+      )}
+      {LibraryMenuItems && <LibraryMenuItems library={library} />}
     </HeaderMenu>
-  ) : null
+  )
 }
 
 export function ProjectLibraryPreviewRow({
