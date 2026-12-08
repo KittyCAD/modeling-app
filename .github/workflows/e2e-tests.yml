@@ -16,6 +16,11 @@ on:
     - cron: 0 * * * * # hourly
   workflow_call:
     inputs:
+      url:
+        description: Base URL of the deployed web app to test against.
+        type: string
+        required: false
+        default: https://app.dev.zoo.dev
       grep:
         description: Custom Playwright filter (--grep=<regex>) to run just a subset of tests.
         type: string
@@ -23,6 +28,11 @@ on:
         default: ""
   workflow_dispatch:
     inputs:
+      url:
+        description: Base URL of the deployed web app to test against.
+        type: string
+        required: false
+        default: https://app.dev.zoo.dev
       grep:
         description: Custom Playwright filter (--grep=<regex>) to run just a subset of tests.
         type: string
@@ -764,7 +774,7 @@ jobs:
     if: ${{ inputs.grep }}
     runs-on: namespace-profile-ubuntu-8-cores
     env:
-      VERCEL_BASE_URL: https://app.dev.zoo.dev
+      VERCEL_BASE_URL: ${{ inputs.url }}
 
     steps:
       - uses: actions/create-github-app-token@v3
