@@ -860,6 +860,7 @@ describe('local GLB loading', () => {
           presentation: 'compact',
           tessellation: { mode: 'visual' },
           extras: ['geometry_uuids', 'sketches', 'regions'],
+          studio_viewport: true,
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
