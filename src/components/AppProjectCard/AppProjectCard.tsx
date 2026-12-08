@@ -251,7 +251,7 @@ function AppProjectCard({
       : ''
   const readOnlyProjectDescription =
     project.source === 'remote' && !project.readWriteAccess
-      ? 'You have view access to this project. Create an editable copy in another library.'
+      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
       : undefined
 
   const badges = (readOnlyProjectDescription ||
@@ -266,7 +266,7 @@ function AppProjectCard({
           className="pointer-events-auto rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
           data-testid="project-status-badge"
         >
-          Read-only
+          View-only
           <Tooltip contentClassName="max-w-xs">
             {readOnlyProjectDescription}
           </Tooltip>

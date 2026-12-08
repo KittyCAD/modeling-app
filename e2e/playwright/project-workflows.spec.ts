@@ -1587,7 +1587,7 @@ for (const kind of storageKinds) {
           const code = `${blankCode}// local edit without internet\n`
           if (kind === 'cloud') {
             await expect(
-              page.getByText('Offline. Cloud project is read-only.', {
+              page.getByText('Offline. Cloud project is view-only.', {
                 exact: true,
               })
             ).toBeVisible()

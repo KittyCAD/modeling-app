@@ -448,7 +448,7 @@ it('shows offline status, blocks Code edits, and autosaves the pending cloud edi
     screen.getByRole('tab', {
       name: /main.kcl/,
     })
-  ).toHaveTextContent('Read-only')
+  ).toHaveTextContent('View-only')
   expect(code.contentDOM).toHaveAttribute('contenteditable', 'false')
   act(() => {
     code.dispatch({
@@ -474,7 +474,7 @@ it('shows offline status, blocks Code edits, and autosaves the pending cloud edi
     screen.getByRole('tab', {
       name: /main.kcl/,
     })
-  ).not.toHaveTextContent('Read-only')
+  ).not.toHaveTextContent('View-only')
   expect(
     screen.queryByText('Offline', {
       exact: true,
