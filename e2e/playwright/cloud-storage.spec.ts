@@ -144,6 +144,12 @@ test(
     await setup(context, page, testInfo)
     await page.goto('/home')
     await waitForAppLoad(page)
+    await expect(
+      page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
+    ).toBeVisible()
+    await expect(page.getByTestId('project-link')).toHaveAccessibleDescription(
+      'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
+    )
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
@@ -155,7 +161,7 @@ test(
     await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
     const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
     const notice = zookeeper.getByRole('status')
-    await expect(notice.getByText('This project is read-only')).toBeVisible()
+    await expect(notice.getByText('This project is view-only')).toBeVisible()
     await expect(zookeeper.getByRole('alert')).toHaveCount(0)
     await expect(
       zookeeper.getByTestId('ml-ephant-conversation-input')

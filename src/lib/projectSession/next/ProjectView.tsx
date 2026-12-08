@@ -127,7 +127,7 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
                 {
                   id: 'read-only',
                   element: 'text',
-                  label: 'Read-only',
+                  label: 'View-only',
                 } satisfies StatusBarItemType,
               ]
             : []),

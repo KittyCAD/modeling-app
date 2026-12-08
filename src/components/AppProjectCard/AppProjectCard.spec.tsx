@@ -171,13 +171,11 @@ function renderProjectCard({
   project = cloudProject,
   projectActions = createProjectActions(),
   projectStatus,
-  showCloudSyncUi,
 }: {
   density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
-  showCloudSyncUi?: boolean
 } = {}) {
   render(
     <BrowserRouter>
@@ -188,7 +186,6 @@ function renderProjectCard({
         projectActions={projectActions}
         fileOperations={fileOperations}
         projectStatus={projectStatus}
-        showCloudSyncUi={showCloudSyncUi}
       />
     </BrowserRouter>
   )
@@ -445,7 +442,6 @@ describe('ProjectCard', () => {
         projectActions,
         fileOperations,
         projectStatuses: new Map<string, ProjectStatus>(),
-        showCloudSyncUi: true,
         onDuplicateToLibrary: vi.fn(),
       }
       const { unmount } = render(
@@ -674,42 +670,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows status badges for project cards with one source', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        id: 'local:/projects/local-title',
-        name: 'local-title',
-        title: 'Local title',
-        status: 'local',
-        remoteProjectId: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Local'
-    )
-  })
-
-  test('shows cloud-only status badges for remote project cards', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        source: 'remote',
-        status: 'cloud-only',
-        localProjectPath: undefined,
-        localProjectName: undefined,
-        defaultFile: undefined,
-        kclFileCount: undefined,
-        directoryCount: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Cloud-only'
-    )
-  })
-
   test('shows duplicate copies badge and review action', async () => {
     const deleteDuplicateRealizations = vi.fn().mockResolvedValue(undefined)
     const projectActions = createProjectActions()
@@ -779,7 +739,6 @@ describe('ProjectCard', () => {
     const projectActions = createProjectActions()
     renderProjectCard({
       projectActions,
-      showCloudSyncUi: false,
       project: {
         ...cloudProject,
         status: 'local',
@@ -855,16 +814,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows Aquarium status independently of cloud sync UI', () => {
-    renderProjectCard({
-      projectStatus: { publicationStatus: 'published' },
-      showCloudSyncUi: false,
-    })
-
-    expect(screen.getByTestId('published-badge')).toHaveTextContent('Published')
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-  })
-
   test('stacks Aquarium and conflict badges on a compact card', () => {
     renderProjectCard({
       density: 'compact',
@@ -882,24 +831,6 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('pending-review-badge')).toBeInTheDocument()
     expect(screen.getByTestId('cloud-conflict-badge')).toBeInTheDocument()
-  })
-
-  test('hides cloud sync project chips when cloud sync UI is disabled', () => {
-    renderProjectCard({
-      showCloudSyncUi: false,
-      project: {
-        ...cloudProject,
-        status: 'conflicted',
-        conflict: {
-          conflictProjectPath: '/projects/old-cloud-title conflict',
-          createdAt: new Date(now).toISOString(),
-          remoteRevision: 'revision-123',
-        },
-      },
-    })
-
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('cloud-conflict-badge')).not.toBeInTheDocument()
   })
 
   test('shows project actions in the card context menu', () => {
@@ -1125,29 +1056,6 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
       'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
-    )
-  })
-
-  test('shows cloud sync blocked badge for upload permission failures', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        syncFailure: {
-          kind: 'remote-upload-forbidden',
-          message: 'Cloud sync cannot upload local changes.',
-          at: new Date(now).toISOString(),
-        },
-      },
-    })
-
-    expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
-      'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
     )
   })
 

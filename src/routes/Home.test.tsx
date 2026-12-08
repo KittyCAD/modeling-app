@@ -95,7 +95,6 @@ function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
           stat: vi.fn(),
           readFile: vi.fn(),
         }}
-        showCloudSyncUi={true}
         onDuplicateToLibrary={vi.fn()}
       />
     </MemoryRouter>

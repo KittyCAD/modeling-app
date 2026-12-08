@@ -47,7 +47,6 @@ interface ProjectLibraryPreviewRowProps {
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   projectShellEnabled?: boolean
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
@@ -80,7 +79,6 @@ export function ProjectLibraryPreviewRow({
   projectActions,
   fileOperations,
   projectShellEnabled = false,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
@@ -170,8 +168,6 @@ export function ProjectLibraryPreviewRow({
           projectActions={projectActions}
           fileOperations={fileOperations}
           projectShellEnabled={projectShellEnabled}
-          showCloudSyncUi={showCloudSyncUi}
-          showSourceStatusBadges={false}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
@@ -195,12 +191,9 @@ interface ProjectCardListProps {
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   projectShellEnabled?: boolean
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   density?: 'default' | 'compact'
-  showDetails?: boolean
-  showSourceStatusBadges?: boolean
   className?: string
 }
 
@@ -210,12 +203,9 @@ export function ProjectCardList({
   projectActions,
   fileOperations,
   projectShellEnabled = false,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   density = 'default',
-  showDetails = true,
-  showSourceStatusBadges = true,
   className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
@@ -236,10 +226,7 @@ export function ProjectCardList({
                 : undefined
             }
             density={density}
-            showDetails={showDetails}
             projectShellEnabled={projectShellEnabled}
-            showCloudSyncUi={showCloudSyncUi}
-            showSourceStatusBadges={showSourceStatusBadges}
             onDuplicateToLibrary={onDuplicateToLibrary}
             {...projectDragProps}
           />

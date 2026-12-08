@@ -422,7 +422,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       storageFor: () => ({
         writeAvailability: signal({
           writable: false,
-          reason: 'Read-only project.',
+          reason: 'View-only project.',
         }),
       }),
     } as unknown as ProjectSessionService),
