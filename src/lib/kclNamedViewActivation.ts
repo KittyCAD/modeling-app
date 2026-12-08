@@ -4,7 +4,6 @@ import toast from 'react-hot-toast'
 
 import type { KclManager } from '@src/lang/KclManager'
 import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
-import type { ExecState } from '@src/lang/wasm'
 import {
   applyNamedViewCamera,
   onCameraMoved,
@@ -18,6 +17,8 @@ import type { StateFrom } from 'xstate'
 export type ActivationTarget =
   | { kind: 'kclDefault' } // `kclDefault` is computed, so it carries no artifact.
   | { kind: 'declared'; view: ResolvedNamedView }
+
+const activeVisibilityLoads = new WeakMap<KclManager, symbol>()
 
 export function isSketchSessionOpen(
   state: StateFrom<typeof modelingMachine> | null | undefined
@@ -81,7 +82,10 @@ export async function activateNamedView({
   target: ActivationTarget
   kclManager: KclManager
 }): Promise<void> {
-  if (!kclManager.engineCommandManager.isReady) {
+  if (
+    !kclManager.sceneInfra.localRenderer &&
+    !kclManager.engineCommandManager.isReady
+  ) {
     return
   }
 
@@ -90,22 +94,20 @@ export async function activateNamedView({
     return
   }
 
-  await applyVisibility(
-    target.kind === 'declared' ? target.view.visibility : batch?.defaultView,
-    kclManager
-  )
+  const currentTarget = await applyVisibility(target, kclManager)
+  if (!currentTarget) return
 
-  await applyAndTrackCamera(target, kclManager)
-  if (target.kind === 'declared') {
+  await applyAndTrackCamera(currentTarget, kclManager)
+  if (currentTarget.kind === 'declared') {
     installReapplyEffect(kclManager)
   }
 
   activeViewSignal.value =
-    target.kind === 'kclDefault'
+    currentTarget.kind === 'kclDefault'
       ? 'kclDefault'
       : {
-          name: target.view.info.name,
-          moduleKey: moduleKeyOf(target.view.info.modulePath),
+          name: currentTarget.view.info.name,
+          moduleKey: moduleKeyOf(currentTarget.view.info.modulePath),
         }
 }
 
@@ -144,25 +146,107 @@ export function startTrackingActiveViewCamera(kclManager: KclManager): void {
     () => {
       const hadActiveView = activeViewSignal.peek() !== null
       resetNamedViewSession()
-      if (!hadActiveView || !kclManager.engineCommandManager.isReady) return
+      if (
+        !hadActiveView ||
+        (!kclManager.sceneInfra.localRenderer &&
+          !kclManager.engineCommandManager.isReady)
+      )
+        return
 
-      applyVisibility(
-        kclManager.execState.namedViews?.batch.defaultView,
-        kclManager
-      ).catch(reportRejection)
+      applyVisibility({ kind: 'kclDefault' }, kclManager).catch(reportRejection)
     }
   )
 }
 
 async function applyVisibility(
-  visibility: ResolvedNamedView['visibility'] | undefined,
+  target: ActivationTarget,
   kclManager: KclManager
-): Promise<void> {
-  if (visibility === undefined) return
+): Promise<ActivationTarget | undefined> {
+  const visibility =
+    target.kind === 'declared'
+      ? target.view.visibility
+      : kclManager.execState.namedViews?.batch.defaultView
+  if (visibility === undefined) return target
 
-  await kclManager.engineCommandManager.setObjectsHidden(
-    new Map(Object.entries(visibility))
-  )
+  let hidden = new Map(Object.entries(visibility))
+  const renderer = kclManager.sceneInfra.localRenderer
+  const engine = kclManager.engineCommandManager
+  if (!renderer) {
+    await engine.setObjectsHidden(hidden)
+    return target
+  }
+
+  const missingViewportObjects = () => {
+    const missing = renderer.getMissingVisibleObjects(hidden)
+    const { artifactGraph } = kclManager.execState
+    // The viewport GLB omits standalone helixes and GD&T annotations.
+    for (const id of missing.keys()) {
+      const type = artifactGraph.get(id)?.type
+      if (type === 'helix' || type === 'gdtAnnotation') {
+        missing.delete(id)
+      }
+    }
+    return missing
+  }
+
+  let missing = missingViewportObjects()
+  if (missing.size === 0 && !activeVisibilityLoads.has(kclManager)) {
+    renderer.setObjectsHidden(hidden)
+    return target
+  }
+
+  const finishActivity = engine.trackExecution()
+  const load = Symbol()
+  activeVisibilityLoads.set(kclManager, load)
+  const isCurrent = () =>
+    activeVisibilityLoads.get(kclManager) === load &&
+    renderer === kclManager.sceneInfra.localRenderer
+  try {
+    const ready = await kclManager.ensureEngineModel()
+    if (!isCurrent()) return
+    if (!ready) {
+      throw new Error('Could not connect to load geometry for this view')
+    }
+
+    // Reconnecting can re-execute the model with new IDs.
+    const batch = kclManager.execState.namedViews?.batch
+    if (!batch) return
+    if (target.kind === 'declared') {
+      const { name, modulePath } = target.view.info
+      const view = batch.namedViews.find(
+        ({ info }) =>
+          info.name === name &&
+          moduleKeyOf(info.modulePath) === moduleKeyOf(modulePath)
+      )
+      if (!view) return
+      target = { kind: 'declared', view }
+    }
+    hidden = new Map(
+      Object.entries(
+        target.kind === 'declared' ? target.view.visibility : batch.defaultView
+      )
+    )
+    missing = missingViewportObjects()
+    if (missing.size > 0) {
+      const isCurrentBatch = () =>
+        isCurrent() && batch === kclManager.execState.namedViews?.batch
+      await engine.setObjectsHidden(missing)
+      if (!isCurrentBatch()) return
+      await renderer.refreshVisibleObjects()
+      if (!isCurrentBatch()) return
+      if (renderer.getMissingVisibleObjects(missing).size > 0) {
+        throw new Error('Could not load geometry for this named view')
+      }
+    }
+
+    renderer.setObjectsHidden(hidden)
+    return target
+  } finally {
+    if (activeVisibilityLoads.get(kclManager) === load) {
+      activeVisibilityLoads.delete(kclManager)
+    }
+    finishActivity()
+  }
 }
 
 /** Installs the effect that reapplies the active view after each execution. */
@@ -182,7 +266,10 @@ function installReapplyEffect(kclManager: KclManager): void {
     }
 
     lastAppliedGeneration = generation
-    reapplyActiveView(kclManager).catch(reportRejection)
+    // The activation that woke the model applies the restored visibility.
+    if (!activeVisibilityLoads.has(kclManager)) {
+      reapplyActiveView(kclManager).catch(reportRejection)
+    }
   })
 }
 
@@ -192,18 +279,17 @@ async function reapplyActiveView(kclManager: KclManager): Promise<void> {
     return
   }
 
-  const { active, batch, view } = context
+  const { active, view } = context
 
   if (view === undefined) {
     await fallBackToKclDefault({
       active,
-      visibility: batch.defaultView,
       kclManager,
     })
     return
   }
 
-  await applyVisibility(view.visibility, kclManager)
+  await applyVisibility({ kind: 'declared', view }, kclManager)
 }
 
 export async function reapplyActiveViewAfterReconnect(
@@ -215,29 +301,27 @@ export async function reapplyActiveViewAfterReconnect(
     return false
   }
 
-  const { active, batch, view } = context
+  const { active, view } = context
 
   if (view === undefined) {
     return fallBackToKclDefault({
       active,
-      visibility: batch.defaultView,
       kclManager,
       restoreCamera,
     })
   }
 
-  await applyVisibility(view.visibility, kclManager)
-  if (!restoreCamera) {
+  const target = await applyVisibility({ kind: 'declared', view }, kclManager)
+  if (!target || !restoreCamera) {
     return false
   }
-  await applyAndTrackCamera({ kind: 'declared', view }, kclManager)
+  await applyAndTrackCamera(target, kclManager)
 
   return true
 }
 
 function reapplyContext(kclManager: KclManager): {
   active: DeclaredViewIdentity
-  batch: NonNullable<ExecState['namedViews']>['batch']
   view: ResolvedNamedView | undefined
 } | null {
   const active = activeViewSignal.peek()
@@ -245,7 +329,8 @@ function reapplyContext(kclManager: KclManager): {
   if (
     active === null ||
     active === 'kclDefault' ||
-    !kclManager.engineCommandManager.isReady ||
+    (!kclManager.sceneInfra.localRenderer &&
+      !kclManager.engineCommandManager.isReady) ||
     kclManager.errors.length > 0 ||
     isSketchSessionOpen(kclManager.modelingState)
   ) {
@@ -275,21 +360,19 @@ function reapplyContext(kclManager: KclManager): {
     return null
   }
 
-  return { active, batch, view }
+  return { active, view }
 }
 
 async function fallBackToKclDefault({
   active,
-  visibility,
   kclManager,
   restoreCamera = true,
 }: {
   active: DeclaredViewIdentity
-  visibility: ResolvedNamedView['visibility']
   kclManager: KclManager
   restoreCamera?: boolean
 }): Promise<boolean> {
-  await applyVisibility(visibility, kclManager)
+  if (!(await applyVisibility({ kind: 'kclDefault' }, kclManager))) return false
   if (restoreCamera) {
     await applyAndTrackCamera({ kind: 'kclDefault' }, kclManager)
     activeViewSignal.value = 'kclDefault'

@@ -248,8 +248,7 @@ export function publishLocalSceneMeasurements(
   gltf: KITTYCAD_GLTF | undefined,
   send: SendCommand,
   isCurrent: () => boolean,
-  hiddenOverrides?: ReadonlyMap<string, boolean>,
-  liveFallback = false
+  hiddenOverrides?: ReadonlyMap<string, boolean>
 ) {
   const state = getLocalSceneMeasurementState(key)
   const solids =
@@ -299,19 +298,12 @@ export function publishLocalSceneMeasurements(
       case 'edge_get_length': {
         const length = getGeometry(command.edge_id)?.length
         return length === undefined
-          ? liveFallback
-            ? send(command)
-            : new Error('Edge geometry is unavailable.')
+          ? new Error('Edge geometry is unavailable.')
           : response(command.type, { length })
       }
       case 'entity_get_distance': {
         const first = getGeometry(command.entity_id1)?.bounds
         const second = getGeometry(command.entity_id2)?.bounds
-        if (
-          liveFallback &&
-          (!first || !second || command.distance_type?.type !== 'on_axis')
-        )
-          return send(command)
         if (!first || !second)
           return new Error('The selected geometry is unavailable.')
         if (command.distance_type?.type === 'on_axis') {
@@ -328,9 +320,6 @@ export function publishLocalSceneMeasurements(
       case 'surface_area':
       case 'center_of_mass':
       case 'mass': {
-        // Legacy GLBs do not track later Studio visibility changes.
-        if (liveFallback && !hiddenOverrides && command.entity_ids.length === 0)
-          return send(command)
         const properties = await ready
         if (!current())
           return new Error(
@@ -343,15 +332,13 @@ export function publishLocalSceneMeasurements(
         if (
           !bodies.every((body): body is BodyProperties => body !== undefined) ||
           bodies.length === 0
-        ) {
-          if (liveFallback) return send(command)
+        )
           return (
             failure ??
             new Error(
               'Physical properties are unavailable for the selected bodies.'
             )
           )
-        }
         const { volume, area, center } = mergeProperties(bodies)
         switch (command.type) {
           case 'volume':

@@ -41,7 +41,7 @@ export function createSceneElement() {
 /** Dependencies borrowed from `openKclScene`; presentation disposal does not close them. */
 interface PresentationContext {
   element: HTMLElement
-  connection: SceneConnection
+  connection: SceneConnection | undefined
   manager: ConnectionManager
   sceneInfra: SceneInfra
   selection: SceneSelectionController
@@ -110,6 +110,7 @@ function createStreamedPresentation({
   sceneInfra,
   settings,
 }: PresentationContext): PresentationAdapter | Error {
+  if (!connection) return new Error('The streamed scene has no connection')
   sceneInfra.camControls.localCameraMode = false
   const video = document.createElement('video')
   video.autoplay = true
@@ -156,7 +157,7 @@ export function createSceneViewport(
   preferences: ScenePresentationPreferences,
   isClosed: () => boolean
 ): SceneViewport | Error {
-  const { element, sceneInfra, connection } = context
+  const { element, sceneInfra, connection, manager } = context
   const camera = sceneInfra.camControls
   sceneInfra.renderer.domElement.classList.add(styles.canvas)
   element.append(
@@ -195,7 +196,9 @@ export function createSceneViewport(
     resize: async (size: { width: number; height: number }) => {
       if (isClosed() || size.width < 4 || size.height < 4) return
       resizeSceneCanvas(sceneInfra)
-      await connection.resize(getDimensions(size.width, size.height))
+      const dimensions = getDimensions(size.width, size.height)
+      if (presentation === 'local') await manager.handleResize(dimensions)
+      else await connection?.resize(dimensions)
     },
     applySettings: async () => {
       if (isClosed()) return

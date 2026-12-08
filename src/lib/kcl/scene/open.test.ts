@@ -1,5 +1,6 @@
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
+import { signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
 import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
 import { openKclScene } from '@src/lib/kcl/scene/open'
@@ -13,6 +14,8 @@ import {
   EngineConnectionEvents,
 } from '@src/lib/engineConnection/utils'
 import { Themes } from '@src/lib/theme'
+import { getLocalSceneMeasurementState } from '@src/registry/extensions/engineScene/localSceneMeasurements'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { beforeEach, expect, it, vi } from 'vitest'
 import {
@@ -27,8 +30,31 @@ const owned = vi.hoisted(() => {
   const infra: TestInfra[] = []
   const disposeInfra = vi.fn()
   class TestManager extends EventTarget {
-    connection = new EventTarget()
+    connection: EventTarget | undefined = new EventTarget()
     isReady = true
+    localSceneDisconnected = signal(false)
+    private reconnect: ((forExecution: boolean) => Promise<boolean>) | undefined
+    setLocalSceneReconnect = (
+      reconnect: (forExecution: boolean) => Promise<boolean>
+    ) => {
+      this.reconnect = reconnect
+      return () => {
+        this.reconnect = undefined
+        this.localSceneDisconnected.value = false
+      }
+    }
+    ensureEngineModel = async (forExecution = false) => {
+      const ready = await this.reconnect?.(forExecution)
+      if (ready) this.localSceneDisconnected.value = false
+      return ready === true
+    }
+    disconnectLocalSceneIfIdle = () => {
+      this.localSceneDisconnected.value = true
+      this.isReady = false
+      this.connection = undefined
+    }
+    sendSceneCommand = vi.fn(async () => null)
+    handleResize = vi.fn(async () => {})
     settings = { viewportRendering: {} }
     pendingCommands = {}
     constructor() {
@@ -58,6 +84,10 @@ const owned = vi.hoisted(() => {
       cameras.push(this.camControls)
       infra.push(this)
     }
+    localRenderer: {
+      hasCompleteSketchFrames: () => boolean
+      dispose: () => void
+    } | null = null
     animate = vi.fn()
     onCanvasResized = vi.fn()
     dispose = disposeInfra
@@ -284,7 +314,7 @@ it.each(['local', 'streamed'] as const)(
     expect(await openKclScene({ ...options, presentation })).toBe(failure)
     expect(connection.dispose).toHaveBeenCalledOnce()
     const manager = owned.managers[0]
-    manager.connection.dispatchEvent(new Event(EngineConnectionEvents.Closed))
+    manager.connection?.dispatchEvent(new Event(EngineConnectionEvents.Closed))
     expect(options.onDisconnect).not.toHaveBeenCalled()
     expect(owned.cameras).toHaveLength(0)
     preferences.dispose()
@@ -309,7 +339,7 @@ it('tracks the captured connection and removes its close listener on disposal', 
   const scene = await openKclScene({ ...options, presentation: 'local' })
   if (scene instanceof Error) return expect.fail(scene.message)
   const manager = owned.managers[0]
-  const opened = manager.connection
+  const opened = manager.connection!
   expect(scene.isConnected()).toBe(true)
   manager.connection = new EventTarget()
   expect(scene.isConnected()).toBe(false)
@@ -455,3 +485,80 @@ it.each(['local', 'streamed'] as const)(
     }
   }
 )
+
+it('replaces only the local transport and restores the model only for a mutation', async () => {
+  const { connection, options, model, preferences } = setup()
+  let token = 'initial'
+  const scene = await openKclScene({
+    ...options,
+    getToken: () => token,
+    presentation: 'local',
+  })
+  if (scene instanceof Error) throw scene
+  const local = scene.localTransport!
+  const manager = owned.managers[0]
+  const infra = owned.infra[0]
+  infra.localRenderer = {
+    hasCompleteSketchFrames: () => true,
+    dispose: vi.fn(),
+  }
+  model.state.value = { ...emptyExecState(), engineSceneGeneration: 1 }
+  const measurements = getLocalSceneMeasurementState(model.events)
+  const sendModelingCommand = vi.fn(async () => null)
+  measurements.value = { generation: 0, status: 'ready', sendModelingCommand }
+  local.disconnectIfReady()
+  expect(local.disconnected.peek()).toBe(false)
+  measurements.value = { generation: 1, status: 'ready', sendModelingCommand }
+  const firstSocket = manager.connection!
+  local.disconnectIfReady()
+  expect(local.disconnected.peek()).toBe(true)
+  expect(scene.isConnected()).toBe(false)
+  expect(connection.dispose).toHaveBeenCalledOnce()
+  firstSocket.dispatchEvent(new Event(EngineConnectionEvents.Closed))
+  expect(options.onDisconnect).not.toHaveBeenCalled()
+
+  const query: EngineCommand = {
+    type: 'modeling_cmd_req',
+    cmd_id: 'local-pick',
+    cmd: { type: 'select_get' },
+  }
+  await scene.commands.sendSceneCommand(query)
+  expect(manager.sendSceneCommand).toHaveBeenCalledWith(query)
+  expect(connection.send).not.toHaveBeenCalled()
+  await scene.resize({ width: 640, height: 480 })
+  expect(manager.handleResize).toHaveBeenCalledWith({ width: 640, height: 480 })
+
+  const replacement = { ...connection, id: 'replacement', dispose: vi.fn() }
+  vi.mocked(connectScene).mockImplementation(async () => {
+    manager.connection = new EventTarget()
+    manager.isReady = true
+    return replacement
+  })
+  token = 'refreshed'
+  expect(await local.wake()).toBe(true)
+  expect(connectScene).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      token: 'refreshed',
+      size: { width: 640, height: 480 },
+    })
+  )
+  expect(local.disconnected.peek()).toBe(false)
+  expect(scene.isConnected()).toBe(true)
+  expect(model.restoreEngineModel).not.toHaveBeenCalled()
+  expect(owned.disposeInfra).not.toHaveBeenCalled()
+  expect(createKclRuntime).toHaveBeenCalledOnce()
+
+  local.disconnectIfReady()
+  const restored = vi.fn(async () => {})
+  const stopRestoring = local.onModelRestored(restored)
+  try {
+    expect(await manager.ensureEngineModel()).toBe(true)
+    expect(model.restoreEngineModel).toHaveBeenCalledOnce()
+    expect(restored).toHaveBeenCalledOnce()
+    expect(model.restoreEngineModel).toHaveBeenCalledBefore(restored)
+  } finally {
+    stopRestoring()
+    await scene.dispose()
+    preferences.dispose()
+  }
+})

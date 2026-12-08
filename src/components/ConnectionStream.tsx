@@ -2,6 +2,7 @@ import { activateSceneEntityAtPoint } from '@src/lib/kcl/scene/activateEntity'
 import { useAppState } from '@src/AppState'
 import { ClientSideScene } from '@src/clientSideScene/ClientSideSceneComp'
 import { LocalWebGPUScene } from '@src/clientSideScene/localRenderer/LocalWebGPUScene'
+import { getLocalSceneMeasurementState } from '@src/registry/extensions/engineScene/localSceneMeasurements'
 import Loading from '@src/components/Loading'
 import { streamVideoObjectFit } from '@src/lib/kcl/scene/viewport'
 import { ViewControlContextMenu } from '@src/components/ViewControlMenu'
@@ -38,6 +39,7 @@ import type { MouseEventHandler } from 'react'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 const TIME_TO_CONNECT = 30_000
+const LOCAL_SCENE_IDLE_CHECK_MS = 300
 const stringHash = (value: string) => {
   let hash = 0
   for (let i = 0; i < value.length; i++) {
@@ -138,8 +140,9 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
 
   const handleMouseUp: MouseEventHandler<HTMLDivElement> = useCallback(
     (e) => {
-      if (!isNetworkOkay) return
-      if (!videoRef.current) return
+      if (!isLocalRendering && !isNetworkOkay) return
+      const pickSurface = isLocalRendering ? e.currentTarget : videoRef.current
+      if (!pickSurface) return
       // If we're in sketch mode, don't send a engine-side select event
       if (modelingMachineState.matches('Sketch')) return
 
@@ -147,16 +150,17 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       if (sceneInfra.camControls.wasDragging === true) return
 
       if (btnName(e.nativeEvent).left) {
-        sendQueryEntityTypeWithPoint(e, videoRef.current, {
+        sendQueryEntityTypeWithPoint(e, pickSurface, {
           engineCommandManager,
         }).catch(reportRejection)
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      engineCommandManager,
+      isLocalRendering,
       isNetworkOkay,
-      modelingMachineState.value,
-      sceneInfra.camControls.wasDragging,
+      modelingMachineState,
+      sceneInfra.camControls,
     ]
   )
 
@@ -167,9 +171,12 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const enterSketchModeIfSelectingSketch: MouseEventHandler<HTMLDivElement> =
     useCallback(
       (e) => {
+        const pickSurface = isLocalRendering
+          ? e.currentTarget
+          : videoRef.current
         if (
-          !isNetworkOkay ||
-          !videoRef.current ||
+          (!isLocalRendering && !isNetworkOkay) ||
+          !pickSurface ||
           modelingMachineState.matches('Sketch') ||
           sceneInfra.camControls.wasDragging === true ||
           !btnName(e.nativeEvent).left
@@ -177,7 +184,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
           return
         }
         const send = sceneInfra.modelingSend
-        activateSceneEntityAtPoint(e, videoRef.current, {
+        activateSceneEntityAtPoint(e, pickSurface, {
           kclManager,
           engineCommandManager,
           commandBarActor: commands.actor,
@@ -188,43 +195,96 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
             (kclManager.modelingState?.matches('idle') ?? false),
         }).catch(reportRejection)
       },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
       [
         commands.actor,
         engineCommandManager,
+        isLocalRendering,
         isNetworkOkay,
-        modelingMachineState.value,
-        sceneInfra.camControls.wasDragging,
-        kclManager.artifactGraph,
+        modelingMachineState,
+        sceneInfra,
+        kclManager,
+        wasmInstance,
       ]
     )
 
-  const connectToEngine = () => {
+  const connectToEngine = useCallback(async () => {
     setShowManualConnect(false)
-    tryConnecting({
-      authToken: props.authToken || '',
-      videoWrapperRef,
-      setAppState,
-      videoRef,
-      setIsSceneReady,
-      isConnecting,
-      numberOfConnectionAttempts,
-      timeToConnect: TIME_TO_CONNECT,
-      setShowManualConnect,
-      sceneInfra,
-      settingsActor: settings.actor,
-    }).catch((e) => {
-      console.warn(e)
-      setShowManualConnect(true)
-    })
-  }
+    try {
+      const result = await tryConnecting({
+        authToken: props.authToken || '',
+        videoWrapperRef,
+        setAppState,
+        videoRef,
+        setIsSceneReady,
+        isConnecting,
+        numberOfConnectionAttempts,
+        timeToConnect: TIME_TO_CONNECT,
+        setShowManualConnect,
+        sceneInfra,
+        settingsActor: settings.actor,
+      })
+      return result === 'connected'
+    } catch (error) {
+      console.warn(error)
+      // Keep the loaded viewport usable if an on-demand connection fails.
+      if (engineCommandManager.localSceneDisconnected.peek()) {
+        setShowManualConnect(false)
+      } else {
+        setShowManualConnect(true)
+      }
+      return false
+    }
+  }, [
+    engineCommandManager,
+    isConnecting,
+    numberOfConnectionAttempts,
+    props.authToken,
+    sceneInfra,
+    setAppState,
+    settings.actor,
+    tryConnecting,
+  ])
+
+  const reconnectLocalScene = useRef(connectToEngine)
+  reconnectLocalScene.current = connectToEngine
+  useEffect(() => {
+    if (!isLocalRendering) return
+    return engineCommandManager.setLocalSceneReconnect(() =>
+      reconnectLocalScene.current()
+    )
+  }, [engineCommandManager, isLocalRendering])
+
+  useEffect(() => {
+    if (!isLocalRendering || !isSceneReady) return
+    const measurements = getLocalSceneMeasurementState(kclManager)
+    const timer = window.setInterval(() => {
+      if (
+        isConnecting.current ||
+        kclManager.isExecuting ||
+        !kclManager.modelingState?.matches('idle') ||
+        !sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
+        measurements.peek()?.status !== 'ready'
+      )
+        return
+
+      engineCommandManager.disconnectLocalSceneIfIdle()
+    }, LOCAL_SCENE_IDLE_CHECK_MS)
+    return () => window.clearInterval(timer)
+  }, [
+    engineCommandManager,
+    isConnecting,
+    isLocalRendering,
+    isSceneReady,
+    kclManager,
+    sceneInfra,
+  ])
 
   // TODO: Handle PingPong checks
 
   const onPageMountedParams = useMemo(
     () => ({
       callback: () => {
-        connectToEngine()
+        void connectToEngine()
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,7 +335,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     // It needs to have been in an idle state first!
     if (!isIdle.current) return
     isIdle.current = false
-    connectToEngine()
+    void connectToEngine()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnecting, numberOfConnectionAttempts, props.authToken, settings])
 
@@ -294,6 +354,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const onWebSocketCloseParams = useMemo(
     () => ({
       callback: (code: string | undefined, reconnectRequested: boolean) => {
+        if (engineCommandManager.localSceneDisconnected.peek()) return
         if (!reconnectRequested) {
           reportEngineDisconnect(
             EngineConnectionManagerEvents.WebsocketClosed,
@@ -302,9 +363,10 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
             }
           )
         }
-        connectToEngine()
+        void connectToEngine()
       },
       infiniteDetectionLoopCallback: (code: string | undefined) => {
+        if (engineCommandManager.localSceneDisconnected.peek()) return
         // Also exhaust any retry already running when the close budget is spent.
         numberOfConnectionAttempts.current = NUMBER_OF_ENGINE_RETRIES
         reportEngineDisconnect(EngineConnectionManagerEvents.WebsocketClosed, {
@@ -313,6 +375,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         setShowManualConnect(true)
       },
       terminalErrorCallback: () => {
+        if (engineCommandManager.localSceneDisconnected.peek()) return
         setShowManualConnect(true)
       },
       engineCommandManager,
@@ -334,7 +397,8 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     () => ({
       engineCommandManager,
       callback: () => {
-        connectToEngine()
+        if (!engineCommandManager.localSceneDisconnected.peek())
+          void connectToEngine()
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -346,7 +410,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     () => ({
       callback: (eventType: EngineDisconnectEvent) => {
         reportEngineDisconnect(eventType)
-        connectToEngine()
+        void connectToEngine()
       },
       engineCommandManager,
     }),
@@ -364,6 +428,11 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const onWindowOnlineOfflineParams = useMemo(
     () => ({
       close: () => {
+        if (
+          engineCommandManager.localSceneDisconnected.peek() &&
+          !engineCommandManager.started
+        )
+          return
         setShowManualConnect(true)
         EngineDebugger.addLog({
           label: 'ConnectionStream.tsx',
@@ -376,7 +445,11 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       },
       connect: () => {
         if (engineCommandManager.lastConnectionError?.terminal) return
-        connectToEngine()
+        if (engineCommandManager.localSceneDisconnected.peek()) {
+          kclManager.resumePendingOnlineExecution()
+          return
+        }
+        void connectToEngine()
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -500,7 +573,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
           callback={() => {
             abnormalCloseRetries.current = 0
             numberOfConnectionAttempts.current = 0
-            connectToEngine()
+            void connectToEngine()
           }}
         >
           Connecting and setting up scene...

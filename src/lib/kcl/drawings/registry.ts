@@ -6,7 +6,10 @@ import { defineEditorView } from '@src/lib/editors/views'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
-import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
+import {
+  acquireKclExecutionPolicy,
+  requestKclRender,
+} from '@src/lib/kcl/modeling/executionPolicy'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import {
   createKclViewExecution,
@@ -89,7 +92,9 @@ export function defineDrawingsView({
         () => revision.value
       )
     )
-    onDispose(attachRender(editor, () => executor.run(capability)))
+    onDispose(
+      attachRender(editor, () => requestKclRender(executor, capability))
+    )
     return { execution: viewExecution.state, session }
   })({
     id: 'drawings.sheet',

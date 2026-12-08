@@ -1754,6 +1754,55 @@ describe('ConnectionManager', () => {
     }
   )
 
+  it('disconnects a ready local scene only after active work drains', async () => {
+    const manager = createConnectionManager()
+    addConnectedState(manager)
+    const offline = vi.fn()
+    const reconnect = vi.fn(async () => true)
+    manager.addEventListener(EngineConnectionManagerEvents.Offline, offline)
+    manager.setLocalSceneReconnect(reconnect)
+
+    manager.disconnectLocalSceneIfIdle()
+    expect(manager.connection).toBeDefined()
+    Object.defineProperty(manager.connection, 'geometryOnly', { value: true })
+    const finish = manager.trackExecution()
+    manager.disconnectLocalSceneIfIdle()
+    expect(manager.connection).toBeDefined()
+
+    finish()
+    manager.disconnectLocalSceneIfIdle()
+    expect(manager.connection).toBeUndefined()
+    expect(manager.geometryOnly).toBe(true)
+    expect(manager.localSceneDisconnected.peek()).toBe(true)
+    expect(offline).not.toHaveBeenCalled()
+    expect(reportClientError).not.toHaveBeenCalled()
+    expect(reconnect).not.toHaveBeenCalled()
+
+    const wake = manager.ensureEngineModel()
+    expect(manager.ensureEngineModel()).toBe(wake)
+    await expect(wake).resolves.toBe(true)
+    expect(reconnect).toHaveBeenCalledOnce()
+    expect(manager.localSceneDisconnected.peek()).toBe(false)
+  })
+
+  it('does not hand a sketch operation an empty session reserved for execution', async () => {
+    const manager = createConnectionManager()
+    addConnectedState(manager)
+    Object.defineProperty(manager.connection, 'geometryOnly', { value: true })
+    const connected = Promise.withResolvers<boolean>()
+    const reconnect = vi.fn(() => connected.promise)
+    manager.setLocalSceneReconnect(reconnect)
+    manager.disconnectLocalSceneIfIdle()
+
+    const wake = manager.ensureEngineModel(true)
+    expect(manager.ensureEngineModel(true)).toBe(wake)
+    await expect(manager.ensureEngineModel()).resolves.toBe(false)
+    expect(reconnect).toHaveBeenCalledOnce()
+    expect(reconnect).toHaveBeenCalledWith(true)
+    connected.resolve(true)
+    await expect(wake).resolves.toBe(true)
+  })
+
   it('reports a locally initiated shutdown before clearing connection state', () => {
     const manager = createConnectionManager()
     addConnectedState(manager)

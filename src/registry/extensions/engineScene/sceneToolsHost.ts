@@ -13,7 +13,6 @@ export interface SceneToolsHost {
   unit: UnitLength
   executionKey: string
   localMeasurements?: boolean
-  liveExactMeasurement?: boolean
   visibilityRevision?: number
   sendModelingCommand: (command: ModelingCmd) => Promise<unknown>
   container: HTMLElement | null

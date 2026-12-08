@@ -11,10 +11,7 @@ import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisServ
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 const emptyGraph: ArtifactGraph = new Map()
-const emptySelections: Selections = {
-  graphSelections: [],
-  otherSelections: [],
-}
+const emptySelections: Selections = { graphSelections: [], otherSelections: [] }
 
 /** Adapt the legacy modeling machine once; tool views consume only the explicit host. */
 export function useLegacySceneToolsHost(): SceneToolsHost {
@@ -46,7 +43,6 @@ export function useLegacySceneToolsHost(): SceneToolsHost {
       DEFAULT_DEFAULT_LENGTH_UNIT,
     executionKey: String(generation ?? 'legacy'),
     localMeasurements: !!local,
-    liveExactMeasurement: true,
     visibilityRevision: local?.visibilityRevision,
     sendModelingCommand: local?.sendModelingCommand ?? sendModelingCommand,
     // Resolve when a panel opens; the stream can mount or be replaced after the adapter renders.

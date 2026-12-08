@@ -706,3 +706,68 @@ it('resumes an idle streamed scene when execution is requested without viewport 
     session.dispose()
   }
 })
+
+it('keeps the local scene attached while offline and wakes only for the next execution', async () => {
+  vi.useFakeTimers()
+  const disconnected = signal(false)
+  const localTransport = {
+    disconnected,
+    onModelRestored: () => () => {},
+    disconnectIfReady: vi.fn(() => {
+      disconnected.value = true
+    }),
+    wake: vi.fn(async () => {
+      disconnected.value = false
+      return true
+    }),
+  }
+  const resource = scene('local', {
+    localTransport,
+    isConnected: () => !disconnected.peek(),
+  })
+  const open = vi.fn<OpenKclScene>().mockResolvedValue(resource)
+  const replay = vi.fn()
+  const busy = signal(true)
+  const session = createKclSession(open, replay, () => busy.peek())
+  const viewport = container()
+  session.attach(viewport)
+  try {
+    await session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(localTransport.disconnectIfReady).not.toHaveBeenCalled()
+    busy.value = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(disconnected.peek()).toBe(true)
+    window.dispatchEvent(new Event('offline'))
+    viewport.dispatchEvent(new Event('pointerdown'))
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('focus'))
+    resize()
+    expect(localTransport.wake).not.toHaveBeenCalled()
+    expect(session.state.peek().type).toBe('ready')
+    expect(session.resource.peek()).toBe(resource)
+    expect(session.element.contains(resource.element)).toBe(true)
+
+    localTransport.wake.mockResolvedValueOnce(false)
+    expect(await session.execute(snapshot, runSignal())).toBeInstanceOf(Error)
+    expect(session.resource.peek()).toBe(resource)
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+
+    const changed = { ...snapshot, src: 'changed.kcl' }
+    expect(await session.execute(changed, runSignal())).not.toBeInstanceOf(
+      Error
+    )
+    expect(localTransport.wake).toHaveBeenCalledTimes(2)
+    expect(resource.runtime.execute).toHaveBeenLastCalledWith(
+      changed,
+      undefined
+    )
+    expect(open).toHaveBeenCalledOnce()
+    expect(replay).not.toHaveBeenCalled()
+    expect(resource.dispose).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(disconnected.peek()).toBe(true)
+  } finally {
+    session.dispose()
+  }
+})

@@ -7,7 +7,11 @@ import { createEditorDocument } from '@src/lib/editors/document'
 import { createExecutor } from '@src/lib/executors/executor'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createKclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
-import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
+import {
+  acquireKclExecutionPolicy,
+  requestKclRender,
+} from '@src/lib/kcl/modeling/executionPolicy'
+import { SceneExecutionDeferredOffline } from '@src/lib/kcl/scene/recovery'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { emptyExecState } from '@src/lang/wasm'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
@@ -209,6 +213,60 @@ it('lets native work finish against captured input when the source changes with 
       running: false,
     })
   )
+})
+
+it('resumes an explicit render when it finishes deferring after the online event', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get')
+  onTestFinished(() => onLine.mockRestore())
+  onLine.mockReturnValue(false)
+  const model = createModelingViews()
+  await vi.waitFor(() =>
+    expect(model.firstView.state.peek().result).toBeDefined()
+  )
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<KclSession['execute']>>>()
+  model.firstView.session.execute.mockReturnValueOnce(pending.promise)
+  model.edit('request while offline')
+  await requestKclRender(model.executor, model.capability)
+  expect(model.firstView.state.peek().running).toBe(true)
+  model.edit('latest source before reconnect')
+  onLine.mockReturnValue(true)
+  window.dispatchEvent(new Event('online'))
+  pending.resolve(new SceneExecutionDeferredOffline())
+  await vi.waitFor(() =>
+    expect(model.firstView.state.peek()).toMatchObject({
+      running: false,
+      stale: false,
+    })
+  )
+  expect(
+    readFile(model.firstView.session.latestRequest().sources, '/main.kcl')
+  ).toBe('latest source before reconnect')
+  expect(model.firstView.session.execute).toHaveBeenCalledTimes(3)
+})
+
+it('respects turning off automatic render while an editor update is deferred', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get')
+  onTestFinished(() => onLine.mockRestore())
+  onLine.mockReturnValue(false)
+  const model = createModelingViews(true)
+  await vi.waitFor(() =>
+    expect(model.firstView.state.peek().result).toBeDefined()
+  )
+  const error = new SceneExecutionDeferredOffline()
+  model.firstView.session.execute.mockResolvedValueOnce(error)
+  model.edit('auto render defers')
+  await vi.waitFor(() => expect(model.firstView.state.peek().error).toBe(error))
+  model.enabled.value = false
+  onLine.mockReturnValue(true)
+  window.dispatchEvent(new Event('online'))
+  expect(model.firstView.state.peek()).toMatchObject({
+    running: false,
+    stale: true,
+  })
+  expect(model.capture).toHaveBeenCalledTimes(2)
+  await requestKclRender(model.executor, model.capability)
+  await vi.waitFor(() => expect(model.firstView.state.peek().stale).toBe(false))
 })
 
 it('retains older geometry as stale when an explicit replacement fails', async () => {

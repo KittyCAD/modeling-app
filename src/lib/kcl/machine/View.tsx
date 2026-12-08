@@ -42,6 +42,9 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const sceneReady =
+    owner.scene.isConnected() ||
+    owner.scene.localTransport?.disconnected.value === true
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -77,8 +80,8 @@ export function MachineModelingView({
           immediateState={{
             type: EngineConnectionStateType.ConnectionEstablished,
           }}
-          isStreamReady={owner.scene.isConnected()}
-          isStreamAcceptingInput={owner.scene.isConnected()}
+          isStreamReady={sceneReady}
+          isStreamAcceptingInput={sceneReady}
           host={{
             toolbarConfig: owner.toolbarConfig,
             registeredCommands: owner.commandDefinitions.value,

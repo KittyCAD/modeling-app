@@ -49,6 +49,7 @@ import type { SnapshotFrom } from 'xstate'
 
 export type ModelingMachineToolbarProps = {
   isExecuting: boolean
+  localSceneDisconnected?: boolean
   disableModelingForUnrenderedChanges: boolean
 } & Omit<ReturnType<typeof useModelingContext>, 'theProject'> &
   Pick<
@@ -117,15 +118,17 @@ export function ModelingMachineToolbar(
     wasmInstance,
   ])
 
+  const hasLiveScene =
+    (props.overallState === NetworkHealthState.Ok ||
+      props.overallState === NetworkHealthState.Weak) &&
+    props.immediateState.type ===
+      EngineConnectionStateType.ConnectionEstablished &&
+    props.isStreamReady &&
+    props.isStreamAcceptingInput
   const disableAllButtons =
-    (props.overallState !== NetworkHealthState.Ok &&
-      props.overallState !== NetworkHealthState.Weak) ||
     props.isExecuting ||
     props.disableModelingForUnrenderedChanges ||
-    props.immediateState.type !==
-      EngineConnectionStateType.ConnectionEstablished ||
-    !props.isStreamReady ||
-    !props.isStreamAcceptingInput
+    (!props.localSceneDisconnected && !hasLiveScene)
 
   // Load bearing logic for determining the items in the toolbar
   // Based on the state of the modeling machine determine what toolbar should be rendered

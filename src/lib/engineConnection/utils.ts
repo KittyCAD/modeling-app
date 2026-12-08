@@ -494,6 +494,7 @@ export type ModelingShutdownRoute =
   | 'window-offline'
   | 'connection-attempt-failed'
   | 'idle-timeout'
+  | 'local-scene-idle'
   | 'service-disposed'
   | 'backend-shutdown'
   | 'user-requested'

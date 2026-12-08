@@ -258,6 +258,7 @@ describe('reconnect camera restoration', () => {
       }))
     ),
     { source: 'reconnect', retired: 'none', geometryOnly: true },
+    { source: 'idle', retired: 'none', geometryOnly: true },
   ])(
     'handles the $source camera on reconnect (retired at $retired, geometry only $geometryOnly)',
     async ({ source, retired, geometryOnly }) => {
@@ -326,7 +327,9 @@ describe('reconnect camera restoration', () => {
         rustContext: {} as RustContext,
         geometryOnly,
       })
-      expect(stopTrackingActiveViewCamera).toHaveBeenCalledOnce()
+      expect(stopTrackingActiveViewCamera).toHaveBeenCalledTimes(
+        geometryOnly ? 0 : 1
+      )
       if (geometryOnly) {
         expect(events).toEqual(['execute'])
         expect(camControls.reconnectCameraState).toBeUndefined()

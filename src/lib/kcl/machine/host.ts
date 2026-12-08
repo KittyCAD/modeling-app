@@ -140,7 +140,13 @@ export async function openMachineModelingOwner(
         userFeatures: deps.userFeatures,
       },
       0,
-      { document, sceneInfra: scene.sceneInfra, publishState: lease.publish }
+      {
+        document,
+        sceneInfra: scene.sceneInfra,
+        publishState: lease.publish,
+        requestRender: context.render,
+        hasPendingOnlineExecution: context.hasPendingOnlineExecution,
+      }
     )
     rollback.push(() => {
       model.close()
@@ -198,6 +204,30 @@ export async function openMachineModelingOwner(
     })
     rollback.push(() => commandSubscription.unsubscribe())
     let closed = false
+    const stopModelRestore = scene.localTransport?.onModelRestored(async () => {
+      const restored = scene.runtime.sources.peek()
+      const contents = restored?.files.get(restored.src)
+      const ast = scene.runtime.ast.peek()
+      if (
+        closed ||
+        context.editor.signal.aborted ||
+        context.scene.peek() !== scene ||
+        !ast ||
+        !contents ||
+        context.editor.state.doc.toString() !==
+          new TextDecoder().decode(contents)
+      )
+        return Promise.reject(
+          new Error('The document changed while reconnecting.')
+        )
+      const state = scene.runtime.state.peek()
+      model.adoptExecution(context.editor.contents.peek(), ast, state)
+      await rust.adoptExecutedProject(
+        state.defaultPlanes,
+        state.engineSceneGeneration
+      )
+    })
+    if (stopModelRestore) rollback.push(stopModelRestore)
     const picking = bindMachinePicking({
       scene,
       model,
@@ -286,7 +316,8 @@ export async function openMachineModelingOwner(
             context.editor.readOnly.value ||
             context.sourceRunning.value ||
             model.isExecutingSignal.value ||
-            !scene.isConnected(),
+            (!scene.isConnected() &&
+              scene.localTransport?.disconnected.value !== true),
           showExperimentalCommands: deps.userFeatures.has(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false
@@ -378,6 +409,7 @@ export async function openMachineModelingOwner(
     const dispose = async () => {
       if (closed) return
       closed = true
+      stopModelRestore?.()
       picking.stopInput()
       stopInteraction()
       context.interactions.observe(undefined)

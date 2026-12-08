@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import type {
   ModelingCmdReq,
   PostEffectType,
@@ -201,9 +202,70 @@ export class ConnectionManager extends EventTarget {
     return this.connection?.apiCallId
   }
 
+  readonly localSceneDisconnected = signal(false)
+  private reconnectLocalScene:
+    | ((forExecution: boolean) => Promise<boolean>)
+    | undefined
+  private localSceneWake:
+    | { ready: Promise<boolean>; forExecution: boolean }
+    | undefined
+
+  setLocalSceneReconnect(
+    reconnect: (forExecution: boolean) => Promise<boolean>
+  ) {
+    this.reconnectLocalScene = reconnect
+    return () => {
+      if (this.reconnectLocalScene !== reconnect) return
+      this.reconnectLocalScene = undefined
+      this.localSceneDisconnected.value = false
+    }
+  }
+
+  ensureEngineModel(forExecution = false): Promise<boolean> {
+    if (this.localSceneWake) {
+      // A fresh execution owns an empty session until its program runs.
+      if (!forExecution && this.localSceneWake.forExecution)
+        return Promise.resolve(false)
+      return this.localSceneWake.ready
+    }
+    if (!this.localSceneDisconnected.peek())
+      return Promise.resolve(this.isReady)
+    const reconnect = this.reconnectLocalScene
+    if (!reconnect || !navigator.onLine) return Promise.resolve(false)
+    const ready = reconnect(forExecution)
+      .then((connected) => {
+        if (connected && this.reconnectLocalScene === reconnect) {
+          this.localSceneDisconnected.value = false
+        }
+        return connected
+      })
+      .finally(() => {
+        this.localSceneWake = undefined
+      })
+    this.localSceneWake = { ready, forExecution }
+    return ready
+  }
+
+  disconnectLocalSceneIfIdle() {
+    if (
+      !this.reconnectLocalScene ||
+      !this.connection?.geometryOnly ||
+      !this.isReady ||
+      this.reconnectingConnection ||
+      this.activeExecutions.size > 0 ||
+      this.activeRecoveries.size > 0 ||
+      Object.keys(this.pendingCommands).length > 0 ||
+      this.localSceneWake
+    )
+      return
+
+    this.localSceneDisconnected.value = true
+    this.tearDown({ route: 'local-scene-idle', initiatedBy: 'client' })
+  }
+
   /** Rendering mode of the active session; reevaluated after every reconnect. */
   get geometryOnly(): boolean {
-    return this.connection?.geometryOnly ?? false
+    return this.connection?.geometryOnly ?? this.localSceneDisconnected.peek()
   }
 
   /** True when a scene command sent now reaches the engine. */
@@ -1594,6 +1656,7 @@ export class ConnectionManager extends EventTarget {
     if (this.shutdownReported) return false
 
     this.shutdownReported = true
+    if (options.route === 'local-scene-idle') return true
     const connection = this.connection
 
     void reportClientError({
@@ -1728,9 +1791,11 @@ export class ConnectionManager extends EventTarget {
 
     // It is possible all connections never even started, but we still want
     // to signal to the whole application we are "offline".
-    this.dispatchEvent(
-      new CustomEvent(EngineConnectionManagerEvents.Offline, {})
-    )
+    if (options.route !== 'local-scene-idle') {
+      this.dispatchEvent(
+        new CustomEvent(EngineConnectionManagerEvents.Offline, {})
+      )
+    }
 
     // Allow for restart!
     this.started = false

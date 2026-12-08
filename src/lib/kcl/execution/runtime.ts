@@ -45,7 +45,7 @@ const fromPromise = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (cause) => cause })
 
 /**
- * `openKclScene` creates one WASM `Context` per connection. Its filesystem reads
+ * `openKclScene` creates one WASM `Context` for its scene. Its filesystem reads
  * the current execution's captured bytes. The Promise queue orders all native
  * execution/exports, and `dispose` waits for that queue before calling `free`.
  */
@@ -58,6 +58,8 @@ export async function createKclRuntime(
   let files: ReadonlyMap<string, Uint8Array> = new Map()
   let entrypoint: string | undefined
   let executedConfiguration: string | undefined
+  let retainedSource: KclSourceSnapshot | undefined
+  let executedEngineSessionId: string | undefined
   let disposed = false
   let disposing: Promise<void> | undefined
   let nativeFreed = false
@@ -127,6 +129,7 @@ export async function createKclRuntime(
     configuration: string
   ) =>
     Effect.gen(function* () {
+      const engineSessionId = engine.engineSessionId
       sources.value = undefined
       const path = fsZds.join(snapshot.src)
       entrypoint = path
@@ -167,18 +170,20 @@ export async function createKclRuntime(
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
+      executedEngineSessionId = engineSessionId
       batch(() => {
         state.value = result
         program.value = ast.program
         fileSettings.value = isErr(annotation) ? {} : annotation
         failed.value = false
       })
-      sources.value = {
+      retainedSource = {
         src: snapshot.src,
         files: new Map(
           [...files].map(([path, bytes]) => [path, bytes.slice()])
         ),
       }
+      sources.value = retainedSource
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve
@@ -199,11 +204,7 @@ export async function createKclRuntime(
         })
       )
     )
-  const execute = (
-    snapshot: KclSourceSnapshot,
-    configuration: object = getSettings()
-  ) => {
-    const capturedSettings = JSON.stringify(configuration)
+  const execute = (snapshot: KclSourceSnapshot, configuration: string) => {
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -222,7 +223,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, configuration),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -295,7 +296,8 @@ export async function createKclRuntime(
             const annotation = getSettingsAnnotation(parsed.program, wasm)
             if (!isErr(annotation)) fileSettings.value = annotation
           }
-          sources.value = { src: entrypoint, files: new Map(files) }
+          retainedSource = { src: entrypoint, files: new Map(files) }
+          sources.value = retainedSource
         },
         publish: (output: ExecState) => {
           if (current()) state.value = output
@@ -304,6 +306,8 @@ export async function createKclRuntime(
           if (!current()) return
           executionRevision.value++
           failed.value = !detail.successful
+          if (detail.successful)
+            executedEngineSessionId = engine.engineSessionId
           events.dispatchEvent(
             new CustomEvent(SceneExecutionEvents.ExecutionDone, { detail })
           )
@@ -330,12 +334,21 @@ export async function createKclRuntime(
         return Promise.reject(new Error('The KCL scene closed'))
       if (sketch) {
         if (
+          executedEngineSessionId === engine.engineSessionId &&
           matchesSketch(snapshot, configuration) &&
           fsZds.join(snapshot.src) === entrypoint
         )
           return state.peek()
         await sketch.invalidate()
       }
+      return execute(snapshot, JSON.stringify(configuration))
+    },
+    /** Restore the native model for its current editor owner without replacing that owner. */
+    restoreEngineModel: () => {
+      const snapshot = retainedSource
+      const configuration = executedConfiguration
+      if (!snapshot || !configuration || disposed || disposing)
+        return Promise.reject(new Error('There is no loaded model to restore.'))
       return execute(snapshot, configuration)
     },
     exportModel: (
@@ -349,6 +362,7 @@ export async function createKclRuntime(
           await sketch?.invalidate()
         } finally {
           disposed = true
+          retainedSource = undefined
           sources.value = undefined
           clearInterval(elapsedTimer)
           await queue

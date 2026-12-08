@@ -28,7 +28,10 @@ export interface NetworkStatus {
   immediateState: EngineConnectionState
   hasIssues: boolean | undefined
   overallState: NetworkHealthState
-  internetConnected: boolean
+  engineOnline: boolean
+  browserOnline: boolean
+  engineIdle: boolean
+  webrtcEnabled: boolean
   steps: typeof initialConnectingTypeGroupState
   issues: Record<ConnectingTypeGroup, boolean | undefined>
   error: IErrorType | undefined
@@ -45,7 +48,11 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   const [steps, setSteps] = useState(
     structuredClone(initialConnectingTypeGroupState)
   )
-  const [internetConnected, setInternetConnected] = useState<boolean>(true)
+  const [engineOnline, setEngineOnline] = useState<boolean>(true)
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine)
+  const [engineIdle, setEngineIdle] = useState(
+    () => engineCommandManager?.localSceneDisconnected.peek() ?? false
+  )
   const [webrtcEnabled, setWebrtcEnabled] = useState(true)
   const [overallState, setOverallState] = useState<NetworkHealthState>(
     NetworkHealthState.Disconnected
@@ -82,7 +89,7 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
 
     let nextOverallState = overallState
 
-    if (!internetConnected) {
+    if (!engineOnline) {
       nextOverallState = NetworkHealthState.Disconnected
     } else if (hasIssues || hasIssues === undefined) {
       nextOverallState = NetworkHealthState.Issue
@@ -97,12 +104,24 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
     if (nextOverallState === overallState) return
 
     setOverallState(nextOverallState)
-  }, [hasIssues, internetConnected, pingEMA, overallState])
+  }, [hasIssues, engineOnline, pingEMA, overallState])
+
+  useEffect(() => {
+    const updateBrowserOnline = () => setBrowserOnline(navigator.onLine)
+    window.addEventListener('online', updateBrowserOnline)
+    window.addEventListener('offline', updateBrowserOnline)
+    updateBrowserOnline()
+    return () => {
+      window.removeEventListener('online', updateBrowserOnline)
+      window.removeEventListener('offline', updateBrowserOnline)
+    }
+  }, [])
 
   useEffect(() => {
     const offlineCallback = () => {
-      setInternetConnected(false)
+      setEngineOnline(false)
       setSteps(structuredClone(initialConnectingTypeGroupState))
+      setPingEMA(undefined)
     }
     engineCommandManager?.addEventListener(
       EngineConnectionManagerEvents.Offline,
@@ -152,6 +171,7 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
   }, [issues])
 
   useEffect(() => {
+    let observedConnection: Connection | undefined
     const onPingPongChange = ({ detail: pingMs }: CustomEvent<number>) => {
       if (!pingMs) return
       setPingEMA(
@@ -173,7 +193,7 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
         if (
           engineConnectionState.type === EngineConnectionStateType.Connecting
         ) {
-          setInternetConnected(true)
+          setEngineOnline(true)
 
           const groups = Object.values(nextSteps)
           for (const group of groups) {
@@ -223,10 +243,34 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       })
     }
 
+    const unobserveConnection = () => {
+      observedConnection?.removeEventListener(
+        EngineConnectionEvents.PingPongChanged,
+        onPingPongChange as EventListener
+      )
+      observedConnection?.removeEventListener(
+        EngineConnectionEvents.ConnectionStateChanged,
+        onConnectionStateChange as EventListener
+      )
+      observedConnection = undefined
+    }
+
+    const unsubscribeIdle =
+      engineCommandManager?.localSceneDisconnected.subscribe((idle) => {
+        setEngineIdle(idle)
+        if (!idle) return
+        unobserveConnection()
+        setPingEMA(undefined)
+      })
+
     const onEngineAvailable = ({
       detail: connection,
     }: CustomEvent<Connection>) => {
+      unobserveConnection()
+      observedConnection = connection
+      setEngineIdle(false)
       setWebrtcEnabled(connection.webrtc)
+      setSteps(structuredClone(initialConnectingTypeGroupState))
       connection.addEventListener(
         EngineConnectionEvents.PingPongChanged,
         onPingPongChange as EventListener
@@ -248,16 +292,8 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
         onEngineAvailable as EventListener
       )
 
-      // When the component is unmounted these should be assigned, but it's possible
-      // the component mounts and unmounts before engine is available.
-      engineCommandManager?.connection?.removeEventListener(
-        EngineConnectionEvents.PingPongChanged,
-        onPingPongChange as EventListener
-      )
-      engineCommandManager?.connection?.removeEventListener(
-        EngineConnectionEvents.ConnectionStateChanged,
-        onConnectionStateChange as EventListener
-      )
+      unsubscribeIdle?.()
+      unobserveConnection()
     }
   }, [engineCommandManager])
 
@@ -266,7 +302,10 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       immediateState,
       hasIssues,
       overallState,
-      internetConnected,
+      engineOnline,
+      browserOnline,
+      engineIdle,
+      webrtcEnabled,
       steps,
       issues,
       error,
@@ -277,7 +316,10 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       immediateState,
       hasIssues,
       overallState,
-      internetConnected,
+      engineOnline,
+      browserOnline,
+      engineIdle,
+      webrtcEnabled,
       steps,
       issues,
       error,
@@ -287,6 +329,9 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
 
   return {
     status,
-    ping: pingEMA !== undefined ? Math.trunc(pingEMA) : pingEMA,
+    ping:
+      browserOnline && !engineIdle && pingEMA !== undefined
+        ? Math.trunc(pingEMA)
+        : undefined,
   }
 }

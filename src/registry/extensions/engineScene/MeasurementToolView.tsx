@@ -467,16 +467,12 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
   const serviceDistanceMode = measurementToolService.lastDistanceMode.value
   const distanceMode =
     distanceModePreference?.selectionKey === selectedEntityIdsKey &&
-    !(
-      host.localMeasurements &&
-      !host.liveExactMeasurement &&
-      distanceModePreference.mode === 'euclidean'
-    )
+    !(host.localMeasurements && distanceModePreference.mode === 'euclidean')
       ? distanceModePreference.mode
       : getDefaultDistanceModeForTarget(
           measurementTarget,
           serviceDistanceMode,
-          host.localMeasurements && !host.liveExactMeasurement
+          host.localMeasurements
         )
   const measurementTargetKey =
     measurementTarget?.type === 'distance'
@@ -568,7 +564,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
   const showDistanceModes = measurementTarget?.type === 'distance'
   const approximate =
     host.localMeasurements &&
-    ((matchingResult?.type === 'distance' && distanceMode !== 'euclidean') ||
+    (matchingResult?.type === 'distance' ||
       matchingResult?.type === 'edgeLength')
 
   return (
@@ -583,15 +579,12 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
 
       {showDistanceModes && (
         <fieldset
-          className={`m-0 grid ${host.localMeasurements && !host.liveExactMeasurement ? 'grid-cols-3' : 'grid-cols-4'} rounded border border-chalkboard-20 bg-chalkboard-10 p-0 dark:border-chalkboard-80 dark:bg-chalkboard-90`}
+          className={`m-0 grid ${host.localMeasurements ? 'grid-cols-3' : 'grid-cols-4'} rounded border border-chalkboard-20 bg-chalkboard-10 p-0 dark:border-chalkboard-80 dark:bg-chalkboard-90`}
         >
           <legend className="sr-only">Measurement distance type</legend>
           {distanceModes
             .filter(
-              (mode) =>
-                !host.localMeasurements ||
-                host.liveExactMeasurement ||
-                mode.value !== 'euclidean'
+              (mode) => !host.localMeasurements || mode.value !== 'euclidean'
             )
             .map((mode) => {
               const isActive = distanceMode === mode.value
@@ -767,7 +760,7 @@ export function MeasurementStatusBarItemView({
   const defaultStatusDistanceMode = getDefaultDistanceModeForTarget(
     measurementTarget,
     serviceDistanceMode,
-    host.localMeasurements && !host.liveExactMeasurement
+    host.localMeasurements
   )
   const measurementInputKey = `${selectedEntityIdsKey}:${
     measurementTarget?.type === 'distance'
@@ -840,8 +833,7 @@ export function MeasurementStatusBarItemView({
       : null
   const approximate =
     host.localMeasurements &&
-    ((matchingResult?.type === 'distance' &&
-      defaultStatusDistanceMode !== 'euclidean') ||
+    (matchingResult?.type === 'distance' ||
       matchingResult?.type === 'edgeLength')
   const summary = matchingResult
     ? `${approximate ? '≈ ' : ''}${getMeasurementResultSummary(matchingResult)}`

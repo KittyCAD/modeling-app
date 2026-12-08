@@ -192,7 +192,8 @@ import {
 } from '@src/lib/selections'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { err, isErr, reject, reportRejection, trap } from '@src/lib/trap'
-import { uuidv4 } from '@src/lib/utils'
+import { isArray, uuidv4 } from '@src/lib/utils'
+import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
@@ -314,6 +315,19 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  if (
+    kclManager.hasDocumentHost &&
+    engineCommandManager.localSceneDisconnected.peek()
+  ) {
+    if (!(await kclManager.ensureEngineModel()))
+      return reject(
+        new Error('Could not connect to Engine to edit the sketch.')
+      )
+    const restored = kclManager.artifactGraph.get(sketchBlockArtifact.id)
+    if (restored?.type !== 'sketchBlock')
+      return reject(new Error('The sketch changed. Select it again to edit.'))
+    sketchBlockArtifact = restored
+  }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
     const errorMessage = 'SketchBlock does not have a sketchId'
     toast.error(errorMessage)
@@ -368,6 +382,14 @@ async function enterSketchSolveFromSketchBlockArtifact({
       }
     | undefined
   try {
+    if (
+      engineCommandManager.localSceneDisconnected.peek() &&
+      !(await kclManager.ensureEngineModel())
+    ) {
+      return reject(
+        new Error('Could not connect to Engine to edit the sketch.')
+      )
+    }
     await rustContext.clearSketchCheckpoints()
     await rustContext.hackSetProgram(
       kclManager.ast,
@@ -2115,9 +2137,9 @@ export const modelingMachine = setup({
       const currentVisibility = currentVisibilityMap[event.planeKey]
       const newVisibility = !currentVisibility
 
-      context.kclManager.engineCommandManager
-        .setPlaneHidden(event.planeId, !newVisibility)
-        .catch(reportRejection)
+      void context.kclManager
+        .setPlaneVisibilityByKey(event.planeKey, newVisibility)
+        ?.catch(reportRejection)
 
       return {
         defaultPlaneVisibility: {
@@ -3210,7 +3232,6 @@ export const modelingMachine = setup({
           return reject(new Error('No artifact or plane ID provided.'))
         }
         const {
-          artifactOrPlaneId,
           primitiveFaceSelection,
           kclManager,
           rustContext,
@@ -3224,6 +3245,53 @@ export const modelingMachine = setup({
           return reject(
             new Error('Unable to enter sketch while KCL has parse errors.')
           )
+        }
+        let artifactOrPlaneId = input.artifactOrPlaneId
+        if (
+          kclManager.hasDocumentHost &&
+          engineCommandManager.localSceneDisconnected.peek()
+        ) {
+          const previousPlane = getDefaultSketchPlaneData(artifactOrPlaneId, {
+            sceneInfra: kclManager.sceneInfra,
+            rustContext,
+          })
+          if (!(await kclManager.ensureEngineModel()))
+            return reject(
+              new Error('Could not connect to Engine to create the sketch.')
+            )
+          if (!isErr(previousPlane) && previousPlane) {
+            const planeId = rustContext.getDefaultPlaneId(previousPlane.plane)
+            if (isErr(planeId)) return reject(planeId)
+            artifactOrPlaneId = planeId
+          } else if (!kclManager.artifactGraph.has(artifactOrPlaneId)) {
+            const changed = new Error(
+              'The target changed. Select the sketch face or plane again.'
+            )
+            if (!primitiveFaceSelection?.parentEntityId) return reject(changed)
+            const reply = await engineCommandManager.sendSceneCommand({
+              type: 'modeling_cmd_req',
+              cmd_id: uuidv4(),
+              cmd: { type: 'query_entity_type', entity_id: artifactOrPlaneId },
+            })
+            const response = isArray(reply) ? reply[0] : reply
+            const modeling =
+              response && isModelingResponse(response)
+                ? response.resp.data.modeling_response
+                : undefined
+            const reference =
+              modeling?.type === 'query_entity_type'
+                ? modeling.data.reference
+                : undefined
+            if (
+              reference?.type !== 'face' ||
+              reference.face_id !== artifactOrPlaneId ||
+              reference.topology_fallback?.parent_id !==
+                primitiveFaceSelection.parentEntityId ||
+              reference.topology_fallback.primitive_index !==
+                primitiveFaceSelection.primitiveIndex
+            )
+              return reject(changed)
+          }
         }
         let result: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null = null
         const primitiveFace =
@@ -3384,6 +3452,15 @@ export const modelingMachine = setup({
         // The file route still requires its legacy project owner.
         if (!project && !kclManager.hasDocumentHost) {
           return reject(new Error('No active project to start a sketch in.'))
+        }
+
+        if (
+          engineCommandManager.localSceneDisconnected.peek() &&
+          !(await kclManager.ensureEngineModel())
+        ) {
+          return reject(
+            new Error('Could not connect to Engine to create the sketch.')
+          )
         }
 
         // Construct SketchCtor based on the result
@@ -4345,7 +4422,10 @@ export const modelingMachine = setup({
       createModelingCodemodActor(modelingCommandCodemods.Hole)
     ),
     filletAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Fillet)
+      createModelingCodemodActor(
+        modelingCommandCodemods.Fillet,
+        (args) => !args.nodeToEdit && args.selection.graphSelections.length > 0
+      )
     ),
     chamferAstMod: fromPromise(
       createModelingCodemodActor(modelingCommandCodemods.Chamfer)

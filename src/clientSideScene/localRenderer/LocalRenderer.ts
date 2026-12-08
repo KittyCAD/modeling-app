@@ -2006,8 +2006,7 @@ export class LocalRenderer {
           cmd,
         }),
       () => !this.disposed && this.host.currentSceneGeneration() === generation,
-      this.hiddenObjects,
-      true
+      this.hiddenObjects
     )
   }
 
