@@ -1,4 +1,4 @@
-@dialects { legacy, blocks }
+@dialects { legacyUpToKcl3, blocksKcl4 }
 
 @precedence {
   annotation
@@ -109,7 +109,7 @@ ArgumentLabel { identifier }
 
 @skip { whitespace | LineComment | BlockComment }
 
-legacySketch { @specialize[@name=sketch,@dialect=legacy]<identifier, "sketch"> }
+legacySketch { @specialize[@name=sketch,@dialect=legacyUpToKcl3]<identifier, "sketch"> }
 
 kw<term> { @specialize[@name={term}]<identifier, term> }
 
@@ -118,7 +118,7 @@ commaSep<term> { (term ("," term)*)? ","? }
 commaSep1NoTrailingComma<term> { term ("," term)* }
 
 @tokens {
-  blockOpen[@dialect=blocks,@name="{",closedBy="}"] { "{" }
+  blockOpen[@dialect=blocksKcl4,@name="{",closedBy="}"] { "{" }
   @precedence { blockOpen, "{" }
 
   String[isolate] { "'" ("\\" _ | !['\\])* "'" | '"' ("\\" _ | !["\\])* '"' }

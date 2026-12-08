@@ -10,15 +10,15 @@ import {
   languageDataProp,
 } from '@codemirror/language'
 
-import { usesBlockDialect } from './blockDialect'
+import { usesBlocksKcl4Dialect } from './blockDialect'
 
 // @ts-ignore: No types available
 import { parser } from './kcl.grammar'
 
-const legacy = LRLanguage.define({
+const legacyUpToKcl3 = LRLanguage.define({
   name: 'kcl',
   parser: parser.configure({
-    dialect: 'legacy',
+    dialect: 'legacyUpToKcl3',
     props: [
       indentNodeProp.add({
         Body: delimitedIndent({ closing: '}' }),
@@ -41,24 +41,32 @@ const legacy = LRLanguage.define({
   },
 })
 
-const blocks = legacy.parser.configure({
-  dialect: 'blocks',
+const blocksKcl4 = legacyUpToKcl3.parser.configure({
+  dialect: 'blocksKcl4',
   // Give this dialect a distinct top node so fragments can be matched to their parser.
   props: [
-    languageDataProp.add((type) => (type.isTop ? legacy.data : undefined)),
+    languageDataProp.add((type) =>
+      type.isTop ? legacyUpToKcl3.data : undefined
+    ),
   ],
 })
 
-export const KclLanguage = legacy.configure({
+export const KclLanguage = legacyUpToKcl3.configure({
   wrap(inner, input, fragments, ranges) {
-    const parser = usesBlockDialect(input.read(0, input.length), legacy.parser)
-      ? blocks
-      : legacy.parser
+    const parser = usesBlocksKcl4Dialect(
+      input.read(0, input.length),
+      legacyUpToKcl3.parser
+    )
+      ? blocksKcl4
+      : legacyUpToKcl3.parser
     // A version edit can change the meaning of untouched statements anywhere in the file.
     const reusable = fragments.filter(
       (fragment) => fragment.tree.type === parser.topNode
     )
-    if (parser === legacy.parser && reusable.length === fragments.length)
+    if (
+      parser === legacyUpToKcl3.parser &&
+      reusable.length === fragments.length
+    )
       return inner
     return parser.startParse(input, reusable, ranges)
   },

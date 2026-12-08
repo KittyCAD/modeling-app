@@ -28,8 +28,11 @@ function* settingsAnnotations(code: string) {
   }
 }
 
-export function usesBlockDialect(code: string, parser: LRLanguage['parser']) {
-  let blocks = false
+export function usesBlocksKcl4Dialect(
+  code: string,
+  parser: LRLanguage['parser']
+) {
+  let blocksKcl4 = false
   for (const annotation of settingsAnnotations(code)) {
     const list = parser
       .parse(annotation)
@@ -52,8 +55,8 @@ export function usesBlockDialect(code: string, parser: LRLanguage['parser']) {
       const raw = annotation.slice(value.from, value.to)
       const version = value.name === 'String' ? raw.slice(1, -1) : raw
       const match = /^(\d+)(?:\.\d+){0,2}(?:-preview)?$/.exec(version)
-      if (match) blocks = Number(match[1]) >= 4
+      if (match) blocksKcl4 = Number(match[1]) >= 4
     }
   }
-  return blocks
+  return blocksKcl4
 }
