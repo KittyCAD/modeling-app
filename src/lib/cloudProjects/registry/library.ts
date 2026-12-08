@@ -119,7 +119,12 @@ export default defineFactory({
     const organization = computed(() => auth.value?.organization.current.value)
     const refreshCatalog = signal(0)
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
-    const pathname = computed(() => router.value?.location.value.pathname)
+    const projectListingRoute = computed(() => {
+      const path = router.value?.location.value.pathname
+      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
+      if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
+        return path
+    })
     const settledAccount = signal<
       | {
           id: string | undefined
@@ -515,13 +520,9 @@ export default defineFactory({
         const stopProjects = effect(() => {
           const loggedIn = auth.value?.isLoggedIn.value
           const token = auth.value?.token.value
-          const path = pathname.value
+          const route = projectListingRoute.value
           void token
-          if (
-            !loggedIn ||
-            !(path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
-          )
-            return
+          if (!loggedIn || !route) return
           const accountId = auth.value?.user.value?.id
           const storage = cloud()
           if (storage.projectsLoading.peek()) return
