@@ -5,6 +5,7 @@ export enum SceneExecutionEvents {
 }
 
 export interface SceneExecutionDoneDetail {
+  restored?: boolean
   successful: boolean
   isInterrupted: boolean
   hasErrors: boolean

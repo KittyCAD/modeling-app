@@ -69,7 +69,17 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
       },
     }
   })
-  const dispose = publishLocalSceneMeasurements(key, 7, gltf, send, () => true)
+  const saved = vi.fn()
+  const dispose = publishLocalSceneMeasurements(
+    key,
+    7,
+    gltf,
+    send,
+    () => true,
+    undefined,
+    undefined,
+    saved
+  )
   const local = state.value!
   expect(local).toMatchObject({ generation: 7, status: 'pending' })
   expect(
@@ -109,6 +119,31 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
   expect(send).toHaveBeenCalledTimes(1)
   dispose()
   expect(state.value).toBeUndefined()
+  expect(saved).toHaveBeenCalledTimes(1)
+  const restored = publishLocalSceneMeasurements(
+    key,
+    8,
+    gltf,
+    send,
+    () => true,
+    undefined,
+    saved.mock.calls[0][0]
+  )
+  expect(
+    getModelingData(
+      await state.peek()!.sendModelingCommand({
+        type: 'mass',
+        entity_ids: [],
+        material_density: 1000,
+        material_density_unit: 'kg:m3',
+        output_unit: 'kg',
+      }),
+      'mass',
+      'Physical analysis failed'
+    )
+  ).toEqual({ type: 'data', data: { mass: 20 } })
+  expect(send).toHaveBeenCalledTimes(1)
+  restored()
   expect(
     await local.sendModelingCommand({
       type: 'edge_get_length',

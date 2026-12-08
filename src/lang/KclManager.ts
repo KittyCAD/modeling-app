@@ -1,3 +1,8 @@
+import {
+  FileSceneCache,
+  fingerprintFileScene,
+  type CachedViewport,
+} from '@src/lib/kcl/scene/fileSceneCache'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
@@ -813,7 +818,122 @@ export class KclManager extends File {
   public longExecutionTimeMs = 1000 * 60 * 5
   private _hotkeys: { [key: string]: () => void } = {}
 
+  private readonly fileSceneCache = new FileSceneCache<{
+    viewport: CachedViewport
+    state: ExecState
+    ast: Node<Program>
+    fileSettings: KclSettingsAnnotation
+    programVersion: KclVersion | null
+    logs: string[]
+    diagnostics: Diagnostic[]
+  }>()
+  private fileSceneCapture:
+    | { key: string; generation: number; code: string }
+    | undefined
+  private restoredViewport: CachedViewport | undefined
+
+  get restoredFileViewport() {
+    return this.restoredViewport
+  }
+
+  cacheFileViewport(generation: number | null, viewport: CachedViewport) {
+    const capture = this.fileSceneCapture
+    if (
+      !capture ||
+      capture.generation !== generation ||
+      this.execState.engineSceneGeneration !== generation ||
+      this.code !== capture.code ||
+      this.closed ||
+      this.hasErrors()
+    )
+      return
+
+    this.fileSceneCache.set(capture.key, {
+      viewport,
+      state: this.execState,
+      ast: this.ast,
+      fileSettings: this.fileSettings,
+      programVersion: this._kclProgramVersion.peek(),
+      logs: this.logs,
+      diagnostics: this._diagnostics.peek(),
+    })
+  }
+
+  async restoreCachedFileScene(
+    assertCurrent: () => void,
+    frame: () => Promise<void>
+  ) {
+    if (
+      this.viewHost ||
+      !this.engineCommandManager.geometryOnly ||
+      !this.sceneInfra.localRenderer
+    )
+      return false
+
+    const path = this.path
+    const code = this.code
+    const generation = this.executionGeneration
+    const key = await fingerprintFileScene(this).catch(() => undefined)
+    assertCurrent()
+    const entry = key && this.fileSceneCache.get(key)
+    if (
+      !entry ||
+      this.closed ||
+      this.path !== path ||
+      this.code !== code ||
+      this.executionGeneration !== generation ||
+      this.isExecuting
+    )
+      return false
+
+    // A live session either contains another file or is already being rebuilt.
+    // Use the normal idle transition before publishing cached entity IDs.
+    this.engineCommandManager.disconnectLocalSceneIfIdle()
+    if (!this.engineCommandManager.localSceneDisconnected.peek()) return false
+
+    await frame()
+    assertCurrent()
+    if (
+      this.path !== path ||
+      this.code !== code ||
+      this.executionGeneration !== generation ||
+      this.isExecuting ||
+      !this.engineCommandManager.localSceneDisconnected.peek()
+    )
+      return false
+
+    this.restoredViewport = entry.viewport
+    this.ast = entry.ast
+    this._kclProgramVersion.value = entry.programVersion
+    this.fileSettings = entry.fileSettings
+    this.execState = entry.state
+    this.lastSuccessfulCode = code
+    this.lastSuccessfulOperations = entry.state.operations
+    this.lastSuccessfulVariables = entry.state.variables
+    this.markCodeAsExecuted(code)
+    this.logs = entry.logs
+    this.diagnostics = entry.diagnostics
+    this.livePathsToWatch.value = Object.values(entry.state.filenames).flatMap(
+      (file) => (file?.type === 'Local' ? [file.value] : [])
+    )
+    void this.updateArtifactGraph(entry.state.artifactGraph)
+    this._engineSceneGeneration.value = entry.state.engineSceneGeneration ?? 0
+    this.dispatchEvent(
+      new CustomEvent<KclExecutionDoneDetail>(KclManagerEvents.ExecutionDone, {
+        detail: {
+          successful: true,
+          isInterrupted: false,
+          hasErrors: false,
+          restored: true,
+        },
+      })
+    )
+    return true
+  }
+
   resetForFileSwitch() {
+    this.restoredViewport = undefined
+    this.fileSceneCapture = undefined
     // These belonged to the previous file
     const emptyState = emptyExecState()
     this.execState = emptyState
@@ -2118,6 +2238,8 @@ export class KclManager extends File {
       providedEditor.editorView.state
     )
     providedEditor.clearNamedViews()
+    providedEditor.restoredViewport = undefined
+    providedEditor.fileSceneCapture = undefined
     providedEditor.executeIsStale = null
     // A reused editor must stop accepting results from its previous file, even
     // if the user returns to that path before an old execution finishes.
@@ -2529,6 +2651,8 @@ export class KclManager extends File {
       return
     }
 
+    this.restoredViewport = undefined
+    this.fileSceneCapture = undefined
     const finishExecution = this.engineCommandManager.trackExecution()
     const generation = ++this.executionGeneration
     const currentExecutionId = args.executionId ?? generation
@@ -2557,6 +2681,11 @@ export class KclManager extends File {
       this.captureProjectThumbnail = undefined
 
       const codeThatExecuted = this.code
+      const cacheKey =
+        !this.viewHost && this.engineCommandManager.geometryOnly
+          ? await fingerprintFileScene(this).catch(() => undefined)
+          : undefined
+      if (!isCurrent() || this.code !== codeThatExecuted) return
       const { logs, errors, execState, isInterrupted } = await executeAst({
         ast,
         path: this.path,
@@ -2700,6 +2829,19 @@ export class KclManager extends File {
         }
       }
 
+      if (
+        cacheKey &&
+        !isInterrupted &&
+        errors.length === 0 &&
+        execState.engineSceneGeneration !== null &&
+        this.code === codeThatExecuted
+      ) {
+        this.fileSceneCapture = {
+          key: cacheKey,
+          generation: execState.engineSceneGeneration,
+          code: codeThatExecuted,
+        }
+      }
       completedExecution = {
         successful: !isInterrupted && errors.length === 0,
         isInterrupted,
@@ -3058,7 +3200,9 @@ export class KclManager extends File {
   }
 
   get defaultPlanes() {
-    return this.rustContext.defaultPlanes
+    return this.restoredViewport
+      ? this.execState.defaultPlanes
+      : this.rustContext.defaultPlanes
   }
 
   showPlanes(all = false) {

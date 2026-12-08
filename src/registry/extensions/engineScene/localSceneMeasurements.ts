@@ -15,7 +15,7 @@ import { getModelingData } from '@src/lib/engineConnection/utils'
 import { convertMaterialDensity } from './physicalAnalysis/physicalAnalysisUtils'
 
 type SendCommand = (command: ModelingCmd) => Promise<unknown>
-type BodyProperties = { volume: number; area: number; center: Point3d }
+export type BodyProperties = { volume: number; area: number; center: Point3d }
 type Geometry = { bounds: Box3; length?: number }
 
 export type LocalSceneMeasurementState = {
@@ -248,7 +248,9 @@ export function publishLocalSceneMeasurements(
   gltf: KITTYCAD_GLTF | undefined,
   send: SendCommand,
   isCurrent: () => boolean,
-  hiddenOverrides?: ReadonlyMap<string, boolean>
+  hiddenOverrides?: ReadonlyMap<string, boolean>,
+  cachedProperties?: ReadonlyMap<string, BodyProperties>,
+  onReady?: (properties: ReadonlyMap<string, BodyProperties>) => void
 ) {
   const state = getLocalSceneMeasurementState(key)
   const solids =
@@ -378,7 +380,11 @@ export function publishLocalSceneMeasurements(
 
   const ready = Promise.resolve().then(async () => {
     // Yield until after the browser has had a chance to draw the model.
-    if (bodyIds.length && typeof requestAnimationFrame === 'function') {
+    if (
+      !cachedProperties &&
+      bodyIds.length &&
+      typeof requestAnimationFrame === 'function'
+    ) {
       await new Promise<void>((resolve) => {
         // A background tab may suspend animation frames.
         const timeout = setTimeout(resolve, 100)
@@ -391,7 +397,8 @@ export function publishLocalSceneMeasurements(
     for (const id of bodyIds) {
       if (!current()) return bodyProperties
       try {
-        bodyProperties.set(id, await readBodyProperties(id, send))
+        const cached = cachedProperties?.get(id)
+        bodyProperties.set(id, cached ?? (await readBodyProperties(id, send)))
       } catch (error) {
         failure =
           error instanceof Error
@@ -404,6 +411,7 @@ export function publishLocalSceneMeasurements(
         ...state.peek()!,
         status: failure ? 'failed' : 'ready',
       }
+    if (!failure) onReady?.(bodyProperties)
     return bodyProperties
   })
   state.value = {

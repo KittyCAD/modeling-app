@@ -1,3 +1,4 @@
+import type { CachedViewport } from '@src/lib/kcl/scene/fileSceneCache'
 import { SelectionTopology } from '@src/clientSideScene/localRenderer/SelectionTopology'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
@@ -1866,7 +1867,7 @@ export class LocalRenderer {
     }
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
-    if (this.isLoadedSceneCurrent()) {
+    if (!detail.restored && this.isLoadedSceneCurrent()) {
       this.onModelLoadSettled?.()
       return
     }
@@ -1892,37 +1893,42 @@ export class LocalRenderer {
     // Reference planes do not depend on a successful GLB export.
     this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
     this.syncPlaneScale()
+    const restored = this.host.restoredViewport?.()
+    if (restored) this.hiddenObjects.clear()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
       this.selectionTopology = new SelectionTopology([])
-      this.publishMeasurements(sceneGeneration, undefined)
+      this.publishMeasurements(sceneGeneration, undefined, null, restored)
       this.rebuildSelectionTargets()
       await this.settleModelLoad(sceneGeneration, isCurrent)
       return
     }
     this.rebuildSelectionTargets()
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-        studio_viewport: true,
-      })
+      const files = restored
+        ? undefined
+        : await this.host.exportModel({
+            type: 'gltf',
+            storage: 'binary',
+            presentation: 'compact',
+            tessellation: { mode: 'visual' },
+            // UUIDs link the exported geometry to the artifact graph.
+            extras: ['geometry_uuids', 'sketches', 'regions'],
+            studio_viewport: true,
+          })
       if (!isCurrent()) return
 
-      const file = files?.find((file) => file.name.endsWith('.glb'))
-      if (!file) {
+      const bytes =
+        restored?.glb ??
+        files?.find((file) => file.name.endsWith('.glb'))?.contents
+      if (!bytes) {
         this.handleModelLoadError(
           new Error('Engine export returned no GLB file.')
         )
         return
       }
 
-      const bytes = file.contents
       const gltf = (await this.gltfLoader.parseAsync(
         bytes.byteLength === bytes.buffer.byteLength
           ? bytes.buffer
@@ -1969,7 +1975,7 @@ export class LocalRenderer {
       this.updateVisibleModelBounds()
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.publishMeasurements(sceneGeneration, gltf)
+      this.publishMeasurements(sceneGeneration, gltf, bytes, restored)
       await this.settleModelLoad(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
@@ -1993,7 +1999,9 @@ export class LocalRenderer {
 
   private publishMeasurements(
     generation: number | null,
-    gltf: KITTYCAD_GLTF | undefined
+    gltf: KITTYCAD_GLTF | undefined,
+    glb: Uint8Array<ArrayBuffer> | null,
+    restored: CachedViewport | undefined
   ) {
     this.disposeLocalMeasurements = publishLocalSceneMeasurements(
       this.host.executionEvents,
@@ -2006,7 +2014,15 @@ export class LocalRenderer {
           cmd,
         }),
       () => !this.disposed && this.host.currentSceneGeneration() === generation,
-      this.hiddenObjects
+      this.hiddenObjects,
+      restored?.bodyProperties,
+      !restored &&
+        (!gltf ||
+          (gltf.userData.KITTYCAD?.selectionTopology &&
+            gltf.userData.KITTYCAD.sketchFramesComplete))
+        ? (bodyProperties) =>
+            this.host.cacheViewport?.(generation, { glb, bodyProperties })
+        : undefined
     )
   }
 

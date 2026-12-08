@@ -3,6 +3,7 @@ import { signal } from '@preact/signals-core'
 import { captureExportReplay } from '@src/lib/exportReplay'
 import fsZds from '@src/lib/fs-zds'
 import * as desktop from '@src/lib/isDesktop'
+import { fingerprintFileScene } from '@src/lib/kcl/scene/fileSceneCache'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import {
   buildTheWorldAndNoEngineConnection,
@@ -102,6 +103,48 @@ async function desktopReplayFixture(isDesktop: boolean) {
   )
   return { ...world, readFile }
 }
+
+it('keys each scene by its entry file and all transitive imports', async () => {
+  const { kclManager, rustContext } = await desktopReplayFixture(false)
+  const root = '/workspace/project'
+  const fingerprint = async (filename: string, height: number) => {
+    const sources = [
+      {
+        path: `${root}/main.kcl`,
+        text: 'import height from "module.kcl"\nresult = height',
+      },
+      {
+        path: `${root}/module.kcl`,
+        text: 'import height from "dimensions.kcl"\nexport value = height',
+      },
+      { path: `${root}/dimensions.kcl`, text: `export height = ${height}mm` },
+      { path: `${root}/unrelated.kcl`, text: 'other = 1' },
+    ]
+    const path = `${root}/${filename}`
+    kclManager.path = path
+    await rustContext.sendOpenProject(
+      path,
+      sources.map((file, id) => ({ ...file, id }))
+    )
+    kclManager.updateCodeEditor(
+      sources.find((file) => file.path === path)!.text,
+      {
+        shouldExecute: false,
+        shouldWriteToDisk: false,
+      }
+    )
+    return fingerprintFileScene(kclManager)
+  }
+
+  const entry = await fingerprint('main.kcl', 5)
+  const imported = await fingerprint('dimensions.kcl', 5)
+  const unrelated = await fingerprint('unrelated.kcl', 5)
+  expect(entry).not.toBe(imported)
+  expect(await fingerprint('main.kcl', 5)).toBe(entry)
+  expect(await fingerprint('dimensions.kcl', 6)).not.toBe(imported)
+  expect(await fingerprint('main.kcl', 6)).not.toBe(entry)
+  expect(await fingerprint('unrelated.kcl', 6)).toBe(unrelated)
+})
 
 it('captures a parent-relative CAD import from a nested module for desktop export', async () => {
   const { kclManager, rustContext, readFile } = await desktopReplayFixture(true)
