@@ -4,10 +4,12 @@ import {
   isSafeProjectArchivePath,
   PROJECT_ARCHIVE_LIMITS,
   readProjectZip,
+  unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
 import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directories'
 import { isExcludedProjectPath } from '@src/lib/cloudProjects/runtime/paths'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
 import {
   createGitignoreStackFromFiles,
   type GitignoreStackEntry,
@@ -56,22 +58,15 @@ async function* walkDroppedProject(
   directory: FileSystemDirectoryEntry,
   root: string
 ): AsyncGenerator<{ relativePath: string; file: File }> {
-  const reader = directory.createReader()
-  while (true) {
-    const entries = await new Promise<FileSystemEntry[]>((resolve, reject) =>
-      reader.readEntries(resolve, reject)
-    )
-    if (entries.length === 0) return
-    for (const entry of entries) {
-      if (isExcludedProjectPath(entry.name)) continue
-      if (entry.isDirectory) {
-        yield* walkDroppedProject(entry as FileSystemDirectoryEntry, root)
-      } else if (entry.isFile) {
-        const file = await new Promise<File>((resolve, reject) =>
-          (entry as FileSystemFileEntry).file(resolve, reject)
-        )
-        yield { relativePath: entry.fullPath.slice(root.length + 1), file }
-      }
+  for await (const entry of readDroppedDirectoryEntries(directory)) {
+    if (isExcludedProjectPath(entry.name)) continue
+    if (entry.isDirectory) {
+      yield* walkDroppedProject(entry as FileSystemDirectoryEntry, root)
+    } else if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject)
+      )
+      yield { relativePath: entry.fullPath.slice(root.length + 1), file }
     }
   }
 }
@@ -158,18 +153,7 @@ async function readImportZip(file: File) {
   const files = (await readProjectZip(await file.arrayBuffer())).filter(
     ({ relativePath }) => !isExcludedProjectPath(relativePath)
   )
-  const firstPath = files[0]?.relativePath ?? ''
-  const prefix = firstPath.slice(0, firstPath.indexOf('/') + 1)
-  if (
-    !prefix ||
-    files.some(({ relativePath }) => !relativePath.startsWith(prefix))
-  ) {
-    return files
-  }
-  return files.map(({ relativePath, data }) => ({
-    relativePath: relativePath.slice(prefix.length),
-    data,
-  }))
+  return unwrapProjectZip(files).files
 }
 
 export async function readProjectImport(source: ProjectImportSource) {

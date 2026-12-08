@@ -2,6 +2,11 @@ import { posix } from '@chainner/node-path'
 import JSZip from 'jszip'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 
+type ProjectZipFile = {
+  relativePath: string
+  data: Uint8Array<ArrayBuffer>
+}
+
 export interface ProjectArchiveLimits {
   readonly maxBytes: number
   readonly maxEntries: number
@@ -163,7 +168,7 @@ export async function readProjectZip(
   const error = validateZipDirectory(archive, limits)
   if (error) return Promise.reject(error)
   const zip = await JSZip.loadAsync(archive)
-  const files: { relativePath: string; data: Uint8Array<ArrayBuffer> }[] = []
+  const files: ProjectZipFile[] = []
   let remaining = limits.maxBytes
   for (const entry of Object.values(zip.files)) {
     const permissions =
@@ -186,6 +191,25 @@ export async function readProjectZip(
     files.push({ relativePath: entry.name, data })
   }
   return files
+}
+
+export function unwrapProjectZip(files: ProjectZipFile[]) {
+  const firstPath = files[0]?.relativePath ?? ''
+  const prefix = firstPath.slice(0, firstPath.indexOf('/') + 1)
+  if (
+    !prefix ||
+    files.some(({ relativePath }) => !relativePath.startsWith(prefix))
+  ) {
+    return { rootDirectory: undefined, files }
+  }
+
+  return {
+    rootDirectory: prefix.slice(0, -1),
+    files: files.map(({ relativePath, data }) => ({
+      relativePath: relativePath.slice(prefix.length),
+      data,
+    })),
+  }
 }
 
 export function firstExistingProjectFile(
