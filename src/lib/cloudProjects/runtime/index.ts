@@ -113,6 +113,10 @@ export function createCloudProjectRuntime(
   const projectListRequests = signal<
     ReadonlyMap<AbortController, string | undefined>
   >(new Map())
+  const settledProjectList = signal<{
+    owner: string | undefined
+    status: 'loaded' | 'failed'
+  }>()
   const opened = new Map<string, OpenCloudProject>()
   // Update checks capture these per-project counters and discard downloaded
   // snapshots if edits or acknowledged revision changes advance them.
@@ -982,6 +986,12 @@ export function createCloudProjectRuntime(
         (owner) => owner === account
       )
     }),
+    projectListStatus: computed(() => {
+      const settled = settledProjectList.value
+      return settled && settled.owner === config().accountId
+        ? settled.status
+        : 'unloaded'
+    }),
     listProjects: async () => {
       const requestConfig = config()
       const owner = requestConfig.accountId
@@ -1033,9 +1043,13 @@ export function createCloudProjectRuntime(
           batch(() => {
             projectIndex.value = { owner, items: [...inventory.values()] }
             projectListProgress.value = undefined
+            settledProjectList.value = { owner, status: 'loaded' }
           })
         }
         return result
+      } catch (error) {
+        if (isCurrent()) settledProjectList.value = { owner, status: 'failed' }
+        return Promise.reject(error)
       } finally {
         if (activeListing === listing) activeListing = undefined
         const requests = new Map(projectListRequests.peek())
