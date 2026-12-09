@@ -14,7 +14,7 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { createArrayExpression, createLiteral } from '@src/lang/create'
 import { toUtf16 } from '@src/lang/errors'
 import {
-  getSketchBlockForArtifact,
+  getSketchBlockForPathArtifact,
   getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
 import { isEnginePrimitiveSelection } from '@src/lang/queryAst'
@@ -891,29 +891,50 @@ function getDistanceSourceSketch(
   const visited = new Set<ArtifactId>()
   while (artifact && !visited.has(artifact.id)) {
     visited.add(artifact.id)
-    const sketch = getSketchBlockForArtifact(artifact, graph)
-    if (sketch) return sketch
-
-    if (artifact.type === 'wall' || artifact.type === 'cap') {
-      const sweep = getSweepFromSuspectedSweepSurface(artifact.id, graph)
-      if (isErr(sweep)) return undefined
-      artifact = sweep.pathId ? graph.get(sweep.pathId) : undefined
-      continue
+    let parentId: ArtifactId | null | undefined
+    switch (artifact.type) {
+      case 'sketchBlock':
+        return artifact
+      case 'path': {
+        const sketch = getSketchBlockForPathArtifact(artifact, graph)
+        if (sketch) return sketch
+        parentId = artifact.originPathId
+        break
+      }
+      case 'sweep':
+      case 'segment':
+      case 'solid2d':
+        parentId = artifact.pathId
+        break
+      case 'wall':
+      case 'cap': {
+        const sweep = getSweepFromSuspectedSweepSurface(artifact.id, graph)
+        if (isErr(sweep)) return undefined
+        parentId = sweep.pathId
+        break
+      }
+      case 'sweepEdge':
+        parentId = artifact.sweepId
+        break
+      case 'primitiveFace':
+      case 'primitiveEdge':
+        parentId = artifact.solidId
+        break
+      case 'compositeSolid':
+      case 'plane':
+      case 'planeOfFace':
+      case 'startSketchOnFace':
+      case 'startSketchOnPlane':
+      case 'sketchBlockConstraint':
+      case 'edgeCut':
+      case 'edgeCutEdge':
+      case 'helix':
+      case 'importedGeometry':
+      case 'gdtAnnotation':
+      case 'namedView':
+      case 'pattern':
+        return undefined
     }
-
-    const parentId =
-      artifact.type === 'path'
-        ? artifact.originPathId
-        : artifact.type === 'sweep' ||
-            artifact.type === 'segment' ||
-            artifact.type === 'solid2d'
-          ? artifact.pathId
-          : artifact.type === 'sweepEdge'
-            ? artifact.sweepId
-            : artifact.type === 'primitiveFace' ||
-                artifact.type === 'primitiveEdge'
-              ? artifact.solidId
-              : undefined
     artifact = parentId ? graph.get(parentId) : undefined
   }
 }
