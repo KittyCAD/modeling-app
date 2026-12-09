@@ -57,6 +57,7 @@ import {
   getCapFromCylinder,
 } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
+import { baseUnitToMm } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -1964,7 +1965,10 @@ plate = extrude(profileRegion, length = 5mm)`)
       )
       const code = await distanceCode(ast, args)
       expect(code).toContain('framePlane = YZ')
-      expect(code).toContain('framePosition = [0ft, -0.0947ft]')
+      const offset = code.match(/framePosition = \[0ft, (-[\d.]+)ft\]/)?.[1]
+      // The rims are centered at z = -1 mm and the plate extends to z = -20 mm.
+      // The engine places the dimension line at 80% of the frame offset.
+      expect(-1 + 0.8 * Number(offset) * baseUnitToMm('ft')).toBeLessThan(-20)
       expect(code).toContain('precision = capEnd001')
       expect(code).toContain('tagEnd = $capEnd002')
       expect(code).toContain('plate.faces.capEnd002')
@@ -2246,9 +2250,10 @@ extrude(region2, length = 5mm)`)
         const { ast, artifactGraph } =
           await executeDistanceModel(`@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
-  circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  rim = circle(center = [0mm, 0mm], start = [5mm, 0mm])
 }
-plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`)
+profileRegion = region(segments = [profile.rim])
+plate = extrude(profileRegion, length = 20mm)`)
         const faces = getSweepCapAndWalls(artifactGraph)
         if (!faces || faces.endCap.type !== 'cap')
           throw new Error('Missing cylinder faces')
