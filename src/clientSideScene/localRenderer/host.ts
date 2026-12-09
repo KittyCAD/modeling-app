@@ -29,7 +29,7 @@ export interface LocalRendererHost {
   /** The active named view. Changes to the program come with a new model instead. */
   readonly activeView: ReadonlySignal<ActiveView | null>
   /** What is hidden now, by engine ID; true means hidden. Null while the program's named views are unknown, such as after a failed run. */
-  visibility: () => Record<string, boolean> | null
+  hiddenById: () => Record<string, boolean> | null
   defaultPlanes: () => RustContext['defaultPlanes']
   hasErrors: () => boolean
   exportModel: (

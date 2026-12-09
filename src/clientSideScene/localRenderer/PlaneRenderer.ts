@@ -138,12 +138,12 @@ export class PlaneRenderer {
     this.applyScale()
   }
 
-  // The visibility, such as a named view's, can show a plane the program hid,
+  // What is hidden, such as by a named view, can show a plane the program hid,
   // or hide one it showed. Planes it doesn't list, such as planes with
-  // sketches, keep the program's.
+  // sketches, keep the program's visibility.
   updateOffsetPlanes(
     artifacts: ArtifactGraph,
-    visibility: Record<string, boolean> = {}
+    hiddenById: Record<string, boolean> = {}
   ) {
     for (const [id, plane] of this.planes) {
       if (plane.defaultPlane) continue
@@ -154,7 +154,7 @@ export class PlaneRenderer {
     for (const artifact of artifacts.values()) {
       if (
         artifact.type !== 'plane' ||
-        (visibility[artifact.id] ?? artifact.hidden) === true ||
+        (hiddenById[artifact.id] ?? artifact.hidden) === true ||
         !artifact.planeInfo ||
         artifact.size == null
       ) {

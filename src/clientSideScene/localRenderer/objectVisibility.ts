@@ -1,8 +1,8 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
-// Whether two visibility maps hide the same objects. Used to avoid recalculating
+// Whether two hiddenById maps hide the same objects. Used to avoid recalculating
 // face batches, edges, sketches which are expensive.
-export function isSameVisibility(
+export function hidesSameObjects(
   a: Readonly<Record<string, boolean>>,
   b: Readonly<Record<string, boolean>>
 ) {
@@ -14,14 +14,14 @@ export function isSameVisibility(
 
 /**
  * Returns the indices of the B-rep edges that belong to hidden bodies and hidden sketches, so they can be left out when the edge lines are rebuilt.
- * 
+ *
  * The B-rep edges that hidden bodies and sketches draw. Bodies are given by
  * their glTF mesh: each body has its own, with a primitive for each face.
  */
 export function getHiddenEdges(
   gltf: KITTYCAD_GLTF,
   hiddenBodyMeshes: ReadonlySet<number>,
-  visibility: Record<string, boolean>
+  hiddenById: Record<string, boolean>
 ) {
   const hidden = new Set<number>()
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
@@ -40,7 +40,7 @@ export function getHiddenEdges(
     }
   }
   for (const { edge, sketchId } of gltf.userData.KITTYCAD?.sketches ?? []) {
-    if (sketchId && visibility[sketchId] === true) {
+    if (sketchId && hiddenById[sketchId] === true) {
       hidden.add(edge)
     }
   }

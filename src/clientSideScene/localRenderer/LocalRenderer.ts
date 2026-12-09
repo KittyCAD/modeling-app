@@ -36,7 +36,7 @@ import {
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import {
   getHiddenEdges,
-  isSameVisibility,
+  hidesSameObjects,
 } from '@src/clientSideScene/localRenderer/objectVisibility'
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
@@ -311,7 +311,7 @@ export class LocalRenderer {
   // them, this can go and faces can be matched to their body by that UUID.
   private readonly bodyFacesById = new Map<string, Mesh[]>()
   // What is hidden, by engine ID; true means hidden. See showActiveView.
-  private visibility: Readonly<Record<string, boolean>> = {}
+  private hiddenById: Readonly<Record<string, boolean>> = {}
   // The GLB of currentModel, which edges are rebuilt from when visibility changes.
   private loadedGltf: KITTYCAD_GLTF | null = null
   // The engine ID of each body of currentModel, by its glTF mesh index. Null
@@ -1511,19 +1511,19 @@ export class LocalRenderer {
   }
 
   private isHidden(id: string) {
-    return this.visibility[id] === true
+    return this.hiddenById[id] === true
   }
 
   private hasHiddenObjects() {
-    return Object.values(this.visibility).some(Boolean)
+    return Object.values(this.hiddenById).some(Boolean)
   }
 
   // After the active named view changes: shows only what it doesn't hide.
   private showActiveView() {
-    const visibility = this.host.visibility()
+    const hiddenById = this.host.hiddenById()
     // Unknown after a failed run: the engine also keeps what it shows.
-    if (visibility && !isSameVisibility(visibility, this.visibility)) {
-      this.visibility = visibility
+    if (hiddenById && !hidesSameObjects(hiddenById, this.hiddenById)) {
+      this.hiddenById = hiddenById
       this.refreshVisibility().catch(reportRejection)
     }
   }
@@ -1531,7 +1531,7 @@ export class LocalRenderer {
   private updateOffsetPlanes() {
     this.gpu?.planeRenderer.updateOffsetPlanes(
       this.host.artifacts(),
-      this.visibility
+      this.hiddenById
     )
   }
 
@@ -1596,7 +1596,7 @@ export class LocalRenderer {
         object.visible = !hiddenBodies.has(bodyMeshIndex)
       }
     })
-    const hiddenEdges = getHiddenEdges(gltf, hiddenBodies, this.visibility)
+    const hiddenEdges = getHiddenEdges(gltf, hiddenBodies, this.hiddenById)
     const isShown = ({ index }: DrawnEdge) => !hiddenEdges.has(index)
     gpu.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf).filter(isShown))
     gpu.sketchLineRenderer.buildEdges(
@@ -1634,7 +1634,7 @@ export class LocalRenderer {
     this.invalidateBaseRender()
     // A model still loading draws its annotations once it has loaded.
     if (model && this.isLoadedSceneCurrent()) {
-      await gpu.mbdRenderer.update(this.host.artifacts(), this.visibility)
+      await gpu.mbdRenderer.update(this.host.artifacts(), this.hiddenById)
       if (version === this.visibilityVersion && model === this.currentModel) {
         // The annotations' label rectangles are pick targets.
         this.rebuildSelectionTargets()
@@ -1859,7 +1859,7 @@ export class LocalRenderer {
     const sceneGeneration = this.host.sceneGeneration.peek()
 
     const isCurrent = () => !this.disposed && version === this.executionVersion
-    this.visibility = this.host.visibility() ?? {}
+    this.hiddenById = this.host.hiddenById() ?? {}
     // Reference planes do not depend on a successful GLB export.
     this.updateOffsetPlanes()
     this.syncPlaneScale()
@@ -1969,7 +1969,7 @@ export class LocalRenderer {
       const model = gltf.scene
       // Read the annotations, find their anchors in that lookup, lay them out
       // and build the meshes. Awaited so the project thumbnail includes them.
-      await gpu?.mbdRenderer.update(this.host.artifacts(), this.visibility)
+      await gpu?.mbdRenderer.update(this.host.artifacts(), this.hiddenById)
       // The annotations' label rectangles are pick targets. A cache hit since
       // this load started keeps the model, so check the model instead of the
       // execution.

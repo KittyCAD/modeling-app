@@ -109,7 +109,7 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
     settingsActor: scene.settingsActor,
     artifacts: () => new Map(),
     activeView: signal(null),
-    visibility: () => ({}),
+    hiddenById: () => ({}),
     defaultPlanes: () => ({
       xy: 'xy',
       yz: 'yz',

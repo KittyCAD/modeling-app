@@ -1,7 +1,7 @@
 import type { KclManager } from '@src/lang/KclManager'
 import {
   activeViewSignal,
-  getActiveVisibility,
+  getHiddenByActiveView,
 } from '@src/lib/kclNamedViewActivation'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
@@ -21,8 +21,8 @@ export function legacyLocalRendererHost(
     settingsActor: manager.systemDeps.settings,
     artifacts: () => manager.artifactGraph,
     activeView: activeViewSignal,
-    visibility: () =>
-      getActiveVisibility(
+    hiddenById: () =>
+      getHiddenByActiveView(
         manager.execState.namedViews,
         activeViewSignal.peek()
       ),

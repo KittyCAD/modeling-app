@@ -292,7 +292,7 @@ function findActiveView(
  * program hides. Null while the program's views are unknown, such as after a
  * failed run.
  */
-export function getActiveVisibility(
+export function getHiddenByActiveView(
   namedViews: ExecState['namedViews'],
   active: ActiveView | null
 ): ResolvedNamedView['visibility'] | null {

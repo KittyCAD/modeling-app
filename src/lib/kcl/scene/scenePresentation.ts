@@ -91,7 +91,7 @@ function createLocalPresentation({
       artifacts: () => model.state.peek().artifactGraph,
       // Named views aren't activated here.
       activeView: signal(null),
-      visibility: () =>
+      hiddenById: () =>
         model.state.peek().namedViews?.batch.defaultView ?? null,
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
