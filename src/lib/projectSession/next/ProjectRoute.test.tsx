@@ -1,3 +1,4 @@
+import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
@@ -344,6 +345,19 @@ describe('project screen', () => {
     fireEvent.click(menu.getByRole('button', { name: 'Restricted action' }))
     expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
   })
+  it('keeps the project menu out of a header outside the project view', () => {
+    openProject('Bracket')
+    render(
+      <MemoryRouter>
+        <AppHeaderView />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole('link', { name: 'Projects' })).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Bracket' })
+    ).not.toBeInTheDocument()
+  })
   it('keeps a retired shell from showing another project’s menu', () => {
     const session = openProject('First')
     render(
@@ -485,6 +499,9 @@ describe('project screen', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Loading Design Studio...'
     )
+    expect(
+      screen.queryByTestId('project-sidebar-toggle')
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('main', { name: 'Editor views' })
     ).not.toBeInTheDocument()
