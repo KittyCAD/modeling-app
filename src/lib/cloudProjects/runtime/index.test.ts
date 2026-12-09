@@ -131,29 +131,39 @@ describe.each([
     }
   )
 
-  it('keeps the list busy until overlapping requests finish', async () => {
-    const { fs } = setup()
-    const old =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.listRemoteProjects>>
-      >()
-    const next =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.listRemoteProjects>>
-      >()
-    vi.mocked(api.listRemoteProjects)
-      .mockReturnValueOnce(old.promise)
-      .mockReturnValueOnce(next.promise)
-    const first = fs.listProjects()
-    const second = fs.listProjects()
-    next.resolve([remote])
-    await second
-    expect(fs.projectsLoading.value).toBe(true)
-    old.resolve([])
-    await first
-    expect(fs.projectsLoading.value).toBe(false)
-    expect(fs.projects.value).toEqual([remote])
-  })
+  it.each(['loaded', 'failed'] as const)(
+    'keeps the newest listing outcome when an older request finishes last (%s)',
+    async (outcome) => {
+      const { fs } = setup()
+      const old =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof api.listRemoteProjects>>
+        >()
+      const next =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof api.listRemoteProjects>>
+        >()
+      vi.mocked(api.listRemoteProjects)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(next.promise)
+      const first = fs.listProjects()
+      const second = fs.listProjects()
+      if (outcome === 'loaded') {
+        next.resolve([remote])
+        await second
+      } else {
+        const rejected = expect(second).rejects.toThrow('Latest listing failed')
+        next.reject(new Error('Latest listing failed'))
+        await rejected
+      }
+      expect(fs.projectsLoading.value).toBe(true)
+      old.resolve([])
+      await first
+      expect(fs.projectsLoading.value).toBe(false)
+      expect(fs.projectListStatus.value).toBe(outcome)
+      expect(fs.projects.value).toEqual(outcome === 'loaded' ? [remote] : [])
+    }
+  )
 
   it('keeps ready projects visible after a failed refresh without replacing the complete inventory', async () => {
     const { fs } = setup()
@@ -1291,6 +1301,7 @@ describe.each([
     const oldRequest = fs.listProjects()
     account.value = 'second'
     expect(fs.projects.value).toEqual([])
+    expect(fs.projectListStatus.value).toBe('unloaded')
     expect(fs.projectsLoading.value).toBe(false)
     const next = Promise.withResolvers<(typeof remote)[]>()
     vi.mocked(api.listRemoteProjects).mockReturnValueOnce(next.promise)

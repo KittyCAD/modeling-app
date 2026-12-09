@@ -71,7 +71,7 @@ afterEach(async () => {
   clearSessionExpiredNotice()
 })
 
-it.each(['success', 'failure'] as const)(
+it.each(['success', 'failure', 'superseded success'] as const)(
   'edits populated libraries and keeps Delete visible after project list %s',
   async (initialListing) => {
     let deleted = false
@@ -123,6 +123,8 @@ it.each(['success', 'failure'] as const)(
     const listing = Promise.withResolvers<RemoteProjectSummary[]>()
     const projects = signal<RemoteProjectSummary[]>([])
     const projectsLoading = signal(false)
+    const projectListStatus =
+      signal<CloudStorageService['projectListStatus']['value']>('unloaded')
     const listProjects = vi
       .fn()
       .mockImplementationOnce(() => {
@@ -131,7 +133,10 @@ it.each(['success', 'failure'] as const)(
           projectsLoading.value = false
         })
       })
-      .mockResolvedValue([])
+      .mockImplementation(async () => {
+        projectListStatus.value = 'loaded'
+        return []
+      })
     const navigate = vi.fn()
     const commandBar = createActor(commandBarMachine, {
       input: {
@@ -170,6 +175,7 @@ it.each(['success', 'failure'] as const)(
         projects,
         projectsForDisplay: projects,
         projectsLoading,
+        projectListStatus,
         listProjects,
         thumbnails: signal(new Map()),
         root: '/__zoo_cloud__',
@@ -220,15 +226,18 @@ it.each(['success', 'failure'] as const)(
     openMenu()
     await expectDisabledDelete('Wait for cloud projects to finish loading.')
     await act(async () => {
-      if (initialListing === 'success') listing.resolve([])
-      else listing.reject(new Error('Project list failed'))
+      projectListStatus.value =
+        initialListing === 'success' ? 'loaded' : 'failed'
+      if (initialListing === 'failure')
+        listing.reject(new Error('Project list failed'))
+      else listing.resolve([])
       await listing.promise.catch(() => undefined)
     })
     const command = () =>
       registry!
         .get(commandsFacet)
         .find((command) => command.name === DELETE_CLOUD_LIBRARY_COMMAND)!
-    if (initialListing === 'failure') {
+    if (initialListing !== 'success') {
       expect(command().disabled).toBe(true)
       await expectDisabledDelete(
         'Refresh Cloud Libraries on Home to check whether this library is empty.'
@@ -516,6 +525,8 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     provide(cloudStorageService, {
       projects,
       projectsForDisplay: projects,
+      projectListStatus: signal('loaded'),
+      projectsLoading: signal(false),
       thumbnails: signal(new Map()),
       root: '/__zoo_cloud__',
       idFor: () => 'model',
