@@ -66,6 +66,32 @@ describe('settings extension', () => {
     ).toBe(`${filePath}/settings?tab=project`)
     await registry.dispose()
   })
+  it.each(['/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
+    'opens Settings within %s and preserves project query options',
+    async (base) => {
+      const registry = new Registry()
+      await registry.configure([settingsRegistryItem])
+      try {
+        const item = registry
+          .get(statusBarGlobalItemsFacet)
+          .find((item) => item.id === 'settings')
+        if (!item || !('href' in item) || typeof item.href !== 'function')
+          throw new Error('Settings contribution missing')
+        for (const suffix of ['', '/settings', '/telemetry']) {
+          const location: Location = {
+            pathname: base + suffix,
+            search: '?pool=existing&tab=plugins',
+            hash: '',
+            key: 'test',
+            state: null,
+          }
+          expect(item.href(location)).toBe(base + '/settings?pool=existing')
+        }
+      } finally {
+        await registry.dispose()
+      }
+    }
+  )
   it('constructs its actor from injected commands and files without global service providers', async () => {
     const registry = new Registry()
     const commands = {

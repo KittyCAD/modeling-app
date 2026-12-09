@@ -1,9 +1,18 @@
+import { filterStatusBarItemsForScopes } from '@src/registry/contracts/statusBar'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import {
+  defaultGlobalStatusBarItems,
+  defaultLocalStatusBarItems,
+} from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import {
+  autoUpdateDownloadProgressSignal,
+  autoUpdateReadySignal,
+} from '@src/lib/autoUpdate'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { LayoutRootNode } from '@src/lib/layout/components'
 import {
@@ -85,17 +94,27 @@ export function ProjectView({
       </main>
       <StatusBar
         globalItems={[
-          {
-            id: 'project-path',
-            element: 'text',
-            label: session.project.value.storage
-              ? 'Personal Cloud'
-              : contents.path,
-            className: 'max-w-[50vw] [&>span]:truncate',
-            toolTip: {
-              children: contents.path,
+          ...defaultGlobalStatusBarItems({
+            autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
+            autoUpdateReady: autoUpdateReadySignal.value,
+            onRestartToUpdate: () => {
+              window.electron?.appRestart()
             },
-          },
+          }),
+          ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
+            'project',
+          ]),
+          ...(!session.project.value.storage
+            ? [
+                {
+                  id: 'project-path',
+                  element: 'text',
+                  label: contents.path,
+                  className: 'max-w-[50vw] [&>span]:truncate',
+                  toolTip: { children: contents.path },
+                } satisfies StatusBarItemType,
+              ]
+            : []),
         ]}
         localItems={[
           ...(!metadata.readWriteAccess
@@ -107,6 +126,7 @@ export function ProjectView({
                 } satisfies StatusBarItemType,
               ]
             : []),
+          ...defaultLocalStatusBarItems,
         ]}
       />
     </div>
