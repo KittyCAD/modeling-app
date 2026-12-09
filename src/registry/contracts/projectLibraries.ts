@@ -260,6 +260,8 @@ export interface ProjectLibraryTypeContribution {
   readRealizations?: (input: {
     library: ProjectLibrary
     signal: AbortSignal
+    /** Publish the observations gathered so far during discovery. */
+    onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
   }) => Promise<ProjectLibraryRealizationContribution[]>
 }
 export function getProjectLibraryRealizationsForLibrary(

@@ -822,6 +822,7 @@ const Home = () => {
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
+              settledLibraryIds={settledLibraryIds}
               query={query}
               sort={sort}
               projectStatuses={projectStatuses}
@@ -879,6 +880,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
+  settledLibraryIds: readonly string[]
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
@@ -899,6 +901,7 @@ function ProjectLibraryOverview({
   searchResults,
   projects,
   projectsLoaded,
+  settledLibraryIds,
   query,
   sort,
   projectStatuses,
@@ -910,7 +913,7 @@ function ProjectLibraryOverview({
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
-  if (!projectsLoaded) {
+  if (!projectsLoaded && projects.length === 0) {
     return (
       <section data-testid="home-section" {...rest}>
         <ProjectsLoading />
@@ -928,7 +931,11 @@ function ProjectLibraryOverview({
         library.id
       ).toSorted(sortProjects),
     }))
-    .filter(({ projects }) => query.length === 0 || projects.length > 0)
+    .filter(
+      ({ library, projects }) =>
+        projects.length > 0 ||
+        (query.length === 0 && settledLibraryIds.includes(library.id))
+    )
   const renderLibraryRow = ({
     library,
     projects,
@@ -985,7 +992,7 @@ function ProjectLibraryOverview({
   return (
     <section data-testid="home-section" {...rest}>
       <div className="flex flex-col gap-8">
-        {libraryRows.length === 0 && (
+        {projectsLoaded && libraryRows.length === 0 && (
           <p
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1015,6 +1022,7 @@ function ProjectLibraryOverview({
             )
           )}
         {sections}
+        {!projectsLoaded && <ProjectsLoading />}
       </div>
     </section>
   )
@@ -1067,7 +1075,7 @@ function ProjectGrid({
               fileOperations={fileOperations}
               onDuplicateToLibrary={onDuplicateToLibrary}
             />
-          ) : (
+          ) : projectsLoaded ? (
             <p
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1079,7 +1087,7 @@ function ProjectGrid({
                 ? ', ready to make your first one?'
                 : ` with the search term "${query}"`}
             </p>
-          )}
+          ) : null}
           {loadingMore}
         </>
       )}
