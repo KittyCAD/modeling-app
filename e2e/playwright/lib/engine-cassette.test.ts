@@ -86,7 +86,7 @@ it('skips verification for a tagged test with no fresh recording on the shard', 
       installEngineCassette(
         { routeWebSocket } as unknown as Page,
         {
-          tags: ['@vcr', '@localRenderer'],
+          tags: ['@vcr'],
           repeatEachIndex: 0,
           project: { name: 'chrome', testDir: directory },
           file: join(directory, 'sample.spec.ts'),

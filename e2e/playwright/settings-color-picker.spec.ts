@@ -4,7 +4,7 @@ test.use({ mockApiRoutes: false })
 
 test(
   'color picker stays mounted through settings saves and reloads',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage }) => {
     await homePage.projectsLoaded()
     await page.getByTestId('settings-link').click()
