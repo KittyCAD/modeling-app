@@ -28,11 +28,16 @@ import {
   projectEntityPoint,
 } from '@src/clientSideScene/localRenderer/projectEntityPoint'
 import {
+  type DrawnEdge,
   EdgeRenderer,
   getBodyEdges,
   getSketchLineColor,
   getSketchSegmentEdges,
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
+import {
+  getHiddenEdges,
+  isSameVisibility,
+} from '@src/clientSideScene/localRenderer/objectVisibility'
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
@@ -305,6 +310,14 @@ export class LocalRenderer {
   // HOOPS (map_topology_uuids only restores edges and faces). Once the GLB has
   // them, this can go and faces can be matched to their body by that UUID.
   private readonly bodyFacesById = new Map<string, Mesh[]>()
+  // What is hidden, by engine ID; true means hidden. See showActiveView.
+  private visibility: Readonly<Record<string, boolean>> = {}
+  // The GLB of currentModel, which edges are rebuilt from when visibility changes.
+  private loadedGltf: KITTYCAD_GLTF | null = null
+  // The engine ID of each body of currentModel, by its glTF mesh index. Null
+  // until something is hidden: only then is the engine asked, see getBodyIds.
+  private bodyIds: ReadonlyMap<number, string> | null = null
+  private visibilityVersion = 0
   private hoveredTarget: Mesh | null = null
   private hoverRequestVersion = 0
   private pointerOverCanvas = false
@@ -352,6 +365,7 @@ export class LocalRenderer {
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
+      host.activeView.subscribe(() => this.showActiveView()),
       host.sceneInfra.baseUnitChange.add(this.syncPlaneScale),
       () => dprDetector.dispose()
     )
@@ -389,6 +403,7 @@ export class LocalRenderer {
     return plane?.group.visible ? plane.meshes : null
   }
 
+  // Not the faces of a selected body that has been hidden since.
   private getSelectedTargets() {
     return this.selectedEntityIds
       .flatMap(
@@ -398,6 +413,7 @@ export class LocalRenderer {
           this.targetsByEntityId.get(id)
       )
       .filter(isNonNullable)
+      .filter((target) => target.visible)
   }
 
   // All the meshes of the target's body, or just the target if it isn't on a body.
@@ -461,8 +477,10 @@ export class LocalRenderer {
     // Before they're merged, it has none: picking waits for the merge.
     const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
+      // Hidden faces and regions can't be picked or highlighted.
       if (
         (object as Mesh).isMesh &&
+        object.visible &&
         typeof object.userData.faceUuid === 'string'
       ) {
         const mesh = object as Mesh
@@ -1421,6 +1439,8 @@ export class LocalRenderer {
     this.loadedSceneGeneration = null
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
+    this.loadedGltf = null
+    this.bodyIds = null
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
     gpu?.mbdRenderer.clear()
@@ -1446,19 +1466,31 @@ export class LocalRenderer {
   /**
    * Draws the model's faces in batches instead of one by one; see DrawnFaces.
    * Runs once a model has loaded, after the face depth bias, which gives some
-   * faces other materials. The faces themselves are never drawn.
+   * faces other materials, and again when bodies are hidden or shown. The
+   * faces themselves are never drawn.
    */
   private mergeFaces() {
     const { currentModel, drawnModel, gpu } = this
-    if (!currentModel || !drawnModel || this.drawnFaces) {
+    if (!currentModel || !drawnModel) {
       return
+    }
+    if (this.drawnFaces) {
+      for (const object of this.drawnFaces.objects) {
+        object.removeFromParent()
+      }
+      disposeDrawnFaces(this.drawnFaces)
+      this.drawnFaces = null
     }
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
     currentModel.traverse((object) => {
-      // Faces, but not regions, which are never drawn.
-      if (object instanceof Mesh && !object.userData.isSketchRegion) {
+      // Faces of bodies that aren't hidden, but not regions, which are never drawn.
+      if (
+        object instanceof Mesh &&
+        object.visible &&
+        !object.userData.isSketchRegion
+      ) {
         faces.push(object)
       }
     })
@@ -1475,6 +1507,139 @@ export class LocalRenderer {
     this.drawnFaces = drawnFaces
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
+    }
+  }
+
+  private isHidden(id: string) {
+    return this.visibility[id] === true
+  }
+
+  private hasHiddenObjects() {
+    return Object.values(this.visibility).some(Boolean)
+  }
+
+  // After the active named view changes: shows only what it doesn't hide.
+  private showActiveView() {
+    const visibility = this.host.visibility()
+    // Unknown after a failed run: the engine also keeps what it shows.
+    if (visibility && !isSameVisibility(visibility, this.visibility)) {
+      this.visibility = visibility
+      this.refreshVisibility().catch(reportRejection)
+    }
+  }
+
+  private updateOffsetPlanes() {
+    this.gpu?.planeRenderer.updateOffsetPlanes(
+      this.host.artifacts(),
+      this.visibility
+    )
+  }
+
+  /**
+   * The engine ID of each body of the model, by its glTF mesh index. The GLB
+   * doesn't have them yet (see bodyFacesById), so the engine is asked which body
+   * one face of each is on.
+   */
+  private async getBodyIds(model: Object3D) {
+    const faceIdByBody = new Map<number, string>()
+    model.traverse(({ userData }) => {
+      const { bodyMeshIndex, faceUuid } = userData
+      if (
+        typeof bodyMeshIndex === 'number' &&
+        typeof faceUuid === 'string' &&
+        !faceIdByBody.has(bodyMeshIndex)
+      ) {
+        faceIdByBody.set(bodyMeshIndex, faceUuid)
+      }
+    })
+    const bodies = [...faceIdByBody]
+    const references = await Promise.allSettled(
+      bodies.map(([, faceId]) => this.getEngineEntityReference(faceId))
+    )
+    const bodyIds = new Map<number, string>()
+    references.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        reportRejection(result.reason)
+      } else if (
+        result.value?.type === 'face' &&
+        result.value.topology_fallback
+      ) {
+        bodyIds.set(bodies[index][0], result.value.topology_fallback.parent_id)
+      }
+    })
+    return bodyIds
+  }
+
+  /**
+   * Draws only what isn't hidden. Hides the faces of hidden bodies and the
+   * regions of hidden sketches, which picking then skips, and rebuilds the
+   * edges, the sketch lines and the face batches without them.
+   */
+  private applyModelVisibility() {
+    const { gpu, currentModel, loadedGltf: gltf } = this
+    if (!gpu || !currentModel || !gltf) {
+      return
+    }
+    const hiddenBodies = new Set<number>()
+    for (const [bodyMeshIndex, id] of this.bodyIds ?? []) {
+      if (this.isHidden(id)) {
+        hiddenBodies.add(bodyMeshIndex)
+      }
+    }
+    currentModel.traverse((object) => {
+      const { isSketchRegion, sketchId, bodyMeshIndex } = object.userData
+      if (object instanceof Mesh && isSketchRegion) {
+        object.visible = !(
+          typeof sketchId === 'string' && this.isHidden(sketchId)
+        )
+      } else if (object instanceof Mesh && typeof bodyMeshIndex === 'number') {
+        object.visible = !hiddenBodies.has(bodyMeshIndex)
+      }
+    })
+    const hiddenEdges = getHiddenEdges(gltf, hiddenBodies, this.visibility)
+    const isShown = ({ index }: DrawnEdge) => !hiddenEdges.has(index)
+    gpu.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf).filter(isShown))
+    gpu.sketchLineRenderer.buildEdges(
+      gltf,
+      getSketchSegmentEdges(gltf).filter(isShown)
+    )
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      this.mergeFaces()
+    }
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+      // The scene doesn't update matrices in each frame. The model never moves.
+      ;(this.drawnModel ?? currentModel).updateMatrixWorld(true)
+    }
+  }
+
+  // After the visibility changes: shows only what isn't hidden now.
+  private async refreshVisibility() {
+    const { gpu } = this
+    const model = this.currentModel
+    const version = ++this.visibilityVersion
+    if (!gpu) {
+      return
+    }
+    this.updateOffsetPlanes()
+    this.syncPlaneScale()
+    if (model && this.bodyIds === null && this.hasHiddenObjects()) {
+      const bodyIds = await this.getBodyIds(model)
+      if (version !== this.visibilityVersion || model !== this.currentModel) {
+        return
+      }
+      this.bodyIds = bodyIds
+    }
+    this.applyModelVisibility()
+    this.rebuildSelectionTargets()
+    this.invalidateBaseRender()
+    // A model still loading draws its annotations once it has loaded.
+    if (model && this.isLoadedSceneCurrent()) {
+      await gpu.mbdRenderer.update(this.host.artifacts(), this.visibility)
+      if (version === this.visibilityVersion && model === this.currentModel) {
+        // The annotations' label rectangles are pick targets.
+        this.rebuildSelectionTargets()
+        this.invalidateBaseRender()
+      }
     }
   }
 
@@ -1664,7 +1829,7 @@ export class LocalRenderer {
       if (!this.isLoadedSceneCurrent()) {
         // The failed run replaced the scene, so its old geometry is stale.
         this.clearModel()
-        this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+        this.updateOffsetPlanes()
       }
       this.rebuildSelectionTargets()
       this.syncPlaneScale()
@@ -1694,8 +1859,9 @@ export class LocalRenderer {
     const sceneGeneration = this.host.sceneGeneration.peek()
 
     const isCurrent = () => !this.disposed && version === this.executionVersion
+    this.visibility = this.host.visibility() ?? {}
     // Reference planes do not depend on a successful GLB export.
-    this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+    this.updateOffsetPlanes()
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
@@ -1736,6 +1902,12 @@ export class LocalRenderer {
       )) as KITTYCAD_GLTF
       gltf.scene ??= new Group() // A sketch-only model has no scene
       fillEmptyBrepArrays(gltf)
+      const facePlanes = assignFaceUuids(gltf)
+      // Asked for before the old model goes, so hidden bodies never show.
+      const bodyIds =
+        isCurrent() && this.hasHiddenObjects()
+          ? await this.getBodyIds(gltf.scene)
+          : null
 
       if (!isCurrent()) {
         // This is an outdated load, a new one is in progress already.
@@ -1745,8 +1917,9 @@ export class LocalRenderer {
 
       this.clearModel()
 
-      const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
+      this.loadedGltf = gltf
+      this.bodyIds = bodyIds
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }
@@ -1766,19 +1939,14 @@ export class LocalRenderer {
       }
       gpu?.scene.add(drawnModel)
 
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
       gpu?.edgeRenderer.addTo(drawnModel)
-      gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
       gpu?.sketchLineRenderer.addTo(drawnModel)
       if (LOCAL_WEBGPU_BATCH_FACES) {
         // The batches are in world space, so the model needs its matrices.
         gltf.scene.updateMatrixWorld(true)
-        this.mergeFaces()
       }
-      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        // The scene doesn't update matrices in each frame. The model never moves.
-        drawnModel.updateMatrixWorld(true)
-      }
+      // Builds the edges, the sketch lines and the face batches.
+      this.applyModelVisibility()
       // When a new GLB is accepted: build the face lookup from the B-rep.
       gpu?.mbdRenderer.setGeometry(gltf)
 
@@ -1792,15 +1960,16 @@ export class LocalRenderer {
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      if (this.bodyIds === null && this.hasHiddenObjects()) {
+        // Something was hidden while the model loaded.
+        this.refreshVisibility().catch(reportRejection)
+      }
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
       // Read the annotations, find their anchors in that lookup, lay them out
       // and build the meshes. Awaited so the project thumbnail includes them.
-      await gpu?.mbdRenderer.update(
-        this.host.artifacts(),
-        this.host.defaultView()
-      )
+      await gpu?.mbdRenderer.update(this.host.artifacts(), this.visibility)
       // The annotations' label rectangles are pick targets. A cache hit since
       // this load started keeps the model, so check the model instead of the
       // execution.

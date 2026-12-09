@@ -1,5 +1,5 @@
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -89,7 +89,10 @@ function createLocalPresentation({
       sceneInfra,
       settingsActor: settings.actor,
       artifacts: () => model.state.peek().artifactGraph,
-      defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
+      // Named views aren't activated here.
+      activeView: signal(null),
+      visibility: () =>
+        model.state.peek().namedViews?.batch.defaultView ?? null,
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,

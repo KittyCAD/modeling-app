@@ -80,6 +80,8 @@ export function createRegionMeshes(
       mesh.userData.faceUuid = path.solid2dId ?? region.regionId
     }
     mesh.userData.isSketchRegion = true
+    // Hiding the sketch hides its regions.
+    mesh.userData.sketchId = region.sketchId
     return [mesh]
   })
   if (meshes.length === 0) {

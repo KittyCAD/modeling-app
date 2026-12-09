@@ -13,6 +13,7 @@ import type { EntityType } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
+import { activeViewSignal } from '@src/lib/kclNamedViewActivation'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { Signal } from '@src/lib/signal'
@@ -83,6 +84,7 @@ type RendererInternals = {
   gpu: FakeGpu | null
   currentModel: Group | null
   drawnFaces: DrawnFaces | null
+  refreshVisibility(): Promise<void>
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
   rebuildSelectionTargets(): void
@@ -168,7 +170,7 @@ function fixture(
   const manager = Object.assign(new EventTarget(), {
     artifactGraph: new Map([['triangle', { type: 'sweep' }]]),
     engineSceneGenerationSignal: signal(0),
-    execState: { engineSceneGeneration: null },
+    execState: { engineSceneGeneration: null, namedViews: null },
     isExecutingSignal: signal(false),
     selectionFilter: signal<EntityType[]>([...defaultSelectionFilter]),
     get isExecuting() {
@@ -671,6 +673,63 @@ describe('local GLB loading', () => {
       expect(targets).not.toContain(face)
     }
     expect(f.renderer.isModelSettled).toBe(true)
+    f.renderer.dispose()
+  })
+
+  it('hides a body the active named view hides', async () => {
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() => expect(f.onModelLoadSettled).toHaveBeenCalled())
+    const face = f.state.currentModel?.children[0]
+    if (!(face instanceof Mesh)) {
+      throw new Error('Missing face')
+    }
+    // The test GLB has no B-rep faces to take this from.
+    face.userData.faceUuid = 'face'
+    // The program shows the body, and its view hides it.
+    Object.assign(f.manager.execState, {
+      namedViews: {
+        batch: {
+          defaultView: { body: false },
+          namedViews: [
+            {
+              info: { name: 'Front', modulePath: { type: 'Main' } },
+              visibility: { body: true },
+            },
+          ],
+          failures: [],
+        },
+        filenames: {},
+      },
+    })
+    // The engine says which body the face is on.
+    f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'query_entity_type',
+            data: {
+              reference: {
+                type: 'face',
+                face_id: 'face',
+                topology_fallback: { parent_id: 'body', primitive_index: 0 },
+              },
+            },
+          },
+        },
+      },
+    })
+
+    activeViewSignal.value = { name: 'Front', moduleKey: 'Main' }
+    await f.state.refreshVisibility()
+    expect(face.visible).toBe(false)
+    expect(f.state.drawnFaces?.faces).toEqual([])
+
+    activeViewSignal.value = 'kclDefault'
+    await f.state.refreshVisibility()
+    expect(face.visible).toBe(true)
+    expect(f.state.drawnFaces?.faces).toEqual([face])
     f.renderer.dispose()
   })
 

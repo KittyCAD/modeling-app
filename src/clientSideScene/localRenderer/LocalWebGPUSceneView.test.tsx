@@ -108,7 +108,8 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
     sceneInfra: scene.sceneInfra,
     settingsActor: scene.settingsActor,
     artifacts: () => new Map(),
-    defaultView: () => ({}),
+    activeView: signal(null),
+    visibility: () => ({}),
     defaultPlanes: () => ({
       xy: 'xy',
       yz: 'yz',

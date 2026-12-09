@@ -3,6 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ActiveView } from '@src/lib/kclNamedViewActivation'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
@@ -25,8 +26,10 @@ export interface LocalRendererHost {
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType
   artifacts: () => ArtifactGraph
-  /** Object visibility in the program's default view, by engine ID; true means hidden. */
-  defaultView: () => Record<string, boolean>
+  /** The active named view. Changes to the program come with a new model instead. */
+  readonly activeView: ReadonlySignal<ActiveView | null>
+  /** What is hidden now, by engine ID; true means hidden. Null while the program's named views are unknown, such as after a failed run. */
+  visibility: () => Record<string, boolean> | null
   defaultPlanes: () => RustContext['defaultPlanes']
   hasErrors: () => boolean
   exportModel: (

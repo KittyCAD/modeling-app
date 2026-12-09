@@ -94,12 +94,8 @@ export async function activateNamedView({
     target.kind === 'declared' ? target.view.visibility : batch?.defaultView,
     kclManager
   )
-
-  await applyAndTrackCamera(target, kclManager)
-  if (target.kind === 'declared') {
-    installReapplyEffect(kclManager)
-  }
-
+  // Before the camera moves: the local renderer hides what the view hides
+  // when this changes.
   activeViewSignal.value =
     target.kind === 'kclDefault'
       ? 'kclDefault'
@@ -107,6 +103,11 @@ export async function activateNamedView({
           name: target.view.info.name,
           moduleKey: moduleKeyOf(target.view.info.modulePath),
         }
+
+  await applyAndTrackCamera(target, kclManager)
+  if (target.kind === 'declared') {
+    installReapplyEffect(kclManager)
+  }
 }
 
 async function applyAndTrackCamera(
@@ -256,11 +257,7 @@ function reapplyContext(kclManager: KclManager): {
   if (execution === null) return null
 
   const { batch, filenames } = execution
-  const view = batch.namedViews.find(
-    ({ info }) =>
-      info.name === active.name &&
-      moduleKeyOf(info.modulePath) === active.moduleKey
-  )
+  const view = findActiveView(batch, active)
   // A resolution failure can leave the active view present without a usable result.
   if (
     view === undefined &&
@@ -276,6 +273,38 @@ function reapplyContext(kclManager: KclManager): {
   }
 
   return { active, batch, view }
+}
+
+function findActiveView(
+  batch: NonNullable<ExecState['namedViews']>['batch'],
+  active: DeclaredViewIdentity
+) {
+  return batch.namedViews.find(
+    ({ info }) =>
+      info.name === active.name &&
+      moduleKeyOf(info.modulePath) === active.moduleKey
+  )
+}
+
+/**
+ * What the active view hides, by engine ID; true means hidden. Without an
+ * active declared view, or when it's no longer in the program, what the
+ * program hides. Null while the program's views are unknown, such as after a
+ * failed run.
+ */
+export function getActiveVisibility(
+  namedViews: ExecState['namedViews'],
+  active: ActiveView | null
+): ResolvedNamedView['visibility'] | null {
+  if (namedViews === null) {
+    return null
+  }
+  const { batch } = namedViews
+  const view =
+    active !== null && active !== 'kclDefault'
+      ? findActiveView(batch, active)
+      : undefined
+  return view?.visibility ?? batch.defaultView
 }
 
 async function fallBackToKclDefault({

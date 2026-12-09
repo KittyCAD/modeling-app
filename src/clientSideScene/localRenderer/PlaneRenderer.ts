@@ -138,7 +138,13 @@ export class PlaneRenderer {
     this.applyScale()
   }
 
-  updateOffsetPlanes(artifacts: ArtifactGraph) {
+  // The visibility, such as a named view's, can show a plane the program hid,
+  // or hide one it showed. Planes it doesn't list, such as planes with
+  // sketches, keep the program's.
+  updateOffsetPlanes(
+    artifacts: ArtifactGraph,
+    visibility: Record<string, boolean> = {}
+  ) {
     for (const [id, plane] of this.planes) {
       if (plane.defaultPlane) continue
       plane.group.removeFromParent()
@@ -148,11 +154,12 @@ export class PlaneRenderer {
     for (const artifact of artifacts.values()) {
       if (
         artifact.type !== 'plane' ||
-        artifact.hidden ||
+        (visibility[artifact.id] ?? artifact.hidden) === true ||
         !artifact.planeInfo ||
         artifact.size == null
-      )
+      ) {
         continue
+      }
       const { origin, xAxis, yAxis, zAxis } = artifact.planeInfo
       const transform = new Matrix4()
         .makeBasis(

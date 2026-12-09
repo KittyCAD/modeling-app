@@ -1,4 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
+import {
+  activeViewSignal,
+  getActiveVisibility,
+} from '@src/lib/kclNamedViewActivation'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 
@@ -16,7 +20,12 @@ export function legacyLocalRendererHost(
     sceneInfra: manager.sceneInfra,
     settingsActor: manager.systemDeps.settings,
     artifacts: () => manager.artifactGraph,
-    defaultView: () => manager.execState.namedViews?.batch.defaultView ?? {},
+    activeView: activeViewSignal,
+    visibility: () =>
+      getActiveVisibility(
+        manager.execState.namedViews,
+        activeViewSignal.peek()
+      ),
     defaultPlanes: () => manager.rustContext.defaultPlanes,
     hasErrors: () => manager.hasErrors(),
     exportModel: (format) =>

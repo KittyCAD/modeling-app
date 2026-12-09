@@ -142,10 +142,10 @@ export class MbdRenderer {
   // build the meshes. Never rejects, so annotations can't fail a model load.
   async update(
     artifacts: ArtifactGraph,
-    defaultView: Record<string, boolean>
+    visibility: Record<string, boolean>
   ): Promise<void> {
     const version = ++this.version
-    const annotations = getAnnotationsToDraw(artifacts, defaultView)
+    const annotations = getAnnotationsToDraw(artifacts, visibility)
     if (annotations.length === 0) {
       this.removeAnnotations()
       return
@@ -502,11 +502,11 @@ function createDotMaterial(color: Color) {
   return material
 }
 
-// Deleted annotations are not in the default view, so they are skipped by
-// their consumed flag. In the default view, true means hidden.
+// Deleted annotations are not in the visibility, so they are skipped by their
+// consumed flag. In the visibility, true means hidden.
 function getAnnotationsToDraw(
   artifacts: ArtifactGraph,
-  defaultView: Record<string, boolean>
+  visibility: Record<string, boolean>
 ): AnnotationToDraw[] {
   const annotations: AnnotationToDraw[] = []
   for (const artifact of artifacts.values()) {
@@ -514,7 +514,7 @@ function getAnnotationsToDraw(
       artifact.type === 'gdtAnnotation' &&
       !artifact.consumed &&
       artifact.definition &&
-      defaultView[artifact.id] !== true
+      visibility[artifact.id] !== true
     ) {
       annotations.push({ id: artifact.id, definition: artifact.definition })
     }
