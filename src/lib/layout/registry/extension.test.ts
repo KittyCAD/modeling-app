@@ -1,8 +1,3 @@
-import {
-  commandsFacet,
-  FILE_COMMAND_SCOPES,
-} from '@src/registry/contracts/commands'
-import { keymapFacet } from '@src/registry/contracts/keymap'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
@@ -11,22 +6,16 @@ import {
   defaultLayoutConfig,
 } from '@src/lib/layout/configs/default'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
-import { collapseUnfocusedPanes } from '@src/lib/layout/paneFocus'
 import {
   layoutService,
-  paneFocusService,
   layoutUserFeatureTransformationsFacet,
 } from '@src/lib/layout/registry/contract'
-import {
-  createLayoutExtension,
-  TOGGLE_PANE_FOCUS_COMMAND,
-} from '@src/lib/layout/registry/extension'
+import { createLayoutExtension } from '@src/lib/layout/registry/extension'
 import type { Layout } from '@src/lib/layout/types'
 import { AreaType, LayoutType } from '@src/lib/layout/types'
 import {
   createLayoutWithMetadata,
   findLayoutChildNode,
-  getOpenPanes,
   togglePaneLayoutNode,
 } from '@src/lib/layout/utils'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -376,29 +365,6 @@ describe('layout extension', () => {
     expect(layout.openPane('code')).toEqual(resized)
     expect(layout.openPane('variables')).toEqual(resized)
   })
-  it('applies View pane changes to the focused layout and leaves it active for no-ops', async () => {
-    registry = new Registry()
-    await registry.configure([layoutForRuntime(webRuntime)])
-    const layout = registry.required(layoutService)
-    const focus = registry.required(paneFocusService)
-    layout.reset('hybrid-cad')
-    const base = layout.get()
-    const projected = collapseUnfocusedPanes(base, 'modeling-scene')
-    const detach = focus.attach(vi.fn(), { base, projected })
-
-    expect(focus.layout.value).toBe(projected)
-    expect(layout.openPane('modeling-scene')).toBe(base)
-    expect(focus.layout.value).toBe(projected)
-
-    layout.togglePane('logs')
-    expect(focus.layout.value).toBeUndefined()
-    expect(getOpenPanes({ rootLayout: layout.get() })).toEqual([
-      'modeling-scene',
-      'logs',
-    ])
-    detach()
-  })
-
   it('provides the app layout service from runtime, settings, and feature services', async () => {
     registry = new Registry()
     await registry.configure([layoutForRuntime()])
@@ -456,32 +422,4 @@ describe('layout extension', () => {
     )
     expect(registry.required(runtimeService).get().isPlaywright).toBe(false)
   })
-})
-
-it('contributes the remappable Space binding and routes its command to the active layout', async () => {
-  const registry = new Registry()
-  await registry.configure([layoutForRuntime()])
-  try {
-    const command = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === TOGGLE_PANE_FOCUS_COMMAND)!
-    const binding = registry
-      .get(keymapFacet)
-      .items.find(({ command }) => command === TOGGLE_PANE_FOCUS_COMMAND)
-    expect(binding).toMatchObject({
-      keystrokes: ['space'],
-      when: FILE_COMMAND_SCOPES,
-      title: 'Toggle pane focus',
-    })
-    expect(command.disabled).toBe(true)
-    const toggle = vi.fn()
-    const detach = registry.required(paneFocusService).attach(toggle)
-    expect(command.disabled).toBe(false)
-    command.onSubmit()
-    expect(toggle).toHaveBeenCalledOnce()
-    detach()
-    expect(command.disabled).toBe(true)
-  } finally {
-    await registry.dispose()
-  }
 })

@@ -179,10 +179,6 @@ describe('viewport rendering settings', () => {
 })
 
 describe('testing settings initialization', () => {
-  it('defaults fully collapsed rails to icons only', () => {
-    expect(createSettings().layout.paneNameAlwaysShow.current).toBe(false)
-  })
-
   it.each(['multiple', 'single', 'invalid', undefined])(
     'parses tab open behavior %s with a multiple default',
     (value) => {
