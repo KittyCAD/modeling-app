@@ -592,9 +592,16 @@ export function TutorialRequestToast(
  */
 export function useOnboardingHighlight(elementId: string) {
   useEffect(() => {
-    const elementToHighlight = document.querySelector(
-      `[data-${ONBOARDING_DATA_ATTRIBUTE}="${elementId}"`
+    const target = document.querySelector(
+      `[data-${ONBOARDING_DATA_ATTRIBUTE}="${elementId}"]`
     )
+    const elementToHighlight =
+      target ??
+      (elementId.endsWith('-pane-button')
+        ? document.querySelector(
+            `[data-${ONBOARDING_DATA_ATTRIBUTE}="view-menu"]`
+          )
+        : null)
     if (elementToHighlight === null) {
       console.error('Dropdown element not found')
       return

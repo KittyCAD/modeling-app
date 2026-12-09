@@ -23,6 +23,8 @@ interface AppHeaderProps extends React.PropsWithChildren {
   style?: React.CSSProperties
   nativeFileMenuCreated: boolean
   projectMenuChildren?: ReactNode
+  viewMenu?: ReactNode
+  projectMenuActions?: (close: () => void) => ReactNode
 }
 
 export const AppHeader = ({
@@ -34,6 +36,8 @@ export const AppHeader = ({
   enableMenu = false,
   nativeFileMenuCreated,
   projectMenuChildren,
+  viewMenu,
+  projectMenuActions,
 }: AppHeaderProps) => {
   useSignals()
   const app = useApp()
@@ -65,6 +69,7 @@ export const AppHeader = ({
         project={project}
         file={file}
         absoluteFilePath={absoluteFilePath}
+        projectMenuActions={projectMenuActions}
         onProjectClose={(closedFile, projectPath, redirect) => {
           lsp.onProjectClose(closedFile, projectPath, redirect)
           if (redirect) {
@@ -81,6 +86,7 @@ export const AppHeader = ({
         ))}
       </ProjectSidebarMenu>
       <div className="flex items-center gap-2 py-1.5 ml-auto">
+        {viewMenu}
         {children ||
           appHeaderItems.map(({ id, Component }) => (
             <Component key={id} app={app} className={appHeaderItemClassName} />

@@ -1442,7 +1442,7 @@ export const ProjectExplorer = ({
       ref={projectExplorerRef}
     >
       <div
-        className={`overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-sky-500' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
+        className={`overflow-auto absolute pb-12 inset-0 outline outline-1 -outline-offset-1 outline-transparent ${activeIndex === CONTAINER_IS_SELECTED ? 'focus-visible:outline-primary' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
         data-testid="file-pane-scroll-container"
         tabIndex={0}
         role="tree"

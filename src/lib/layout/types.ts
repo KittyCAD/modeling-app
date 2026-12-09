@@ -124,8 +124,12 @@ export type PaneLayout = BaseLayout &
   WithSide & {
     type: LayoutType.Panes
     activeIndices: number[]
+    tabGroups?: string[][]
+    minimizedPaneIds?: string[]
+    allowMultipleOpen?: boolean
     children: PaneChild[]
     splitOrientation: Orientation
+    collapsedRailOrientation?: Orientation
     actions?: Action[]
     /** if the pane layout is a split layout's child in the same axis, it will onExpandSize
      * when it goes from 0 to 1 active child panes
@@ -173,11 +177,13 @@ export type LayoutContributionResult = {
   reason?: 'already-present' | 'target-not-found' | 'invalid-target' | 'applied'
 }
 
+export type WorkspacePreset = 'hybrid-cad' | 'ai-cad' | 'code-cad'
+
 export type LayoutService = {
   signal: ReadonlySignal<Layout>
   get: () => Layout
   set: (layout: Layout) => void
-  reset: () => void
+  reset: (preset?: WorkspacePreset) => void
   applyContributions: (
     contributions: readonly LayoutContribution[]
   ) => LayoutContributionResult[]

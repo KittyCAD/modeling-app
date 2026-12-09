@@ -2,7 +2,10 @@ import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
+import { useContext } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { DockPanelHeaderTarget } from '@src/components/layout/Panel/headerTarget'
 import styles from './index.module.css'
 
 export interface LayoutPanelProps {
@@ -23,6 +26,19 @@ export const LayoutPanelHeader = ({
   Menu,
   onClose,
 }: Pick<LayoutPanelProps, 'id' | 'icon' | 'title' | 'Menu' | 'onClose'>) => {
+  const target = useContext(DockPanelHeaderTarget)
+  const actions = Menu instanceof Function ? <Menu /> : Menu
+  if (target) return createPortal(actions, target)
+  if (target === null && !Menu) {
+    return (
+      <h3
+        className="px-2 py-1 text-xs font-medium"
+        data-testid={id + '-header'}
+      >
+        {title}
+      </h3>
+    )
+  }
   return (
     <div className={styles.header}>
       <div className="flex gap-2 items-center flex-1">
@@ -36,7 +52,7 @@ export const LayoutPanelHeader = ({
         )}
         <span data-testid={id + '-header'}>{title}</span>
       </div>
-      {Menu instanceof Function ? <Menu /> : Menu}
+      {actions}
       {onClose && (
         <ActionButton
           Element="button"
@@ -63,9 +79,11 @@ export const LayoutPanel = ({
   title,
   ...props
 }: LayoutPanelProps) => {
+  const target = useContext(DockPanelHeaderTarget)
   return (
     <section
       {...props}
+      style={target ? { gridTemplateRows: 'minmax(0, 1fr)' } : undefined}
       aria-label={title && typeof title === 'string' ? title : ''}
       data-testid={detailsTestId}
       id={id}

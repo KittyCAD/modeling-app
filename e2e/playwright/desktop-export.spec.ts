@@ -3,7 +3,10 @@ import fsp from 'fs/promises'
 
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
-import { getPlaywrightDownloadDir } from '@e2e/playwright/lib/exportSupport'
+import {
+  getPlaywrightDownloadDir,
+  projectExportButton,
+} from '@e2e/playwright/lib/exportSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
@@ -58,7 +61,7 @@ test(
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
       // Click the export button
-      const exportButton = page.getByTestId('export-pane-button')
+      const exportButton = await projectExportButton(page)
       await expect(exportButton).toBeVisible()
       await exportButton.click()
 
@@ -124,7 +127,7 @@ test(
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
       // Click the export button
-      const exportButton = page.getByTestId('export-pane-button')
+      const exportButton = await projectExportButton(page)
       await expect(exportButton).toBeEnabled()
       await exportButton.click()
 

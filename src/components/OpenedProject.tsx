@@ -25,8 +25,16 @@ import { useApp, useSingletons } from '@src/lib/boot'
 import { WASM_INIT_FAILED_TOAST_ID } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
+import {
+  ProjectLayoutActions,
+  ViewLayoutControls,
+} from '@src/lib/layout/components'
+import { paneFocusService } from '@src/lib/layout/registry/contract'
+import { AreaType, LayoutType } from '@src/lib/layout/types'
+import type { AreaLibrary } from '@src/lib/layout/types'
 import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
+import { findLayoutParentNode, getOpenPanes } from '@src/lib/layout/utils'
 import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
 import { reportRejection } from '@src/lib/trap'
@@ -54,8 +62,12 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
+  const paneFocus = registry.required(paneFocusService)
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
+  const MultiAgentDrawer = (defaultAreaLibrary as AreaLibrary)[
+    AreaType.Zookeeper
+  ]?.RightToolbar
   const { state: modelingState } = useModelingContext()
   useQueryParamEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
@@ -152,6 +164,29 @@ export function OpenedProject() {
         .catch(reportRejection)
     }
   }, [])
+  const currentLayout = layout.signal.value || defaultLayout
+  const paneMenuLayout = paneFocus.layout.value ?? currentLayout
+  const showDebugPanel = settingsValues.debug.showPanel.current
+  useEffect(() => {
+    const electron = window.electron
+    if (!electron || !nativeFileMenuCreated) return
+    const open = getOpenPanes({ rootLayout: paneMenuLayout })
+    const sceneParent = findLayoutParentNode({
+      rootLayout: paneMenuLayout,
+      targetNodeId: 'modeling-scene',
+    })
+    if (sceneParent?.type === LayoutType.Splits) open.push('modeling-scene')
+    const debug = 'View.Panes.Debug'
+    const syncDebug = showDebugPanel
+      ? electron.enableMenu(debug)
+      : electron.disableMenu(debug)
+    Promise.all([
+      electron.setOpenPaneMenuItems(
+        showDebugPanel ? open : open.filter((id) => id !== 'debug')
+      ),
+      syncDebug,
+    ]).catch(reportRejection)
+  }, [paneMenuLayout, nativeFileMenuCreated, showDebugPanel])
   const undoRedoButtons = useMemo(
     () => (
       <UndoRedoButtons
@@ -180,23 +215,61 @@ export function OpenedProject() {
             file={project?.executingFileEntry.value}
             enableMenu={true}
             nativeFileMenuCreated={nativeFileMenuCreated}
-            projectMenuChildren={undoRedoButtons}
+            projectMenuChildren={
+              <>
+                {undoRedoButtons}
+                <ProjectLayoutActions
+                  layout={currentLayout}
+                  actionLibrary={defaultActionLibrary}
+                />
+              </>
+            }
+            viewMenu={
+              <ViewLayoutControls
+                layout={paneMenuLayout}
+                areaLibrary={defaultAreaLibrary}
+                togglePane={(id, open) =>
+                  open ? layout.openPane(id) : layout.togglePane(id)
+                }
+                selectWorkspace={(preset) => layout.reset(preset)}
+              />
+            }
+            projectMenuActions={(close) => (
+              <ProjectLayoutActions
+                layout={currentLayout}
+                actionLibrary={defaultActionLibrary}
+                close={close}
+              />
+            )}
           />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
-        <section className="pointer-events-auto flex-1">
-          <LayoutRootNode
-            layout={layout.signal.value || defaultLayout}
-            getLayout={layout.get}
-            setLayout={layout.set}
-            areaLibrary={defaultAreaLibrary}
-            actionLibrary={defaultActionLibrary}
-            paneOpenBehavior={settingsValues.layout.paneOpenBehavior.current}
-            showDebugPanel={settingsValues.debug.showPanel.current}
-            notifications={notifications}
-            artifactGraph={kclManager.artifactGraph}
-          />
-        </section>
+        <div className="relative flex min-h-0 flex-1">
+          <section className="pointer-events-auto relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            <LayoutRootNode
+              enablePaneDocking
+              paneHeaders
+              attachPaneFocus={paneFocus.attach}
+              layout={currentLayout}
+              getLayout={layout.get}
+              setLayout={layout.set}
+              areaLibrary={defaultAreaLibrary}
+              actionLibrary={defaultActionLibrary}
+              paneOpenBehavior={settingsValues.layout.paneOpenBehavior.current}
+              paneNameAlwaysShow={
+                settingsValues.layout.paneNameAlwaysShow.currentSignal.value
+              }
+              showDebugPanel={showDebugPanel}
+              notifications={notifications}
+              artifactGraph={kclManager.artifactGraph}
+            />
+          </section>
+          {MultiAgentDrawer ? (
+            <div className="relative flex shrink-0">
+              <MultiAgentDrawer paneToggle={null} />
+            </div>
+          ) : null}
+        </div>
         <StatusBar
           activeFileRoutePath={activeFileRoutePath}
           globalItems={[

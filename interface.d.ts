@@ -122,6 +122,7 @@ export interface IElectronAPI {
   createHomePageMenu: () => Promise<any>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>
+  setOpenPaneMenuItems(paneIds: string[]): Promise<void>
   enableMenu(menuId: string): Promise<any>
   disableMenu(menuId: string): Promise<any>
   menuOn: (callback: (payload: WebContentSendPayload) => void) => any

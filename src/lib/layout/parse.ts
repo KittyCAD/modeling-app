@@ -273,11 +273,10 @@ function parsePaneLayout(
         ...parsedChild,
         icon: child.icon,
       })
-      // Add to our new sizes array if this child is an active index as well
       if (isArray(layout.sizes) && isArray(layout.activeIndices)) {
-        const indexToUnshift = layout.activeIndices.indexOf(i)
-        if (indexToUnshift >= 0) {
-          newSizes.unshift(layout.sizes[indexToUnshift])
+        const activePosition = layout.activeIndices.indexOf(i)
+        if (activePosition >= 0) {
+          newSizes[activePosition] = layout.sizes[activePosition]
         }
       }
     }
@@ -297,7 +296,7 @@ function parsePaneLayout(
     ? new Array(length).fill(100 / length)
     : []
   const sizes =
-    isArray(newSizes) &&
+    newSizes.filter(Number.isFinite).length === activeIndices.length &&
     newSizes.length === activeIndices.length &&
     newSizes.reduce((a, b) => a + b, 0) === 100
       ? newSizes
@@ -320,14 +319,50 @@ function parsePaneLayout(
     }
   }
 
+  const {
+    tabGroups: storedTabGroups,
+    minimizedPaneIds: storedMinimized,
+    ...base
+  } = layout
+  const childIds = new Set(newChildren.map(({ id }) => id))
+  const assignedTabs = new Set<string>()
+  const tabGroups = isArray(storedTabGroups)
+    ? storedTabGroups.flatMap((group) => {
+        if (!isArray(group)) return []
+        const ids = [...new Set(group)].filter(
+          (id) => childIds.has(id) && !assignedTabs.has(id)
+        )
+        if (ids.length < 2) return []
+        for (const id of ids) assignedTabs.add(id)
+        return [ids]
+      })
+    : undefined
+
   return {
-    ...layout,
+    ...base,
     type: LayoutType.Panes,
+    ...(tabGroups ? { tabGroups } : {}),
+    ...(isArray(storedMinimized)
+      ? {
+          minimizedPaneIds: [...new Set(storedMinimized)].filter((id) =>
+            childIds.has(id)
+          ),
+        }
+      : {}),
     actions,
     activeIndices,
     children: newChildren,
     side,
     sizes,
     splitOrientation,
+    ...(layout.collapsedRailOrientation !== undefined
+      ? {
+          collapsedRailOrientation: isOrientation(
+            layout.collapsedRailOrientation
+          )
+            ? layout.collapsedRailOrientation
+            : undefined,
+        }
+      : {}),
   } satisfies PaneLayout
 }

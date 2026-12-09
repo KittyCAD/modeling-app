@@ -1,5 +1,6 @@
 // Does not matter what labels belong to what type. I only split these into some internal types to easily parse
 // what labels should belong to what grouping
+import type { paneMenuItems, workspaceMenuItems } from '@src/menu/layoutMenu'
 import type { Menu, MenuItemConstructorOptions } from 'electron'
 import type {
   EXPORT_MODEL_LABEL,
@@ -62,13 +63,9 @@ type ViewRoleLabel =
   | 'Command Palette...'
   | 'Appearance'
   | 'Panes'
-  | 'Feature tree'
-  | 'KCL code'
-  | 'Project files'
-  | 'Variables'
-  | 'Logs'
-  | 'Debug'
-  | 'Zookeeper'
+  | 'Workspace'
+  | (typeof paneMenuItems)[number]['label']
+  | (typeof workspaceMenuItems)[number]['label']
   | 'Standard Views'
   | 'Orthographic View'
   | 'Perspective View'

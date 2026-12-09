@@ -54,17 +54,10 @@ export const doExport = async (
     specSubdir === '.' || specSubdir === ''
       ? path.join(testInfo.project.testDir, snapshotsDirName)
       : path.join(testInfo.project.testDir, specSubdir, snapshotsDirName)
-  if (exportFrom === 'dropdown') {
-    await page.getByTestId('project-sidebar-toggle').click()
-
-    const exportMenuButton = page
-      .getByTestId('project-sidebar-menu')
-      .getByText('Export 3D model', { exact: true })
+  if (exportFrom === 'dropdown' || exportFrom === 'sidebarButton') {
+    const exportMenuButton = await projectExportButton(page)
     await expect(exportMenuButton).toBeVisible()
     await exportMenuButton.click()
-  } else if (exportFrom === 'sidebarButton') {
-    await expect(page.getByTestId('export-pane-button')).toBeVisible()
-    await page.getByTestId('export-pane-button').click()
   } else if (exportFrom === 'commandBar') {
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     await expect(commandBarButton).toBeVisible()
@@ -137,4 +130,11 @@ export const doExport = async (
     imagePath: downloadLocationer('', true),
     outputType: output.type,
   }
+}
+
+export async function projectExportButton(page: Page) {
+  await page.getByTestId('project-sidebar-toggle').click()
+  return page
+    .getByTestId('project-sidebar-menu')
+    .getByText('Export 3D model', { exact: true })
 }

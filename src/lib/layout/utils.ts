@@ -1,7 +1,6 @@
 import type { TooltipProps } from '@src/components/Tooltip'
 import { LAYOUT_SAVE_THROTTLE } from '@src/lib/constants'
 import {
-  DefaultLayoutToolbarID,
   defaultLayoutConfig,
   exportModelAction,
   exportProjectArchiveAction,
@@ -22,7 +21,9 @@ import type {
   LayoutTransformation,
   LayoutWithMetadata,
   Orientation,
+  PaneLayout,
   Side,
+  SplitLayout,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
 import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
@@ -57,7 +58,11 @@ export function applyPaneOpenBehavior<T extends Layout>(
   )
     ? { ...layout, children }
     : layout
-  if (result.type !== LayoutType.Panes || result.activeIndices.length <= 1) {
+  if (
+    result.type !== LayoutType.Panes ||
+    result.allowMultipleOpen ||
+    result.activeIndices.length <= 1
+  ) {
     return result
   }
 
@@ -595,6 +600,23 @@ export function areSplitSizesNatural(sizes: number[]) {
   return sizes.every((size) => Math.abs(100 / sizes.length - size) < epsilon)
 }
 
+function findOpenSplitNeighbor(layout: SplitLayout, index: number) {
+  for (let offset = 1; offset < layout.children.length; offset++) {
+    const before = index - offset
+    const after = index + offset
+    if (before >= 0 && !isCollapsedPaneLayout(layout.children[before])) {
+      return before
+    }
+    if (
+      after < layout.children.length &&
+      !isCollapsedPaneLayout(layout.children[after])
+    ) {
+      return after
+    }
+  }
+  return -1
+}
+
 /**
  * Mutates a layout by expanding the size of a Pane layout
  * within its Split layout parent, making it its last-known size,
@@ -631,24 +653,24 @@ export function expandSplitChildPaneNode({
     return rootLayout
   }
 
-  const childIndexToTransferDeltaFrom =
-    indexOfSplit === 0 ? 1 : indexOfSplit - 1
-
-  // We persist `onExpandSize` to save the user's last pane layout size,
-  // but if that isn't set for whatever reason we should just split the
-  // available space evenly
-  const sizeToExpandTo =
-    panesLayoutNode.onExpandSize && panesLayoutNode.onExpandSize > 10
-      ? panesLayoutNode.onExpandSize
-      : (splitsLayoutNode.sizes[indexOfSplit] +
-          splitsLayoutNode.sizes[childIndexToTransferDeltaFrom]) /
-        2
-  const sizeDelta = Math.abs(
-    sizeToExpandTo - splitsLayoutNode.sizes[indexOfSplit]
-  )
-  splitsLayoutNode.sizes[indexOfSplit] = sizeToExpandTo
+  const neighbor = findOpenSplitNeighbor(splitsLayoutNode, indexOfSplit)
+  const previousSize = panesLayoutNode.onExpandSize ?? 0
+  if (neighbor === -1) {
+    const total = splitsLayoutNode.sizes.reduce((sum, size) => sum + size, 0)
+    splitsLayoutNode.sizes = splitsLayoutNode.sizes.map((_, index) =>
+      index === indexOfSplit ? total : 0
+    )
+  } else {
+    const available =
+      splitsLayoutNode.sizes[indexOfSplit] + splitsLayoutNode.sizes[neighbor]
+    const restoredSize =
+      previousSize > 0 && previousSize < available
+        ? previousSize
+        : available / 2
+    splitsLayoutNode.sizes[indexOfSplit] = restoredSize
+    splitsLayoutNode.sizes[neighbor] = available - restoredSize
+  }
   panesLayoutNode.onExpandSize = undefined
-  splitsLayoutNode.sizes[childIndexToTransferDeltaFrom] -= sizeDelta
   splitsLayoutNode.children[indexOfSplit] = panesLayoutNode
 
   return rootLayout
@@ -697,13 +719,23 @@ export function collapseSplitChildPaneNode({
     return rootLayout
   }
 
-  const childIndexToTransferDeltaTo = indexOfSplit === 0 ? 1 : indexOfSplit - 1
-
-  // Mutate all the values-by-reference to make the split
-  // containing the pane layout only as large as its toolbar
-  panesLayoutNode.onExpandSize = splitsLayoutNode.sizes[indexOfSplit]
+  const neighbor = findOpenSplitNeighbor(splitsLayoutNode, indexOfSplit)
+  const size = splitsLayoutNode.sizes[indexOfSplit]
+  panesLayoutNode.onExpandSize = size
+  if (neighbor === -1) {
+    // The final open slot may be holding space transferred from collapsed siblings.
+    const borrowedSize = splitsLayoutNode.children.reduce(
+      (total, child, index) =>
+        child.type === LayoutType.Panes && splitsLayoutNode.sizes[index] === 0
+          ? total + (child.onExpandSize ?? 0)
+          : total,
+      0
+    )
+    if (borrowedSize < size) panesLayoutNode.onExpandSize = size - borrowedSize
+    return rootLayout
+  }
   const newSizes = [...splitsLayoutNode.sizes]
-  newSizes[childIndexToTransferDeltaTo] += splitsLayoutNode.sizes[indexOfSplit]
+  newSizes[neighbor] += newSizes[indexOfSplit]
   newSizes[indexOfSplit] = 0
   splitsLayoutNode.sizes = newSizes
   splitsLayoutNode.children[indexOfSplit] = panesLayoutNode
@@ -713,6 +745,25 @@ export function collapseSplitChildPaneNode({
 
 export const isCollapsedPaneLayout = (l: Layout | undefined) =>
   l?.type === LayoutType.Panes && l.activeIndices.length === 0
+
+export function hasPaneGroups(layout: Layout): boolean {
+  return (
+    layout.type === LayoutType.Panes ||
+    (layout.type === LayoutType.Splits && layout.children.some(hasPaneGroups))
+  )
+}
+
+export function isFullyCollapsed(layout: Layout): boolean {
+  if (layout.type === LayoutType.Splits)
+    return layout.children.every(isFullyCollapsed)
+  if (layout.type === LayoutType.Panes) {
+    return layout.activeIndices.every((index) => {
+      const child = layout.children[index]
+      return !child || (hasPaneGroups(child) && isFullyCollapsed(child))
+    })
+  }
+  return false
+}
 
 export function shouldEnableResizeHandle(
   currentSplitChild: Layout,
@@ -784,10 +835,82 @@ function prepareTogglePaneLayoutNode({
   }
 }
 
+export function wrapModelingSceneInPane(
+  rootLayout: Layout,
+  targetNodeId: string
+) {
+  const parent = findLayoutParentNode({ rootLayout, targetNodeId })
+  const scene = findLayoutChildNode({ rootLayout, targetNodeId })
+  if (
+    parent?.type !== LayoutType.Splits ||
+    scene?.type !== LayoutType.Simple ||
+    scene.areaType !== AreaType.ModelingScene
+  )
+    return undefined
+  const group: PaneLayout = {
+    type: LayoutType.Panes,
+    id: crypto.randomUUID(),
+    label: scene.label,
+    side: parent.orientation === 'inline' ? 'inline-start' : 'block-start',
+    splitOrientation: parent.orientation === 'inline' ? 'block' : 'inline',
+    children: [{ ...scene, icon: 'model' }],
+    activeIndices: [0],
+    sizes: [100],
+  }
+  findAndReplaceLayoutChildNode({ rootLayout, targetNodeId, newNode: group })
+  return group
+}
+
 export function togglePaneLayoutNode(
   props: ITogglePane & { paneOpenBehavior: PaneOpenBehavior }
 ) {
-  return props.paneOpenBehavior === 'multiple'
+  let parent = findLayoutParentNode(props)
+  if (parent?.type === LayoutType.Splits) {
+    const pane = findLayoutChildNode(props)
+    if (
+      pane?.type === LayoutType.Simple &&
+      pane.areaType === AreaType.ModelingScene
+    ) {
+      if (props.shouldExpand === true) return props.rootLayout
+      parent = wrapModelingSceneInPane(props.rootLayout, props.targetNodeId)
+    }
+  }
+  const tabs =
+    parent?.type === LayoutType.Panes
+      ? parent.tabGroups?.find((group) => group.includes(props.targetNodeId))
+      : undefined
+  if (
+    parent?.type === LayoutType.Panes &&
+    parent.minimizedPaneIds &&
+    props.shouldExpand !== false
+  ) {
+    parent.minimizedPaneIds = parent.minimizedPaneIds.filter(
+      (id) => id !== props.targetNodeId && !tabs?.includes(id)
+    )
+  }
+  if (
+    parent?.type === LayoutType.Panes &&
+    tabs &&
+    props.shouldExpand !== false
+  ) {
+    const current = parent.activeIndices.findIndex((index) =>
+      tabs.includes(parent.children[index]?.id)
+    )
+    const target = parent.children.findIndex(
+      (child) => child.id === props.targetNodeId
+    )
+    if (
+      current >= 0 &&
+      target >= 0 &&
+      parent.activeIndices[current] !== target
+    ) {
+      parent.activeIndices[current] = target
+      return props.rootLayout
+    }
+  }
+
+  return props.paneOpenBehavior === 'multiple' ||
+    (parent?.type === LayoutType.Panes && parent.allowMultipleOpen)
     ? togglePaneLayoutNodeMultiple(props)
     : togglePaneLayoutNodeExclusive(props)
 }
@@ -816,19 +939,29 @@ function togglePaneLayoutNodeMultiple(props: ITogglePane): Layout {
 
   // Needs to open and isn't already in the opened panes
   if (open) {
-    paneLayout.activeIndices.push(indexInChildren)
-    paneLayout.activeIndices.sort((a, b) => a - b)
+    const slotOrder = (index: number) => {
+      const id = paneLayout.children[index]?.id
+      const group = paneLayout.tabGroups?.find((ids) => ids.includes(id))
+      return group
+        ? paneLayout.children.findIndex((child) => group.includes(child.id))
+        : index
+    }
+    const openingSlot = slotOrder(indexInChildren)
+    const nextSlot = paneLayout.activeIndices.findIndex(
+      (index) => slotOrder(index) > openingSlot
+    )
+    const newActiveIndex =
+      nextSlot < 0 ? paneLayout.activeIndices.length : nextSlot
+    paneLayout.activeIndices.splice(newActiveIndex, 0, indexInChildren)
 
     // Already has open siblings, needs to calculate its size among them
     if (paneLayout.sizes.length > 1) {
-      const newActiveIndex = paneLayout.activeIndices.indexOf(indexInChildren)
-
       if (areSplitSizesNatural(paneLayout.sizes)) {
         paneLayout.sizes = Array(paneLayout.activeIndices.length).fill(
           100 / paneLayout.activeIndices.length
         )
       } else {
-        const activeIndexToSplit = newActiveIndex === 0 ? 1 : newActiveIndex - 1
+        const activeIndexToSplit = Math.max(0, newActiveIndex - 1)
         const halfSize = (paneLayout.sizes[activeIndexToSplit] || 2) / 2
         paneLayout.sizes[activeIndexToSplit] = halfSize
         paneLayout.sizes.splice(newActiveIndex, 0, halfSize)
@@ -911,29 +1044,16 @@ function togglePaneLayoutNodeExclusive(props: ITogglePane): Layout {
 }
 
 export function getOpenPanes({ rootLayout }: { rootLayout: Layout }): string[] {
-  if (!rootLayout) {
-    return []
+  if (rootLayout.type === LayoutType.Simple) return []
+  if (rootLayout.type === LayoutType.Splits) {
+    return rootLayout.children.flatMap((child) =>
+      getOpenPanes({ rootLayout: child })
+    )
   }
-  const openPanes: string[] = []
-  const left = findLayoutChildNode({
-    rootLayout,
-    targetNodeId: DefaultLayoutToolbarID.Left,
+  return rootLayout.activeIndices.flatMap((index) => {
+    const child = rootLayout.children[index]
+    return child ? [child.id, ...getOpenPanes({ rootLayout: child })] : []
   })
-  if (left?.type === LayoutType.Panes) {
-    for (const activeIndex of left.activeIndices) {
-      openPanes.push(left.children[activeIndex].id)
-    }
-  }
-  const right = findLayoutChildNode({
-    rootLayout,
-    targetNodeId: DefaultLayoutToolbarID.Right,
-  })
-  if (right?.type === LayoutType.Panes) {
-    for (const activeIndex of right.activeIndices) {
-      openPanes.push(right.children[activeIndex].id)
-    }
-  }
-  return openPanes
 }
 
 /**
@@ -979,9 +1099,12 @@ export function closeAllPanes(
  * Always uses a "multiple" pane opening strategy, because this is like an assertion of the state.
  */
 export function setOpenPanes(rootLayout: Layout, paneIDs: string[]): Layout {
-  // TODO: Make this more generic in the future when users can have any number of Pane layouts
-  closeAllPanes(rootLayout, DefaultLayoutToolbarID.Left)
-  closeAllPanes(rootLayout, DefaultLayoutToolbarID.Right)
+  function closeGroups(node: Layout) {
+    if (node.type === LayoutType.Simple) return
+    if (node.type === LayoutType.Panes) closeAllPanes(rootLayout, node.id)
+    for (const child of node.children) closeGroups(child)
+  }
+  closeGroups(rootLayout)
 
   const deduplicatedPaneIDs = new Set(paneIDs)
   const validPaneIDs = Array.from(deduplicatedPaneIDs).filter(

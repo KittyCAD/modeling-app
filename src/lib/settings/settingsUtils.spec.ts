@@ -179,6 +179,10 @@ describe('viewport rendering settings', () => {
 })
 
 describe('testing settings initialization', () => {
+  it('defaults fully collapsed rails to icons only', () => {
+    expect(createSettings().layout.paneNameAlwaysShow.current).toBe(false)
+  })
+
   it.each(['multiple', 'single', 'invalid', undefined])(
     'parses tab open behavior %s with a multiple default',
     (value) => {
@@ -470,6 +474,7 @@ describe('project settings serialization regression', () => {
           },
           layout: {
             paneOpenBehavior: 'single',
+            paneNameAlwaysShow: true,
             configs: {
               default: createLayoutWithMetadata(defaultLayoutConfig),
             },
@@ -510,6 +515,7 @@ describe('project settings serialization regression', () => {
     expect(serializedToml).toContain('blinking_cursor = false')
     expect(serializedToml).toContain('[settings.layout.configs]')
     expect(serializedToml).toContain('tab_open_behavior = "single"')
+    expect(serializedToml).toContain('pane_name_always_show = true')
     expect(serializedToml).toContain('default = ')
     expect(serializedToml).not.toContain('[settings.zds')
 
@@ -552,6 +558,7 @@ describe('project settings serialization regression', () => {
       LATEST_LAYOUT_VERSION
     )
     expect(parsedPayload.layout?.paneOpenBehavior).toBe('single')
+    expect(parsedPayload.layout?.paneNameAlwaysShow).toBe(true)
     expect(parsedPayload.layout?.configs?.default.layout.id).toBe(
       defaultLayoutConfig.id
     )

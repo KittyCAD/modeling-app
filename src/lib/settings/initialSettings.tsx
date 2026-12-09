@@ -696,6 +696,14 @@ function createCoreSettings() {
           ],
         },
       }),
+      paneNameAlwaysShow: new Setting<boolean>({
+        title: 'Pane Name Always Show',
+        defaultValue: false,
+        description: 'Show pane name even when a split is fully collapsed.',
+        hideOnLevel: 'project',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: { inputType: 'boolean' },
+      }),
       configs: new Setting<LayoutsWithMetadata>({
         defaultValue: {},
         hideOnLevel: 'project',

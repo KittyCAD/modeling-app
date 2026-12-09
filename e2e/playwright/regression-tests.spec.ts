@@ -1,3 +1,5 @@
+import { openVariablesPane } from '@e2e/playwright/lib/paneSupport'
+import { projectExportButton } from '@e2e/playwright/lib/exportSupport'
 import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import type { TestColor } from '@e2e/playwright/lib/imageAssertions'
@@ -145,8 +147,7 @@ extrude001 = extrude(sketch001, length = 50)
       await sceneFixture.waitForSketchButtonEnabled()
 
       // expand variables section
-      const variablesTabButton = page.getByTestId('variables-pane-button')
-      await variablesTabButton.click()
+      await openVariablesPane(page)
 
       // can find sketch001 in the variables summary (pretty-json-container, makes sure we're not looking in the code editor)
       // sketch001 only shows up in the variables summary if it's been executed
@@ -174,8 +175,7 @@ extrude001 = extrude(sketch001, length = 50)
       await homePage.goToModelingScene()
       await sceneFixture.waitForSketchButtonEnabled()
 
-      const variablesTabButton = page.getByTestId('variables-pane-button')
-      await variablesTabButton.click()
+      await openVariablesPane(page)
       // expect to see "myVar:5"
       await expect(
         // There's a double quote before the number value since the units are
@@ -400,7 +400,7 @@ extrude002 = extrude(profile002, length = 150)`
       await scene.settled()
 
       // export the model
-      const exportButton = page.getByTestId('export-pane-button')
+      const exportButton = await projectExportButton(page)
       await expect(exportButton).toBeVisible()
 
       // Click the export button
@@ -835,7 +835,7 @@ extrude001 = extrude(profile001, length = 5)
 async function clickExportButton(page: Page, cmdBar: CmdBarFixture) {
   await test.step('Running export flow', async () => {
     // export the model
-    const exportButton = page.getByTestId('export-pane-button')
+    const exportButton = await projectExportButton(page)
     await expect(exportButton).toBeEnabled()
 
     // Click the export button

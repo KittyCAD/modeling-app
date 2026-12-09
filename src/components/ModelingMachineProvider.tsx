@@ -17,7 +17,7 @@ import {
   EngineConnectionEvents,
   EngineConnectionStateType,
 } from '@src/lib/engineConnection/utils'
-import { DefaultLayoutPaneID } from '@src/lib/layout'
+import { handleLayoutMenuAction } from '@src/menu/layoutMenu'
 import type { Project } from '@src/lib/project'
 import {
   modelingMachineStateToToolbarModeName,
@@ -104,19 +104,13 @@ export const ModelingMachineProvider = ({
 
   // Register file menu actions based off modeling send
   const cb = (data: WebContentSendPayload) => {
-    if (data.menuLabel === 'View.Panes.Feature tree') {
-      layout.openPane(DefaultLayoutPaneID.FeatureTree)
-    } else if (data.menuLabel === 'View.Panes.KCL code') {
-      layout.openPane(DefaultLayoutPaneID.Code)
-    } else if (data.menuLabel === 'View.Panes.Project files') {
-      layout.openPane(DefaultLayoutPaneID.Files)
-    } else if (data.menuLabel === 'View.Panes.Variables') {
-      layout.openPane(DefaultLayoutPaneID.Variables)
-    } else if (data.menuLabel === 'View.Panes.Logs') {
-      layout.openPane(DefaultLayoutPaneID.Logs)
-    } else if (data.menuLabel === 'View.Panes.Zookeeper') {
-      layout.openPane(DefaultLayoutPaneID.Zookeeper)
-    } else if (data.menuLabel === 'Design.Start sketch') {
+    if (
+      data.menuLabel === 'View.Panes.Debug' &&
+      !settingsValues.debug.showPanel.current
+    )
+      return
+    if (handleLayoutMenuAction(layout, data.menuLabel)) return
+    if (data.menuLabel === 'Design.Start sketch') {
       modelingSend({
         type: 'Enter sketch',
         data: { forceNewSketch: true },

@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { Feature } from '@kittycad/lib'
 import type {
@@ -20,8 +21,14 @@ export type UserFeatureLayoutTransformation = {
   defaultValue?: boolean
   transform: (layout: Layout, enabled: boolean) => Layout
 }
+export type PaneFocusSession = { base: Layout; projected: Layout }
+
 export const layoutContract = contract({
   layoutService: service<LayoutService>('layout.service'),
+  paneFocusService: service<{
+    attach: (toggle: () => void, session?: PaneFocusSession) => () => void
+    layout: ReadonlySignal<Layout | undefined>
+  }>('layout.paneFocus'),
   layoutAreaLibraryFacet: new Facet<Partial<AreaLibrary>, AreaLibrary>(
     'layout.areaLibrary',
     (inputs) => Object.assign({}, ...inputs)
@@ -56,6 +63,7 @@ export const layoutContract = contract({
 
 export const {
   layoutService,
+  paneFocusService,
   layoutAreaLibraryFacet,
   layoutActionLibraryFacet,
   layoutContributionsFacet,

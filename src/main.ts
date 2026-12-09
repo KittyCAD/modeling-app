@@ -919,6 +919,17 @@ ipcMain.handle('create-menu', (event, data) => {
   windowMenuManager.setWindowMenuPage(targetWindow, page)
 })
 
+ipcMain.handle('set-open-pane-menu-items', (event, paneIds: unknown) => {
+  if (!isArray(paneIds)) return
+  const targetWindow = BrowserWindow.fromWebContents(event.sender)
+  if (targetWindow) {
+    windowMenuManager.setOpenPanesForWindow(
+      targetWindow,
+      paneIds.filter((id): id is string => typeof id === 'string')
+    )
+  }
+})
+
 ipcMain.handle('enable-menu', (event, data) => {
   const menuId = data.menuId
   const targetWindow = BrowserWindow.fromWebContents(event.sender)

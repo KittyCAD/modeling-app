@@ -582,6 +582,10 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
           value === 'multiple' || value === 'single' ? value : undefined,
       }
     ),
+    defineBooleanAppOnlyField(
+      { category: 'layout', field: 'paneNameAlwaysShow' },
+      'pane_name_always_show'
+    ),
     defineLayoutsAppOnlyField(
       { category: 'layout', field: 'configs' },
       'configs'

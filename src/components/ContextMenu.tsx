@@ -159,7 +159,7 @@ export function ContextMenuDivider() {
 interface ContextMenuItemProps {
   children: React.ReactNode
   icon?: ActionIconProps['icon']
-  onClick?: () => void
+  onClick?: React.MouseEventHandler<HTMLButtonElement>
   hotkey?: HotkeySequence
   'data-testid'?: string
   disabled?: boolean
@@ -173,7 +173,7 @@ export function ContextMenuItem(props: ContextMenuItemProps) {
     <button
       disabled={disabled}
       data-testid={props['data-testid']}
-      className="flex items-center gap-2 py-1 px-2 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left"
+      className="flex items-center gap-2 py-1 px-2 cursor-pointer enabled:hover:bg-chalkboard-20 dark:enabled:hover:bg-chalkboard-80 disabled:cursor-not-allowed disabled:opacity-60 border-none text-left"
       onClick={disabled ? undefined : onClick}
     >
       {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}

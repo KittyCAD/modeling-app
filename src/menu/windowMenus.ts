@@ -5,6 +5,7 @@ import {
   setMenuItemEnabled,
 } from '@src/menu'
 import type { FileMenuActions } from '@src/menu/fileRole'
+import { paneMenuItems } from '@src/menu/layoutMenu'
 import { isMac } from '@src/menu/utils'
 import { BrowserWindow, Menu } from 'electron'
 
@@ -19,6 +20,7 @@ export function isAppMenuPage(page: unknown): page is AppMenuPage {
 export type NativeMenuItemSnapshot = {
   accelerator: string | undefined
   label: string
+  checked?: boolean
 }
 
 export class WindowMenuManager {
@@ -27,6 +29,7 @@ export class WindowMenuManager {
     BrowserWindow,
     Set<string>
   >()
+  private readonly openPanesByWindow = new WeakMap<BrowserWindow, Set<string>>()
   private readonly windowMenus = new Map<number, Menu>()
   private oldMenus: Menu[] = []
 
@@ -35,6 +38,7 @@ export class WindowMenuManager {
   clearWindow(targetWindow: BrowserWindow) {
     this.windowMenuPages.delete(targetWindow)
     this.disabledWindowMenuIds.delete(targetWindow)
+    this.openPanesByWindow.delete(targetWindow)
     this.windowMenus.delete(targetWindow.id)
   }
 
@@ -72,6 +76,23 @@ export class WindowMenuManager {
     }
   }
 
+  setOpenPanesForWindow(targetWindow: BrowserWindow, paneIds: string[]) {
+    this.openPanesByWindow.set(targetWindow, new Set(paneIds))
+    if (!isMac || BrowserWindow.getFocusedWindow() === targetWindow) {
+      this.applyPaneCheckmarks(targetWindow)
+    }
+  }
+
+  private applyPaneCheckmarks(targetWindow: BrowserWindow) {
+    const openPanes = this.openPanesByWindow.get(targetWindow)
+    const menu = this.getMenuForWindow(targetWindow)
+    for (const { menuLabel, paneId } of paneMenuItems) {
+      const item = menu?.getMenuItemById(menuLabel)
+      if (item?.type === 'checkbox')
+        item.checked = openPanes?.has(paneId) ?? false
+    }
+  }
+
   clickMenuItemForWindow(targetWindow: BrowserWindow, menuId: string) {
     const menuItem = this.getMenuItemForWindow(targetWindow, menuId)
     if (!menuItem || typeof menuItem.click !== 'function') {
@@ -97,6 +118,7 @@ export class WindowMenuManager {
           ? menuItem.accelerator
           : undefined,
       label: menuItem.label,
+      ...(menuItem.type === 'checkbox' ? { checked: menuItem.checked } : {}),
     }
   }
 
@@ -124,6 +146,7 @@ export class WindowMenuManager {
 
     this.windowMenus.set(targetWindow.id, menu)
     this.applyMenuStateForWindow(targetWindow)
+    this.applyPaneCheckmarks(targetWindow)
     this.scheduleMenuGC()
   }
 

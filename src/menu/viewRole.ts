@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 
+import { paneMenuItems, workspaceMenuItems } from '@src/menu/layoutMenu'
 import { sendMenuAction } from '@src/menu/channels'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import { isMac } from '@src/menu/utils'
@@ -161,38 +162,20 @@ export const modelingViewRole = (
       { type: 'separator' },
       {
         label: 'Panes',
-        submenu: [
-          {
-            label: 'Feature tree',
-            id: 'View.Panes.Feature tree',
-            click: sendMenuAction(mainWindow, 'View.Panes.Feature tree'),
-          },
-          {
-            label: 'KCL code',
-            id: 'View.Panes.KCL code',
-            click: sendMenuAction(mainWindow, 'View.Panes.KCL code'),
-          },
-          {
-            label: 'Project files',
-            id: 'View.Panes.Project files',
-            click: sendMenuAction(mainWindow, 'View.Panes.Project files'),
-          },
-          {
-            label: 'Variables',
-            id: 'View.Panes.Variables',
-            click: sendMenuAction(mainWindow, 'View.Panes.Variables'),
-          },
-          {
-            label: 'Logs',
-            id: 'View.Panes.Logs',
-            click: sendMenuAction(mainWindow, 'View.Panes.Logs'),
-          },
-          {
-            label: 'Zookeeper',
-            id: 'View.Panes.Zookeeper',
-            click: sendMenuAction(mainWindow, 'View.Panes.Zookeeper'),
-          },
-        ],
+        submenu: paneMenuItems.map(({ label, menuLabel }) => ({
+          type: 'checkbox',
+          label,
+          id: menuLabel,
+          click: sendMenuAction(mainWindow, menuLabel),
+        })),
+      },
+      {
+        label: 'Workspace',
+        submenu: workspaceMenuItems.map(({ label, menuLabel }) => ({
+          label,
+          id: menuLabel,
+          click: sendMenuAction(mainWindow, menuLabel),
+        })),
       },
       {
         label: 'Appearance',

@@ -21,6 +21,7 @@ import {
   LATEST_LAYOUT_VERSION,
   parseLayoutWithMigrations,
   setOpenPanes,
+  togglePaneLayoutNode,
 } from '@src/lib/layout/utils'
 import { describe, expect, it } from 'vitest'
 
@@ -47,6 +48,47 @@ const basicSplitLayout: Layout = {
 }
 
 describe('Layout utils', () => {
+  it('resizes the nearest open row past collapsed neighbors and restores small rows', () => {
+    const layout: Layout = {
+      ...basicSplitLayout,
+      orientation: 'block',
+      sizes: [65, 25, 10],
+      children: ['top', 'middle', 'bottom'].map((id) => ({
+        id,
+        label: id,
+        type: LayoutType.Panes,
+        side: 'block-start',
+        splitOrientation: 'block',
+        activeIndices: [0],
+        sizes: [100],
+        children: [
+          {
+            id: `${id}-pane`,
+            label: id,
+            type: LayoutType.Simple,
+            areaType: AreaType.Logs,
+            icon: 'logs',
+          },
+        ],
+      })),
+    }
+    const setExpanded = (id: string, shouldExpand: boolean) =>
+      togglePaneLayoutNode({
+        rootLayout: layout,
+        targetNodeId: `${id}-pane`,
+        shouldExpand,
+        paneOpenBehavior: 'multiple',
+      })
+
+    setExpanded('middle', false)
+    setExpanded('bottom', false)
+    expect(layout.sizes).toEqual([100, 0, 0])
+    setExpanded('bottom', true)
+    expect(layout.sizes).toEqual([90, 0, 10])
+    setExpanded('middle', true)
+    expect(layout.sizes).toEqual([65, 25, 10])
+  })
+
   describe('tab open behavior', () => {
     const panes: PaneLayout = {
       id: 'tabs',

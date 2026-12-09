@@ -1,5 +1,5 @@
 import type { ElectronZoo } from '@e2e/playwright/fixtures/fixtureSetup'
-import { openPane } from '@e2e/playwright/lib/paneSupport'
+import { closePane, openPane } from '@e2e/playwright/lib/paneSupport'
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
@@ -34,13 +34,7 @@ export async function openDebugPanel(page: Page) {
 }
 
 export async function closeDebugPanel(page: Page) {
-  const debugLocator = page.getByTestId('debug-pane-button')
-  await expect(debugLocator).toBeVisible()
-  const isOpen = (await debugLocator?.getAttribute('aria-pressed')) === 'true'
-  if (isOpen) {
-    await debugLocator.click()
-    await expect(debugLocator).not.toHaveAttribute('aria-pressed', 'true')
-  }
+  await closePane(page, 'debug-pane-button')
 }
 
 export async function waitForCmdReceive(page: Page, commandType: string) {

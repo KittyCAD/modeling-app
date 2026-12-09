@@ -1,3 +1,4 @@
+import { openFilePanel } from '@e2e/playwright/lib/paneSupport'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -1854,7 +1855,7 @@ test(
 
       await scene.settled()
 
-      await page.getByTestId('files-pane-button').click()
+      await openFilePanel(page)
     })
 
     await test.step('check the last file is out of view initially, and can be scrolled to', async () => {

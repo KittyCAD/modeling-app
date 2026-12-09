@@ -53,6 +53,57 @@ const persistenceMocks = vi.hoisted(() => ({
 const testFileOperations = {} as FileOperationsRegistryService
 vi.mock('@src/registry/extensions/keymap/persistence', () => persistenceMocks)
 describe('keymap extension', () => {
+  it('suppresses repeats and typing for a Space command and uses the remapped binding', async () => {
+    const command = 'test.toggle-pane-focus'
+    const send = vi.fn()
+    const registry = await createRegistryWithKeymapItems(
+      [
+        {
+          id: command,
+          command,
+          title: 'Toggle pane focus',
+          source: 'test',
+          keystrokes: ['space'],
+          when: [MODE_MODELING_COMMAND_SCOPE],
+        },
+      ],
+      {
+        commands: [
+          createTestCommand(command, FILE_COMMAND_SCOPES, {
+            ignoreKeyRepeat: true,
+          }),
+        ],
+        send,
+      }
+    )
+    try {
+      const keymap = registry.required(keymapService)
+      keymap.applyScope(MODE_MODELING_COMMAND_SCOPE)
+      const handle = (key: string, target: EventTarget, init = {}) =>
+        keymap.handleKeyDown(createKeyboardEventWithTarget(key, target, init), {
+          source: 'global',
+        })
+      expect(handle(' ', document.body)).toBe(true)
+      expect(handle(' ', document.body, { repeat: true })).toBe(true)
+      expect(handle(' ', document.createElement('textarea'))).toBe(false)
+      expect(send).toHaveBeenCalledOnce()
+
+      const binding = keymap.keymap.value.items.find(
+        (item) => item.id === command
+      )!
+      await keymap.unbind(binding)
+      await keymap.addUserBinding({
+        command,
+        keystrokes: ['shift+y'],
+        when: [MODE_MODELING_COMMAND_SCOPE],
+      })
+      expect(handle(' ', document.body)).toBe(false)
+      expect(handle('Y', document.body, { shiftKey: true })).toBe(true)
+      expect(send).toHaveBeenCalledTimes(2)
+    } finally {
+      await registry.dispose()
+    }
+  })
   it('keeps undo and redo with the focused editor', async () => {
     await moduleFsViaModuleImport({
       type: StorageName.NodeFS,

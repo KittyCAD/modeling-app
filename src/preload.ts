@@ -316,6 +316,10 @@ const createFallbackMenu = async (): Promise<any> => {
   return ipcRenderer.invoke('create-menu', { page: 'fallback' })
 }
 
+const setOpenPaneMenuItems = async (paneIds: string[]): Promise<void> => {
+  await ipcRenderer.invoke('set-open-pane-menu-items', paneIds)
+}
+
 // Given the active native menu, try to enable the menu item.
 const enableMenu = async (menuId: string): Promise<any> => {
   return ipcRenderer.invoke('enable-menu', {
@@ -429,6 +433,7 @@ contextBridge.exposeInMainWorld('electron', {
   createFallbackMenu,
   enableMenu,
   disableMenu,
+  setOpenPaneMenuItems,
   menuOn,
   cp: fs.cp,
 })

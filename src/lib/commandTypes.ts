@@ -132,6 +132,7 @@ export type Command<
   name: CommandName
   groupId: T['id']
   needsReview: boolean
+  ignoreKeyRepeat?: boolean
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)

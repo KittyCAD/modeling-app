@@ -548,7 +548,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'layout',
     groupId: 'application',
-    onSubmit: app.layout.reset,
+    onSubmit: () => app.layout.reset(),
   }
 
   const setLayoutCommand: Command = {

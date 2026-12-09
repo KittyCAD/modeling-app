@@ -256,7 +256,7 @@ export const AllSettingsFields = forwardRef(
           >
             <ActionButton
               Element="button"
-              onClick={layout.reset}
+              onClick={() => layout.reset()}
               iconStart={{
                 icon: 'refresh',
                 size: 'sm',

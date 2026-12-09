@@ -602,7 +602,7 @@ function Imports() {
   const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/imports'
 
   // Highlight the import and insert buttons if they're present
-  useOnboardingHighlight('add-file-to-project-pane-button')
+  useOnboardingHighlight('project-menu')
   useOnboardingHighlight('insert')
   // Close the panes on mount, close on unmount
   useOnboardingPanes()
@@ -612,9 +612,9 @@ function Imports() {
       <OnboardingCard>
         <h1 className="text-xl font-bold">Add file(s) to project</h1>
         <p className="my-4">
-          "Add file(s) to project" is available in the left sidebar. Use it to
-          bring files into your project, whether from the sample library or from
-          your local drive.
+          Choose "Add file to project" from the project menu to bring files into
+          your project, whether from the sample library or from your local
+          drive.
         </p>
         <h1 className="text-xl font-bold">Import parts</h1>
         <p className="my-4">
@@ -634,7 +634,7 @@ function Imports() {
 function Exports() {
   const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/exports'
   // Highlight the export button if it's present
-  useOnboardingHighlight('export-pane-button')
+  useOnboardingHighlight('project-menu')
   // Close the panes on mount, close on unmount
   useOnboardingPanes()
 
@@ -643,8 +643,8 @@ function Exports() {
       <OnboardingCard>
         <h1 className="text-xl font-bold">Exporting</h1>
         <p className="my-4">
-          You can export the current model by clicking the Export button in the
-          left sidebar. We support exporting to STEP, gLTF, STL, OBJ, and more.
+          Choose "Export 3D model" from the project menu. You can export to
+          STEP, gLTF, STL, OBJ, and more.
         </p>
         <OnboardingButtons
           currentSlug={thisOnboardingStatus}

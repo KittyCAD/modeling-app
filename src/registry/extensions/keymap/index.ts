@@ -328,7 +328,8 @@ const keymapExtension: Factory = defineFactory({
         event.stopPropagation()
         event.stopImmediatePropagation()
         clearPendingKeystrokes()
-        runKeymapItem(match.item, commandsByKey, isItemAvailable(match.item))
+        if (isItemAvailable(match.item))
+          runKeymapItem(match.item, commandsByKey, event.repeat)
         return true
       }
       if (pendingKeystrokes.length === 0) {
@@ -355,11 +356,8 @@ const keymapExtension: Factory = defineFactory({
         event.preventDefault()
         event.stopPropagation()
         event.stopImmediatePropagation()
-        runKeymapItem(
-          retryMatch.item,
-          commandsByKey,
-          isItemAvailable(retryMatch.item)
-        )
+        if (isItemAvailable(retryMatch.item))
+          runKeymapItem(retryMatch.item, commandsByKey, event.repeat)
         return true
       }
       return false
@@ -416,9 +414,9 @@ const keymapExtension: Factory = defineFactory({
     function runKeymapItem(
       item: KeymapItem,
       commandsByKey: ReadonlyMap<string, Command>,
-      isAvailable: boolean
+      isRepeat: boolean
     ) {
-      if (!isAvailable) {
+      if (isRepeat && commandsByKey.get(item.command)?.ignoreKeyRepeat) {
         return
       }
       const builtInCommand = builtInKeymapCommands.get(item.command)

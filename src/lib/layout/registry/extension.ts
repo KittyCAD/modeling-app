@@ -1,15 +1,25 @@
 import { computed, effect, signal } from '@preact/signals-core'
+import { createAiCadWorkspace } from '@src/lib/layout/configs/aiCad'
+import {
+  createCodeCadWorkspace,
+  createHybridCadWorkspace,
+} from '@src/lib/layout/configs/cadWorkspaces'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
+import { mergeAlignedPaneSplits } from '@src/lib/layout/docking'
 import {
   observations as layoutObservations,
   layoutService,
+  paneFocusService,
 } from '@src/lib/layout/registry/contract'
+import type { PaneFocusSession } from '@src/lib/layout/registry/contract'
+import { LayoutType } from '@src/lib/layout/types'
 import type { Layout, LayoutService } from '@src/lib/layout/types'
 import {
   applyLayoutContribution,
   applyPaneOpenBehavior,
   createLayoutWithMetadata,
   defaultLayout,
+  findLayoutParentNode,
   loadLayout,
   saveLayout,
   setLayoutSaveHandler,
@@ -17,6 +27,11 @@ import {
 } from '@src/lib/layout/utils'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
+import {
+  FILE_COMMAND_SCOPES,
+  provideCommand,
+} from '@src/registry/contracts/commands'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import type { RuntimeRegistryService } from '@src/registry/contracts/runtime'
 import { runtimeExtension } from '@src/registry/extensions/runtime'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -24,7 +39,10 @@ import { settingsExtension } from '@src/lib/settings/registry'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
+import isEqual from 'react-fast-compare'
 import type { SnapshotFrom } from 'xstate'
+
+export const TOGGLE_PANE_FOCUS_COMMAND = 'zds.layout.togglePaneFocus'
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
 const PLAYWRIGHT_LAYOUT_CONFIG_NAME = 'test'
@@ -47,6 +65,16 @@ export const createLayoutExtension = (
     },
     key: 'layout-extension',
     create: ({ runtime, settings, userFeatures, layout: layoutInputs }) => {
+      const paneFocusTarget = signal<{
+        toggle: () => void
+        session?: PaneFocusSession
+      }>()
+      const focusedLayout = computed(() => {
+        const session = paneFocusTarget.value?.session
+        return session && isEqual(session.base, ensureLayout().get())
+          ? session.projected
+          : undefined
+      })
       let layout: LayoutService | undefined
       let disposeLayout: (() => void) | undefined
 
@@ -93,37 +121,63 @@ export const createLayoutExtension = (
         }
 
         function openPane(paneId: string) {
-          return set(
-            togglePaneLayoutNode({
-              rootLayout: structuredClone(get()),
-              targetNodeId: paneId,
-              shouldExpand: true,
-              paneOpenBehavior: settings.get().layout.paneOpenBehavior.current,
-            })
-          )
+          const original = focusedLayout.peek() ?? get()
+          const next = togglePaneLayoutNode({
+            rootLayout: structuredClone(original),
+            targetNodeId: paneId,
+            shouldExpand: true,
+            paneOpenBehavior: settings.get().layout.paneOpenBehavior.current,
+          })
+          return isEqual(original, next) ? get() : set(next)
         }
 
         function togglePane(paneId: string) {
-          const rootLayout = structuredClone(get())
-          const paneOpenBehavior =
-            settings.get().layout.paneOpenBehavior.current
-          return set(
-            togglePaneLayoutNode({
-              rootLayout,
-              targetNodeId: paneId,
-              paneOpenBehavior,
-            })
-          )
+          const original = focusedLayout.peek() ?? get()
+          const parent = findLayoutParentNode({
+            rootLayout: original,
+            targetNodeId: paneId,
+          })
+          const closing =
+            parent?.type === LayoutType.Panes
+              ? parent.activeIndices.some(
+                  (index) => parent.children[index]?.id === paneId
+                )
+              : parent?.type === LayoutType.Splits &&
+                paneId === 'modeling-scene'
+          const next = togglePaneLayoutNode({
+            rootLayout: structuredClone(original),
+            targetNodeId: paneId,
+            paneOpenBehavior: settings.get().layout.paneOpenBehavior.current,
+          })
+          if (isEqual(original, next)) return get()
+          return set(closing ? mergeAlignedPaneSplits(original, next) : next)
         }
 
         const coreLayoutService: LayoutService = {
           signal: layoutSignal,
           get,
           set,
-          reset: () => {
-            layoutSignal.value = structuredClone(runtimeDefaultLayout)
+          reset: (preset) => {
+            switch (preset) {
+              case 'ai-cad':
+                layoutSignal.value = createAiCadWorkspace()
+                break
+              case 'code-cad':
+                layoutSignal.value = createCodeCadWorkspace()
+                break
+              case 'hybrid-cad':
+                layoutSignal.value = createHybridCadWorkspace()
+                break
+              case undefined:
+                layoutSignal.value = structuredClone(runtimeDefaultLayout)
+            }
             lastUserFeatureValues.clear()
+            applyRegistryLayoutContributions()
             syncUserFeatureLayout()
+            layoutSignal.value = applyPaneOpenBehavior(
+              layoutSignal.peek(),
+              settings.get().layout.paneOpenBehavior.current
+            )
           },
           applyContributions,
           openPane,
@@ -264,7 +318,7 @@ export const createLayoutExtension = (
         signal: computed(() => ensureLayout().signal.value),
         get: () => ensureLayout().get(),
         set: (layout) => ensureLayout().set(layout),
-        reset: () => ensureLayout().reset(),
+        reset: (preset) => ensureLayout().reset(preset),
         applyContributions: (contributions) =>
           ensureLayout().applyContributions(contributions),
         togglePane: (layoutId) => ensureLayout().togglePane(layoutId),
@@ -273,7 +327,43 @@ export const createLayoutExtension = (
 
       return {
         exports: serviceImpl,
-        items: [provide(layoutService, serviceImpl)],
+        items: [
+          provide(layoutService, serviceImpl),
+          provide(paneFocusService, {
+            attach(toggle, session) {
+              const target = { toggle, session }
+              paneFocusTarget.value = target
+              return () => {
+                if (paneFocusTarget.peek() === target)
+                  paneFocusTarget.value = undefined
+              }
+            },
+            layout: focusedLayout,
+          }),
+          provideCommand({
+            id: TOGGLE_PANE_FOCUS_COMMAND,
+            name: TOGGLE_PANE_FOCUS_COMMAND,
+            groupId: 'layout',
+            displayName: 'Toggle pane focus',
+            description:
+              'Collapse other panes around the focused pane or restore the previous layout.',
+            scopes: FILE_COMMAND_SCOPES,
+            needsReview: false,
+            ignoreKeyRepeat: true,
+            get disabled() {
+              return !paneFocusTarget.value
+            },
+            onSubmit: () => paneFocusTarget.peek()?.toggle(),
+          }),
+          provideKeymapItem({
+            id: TOGGLE_PANE_FOCUS_COMMAND,
+            command: TOGGLE_PANE_FOCUS_COMMAND,
+            title: 'Toggle pane focus',
+            source: 'Layout',
+            when: FILE_COMMAND_SCOPES,
+            keystrokes: ['space'],
+          }),
+        ],
         dispose: () => {
           disposeLayout?.()
         },

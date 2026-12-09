@@ -36,7 +36,15 @@ import {
   projectExplorerProjectMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
 import { useSelector } from '@xstate/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-menu navigation (useNavigate).
 import { Link, useNavigate } from 'react-router-dom'
 import type { SnapshotFrom } from 'xstate'
@@ -49,6 +57,7 @@ interface ProjectSidebarMenuProps extends React.PropsWithChildren {
   absoluteFilePath?: string
   onProjectClose?: ProjectCloseHandler
   onHomeNavigate?: () => void
+  projectMenuActions?: (close: () => void) => ReactNode
 }
 
 type ProjectCloseHandler = (
@@ -111,6 +120,7 @@ const ProjectSidebarMenu = ({
   onProjectClose = noopProjectClose,
   onHomeNavigate = noopHomeNavigate,
   children,
+  projectMenuActions,
 }: ProjectSidebarMenuProps) => {
   // Make room for traffic lights on desktop left side.
   // TODO: make sure this doesn't look like shit on Linux or Windows
@@ -135,6 +145,7 @@ const ProjectSidebarMenu = ({
             project={project}
             file={file}
             filePath={absoluteFilePath}
+            projectMenuActions={projectMenuActions}
             onProjectClose={onProjectClose}
             onHomeNavigate={onHomeNavigate}
           />
@@ -189,11 +200,13 @@ function ProjectMenuPopover({
   filePath,
   onProjectClose,
   onHomeNavigate,
+  projectMenuActions,
 }: {
   app: App
   project?: IndexLoaderData['project']
   file?: IndexLoaderData['file']
   filePath?: string
+  projectMenuActions?: (close: () => void) => ReactNode
   onProjectClose: ProjectCloseHandler
   onHomeNavigate: () => void
 }) {
@@ -522,6 +535,20 @@ function ProjectMenuPopover({
         {({ close }) => (
           <ul className="relative flex flex-col items-stretch content-stretch p-0.5">
             {projectMenuItems.map((props, index) => {
+              if (
+                isProjectMenuBreak(props) &&
+                props.id === 'before-go-home' &&
+                projectMenuActions
+              ) {
+                return (
+                  <Fragment key={props.id}>
+                    {projectMenuActions(close)}
+                    <li className="contents">
+                      <hr className="my-0 border-chalkboard-20 dark:border-chalkboard-80" />
+                    </li>
+                  </Fragment>
+                )
+              }
               if (isProjectMenuBreak(props)) {
                 return index !== projectMenuItems.length - 1 ? (
                   <li key={props.id} className="contents">
@@ -625,6 +652,7 @@ export function ProjectBreadcrumbButton({
     <Popover.Button
       className="gap-1 rounded-sm mr-auto max-h-min min-w-0 max-w-full border-0 py-1 px-2 flex items-center focus-visible:outline-appForeground dark:hover:bg-chalkboard-90"
       data-testid="project-sidebar-toggle"
+      data-onboarding-id="project-menu"
     >
       <div className="flex min-w-0 items-baseline py-0.5 text-sm">
         {project && (
