@@ -34,6 +34,7 @@ test(
   'shows another cloud project’s chat when opening Modeling directly and after reload',
   { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
+    const otherProjectId = '12902000-0000-4000-8000-000000000093'
     const conversationId = '12902000-0000-4000-8000-000000000094'
     const title = 'Gear rack'
     const prompt = 'Add relief holes'
@@ -47,7 +48,7 @@ test(
     await mockCloudStorage(context, {
       additionalProjects: [
         {
-          id: '12902000-0000-4000-8000-000000000093',
+          id: otherProjectId,
           title,
           revision: '1',
           files: {
@@ -57,6 +58,28 @@ test(
         },
       ],
     })
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    const releaseSettingsFailure = Promise.withResolvers<undefined>()
+    let failNextSettingsRead = false
+    let failedSettingsRead = false
+    await context.route(
+      `**/user/projects/${otherProjectId}/**/download**`,
+      async (route) => {
+        const url = new URL(route.request().url())
+        if (failNextSettingsRead && url.searchParams.has('file_ids')) {
+          failNextSettingsRead = false
+          failedSettingsRead = true
+          await releaseSettingsFailure.promise
+          return route.fulfill({
+            status: 503,
+            json: { message: 'Unavailable' },
+          })
+        }
+        return route.fallback()
+      }
+    )
     await page.route('**/ml/conversations?**', (route) =>
       route.fulfill({
         json: {
@@ -77,14 +100,19 @@ test(
 
     const drawer = page.getByRole('complementary', { name: 'Project drawer' })
     const otherProject = drawer.getByRole('button', { name: 'Open Gear rack' })
-    const expectSavedChat = async () => {
-      await waitForAppLoad(page)
+    const showProjectDrawer = async () => {
+      await expect(page.getByTestId('stream')).toBeVisible({ timeout: 20_000 })
+      await page.waitForFunction(() =>
+        window.app.settings.actor.getSnapshot().matches('idle')
+      )
       // The shared test layout places Zookeeper in the left toolbar.
       await page.evaluate(
         (layout) => window.app.layout.set(layout),
         defaultLayoutConfig
       )
-      await expect(otherProject).toBeVisible()
+    }
+    const expectSavedChat = async () => {
+      await expect(otherProject).toBeVisible({ timeout: 15_000 })
       await otherProject.focus()
       await expect(
         drawer.getByRole('button', { name: /Gear rack: Add relief holes/ })
@@ -93,9 +121,21 @@ test(
 
     const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
     await page.goto(`/file/${file}`)
+    await showProjectDrawer()
     await expectSavedChat()
-    await page.reload()
-    await expectSavedChat()
+    try {
+      failNextSettingsRead = true
+      await page.reload()
+      await showProjectDrawer()
+      await expect(
+        drawer.getByRole('button', { name: 'New chat in Cloud memory model' })
+      ).toBeVisible()
+      await expect.poll(() => failedSettingsRead).toBe(true)
+      releaseSettingsFailure.resolve(undefined)
+      await expectSavedChat()
+    } finally {
+      releaseSettingsFailure.resolve(undefined)
+    }
   }
 )
 

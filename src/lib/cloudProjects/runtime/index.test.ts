@@ -97,6 +97,41 @@ describe.each([
     return { fs, diskWrite, diskRemove }
   }
 
+  it.each(['same account', 'account changed'] as const)(
+    'honors Retry-After when reading project settings (%s)',
+    async (outcome) => {
+      vi.useFakeTimers()
+      let account = 'initial-account'
+      const { fs } = setup(() => account)
+      const contents = '[settings.meta]\ntitle = "Cloud project"\n'
+      vi.mocked(api.getRemoteProject).mockResolvedValue({
+        ...remote,
+        files: [{ ...remote.files[0], relative_path: 'project.toml' }],
+      })
+      vi.mocked(parseProjectArchive).mockResolvedValue([
+        { relativePath: 'project.toml', data: encoder.encode(contents) },
+      ])
+      vi.mocked(api.downloadRemoteProjectArchive).mockRejectedValueOnce(
+        new api.CloudApiError(429, 'Too many requests', { retryAfterMs: 5_000 })
+      )
+
+      const settings = fs.readProjectSettings(remote.id)
+      void settings.catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+      if (outcome === 'account changed') account = 'another-account'
+      await vi.advanceTimersByTimeAsync(1)
+
+      if (outcome === 'account changed') {
+        await expect(settings).rejects.toThrow('Cloud account changed')
+        expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+      } else {
+        await expect(settings).resolves.toBe(contents)
+        expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(2)
+      }
+    }
+  )
+
   it.each(['success', 'failure'] as const)(
     'reports a seven-second project list request through %s and retry',
     async (outcome) => {
