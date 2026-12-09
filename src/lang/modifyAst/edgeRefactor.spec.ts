@@ -30,8 +30,10 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
  *     |> fillet(radius = 1, edges = [{ sideFaces = [e1, capEnd001] }])
  */
 import { join } from 'path'
+import { createLiteral } from '@src/lang/create'
 import type { KclManager } from '@src/lang/KclManager'
 import {
+  addFillet,
   findBoundedEdgeCallsToFix,
   findExtrudeEdgeCallsToFix,
   findExtrudeToCallsToFix,
@@ -989,6 +991,68 @@ describe('refactorZ0006Unified', () => {
   })
 
   describe('unit (no engine)', () => {
+    it('uses the selected clone for the primitive fallback when the cap traces to an import', () => {
+      const importStatement = 'import "wheelHub.kcl" as hub'
+      const code = `@settings(kclVersion = 3.0)
+${importStatement}
+leftHub = clone(hub)
+`
+      const ast = assertParse(code, wasmInstance)
+      const artifactGraph = createTaggedCapGraph(ast, code, [
+        {
+          pathId: 'import-path',
+          sweepId: 'import-sweep',
+          extrudeSnippet: importStatement,
+          capStartId: 'import-cap-start',
+          capEndId: 'import-cap-end',
+        },
+        {
+          pathId: 'clone-path',
+          sweepId: 'clone-sweep',
+          extrudeSnippet: 'clone(hub)',
+          capStartId: 'clone-cap-start',
+          capEndId: 'clone-cap-end',
+        },
+      ])
+      const cloneSweep = artifactGraph.get('clone-sweep')
+      if (cloneSweep?.type !== 'sweep') throw new Error('Missing clone sweep')
+      artifactGraph.set(cloneSweep.id, {
+        ...cloneSweep,
+        sourceSweepId: 'import-sweep',
+      })
+
+      const result = addFillet({
+        ast,
+        artifactGraph,
+        selection: {
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: ['clone-cap-end', 'clone-cap-start'],
+              },
+              codeRef: cloneSweep.codeRef,
+              engineTopologyFallback: {
+                parentId: cloneSweep.id,
+                primitiveIndex: 18,
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        radius: {
+          valueAst: createLiteral(5, wasmInstance),
+          valueText: '5',
+          valueCalculated: '5',
+        },
+        wasmInstance,
+      })
+      if (err(result)) throw result
+      const newCode = recast(result.modifiedAst, wasmInstance)
+      expect(newCode).toContain('edgeId(leftHub, index = 18)')
+      expect(newCode).toContain('fillet(leftHub, tags = edge001, radius = 5)')
+    })
+
     describe.each([
       ['fillet', 'fillet(solid001, radius = 0.1, tags = [EDGE])'],
       ['chamfer', 'chamfer(solid001, length = 0.1, tags = [EDGE])'],
