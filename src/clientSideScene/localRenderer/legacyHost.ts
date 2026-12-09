@@ -16,7 +16,10 @@ export function legacyLocalRendererHost(
     sceneInfra: manager.sceneInfra,
     settingsActor: manager.systemDeps.settings,
     artifacts: () => manager.artifactGraph,
-    defaultPlanes: () => manager.rustContext.defaultPlanes,
+    defaultPlanes: () => manager.defaultPlanes,
+    restoredViewport: () => manager.restoredFileViewport,
+    cacheViewport: (generation, viewport) =>
+      manager.cacheFileViewport(generation, viewport),
     hasErrors: () => manager.hasErrors(),
     exportModel: (format) =>
       manager.rustContext.export(

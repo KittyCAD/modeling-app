@@ -310,7 +310,9 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  const local = kclManager.canStartLocalSketch
   if (
+    !local &&
     kclManager.hasDocumentHost &&
     engineCommandManager.localSceneDisconnected.peek()
   ) {
@@ -378,6 +380,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
     | undefined
   try {
     if (
+      !local &&
       engineCommandManager.localSceneDisconnected.peek() &&
       !(await kclManager.ensureEngineModel())
     ) {
@@ -386,15 +389,18 @@ async function enterSketchSolveFromSketchBlockArtifact({
       )
     }
     await rustContext.clearSketchCheckpoints()
-    await rustContext.hackSetProgram(
-      kclManager.ast,
-      jsAppSettings(rustContext.settingsActor)
-    )
+    if (!local) {
+      await rustContext.hackSetProgram(
+        kclManager.ast,
+        jsAppSettings(rustContext.settingsActor)
+      )
+    }
     editSketchResult = await rustContext.editSketch(
       0,
       0,
       0,
-      sketchBlockArtifact.sketchId
+      sketchBlockArtifact.sketchId,
+      local
     )
     if (!editSketchResult) {
       const errorMessage = 'Failed to edit sketch'
@@ -2260,6 +2266,14 @@ export const modelingMachine = setup({
           // TODO: Do I need this video element?
           store.videoElement?.pause()
 
+          if (
+            engineCommandManager.localSceneDisconnected.peek() &&
+            !navigator.onLine
+          ) {
+            kclManager.queueCurrentCodeForOnlineExecution()
+            return
+          }
+
           await kclManager
             .executeCode()
             .then(() => {
@@ -3283,6 +3297,7 @@ export const modelingMachine = setup({
         }
         let artifactOrPlaneId = input.artifactOrPlaneId
         if (
+          !kclManager.canStartLocalSketch &&
           kclManager.hasDocumentHost &&
           engineCommandManager.localSceneDisconnected.peek()
         ) {
@@ -3489,7 +3504,9 @@ export const modelingMachine = setup({
           return reject(new Error('No active project to start a sketch in.'))
         }
 
+        const local = kclManager.canStartLocalSketch
         if (
+          !local &&
           engineCommandManager.localSceneDisconnected.peek() &&
           !(await kclManager.ensureEngineModel())
         ) {
@@ -3500,10 +3517,12 @@ export const modelingMachine = setup({
 
         // Construct SketchCtor based on the result
         let sketchArgs: SketchCtor
-        const setProgramOutcome = await rustContext.hackSetProgram(
-          kclManager.ast,
-          jsAppSettings(rustContext.settingsActor)
-        )
+        const setProgramOutcome = local
+          ? undefined
+          : await rustContext.hackSetProgram(
+              kclManager.ast,
+              jsAppSettings(rustContext.settingsActor)
+            )
         if (result.type === 'defaultPlane') {
           sketchArgs = {
             on: { default: toPlaneName(result.plane) },
@@ -3513,24 +3532,23 @@ export const modelingMachine = setup({
           result.faceInfo.type === 'primitiveFace' &&
           primitiveFace
         ) {
-          if (setProgramOutcome.type !== 'Success') {
-            return reject(
-              new Error('Could not update SceneGraph before creating sketch.')
-            )
-          }
-
           sketchArgs = {
             on: { primitiveFace },
           }
         } else {
-          if (setProgramOutcome.type !== 'Success') {
+          const sceneGraph = local
+            ? await rustContext.localSketchSceneGraph()
+            : setProgramOutcome?.type === 'Success'
+              ? setProgramOutcome.sceneGraph
+              : undefined
+          if (!sceneGraph) {
             return reject(
               new Error('Could not update SceneGraph before creating sketch.')
             )
           }
 
           const selectedSceneObject = findSceneObjectForPlaneSelection(
-            setProgramOutcome.sceneGraph.objects,
+            sceneGraph.objects,
             result,
             kclManager.ast,
             wasmInstance
@@ -3558,13 +3576,16 @@ export const modelingMachine = setup({
             0, // projectId - using 0 as placeholder
             0, // fileId - using 0 as placeholder
             0, // version - using 0 as placeholder
-            sketchArgs
+            sketchArgs,
+            local
           )
         } catch (error) {
-          await rustContext.hackSetProgram(
-            kclManager.ast,
-            jsAppSettings(rustContext.settingsActor)
-          )
+          if (!local) {
+            await rustContext.hackSetProgram(
+              kclManager.ast,
+              jsAppSettings(rustContext.settingsActor)
+            )
+          }
           return reject(
             error instanceof Error
               ? error

@@ -462,7 +462,8 @@ describe('RustContext module lifecycle', () => {
             '0',
             '0',
             JSON.stringify({ on: { default: 'xy' } }),
-            settings
+            settings,
+            false
           )
         } else if (operation === 'editSketch') {
           await context.editSketch(0, 0, 0, 1).catch(() => undefined)
@@ -471,7 +472,8 @@ describe('RustContext module lifecycle', () => {
             '0',
             '0',
             '1',
-            settings
+            settings,
+            false
           )
         } else {
           await context.exitSketch(0, 1).catch(() => undefined)

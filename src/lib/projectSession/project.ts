@@ -294,20 +294,27 @@ export class ZDSProject {
     }
     const renderModeling = async () => {
       assertModelingCurrent()
-      if (
-        isExecuting &&
-        providedEditor &&
-        newEditor.engineCommandManager.connection?.connected
-      ) {
-        await newEditor.executeCode(newEditor.code, {
-          frameScene: async () => {
-            assertModelingCurrent()
-            await resetCameraAfterExecution({
-              sceneInfra: newEditor.sceneInfra,
-              settingsActor: this.app.settings.actor,
-            })
-          },
+      if (!isExecuting || !providedEditor) return
+      const engine = newEditor.engineCommandManager
+      const frameScene = async () => {
+        assertModelingCurrent()
+        await resetCameraAfterExecution({
+          sceneInfra: newEditor.sceneInfra,
+          settingsActor: this.app.settings.actor,
         })
+      }
+      if (
+        options.deferModeling &&
+        (await newEditor.restoreCachedFileScene(assertModelingCurrent))
+      )
+        return
+      if (engine.localSceneDisconnected.peek() && !navigator.onLine) {
+        newEditor.queueCurrentCodeForOnlineExecution()
+      } else if (
+        engine.connection?.connected ||
+        engine.localSceneDisconnected.peek()
+      ) {
+        await newEditor.executeCode(newEditor.code, { frameScene })
       }
     }
     const reportPreparationFailure = (error: unknown) => {

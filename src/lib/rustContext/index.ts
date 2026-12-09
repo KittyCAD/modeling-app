@@ -731,7 +731,8 @@ class RustContext {
     project: ApiProjectId,
     file: ApiFileId,
     version: ApiVersion,
-    sketchArgs: SketchCtor
+    sketchArgs: SketchCtor,
+    local = false
   ): Promise<NewSketchResult> {
     return await this.withContext(async (instance) => {
       try {
@@ -745,7 +746,8 @@ class RustContext {
           JSON.stringify(file),
           JSON.stringify(version),
           JSON.stringify(sketchArgs),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsActor)),
+          local
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -771,7 +773,8 @@ class RustContext {
     project: ApiProjectId,
     file: ApiFileId,
     version: ApiVersion,
-    sketch: ApiObjectId
+    sketch: ApiObjectId,
+    local = false
   ): Promise<EditSketchResult> {
     return await this.withContext(async (instance) => {
       try {
@@ -783,7 +786,8 @@ class RustContext {
           JSON.stringify(file),
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsActor)),
+          local
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -801,6 +805,50 @@ class RustContext {
   }
 
   /** Exit sketch mode. */
+  async cacheLocalSketchScene(key: string, generation: number) {
+    return this.withContext((instance) =>
+      instance.cache_local_sketch_scene(key, generation)
+    )
+  }
+
+  async restoreLocalSketchScene(key: string, planes: DefaultPlanes | null) {
+    const project = this.projectSnapshot
+    const restored = await this.withContext((instance) =>
+      instance.restore_local_sketch_scene(key)
+    )
+    if (!restored || this.projectSnapshot !== project) return false
+    this._defaultPlanes = planes
+    return true
+  }
+
+  async exportLocalSketchScene(key: string, source: string) {
+    return this.withContext((instance) =>
+      instance.export_local_sketch_scene(key, source)
+    )
+  }
+
+  async restoreStoredSketchScene(
+    bytes: Uint8Array<ArrayBuffer>,
+    source: string,
+    planes: DefaultPlanes | null
+  ) {
+    const project = this.projectSnapshot
+    const restored = await this.withContext((instance) =>
+      instance.restore_stored_sketch_scene(bytes, source)
+    )
+    if (!restored || this.projectSnapshot !== project) return false
+    this._defaultPlanes = planes
+    return true
+  }
+
+  async localSketchSceneGraph(): Promise<SceneGraphDelta['new_graph']> {
+    return this.withContext((instance) => instance.local_sketch_scene_graph())
+  }
+
+  async leaveLocalSketch() {
+    return this.withContext((instance) => instance.leave_local_sketch())
+  }
+
   async exitSketch(
     version: ApiVersion,
     sketch: ApiObjectId

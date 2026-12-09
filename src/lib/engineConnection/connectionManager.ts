@@ -246,6 +246,13 @@ export class ConnectionManager extends EventTarget {
     return ready
   }
 
+  adoptCachedLocalScene() {
+    if (!this.reconnectLocalScene || this.connection || this.localSceneWake)
+      return false
+    this.localSceneDisconnected.value = true
+    return true
+  }
+
   disconnectLocalSceneIfIdle() {
     if (
       !this.reconnectLocalScene ||

@@ -163,6 +163,14 @@ impl Cache {
         inner.old_ast = Some(old_state);
     }
 
+    pub(crate) async fn executed_sketch_memory(&self) -> Result<Option<SketchModeState>, KclError> {
+        let inner = self.storage.inner().read().await;
+        if !self.owns(&inner) {
+            return Ok(None);
+        }
+        inner.old_ast.as_ref().map(GlobalState::mock_memory_state).transpose()
+    }
+
     pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
         let inner = self.storage.inner().read().await;
         if self.owns(&inner) {

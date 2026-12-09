@@ -1,3 +1,4 @@
+import type { CachedViewport } from '@src/lib/kcl/scene/fileSceneCache'
 import { SelectionTopology } from '@src/clientSideScene/localRenderer/SelectionTopology'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
@@ -1866,18 +1867,18 @@ export class LocalRenderer {
     }
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
-    if (this.isLoadedSceneCurrent()) {
+    if (!detail.restored && this.isLoadedSceneCurrent()) {
       this.onModelLoadSettled?.()
       return
     }
 
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      void this.refreshModel(detail.restored).catch(reportRejection)
     }
   }
 
-  private async refreshModel() {
+  private async refreshModel(fitRestored = false) {
     const version = this.executionVersion
     const modelLoad = ++this.modelLoadVersion
 
@@ -1892,37 +1893,42 @@ export class LocalRenderer {
     // Reference planes do not depend on a successful GLB export.
     this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
     this.syncPlaneScale()
+    const restored = this.host.restoredViewport?.()
+    if (restored) this.hiddenObjects.clear()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       this.clearModel()
       this.selectionTopology = new SelectionTopology([])
-      this.publishMeasurements(sceneGeneration, undefined)
+      this.publishMeasurements(sceneGeneration, undefined, null, restored)
       this.rebuildSelectionTargets()
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      await this.settleModelLoad(sceneGeneration, isCurrent, fitRestored)
       return
     }
     this.rebuildSelectionTargets()
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-        studio_viewport: true,
-      })
+      const files = restored
+        ? undefined
+        : await this.host.exportModel({
+            type: 'gltf',
+            storage: 'binary',
+            presentation: 'compact',
+            tessellation: { mode: 'visual' },
+            // UUIDs link the exported geometry to the artifact graph.
+            extras: ['geometry_uuids', 'sketches', 'regions'],
+            studio_viewport: true,
+          })
       if (!isCurrent()) return
 
-      const file = files?.find((file) => file.name.endsWith('.glb'))
-      if (!file) {
+      const bytes =
+        restored?.glb ??
+        files?.find((file) => file.name.endsWith('.glb'))?.contents
+      if (!bytes) {
         this.handleModelLoadError(
           new Error('Engine export returned no GLB file.')
         )
         return
       }
 
-      const bytes = file.contents
       const gltf = (await this.gltfLoader.parseAsync(
         bytes.byteLength === bytes.buffer.byteLength
           ? bytes.buffer
@@ -1969,8 +1975,8 @@ export class LocalRenderer {
       this.updateVisibleModelBounds()
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.publishMeasurements(sceneGeneration, gltf)
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      this.publishMeasurements(sceneGeneration, gltf, bytes, restored)
+      await this.settleModelLoad(sceneGeneration, isCurrent, fitRestored)
       if (!isCurrent()) return
       const model = gltf.scene
       const isModelCurrent = () => !this.disposed && this.currentModel === model
@@ -1993,7 +1999,9 @@ export class LocalRenderer {
 
   private publishMeasurements(
     generation: number | null,
-    gltf: KITTYCAD_GLTF | undefined
+    gltf: KITTYCAD_GLTF | undefined,
+    glb: Uint8Array<ArrayBuffer> | null,
+    restored: CachedViewport | undefined
   ) {
     this.disposeLocalMeasurements = publishLocalSceneMeasurements(
       this.host.executionEvents,
@@ -2006,7 +2014,15 @@ export class LocalRenderer {
           cmd,
         }),
       () => !this.disposed && this.host.currentSceneGeneration() === generation,
-      this.hiddenObjects
+      this.hiddenObjects,
+      restored?.bodyProperties,
+      !restored &&
+        (!gltf ||
+          (gltf.userData.KITTYCAD?.selectionTopology &&
+            gltf.userData.KITTYCAD.sketchFramesComplete))
+        ? (bodyProperties) =>
+            this.host.cacheViewport?.(generation, { glb, bodyProperties })
+        : undefined
     )
   }
 
@@ -2023,11 +2039,12 @@ export class LocalRenderer {
 
   private async settleModelLoad(
     sceneGeneration: number | null,
-    isCurrent: () => boolean
+    isCurrent: () => boolean,
+    fitRestored: boolean
   ) {
     let framed = true
     try {
-      await this.resetCameraIfPending()
+      await this.resetCameraIfPending(fitRestored)
     } catch (error) {
       reportRejection(error)
       framed = false
@@ -2050,12 +2067,15 @@ export class LocalRenderer {
   }
 
   /** Apply queued resets and consult the host only on this renderer's first successful scene load. */
-  private resetCameraIfPending() {
+  private resetCameraIfPending(fitRestored: boolean) {
     const framing = this.cameraFraming
     const frameInitialModel =
       framing.phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
+    if (fitRestored) {
+      return this.host.sceneInfra.camControls.zoomToFit({ padding: 0.1 })
+    }
     if (framing.reset === 'requested' || frameInitialModel) {
       return this.resetCamera()
     }

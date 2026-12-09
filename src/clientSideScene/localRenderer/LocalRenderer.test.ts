@@ -1,3 +1,4 @@
+import type { CachedViewport } from '@src/lib/kcl/scene/fileSceneCache'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
@@ -126,6 +127,7 @@ function fixture(
   claimInitialCameraFrame?: () => boolean
 ) {
   const manager = Object.assign(new EventTarget(), {
+    restoredFileViewport: undefined as CachedViewport | undefined,
     artifactGraph: new Map([['triangle', { type: 'sweep' }]]),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null },
@@ -152,6 +154,7 @@ function fixture(
         hoverPickingDisabled: false,
         target: new Vector3(),
         onCameraChange: vi.fn(),
+        zoomToFit: vi.fn(async () => {}),
       },
     },
   })
@@ -178,12 +181,17 @@ function fixture(
   const gpu = fakeGpu()
   state.gpu = gpu
   // Executions rebuild the engine scene unless they were answered from the cache.
-  const done = (successful = true, sceneChanged = true) => {
+  const done = (successful = true, sceneChanged = true, restored = false) => {
     if (sceneChanged) manager.engineSceneGenerationSignal.value += 1
     manager.isExecutingSignal.value = false
     manager.dispatchEvent(
       new CustomEvent('execution-done', {
-        detail: { successful, isInterrupted: false, hasErrors: !successful },
+        detail: {
+          successful,
+          isInterrupted: false,
+          hasErrors: !successful,
+          restored,
+        },
       })
     )
   }
@@ -646,6 +654,33 @@ describe('local GLB loading', () => {
       await oldLoad
       expect(f.state.currentModel).toBe(model)
       expect(f.onModelLoadSettled).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('fits the restored geometry without exporting again even if its generation matches', async () => {
+    const f = fixture()
+    try {
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.onModelLoadSettled).toHaveBeenCalledOnce()
+      )
+      const previous = f.state.currentModel
+      const fit = f.manager.sceneInfra.camControls.zoomToFit
+      fit.mockImplementation(async () => {
+        expect(f.state.currentModel).not.toBe(previous)
+      })
+      f.manager.restoredFileViewport = {
+        glb: triangleGlb().contents,
+        bodyProperties: new Map(),
+      }
+      f.done(true, false, true)
+      await vi.waitFor(() =>
+        expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
+      )
+      expect(fit).toHaveBeenCalledExactlyOnceWith({ padding: 0.1 })
+      expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     } finally {
       f.renderer.dispose()
     }

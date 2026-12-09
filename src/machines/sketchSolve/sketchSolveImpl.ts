@@ -1617,18 +1617,22 @@ export function spawnTool(
 
 export const tearDownSketchSolve = fromPromise(
   async ({ input }: { input: { context: SketchSolveContext } }) => {
-    // Let the rust side know this sketch is being exited
-    await input.context.rustContext.exitSketch(
-      SKETCH_FILE_VERSION,
-      input.context.sketchId
-    )
+    const { context } = input
+    if (context.kclManager.engineCommandManager.localSceneDisconnected.peek()) {
+      // Draft cleanup uses the local solver. Full execution is owned by sketchExit.
+      try {
+        return context.draftEntities
+          ? await deleteDraftEntitiesPromise(input)
+          : null
+      } finally {
+        await context.rustContext.leaveLocalSketch()
+      }
+    }
 
-    // Only delete if draft entities exist
-    const deleteDraftEntities = !input.context.draftEntities
-      ? Promise.resolve(null)
-      : deleteDraftEntitiesPromise(input)
-
-    return await deleteDraftEntities
+    await context.rustContext.exitSketch(SKETCH_FILE_VERSION, context.sketchId)
+    return context.draftEntities
+      ? await deleteDraftEntitiesPromise(input)
+      : null
   }
 )
 
