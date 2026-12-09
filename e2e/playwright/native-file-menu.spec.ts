@@ -22,7 +22,7 @@ async function expectNewWindowMenuItem(
 }
 
 async function expectModelingNativeMenuReady(page: Page) {
-  await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
+  await expect(page.getByTestId('app-header')).toHaveAttribute(
     'data-native-file-menu',
     'true'
   )

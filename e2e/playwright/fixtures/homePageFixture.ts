@@ -180,7 +180,7 @@ export class HomePageFixture {
   }
 
   isNativeFileMenuCreated = async () => {
-    await expect(this.page.getByTestId('native-file-menu')).toHaveAttribute(
+    await expect(this.appHeader).toHaveAttribute(
       'data-native-file-menu',
       'true'
     )

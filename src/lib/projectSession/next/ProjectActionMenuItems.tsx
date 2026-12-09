@@ -1,0 +1,167 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { ActionButton } from '@src/components/ActionButton'
+import usePlatform from '@src/hooks/usePlatform'
+import { selectCommand } from '@src/lib/commandUtils'
+import {
+  PROJECT_IMPORT_COMMAND,
+  PROJECT_ARCHIVE_COMMAND,
+} from '@src/lib/projectSession/registry/menuCommands'
+import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
+import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
+import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
+import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import {
+  GetDesktopAppLink,
+  OpenInDesktopAppLink,
+} from '@src/lib/getDesktopApp/GetDesktopApp'
+
+function Shortcut({ keystrokes }: { keystrokes?: readonly string[] }) {
+  const hint = keymapKeystrokesDisplay(keystrokes, usePlatform())
+  return hint ? <kbd className="hotkey ml-auto shrink-0">{hint}</kbd> : null
+}
+
+export function ProjectSettingsMenuItem({
+  router,
+  keystrokes,
+  session,
+  className,
+  close,
+}: ProjectMenuItemProps & {
+  router: () => RouterRegistryService
+  keystrokes?: readonly string[]
+}) {
+  return (
+    <li className="contents">
+      <ActionButton
+        Element="button"
+        className={className}
+        onClick={() => {
+          if (session.signal.aborted) return
+          const navigation = router()
+          const location = navigation.location.peek()
+          const base = getProjectShellBasePath(location.pathname)
+          if (!base) return
+          void navigation.navigate(
+            buildDialogUrl(base, PATHS.SETTINGS, location.search, 'project')
+          )
+          close()
+        }}
+      >
+        Project settings
+        <Shortcut keystrokes={keystrokes} />
+      </ActionButton>
+    </li>
+  )
+}
+
+/** Menu clicks and keyboard dispatch select the same registered session-bound commands. */
+type CommandMenuProps = ProjectMenuItemProps & {
+  commands: () => CommandSystemService
+  keystrokes?: readonly string[]
+}
+
+function SessionCommandMenuItem({
+  commands,
+  keystrokes,
+  session,
+  className,
+  close,
+  command,
+  label,
+  disabled = false,
+}: CommandMenuProps & {
+  command: typeof PROJECT_IMPORT_COMMAND | typeof PROJECT_ARCHIVE_COMMAND
+  label: string
+  disabled?: boolean
+}) {
+  return (
+    <li className="contents">
+      <ActionButton
+        Element="button"
+        className={className}
+        disabled={disabled}
+        onClick={() => {
+          if (session.signal.aborted) return
+          selectCommand(commands(), command)
+          close()
+        }}
+      >
+        {label}
+        <Shortcut keystrokes={keystrokes} />
+      </ActionButton>
+    </li>
+  )
+}
+export function ImportProjectMenuItem(props: CommandMenuProps) {
+  useSignals()
+  return (
+    <SessionCommandMenuItem
+      {...props}
+      command={PROJECT_IMPORT_COMMAND}
+      label="Add file to project"
+      disabled={!props.session.project.value.metadata.readWriteAccess}
+    />
+  )
+}
+export function ExportProjectMenuItem(props: CommandMenuProps) {
+  return (
+    <SessionCommandMenuItem
+      {...props}
+      command={PROJECT_ARCHIVE_COMMAND}
+      label={EXPORT_PROJECT_ARCHIVE_LABEL}
+    />
+  )
+}
+
+export function RevealProjectMenuItem({
+  session,
+  className,
+  close,
+}: ProjectMenuItemProps) {
+  return (
+    <li className="contents">
+      <ActionButton
+        Element="button"
+        className={className}
+        onClick={() => {
+          if (session.signal.aborted) return
+          revealInFileExplorer(session.project.peek().contents.path)
+          close()
+        }}
+      >
+        Reveal in file explorer
+      </ActionButton>
+    </li>
+  )
+}
+export function DownloadDesktopMenuItem({
+  className,
+  close,
+}: ProjectMenuItemProps) {
+  return (
+    <li className="contents">
+      <GetDesktopAppLink
+        className={className}
+        testId="project-menu-get-desktop-app"
+        onMouseUp={close}
+      />
+    </li>
+  )
+}
+export function OpenDesktopMenuItem({
+  session,
+  className,
+  close,
+}: ProjectMenuItemProps) {
+  return (
+    <OpenInDesktopAppLink
+      id={session.project.value.storage?.projectId}
+      className={className}
+      close={close}
+    />
+  )
+}
