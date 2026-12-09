@@ -23,6 +23,7 @@ import {
   addCylindricityGdt,
   addDatumGdt,
   addDistanceGdt,
+  addDistanceGdtDefaults,
   addFlatnessGdt,
   addNoteGdt,
   addParallelismGdt,
@@ -32,7 +33,6 @@ import {
   addRunoutGdt,
   addStraightnessGdt,
   addSymmetryGdt,
-  resolveDistanceGdtSelections,
 } from '@src/lang/modifyAst/gdt'
 import {
   addHelicalGear,
@@ -320,9 +320,8 @@ const distanceCodemod = defineModelingCodemod<
     const objects = args.objects?.otherSelections.length
       ? await resolveDistanceEdgeSelections(args.objects, engineCommandManager)
       : args.objects
-    const data = { ...args, objects, ...context }
-    const selections = resolveDistanceGdtSelections(data)
-    if (isErr(selections)) return selections
+    const result = addDistanceGdt({ ...args, objects, ...context })
+    if (isErr(result)) return result
 
     const defaults = await getDistanceFrameDefaults({
       data: {
@@ -330,7 +329,7 @@ const distanceCodemod = defineModelingCodemod<
         framePosition: args.framePosition,
         fontSize: args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
       },
-      measurements: selections.measurements,
+      measurements: result.annotations.map(({ measurement }) => measurement),
       engineCommandManager,
       artifactGraph,
       outputUnit: kclManager.fileSettings.defaultLengthUnit,
@@ -338,11 +337,14 @@ const distanceCodemod = defineModelingCodemod<
       rustContext: kclManager.rustContext,
     })
     if (isErr(defaults)) return defaults
-    return addDistanceGdt({
-      ...data,
-      fontSize: defaults.fontSize ?? args.fontSize,
-      resolved: { ...selections, frames: defaults.frames },
-    })
+    return addDistanceGdtDefaults(
+      result,
+      {
+        frames: defaults.frames,
+        fontSize: args.fontSize === undefined ? defaults.fontSize : undefined,
+      },
+      wasmInstance
+    )
   },
 })
 

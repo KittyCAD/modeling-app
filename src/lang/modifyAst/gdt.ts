@@ -23,10 +23,14 @@ import {
   getEdgeSelections,
 } from '@src/lang/modifyAst/edges'
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
-import type { ModelingCodemodResult } from '@src/lang/modifyAst/modelingCodemodDefinition'
+import type {
+  ModelingCodemodResult,
+  ModelingCodemodSuccess,
+} from '@src/lang/modifyAst/modelingCodemodDefinition'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import type {
   DistanceFrame,
+  DistanceMeasurement,
   DistanceSelectionTarget,
 } from '@src/lib/gdtFramePosition'
 import {
@@ -1225,7 +1229,6 @@ type DistanceGdtArgs = {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
-  edges?: Selections
   tolerance?: KclCommandValue
   wasmInstance: ModuleType
   precision?: KclCommandValue
@@ -1246,11 +1249,10 @@ type DistanceGdtSelections = {
   )[]
 }
 
-export function resolveDistanceGdtSelections({
+function resolveDistanceGdtSelections({
   ast,
   artifactGraph,
   objects,
-  edges,
   tolerance,
   wasmInstance,
   precision,
@@ -1260,11 +1262,10 @@ export function resolveDistanceGdtSelections({
   fontSize,
 }: DistanceGdtArgs): Error | DistanceGdtSelections {
   let modifiedAst = structuredClone(ast)
-  const selections = objects ??
-    edges ?? {
-      graphSelections: [],
-      otherSelections: [],
-    }
+  const selections = objects ?? {
+    graphSelections: [],
+    otherSelections: [],
+  }
 
   const targetSelections = getEdgeSelections(selections)
   if (
@@ -1360,8 +1361,7 @@ export function resolveDistanceGdtSelections({
       const cap = [...payload.side_faces, ...(payload.end_faces ?? [])]
         .map((id) => artifactGraph.get(id))
         .find((face) => face?.type === 'cap')
-      const sweep =
-        cap?.type === 'cap' ? artifactGraph.get(cap.sweepId) : undefined
+      const sweep = cap && artifactGraph.get(cap.sweepId)
       const owner =
         sweep?.type === 'sweep'
           ? bodyExpression({ artifact: sweep, codeRef: sweep.codeRef })
@@ -1468,11 +1468,16 @@ export function resolveDistanceGdtSelections({
   }
 }
 
+type DistanceGdtResult = ModelingCodemodSuccess & {
+  annotations: {
+    measurement: DistanceMeasurement
+    call: ReturnType<typeof createCallExpressionStdLibKw>
+  }[]
+}
+
 export function addDistanceGdt(
-  args: DistanceGdtArgs & {
-    resolved?: DistanceGdtSelections & { frames: DistanceFrame[] }
-  }
-): ModelingCodemodResult {
+  args: DistanceGdtArgs
+): DistanceGdtResult | Error {
   const {
     ast,
     tolerance,
@@ -1483,12 +1488,11 @@ export function addDistanceGdt(
     leaderScale,
     fontSize,
     nodeToEdit,
-    resolved,
   } = args
   const mNodeToEdit = structuredClone(nodeToEdit)
   const selections = mNodeToEdit
     ? { modifiedAst: structuredClone(ast), measurements: [] }
-    : (resolved ?? resolveDistanceGdtSelections(args))
+    : resolveDistanceGdtSelections(args)
   if (isErr(selections)) return selections
   const { modifiedAst, measurements } = selections
 
@@ -1511,26 +1515,24 @@ export function addDistanceGdt(
   if (err(styleResult)) return styleResult
 
   const paths: PathToNode[] = []
+  const annotations: DistanceGdtResult['annotations'] = []
   const stdLibCall = modelingStdLibCallWithModulePath('GDT Distance')
   // Edits reuse the original call's selection arguments.
-  const calls = mNodeToEdit ? [[]] : measurements
-  for (const [index, [from, to]] of calls.entries()) {
-    const defaults = processGdtStyleParameters({
-      modifiedAst,
-      wasmInstance,
-      ...resolved?.frames[index],
-    })
-    if (err(defaults)) return defaults
+  const calls = mNodeToEdit ? [undefined] : measurements
+  for (const measurement of calls) {
     const labeledArgs: LabeledArg[] = []
-    if (from && to) {
-      labeledArgs.push(
-        createLabeledArg('from', from.expr),
-        createLabeledArg('to', to.expr)
-      )
-    } else if (from) {
-      labeledArgs.push(
-        createLabeledArg('edges', createArrayExpression([from.expr]))
-      )
+    if (measurement) {
+      const [from, to] = measurement
+      if (to) {
+        labeledArgs.push(
+          createLabeledArg('from', from.expr),
+          createLabeledArg('to', to.expr)
+        )
+      } else {
+        labeledArgs.push(
+          createLabeledArg('edges', createArrayExpression([from.expr]))
+        )
+      }
     }
     if (tolerance !== undefined)
       labeledArgs.push(
@@ -1540,7 +1542,7 @@ export function addDistanceGdt(
       labeledArgs.push(
         createLabeledArg('precision', valueOrVariable(precision))
       )
-    labeledArgs.push(...defaults.labeledArgs, ...styleResult.labeledArgs)
+    labeledArgs.push(...styleResult.labeledArgs)
     const call = createCallExpressionStdLibKw(
       stdLibCall.name,
       null,
@@ -1557,8 +1559,31 @@ export function addDistanceGdt(
     })
     if (err(pathToNode)) return pathToNode
     paths.push(pathToNode)
+    if (measurement) annotations.push({ measurement, call })
   }
-  return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
+  return {
+    modifiedAst,
+    pathToNode: paths.length === 1 ? paths[0] : paths,
+    annotations,
+  }
+}
+
+export function addDistanceGdtDefaults(
+  { modifiedAst, pathToNode, annotations }: DistanceGdtResult,
+  { frames, fontSize }: { frames: DistanceFrame[]; fontSize?: KclCommandValue },
+  wasmInstance: ModuleType
+): ModelingCodemodResult {
+  for (const [index, { call }] of annotations.entries()) {
+    const style = processGdtStyleParameters({
+      modifiedAst,
+      wasmInstance,
+      ...frames[index],
+      fontSize,
+    })
+    if (isErr(style)) return style
+    call.arguments.push(...style.labeledArgs)
+  }
+  return { modifiedAst, pathToNode }
 }
 
 export function addPerpendicularityGdt({
