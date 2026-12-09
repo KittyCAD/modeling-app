@@ -162,13 +162,14 @@ export function OpenedProject() {
     }
   )
   return (
-    <div className="h-screen flex flex-col overflow-hidden select-none">
+    <div
+      className="h-screen flex flex-col overflow-hidden select-none"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
-          <AppHeader
-            enableMenu={true}
-            nativeFileMenuCreated={nativeFileMenuCreated}
-          />
+          <AppHeader enableMenu={true} />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">

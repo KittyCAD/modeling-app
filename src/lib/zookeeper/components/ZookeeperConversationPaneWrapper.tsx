@@ -1,5 +1,5 @@
 import { Menu } from '@headlessui/react'
-import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
+import { CreateEditableCopyButton } from '@src/lib/cloudProjects/CreateEditableCopyButton'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
