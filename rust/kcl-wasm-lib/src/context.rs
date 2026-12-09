@@ -138,7 +138,7 @@ impl Context {
         ),
         KclErrorWithOutputs,
     > {
-        let owner = self.frontend.write().await;
+        let mut owner = self.frontend.write().await;
         let resolved: Result<_, String> = async {
             let file = self
                 .project_manager
@@ -165,7 +165,13 @@ impl Context {
                 settings.geometry_only = self.engine_manager.geometry_only();
                 self.executor.clone()
             }
-            ExecutionMode::Mock => self.mock_executor.clone(),
+            ExecutionMode::Mock => {
+                owner
+                    .hydrate_local_sketch_seed(&self.cache)
+                    .await
+                    .map_err(KclErrorWithOutputs::no_outputs)?;
+                self.mock_executor.clone()
+            }
         };
         settings.enable_ssao &= !settings.geometry_only;
         if let Some(file) = file {

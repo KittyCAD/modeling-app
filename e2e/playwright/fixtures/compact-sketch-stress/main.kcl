@@ -1,0 +1,30 @@
+@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
+
+import span, pointAt from "dimensions.kcl"
+
+profile = startSketchOn(XY)
+  |> startProfile(at = [0, 0])
+  |> line(end = [24, 0])
+  |> line(end = [0, 16])
+  |> line(end = [-24, 0])
+  |> close()
+body = extrude(profile, length = 12)
+
+fn shifted(x, y) {
+  return pointAt(x = x + span, y = y)
+}
+
+fn coords(x, y) {
+  return [x, y]
+}
+
+planeSketch = sketch(on = XY) {
+  sharedX = var 5mm
+  a = point(at = [sharedX, var -10mm])
+  b = point(at = coords(x = sharedX, y = var -16mm))
+}
+cap = faceOf(body, face = END)
+faceSketch = sketch(on = cap) {
+  a = point(at = shifted(x = 0mm, y = 4mm))
+  b = point(at = [var 16mm, var 8mm])
+}

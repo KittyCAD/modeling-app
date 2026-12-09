@@ -669,7 +669,7 @@ export function getCodeRefsByArtifactId(
   } else if (artifact?.type === 'edgeCut') {
     const codeRef = artifact.codeRef
     const consumedCodeRef = getEdgeCutConsumedCodeRef(artifact, artifactGraph)
-    if (err(consumedCodeRef)) return [codeRef]
+    if (consumedCodeRef instanceof Error) return [codeRef]
     return [codeRef, consumedCodeRef]
   } else if (artifact && 'codeRef' in artifact && artifact.codeRef) {
     return [artifact.codeRef]

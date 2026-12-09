@@ -4,6 +4,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use indexmap::IndexMap;
 use kcl_api::UnitLength;
+use serde::Deserialize;
 use serde::Serialize;
 use serde::Serializer;
 
@@ -62,7 +63,7 @@ use crate::std::args::TyF64;
 
 pub type KclObjectFields = HashMap<String, KclValue>;
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub enum KclObjectKind {
     #[default]
     Default,
@@ -213,7 +214,7 @@ where
     serializer.serialize_unit()
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NamedParam {
     pub experimental: bool,
     /// Constraint marking the KCL version in which this parameter was added.
@@ -522,7 +523,7 @@ impl TypeDef {
 /// the declaration site. Importing under an alias renames the binding, not the
 /// type, so it leaves identity untouched. Two enums declaring identical variant
 /// names are still distinct types.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
 pub struct EnumTypeId {
     module_id: ModuleId,
     declared_name: String,
@@ -548,7 +549,7 @@ impl EnumTypeId {
 }
 
 /// A declared enum: its identity plus its variants in declaration order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct EnumTypeDef {
     id: EnumTypeId,
     variants: Vec<String>,
@@ -661,6 +662,10 @@ impl EnumValue {
             variant: variant.into(),
             meta,
         }
+    }
+
+    pub(crate) fn checkpoint_definition(&self) -> &Arc<EnumTypeDef> {
+        &self.def
     }
 
     pub fn enum_id(&self) -> &EnumTypeId {

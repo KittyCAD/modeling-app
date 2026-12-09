@@ -399,7 +399,8 @@ async function enterSketchSolveFromSketchBlockArtifact({
       0,
       0,
       0,
-      sketchBlockArtifact.sketchId
+      sketchBlockArtifact.sketchId,
+      local
     )
     if (!editSketchResult) {
       const errorMessage = 'Failed to edit sketch'

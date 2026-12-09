@@ -472,7 +472,8 @@ describe('RustContext module lifecycle', () => {
             '0',
             '0',
             '1',
-            settings
+            settings,
+            false
           )
         } else {
           await context.exitSketch(0, 1).catch(() => undefined)

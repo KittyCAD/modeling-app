@@ -165,6 +165,8 @@ mod artifact;
 #[cfg(test)]
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
 pub(crate) mod cache;
+mod checkpoint;
+pub(crate) use checkpoint::{decode_sketch_seed, encode_sketch_seed};
 mod cad_op;
 pub(crate) mod exec_ast;
 pub mod fn_call;
@@ -1712,7 +1714,6 @@ impl ExecutorContext {
                 mem.scene_objects.len(),
                 len
             );
-            debug_assert!(false, "{message}");
             return Err(KclErrorWithOutputs::no_outputs(KclError::new_internal(
                 KclErrorDetails::new(message, vec![SourceRange::synthetic()]),
             )));
@@ -1761,6 +1762,14 @@ impl ExecutorContext {
         self.cache.write_old_memory(state).await;
 
         Ok(outcome)
+    }
+
+    pub(crate) async fn evaluate_mock(&self, program: &crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let (exec_state, main_ref) = self.run_mock_returning_state(program, &MockConfig::default()).await?;
+        exec_state
+            .into_exec_outcome(main_ref, self)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,

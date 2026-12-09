@@ -14,6 +14,7 @@ use kittycad_modeling_cmds::websocket::BatchResponse;
 use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
 use kittycad_modeling_cmds::websocket::WebSocketResponse;
 use kittycad_modeling_cmds::{self as kcmc};
+use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -59,7 +60,7 @@ macro_rules! internal_error {
 /// A command that may create or update artifacts on the TS side.  Because
 /// engine commands are batched, we don't have the response yet when these are
 /// created.
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS, Deserialize)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactCommand {
@@ -86,7 +87,7 @@ pub struct ArtifactCommand {
     pub omit_from_graph: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EntityCloneInfo {
     pub source_artifact_id: ArtifactId,

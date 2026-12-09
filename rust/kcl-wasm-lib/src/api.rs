@@ -273,6 +273,12 @@ impl Context {
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
+        if local.unwrap_or(false) {
+            guard
+                .prepare_local_sketch(&self.cache)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?;
+        }
         let (source_delta, scene_graph_delta, sketch_id) = guard
             .new_sketch(&ctx, project, file, version, args)
             .await
@@ -301,6 +307,7 @@ impl Context {
         version_json: &str,
         sketch_json: &str,
         settings: &str,
+        local: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -318,6 +325,12 @@ impl Context {
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
+        if local.unwrap_or(false) {
+            guard
+                .prepare_local_sketch(&self.cache)
+                .await
+                .map_err(|error| js_value_from_serde(&error))?;
+        }
         let scene_graph_delta = guard
             .edit_sketch(&ctx, project, file, version, sketch)
             .await
@@ -336,12 +349,12 @@ impl Context {
     }
 
     #[wasm_bindgen]
-    pub async fn cache_local_sketch_scene(&self, key: String, generation: usize) {
+    pub async fn cache_local_sketch_scene(&self, key: String, generation: usize) -> usize {
         self.frontend
             .write()
             .await
             .cache_local_sketch_scene(&self.cache, key, generation)
-            .await;
+            .await
     }
 
     #[wasm_bindgen]
@@ -350,6 +363,20 @@ impl Context {
             .write()
             .await
             .restore_local_sketch_scene(&self.cache, &key)
+            .await
+    }
+
+    #[wasm_bindgen]
+    pub async fn export_local_sketch_scene(&self, key: String, source: String) -> Vec<u8> {
+        self.frontend.read().await.export_local_sketch_scene(&key, source)
+    }
+
+    #[wasm_bindgen]
+    pub async fn restore_stored_sketch_scene(&self, bytes: Vec<u8>, source: String) -> bool {
+        self.frontend
+            .write()
+            .await
+            .restore_stored_sketch_scene(&self.cache, &bytes, &source)
             .await
     }
 

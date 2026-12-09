@@ -1,0 +1,6 @@
+@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
+
+export span = 8mm
+export fn pointAt(x, y) {
+  return [x, y]
+}

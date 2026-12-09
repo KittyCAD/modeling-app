@@ -143,7 +143,7 @@ pub(super) struct GlobalState {
 /// A declaration skipped because the program's KCL version predates its
 /// `added_in`, kept so a failed lookup of the name can explain why. Records
 /// flow like names: module scope, the module's outcome if exported, glob imports.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotYetAdded {
     /// The KCL version the declaration is available from.
     pub added_in: annotations::VersionConstraint,
@@ -196,19 +196,46 @@ impl GlobalState {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum ConstraintKey {
     LineCircle([usize; 10]),
     CircleCircle([usize; 12]),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum TangencyMode {
-    LineCircle(ezpz::LineSide),
-    CircleCircle(ezpz::CircleSide),
+    LineCircle(#[serde(with = "checkpoint_line_side")] ezpz::LineSide),
+    CircleCircle(#[serde(with = "checkpoint_circle_side")] ezpz::CircleSide),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+macro_rules! checkpoint_side {
+    ($module:ident, $side:ident, $($variant:ident),+) => {
+        mod $module {
+            use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+            #[derive(Serialize, Deserialize)]
+            enum Side { $($variant),+ }
+
+            pub(super) fn serialize<S: Serializer>(side: &ezpz::$side, serializer: S) -> Result<S::Ok, S::Error> {
+                let value = match side {
+                    $(ezpz::$side::$variant => Side::$variant,)+
+                    _ => return Err(serde::ser::Error::custom("Unknown tangency side")),
+                };
+                value.serialize(serializer)
+            }
+
+            pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ezpz::$side, D::Error> {
+                Ok(match Side::deserialize(deserializer)? {
+                    $(Side::$variant => ezpz::$side::$variant,)+
+                })
+            }
+        }
+    };
+}
+checkpoint_side!(checkpoint_line_side, LineSide, Undefined, Left, Right);
+checkpoint_side!(checkpoint_circle_side, CircleSide, Undefined, Exterior, Interior);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ConstraintState {
     Tangency(TangencyMode),
 }
@@ -305,7 +332,7 @@ pub(crate) struct PendingLegacyAngleRefactorMeta {
 }
 
 /// Artifact state for a single module.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModuleArtifactState {
     /// Internal map of UUIDs to exec artifacts.
     pub artifacts: IndexMap<ArtifactId, Artifact>,

@@ -285,7 +285,21 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const onPageMountedParams = useMemo(
     () => ({
       callback: () => {
-        void connectToEngine()
+        if (!isLocalRendering) {
+          void connectToEngine()
+          return
+        }
+        void (async () => {
+          const path = kclManager.path
+          await kclManager.systemDeps.modelingReady?.()
+          if (kclManager.path !== path) return
+          if (await kclManager.restoreCachedFileScene(() => undefined, true)) {
+            setAppState({ isStreamReady: true, isStreamAcceptingInput: true })
+            setIsSceneReady(true)
+          } else {
+            await connectToEngine()
+          }
+        })().catch(reportRejection)
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

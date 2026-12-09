@@ -4,6 +4,12 @@ import {
   type CachedViewport,
 } from '@src/lib/kcl/scene/fileSceneCache'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
+import {
+  type FileSceneRevision,
+  persistFileScene,
+  readPersistedFileScene,
+  touchPersistedFileScene,
+} from '@src/lib/kcl/scene/persistedRevision'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
 import {
@@ -818,15 +824,10 @@ export class KclManager extends File {
   public longExecutionTimeMs = 1000 * 60 * 5
   private _hotkeys: { [key: string]: () => void } = {}
 
-  private readonly fileSceneCache = new FileSceneCache<{
-    viewport: CachedViewport
-    state: ExecState
-    ast: Node<Program>
-    fileSettings: KclSettingsAnnotation
-    programVersion: KclVersion | null
-    logs: string[]
-    diagnostics: Diagnostic[]
-  }>()
+  private readonly fileSceneCache = new FileSceneCache<
+    FileSceneRevision & { storedSketch?: Uint8Array<ArrayBuffer> }
+  >()
+  private restoredSceneGeneration = 0
   private fileSceneCapture:
     | { key: string; generation: number; code: string }
     | undefined
@@ -859,12 +860,7 @@ export class KclManager extends File {
     )
       return
 
-    if (generation !== null)
-      void this.rustContext
-        .cacheLocalSketchScene(capture.key, generation)
-        .catch(reportRejection)
-
-    this.fileSceneCache.set(capture.key, {
+    const entry: FileSceneRevision = {
       viewport,
       state: this.execState,
       ast: this.ast,
@@ -872,58 +868,106 @@ export class KclManager extends File {
       programVersion: this._kclProgramVersion.peek(),
       logs: this.logs,
       diagnostics: this._diagnostics.peek(),
-    })
+    }
+    this.fileSceneCache.set(capture.key, entry)
+    if (generation !== null) {
+      const sketch = this.rustContext
+        .cacheLocalSketchScene(capture.key, generation)
+        .then(async (size) =>
+          size
+            ? new Uint8Array(
+                await this.rustContext.exportLocalSketchScene(
+                  capture.key,
+                  capture.code
+                )
+              )
+            : new Uint8Array()
+        )
+      void persistFileScene(capture.key, entry, sketch)
+    }
   }
 
-  async restoreCachedFileScene(assertCurrent: () => void) {
+  async restoreCachedFileScene(
+    assertCurrent: () => void,
+    coldLocalScene = false
+  ) {
     if (
       this.viewHost ||
-      !this.engineCommandManager.geometryOnly ||
-      !this.sceneInfra.localRenderer
+      (!coldLocalScene && !this.engineCommandManager.geometryOnly) ||
+      this.modelingState?.matches('sketchSolveMode')
     )
       return false
 
     const path = this.path
     const code = this.code
     const generation = this.executionGeneration
+    const unchanged = () =>
+      !this.closed &&
+      this.path === path &&
+      this.code === code &&
+      this.executionGeneration === generation &&
+      !this.isExecuting
     const key = await fingerprintFileScene(this).catch(() => undefined)
     assertCurrent()
-    const entry = key && this.fileSceneCache.get(key)
-    if (
-      !key ||
-      !entry ||
-      this.closed ||
-      this.path !== path ||
-      this.code !== code ||
-      this.executionGeneration !== generation ||
-      this.isExecuting
-    )
-      return false
-
-    // A live session either contains another file or is already being rebuilt.
-    // Use the normal idle transition before publishing cached entity IDs.
-    this.engineCommandManager.disconnectLocalSceneIfIdle()
-    if (!this.engineCommandManager.localSceneDisconnected.peek()) return false
-
-    const ready = await this.rustContext
-      .restoreLocalSketchScene(key, entry.state.defaultPlanes)
-      .catch(() => false)
+    if (!key || !unchanged()) return false
+    const memoryEntry = this.fileSceneCache.get(key)
+    const stored = memoryEntry ? undefined : await readPersistedFileScene(key)
+    const entry = memoryEntry ?? stored?.entry
     assertCurrent()
-    if (
-      this.closed ||
-      this.path !== path ||
-      this.code !== code ||
-      this.executionGeneration !== generation ||
-      this.isExecuting ||
-      !this.engineCommandManager.localSceneDisconnected.peek()
-    )
-      return false
+    if (!entry || !unchanged()) return false
+
+    const engine = this.engineCommandManager
+    if (!coldLocalScene) {
+      engine.disconnectLocalSceneIfIdle()
+      if (!engine.localSceneDisconnected.peek()) return false
+    }
+    const storedSketch = stored?.sketch ?? memoryEntry?.storedSketch
+    let ready = storedSketch
+      ? await this.rustContext
+          .restoreStoredSketchScene(
+            storedSketch,
+            code,
+            entry.state.defaultPlanes
+          )
+          .catch(() => false)
+      : await this.rustContext
+          .restoreLocalSketchScene(key, entry.state.defaultPlanes)
+          .catch(() => false)
+    if (!ready && memoryEntry) {
+      const persisted = await readPersistedFileScene(key)
+      assertCurrent()
+      if (!unchanged()) return false
+      if (persisted)
+        ready = await this.rustContext
+          .restoreStoredSketchScene(
+            persisted.sketch,
+            code,
+            entry.state.defaultPlanes
+          )
+          .catch(() => false)
+    }
+    assertCurrent()
+    if (!unchanged() || (stored && !ready)) return false
+    if (coldLocalScene && !engine.adoptCachedLocalScene()) return false
+    if (!engine.localSceneDisconnected.peek()) return false
+    if (memoryEntry) void touchPersistedFileScene(key)
+    if (stored && ready) {
+      this.fileSceneCache.set(key, { ...entry, storedSketch: stored.sketch })
+    }
+    this.errors = []
+    this._astParseFailed = false
+    this.pendingOnlineExecution.value = undefined
+    this.fileSceneCapture = undefined
     this.localSketchSource = ready ? code : undefined
     this.restoredViewport = entry.viewport
     this.ast = entry.ast
     this._kclProgramVersion.value = entry.programVersion
     this.fileSettings = entry.fileSettings
-    this.execState = entry.state
+    const restoredGeneration = --this.restoredSceneGeneration
+    this.execState = {
+      ...entry.state,
+      engineSceneGeneration: restoredGeneration,
+    }
     this.lastSuccessfulCode = code
     this.lastSuccessfulOperations = entry.state.operations
     this.lastSuccessfulVariables = entry.state.variables
@@ -934,7 +978,7 @@ export class KclManager extends File {
       (file) => (file?.type === 'Local' ? [file.value] : [])
     )
     void this.updateArtifactGraph(entry.state.artifactGraph)
-    this._engineSceneGeneration.value = entry.state.engineSceneGeneration ?? 0
+    this._engineSceneGeneration.value = restoredGeneration
     this.dispatchEvent(
       new CustomEvent<KclExecutionDoneDetail>(KclManagerEvents.ExecutionDone, {
         detail: {
@@ -1084,7 +1128,9 @@ export class KclManager extends File {
   get pendingFeatureTreeSourceSelection() {
     return this._pendingFeatureTreeSourceSelection.value
   }
-  set pendingFeatureTreeSourceSelection(pendingFeatureTreeSourceSelection: PendingFeatureTreeSourceSelection | null) {
+  set pendingFeatureTreeSourceSelection(
+    pendingFeatureTreeSourceSelection: PendingFeatureTreeSourceSelection | null
+  ) {
     this._pendingFeatureTreeSourceSelection.value =
       pendingFeatureTreeSourceSelection
   }
@@ -1604,7 +1650,8 @@ export class KclManager extends File {
       return
     }
     if (!navigator.onLine) {
-      this.pendingOnlineExecution.value = request
+      if (await this.restoreCachedFileScene(() => undefined)) return
+      if (isCurrent()) this.pendingOnlineExecution.value = request
       return
     }
 
@@ -3075,6 +3122,13 @@ export class KclManager extends File {
       this.path === path &&
       this._userDocumentVersion === version
     await this.systemDeps.modelingReady?.()
+    if (!isCurrent()) return
+    if (
+      !options.connectionSetup &&
+      newCode === this.code &&
+      (await this.restoreCachedFileScene(() => undefined))
+    )
+      return
     if (!isCurrent()) return
     if (
       !options.connectionSetup &&

@@ -1,7 +1,8 @@
+use serde::Deserialize;
 use serde::Serialize;
 
 /// An auto-incrementing integer ID generator.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IncIdGenerator<T> {
     next_id: T,
 }

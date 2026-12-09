@@ -270,7 +270,7 @@ pub struct EditConstraintOptions {
     pub commit_solved_initial_guesses: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 struct SolidAstReference {
     variable_name: String,
     output_index: Option<usize>,
@@ -282,7 +282,23 @@ struct LocalSketchScene {
     scene_graph: SceneGraph,
     solid_references: HashMap<Uuid, SolidAstReference>,
     point_freedom_cache: HashMap<ObjectId, Freedom>,
-    mock_memory: SketchModeState,
+    mock_memory: CachedSketchMemory,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+struct StoredSketchScene {
+    source: String,
+    scene_graph: SceneGraph,
+    solid_references: HashMap<Uuid, SolidAstReference>,
+    point_freedom_cache: HashMap<ObjectId, Freedom>,
+    #[serde(with = "serde_bytes")]
+    seed: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
+enum CachedSketchMemory {
+    Compact(std::sync::Arc<[u8]>),
+    InMemory(SketchModeState),
 }
 
 #[derive(Debug, Clone)]
@@ -306,6 +322,8 @@ pub struct FrontendState {
     /// initial guesses back into KCL. Drag previews keep this off so only the
     /// explicit drag edit feeds the next solve.
     next_edit_commits_solver_solutions: Option<bool>,
+    local_sketch_seed: Option<SketchModeState>,
+    pending_local_sketch_seed: Option<std::sync::Arc<[u8]>>,
     local_sketch_scenes: VecDeque<(String, LocalSketchScene)>,
     sketch_checkpoints: VecDeque<SketchCheckpoint>,
     sketch_checkpoint_id_gen: IncIdGenerator<u64>,
@@ -335,6 +353,8 @@ impl FrontendState {
             next_segment_drag_anchors: None,
             next_constraint_label_edits: None,
             next_edit_commits_solver_solutions: None,
+            local_sketch_seed: None,
+            pending_local_sketch_seed: None,
             local_sketch_scenes: VecDeque::new(),
             sketch_checkpoints: VecDeque::new(),
             sketch_checkpoint_id_gen: IncIdGenerator::new(1),
@@ -603,12 +623,19 @@ impl FrontendState {
         })
     }
 
-    pub async fn cache_local_sketch_scene(&mut self, cache: &crate::Cache, key: String, generation: usize) {
+    pub async fn cache_local_sketch_scene(&mut self, cache: &crate::Cache, key: String, generation: usize) -> usize {
         if self.scene_graph.sketch_mode.is_some() || cache.engine_scene_generation().await != generation {
-            return;
+            return 0;
         }
-        let Some(mock_memory) = cache.read_old_memory().await else {
-            return;
+        let Some(mock_memory) = self.local_sketch_seed.clone() else {
+            return 0;
+        };
+        let (mock_memory, serialized_bytes) = match crate::execution::encode_sketch_seed(mock_memory.clone()) {
+            Ok(bytes) => {
+                let len = bytes.len();
+                (CachedSketchMemory::Compact(bytes.into()), len)
+            }
+            Err(_) => (CachedSketchMemory::InMemory(mock_memory), 0),
         };
         self.local_sketch_scenes.retain(|(existing, _)| existing != &key);
         self.local_sketch_scenes.push_back((
@@ -624,6 +651,54 @@ impl FrontendState {
         if self.local_sketch_scenes.len() > 8 {
             self.local_sketch_scenes.pop_front();
         }
+        serialized_bytes
+    }
+
+    pub fn export_local_sketch_scene(&self, key: &str, source: String) -> Vec<u8> {
+        let Some((_, scene)) = self.local_sketch_scenes.iter().find(|(id, _)| id == key) else {
+            return Vec::new();
+        };
+        let CachedSketchMemory::Compact(seed) = &scene.mock_memory else {
+            return Vec::new();
+        };
+        rmp_serde::to_vec_named(&StoredSketchScene {
+            source,
+            scene_graph: scene.scene_graph.clone(),
+            solid_references: scene.solid_references.clone(),
+            point_freedom_cache: scene.point_freedom_cache.clone(),
+            seed: seed.to_vec(),
+        })
+        .unwrap_or_default()
+    }
+
+    pub async fn restore_stored_sketch_scene(
+        &mut self,
+        cache: &crate::Cache,
+        bytes: &[u8],
+        expected_source: &str,
+    ) -> bool {
+        let Ok(scene) = rmp_serde::from_slice::<StoredSketchScene>(bytes) else {
+            return false;
+        };
+        if scene.source != expected_source || scene.scene_graph.sketch_mode.is_some() {
+            return false;
+        }
+        let Ok(program) = Program::parse_no_errs(&scene.source) else {
+            return false;
+        };
+        if scene.seed.is_empty() {
+            return false;
+        }
+        self.install_local_sketch_scene(
+            cache,
+            program.fill_node_paths(),
+            scene.scene_graph,
+            scene.solid_references,
+            scene.point_freedom_cache,
+            CachedSketchMemory::Compact(scene.seed.into()),
+        )
+        .await;
+        true
     }
 
     pub async fn restore_local_sketch_scene(&mut self, cache: &crate::Cache, key: &str) -> bool {
@@ -633,17 +708,67 @@ impl FrontendState {
         let Some((key, scene)) = self.local_sketch_scenes.remove(index) else {
             return false;
         };
-        self.program = scene.program.clone();
-        self.scene_graph = scene.scene_graph.clone();
-        self.solid_references = scene.solid_references.clone();
-        self.point_freedom_cache = scene.point_freedom_cache.clone();
+        self.install_local_sketch_scene(
+            cache,
+            scene.program.clone(),
+            scene.scene_graph.clone(),
+            scene.solid_references.clone(),
+            scene.point_freedom_cache.clone(),
+            scene.mock_memory.clone(),
+        )
+        .await;
+        self.local_sketch_scenes.push_back((key, scene));
+        true
+    }
+
+    async fn install_local_sketch_scene(
+        &mut self,
+        cache: &crate::Cache,
+        program: Program,
+        graph: SceneGraph,
+        solid_references: HashMap<Uuid, SolidAstReference>,
+        point_freedom_cache: HashMap<ObjectId, Freedom>,
+        memory: CachedSketchMemory,
+    ) {
+        self.program = program;
+        self.scene_graph = graph;
+        self.solid_references = solid_references;
+        self.point_freedom_cache = point_freedom_cache;
         self.next_drag_anchor_segment_ids = None;
         self.next_segment_drag_anchors = None;
         self.next_constraint_label_edits = None;
         self.next_edit_commits_solver_solutions = None;
-        cache.write_old_memory(scene.mock_memory.clone()).await;
-        self.local_sketch_scenes.push_back((key, scene));
-        true
+        match memory {
+            CachedSketchMemory::Compact(bytes) => {
+                self.local_sketch_seed = None;
+                self.pending_local_sketch_seed = Some(bytes);
+                cache.clear_mem_cache().await;
+            }
+            CachedSketchMemory::InMemory(memory) => {
+                self.pending_local_sketch_seed = None;
+                self.local_sketch_seed = Some(memory.clone());
+                cache.write_old_memory(memory).await;
+            }
+        }
+    }
+
+    /// Hydrate only when a local KCL operation needs interpreter bindings.
+    pub async fn hydrate_local_sketch_seed(&mut self, cache: &crate::Cache) -> Result<(), KclError> {
+        if let Some(bytes) = self.pending_local_sketch_seed.as_deref() {
+            let memory = crate::execution::decode_sketch_seed(bytes)?;
+            self.pending_local_sketch_seed = None;
+            self.local_sketch_seed = Some(memory.clone());
+            cache.write_old_memory(memory).await;
+        }
+        Ok(())
+    }
+
+    pub async fn prepare_local_sketch(&self, cache: &crate::Cache) -> api::Result<()> {
+        let memory = self.local_sketch_seed.clone().ok_or_else(|| Error {
+            msg: "The sketch solver state is unavailable for this file.".to_owned(),
+        })?;
+        cache.write_old_memory(memory).await;
+        Ok(())
     }
 
     pub fn leave_local_sketch(&mut self) {
@@ -866,7 +991,9 @@ impl SketchApi for FrontendState {
             let mut sketch_program = new_program.clone();
             sketch_program.ast.body.drain(..original_body_len);
             let config = MockConfig {
-                scene_object_prefix: Some(self.scene_graph.objects.len()),
+                // Wall and cap faces are appended for the UI and have no
+                // corresponding slots in the executor's scene objects.
+                scene_object_prefix: self.local_sketch_seed.as_ref().map(|seed| seed.scene_objects.len()),
                 ..Default::default()
             };
             ctx.run_mock(&sketch_program, &config).await?
@@ -2038,7 +2165,7 @@ impl FrontendState {
     /// Evaluate an input expression using the current model's settings and cached variables.
     pub async fn evaluate_expression(&self, ctx: &ExecutorContext, mut program: Program) -> ExecResult<ExecOutcome> {
         program.ast.inner_attrs.clone_from(&self.program.ast.inner_attrs);
-        ctx.run_mock(&program, &MockConfig::default()).await
+        ctx.evaluate_mock(&program).await
     }
 
     pub async fn hack_set_program(&mut self, ctx: &ExecutorContext, program: Program) -> ExecResult<SetProgramOutcome> {
@@ -2086,6 +2213,8 @@ impl FrontendState {
         ctx: &ExecutorContext,
         program: Program,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
+        self.local_sketch_seed = None;
+        self.pending_local_sketch_seed = None;
         self.program = program.clone();
 
         // Engine execution now runs freedom analysis automatically. Clear the
@@ -2094,6 +2223,7 @@ impl FrontendState {
         self.point_freedom_cache.clear();
         match ctx.run_with_caching(program).await {
             Ok(outcome) => {
+                self.local_sketch_seed = ctx.cache.executed_sketch_memory().await.ok().flatten();
                 let outcome = self.update_state_after_exec(outcome, true);
                 Ok(SceneGraphDelta {
                     new_graph: self.scene_graph_for_ui(),
