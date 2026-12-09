@@ -975,18 +975,31 @@ describe('LayoutRootNode', () => {
         workspaceRail === 'vertical' ? 'Code Editor' : 'Logs'
       )
       expect(verticalRail).toHaveClass('w-9')
-      expect(code).toHaveTextContent(/^$/)
-      expect(logs).toHaveTextContent(/^$/)
+      for (const [pane, label] of [
+        [code, 'Code Editor'],
+        [logs, 'Logs'],
+      ] as const) {
+        expect(pane).not.toHaveAttribute('title')
+        expect(
+          within(pane).getByRole('tooltip', { hidden: true })
+        ).toHaveTextContent(label)
+      }
 
       rerender(<Workspace paneNameAlwaysShow />)
       expect(verticalRail).toHaveClass('w-max')
       expect(code).toHaveTextContent('Code Editor')
       expect(logs).toHaveTextContent('Logs')
+      expect(within(code).queryByRole('tooltip', { hidden: true })).toBeNull()
+      expect(within(logs).queryByRole('tooltip', { hidden: true })).toBeNull()
 
       rerender(<Workspace />)
       expect(verticalRail).toHaveClass('w-9')
-      expect(code).toHaveTextContent(/^$/)
-      expect(logs).toHaveTextContent(/^$/)
+      expect(
+        within(code).getByRole('tooltip', { hidden: true })
+      ).toBeInTheDocument()
+      expect(
+        within(logs).getByRole('tooltip', { hidden: true })
+      ).toBeInTheDocument()
 
       rerender(<Workspace paneNameAlwaysShow />)
       fireEvent.click(screen.getByRole('button', { name: 'Restore Logs' }))

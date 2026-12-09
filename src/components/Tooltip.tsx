@@ -32,6 +32,7 @@ export interface TooltipProps extends React.HTMLProps<HTMLDivElement> {
   contentClassName?: string
   wrapperStyle?: React.CSSProperties
   hoverOnly?: boolean
+  hoverDelay?: number
   inert?: boolean
 }
 
@@ -109,6 +110,7 @@ export default function Tooltip({
   contentClassName,
   wrapperStyle = {},
   hoverOnly = false,
+  hoverDelay = 0,
   inert = true,
   ...rest
 }: TooltipProps) {
@@ -122,6 +124,7 @@ export default function Tooltip({
       return
     }
 
+    let hoverTimeout: number | undefined
     const updateFallbackPosition = () => {
       if (tooltip.current && !supportsNativeAnchorPositioning()) {
         positionTooltipFromTrigger(tooltip.current, parent, position)
@@ -129,6 +132,7 @@ export default function Tooltip({
     }
 
     const show = () => {
+      window.clearTimeout(hoverTimeout)
       const currentTooltip = tooltip.current
       if (!currentTooltip) return
 
@@ -140,7 +144,19 @@ export default function Tooltip({
         window.addEventListener('scroll', updateFallbackPosition, true)
       }
     }
+    const showOnHover = () => {
+      if (hoverDelay === 0) {
+        show()
+        return
+      }
+      window.clearTimeout(hoverTimeout)
+      hoverTimeout = window.setTimeout(show, hoverDelay)
+    }
+    const showOnFocus = () => {
+      if (!hoverOnly || hoverDelay === 0) show()
+    }
     const hide = () => {
+      window.clearTimeout(hoverTimeout)
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
       tooltip.current?.hidePopover()
@@ -156,22 +172,25 @@ export default function Tooltip({
       hide()
     }
 
-    parent.addEventListener('mouseenter', show)
+    parent.addEventListener('mouseenter', showOnHover)
     parent.addEventListener('mouseleave', hide)
-    parent.addEventListener('focus', show)
+    parent.addEventListener('focus', showOnFocus)
     parent.addEventListener('blur', hide)
     parent.addEventListener('click', hideOnActivation)
+    if (hoverDelay > 0) parent.addEventListener('pointerdown', hide)
 
     return () => {
-      parent.removeEventListener('mouseenter', show)
+      window.clearTimeout(hoverTimeout)
+      parent.removeEventListener('mouseenter', showOnHover)
       parent.removeEventListener('mouseleave', hide)
-      parent.removeEventListener('focus', show)
+      parent.removeEventListener('focus', showOnFocus)
       parent.removeEventListener('blur', hide)
       parent.removeEventListener('click', hideOnActivation)
+      parent.removeEventListener('pointerdown', hide)
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
     }
-  }, [position])
+  }, [position, hoverDelay, hoverOnly])
   return (
     <div
       popover="hint"

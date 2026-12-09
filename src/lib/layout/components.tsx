@@ -2016,6 +2016,8 @@ function DockPaneHeader({
 
   function renderTab({ tab, tucked }: (typeof headerTabs)[number]) {
     const isOpen = tab.id === pane.id && !minimized
+    const tabAction =
+      minimized || tucked ? 'Expand' : isOpen ? 'Collapse' : 'Show'
     const isCollapsedZookeeper =
       (minimized || tucked) &&
       tab.type === LayoutType.Simple &&
@@ -2043,13 +2045,7 @@ function DockPaneHeader({
               ? `Restore ${tab.label}`
               : undefined
         }
-        title={
-          minimized || tucked
-            ? `Expand ${tab.label}`
-            : isOpen
-              ? `Collapse ${tab.label}`
-              : `Show ${tab.label}`
-        }
+        title={showName ? `${tabAction} ${tab.label}` : undefined}
         onClick={() => activateTab(tab.id)}
         className={`m-0 inline-flex min-w-0 shrink-0 touch-none cursor-grab items-center rounded-sm border-0 text-xs ${labeledRow ? '!px-1 !py-0' : '!p-0'} ${onRail && showName && !labeledRow ? 'max-w-48' : ''} ${tabColor}`}
       >
@@ -2062,7 +2058,21 @@ function DockPaneHeader({
             aria-hidden
           />
         </span>
-        {showName && <span className="truncate pr-2">{tab.label}</span>}
+        {showName ? (
+          <span className="truncate pr-2">{tab.label}</span>
+        ) : (
+          <Tooltip
+            hoverOnly
+            hoverDelay={500}
+            position={railDirection === 'vertical' ? 'right' : 'top-left'}
+            wrapperStyle={{
+              positionTryFallbacks:
+                'flip-inline, flip-block, flip-inline flip-block',
+            }}
+          >
+            {tab.label}
+          </Tooltip>
+        )}
         {tucked ? (
           <CustomIcon
             name="plus"
