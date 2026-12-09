@@ -6,6 +6,7 @@ import {
   type MigrationOriginal,
   forgetUnadmittedMigration,
   readMigrationOriginals,
+  recordMigrationRestoreCandidate,
   saveMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
 import type {
@@ -263,6 +264,7 @@ export enum ZookeeperManagerTransitions {
   UserReceive = 'user-receive',
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
+  MigrationRestored = 'migration-restored',
   CloudProjectChanged = 'cloud-project-changed',
   ModesReceive = 'modes-receive',
   ConversationClose = 'conversation-close',
@@ -447,6 +449,10 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.EditApplied
       response: MlCopilotServerMessage
+    }
+  | {
+      type: ZookeeperManagerTransitions.MigrationRestored
+      requestId: string
     }
   | {
       type: ZookeeperManagerTransitions.ModesReceive
@@ -2263,6 +2269,10 @@ export const zookeeperManagerMachine = setup({
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
       context.ws.send(encodedRequest)
+      recordMigrationRestoreCandidate(
+        event.projectForPromptOutput.path,
+        event.migration?.request_id
+      )
       // A disconnect can lose the admission reply after API has saved the original.
       if (event.migration && context.conversationId) {
         saveMigrationOriginal(
@@ -2388,6 +2398,22 @@ export const zookeeperManagerMachine = setup({
     closeZookeeperWebSocket(args.context?.ws)
   },
   on: {
+    [ZookeeperManagerTransitions.MigrationRestored]: {
+      actions: assign(({ context, event }) => {
+        const { conversationId, migrationOriginals } = context
+        const original = migrationOriginals?.find(
+          (item) => item.requestId === event.requestId
+        )
+        if (!conversationId || !migrationOriginals || !original) return {}
+        return {
+          migrationOriginals: saveMigrationOriginal(
+            conversationId,
+            migrationOriginals,
+            { ...original, restored: true }
+          ),
+        }
+      }),
+    },
     [ZookeeperManagerTransitions.ReplayPageFetch]: {
       actions: enqueueActions(({ context, self, enqueue }) => {
         if (

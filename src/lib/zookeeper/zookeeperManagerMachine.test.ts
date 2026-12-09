@@ -345,9 +345,19 @@ describe('completed live edit retention', () => {
       },
     })
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+    actor.send({
+      type: ZookeeperManagerTransitions.MigrationRestored,
+      requestId: 'request-1',
+    })
+    const restored = expect.objectContaining({
+      requestId: 'request-1',
+      promptId: 'prompt-1',
+      restored: true,
+    })
+    expect(actor.getSnapshot().context.migrationOriginals).toEqual([restored])
     const reconnected = await ready()
     expect(reconnected.actor.getSnapshot().context.migrationOriginals).toEqual([
-      expect.objectContaining({ requestId: 'request-1', promptId: 'prompt-1' }),
+      restored,
     ])
   })
 

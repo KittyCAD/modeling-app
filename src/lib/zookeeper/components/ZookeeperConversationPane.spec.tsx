@@ -458,6 +458,10 @@ describe('ZookeeperConversationPane', () => {
       projectId: 'local:project',
       savedAt: 1,
     }
+    const migrated = {
+      ...completedConversation.exchanges[0],
+      migrationRequestId: original.requestId,
+    }
     const fake = createFakeController({
       actorContext: { conversation: completedConversation },
     })
@@ -510,28 +514,33 @@ describe('ZookeeperConversationPane', () => {
       })
     })
     expect(latestConversationProps().onMigrateKcl).toBeUndefined()
-    expect(latestConversationProps().migrationOriginals).toBeUndefined()
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
 
     act(() => {
       fake.setSnapshot({
         awaitingResponse: false,
-        conversation: completedConversation,
+        conversation: { exchanges: [migrated] },
       })
     })
-    expect(latestConversationProps().migrationOriginals).toEqual([original])
+    expect(latestConversationProps().onRestoreMigration).toBeDefined()
     expect(latestConversationProps().onMigrateKcl).toBeDefined()
-    act(() =>
-      latestConversationProps().onRestoreMigration?.(original.requestId)
-    )
+    act(() => latestConversationProps().onRestoreMigration?.())
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(fake.restoreMigration).not.toHaveBeenCalled()
-    act(() =>
-      latestConversationProps().onRestoreMigration?.(original.requestId)
-    )
+    act(() => latestConversationProps().onRestoreMigration?.())
     fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
     await waitFor(() =>
       expect(fake.restoreMigration).toHaveBeenCalledWith(original.requestId)
     )
+
+    act(() => {
+      fake.setSnapshot({
+        conversation: {
+          exchanges: [migrated, ...completedConversation.exchanges],
+        },
+      })
+    })
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
   })
 
   test('checks billing access after returning from the billing page', () => {

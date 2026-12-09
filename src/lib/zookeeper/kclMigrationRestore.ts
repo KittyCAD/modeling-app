@@ -1,19 +1,64 @@
 import fsZds from '@src/lib/fs-zds'
 import { webSafePathSplit } from '@src/lib/pathUtils'
-import { isArray, isRecord } from '@src/lib/utils'
+import { binaryToUuid, isArray, isRecord } from '@src/lib/utils'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
+import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export interface MigrationOriginal {
   requestId: string
   projectId: string
   savedAt: number
   promptId?: string
+  restored?: boolean
 }
 
 // Client replay contains an ordinary user message and omits the migration ID.
 // Keep only restore identifiers here. API owns and authorizes the file contents.
 const storageKey = (conversationId: string) =>
   `zookeeper.migrationOriginals.${conversationId}`
+
+// Multiple conversations can operate on the same project files.
+const projectRestoreKey = (projectPath: string) =>
+  `zookeeper.migrationRestoreCandidate.${projectPath}`
+
+export function recordMigrationRestoreCandidate(
+  projectPath: string,
+  requestId: string | undefined
+) {
+  try {
+    localStorage.setItem(projectRestoreKey(projectPath), requestId ?? '')
+  } catch (error) {
+    console.warn('Could not record migration restore eligibility.', error)
+  }
+}
+
+export function getRestorableMigrationOriginal(
+  projectPath: string,
+  exchange: Exchange | undefined,
+  originals: readonly MigrationOriginal[] | undefined
+) {
+  if (!exchange || !originals?.length) return
+  const response = exchange.responses.findLast(
+    (item) => 'end_of_stream' in item
+  )
+  if (!response) return
+  const promptId = response.end_of_stream.id
+  const requestId = exchange.migrationRequestId
+  const original = originals.find(
+    (item) =>
+      !item.restored &&
+      (requestId
+        ? item.requestId === requestId
+        : promptId && item.promptId === binaryToUuid(promptId))
+  )
+  if (!original) return
+  try {
+    const candidate = localStorage.getItem(projectRestoreKey(projectPath))
+    if (candidate === null || candidate === original.requestId) return original
+  } catch {
+    return
+  }
+}
 
 export function readMigrationOriginals(
   conversationId: string
@@ -29,7 +74,9 @@ export function readMigrationOriginals(
             typeof item.requestId === 'string' &&
             typeof item.projectId === 'string' &&
             typeof item.savedAt === 'number' &&
-            (item.promptId === undefined || typeof item.promptId === 'string')
+            (item.promptId === undefined ||
+              typeof item.promptId === 'string') &&
+            (item.restored === undefined || typeof item.restored === 'boolean')
         )
       : []
   } catch {

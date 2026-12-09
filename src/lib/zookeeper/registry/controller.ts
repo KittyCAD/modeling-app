@@ -38,7 +38,10 @@ import {
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
-import { fetchMigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
+import {
+  fetchMigrationOriginal,
+  getRestorableMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import {
   activeTextFileSignal,
   flushActiveTextFileWrite,
@@ -646,28 +649,30 @@ class SessionController implements ZookeeperSessionController {
   async restoreMigration(requestId: string) {
     if (this.restoringMigration) return
     const project = this.getZdsProject()
-    const { conversationId, migrationOriginals } =
-      this.actor.getSnapshot().context
-    const original = migrationOriginals?.find(
-      (item) => item.requestId === requestId
-    )
+    const { conversationId } = this.actor.getSnapshot().context
     const storage = this.deps.session.storageFor(this.projectPath)
     const token = this.apiToken
     const isCurrent = () => {
       const snapshot = this.actor.getSnapshot()
+      const original = getRestorableMigrationOriginal(
+        this.projectPath,
+        snapshot.context.conversation?.exchanges.at(-1),
+        snapshot.context.migrationOriginals
+      )
       return (
         this.active &&
         this.apiToken === token &&
         this.getZdsProject() === project &&
         storage.writeAvailability.peek().writable &&
         snapshot.context.conversationId === conversationId &&
-        original?.projectId === this.migrationProjectId() &&
+        original?.requestId === requestId &&
+        original.projectId === this.migrationProjectId() &&
         !this.isClearingChatSignal.peek() &&
         !this.activeSubmission &&
         this.isReadyForPrompt(snapshot)
       )
     }
-    if (!original || !project || !isCurrent()) {
+    if (!project || !isCurrent()) {
       toast.error(
         'Restore is available when this project and its migration chat are idle.'
       )
@@ -718,7 +723,13 @@ class SessionController implements ZookeeperSessionController {
         await openActiveTextFile(this.deps.fileOperations, text.path)
       }
       await project.reloadFilesFromStorage(isCurrent)
-      if (isCurrent()) toast.success('Original migration files restored.')
+      if (isCurrent()) {
+        this.actor.send({
+          type: ZookeeperManagerTransitions.MigrationRestored,
+          requestId,
+        })
+        toast.success('Original migration files restored.')
+      }
     } catch (error) {
       if (writing && isCurrent()) {
         await project.reloadFilesFromStorage(isCurrent).catch(reportRejection)

@@ -6,6 +6,7 @@ import {
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { getRestorableMigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -176,6 +177,14 @@ export const ZookeeperConversationPane = (props: {
     queue.some((message) => message.migration !== undefined) ||
     (!hasPromptCompleted &&
       conversation?.exchanges.at(-1)?.migrationRequestId !== undefined)
+  const restorableOriginal =
+    !migrationPending && hasPromptCompleted
+      ? getRestorableMigrationOriginal(
+          controller.projectPath,
+          conversation?.exchanges.at(-1),
+          migrationOriginals
+        )
+      : undefined
 
   return (
     <>
@@ -252,8 +261,11 @@ export const ZookeeperConversationPane = (props: {
               : undefined
         }
         onCancel={() => controller.cancel()}
-        migrationOriginals={migrationPending ? undefined : migrationOriginals}
-        onRestoreMigration={setRestoreRequestId}
+        onRestoreMigration={
+          restorableOriginal
+            ? () => setRestoreRequestId(restorableOriginal.requestId)
+            : undefined
+        }
         onMigrateKcl={
           props.canMigrateKcl && !migrationPending
             ? () => controller.migrateKcl()

@@ -15,9 +15,8 @@ import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
-import { binaryToUuid, isNonNullable } from '@src/lib/utils'
+import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
-import type { MigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -65,8 +64,7 @@ export interface ZookeeperConversationProps {
   ) => void
   onCancel: () => void
   onMigrateKcl?: () => void
-  migrationOriginals?: readonly MigrationOriginal[]
-  onRestoreMigration?: (requestId: string) => void
+  onRestoreMigration?: () => void
   onReconnect: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
@@ -869,37 +867,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     props.onLoadOlderMessages?.()
   }
 
-  const latestOriginal = props.migrationOriginals?.at(-1)
-  const olderOriginals = props.migrationOriginals?.slice(0, -1)
-  const unmatchedOriginals = new Set(olderOriginals)
-  const restoreButton = (original: MigrationOriginal, showTime = false) => (
-    <ActionButton
-      key={original.requestId}
-      Element="button"
-      type="button"
-      className="mx-4 mb-2 w-fit"
-      disabled={props.disabled || !props.hasPromptCompleted}
-      onClick={() => props.onRestoreMigration?.(original.requestId)}
-    >
-      Restore original files
-      {showTime && ` · ${new Date(original.savedAt).toLocaleString()}`}
-    </ActionButton>
-  )
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
-      const original = olderOriginals?.find(
-        (item) =>
-          item.requestId === exchange.migrationRequestId ||
-          (item.promptId &&
-            exchange.responses.some(
-              (r) =>
-                'end_of_stream' in r &&
-                r.end_of_stream.id &&
-                binaryToUuid(r.end_of_stream.id) === item.promptId
-            ))
-      )
-      if (original) unmatchedOriginals.delete(original)
       const identity = exchange.request ?? exchange.responses[0] ?? exchange
       let key = exchangeKeys.current.get(identity)
       if (key === undefined) {
@@ -915,7 +885,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
-          {original && restoreButton(original)}
         </div>
       )
     }
@@ -1054,9 +1023,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       ) : null}
                     </>
                   ) : null}
-                  {Array.from(unmatchedOriginals, (item) =>
-                    restoreButton(item, true)
-                  )}
                 </>
               ) : (
                 <div className="text-center p-4">
@@ -1132,11 +1098,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
               onMigrateKcl={props.onMigrateKcl}
-              onRestoreMigration={
-                latestOriginal && props.onRestoreMigration
-                  ? () => props.onRestoreMigration?.(latestOriginal.requestId)
-                  : undefined
-              }
+              onRestoreMigration={props.onRestoreMigration}
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
               isProcessing={props.isProcessing}

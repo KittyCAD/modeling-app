@@ -290,7 +290,7 @@ function createHarness({
           refreshProject(cloudProjectId!, isCurrent, revision),
       }),
     },
-    projectOperations: { applyEdits: vi.fn() },
+    projectOperations: { applyEdits: vi.fn(async () => undefined) },
   } as unknown as ZookeeperSessionControllerDependencies
   const controller = createZookeeperSessionController(dependencies)
   activeControllers.add(controller)
@@ -385,6 +385,15 @@ describe('Zookeeper session controller', () => {
       actorState: 'ready-await',
       actorContext: {
         conversationId: 'chat',
+        conversation: {
+          exchanges: [
+            {
+              migrationRequestId: 'original',
+              deltasAggregated: '',
+              responses: [{ end_of_stream: { whole_response: 'Migrated.' } }],
+            },
+          ],
+        },
         migrationOriginals: [
           {
             requestId: 'original',
@@ -395,9 +404,14 @@ describe('Zookeeper session controller', () => {
       },
     })
     const fetchOriginal = vi.spyOn(globalThis, 'fetch')
+    const restored = {
+      type: ZookeeperManagerTransitions.MigrationRestored,
+      requestId: 'original',
+    }
     fetchOriginal.mockResolvedValueOnce(new Response(null, { status: 404 }))
     await h.controller.restoreMigration('original')
     expect(h.applyEdits).not.toHaveBeenCalled()
+    expect(h.actor.send).not.toHaveBeenCalledWith(restored)
     const snapshot = () =>
       Response.json({ 'main.kcl': [65], 'parts/part.bin': [0, 255] })
     fetchOriginal.mockResolvedValueOnce(snapshot())
@@ -419,6 +433,7 @@ describe('Zookeeper session controller', () => {
       },
     ])
     expect(h.reloadFiles).toHaveBeenCalledOnce()
+    expect(h.actor.send).toHaveBeenCalledWith(restored)
     const pending = Promise.withResolvers<Response>()
     fetchOriginal.mockReturnValueOnce(pending.promise)
     const restore = h.controller.restoreMigration('original')
