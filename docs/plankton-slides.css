@@ -1,0 +1,176 @@
+/*
+ * Plankton from the bottom up
+ * Copy this file into your vault's .obsidian/snippets folder, enable it under
+ * Settings > Appearance > CSS snippets, then open plankton-slides.md and run
+ * Start presentation.
+ */
+.slides-container:has(.plankton-slides-marker) {
+  --plankton-ink: #101e23;
+  --plankton-code: #142a2f;
+  --plankton-line: #315152;
+  --plankton-text: #e3eeeb;
+  --plankton-muted: #aec5c2;
+  --plankton-accent: #85ebc5;
+
+  background: var(--plankton-ink);
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal {
+  --r-main-font: Avenir Next, system-ui, sans-serif;
+  --r-heading-font: var(--r-main-font);
+  --r-main-font-size: 25px;
+  --r-main-color: var(--plankton-text);
+  --r-heading-color: var(--plankton-text);
+  --r-heading-text-transform: none;
+  --r-heading-font-weight: 700;
+  --r-heading-line-height: 1.06;
+  --r-heading-letter-spacing: -0.04em;
+  --r-link-color: var(--plankton-accent);
+  --r-link-color-hover: #c3ffeb;
+  --r-code-font: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  background: radial-gradient(
+    ellipse at 100% 0%,
+    #203f40 0%,
+    var(--plankton-ink) 58%
+  );
+  line-height: 1.42;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal .slides > section {
+  box-sizing: border-box;
+  padding: 30px 64px;
+  text-align: left;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal h2 {
+  font-size: 1.85em;
+  margin: 0 0 0.62em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal h2::before {
+  background: var(--plankton-accent);
+  border-radius: 2px;
+  content: "";
+  display: block;
+  height: 4px;
+  margin-bottom: 20px;
+  width: 42px;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal p {
+  line-height: inherit;
+  margin: 0.7em 0;
+  max-inline-size: 30em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal :is(ul, ol) {
+  display: block;
+  margin: 0.65em 0 0.65em 1.15em;
+  max-inline-size: 28em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal li + li {
+  margin-top: 0.28em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal li p {
+  margin: 0;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal li::marker {
+  color: var(--plankton-accent);
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal a {
+  text-decoration: underline;
+  text-decoration-color: #4c8c7e;
+  text-underline-offset: 0.17em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal :not(pre) > code {
+  background: var(--plankton-code);
+  border-radius: 4px;
+  color: var(--plankton-accent);
+  font-size: 0.8em;
+  padding: 0.09em 0.22em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal h2 code {
+  background: transparent;
+  padding: 0;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal pre {
+  background: var(--plankton-code);
+  border: 1px solid var(--plankton-line);
+  border-inline-start: 4px solid var(--plankton-accent);
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 0.79em;
+  line-height: 1.55;
+  margin: 1em 0;
+  max-inline-size: 100%;
+  width: fit-content;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal pre code {
+  background: transparent;
+  color: var(--plankton-text);
+  padding: 0.72em 0.95em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal pre .token {
+  color: #b7ddd4;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal pre .token:is(.keyword, .function, .string) {
+  color: var(--plankton-accent);
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal .slides > section:has(h1) {
+  isolation: isolate;
+  padding-block: 70px;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal section:has(h1)::after {
+  background:
+    radial-gradient(circle at 50% 50%, #b8f5db 0 2%, transparent 2.5%),
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      #77e5bd66 0 1px,
+      transparent 2px 23px
+    );
+  border-radius: 50%;
+  content: "";
+  height: 280px;
+  inset-inline-end: 36px;
+  -webkit-mask-image: radial-gradient(circle, #000 48%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 48%, transparent 72%);
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 280px;
+  z-index: -1;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal h1 {
+  color: var(--plankton-accent);
+  font-size: 3em;
+  margin: 0;
+  max-inline-size: 9em;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal h1 + p {
+  color: var(--plankton-muted);
+  font-size: 1em;
+  margin-top: 0.78em;
+  max-inline-size: 18em;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  :is(.slides-close-btn, .reveal .controls, .reveal .progress) {
+  color: var(--plankton-accent);
+}
