@@ -27,80 +27,72 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
+import type { Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
 
-test(
-  'shows another cloud project’s chat when opening Modeling directly and after reload',
+test.describe(
+  'Modeling project drawer',
   { tag: ['@web', '@zookeeper'] },
-  async ({ context, page }, testInfo) => {
+  () => {
     const otherProjectId = '12902000-0000-4000-8000-000000000093'
-    const conversationId = '12902000-0000-4000-8000-000000000094'
-    const title = 'Gear rack'
-    const prompt = 'Add relief holes'
-    const settings = setZookeeperConversationInProjectTomlContents(
-      projectToml(title),
-      CLOUD_ENVIRONMENT,
-      conversationId
-    )
-    if (settings instanceof Error) throw settings
-    await mockClientErrorReports(context)
-    await mockCloudStorage(context, {
-      additionalProjects: [
-        {
-          id: otherProjectId,
-          title,
-          revision: '1',
-          files: {
-            'main.kcl': '@settings(kclVersion = 3.0)\n',
-            'project.toml': settings,
-          },
-        },
-      ],
-    })
-    await context.route('**/user/project-libraries**', (route) =>
-      route.fulfill({ json: { items: [], next_page: null } })
-    )
-    const releaseSettingsFailure = Promise.withResolvers<undefined>()
-    let failNextSettingsRead = false
-    let failedSettingsRead = false
-    await context.route(
-      `**/user/projects/${otherProjectId}/**/download**`,
-      async (route) => {
-        const url = new URL(route.request().url())
-        if (failNextSettingsRead && url.searchParams.has('file_ids')) {
-          failNextSettingsRead = false
-          failedSettingsRead = true
-          await releaseSettingsFailure.promise
-          return route.fulfill({
-            status: 503,
-            json: { message: 'Unavailable' },
-          })
-        }
-        return route.fallback()
-      }
-    )
-    await page.route('**/ml/conversations?**', (route) =>
-      route.fulfill({
-        json: {
-          items: [
-            {
-              id: conversationId,
-              first_prompt: prompt,
-              created_at: '2026-01-01T00:00:00Z',
-              updated_at: '2026-01-01T00:00:00Z',
-              user_id: '12902000-0000-4000-8000-000000000001',
-            },
-          ],
-        } satisfies ConversationResultsPage,
-      })
-    )
-    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
-    await setup(context, page, testInfo, [], { reload: false })
+    const drawer = (page: Page) =>
+      page.getByRole('complementary', { name: 'Project drawer' })
+    const otherProject = (page: Page) =>
+      drawer(page).getByRole('button', { name: 'Open Gear rack' })
 
-    const drawer = page.getByRole('complementary', { name: 'Project drawer' })
-    const otherProject = drawer.getByRole('button', { name: 'Open Gear rack' })
-    const showProjectDrawer = async () => {
+    test.beforeEach(async ({ context, page }, testInfo) => {
+      const conversationId = '12902000-0000-4000-8000-000000000094'
+      const title = 'Gear rack'
+      const prompt = 'Add relief holes'
+      const settings = setZookeeperConversationInProjectTomlContents(
+        projectToml(title),
+        CLOUD_ENVIRONMENT,
+        conversationId
+      )
+      if (settings instanceof Error) throw settings
+      await mockClientErrorReports(context)
+      await mockCloudStorage(context, {
+        additionalProjects: [
+          {
+            id: otherProjectId,
+            title,
+            revision: '1',
+            files: {
+              'main.kcl': '@settings(kclVersion = 3.0)\n',
+              'project.toml': settings,
+            },
+          },
+        ],
+      })
+      await context.route('**/user/project-libraries**', (route) =>
+        route.fulfill({ json: { items: [], next_page: null } })
+      )
+      await page.route('**/ml/conversations?**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: conversationId,
+                first_prompt: prompt,
+                created_at: '2026-01-01T00:00:00Z',
+                updated_at: '2026-01-01T00:00:00Z',
+                user_id: '12902000-0000-4000-8000-000000000001',
+              },
+            ],
+          } satisfies ConversationResultsPage,
+        })
+      )
+      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      await setup(context, page, testInfo, [], { reload: false })
+
+      const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+      await page.goto(`/file/${file}`)
+      await showProjectDrawer(page)
+      await expectSavedChat(page)
+    })
+
+    async function showProjectDrawer(page: Page) {
       await expect(page.getByTestId('stream')).toBeVisible({ timeout: 20_000 })
       await page.waitForFunction(() =>
         window.app.settings.actor.getSnapshot().matches('idle')
@@ -111,31 +103,65 @@ test(
         defaultLayoutConfig
       )
     }
-    const expectSavedChat = async () => {
-      await expect(otherProject).toBeVisible({ timeout: 15_000 })
-      await otherProject.focus()
+    async function expectSavedChat(page: Page) {
+      await expect(otherProject(page)).toBeVisible({ timeout: 15_000 })
+      await otherProject(page).focus()
       await expect(
-        drawer.getByRole('button', { name: /Gear rack: Add relief holes/ })
+        drawer(page).getByRole('button', {
+          name: /Gear rack: Add relief holes/,
+        })
       ).toBeVisible()
     }
 
-    const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
-    await page.goto(`/file/${file}`)
-    await showProjectDrawer()
-    await expectSavedChat()
-    try {
-      failNextSettingsRead = true
+    test('shows another cloud project’s saved chat after reload', async ({
+      page,
+    }) => {
       await page.reload()
-      await showProjectDrawer()
-      await expect(
-        drawer.getByRole('button', { name: 'New chat in Cloud memory model' })
-      ).toBeVisible()
-      await expect.poll(() => failedSettingsRead).toBe(true)
-      releaseSettingsFailure.resolve(undefined)
-      await expectSavedChat()
-    } finally {
-      releaseSettingsFailure.resolve(undefined)
-    }
+      await showProjectDrawer(page)
+      await expectSavedChat(page)
+    })
+
+    test('restores another project’s saved chat when its settings request fails after reload', async ({
+      context,
+      page,
+    }) => {
+      await page.clock.install()
+      const releaseSettingsFailure = Promise.withResolvers<undefined>()
+      let settingsReadStarted = false
+      await context.route(
+        (url) =>
+          url.pathname.startsWith(`/user/projects/${otherProjectId}/`) &&
+          url.pathname.endsWith('/download') &&
+          url.searchParams.has('file_ids'),
+        async (route) => {
+          settingsReadStarted = true
+          await releaseSettingsFailure.promise
+          return route.fulfill({
+            status: 503,
+            json: { message: 'Unavailable' },
+          })
+        },
+        { times: 1 }
+      )
+
+      try {
+        await page.reload()
+        await showProjectDrawer(page)
+        await expect(
+          drawer(page).getByRole('button', {
+            name: 'New chat in Cloud memory model',
+          })
+        ).toBeVisible()
+        await expect.poll(() => settingsReadStarted).toBe(true)
+        await expect(otherProject(page)).toBeHidden()
+        // Polling can refresh the catalog and hide a failure to retry the read.
+        await pauseAppClock(page)
+        releaseSettingsFailure.resolve(undefined)
+        await expectSavedChat(page)
+      } finally {
+        releaseSettingsFailure.resolve(undefined)
+      }
+    })
   }
 )
 
