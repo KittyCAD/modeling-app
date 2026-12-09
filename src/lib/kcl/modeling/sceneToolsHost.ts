@@ -53,6 +53,15 @@ export function viewSceneToolsHost(
     executing,
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
+    isCurrentExecution: () =>
+      !!scene &&
+      !!model &&
+      !context.executor.editor.signal.aborted &&
+      context.session.resource.peek() === scene &&
+      scene.selection.model.peek() === model &&
+      scene.isConnected() &&
+      !scene.runtime.executing.peek() &&
+      !scene.runtime.failed.peek(),
     sendModelingCommand,
     container: scene?.element ?? null,
     measurement: context.measurement,

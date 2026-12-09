@@ -3,6 +3,7 @@ import { test as appTest } from '@e2e/playwright/zoo-test'
 import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
 import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
+import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 
 const web = process.env.TARGET === 'web'
 const storageBrowserTest = browserTest.extend<{
@@ -35,6 +36,7 @@ for (const backing of storageKinds) {
         'parts/component.kcl': code,
         'parts-extra/live.kcl': code,
       })
+      await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
 
       await fileTreeFixture.openPane()
@@ -98,6 +100,7 @@ for (const backing of storageKinds) {
           .poll(() => read('components/live.kcl'))
           .toContain('saved after moving')
         await page.reload()
+        await waitForAppLoad(page)
         await editor.waitFor({ state: 'visible' })
         await expect(editor).toContainText('saved after moving')
       })
@@ -112,6 +115,7 @@ for (const backing of storageKinds) {
             )
             .toContain('empty-folder')
         await page.reload()
+        await waitForAppLoad(page)
         await row('empty-folder').waitFor({ state: 'visible' })
       })
       await test.step('moving the entrypoint updates its durable metadata', async () => {
@@ -129,6 +133,7 @@ for (const backing of storageKinds) {
           .poll(() => read('project.toml'))
           .toContain('default_file = "components/main.kcl"')
         await page.reload()
+        await waitForAppLoad(page)
         await expect(page).toHaveURL(movedEntrypoint)
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(
