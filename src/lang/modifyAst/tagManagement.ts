@@ -865,10 +865,6 @@ export function modifyAstWithTagForCapFace(
   )
   if (err(callExp)) return callExp
 
-  if (callExp.node.type !== 'CallExpressionKw') {
-    return new Error('Could not resolve the source call for the cap face')
-  }
-
   const capType = capitaliseFC(capFace.subType)
   const tagParamName = `tag${capType}`
 

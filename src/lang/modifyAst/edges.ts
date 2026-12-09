@@ -852,7 +852,6 @@ export function createEdgeRefObjectExpression(
     )
     if (
       err(sweepCall) ||
-      sweepCall.node.type !== 'CallExpressionKw' ||
       sweepCall.node.callee.name.name !== 'extrude' ||
       sweepCall.node.unlabeled?.type !== 'MemberExpression'
     ) {
