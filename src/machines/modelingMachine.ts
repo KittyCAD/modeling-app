@@ -1948,6 +1948,13 @@ export const modelingMachine = setup({
 
           kclManager.editorView.dispatch({
             selection: codeMirrorSelection,
+            effects: setSelections.scrollIntoView
+              ? [
+                  EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
+                    y: 'center',
+                  }),
+                ]
+              : [],
           })
 
           // This turns the selection into blue, needed when selecting with ctrl+A

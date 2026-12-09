@@ -119,6 +119,7 @@ export type SetSelections =
   | {
       selectionType: 'completeSelection'
       selection: Selections
+      scrollIntoView?: boolean
       updatedSketchEntryNodePath?: PathToNode
       updatedSketchNodePaths?: PathToNode[]
       updatedPlaneNodePath?: PathToNode
