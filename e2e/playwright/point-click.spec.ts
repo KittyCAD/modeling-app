@@ -490,10 +490,6 @@ plane001 = offsetPlane(YZ, offset = 10)`
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = 100)`
 
-    // One dumb hardcoded screen pixel value to click on the sweepEdge, can't think of another way?
-    const testPoint = { x: 564, y: 371 }
-    const [clickOnEdge] = scene.makeMouseHelpers(testPoint.x, testPoint.y)
-
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
     await scene.settled()
@@ -502,11 +498,24 @@ extrude001 = extrude(region001, length = 100)`
     )
     await resetView(scene)
 
+    const edgeId = await page.evaluate(() => {
+      const { artifactGraph } = window.app.singletons.kclManager
+      const oppositeEdges = [...artifactGraph.values()].filter(
+        (artifact) =>
+          artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
+      )
+      // line3 is the 3rd segment of the triangular region.
+      const edge = oppositeEdges[2]
+      if (!edge) throw new Error('Expected opposite sweepEdge for line3')
+      return edge.id
+    })
+
     await test.step(`Fill the modeling dialog`, async () => {
       await toolbar.closePane(DefaultLayoutPaneID.Code)
       await toolbar.helixButton.click()
       await modelingDialog.options('mode').selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
+      const [clickOnEdge] = await scene.findEntity('edge', edgeId)
       await clickOnEdge()
       await expect(modelingDialog.selection('Edge')).toHaveText('1 edge')
       await modelingDialog.fillInput('revolutions', '20')
@@ -2111,9 +2120,18 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
         .options('axis or edge')
         .selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
-      const [clickOnFirstEdge] = scene.makeMouseHelpers(0.5, 0.28, {
-        format: 'ratio',
+      const edgeId = await page.evaluate(() => {
+        const { artifactGraph } = window.app.singletons.kclManager
+        const oppositeEdges = [...artifactGraph.values()].filter(
+          (artifact) =>
+            artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
+        )
+        // line1 is the 1st segment of the rectangular region.
+        const edge = oppositeEdges[0]
+        if (!edge) throw new Error('Expected opposite sweepEdge for line1')
+        return edge.id
       })
+      const [clickOnFirstEdge] = await scene.findEntity('edge', edgeId)
       await clickOnFirstEdge()
 
       await expect(modelingDialog.input('angle')).toHaveText('360deg')
