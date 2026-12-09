@@ -40,16 +40,11 @@ import {
   KCL_PLANE_XZ,
   KCL_PLANE_YZ,
 } from '@src/lib/constants'
-import {
-  baseUnitToMm,
-  isArray,
-  isNonNullable,
-  roundOff,
-  uuidv4,
-} from '@src/lib/utils'
+import { baseUnitToMm, isArray, roundOff, uuidv4 } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EnginePrimitiveSelection,
+  EntityReference,
   Selection,
   Selections,
 } from '@src/machines/modelingSharedTypes'
@@ -517,52 +512,32 @@ async function getGeometryData<T extends ModelingCmd['type']>(
   }
 }
 
-export async function resolveDistanceEdgeSelections(
-  selections: Selections,
+export async function queryDistanceEdgeReferences(
+  selections: Selections | undefined,
   engine: ConnectionManager
-): Promise<Selections> {
-  // Leave the shared viewport selection alone. Resolve face references from
-  // the exact picked edge when Distance needs them.
-  const resolvedEdges = await Promise.all(
-    selections.otherSelections.map(
-      async (selection): Promise<Selection | undefined> => {
-        if (
-          !isEnginePrimitiveSelection(selection) ||
-          selection.primitiveType !== 'edge'
-        )
-          return undefined
-
-        const response = await getGeometryData(engine, {
-          type: 'query_entity_type',
-          entity_id: selection.entityId,
-        })
-        const reference = normalizeEntityReference(response?.reference)
-        const entityRef =
-          reference?.type === 'edge'
-            ? reference
-            : { type: 'edge' as const, side_faces: [] }
-        return {
-          entityRef,
-          engineEntityId: selection.entityId,
-          engineTopologyFallback: selection.parentEntityId
-            ? {
-                parentId: selection.parentEntityId,
-                primitiveIndex: selection.primitiveIndex,
-              }
-            : undefined,
-        }
+) {
+  const references = new Map<
+    ArtifactId,
+    Extract<EntityReference, { type: 'edge' }>
+  >()
+  await Promise.all(
+    (selections?.otherSelections ?? []).map(async (selection) => {
+      if (
+        !isEnginePrimitiveSelection(selection) ||
+        selection.primitiveType !== 'edge'
+      ) {
+        return
       }
-    )
+      const response = await getGeometryData(engine, {
+        type: 'query_entity_type',
+        entity_id: selection.entityId,
+      })
+      const reference = normalizeEntityReference(response?.reference)
+      if (reference?.type === 'edge')
+        references.set(selection.entityId, reference)
+    })
   )
-  return {
-    graphSelections: [
-      ...selections.graphSelections,
-      ...resolvedEdges.filter(isNonNullable),
-    ],
-    otherSelections: selections.otherSelections.filter(
-      (_, index) => !resolvedEdges[index]
-    ),
-  }
+  return references
 }
 
 async function getPlanarFaceNormal(
@@ -1328,6 +1303,8 @@ export async function getDistanceFrameDefaults({
   measurements,
   engineCommandManager: engine,
   artifactGraph: graph,
+  ast,
+  sourceCode,
   outputUnit = DEFAULT_DEFAULT_LENGTH_UNIT,
   wasmInstance,
   rustContext,
@@ -1339,6 +1316,8 @@ export async function getDistanceFrameDefaults({
   measurements: DistanceMeasurement[]
   engineCommandManager: ConnectionManager
   artifactGraph?: ArtifactGraph
+  ast?: Node<Program>
+  sourceCode?: string
   outputUnit?: UnitLength
   wasmInstance: ModuleType
   rustContext: RustContext
@@ -1361,7 +1340,7 @@ export async function getDistanceFrameDefaults({
     if (!entityIds.length) sceneBounds = query
     return query
   }
-  const inheritedFont = data.fontSize
+  const inheritedFont = data.fontSize ?? getExistingGdtFontSize(ast, sourceCode)
   const modelBounds = !inheritedFont ? await boundingBox([]) : undefined
   const average = distanceSetback(modelBounds)
   const fontSize =

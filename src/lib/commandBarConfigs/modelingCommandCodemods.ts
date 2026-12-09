@@ -81,8 +81,7 @@ import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/mod
 import {
   withDefaultGdtFrameDefaults,
   getDistanceFrameDefaults,
-  getExistingGdtFontSize,
-  resolveDistanceEdgeSelections,
+  queryDistanceEdgeReferences,
 } from '@src/lib/gdtFramePosition'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -317,21 +316,20 @@ const distanceCodemod = defineModelingCodemod<
     const context = { ast, artifactGraph, wasmInstance }
     if (args.nodeToEdit) return addDistanceGdt({ ...args, ...context })
 
-    const objects = args.objects?.otherSelections.length
-      ? await resolveDistanceEdgeSelections(args.objects, engineCommandManager)
-      : args.objects
-    const result = addDistanceGdt({ ...args, objects, ...context })
+    const edgeReferences = await queryDistanceEdgeReferences(
+      args.objects,
+      engineCommandManager
+    )
+    const result = addDistanceGdt({ ...args, ...context, edgeReferences })
     if (isErr(result)) return result
 
     const defaults = await getDistanceFrameDefaults({
-      data: {
-        framePlane: args.framePlane,
-        framePosition: args.framePosition,
-        fontSize: args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
-      },
+      data: args,
       measurements: result.annotations.map(({ measurement }) => measurement),
       engineCommandManager,
       artifactGraph,
+      ast,
+      sourceCode: kclManager.code,
       outputUnit: kclManager.fileSettings.defaultLengthUnit,
       wasmInstance,
       rustContext: kclManager.rustContext,

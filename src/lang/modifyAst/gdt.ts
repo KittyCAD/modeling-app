@@ -47,7 +47,13 @@ import {
   getCapForPathId,
   getMergedSweepBodyArtifact,
 } from '@src/lang/std/artifactGraph'
-import type { ArtifactGraph, Expr, PathToNode, Program } from '@src/lang/wasm'
+import type {
+  ArtifactGraph,
+  ArtifactId,
+  Expr,
+  PathToNode,
+  Program,
+} from '@src/lang/wasm'
 import { modelingStdLibCall } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { err, isErr } from '@src/lib/trap'
@@ -57,7 +63,11 @@ import {
 } from '@src/lib/primitiveBodySelection'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  EntityReference,
+  Selection,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
 
 const GDT_LABELED_SELECTION_ARG_NAMES = [
   'faces',
@@ -1229,6 +1239,10 @@ type DistanceGdtArgs = {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects?: Selections
+  edgeReferences?: ReadonlyMap<
+    ArtifactId,
+    Extract<EntityReference, { type: 'edge' }>
+  >
   tolerance?: KclCommandValue
   wasmInstance: ModuleType
   precision?: KclCommandValue
@@ -1249,10 +1263,28 @@ type DistanceGdtSelections = {
   )[]
 }
 
+function resolveDistanceEdgeSelection(
+  selection: DistanceSelectionTarget['selection'],
+  edgeReferences: DistanceGdtArgs['edgeReferences']
+): DistanceSelectionTarget['selection'] {
+  if (!isEnginePrimitiveSelection(selection)) return selection
+  const { entityId, parentEntityId, primitiveIndex } = selection
+  const entityRef = edgeReferences?.get(entityId)
+  if (!entityRef) return selection
+  return {
+    entityRef,
+    engineEntityId: entityId,
+    engineTopologyFallback: parentEntityId
+      ? { parentId: parentEntityId, primitiveIndex }
+      : undefined,
+  }
+}
+
 function resolveDistanceGdtSelections({
   ast,
   artifactGraph,
   objects,
+  edgeReferences,
   tolerance,
   wasmInstance,
   precision,
@@ -1333,7 +1365,8 @@ function resolveDistanceGdtSelections({
     unnamedBodies.set(...body.binding)
     nextBodyNumber = Number(body.binding[1].slice('body'.length)) + 1
   }
-  for (const selection of targetSelections) {
+  for (const picked of targetSelections) {
+    const selection = resolveDistanceEdgeSelection(picked, edgeReferences)
     const primitive = isEnginePrimitiveSelection(selection)
     const payload = primitive ? null : getEdgeRefPayloadFromSelection(selection)
     if (!primitive && !payload) {
