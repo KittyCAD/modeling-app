@@ -497,42 +497,22 @@ export const LayoutRootNode = memo(
         .map((pane) => ({ ...pane, alreadyOpen: open.has(pane.id) }))
     }
 
-    const providerValue = useMemo(
-      () => ({
-        areaLibrary: areaLibrary || nullAreaLibrary,
-        actionLibrary: actionLibrary || nullActionLibrary,
-        updateSplitSizes,
-        replaceLayoutNode,
-        togglePane,
-        enableContextMenus,
-        paneNameAlwaysShow,
-        focusedPaneId,
-        hideDockedPane,
-        addDockedPane,
-        dockablePanes: enablePaneDocking ? getDockablePanes() : undefined,
-        headerHosts: enablePaneDocking ? headerHosts : undefined,
-        areaHosts: enablePaneDocking ? areaHosts : undefined,
-        docking: enablePaneDocking ? { scope, grip } : undefined,
-        // More API here if needed within nested layout components
-        // The other properties are all callbacks which are set once.
-      }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [
-        enableContextMenus,
-        enablePaneDocking,
-        paneNameAlwaysShow,
-        focusedPaneId,
-        focusLayout,
-        headerHosts,
-        areaHosts,
-        scope,
-        areaLibrary,
-        actionLibrary,
-        togglePane,
-        showDebugPanel,
-        paneOpenBehavior,
-      ]
-    )
+    const providerValue: LayoutState = {
+      areaLibrary: areaLibrary || nullAreaLibrary,
+      actionLibrary: actionLibrary || nullActionLibrary,
+      updateSplitSizes,
+      replaceLayoutNode,
+      togglePane,
+      enableContextMenus,
+      paneNameAlwaysShow,
+      focusedPaneId,
+      hideDockedPane,
+      addDockedPane,
+      dockablePanes: enablePaneDocking ? getDockablePanes() : undefined,
+      headerHosts: enablePaneDocking ? headerHosts : undefined,
+      areaHosts: enablePaneDocking ? areaHosts : undefined,
+      docking: enablePaneDocking ? { scope, grip } : undefined,
+    }
 
     return (
       <LayoutStateContext.Provider value={providerValue}>
@@ -1777,13 +1757,15 @@ export function ViewLayoutControls({
       shortcut: undefined,
     })
   }
-  const shortcuts = panes.map(({ pane, open, shortcut }) => (
-    <LayoutMenuShortcut
-      key={pane.id}
-      shortcut={shortcut}
-      invoke={() => togglePane(pane.id, !open)}
-    />
-  ))
+  const shortcuts = panes.map(({ pane, open, shortcut }) =>
+    shortcut ? (
+      <LayoutMenuShortcut
+        key={pane.id}
+        shortcut={shortcut}
+        invoke={() => togglePane(pane.id, !open)}
+      />
+    ) : null
+  )
   if (isDesktop()) return <>{shortcuts}</>
   return (
     <Popover className="relative flex items-center">
@@ -1848,15 +1830,10 @@ function LayoutMenuShortcut({
   shortcut,
   invoke,
 }: {
-  shortcut?: string
+  shortcut: string
   invoke: () => void
 }) {
-  useHotkeys(
-    shortcut || '',
-    invoke,
-    { scopes: ['modeling'], enabled: Boolean(shortcut) },
-    [invoke]
-  )
+  useHotkeys(shortcut, invoke, { scopes: ['modeling'] }, [invoke])
   return null
 }
 
@@ -1881,13 +1858,13 @@ export function ProjectLayoutActions({
     const definition = actionLibrary[action.actionType]
     if (!definition) return null
     if (!close)
-      return (
+      return definition.shortcut ? (
         <LayoutMenuShortcut
           key={action.id}
           shortcut={definition.shortcut}
           invoke={definition.execute}
         />
-      )
+      ) : null
     if (existingProjectActions.includes(action.actionType)) return null
     return (
       <ProjectLayoutAction
@@ -2243,7 +2220,6 @@ function PaneLayout({
     replaceLayoutNode,
   } = useLayoutState()
   const paneBarRef = useRef<HTMLUListElement>(null)
-  const barBorderWidthProp = `border${orientationToReactCss(sideToOrientation(layout.side))}Width`
   const shouldHide = (pane: PaneChild) => isHiddenPane(pane, areaLibrary)
   const activePanes = layout.activeIndices
     .map((itemIndex) => ({
@@ -2251,35 +2227,12 @@ function PaneLayout({
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
-  const [onlyPane] = layout.children
-  const RightToolbar =
-    !docking &&
-    layout.side === 'inline-end' &&
-    layout.children.length === 1 &&
-    !layout.actions?.length &&
-    onlyPane?.type === LayoutType.Simple &&
-    !shouldHide(onlyPane)
-      ? areaLibrary[onlyPane.areaType]?.RightToolbar
-      : undefined
-
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
       targetNodeId,
       shouldExpand: checked,
     })
   }
-  const paneButtons = layout.children.map((pane, childIndex) =>
-    shouldHide(pane) ? null : (
-      <PaneButton
-        key={`pane-${pane.id}`}
-        pane={pane}
-        childIndex={childIndex}
-        parentActiveIndices={layout.activeIndices}
-        side={layout.side}
-        onChange={(checked) => onToggleItem(checked, pane.id)}
-      />
-    )
-  )
 
   // Remove any hidden-but-active panes from the layout on mount.
   // The File explorer is hidden in the browser but is a part of the default layout.
@@ -2292,6 +2245,68 @@ function PaneLayout({
       replaceLayoutNode({ targetNodeId: layout.id, newNode })
     }
   }, [activePanes, layout, replaceLayoutNode])
+
+  if (docking) {
+    const slots = orderedPaneSlots(layout, areaLibrary)
+    const direction = orientationToDirection(layout.splitOrientation)
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1">
+        {activePanes.length ? (
+          <SplitLayoutContents
+            direction={direction}
+            layout={{
+              ...layout,
+              children: slots.map(({ item }) => item),
+              sizes: slots.map(({ sizeIndex }) =>
+                sizeIndex === undefined ? 0 : layout.sizes[sizeIndex]
+              ),
+            }}
+            paneHeaderGroup={layout}
+            paneSizeIndices={slots.map(({ sizeIndex }) => sizeIndex)}
+            spansWorkspaceWidth={spansWorkspaceWidth}
+            onClose={(id) => onToggleItem(false, id)}
+          />
+        ) : slots.length ? (
+          <div
+            className={`flex min-h-0 min-w-0 flex-1 overflow-auto ${direction === 'vertical' ? 'flex-col' : 'items-start'}`}
+          >
+            {slots.map(({ item }) => (
+              <DockPaneHeader
+                key={item.id}
+                pane={item}
+                group={layout}
+                minimized
+              />
+            ))}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  const [onlyPane] = layout.children
+  const RightToolbar =
+    layout.side === 'inline-end' &&
+    layout.children.length === 1 &&
+    !layout.actions?.length &&
+    onlyPane?.type === LayoutType.Simple &&
+    !shouldHide(onlyPane)
+      ? areaLibrary[onlyPane.areaType]?.RightToolbar
+      : undefined
+
+  const barBorderWidthProp = `border${orientationToReactCss(sideToOrientation(layout.side))}Width`
+  const paneButtons = layout.children.map((pane, childIndex) =>
+    shouldHide(pane) ? null : (
+      <PaneButton
+        key={`pane-${pane.id}`}
+        pane={pane}
+        childIndex={childIndex}
+        parentActiveIndices={layout.activeIndices}
+        side={layout.side}
+        onChange={(checked) => onToggleItem(checked, pane.id)}
+      />
+    )
+  )
 
   const renderedTabGroups = new Set<string[]>()
   const toolbarItems = paneButtons.map((button, index) => {
@@ -2340,44 +2355,6 @@ function PaneLayout({
           />
         ) : null}
       </ul>
-    )
-  }
-
-  if (docking) {
-    const slots = orderedPaneSlots(layout, areaLibrary)
-    const direction = orientationToDirection(layout.splitOrientation)
-    return (
-      <div className="flex min-h-0 min-w-0 flex-1">
-        {activePanes.length ? (
-          <SplitLayoutContents
-            direction={direction}
-            layout={{
-              ...layout,
-              children: slots.map(({ item }) => item),
-              sizes: slots.map(({ sizeIndex }) =>
-                sizeIndex === undefined ? 0 : layout.sizes[sizeIndex]
-              ),
-            }}
-            paneHeaderGroup={layout}
-            paneSizeIndices={slots.map(({ sizeIndex }) => sizeIndex)}
-            spansWorkspaceWidth={spansWorkspaceWidth}
-            onClose={(id) => onToggleItem(false, id)}
-          />
-        ) : slots.length ? (
-          <div
-            className={`flex min-h-0 min-w-0 flex-1 overflow-auto ${direction === 'vertical' ? 'flex-col' : 'items-start'}`}
-          >
-            {slots.map(({ item }) => (
-              <DockPaneHeader
-                key={item.id}
-                pane={item}
-                group={layout}
-                minimized
-              />
-            ))}
-          </div>
-        ) : null}
-      </div>
     )
   }
 

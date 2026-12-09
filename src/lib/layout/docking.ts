@@ -391,9 +391,14 @@ function dockAlongWorkspaceSplit(edge: WorkspaceDockEdge): WorkspaceDockEdge {
   return before ? 'left' : 'right'
 }
 
-function visiblePaneIds(node: Layout, movingPaneId?: string): string[] {
+function* visiblePaneIds(
+  node: Layout,
+  movingPaneId?: string
+): Generator<string> {
   if (node.type === LayoutType.Splits) {
-    return node.children.flatMap((child) => visiblePaneIds(child, movingPaneId))
+    for (const child of node.children)
+      yield* visiblePaneIds(child, movingPaneId)
+    return
   }
   if (node.type === LayoutType.Panes) {
     const open = new Set(
@@ -405,17 +410,23 @@ function visiblePaneIds(node: Layout, movingPaneId?: string): string[] {
         ?.find((id) => id !== movingPaneId)
       if (replacement) open.add(replacement)
     }
-    return node.children.flatMap((child) => {
+    for (const child of node.children) {
       const { id } = child
       if (
         id === movingPaneId ||
         !(open.has(id) || node.minimizedPaneIds?.includes(id))
       )
-        return []
-      return hasPaneGroups(child) ? visiblePaneIds(child, movingPaneId) : [id]
-    })
+        continue
+      if (hasPaneGroups(child)) yield* visiblePaneIds(child, movingPaneId)
+      else yield id
+    }
+    return
   }
-  return node.id !== movingPaneId && asPaneChild(node) ? [node.id] : []
+  if (node.id !== movingPaneId && asPaneChild(node)) yield node.id
+}
+
+function hasVisiblePane(node: Layout, movingPaneId?: string) {
+  return !visiblePaneIds(node, movingPaneId).next().done
 }
 
 function staysExpanded(node: Layout, movingPaneId?: string): boolean {
@@ -454,7 +465,7 @@ function hasCrossStack(
       }
       for (const index of node.activeIndices) {
         const child = node.children[index]
-        if (child && hasPaneGroups(child) && visiblePaneIds(child).length > 0)
+        if (child && hasPaneGroups(child) && hasVisiblePane(child))
           slots.add(child)
       }
     }
@@ -464,7 +475,7 @@ function hasCrossStack(
   }
   if (node.type === LayoutType.Splits) {
     const open = node.children.filter((child) =>
-      includeCollapsed ? visiblePaneIds(child).length > 0 : staysExpanded(child)
+      includeCollapsed ? hasVisiblePane(child) : staysExpanded(child)
     )
     if (open.length === 1)
       return hasCrossStack(open[0], orientation, includeCollapsed)
@@ -500,9 +511,7 @@ export function canDockAtWorkspaceDivider(
   const index = split.children.findIndex(({ id }) => id === beforeId)
   const after =
     index >= 0
-      ? split.children
-          .slice(index + 1)
-          .find((child) => visiblePaneIds(child).length > 0)
+      ? split.children.slice(index + 1).find((child) => hasVisiblePane(child))
       : undefined
   if (!after) return false
   return [split.children[index], after].every(
@@ -563,32 +572,37 @@ export function planWorkspaceEdgeDock(
 ): { dock: WorkspaceDockEdge; targetId?: string } | undefined {
   const first = edgeStartsSplit(edge)
   const orientation = edgeOrientation(edge)
-  let ids = visiblePaneIds(layout)
+  let candidateLayout: Layout | undefined = layout
   if (layout.type === LayoutType.Splits) {
     if (layout.orientation === orientation) {
-      const edgeStack = layout.children
-        .filter((child) => visiblePaneIds(child).length > 0)
-        .at(first ? 0 : -1)
+      const isVisible = (child: Layout) => hasVisiblePane(child)
+      const edgeStack = first
+        ? layout.children.find(isVisible)
+        : layout.children.findLast(isVisible)
       if (
         edgeStack &&
         hasCrossStack(edgeStack, orientation, true) &&
-        visiblePaneIds(edgeStack, sourceId).length > 0
+        hasVisiblePane(edgeStack, sourceId)
       )
         return { dock: edge }
-      ids = edgeStack ? visiblePaneIds(edgeStack) : []
+      candidateLayout = edgeStack
     } else if (
-      layout.children.filter((child) => visiblePaneIds(child, sourceId).length)
+      layout.children.filter((child) => hasVisiblePane(child, sourceId))
         .length >= 2
     ) {
       return { dock: edge }
     }
   } else if (
     hasCrossStack(layout, orientation, true) &&
-    visiblePaneIds(layout, sourceId).length
+    hasVisiblePane(layout, sourceId)
   ) {
     return { dock: edge }
   }
-  const candidates = ids.filter((id) => id !== sourceId)
+  const candidates = candidateLayout
+    ? Array.from(visiblePaneIds(candidateLayout)).filter(
+        (id) => id !== sourceId
+      )
+    : []
   const targetId =
     hoveredPaneId && candidates.includes(hoveredPaneId)
       ? hoveredPaneId

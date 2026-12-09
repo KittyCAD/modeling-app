@@ -42,7 +42,7 @@ import { factory as defineFactory, provide, type Factory } from 'plankton'
 import isEqual from 'react-fast-compare'
 import type { SnapshotFrom } from 'xstate'
 
-export const TOGGLE_PANE_FOCUS_COMMAND = 'zds.layout.togglePaneFocus'
+const TOGGLE_PANE_FOCUS_COMMAND = 'zds.layout.togglePaneFocus'
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
 const PLAYWRIGHT_LAYOUT_CONFIG_NAME = 'test'

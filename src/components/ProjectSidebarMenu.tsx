@@ -535,26 +535,21 @@ function ProjectMenuPopover({
         {({ close }) => (
           <ul className="relative flex flex-col items-stretch content-stretch p-0.5">
             {projectMenuItems.map((props, index) => {
-              if (
-                isProjectMenuBreak(props) &&
-                props.id === 'before-go-home' &&
-                projectMenuActions
-              ) {
-                return (
-                  <Fragment key={props.id}>
-                    {projectMenuActions(close)}
-                    <li className="contents">
-                      <hr className="my-0 border-chalkboard-20 dark:border-chalkboard-80" />
-                    </li>
-                  </Fragment>
-                )
-              }
               if (isProjectMenuBreak(props)) {
-                return index !== projectMenuItems.length - 1 ? (
+                const divider = (
                   <li key={props.id} className="contents">
                     <hr className="my-0 border-chalkboard-20 dark:border-chalkboard-80" />
                   </li>
-                ) : null
+                )
+                if (props.id === 'before-go-home' && projectMenuActions) {
+                  return (
+                    <Fragment key={props.id}>
+                      {projectMenuActions(close)}
+                      {divider}
+                    </Fragment>
+                  )
+                }
+                return index !== projectMenuItems.length - 1 ? divider : null
               }
 
               if (isContributedProjectMenuItem(props)) {
