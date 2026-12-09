@@ -1835,8 +1835,9 @@ plate = extrude(profileRegion, length = 5mm)`,
       )
       const faces = getSweepCapAndWalls(artifactGraph)
       if (!faces) throw new Error('Missing faces for the hole rims')
+      // Pick a quarter turn from each rim's seam.
       const otherSelections = await Promise.all(
-        [-3, 9].map((y) => pickEdge(artifactGraph, faces.endCap.id, [9, y, -1]))
+        [-6, 6].map((y) => pickEdge(artifactGraph, faces.endCap.id, [9, y, 2]))
       )
       const args = { objects: { graphSelections: [], otherSelections } }
       const code = await distanceCode(ast, args)
