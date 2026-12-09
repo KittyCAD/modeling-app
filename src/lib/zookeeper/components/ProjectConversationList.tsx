@@ -76,6 +76,7 @@ function ProjectRow({
   const { project, path, pendingQuestion } = row
   const title = getHomeProjectDisplayName(project)
   const hasConversations = row.conversations.length > 0
+  const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
   const newChatLabel = `New chat in ${title}`
   const thumbnail = useProjectThumbnailUrl(
     hasConversations ? project.thumbnail : undefined,
@@ -145,7 +146,7 @@ function ProjectRow({
             if (pendingQuestion) onQuestionLeave()
           }}
           onClick={() => onOpenProject(row)}
-          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${hasConversations ? 'bg-3' : 'bg-ml-green text-black hover:bg-ml-green/90'}`}
+          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${emphasizeNewChat ? 'bg-ml-green text-black hover:bg-ml-green/90' : 'bg-3'}`}
         >
           {!hasConversations ? (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs font-medium">

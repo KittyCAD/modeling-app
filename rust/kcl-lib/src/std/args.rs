@@ -471,7 +471,7 @@ impl Args {
     }
 
     // TODO: Move this to the modeling module.
-    fn get_tag_engine_info_check_surface(
+    pub(crate) fn get_tag_engine_info_check_surface(
         &self,
         exec_state: &mut ExecState,
         tag: &TagIdentifier,

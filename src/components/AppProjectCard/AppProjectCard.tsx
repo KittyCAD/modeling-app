@@ -571,6 +571,14 @@ function AppProjectCard({
               Duplicate project
             </ContextMenuItem>,
             <ContextMenuItem
+              key="change-library"
+              icon="cloud"
+              disabled={!project.changeLibrary || isBusy}
+              onClick={project.changeLibrary}
+            >
+              Move project
+            </ContextMenuItem>,
+            <ContextMenuItem
               key="rename"
               icon="sketch"
               disabled={!canRename || isBusy}

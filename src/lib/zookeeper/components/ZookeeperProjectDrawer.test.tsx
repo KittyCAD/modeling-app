@@ -98,6 +98,7 @@ it.each([
         projectModificationTimes={signal(new Map())}
         home={home}
         open={open}
+        openProject={vi.fn()}
         selectedKey={signal(undefined)}
       />
     )
@@ -105,6 +106,7 @@ it.each([
     const thumbnail = screen.getByRole('button', {
       name: 'New chat in Bracket',
     })
+    expect(thumbnail).toHaveClass('bg-ml-green')
     expect(within(thumbnail).getByText('New chat')).toBeVisible()
     expect(within(thumbnail).queryByRole('img')).not.toBeInTheDocument()
 
@@ -127,6 +129,7 @@ it.each([
     await waitFor(() =>
       expect(thumbnail).toHaveAttribute('aria-pressed', 'true')
     )
+    expect(thumbnail).not.toHaveClass('bg-ml-green')
     expect(historyAction()).not.toBeInTheDocument()
 
     fireEvent.click(thumbnail)
@@ -134,6 +137,7 @@ it.each([
     await waitFor(() =>
       expect(thumbnail).toHaveAttribute('aria-pressed', 'false')
     )
+    expect(thumbnail).toHaveClass('bg-ml-green')
     expect(selectConversation).not.toHaveBeenCalled()
 
     fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))

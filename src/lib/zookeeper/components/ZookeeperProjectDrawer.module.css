@@ -3,7 +3,11 @@
 }
 
 .paneToggle [role="switch"] {
-  @apply flex h-9 w-full items-center justify-center bg-transparent p-1 hover:bg-2 dark:!text-inherit;
+  @apply flex h-9 w-full items-center justify-center bg-transparent p-1 hover:bg-2;
+}
+
+:global(.dark) .paneToggle [role="switch"] {
+  @apply !text-inherit;
 }
 
 .paneToggle [role="switch"] > svg {

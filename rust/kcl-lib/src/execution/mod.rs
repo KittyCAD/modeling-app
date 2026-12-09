@@ -9,6 +9,9 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 pub use artifact::ArtifactCommand;
 pub(crate) use artifact::EntityCloneInfo;
+pub(crate) use artifact::artifact_plane_info;
+#[cfg(test)]
+pub(crate) use artifact::gdt_definition_for_tests;
 pub(crate) use artifact::named_view_artifact;
 pub(crate) use artifact::sketch_block_constraint_type;
 pub use cache::Cache;
@@ -170,6 +173,7 @@ pub(crate) mod exec_ast;
 pub mod fn_call;
 #[cfg(test)]
 mod freedom_analysis_tests;
+pub(crate) mod gdt_transforms;
 mod geometry;
 #[cfg(test)]
 mod hide_id_contract_kcl_test_pins;
