@@ -1,5 +1,7 @@
+import { appLogoService } from '@src/lib/appLogo/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import ProjectSidebarMenu from '@src/components/ProjectSidebarMenu'
+import { APP_NAME } from '@src/lib/constants'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import UserSidebarMenu from '@src/components/UserSidebarMenu'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -10,9 +12,6 @@ import {
   appHeaderItemsFacet,
   appHeaderLeftItemsFacet,
 } from '@src/registry/contracts/appHeader'
-import type { ReactNode } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: header navigation (useNavigate).
-import { useNavigate } from 'react-router-dom'
 import styles from './AppHeader.module.css'
 
 interface AppHeaderProps extends React.PropsWithChildren {
@@ -22,7 +21,6 @@ interface AppHeaderProps extends React.PropsWithChildren {
   enableMenu?: boolean
   style?: React.CSSProperties
   nativeFileMenuCreated: boolean
-  projectMenuChildren?: ReactNode
 }
 
 export const AppHeader = ({
@@ -33,19 +31,16 @@ export const AppHeader = ({
   style,
   enableMenu = false,
   nativeFileMenuCreated,
-  projectMenuChildren,
 }: AppHeaderProps) => {
   useSignals()
   const app = useApp()
   const { auth } = app
   const { kclManager } = useSingletons()
   const lsp = app.registry.required(lspService)
-  const navigate = useNavigate()
+  const Logo = app.registry.optional(appLogoService)?.Component
   const user = auth.useUser()
-  const executingPath = app.project?.executingPathSignal.value?.value
-  const absoluteFilePath = executingPath
-    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
-    : undefined
+  const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
+  const projectDisplayName = project ? getProjectDisplayName(project) : APP_NAME
   const appHeaderItems = app.registry.observe(appHeaderItemsFacet).value
   const appHeaderLeftItems = app.registry.observe(appHeaderLeftItemsFacet).value
   const appHeaderItemClassName =
@@ -59,27 +54,37 @@ export const AppHeader = ({
       data-native-file-menu={nativeFileMenuCreated}
       style={style}
     >
-      <ProjectSidebarMenu
-        app={app}
-        enableMenu={enableMenu}
-        project={project}
-        file={file}
-        absoluteFilePath={absoluteFilePath}
-        onProjectClose={(closedFile, projectPath, redirect) => {
-          lsp.onProjectClose(closedFile, projectPath, redirect)
-          if (redirect) {
-            void navigate(PATHS.HOME)
-          }
-        }}
-        onHomeNavigate={() => {
-          kclManager.resetForFileSwitch()
-        }}
+      <div
+        className={`!no-underline flex min-w-0 gap-2 ${trafficLightsOffset}`}
       >
-        {projectMenuChildren}
+        {Logo && (
+          <Logo
+            onHomeNavigate={
+              enableMenu
+                ? () => {
+                    lsp.onProjectClose(
+                      file ?? null,
+                      project?.path ?? null,
+                      false
+                    )
+                    kclManager.resetForFileSwitch()
+                  }
+                : undefined
+            }
+          />
+        )}
+        {!enableMenu && (
+          <span
+            className="hidden self-center px-2 select-none cursor-default text-sm text-chalkboard-110 dark:text-chalkboard-20 whitespace-nowrap lg:block"
+            data-testid="project-name"
+          >
+            {projectDisplayName}
+          </span>
+        )}
         {appHeaderLeftItems.map(({ id, Component }) => (
           <Component key={id} app={app} className="self-center" />
         ))}
-      </ProjectSidebarMenu>
+      </div>
       <div className="flex items-center gap-2 py-1.5 ml-auto">
         {children ||
           appHeaderItems.map(({ id, Component }) => (

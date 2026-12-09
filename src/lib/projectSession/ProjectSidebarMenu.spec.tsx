@@ -1,16 +1,11 @@
 import { Popover } from '@headlessui/react'
 import { render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
-import { BrowserRouter } from 'react-router-dom'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
-import { PATHS } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 
-import ProjectSidebarMenu, {
-  ProjectBreadcrumbButton,
-} from '@src/components/ProjectSidebarMenu'
+import { ProjectBreadcrumbButton } from '@src/lib/projectSession/ProjectSidebarMenu'
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({
@@ -55,10 +50,6 @@ const nestedFile = {
   children: null,
 } satisfies FileEntry
 
-function renderWithRouter(children: ReactNode) {
-  return render(<BrowserRouter>{children}</BrowserRouter>)
-}
-
 function renderBreadcrumb() {
   return render(
     <Popover>
@@ -68,21 +59,6 @@ function renderBreadcrumb() {
 }
 
 describe('ProjectSidebarMenu tests', () => {
-  test('Disables popover menu by default', () => {
-    renderWithRouter(<ProjectSidebarMenu project={projectWellFormed} />)
-
-    expect(screen.getByTestId('project-name')).toHaveTextContent('Simple Box')
-  })
-
-  test('Links the logo to Home', () => {
-    renderWithRouter(<ProjectSidebarMenu project={projectWellFormed} />)
-
-    const logoLink = screen.getByTestId('app-logo').closest('a')
-
-    expect(logoLink).toHaveAttribute('href', PATHS.HOME)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Go home')
-  })
-
   test('Shows the full project-relative file path in the breadcrumb', () => {
     renderBreadcrumb()
 

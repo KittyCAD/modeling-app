@@ -1,7 +1,7 @@
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { AppHeader } from '@src/components/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
@@ -10,7 +10,6 @@ import {
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import { UndoRedoButtons } from '@src/components/UndoRedoButtons'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
@@ -38,7 +37,7 @@ import {
   statusBarLocalItemsFacet,
 } from '@src/registry/contracts/statusBar'
 import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ModalContainer from 'react-modal-promise'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project navigation and onboarding query detection (useLocation, useSearchParams).
@@ -153,16 +152,6 @@ export function OpenedProject() {
         .catch(reportRejection)
     }
   }, [])
-  const undoRedoButtons = useMemo(
-    () => (
-      <UndoRedoButtons
-        data-testid="app-header-undo-redo"
-        kclManager={kclManager}
-        className="flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80"
-      />
-    ),
-    [kclManager]
-  )
   const notifications: boolean[] = Object.values(defaultAreaLibrary).map(
     (x) => {
       if ('useNotifications' in x) {
@@ -181,7 +170,6 @@ export function OpenedProject() {
             file={project?.executingFileEntry.value}
             enableMenu={true}
             nativeFileMenuCreated={nativeFileMenuCreated}
-            projectMenuChildren={undoRedoButtons}
           />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />

@@ -3,29 +3,37 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import type { KclManager } from '@src/lang/KclManager'
-import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
+import type { CommandScope } from '@src/registry/contracts/commands'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
-  keymapScopesFacet,
-  keymapService,
+  type KeymapService,
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
 export function UndoRedoButtons({
   kclManager,
+  keymap,
+  keymapScopes,
   ...props
 }: HTMLProps<HTMLDivElement> & {
-  kclManager: KclManager
+  kclManager: Pick<
+    KclManager,
+    | 'undo'
+    | 'redo'
+    | 'undoDepth'
+    | 'redoDepth'
+    | 'historyOperationInProgress'
+    | 'flushWriteToFile'
+  >
+  keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
+  keymapScopes: readonly CommandScope[]
 }) {
   useSignals()
-  const app = useApp()
   const platform = usePlatform()
-  const keymap = app.registry.optional(keymapService)
-  const keymapScopes = app.registry.observe(keymapScopesFacet).value
   const currentScopes = keymap?.getCurrentScopes()
   const keybindingDisplay = (
     command: string,

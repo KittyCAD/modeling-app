@@ -1,3 +1,5 @@
+import legacyProjectHistory from '@src/lib/projectSession/registry/legacyProjectHistory'
+import legacyProjectMenu from '@src/lib/projectSession/registry/legacyProjectMenu'
 import saveStatusHeaderItem from '@src/lib/projectSession/registry/saveStatus'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -426,4 +428,6 @@ export default [
   projectSessionExtension,
   projectStorageWatcher,
   saveStatusHeaderItem,
+  legacyProjectMenu,
+  legacyProjectHistory,
 ]
