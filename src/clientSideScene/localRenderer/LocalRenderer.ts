@@ -1518,6 +1518,8 @@ export class LocalRenderer {
       gpu?.scene.add(currentModel)
       return
     }
+    // After a failed merge, the faces were drawn one by one.
+    gpu?.scene.remove(currentModel)
     this.drawnFaces = drawnFaces
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
