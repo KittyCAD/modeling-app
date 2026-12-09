@@ -5,6 +5,7 @@ import {
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
+import { getDefaultDirectoryProjectLibrarySetting } from '@src/lib/projectLibraries'
 
 interface ProjectCardState {
   title: string
@@ -115,21 +116,29 @@ export class HomePageFixture {
     await this.page.waitForFunction(() =>
       window.app?.settings.actor.getSnapshot().matches('idle')
     )
-    const libraryLink = this.page
-      .getByRole('link', { name: /^Open .+ library$/ })
-      .first()
+    const heading = this.page
+      .getByTestId('home-header')
+      .getByRole('heading', { level: 1 })
+    await heading.waitFor({ state: 'visible' })
+    if ((await heading.textContent()) === 'Project Libraries') {
+      const libraries = await this.page.evaluate(
+        () =>
+          window.app.settings.actor.getSnapshot().context.app.libraries.current
+      )
+      const directory = getDefaultDirectoryProjectLibrarySetting(libraries)
+      if (directory) {
+        await this.page
+          .getByRole('link', {
+            name: `Open ${directory.title} library`,
+            exact: true,
+          })
+          .click()
+        await expect(heading).toHaveText(directory.title)
+      }
+    }
     const projectLink = this.page.getByTestId('project-link').first()
     const noProjects = this.page.getByTestId('projects-none')
     // Initial listing is I/O readiness; use the configured action budget.
-    await projectLink.or(noProjects).or(libraryLink).first().waitFor({
-      state: 'visible',
-    })
-    // A single library may be selected automatically while this fixture runs.
-    // Query and activate the link in one browser turn, before it can disappear.
-    await libraryLink.evaluateAll((links) => {
-      const link = links[0]
-      if (link instanceof HTMLAnchorElement) link.click()
-    })
     await projectLink.or(noProjects).first().waitFor({ state: 'visible' })
     // Cached cards can be visible before the current refresh completes.
     await this.page
