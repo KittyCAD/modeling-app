@@ -8,6 +8,8 @@ import {
   projectMenuItemsFacet,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
+import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { settingsStatusBarItem } from '@src/lib/settings/registry'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -16,6 +18,11 @@ import '@src/lib/projectSession/next/testFeature'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
+import {
+  autoUpdateDownloadProgressSignal,
+  autoUpdateReadySignal,
+} from '@src/lib/autoUpdate'
+import * as desktop from '@src/lib/isDesktop'
 import { signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
@@ -150,10 +157,18 @@ describe('project screen', () => {
       editorsExtension,
       accountMenu,
       appLogoExtension,
+      settingsStatusBarItem,
+      contribute(statusBarGlobalItemsFacet, () => ({
+        id: 'legacy-scene',
+        element: 'text' as const,
+        label: 'Legacy scene control',
+        scopes: ['file'],
+      })),
       markdownExtension,
       provide(routerService, createRouterRegistryService()),
       provide(authService, {
         useUser: () => undefined,
+        hasMultipleSignedInEnvironments: async () => false,
         send: vi.fn(),
       } as unknown as AuthRegistryService),
       provide(
@@ -186,6 +201,9 @@ describe('project screen', () => {
   })
   afterEach(async () => {
     cleanup()
+    autoUpdateDownloadProgressSignal.value = null
+    autoUpdateReadySignal.value = null
+    vi.restoreAllMocks()
     await services.dispose()
   })
   it.each([
@@ -402,6 +420,78 @@ describe('project screen', () => {
       screen.getByRole('link', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
+  it.each(['/project/cloud-id', '/local/%2Fprojects%2FBracket'])(
+    'opens Settings from the global status bar without replacing the project in %s',
+    async (path) => {
+      const projects = services.required(projectSessionService)
+      const loader = vi.fn(() =>
+        projects.openProject(createSession('Bracket').project.value)
+      )
+      const router = createMemoryRouter(
+        createProjectShellRoutes({ project: loader, local: loader }),
+        { initialEntries: [path + '?pool=existing'] }
+      )
+      try {
+        render(<RouterProvider router={router} />)
+        const link = await screen.findByTestId('settings-link')
+        const opening = projects.currentSession.value
+        fireEvent.click(link)
+        expect(
+          await screen.findByRole('dialog', { name: 'Settings' })
+        ).toBeVisible()
+        expect(router.state.location.pathname).toBe(path + '/settings')
+        expect(router.state.location.search).toBe('?pool=existing')
+        expect(projects.currentSession.value).toBe(opening)
+        expect(opening?.signal.aborted).toBe(false)
+        expect(loader).toHaveBeenCalledTimes(1)
+      } finally {
+        router.dispose()
+      }
+    }
+  )
+  it('shows update progress and offers a restart when the desktop update is ready', () => {
+    vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
+    const original = window.electron
+    const appRestart = vi.fn()
+    window.electron = {
+      os: { isMac: true },
+      createEditorPageMenu: vi.fn(async () => {}),
+      menuOn: () => () => {},
+      appRestart,
+    } as unknown as Window['electron']
+    try {
+      render(
+        <MemoryRouter>
+          <ProjectView session={createSession('Bracket')} />
+        </MemoryRouter>
+      )
+      expect(
+        screen.queryByRole('button', { name: /Restart to update/ })
+      ).not.toBeInTheDocument()
+      act(() => {
+        autoUpdateDownloadProgressSignal.value = {
+          bytesPerSecond: 1024,
+          delta: 512,
+          percent: 50,
+          total: 2048,
+          transferred: 1024,
+        }
+      })
+      expect(screen.getByText('Update 50%')).toBeInTheDocument()
+      act(() => {
+        autoUpdateReadySignal.value = { version: '1.2.3' }
+      })
+      expect(screen.queryByText('Update 50%')).not.toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Restart to update to v1.2.3',
+        })
+      )
+      expect(appRestart).toHaveBeenCalledOnce()
+    } finally {
+      window.electron = original
+    }
+  })
   it('marks the project view ready after the native editor menu installs', async () => {
     const original = window.electron
     const menu = Promise.withResolvers<undefined>()
@@ -459,6 +549,16 @@ describe('project screen', () => {
       '/projects/Bracket'
     )
     expect(screen.getByText('View-only')).toBeInTheDocument()
+    expect(screen.getByTestId('environment-subdomain-bar')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-link')).toHaveAttribute(
+      'href',
+      '/settings'
+    )
+    expect(screen.queryByText('Legacy scene control')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Help and resources/ }))
+    expect(
+      screen.getByRole('link', { name: 'Report a bug' })
+    ).toBeInTheDocument()
     expect(
       screen.getByRole('link', {
         name: 'Projects',
@@ -494,6 +594,9 @@ describe('project screen', () => {
       { initialEntries: ['/project/cloud-id'] }
     )
     render(<RouterProvider router={router} />)
+    expect(
+      within(screen.getByRole('contentinfo')).queryByText('Personal Cloud')
+    ).not.toBeInTheDocument()
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
