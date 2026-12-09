@@ -22,7 +22,7 @@ import {
   addConcentricityGdt,
   addCylindricityGdt,
   addDatumGdt,
-  prepareDistanceGdt,
+  addDistanceGdt,
   addFlatnessGdt,
   addNoteGdt,
   addParallelismGdt,
@@ -83,7 +83,6 @@ import {
   getExistingGdtFontSize,
   resolveDistanceEdgeSelections,
 } from '@src/lib/gdtFramePosition'
-import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 type CommandArgsByName = {
@@ -320,34 +319,28 @@ const distanceCodemod = defineModelingCodemod<
             engineCommandManager
           )
         : args.objects
-    const prepared = prepareDistanceGdt(
-      addCodemodArgs(
-        { ...args, objects },
-        {
-          ast,
-          artifactGraph,
-          wasmInstance,
-        }
-      )
-    )
-    if (isErr(prepared)) return prepared
-    if (args.nodeToEdit) return prepared.write()
-
-    const defaults = await getDistanceFrameDefaults({
-      data: {
-        framePlane: args.framePlane,
-        framePosition: args.framePosition,
-        fontSize: args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
-      },
-      measurements: prepared.measurements,
-      engineCommandManager,
+    return addDistanceGdt({
+      ...args,
+      objects,
+      ast,
       artifactGraph,
-      outputUnit: kclManager.fileSettings.defaultLengthUnit,
       wasmInstance,
-      rustContext: kclManager.rustContext,
+      getFrameDefaults: (measurements) =>
+        getDistanceFrameDefaults({
+          data: {
+            framePlane: args.framePlane,
+            framePosition: args.framePosition,
+            fontSize:
+              args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
+          },
+          measurements,
+          engineCommandManager,
+          artifactGraph,
+          outputUnit: kclManager.fileSettings.defaultLengthUnit,
+          wasmInstance,
+          rustContext: kclManager.rustContext,
+        }),
     })
-    if (isErr(defaults)) return defaults
-    return prepared.write(defaults.frames, defaults.fontSize)
   },
 })
 

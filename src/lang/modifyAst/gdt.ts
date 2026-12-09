@@ -23,6 +23,7 @@ import {
   getEdgeSelections,
 } from '@src/lang/modifyAst/edges'
 import { isFaceArtifact } from '@src/lang/modifyAst/faces'
+import type { ModelingCodemodResult } from '@src/lang/modifyAst/modelingCodemodDefinition'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import type {
   DistanceFrame,
@@ -1238,12 +1239,17 @@ type DistanceGdtArgs = {
 
 type ResolvedDistanceTarget = DistanceSelectionTarget & { expr: Expr }
 
-export function addDistanceGdt(args: DistanceGdtArgs) {
-  const prepared = prepareDistanceGdt(args)
-  return err(prepared) ? prepared : prepared.write()
-}
+type GetDistanceFrameDefaults = (
+  measurements: DistanceMeasurement[]
+) => Promise<Error | { frames: DistanceFrame[]; fontSize?: KclCommandValue }>
 
-export function prepareDistanceGdt({
+export function addDistanceGdt(
+  args: DistanceGdtArgs & { getFrameDefaults?: undefined }
+): ModelingCodemodResult
+export function addDistanceGdt(
+  args: DistanceGdtArgs & { getFrameDefaults: GetDistanceFrameDefaults }
+): ModelingCodemodResult | Promise<ModelingCodemodResult>
+export function addDistanceGdt({
   ast,
   artifactGraph,
   objects,
@@ -1256,7 +1262,10 @@ export function prepareDistanceGdt({
   leaderScale,
   fontSize,
   nodeToEdit,
-}: DistanceGdtArgs) {
+  getFrameDefaults,
+}: DistanceGdtArgs & {
+  getFrameDefaults?: GetDistanceFrameDefaults
+}): ModelingCodemodResult | Promise<ModelingCodemodResult> {
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
   const selections = objects ??
@@ -1470,9 +1479,7 @@ export function prepareDistanceGdt({
   function write(
     frames: DistanceFrame[] = [],
     resolvedFontSize = fontSize
-  ):
-    | Error
-    | { modifiedAst: Node<Program>; pathToNode: PathToNode | PathToNode[] } {
+  ): ModelingCodemodResult {
     if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
       insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
     }
@@ -1545,15 +1552,18 @@ export function prepareDistanceGdt({
     return { modifiedAst, pathToNode: paths.length === 1 ? paths[0] : paths }
   }
 
-  return {
-    measurements: measurements.map(([first, second]): DistanceMeasurement => {
+  if (mNodeToEdit || !getFrameDefaults) return write()
+
+  return getFrameDefaults(
+    measurements.map(([first, second]): DistanceMeasurement => {
       const from = { selection: first.selection, isEdge: first.isEdge }
       return second
         ? [from, { selection: second.selection, isEdge: second.isEdge }]
         : [from]
-    }),
-    write,
-  }
+    })
+  ).then((defaults) =>
+    isErr(defaults) ? defaults : write(defaults.frames, defaults.fontSize)
+  )
 }
 
 export function addPerpendicularityGdt({
