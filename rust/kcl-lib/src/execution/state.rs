@@ -46,6 +46,8 @@ use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::cad_op::Operation;
+use crate::execution::gdt_transforms::GdtEdgeOwners;
+use crate::execution::gdt_transforms::GdtTransforms;
 use crate::execution::id_generator::IdGenerator;
 #[cfg(test)]
 use crate::execution::memory::MemoryBackendKind;
@@ -119,6 +121,8 @@ pub(super) struct GlobalState {
     pub(super) named_views: Option<ResolvedViewBatch>,
     /// Artifacts for only the root module.
     pub root_module_artifacts: ModuleArtifactState,
+    /// Transforms GD&T annotations follow after they are created.
+    pub(super) gdt_transforms: GdtTransforms,
     /// The segments that were edited that triggered this execution.
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
@@ -338,6 +342,10 @@ pub struct ModuleArtifactState {
     /// operation that knows the target solid.
     #[serde(skip)]
     pub(crate) pending_edge_refactor_metadata: Vec<PendingEdgeRefactorMeta>,
+    /// The solid each extruded sketch edge became part of, for GD&T annotations
+    /// on an edge tag saved before extrusion.
+    #[serde(skip)]
+    pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
 #[derive(Debug, Clone)]
@@ -835,7 +843,7 @@ impl ExecState {
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
             operations,
-            artifact_graph: self.global.artifacts.graph,
+            artifact_graph: self.global.gdt_transforms.apply_to_graph(self.global.artifacts.graph),
             named_views: self.global.named_views,
             scene_objects: self.global.root_module_artifacts.scene_objects,
             source_range_to_object: self.global.root_module_artifacts.source_range_to_object,
@@ -1202,6 +1210,7 @@ impl ExecState {
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
+        self.global.gdt_transforms.record_command(&command.command);
         self.mod_local.artifacts.unprocessed_commands.push(command);
     }
 
@@ -1442,7 +1451,9 @@ impl ExecState {
                 .unwrap_or_default(),
             self.global.operations_by_module(),
             Default::default(),
-            self.global.artifacts.graph.clone(),
+            self.global
+                .gdt_transforms
+                .apply_to_graph(self.global.artifacts.graph.clone()),
             self.global.root_module_artifacts.scene_objects.clone(),
             self.global.root_module_artifacts.source_range_to_object.clone(),
             self.global.root_module_artifacts.var_solutions.clone(),
@@ -1746,6 +1757,7 @@ impl GlobalState {
             artifacts: Default::default(),
             named_views: None,
             root_module_artifacts: Default::default(),
+            gdt_transforms: Default::default(),
             mod_loader: Default::default(),
             issues: Default::default(),
             deprecation_version_override: None,
@@ -1878,6 +1890,7 @@ impl ModuleArtifactState {
             .extend(other.artifact_id_to_scene_object);
         self.var_solutions.extend(other.var_solutions);
         self.refactor_metadata.extend(other.refactor_metadata);
+        self.gdt_edge_owners.extend(other.gdt_edge_owners);
     }
 
     // Move unprocessed artifact commands so that we don't try to process them

@@ -5,7 +5,6 @@ import {
   getHomeProjectDisplayName,
   homeProjectEntryFromProject,
 } from '@src/lib/homeProjects'
-import { getFileRoute } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { getSortFunction } from '@src/lib/sorting'
 import {
@@ -30,7 +29,6 @@ import {
   homeProjectEntriesFacet,
   type HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { routerService } from '@src/registry/contracts/router'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './ZookeeperProjectDrawer.module.css'
 
@@ -41,6 +39,7 @@ export function ZookeeperProjectDrawer({
   projectModificationTimes,
   home,
   open,
+  openProject,
   selectedKey,
 }: {
   paneToggle: ReactNode
@@ -49,11 +48,14 @@ export function ZookeeperProjectDrawer({
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
+  openProject: (
+    project: HomeProjectEntry,
+    conversationId?: string
+  ) => Promise<void>
   selectedKey: ReadonlySignal<string | undefined>
 }) {
   useSignals()
   const app = useApp()
-  const navigate = app.registry.required(routerService).navigate
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
@@ -143,21 +145,6 @@ export function ZookeeperProjectDrawer({
     else setExpanded(false)
   }
 
-  async function openProject(
-    project: HomeProjectEntry,
-    path: string,
-    conversationId?: string
-  ) {
-    if (path === activePath) {
-      home.selectConversation(path, conversationId)
-      return
-    }
-    const result = await projectActions.open(project)
-    if (!result?.defaultFile) return
-    home.selectConversation(result.localProjectPath ?? path, conversationId)
-    await navigate(getFileRoute(result.defaultFile))
-  }
-
   const activate = (item: RailConversation) => {
     setExpanded(false)
     const isCurrent = item.projectPath === activePath && item.id === activeId
@@ -173,14 +160,12 @@ export function ZookeeperProjectDrawer({
       home.setPaneOpen(false)
       return
     }
-    void openProject(item.project, item.projectPath, item.id).catch(
-      reportRejection
-    )
+    void openProject(item.project, item.id).catch(reportRejection)
   }
 
-  const startNew = ({ project, path }: ProjectConversationRow) => {
+  const startNew = ({ project }: ProjectConversationRow) => {
     setExpanded(false)
-    void openProject(project, path).catch(reportRejection)
+    void openProject(project).catch(reportRejection)
   }
 
   return (

@@ -27,6 +27,7 @@ import {
   type PickBufferSnapshot,
 } from '@src/clientSideScene/localRenderer/pickBufferDebug'
 import {
+  annotationSelectionId,
   EdgeTargetType,
   selectionTargetId,
   selectionTypeTag,
@@ -164,7 +165,11 @@ export class IntegerIdPicker {
         material = createMaterial(factor, units)
         materialsByBias.set(key, material)
       }
-      addProxy(source, material, id)
+      addProxy(
+        source,
+        material,
+        isAnnotation(source) ? annotationSelectionId(id) : id
+      )
     }
     const targetSet = new Set(targets)
     // Add "hit blockers" which have NO_TARGET_ID, they cannot be selected but
@@ -505,8 +510,10 @@ export class IntegerIdPicker {
 
 // Reference planes use -1. Keep regions ahead of their support planes,
 // and lines ahead of regions, even when the source offsets are copied.
+// Annotation labels too: their rectangles are offset behind their glyphs,
+// which can lie in a face's plane.
 function depthBias(source: Mesh) {
-  if (source.userData.isSketchRegion === true) {
+  if (source.userData.isSketchRegion === true || isAnnotation(source)) {
     return { factor: -2, units: -2 }
   }
   const material = isArray(source.material)
@@ -518,6 +525,11 @@ function depthBias(source: Mesh) {
         units: material.polygonOffsetUnits,
       }
     : { factor: 0, units: 0 }
+}
+
+// Annotation label rectangles carry their annotation's ID.
+function isAnnotation(source: Mesh) {
+  return typeof source.userData.annotationId === 'string'
 }
 
 function decodeSelectionId(

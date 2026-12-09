@@ -870,7 +870,7 @@ test.describe(
             )
           }, visible)
           const notification = page.getByText(
-            `Set show scale grid to "${visible}" as a user default.`,
+            `Set Show Scale Grid to "${visible}" as a user default.`,
             { exact: true }
           )
           await expect(notification).toBeVisible()

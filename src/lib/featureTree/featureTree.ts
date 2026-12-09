@@ -12,6 +12,7 @@ import {
   codeRefFromRange,
   getArtifactFromRange,
   getArtifactsMatchingPathToNode,
+  getGdtAnnotationsFromRange,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import {
@@ -24,6 +25,7 @@ import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import { type CommandBarActorType } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import type { ActorRefFrom } from 'xstate'
 
 export interface FeatureTreeVisibilityState {
@@ -167,6 +169,8 @@ export function sendSelectionEvent(input: {
   modelingSend: ActorRefFrom<typeof modelingMachine>['send']
   /** When clicking an operation in the feature tree, pass e.g. 'helix' so we resolve that artifact type */
   preferredArtifactType?: Artifact['type']
+  /** The current selection, which Shift adds to or removes from */
+  currentSelection?: Selections
 }) {
   const artifact =
     getArtifactFromRange(
@@ -179,6 +183,33 @@ export function sendSelectionEvent(input: {
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),
     input.kclManager.ast
   )
+  // Selecting a gdt call selects every annotation it made. Shift toggles them
+  // in the current selection, as it does for other operations.
+  const annotations =
+    artifact?.type === 'gdtAnnotation'
+      ? getGdtAnnotationsFromRange(
+          input.sourceRange,
+          input.kclManager.artifactGraph
+        )
+      : []
+  if (annotations.length) {
+    const annotationSelections: Selection[] = annotations.map((annotation) => ({
+      entityRef: { type: 'annotation', annotation_id: annotation.id },
+      codeRef,
+    }))
+    input.modelingSend({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection:
+          input.kclManager.isShiftDown && input.currentSelection
+            ? toggleAnnotations(input.currentSelection, annotationSelections)
+            : { graphSelections: annotationSelections, otherSelections: [] },
+        scrollIntoView: true,
+      },
+    })
+    return
+  }
   let entityRef = artifact
     ? artifactToEntityRef(
         artifact.type,
@@ -206,4 +237,26 @@ export function sendSelectionEvent(input: {
       scrollIntoView: true,
     },
   })
+}
+
+// Adds the annotations to the current selection, or removes them when all of
+// them are already selected.
+function toggleAnnotations(
+  current: Selections,
+  annotations: Selection[]
+): Selections {
+  const ids = annotations.map(annotationId)
+  const selectedIds = new Set(current.graphSelections.map(annotationId))
+  const others = current.graphSelections.filter(
+    (selection) => !ids.includes(annotationId(selection))
+  )
+  const allSelected = ids.every((id) => selectedIds.has(id))
+  return {
+    graphSelections: allSelected ? others : [...others, ...annotations],
+    otherSelections: current.otherSelections,
+  }
+}
+
+function annotationId({ entityRef }: Selection) {
+  return entityRef?.type === 'annotation' ? entityRef.annotation_id : undefined
 }
