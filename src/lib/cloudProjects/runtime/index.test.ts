@@ -200,7 +200,7 @@ describe.each([
     }
   )
 
-  it('keeps ready projects visible after a failed refresh without replacing the complete inventory', async () => {
+  it('keeps known and newly listed projects visible after a failed refresh', async () => {
     const { fs } = setup()
     vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([remote])
     await fs.listProjects()
@@ -213,18 +213,17 @@ describe.each([
     const listing = fs.listProjects()
     const rejected = expect(listing).rejects.toThrow('Last page failed')
     try {
-      expect(fs.projectsForDisplay.value).toEqual([remote, newProject])
-      expect(fs.projects.value).toEqual([remote])
+      expect(fs.projects.value).toEqual([remote, newProject])
     } finally {
       lastPage.reject(new Error('Last page failed'))
       await rejected
     }
-    expect(fs.projectsForDisplay.value).toEqual([remote, newProject])
-    expect(fs.projects.value).toEqual([remote])
+    expect(fs.projects.value).toEqual([remote, newProject])
+    expect(fs.projectListStatus.value).toBe('failed')
 
     vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([newProject])
     await fs.listProjects()
-    expect(fs.projectsForDisplay.value).toEqual([newProject])
+    expect(fs.projects.value).toEqual([newProject])
   })
 
   it('finishes discovery when a ready project is opened or deleted', async () => {
@@ -247,14 +246,13 @@ describe.each([
     try {
       await fs.openProject(remote.id)
       await fs.deleteProject(deleted.id)
-      expect(fs.projectsForDisplay.value).toEqual([opened])
+      expect(fs.projects.value).toEqual([opened])
     } finally {
       lastPage.resolve([later])
       await listing
     }
     expect(fs.projects.value).toEqual(expect.arrayContaining([opened, later]))
     expect(fs.projects.value).toHaveLength(2)
-    expect(fs.projectsForDisplay.value).toEqual(fs.projects.value)
   })
 
   const setupDeletion = async (
@@ -1345,7 +1343,7 @@ describe.each([
     expect(oldOptions?.signal?.aborted).toBe(true)
     expect(fs.projectsLoading.value).toBe(true)
     oldOptions?.onPage?.([remote])
-    expect(fs.projectsForDisplay.value).toEqual([])
+    expect(fs.projects.value).toEqual([])
     old.resolve([remote])
     await oldRequest
     expect(fs.projects.value).toEqual([])

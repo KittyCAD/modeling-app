@@ -84,16 +84,13 @@ function isRemoteProjectSummary(value: unknown): value is RemoteProjectSummary {
 export async function listRemoteProjects(
   config: CloudApiConfig,
   {
-    beforeRequest,
     signal,
     onPage,
   }: {
-    beforeRequest?: () => Promise<void>
     signal?: AbortSignal
     onPage?: (projects: readonly RemoteProjectSummary[]) => void
   } = {}
 ): Promise<RemoteProjectSummary[]> {
-  await beforeRequest?.()
   return cloudCall(
     config,
     async (client) => {

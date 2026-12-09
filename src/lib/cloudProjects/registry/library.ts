@@ -146,7 +146,7 @@ export default defineFactory({
       ]
       if (!auth.value?.isLoggedIn.value) return available
       const unassigned =
-        cloudProjectsInputs.cloudStorageService.current.value?.projectsForDisplay.value.find(
+        cloudProjectsInputs.cloudStorageService.current.value?.projects.value.find(
           (project) =>
             !project.library_id && project.access?.scope === 'organization'
         )
@@ -251,7 +251,7 @@ export default defineFactory({
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
       const destinations = moveDestinations.value
-      return cloud().projectsForDisplay.value.map<HomeProjectEntryContribution>(
+      return cloud().projects.value.map<HomeProjectEntryContribution>(
         (project) => ({
           id: `cloud:${project.id}`,
           source: 'remote',
@@ -714,7 +714,7 @@ export default defineFactory({
           () =>
             createCloudProjectLibraryChangeCommand({
               projects: auth.value?.isLoggedIn.value
-                ? cloud().projectsForDisplay.value
+                ? cloud().projects.value
                 : [],
               destinations: moveDestinations.value,
               changeLibrary: moveProject,

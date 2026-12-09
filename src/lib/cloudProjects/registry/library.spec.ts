@@ -173,7 +173,6 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {
         projects,
-        projectsForDisplay: projects,
         projectsLoading,
         projectListStatus,
         listProjects,
@@ -524,7 +523,6 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     } as unknown as RuntimeRegistryService),
     provide(cloudStorageService, {
       projects,
-      projectsForDisplay: projects,
       projectListStatus: signal('loaded'),
       projectsLoading: signal(false),
       thumbnails: signal(new Map()),

@@ -520,13 +520,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
         Response.json({ items: inventory.slice(100), next_page: null })
       )
     vi.stubGlobal('fetch', fetchMock)
-    const beforeRequest = vi.fn(async () =>
-      expect(fetchMock).not.toHaveBeenCalled()
-    )
-    await expect(
-      listRemoteProjects(config, { beforeRequest })
-    ).resolves.toEqual(inventory)
-    expect(beforeRequest).toHaveBeenCalledOnce()
+    await expect(listRemoteProjects(config)).resolves.toEqual(inventory)
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://example.test/user/projects',
       'https://example.test/user/projects?page_token=remaining',

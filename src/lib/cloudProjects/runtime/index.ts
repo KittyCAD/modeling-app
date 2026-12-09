@@ -85,19 +85,9 @@ export function createCloudProjectRuntime(
       ? projectIndex.value.items
       : []
   )
-  const projectListProgress = signal<typeof projectIndex.value>()
-  // Keep the complete inventory available for checks such as library deletion.
-  const projectsForDisplay = computed(() => {
-    const listed = projects.value
-    const progress = projectListProgress.value
-    if (!progress || progress.owner !== config().accountId) return listed
-    const listedIds = new Set(listed.map(({ id }) => id))
-    return [...listed, ...progress.items.filter(({ id }) => !listedIds.has(id))]
-  })
   let activeListing:
     | {
         owner: string | undefined
-        pages: Map<string, RemoteProjectSummary>
         changes: Map<string, RemoteProjectSummary | null>
       }
     | undefined
@@ -108,7 +98,6 @@ export function createCloudProjectRuntime(
   ) => {
     if (!activeListing || activeListing.owner !== owner) return
     activeListing.changes.set(id, project)
-    if (project === null) activeListing.pages.delete(id)
   }
   const projectListRequests = signal<
     ReadonlyMap<AbortController, string | undefined>
@@ -963,19 +952,10 @@ export function createCloudProjectRuntime(
     remainingSaves.delete(id)
     saves.value = remainingSaves
     recordListingChange(requestConfig.accountId, id, null)
-    batch(() => {
-      projectIndex.value = {
-        owner: requestConfig.accountId,
-        items: projects.peek().filter((project) => project.id !== id),
-      }
-      const progress = projectListProgress.peek()
-      if (progress && progress.owner === requestConfig.accountId) {
-        projectListProgress.value = {
-          ...progress,
-          items: progress.items.filter((project) => project.id !== id),
-        }
-      }
-    })
+    projectIndex.value = {
+      owner: requestConfig.accountId,
+      items: projects.peek().filter((project) => project.id !== id),
+    }
     notify([{ path: pathFor(id), eventType: 'unlinkDir' }])
   }
   const createProject = async (
@@ -1008,7 +988,6 @@ export function createCloudProjectRuntime(
     ...fs,
     root,
     projects,
-    projectsForDisplay,
     projectsLoading: computed(() => {
       const account = config().accountId
       return [...projectListRequests.value.values()].some(
@@ -1028,14 +1007,8 @@ export function createCloudProjectRuntime(
       const requests = new Map(projectListRequests.peek())
       for (const [request, requestOwner] of requests)
         if (requestOwner !== owner) request.abort()
-      const previous = projectListProgress.peek()
       const listing = {
         owner,
-        pages: new Map(
-          previous && previous.owner === owner
-            ? previous.items.map((project) => [project.id, project])
-            : []
-        ),
         changes: new Map<string, RemoteProjectSummary | null>(),
       }
       activeListing = listing
@@ -1050,14 +1023,20 @@ export function createCloudProjectRuntime(
           signal: controller.signal,
           onPage: (page) => {
             if (!isCurrent()) return
+            const visible = projects.peek()
+            const inventory = new Map(
+              visible.map((project) => [project.id, project])
+            )
+            // Keep known projects until a complete refresh can reconcile them.
             for (const project of page) {
-              if (listing.changes.get(project.id) !== null)
-                listing.pages.set(project.id, project)
+              if (
+                !inventory.has(project.id) &&
+                !listing.changes.has(project.id)
+              )
+                inventory.set(project.id, project)
             }
-            projectListProgress.value = {
-              owner,
-              items: [...listing.pages.values()],
-            }
+            if (inventory.size !== visible.length)
+              projectIndex.value = { owner, items: [...inventory.values()] }
           },
         })
         if (isCurrent()) {
@@ -1071,7 +1050,6 @@ export function createCloudProjectRuntime(
           }
           batch(() => {
             projectIndex.value = { owner, items: [...inventory.values()] }
-            projectListProgress.value = undefined
             settledProjectList.value = { owner, status: 'loaded' }
           })
         }
