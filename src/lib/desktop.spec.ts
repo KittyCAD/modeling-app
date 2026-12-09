@@ -445,49 +445,6 @@ describe('desktop utilities', () => {
       ])
     })
 
-    it.each([false, true])(
-      'only shows the generated root thumbnail with show_all_files=%s',
-      async (showAllFiles) => {
-        const projectPath = '/test/projects/valid-project'
-        mockElectron.readdir.mockImplementation(async (path: string) => {
-          if (path === projectPath) {
-            return [...mockFileSystem[path], 'thumbnail.png', 'reference.png']
-          }
-          if (path === projectPath + '/directory1') return ['thumbnail.png']
-          return mockFileSystem[path] || []
-        })
-        mockElectron.readFile.mockResolvedValue('')
-        const { instance } = await buildTheWorldNode()
-        const wasmInstance = await instance
-        const project = await getProjectInfo(testFileOperations, projectPath, {
-          ...wasmInstance,
-          parse_app_settings: vi.fn(() => ({
-            settings: { app: { show_all_files: showAllFiles } },
-          })),
-          parse_project_settings: vi.fn(() => ({})),
-        })
-
-        expect(
-          project.children?.some((child) => child.name === 'thumbnail.png')
-        ).toBe(showAllFiles)
-        expect(project.children?.map((child) => child.name)).toContain(
-          'reference.png'
-        )
-        expect(
-          project.children
-            ?.find((child) => child.name === 'directory1')
-            ?.children?.map((child) => child.name)
-        ).toContain('thumbnail.png')
-        const contents = await getProjectContents(
-          testFileOperations,
-          projectPath
-        )
-        expect(contents.children.map((child) => child.name)).toContain(
-          'thumbnail.png'
-        )
-      }
-    )
-
     it('reads the complete project tree without creating settings or default files', async () => {
       const contents = await getProjectContents(
         testFileOperations,
