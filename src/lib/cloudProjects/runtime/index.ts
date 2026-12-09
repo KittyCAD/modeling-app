@@ -769,8 +769,17 @@ export function createCloudProjectRuntime(
       )
     },
   }
-  const readProjectSettings = async (id: string): Promise<string> => {
-    const requestConfig = config()
+  const projectSettingsAccountChanged = (requestConfig: CloudApiConfig) => {
+    const currentConfig = config()
+    return (
+      currentConfig.accountId !== requestConfig.accountId ||
+      currentConfig.baseUrl !== requestConfig.baseUrl
+    )
+  }
+  const readProjectSettingsOnce = async (
+    id: string,
+    requestConfig: CloudApiConfig
+  ): Promise<string> => {
     const current = opened.get(id)
     if (current) {
       if (current.owner !== requestConfig.accountId)
@@ -785,11 +794,8 @@ export function createCloudProjectRuntime(
         'utf8'
       )
     }
-    const accountChanged = () =>
-      config().accountId !== requestConfig.accountId ||
-      config().baseUrl !== requestConfig.baseUrl
     const remote = await api.getRemoteProject(requestConfig, id)
-    if (accountChanged())
+    if (projectSettingsAccountChanged(requestConfig))
       return Promise.reject(
         new Error('Cloud account changed while reading project settings.')
       )
@@ -807,7 +813,7 @@ export function createCloudProjectRuntime(
       String(remote.revision ?? ''),
       [manifest.id]
     )
-    if (accountChanged())
+    if (projectSettingsAccountChanged(requestConfig))
       return Promise.reject(
         new Error('Cloud account changed while reading project settings.')
       )
@@ -817,6 +823,29 @@ export function createCloudProjectRuntime(
         new Error('Cloud project settings were not included in the download.')
       )
     return new TextDecoder().decode(settings.data)
+  }
+  const readProjectSettings = async (id: string): Promise<string> => {
+    const requestConfig = config()
+    try {
+      return await readProjectSettingsOnce(id, requestConfig)
+    } catch (error) {
+      if (
+        !(error instanceof api.CloudApiError) ||
+        (error.status !== 429 && (error.status < 500 || error.status >= 600))
+      )
+        return Promise.reject(error)
+
+      // The drawer can finish discovery before another catalog update would trigger a retry.
+      const retryAfter =
+        error.retryAfterMs ?? (error.status === 429 ? 1_000 : 0)
+      if (retryAfter > 0)
+        await new Promise((resolve) => setTimeout(resolve, retryAfter))
+      if (projectSettingsAccountChanged(requestConfig))
+        return Promise.reject(
+          new Error('Cloud account changed while reading project settings.')
+        )
+      return readProjectSettingsOnce(id, requestConfig)
+    }
   }
   const openProject = (id: string): Promise<string> => {
     const existing = opened.get(id)
