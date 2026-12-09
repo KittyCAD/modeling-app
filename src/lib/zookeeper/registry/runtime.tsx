@@ -8,6 +8,11 @@ import { getOpenPanes } from '@src/lib/layout/utils'
 import { getFileRoute } from '@src/lib/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
+  defineEngineSceneViewExtension,
+  engineSceneStreamClassNamesFacet,
+  engineSceneViewExtensionsFacet,
+} from '@src/registry/contracts/engineScene'
+import {
   layoutAreaLibraryFacet,
   layoutPaneToolbarsFacet,
 } from '@src/registry/contracts/layout'
@@ -911,6 +916,52 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
+    const switchingProject = signal(false)
+    const projectSwitchBlurId = 'zookeeper.project-switch-blur'
+    async function openDrawerProject(
+      project: HomeProjectEntry,
+      conversationId?: string
+    ) {
+      const path = conversationProjectPath(project)
+      if (!path || switchingProject.peek()) return
+      if (path === runtime.currentProject.peek()?.path) {
+        home.selectConversation(path, conversationId)
+        return
+      }
+      const router = routerInputs.routerService.required()
+      const originKey = router.getLocation().key
+      switchingProject.value = true
+      try {
+        const actions = homeProjectInputs.homeProjectActionsService.required()
+        const result = await actions.open(project)
+        if (!result?.defaultFile) return
+        if (router.getLocation().key !== originKey) return
+        home.selectConversation(result.localProjectPath ?? path, conversationId)
+        await router.navigate(getFileRoute(result.defaultFile))
+      } finally {
+        switchingProject.value = false
+      }
+    }
+    const projectSwitchOverlay = defineEngineSceneViewExtension({
+      id: 'zookeeper.project-switch',
+      zone: 'overlay',
+      order: 100,
+      Component: function ProjectSwitchOverlay() {
+        useSignals()
+        if (!switchingProject.value) return null
+
+        return (
+          <div
+            role="status"
+            aria-label="Switching projects"
+            className="absolute inset-0 z-50 grid place-items-center text-primary"
+          >
+            <Spinner aria-hidden="true" />
+            <span className="sr-only">Switching projects</span>
+          </div>
+        )
+      },
+    })
     const ProjectDrawer = ({ children }: PropsWithChildren) => (
       <Suspense fallback={children}>
         <ZookeeperProjectDrawer
@@ -920,6 +971,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           projectModificationTimes={runtime.projectModificationTimes}
           home={home}
           open={isPaneOpen}
+          openProject={openDrawerProject}
           selectedKey={selection.selectedKey}
         />
       </Suspense>
@@ -1034,6 +1086,19 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       items: [
         provide(zookeeperHomeService, home),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
+        contribute(
+          engineSceneStreamClassNamesFacet,
+          () => ({
+            id: projectSwitchBlurId,
+            className: switchingProject.value
+              ? '[&_canvas]:blur [&_video]:blur'
+              : '',
+          }),
+          { key: projectSwitchBlurId }
+        ),
+        contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
+          key: projectSwitchOverlay.id,
+        }),
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
