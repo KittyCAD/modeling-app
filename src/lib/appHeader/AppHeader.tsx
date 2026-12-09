@@ -6,7 +6,6 @@ import UserSidebarMenu from '@src/components/UserSidebarMenu'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   appHeaderItemsFacet,
